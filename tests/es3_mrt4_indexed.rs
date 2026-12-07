@@ -7,22 +7,17 @@
 //! `functional.draw_buffers_indexed.*` NotSupported rows of RC14
 //! (docs/es3-cts-failures.md).
 //!
-//! Today: neither extension name is in GL_EXTENSIONS, the entry points
-//! (`glEnableiEXT`, `glDisableiEXT`, `glIsEnablediEXT`, `glBlendEquationiEXT`,
-//! `glBlendEquationSeparateiEXT`, `glBlendFunciEXT`,
-//! `glBlendFuncSeparateiEXT`, `glColorMaskiEXT`) do not exist in `src/gl`
-//! (so no Rust test can call them: the file pins their absence by reading the
-//! sources), and the indexed state queries `glGetIntegeri_v` of the blend and
-//! colour-mask pnames answer GL_INVALID_ENUM at index 0..3 and 4 alike.
-//! (Update: the entry points and the blend queries landed with dbi-entry,
-//! tests/es3_dbi_api.rs; the extension name is still not listed.)
+//! Today: neither extension name is in GL_EXTENSIONS. The entry points
+//! (`glEnableiEXT`, `glColorMaskiEXT`, their OES names, `glGetBooleani_v`,
+//! ...) and the blend queries exist: tests/es3_dbi_api.rs calls them, so its
+//! build fails if one goes. `glGetIntegeri_v` still refuses `GL_BLEND` and
+//! `GL_COLOR_WRITEMASK` (GL_INVALID_ENUM at index 0..3 and 4 alike).
 //! The stand-in does reach the core: GL_MAX_DRAW_BUFFERS is 4.
 //!
 //! The `#[ignore]`d tests are the expected behaviour once Draft 1 of
 //! docs/notes/v3d-draw-buffers-indexed.md (owner: the GL core) lands: the
 //! extension is listed, the indexed queries answer for 0..3 and give
-//! GL_INVALID_VALUE for index 4. Per-index calls are tested through the
-//! queries only, until the entry points exist and can be named here.
+//! GL_INVALID_VALUE for index 4.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_indexed
@@ -229,23 +224,6 @@ fn neither_indexed_extension_is_advertised() {
         unsafe { std::ffi::CStr::from_ptr(glGetString(GL_EXTENSIONS) as *const c_char) }.to_string_lossy().into_owned();
     assert!(!s.contains("draw_buffers_indexed"), "in GL_EXTENSIONS: re-pin: {s}");
     assert!(!extensions().iter().any(|e| e.contains("draw_buffers_indexed")), "in the list: re-pin");
-}
-
-/// The entry points exist (tests/es3_dbi_api.rs calls them); the extension is
-/// still not advertised (the test above).
-#[test]
-fn the_per_target_entry_points_exist() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gl");
-    let mut text = String::new();
-    for e in std::fs::read_dir(dir).unwrap() {
-        let p = e.unwrap().path();
-        if p.extension().is_some_and(|x| x == "rs") {
-            text += &std::fs::read_to_string(p).unwrap();
-        }
-    }
-    for name in ["glEnableiEXT", "glColorMaskiEXT", "glEnableiOES", "glColorMaskiOES", "glGetBooleani_v"] {
-        assert!(text.contains(&format!("fn {name}(")), "{name} is gone");
-    }
 }
 
 /// glGetIntegeri_v answers the six blend pnames (tests/es3_dbi_api.rs); GL_BLEND

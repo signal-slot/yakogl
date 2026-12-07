@@ -64,10 +64,11 @@ open while they run (`TEST_TREE_PATHS` in `tools/check.sh`), measured: the
 580 binaries of every test row run under strace opened, inside the
 checkout, only `tools/shaders`, `tests/fixtures`, `tests/reference`, a few
 files under `tools/cts`, `tools/testdata` and `driver/`, the C sources
-`tests/v3d_glmark2_mem.rs` compiles, and the generated glmark2 corpus;
-the library's unit tests also read `src/` and `tests/`
-(`src/test_rules.rs`). Before step 4 it was every tracked file except the
-documents and the CI files.
+`tests/v3d_glmark2_mem.rs` compiles, and the generated glmark2 corpus.
+(The library's unit tests also read `src/` and `tests/` then: the rules
+of `src/test_rules.rs`, which are now the gate row `tools   source rules`,
+`tools/source_rules.py`.) Before step 4 it was every tracked file except
+the documents and the CI files.
 
 After step 3 (`[profile.test] opt-level = 3`), the three slow binaries,
 the same binaries back to back (two runs per arm), load 2 to 8:
@@ -272,8 +273,9 @@ rows it builds, lints and runs only the integration test targets it reaches
 `<name>`; a changed module or file under a `tests/` subdirectory reaches
 every target that pulls it in (`mod`, `#[path]`, `include!`) or names it,
 a fixture the targets that name it. `redaction_scan` (it scans the whole
-tree) always runs, and so do the library's `test_rules::` tests (they read
-`tests/*.rs`). The explicit per-target rows (V3D, fragdepth, knobs, the
+tree) always runs. The rules about the text of `tests/` are not a test
+target: they are the row `tools   source rules` (`tools/source_rules.py`),
+which every `.rs` file of `tests/` reaches (scope `treekey`). The explicit per-target rows (V3D, fragdepth, knobs, the
 glmark2 corpus) are selected by their target, whatever their GPU scope; the
 whole-directory V3D row (`--tests` with the `gpu-v3d` feature set, about
 4,990 tests, 445 s on 2026-11-17) is reached by every `tests/` change and
@@ -821,8 +823,9 @@ with its own flags). Two defects of the tests:
   `tests/v3d71_cube_packed.rs:233:92`;
   0 of 40 after the fix; `v3d71_texfill` and `tests/v3d71_ref/mod.rs`, used
   by six binaries, had the same form). Name every scratch path by
-  `std::process::id()`; `tests/scratch_path_unique.rs` fails a test file that
-  names `CARGO_TARGET_TMPDIR` or `temp_dir()` and not `process::id()`.
+  `std::process::id()`; the rule `scratch-path` of `tools/source_rules.py`
+  (the gate row `tools   source rules`) fails a test file that names
+  `CARGO_TARGET_TMPDIR` or `temp_dir()` and not `process::id()`.
 - **A pinned count of a directory other pull requests grow.**
   `shaderc71_mali_testdata` pinned the pairs of `tools/mali/testdata` (1818)
   and the numbers that compiled. The tree grows with every pull request that

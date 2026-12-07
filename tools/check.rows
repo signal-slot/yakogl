@@ -147,3 +147,16 @@ uses: w:tree
 row: tools   check.sh --jobs: the log in order, the counts, a lane
 run: tools/check_pool_selftest.sh
 scope: tools local
+
+# The rules about the text of src/, capi/ and tests/ that no compiler checks
+# (tools/source_rules.py: no ES 3.1 multisample entry point, scratch paths
+# named by process id, the global guard, one test per compiler-resetting
+# binary). They were cargo tests that read every file under src/ and tests/
+# from inside the whole-suite test rows, so every change there reached all
+# of those rows (#25328); here they take a few seconds. The scope covers
+# what the rules read: every .rs file under src/ and tests/ (treekey) and
+# the other files under src/ and capi/ (their GPUs' scopes; capi/ is `all`).
+# Its self-test, tools/source_rules_selftest.py, is a row of its own.
+row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
+run: python3 -I tools/source_rules.py
+scope: tools treekey mali pvr v3d v3d71 vivante

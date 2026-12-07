@@ -5,9 +5,9 @@
 //!
 //! Multisample textures, `GL_SAMPLE_MASK` and the three ES 3.1 sample-count
 //! limits are not part of ES 3.0: each is `GL_INVALID_ENUM`. The library does
-//! not export `glTexStorage2DMultisample` at all (no symbol in src/ or
-//! capi/), so there is no call to pin; `no_multisample_texture_storage_symbol`
-//! pins that by source search. `GL_SAMPLE_COVERAGE` and
+//! not export `glTexStorage2DMultisample` at all, so there is no call to pin:
+//! the rule `es31-symbol` of tools/source_rules.py (a gate row of its own)
+//! keeps the name out of src/ and capi/. `GL_SAMPLE_COVERAGE` and
 //! `GL_SAMPLE_ALPHA_TO_COVERAGE` are ES 2.0 and stay accepted.
 //!
 //! ```text
@@ -324,29 +324,6 @@ fn internalformat_multisample_texture_target_is_invalid_enum() {
     unsafe { glGetInternalformativ(GL_TEXTURE_2D_MULTISAMPLE, GL_RGBA8, GL_SAMPLES, 1, &mut v) };
     assert_eq!(err(), GL_INVALID_ENUM);
     assert_eq!(v, -777);
-}
-
-/// No `glTexStorage2DMultisample` is exported: neither src/ nor capi/ names it.
-#[test]
-fn no_multisample_texture_storage_symbol() {
-    fn scan(dir: &std::path::Path, hits: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                scan(&p, hits);
-            } else if let Ok(s) = std::fs::read_to_string(&p) {
-                if s.contains("TexStorage2DMultisample") {
-                    hits.push(p.display().to_string());
-                }
-            }
-        }
-    }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut hits = Vec::new();
-    scan(&root.join("src"), &mut hits);
-    scan(&root.join("capi"), &mut hits);
-    assert!(hits.is_empty(), "exported: {hits:?}");
 }
 
 #[test]

@@ -383,7 +383,7 @@ fn where_we_give_an_operand_the_reference_never_gives_that_operation() {
 /// `where_we_give_an_operand...` compiles the corpus, which resets the
 /// compiler's keep arena, and `cargo` runs a binary's tests on parallel
 /// threads: the other four would then be reading a table pulled out from
-/// under them. That is `test_rules.rs`'s rule, and it caught this file --
+/// under them. That is `tools/source_rules.py`'s rule, and it caught this file --
 /// five tests -- at the gate, which is what a structural check is for.
 ///
 /// `show_a_small_blob` is the helper that chose the control blob rather than

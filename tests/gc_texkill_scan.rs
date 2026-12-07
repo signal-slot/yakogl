@@ -33,7 +33,7 @@ void main() { gl_FragColor = texture2D(t, uv) * 0.5; }
 ";
 
 /// The program's words, copied out: the compiler's scratch arena is reset by
-/// the next compile (so this binary holds one #[test], src/test_rules.rs).
+/// the next compile (so this binary holds one #[test], tools/source_rules.py).
 fn compile_fs(text: &str) -> Vec<u32> {
     yakogl::shaderc::online::backend::forget_compiled();
     let compile = yakogl::shaderc::online::SHC_ONLINE.compile.expect("the online back end compiles");

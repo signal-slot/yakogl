@@ -63,7 +63,7 @@ fn every_corpus_source_compiles_online_or_is_a_listed_refusal() {
     /* One source from outside the corpus instead, named by
      * `ONLINE_CORPUS_FILE` (a shader a board refused, say): compiled alone
      * and the result printed. Here rather than a second #[test], because
-     * this binary resets the compiler's keep arena (`test_rules`). */
+     * this binary resets the compiler's keep arena (`tools/source_rules.py`). */
     if let Some(p) = std::env::var_os("ONLINE_CORPUS_FILE") {
         let p = PathBuf::from(p);
         let stage = if p.extension().is_some_and(|x| x == "vert") { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };

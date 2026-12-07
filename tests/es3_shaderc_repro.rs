@@ -34,7 +34,7 @@ use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The compiler keeps its output in one arena that `forget_compiled` resets,
-/// and the tests of this binary run on parallel threads (`src/test_rules.rs`).
+/// and the tests of this binary run on parallel threads (`tools/source_rules.py`).
 static COMPILING: Mutex<()> = Mutex::new(());
 
 fn text_of(log: &[c_char]) -> String {
