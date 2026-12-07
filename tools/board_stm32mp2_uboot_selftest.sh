@@ -376,7 +376,7 @@ echo reboot >> "$F/state/reboots"
 case "\$(cat "$F/state/mode" 2>/dev/null)" in
 die) touch "$F/state/dead" "$F/state/rebooted" ;;
 noreboot) ;;
-hang) sleep 30 ;;
+hang) while :; do sleep 1; done ;;   # until the self-test kills it
 envchange) echo "mp2z_file=left" >> "$F/env.txt"; printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted" ;;
 bootchange) echo changed >> "$F/boot/stm32mp257f-dk.dtb"; printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted" ;;
 *) printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted"; [ -e "$F/state/renum" ] && "$F/layout.sh" \$(cat "$F/state/renum") ;;
@@ -621,7 +621,9 @@ reset_board
 echo hang > "$F/state/mode"
 ( live run "$S/img/mp2_hello.bin" "$S/runs" cutterm > "$S/cut.out" 2>&1; echo "rc=$?" >> "$S/cut.out" ) &
 CUT=$!
-i=0; while [ ! -e "$F/state/reboots" ] && [ $i -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
+# until the run has reached the reboot or has ended, however long a loaded
+# host takes (a 20 s bound failed with two copies at once: issue #25432)
+while [ ! -e "$F/state/reboots" ] && kill -0 "$CUT" 2>/dev/null; do sleep 0.2; done
 check "cut off: the run reached the reboot with the files staged" eval '[ -e "$F/state/reboots" ] && staged_on_card'
 pkill -TERM -f "board-stm32mp2-uboot.sh run $S/img/mp2_hello.bin $S/runs cutterm"
 wait "$CUT"
@@ -634,11 +636,14 @@ pkill -f "$F/bin/systemctl" 2>/dev/null
 reset_board
 echo hang > "$F/state/mode"
 ( live run "$S/img/mp2_hello.bin" "$S/runs" cutkill > /dev/null 2>&1 ) &
-i=0; while [ ! -e "$F/state/reboots" ] && [ $i -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
+CUT=$!
+while [ ! -e "$F/state/reboots" ] && kill -0 "$CUT" 2>/dev/null; do sleep 0.2; done
 pkill -KILL -f "board-stm32mp2-uboot.sh run $S/img/mp2_hello.bin $S/runs cutkill"
-sleep 0.5
+wait "$CUT"
 pkill -f "$S/fakebin/fakecon" 2>/dev/null; pkill -f "$F/bin/systemctl" 2>/dev/null
-sleep 2   # the lock's watchdog sees the runner gone within a second
+# until no process of the killed run is left (its lock's watchdog ends within
+# a second or two of it), not a fixed sleep
+while pgrep -f -- "$S/" > /dev/null; do sleep 0.1; done
 check "SIGKILL: the staged files stay, the state file records them" eval 'staged_on_card && grep -q "mp2z-cutkill" "$LEFTF"'
 rm -f "$F/state/mode"
 out=$(live disarm 2>&1); rc=$?
