@@ -40,6 +40,9 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test", feature = "report-es2"))]
+// The 4.2 table these tests drive (yakogl_backend_v3d) is not in a gpu-v3d71
+// build, which has the 7.1 table instead (src/v3d/backend.rs).
+#![cfg(not(feature = "gpu-v3d71"))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;

@@ -29,6 +29,9 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_clear_mrt4
 //! ```
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+// The 4.2 table these tests drive (yakogl_backend_v3d) is not in a gpu-v3d71
+// build, which has the 7.1 table instead (src/v3d/backend.rs).
+#![cfg(not(feature = "gpu-v3d71"))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;

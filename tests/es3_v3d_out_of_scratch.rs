@@ -60,6 +60,15 @@ static COMPILING: Mutex<()> = Mutex::new(());
 const OUT_OF_SCRATCH: &str =
     "online shaderc: the code generator refused this program (vertex + fragment): Program(Select(OutOfScratch))";
 
+/// UA1's refusal. A gpu-v3d71 build links through the 7.1 chain (link71,
+/// src/shaderc/online/backend.rs), whose scratch runs out before
+/// instruction selection, in the fragment half: the same program refused at
+/// the same scratch size, at another step of the compile.
+#[cfg(not(feature = "gpu-v3d71"))]
+const RANDOM_83_REFUSAL: &str = OUT_OF_SCRATCH;
+#[cfg(feature = "gpu-v3d71")]
+const RANDOM_83_REFUSAL: &str = "online shaderc: this fragment shader does not fit the scratch arena (0 bytes left); raise shaderc::online::store::SCRATCH_BYTES";
+
 /// `vertexShader.glsl`, verbatim.
 const VERTEX: &str = r####"#version 100
 
@@ -660,7 +669,7 @@ fn the_recipient_of_variant_3_links() {
 /// fixed.
 #[test]
 fn random_83_is_refused_with_select_out_of_scratch() {
-    assert_eq!(build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT), Outcome::LinkFail(OUT_OF_SCRATCH.to_string()));
+    assert_eq!(build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT), Outcome::LinkFail(RANDOM_83_REFUSAL.to_string()));
 }
 
 /// Control: a smaller case of the same group links.

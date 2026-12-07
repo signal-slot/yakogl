@@ -1065,7 +1065,11 @@ pub unsafe fn tile(b: &GlesTextureBind, layout: &V3dTexLayout, image: *mut u8, s
     }
 }
 
-#[cfg(test)]
+// Most of these tests lay textures out through the 4.2 texture C
+// (v3d_tex.c), which only the 4.2 table's tests define (a fake, in
+// backend_tests.rs). A gpu-v3d71 build has neither; the code here is the same
+// in both builds and the 4.2 rows run these tests.
+#[cfg(all(test, not(feature = "gpu-v3d71")))]
 mod tests {
     use super::*;
 

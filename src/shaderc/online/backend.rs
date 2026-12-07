@@ -2899,8 +2899,10 @@ pub fn v3d_sampler_variants() -> (u32, u32) {
 
 /// Tests of the V3D back end's print: the counts moved as a draw-time
 /// variant would move them (the counting itself is
-/// `a_v3d_program_has_a_ret32_variant`'s). Under `store::test_lock`.
-#[cfg(all(test, feature = "gpu-v3d"))]
+/// `a_v3d_program_has_a_ret32_variant`'s). Under `store::test_lock`. Its
+/// one user is the 4.2 table's tests (src/v3d/backend_tests.rs), which a
+/// gpu-v3d71 build does not have.
+#[cfg(all(test, feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
 pub(crate) fn v3d_sampler_variants_add(built: u32, refused: u32) {
     use core::sync::atomic::Ordering::Relaxed;
     V3D_VARIANTS_BUILT.fetch_add(built, Relaxed);

@@ -7563,6 +7563,10 @@ pub static yakogl_backend_v3d: YakoglBackend = YakoglBackend {
     max_samples: 0,
 };
 
-#[cfg(test)]
+// The 4.2 table's tests: they drive `yakogl_backend_v3d` against a fake of
+// the 4.2 job builder. A gpu-v3d71 build has neither (its table is
+// table71's, and this module's init never runs there), so they are not in
+// it; the 7.1 table is tested by the 7.1 modules and tests/v3d71_*.rs.
+#[cfg(all(test, not(feature = "gpu-v3d71")))]
 #[path = "backend_tests.rs"]
 mod backend_tests;
