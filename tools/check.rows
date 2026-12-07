@@ -154,12 +154,30 @@ row: tools   check.sh --jobs: the log in order, the counts, a lane
 run: tools/check_pool_selftest.sh
 scope: tools local
 
-# tools/api_coverage.py (the public headers against the library's exports
-# and eglGetProcAddress) on its own stand-in inputs; its two rows on the
-# built archive are in tools/check.sh (they read the capi build's archive).
+# R-23: nothing checked the public headers against what the library exports
+# and what eglGetProcAddress answers, so a header could promise an entry
+# point the archive never carried, or eglGetProcAddress could answer for a
+# name that is not actually exported (and vice versa), and nobody would
+# notice until an application's link or a conformance run hit it.
+# tools/api_coverage.py reads gl2.h + egl.h (declared), `nm`s the yakogl-capi
+# archive (exported) and parses the PROCS table in src/gl/egl.rs
+# (procaddress): its self-test on stand-in inputs, then the archive of
+# tools/check.sh's capi build row (its lane, capi-debug: the row links the
+# archive as build/capi-debug/libyakogl_capi.a), and the counts it does not
+# fail on pinned at 0 (api_coverage_pins.py).
 row: tools   api_coverage.py self-test
 run: python3 tools/api_coverage.py --self-test
 scope: tools pvr
+
+row: tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress
+run: python3 tools/api_coverage.py --capi-artifact build/capi-debug/libyakogl_capi.a
+scope: tools pvr
+uses: r:capi-debug
+
+row: tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports
+run: python3 tools/api_coverage_pins.py build/capi-debug/libyakogl_capi.a
+scope: tools pvr
+uses: r:capi-debug
 
 # Every file vendored under third_party/ is the upstream file: the sha256 its
 # UPSTREAM records (upstream_check.sh; third_party/ holds no file of ours).
