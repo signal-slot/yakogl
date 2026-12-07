@@ -11,8 +11,10 @@ scope: tests
 # The redaction scan (docs/release/checklist.md line 8): its self-test, then
 # the public classes over HEAD. Exit 3 (private classes not run) and 0 pass;
 # exit 1 (an H/M finding) and 2 (the scan could not run) fail the row.
-# Every tracked file is read, so any changed path reaches it: a tools/ or
-# docs/ change never reaches the cargo test that runs the same scan (#4199).
+# Every tracked file is read, so any changed path reaches it (#4199). It is
+# the only scan of the tree: tests/redaction_scan.rs checks the scanner on
+# fixture repositories only, so the whole-suite test rows do not read every
+# file (#25406).
 row: tools   redaction scan (self-test, then public classes over HEAD)
 run: bash -c 'python3 -I tools/release/redaction-scan.py --self-test | grep -q "self-test passed" &&
   { python3 -I tools/release/redaction-scan.py HEAD; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }'

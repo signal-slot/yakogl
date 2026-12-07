@@ -747,9 +747,10 @@ if [ -n "$CHANGED_BASE" ]; then
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
   # tests/ (a tool, a table proof) reads a changed file, so every row; else
-  # the targets, plus redaction_scan (it scans the whole tree, new test file
-  # included). The rules about the text of tests/ are the row `tools   source
-  # rules` (tools/source_rules.py, scope treekey), not a test target.
+  # the targets. The scan of the whole tree is the licence-scope row
+  # `redaction scan`, which every change reaches, not a test target (#25406).
+  # The rules about the text of tests/ are the row `tools   source rules`
+  # (tools/source_rules.py, scope treekey), not a test target.
   case " $SCOPES " in *" tests "*)
     tests_paths=$(for cp in $changed_paths; do case " $(scope_of_path "$cp") " in *" tests "*) echo "$cp" ;; esac; done
       # a path whose claim changed, as a changed path
@@ -759,7 +760,7 @@ if [ -n "$CHANGED_BASE" ]; then
     case "$TEST_TARGETS" in
     WIDEN) SCOPES=all; TEST_TARGETS= ;;
     ALL | "") TEST_TARGETS=ALL ;;
-    *) TEST_TARGETS=$(printf '%s\n' $TEST_TARGETS redaction_scan | sort -u | tr '\n' ' '); TESTS_NARROW=1 ;;
+    *) TEST_TARGETS=$(printf '%s\n' $TEST_TARGETS | sort -u | tr '\n' ' '); TESTS_NARROW=1 ;;
     esac ;;
   esac
   echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"

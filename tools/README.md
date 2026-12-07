@@ -651,7 +651,8 @@ masked; the look-alikes are in `tools/release/redaction-scan.allow`, the
 private values (logins, lab host names) only in `YAKOGL_REDACTION_PRIVATE` or
 the file `YAKOGL_REDACTION_PRIVATE_FILE` names. Exit 0 clean, 1 an H/M
 finding, 3 private classes not run; `--help` has the format, `--self-test`
-the fixtures (`tests/redaction_scan.rs` runs it).
+the fixtures (the gate row `tools   redaction scan` runs it and then scans
+`HEAD`; `tests/redaction_scan.rs` checks the scan on fixture repositories).
 
 ## uboot_env.py — a U-Boot environment image, byte for byte
 

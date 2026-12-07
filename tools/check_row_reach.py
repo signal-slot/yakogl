@@ -103,7 +103,7 @@ class Change:
             elif t in ([], ["ALL"]):
                 self.targets = "ALL"
             else:
-                self.targets = sorted(set(t) | {"redaction_scan"})
+                self.targets = sorted(set(t))
 
     def wanted(self, row_scopes, row_tests):
         if self.scopes == ["all"]:
