@@ -2,3 +2,16 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: pvr
+
+# Every firmware-interface number the PowerVR driver uses (sizes, offsets,
+# command numbers, flags, registers, MMU bits, heaps, the MH tags, the boot
+# alignment-check table), pinned to the board's value and proved against
+# the vendored TI/Img DDK 25.2 headers with the AM62P build configuration
+# (ddk_abi_pins.h, one _Static_assert each, through the driver's own
+# include, driver/compat/pvr_ddk.h). The board's build asserts the same
+# list (driver/compat/pvr_ddk_check.c). No DDK checkout needed: third_party/
+# holds it. The flags are ddk-cflags.sh's words, so the command is a shell's.
+row: run     pvr ddk_abi_check (FWIF numbers = the vendored DDK 25.2 headers)
+run: sh -c 'exec tools/host_c_check.sh build/pvr-check/ddk_abi_check
+  cc -std=gnu11 -Wall -Wextra -Werror $(driver/tools/offsetof/ddk-cflags.sh)
+  driver/tools/offsetof/ddk_abi_check.c'

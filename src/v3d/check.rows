@@ -2,3 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: v3d
+
+# The FFI pins of ffi.rs, asserted against the real headers with the host C
+# compiler: a header that moved fails here rather than in an image.
+row: cc      v3d FFI layout pins
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
+  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
+  src/v3d/ffi_layout_check.c

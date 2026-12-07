@@ -2,3 +2,48 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: osal
+
+# The OSAL host C checks (tools/host_c_check.sh), each built from its own .c
+# with include/ and src/osal. The pending-free queue every deferring OSAL
+# shares (src/osal/pending_frees.h: zephyr.c and zephyr_gc.c / zephyr_v3d.c
+# through gc_frees.h / v3d_frees.h): a full queue waits for its oldest
+# fence, a failed wait refuses and counts, never a silent leak (a code
+# review finding).
+row: run     osal pending_frees_check (a full queue waits, never leaks silently)
+run: tools/host_c_check.sh build/osal-check/pending_frees_check
+  cc -std=gnu11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/osal/pending_frees_check.c
+
+# The one gpu_write / gpu_read argument check all seven OSALs make
+# (src/osal/osal_bounds.h): off + n wrapping, the edges, NULL buffers. And
+# the carve-out range test that lets zephyr_gc.c skip data-cache
+# maintenance on the non-cacheable GPU memory (src/osal/gc_cache_range.h).
+row: run     osal_bounds_check + gc_cache_range_check (wrapped ranges refused; cache skipped only inside the carve-out)
+run: sh -c 'tools/host_c_check.sh build/osal-check/osal_bounds_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/osal_bounds_check.c &&
+  tools/host_c_check.sh build/osal-check/gc_cache_range_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/gc_cache_range_check.c'
+
+# The line buffer of the Zephyr OSALs' log() (src/osal/osal_log.h): a line
+# of OSAL_LOG_LINE_MAX - 1 bytes, glog!'s longest, comes out whole.
+row: run     osal_log_check (a 255-byte log line survives the Zephyr OSAL buffer)
+run: tools/host_c_check.sh build/osal-check/osal_log_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/osal_log_check.c
+
+# The bare-metal OSAL fails closed (src/osal/baremetal.c, linked unchanged;
+# no board build compiles it on this host): init refuses a missing or
+# incomplete board registration and touches no address.
+row: run     baremetal_config_check (init refuses without a complete board)
+run: tools/host_c_check.sh build/osal-check/baremetal_config_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal -DYAKOGL_OSAL_BAREMETAL src/osal/baremetal.c
+  tools/osal/baremetal_config_check.c
+
+# The Linux host OSAL's fake device-VA allocator (src/osal/linux_heap.h,
+# which src/osal/linux.c uses and no cargo test reaches -- the Rust host
+# tests run against src/testutil.rs's mock OSAL; linux.c itself is linked
+# by tools/hostharness and a `cmake -DYAKOGL_OSAL=linux` build, neither run
+# by this gate): a finite range, exhaustion, reuse, coalescing incl. into
+# the bump, and a random sequence against a brute-force first-fit model,
+# from a code review finding.
+row: run     linux osal linux_heap_check (finite range, reuse, no overlap)
+run: tools/host_c_check.sh build/osal-check/linux_heap_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal tools/osal/linux_heap_check.c
