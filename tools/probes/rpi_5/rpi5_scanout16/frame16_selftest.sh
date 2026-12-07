@@ -4,20 +4,22 @@
 #
 # frame16_selftest: compiles test/frame16_test.c (host test of src/frame16.h)
 # with the host cc under -std=c11 -Wall -Wextra -Werror (plus AddressSanitizer
-# and UBSan when the compiler has them) into build/rpi5_scanout16/, runs it,
+# and UBSan when the compiler has them) into a directory of its own under
+# TMPDIR (removed at exit; a fixed one under build/ was shared by every run in
+# the checkout and by the west build of the image: issue #25431), runs it,
 # then feeds the console logs it wrote (built only from the formatters) to
 # verdicts.sh: the good log must exit 0 (PASS), the log with a readback FAIL
 # 3 and the log with a missing line 1. Last line:
 # "frame16_selftest: N checks, 0 failed"; exit 0. No cc: a gap, exit 77.
 cd "$(dirname "$0")/../../../.." || exit 1
 cc=${CC:-cc}
-out=build/rpi5_scanout16
 dir=tools/probes/rpi_5/rpi5_scanout16
 if ! command -v "$cc" >/dev/null 2>&1; then
   echo "gap: CC (no C compiler '$cc')"
   exit 77
 fi
-mkdir -p "$out" || exit 1
+out=$(mktemp -d "${TMPDIR:-/tmp}/frame16_selftest.XXXXXX") || exit 1
+trap 'rm -rf "$out"' EXIT
 san=""
 if echo 'int main(void){return 0;}' > "$out/san_probe.c" &&
    "$cc" -fsanitize=address,undefined -o "$out/san_probe" "$out/san_probe.c" >/dev/null 2>&1 &&
@@ -30,7 +32,6 @@ if ! "$cc" -std=c11 -Wall -Wextra -Werror $san -o "$out/frame16_test" \
   echo "frame16_selftest: compile failed"
   exit 1
 fi
-rm -f "$out/good.log" "$out/readback_fail.log" "$out/missing.log"
 res=$("$out/frame16_test" "$out")
 rc=$?
 printf '%s\n' "$res"
