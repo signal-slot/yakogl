@@ -32,6 +32,12 @@ check "rows at once" "rows at once: mean 3.00; rustc: mean 6.00" "$out"
 mkdir "$tmp/empty"
 check "no samples" "no samples" "$("$probe" summary "$tmp/empty")"
 
+# stop without a start (the job failed before the start step): exit 0, no directory made
+out=$("$probe" stop "$tmp/never-started" 2>&1); rc=$?
+check "stop without start says so" "not started" "$out"
+if [ "$rc" -eq 0 ] && [ ! -e "$tmp/never-started" ]; then echo "ok   stop without start: exit 0, nothing made"
+else echo "FAIL stop without start: exit $rc"; fail=1; fi
+
 # running rows: n.out without n.done (rows 2 and 3 of 4)
 mkdir -p "$tmp/b/tests-1/rows"
 touch "$tmp/b/tests-1/rows/1.out" "$tmp/b/tests-1/rows/1.done" "$tmp/b/tests-1/rows/2.out" \
