@@ -234,23 +234,33 @@ LD_PRELOAD library that writes the files of the tree each process opens,
 looks at (stat), lists and runs, and the words of each git command, one
 file per process with its parent. The bash builtins of a row's own shell
 are traced too: the whole run, check.sh's shells included, is under the
-library. At the end `tools/check_reads.py reduce` gives each row that passed
-the files its process tree read (`record.json`, the artifact `gate-reads`,
-never committed). A pull request's run fetches the newest such record
-(`tools/ci/fetch_reads_record.py`) and `--changed` reaches a row the record
-answers for by what it read, not by its scopes: a document reaches the rows
-that read it, and a change of `src/gl` reaches the test rows that compile
-it and no tools row. The record does not answer, and the row reaches by
-its scopes as before, when the row is not in it (new; failed or a gap in
-that run; or its own program is not among its reads, so the trace cannot
-be trusted), when its definition differs from the record's commit's script
-(`script_rows_changed`; when the machinery differs, no row), or when there
-is no record. A path that is not in the tree at the record's commit (new)
-reaches every row by its scopes, recorded or not: nobody's record knows
-it. The log says `check.sh: reads record of <commit>: N row(s) answer by
-what they read, M of them reached; K path(s) new since it`.
-`tools/check_reads_selftest.sh` checks the library, the record and the
-plan, the #25243 case among them.
+library. The test cache skips no binary in that run, so a test row's record
+names what its binaries read while they run (not every file under
+`TEST_TREE_PATHS`); the cache's own keys are made outside the trace. At the
+end `tools/check_reads.py reduce` gives each row that passed the files its
+process tree read, the directories it listed, the paths it looked for and
+did not find, and the pathspecs of its `git ls-files` runs (`record.json`,
+the artifact `gate-reads`, never committed). A pull request's run fetches
+the newest such record (`tools/ci/fetch_reads_record.py`) and `--changed`
+reaches a row the record answers for by what it read, not by its scopes:
+a document reaches the rows that read it, and a change of `src/gl` reaches
+the test rows that compile it and no tools row. A path the pull request
+adds or removes reaches the rows that list its directory, that looked for
+it by name, or whose `git ls-files` pathspecs match it. The record does
+not answer, and the row reaches by its scopes as before, when the row is
+not in it (new; failed or a gap in that run; or its own program is not
+among its reads, so the trace cannot be trusted), when its definition
+differs from the record's commit's script (`script_rows_changed`; when the
+machinery differs, no row), when the change from the record's commit to
+the merge base reaches it (it may read other files now), or when there is
+no record. An added path the record cannot answer for reaches every row
+by its scopes, recorded or not: a target cargo would find (cargo's
+discovery of `tests/<t>.rs` and the like is not traced), a Cargo manifest
+or lock file, or a path `.gitignore` ignores. The log says `check.sh: reads
+record of <commit>: N row(s) answer by what they read, M of them reached;
+K added path(s) it cannot answer for`. `tools/check_reads_selftest.sh`
+checks the library, the record and the plan, a reached and an unreached
+row for each rule, the #25243 case among them.
 
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
 GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)

@@ -396,8 +396,10 @@ jobs:
       # The rows a pull request reaches are those that read what it changed,
       # by the record of the newest nightly on main (tools/check_reads.py,
       # issue #25328): a row the record does not answer for (new, changed,
-      # failed in that run) and a path new since it reach by their scopes,
-      # as without a record. No record found: every row by its scopes.
+      # failed in that run, or reached by main's change since the record)
+      # and an added path it cannot answer for (a cargo target, a manifest)
+      # reach by their scopes, as without a record. No record found: every
+      # row by its scopes.
       - name: tools/check.sh --no-clippy --changed <merge base> (a pull request, the rows its diff reaches, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:

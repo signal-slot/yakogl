@@ -4,7 +4,7 @@
 """The files each gate row reads, recorded on main, and the rows a change reaches by them.
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
-       tools/check_reads.py plan <record.json> <stale file> <path>...
+       tools/check_reads.py plan <record.json> <stale file> <base> <path>...
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
 nightly on main) runs every process under tools/reads/rowtrace.so, which
@@ -23,48 +23,81 @@ reduce: gathers the events of each row's process tree, keeps the paths of
 the tree at <commit> (`git ls-files` of the work tree, which is <commit>),
 and writes the record:
 
-    {"commit": <commit>, "rows": {<label>: {"files": [...], "dirs": [...],
-                                            "git": ["names"|"contents"]}}}
+    {"commit": <commit>, "rows": {<label>: {
+        "files": [...], "dirs": [...], "probes": [...],
+        "git": ["names"|"contents"], "ls_names": [...], "ls_contents": [...]}}}
 
 - a tracked file the row opened, looked at or ran is in `files`; a tracked
-  directory it listed (or opened) is in `dirs`;
+  directory it listed (or opened) is in `dirs` (the top of the tree is "");
+- a path of the tree that did not exist and the row looked at, opened or
+  listed is in `probes` (`[ -f x ]`, an import that tries x.py, a test that
+  reads a file when it is there): a new file at that path, or under it,
+  can change the row. A path .gitignore ignores is not kept (build output,
+  scratch); a new file there is not answered by the record (plan);
 - a git command in the tree (its own opens and looks are not counted, its
-  words are): commit metadata (rev-parse, log, describe,
-  merge-base, ...) reads no file; `show <rev>:<path>` and `check-ignore`
-  read the paths they name; `ls-files` reads the names (`names`); any other
-  (grep, diff, cat-file, status, ...) reads every file (`contents`); a git
-  command in a repository outside the tree (a self-test's own) is not the
-  tree's;
-- cargo: what cargo itself looks at is not a read (it stats every file of a
-  package to find its targets); the sources of the units are, from their
-  dep-info (a fresh unit runs no compiler, so only its dep-info names
-  them), with the build scripts' rerun-if-changed inputs (every file under
-  a directory one names). The units are those whose fingerprint cargo
-  opened (`<target>/<profile>/.fingerprint/<package>-<hash>/`: the
-  `deps/*-<hash>.d` and `build/<package>-<hash>/` beside it; the trace has
-  the target directory's paths too), and those cargo_test wrote in the deps
-  file. A row that ran cargo with no unit found has no record. It also gets the files under the TEST_TREE_PATHS lines
-  of <rows file> (`#tree <path>`) when cargo_test ran in it: a test binary
-  skipped because it passed before (the test cache) did not run, and those
-  are the files tests read at run time, which the cache key covers;
+  words are): commit metadata (rev-parse, log, describe, merge-base, ...)
+  reads no file; `show <rev>:<path>` and `check-ignore` read the paths they
+  name; `ls-files` reads the names of the paths under its pathspecs
+  (`ls_names`), and their contents too (`ls_contents`) when an option
+  prints more than names (`-s`, `--format`, `-m`, ...); a pathspec of the
+  whole tree, or one with magic, is `names` or `contents` in `git`; any
+  other command (grep, diff, cat-file, status, ...) reads every file
+  (`contents`); a git command in a repository outside the tree (a
+  self-test's own) is not the tree's;
+- cargo: what cargo itself looks at or lists is not a read (it stats every
+  file of a package to find its targets); a path it looked for and did not
+  find is a probe (a `.cargo/config.toml`, a `build.rs`). The sources of
+  the units are reads, from their dep-info (a fresh unit runs no compiler,
+  so only its dep-info names them), with the build scripts'
+  rerun-if-changed inputs (a directory one names is listed, with every
+  directory under it: cargo reruns the script when anything in it
+  changes). The units are those whose fingerprint cargo opened
+  (`<target>/<profile>/.fingerprint/<package>-<hash>/`: the `deps/*-<hash>.d`
+  and `build/<package>-<hash>/` beside it; the trace has the target
+  directory's paths too), and those cargo_test wrote in the deps file. A
+  row that ran cargo with no unit found has no record. Cargo's discovery
+  of a package's targets (a listing of tests/, examples/, ...) is not in the
+  record; plan answers a new file there by its scopes. A test binary's own
+  reads at run time are traced like any program's: the recording run runs
+  every binary, the test cache does not skip one (tools/check.sh cargo_test);
 - a row has no record when it did not pass (a failed row's reads stop where
   it failed; a gap or a row left out ran nothing), and when a tracked file
   its command names is not among its reads: the trace did not see the row's
   own program, so it cannot be trusted to have seen the rest.
 
-plan: the rows a change of <path>... reaches by the record, for
-`tools/check.sh --changed` (YAKOGL_CHECK_READS). <stale file> lists the
-labels whose definition changed since the record's commit (or holds `ALL`).
-Prints, for every row of the record that is not stale, `valid <label>`;
-for each of them that the change reaches, `want <label>`: a changed path is
-one of its files, or a path added or removed under one of its directories,
-or the row reads every file (`contents`), or it reads the names (`names`)
-and a path was added or removed. And `wide <path>` for each path the
-record cannot answer for: a path that is not in the tree at the record's
-commit (new since, or added by the change). check.sh gives every row
-reached by the wide paths' scopes, as without a record, so a new file
-reaches wide.
+plan: the rows a change of <path>... (the diff from <base>, the merge base,
+to the work tree) reaches by the record, for `tools/check.sh --changed`
+(YAKOGL_CHECK_READS). <stale file> lists the labels whose definition
+changed since the record's commit (or holds `ALL`). Prints, for every row
+of the record that is not stale and that the change from the record's
+commit to <base> does not reach, `valid <label>` (a row that change
+reaches may read other files at <base> than it did at the record's commit:
+it reaches by its scopes); and `drift <paths> <rows>`, how many. For each
+valid row the change reaches, `want <label>`. A row is reached by:
+
+- a changed path among its `files`, or matched by an `ls_contents`
+  pathspec, or any changed path when it reads every file (`contents`);
+- an added or removed path matched by an `ls_names` pathspec, or any added
+  or removed path when it reads every name (`names`);
+- an added or removed path that changes the listing of a directory in its
+  `dirs`: the directory that holds the path's first component that is new
+  (added) or gone (removed);
+- an added path that is one of its `probes`, or under one.
+
+Why a new file reaches no other row: a row's run can only differ when
+something it reads differs. A new file is read only by being listed (a
+directory listing, `git ls-files`), by being looked for by its name (a
+probe), or through a file the row already reads that names it, and that
+file then changes too, in this diff or in the change since the record
+(drift). So `wide <path>` is printed only for an added path the record
+cannot answer for: one cargo would find as a target of a package (cargo's
+discovery is not traced: a root tests/<t>.rs, tests/<t>/main.rs, the same
+under examples/, benches/, src/bin/; a package's build.rs, src/main.rs,
+src/lib.rs; any Cargo.toml or Cargo.lock), or one .gitignore ignores (its
+probes are not kept). check.sh gives every row reached by the wide paths'
+scopes, as without a record.
 """
+import fnmatch
 import glob
 import json
 import os
@@ -75,24 +108,49 @@ import sys
 # git commands that read no file of the tree, only commits, refs and settings
 GIT_METADATA = {"rev-parse", "log", "describe", "merge-base", "rev-list", "symbolic-ref", "config", "var",
                 "version", "--version", "branch", "worktree", "for-each-ref", "show-ref", "init"}
+# `git ls-files` options that print the names and nothing else; any other
+# option (-s, --stage, -m, --format, --eol, --debug, -t, ...) prints what
+# depends on the files' contents too
+LS_NAMES_LONG = {"--cached", "--others", "--ignored", "--deleted", "--directory", "--no-empty-directory",
+                 "--exclude-standard", "--full-name", "--error-unmatch", "--recurse-submodules", "--sparse",
+                 "--deduplicate", "--exclude", "--exclude-from", "--exclude-per-directory"}
+LS_NAMES_SHORT = set("zcoid")
+LS_ARG = {"-x", "-X", "--exclude", "--exclude-from", "--exclude-per-directory"}
+# the targets cargo finds in a package's directory (target auto-discovery)
+CARGO_TARGET = re.compile(r"(?:tests|examples|benches|src/bin)/[^/]+(?:\.rs|/main\.rs)|build\.rs|src/main\.rs|src/lib\.rs")
 
 
-def git_lines(*args):
-    out = subprocess.run(["git"] + list(args), capture_output=True, text=True)
+def git_lines(*args, stdin=None):
+    out = subprocess.run(["git"] + list(args), capture_output=True, text=True, input=stdin)
     if out.returncode != 0:
         sys.exit("check_reads.py: git %s failed: %s" % (" ".join(args), out.stderr.strip()))
     return [line for line in out.stdout.split("\n") if line]
 
 
-def tracked_tree():
-    files = set(git_lines("ls-files"))
+def dirs_of(files):
     dirs = {""}
     for p in files:
         d = os.path.dirname(p)
         while d and d not in dirs:
             dirs.add(d)
             d = os.path.dirname(d)
-    return files, dirs
+    return dirs
+
+
+def tree_at(commit):
+    files = set(git_lines("ls-tree", "-r", "--name-only", commit))
+    return files, dirs_of(files)
+
+
+def ignored(paths):
+    """The paths .gitignore ignores, of those given, tracked or not."""
+    if not paths:
+        return set()
+    out = subprocess.run(["git", "check-ignore", "--no-index", "--stdin", "-z"], capture_output=True,
+                         input="\0".join(paths) + "\0", text=True, errors="surrogateescape")
+    if out.returncode not in (0, 1):
+        sys.exit("check_reads.py: git check-ignore failed: %s" % out.stderr.strip())
+    return set(p for p in out.stdout.split("\0") if p)
 
 
 def read_events(tdir):
@@ -111,8 +169,55 @@ def read_events(tdir):
     return procs
 
 
+def pathspecs(rel, words):
+    """The repo-relative pathspecs of an ls-files run in <rel>, "" for the
+    whole tree (none given, `.` at the top, or one with magic)."""
+    if not words:
+        return [""]
+    out = []
+    for w in words:
+        if w.startswith(":"):
+            return [""]
+        p = os.path.normpath(os.path.join(rel, w))
+        if p in (".", "") or p.startswith(".."):
+            return [""]
+        out.append(p)
+    return out
+
+
+def ls_files(rest, rel):
+    """('names'|'contents', pathspecs) of `git ls-files <rest>` run in <rel>."""
+    what, words, i = "names", [], 0
+    while i < len(rest):
+        a = rest[i]
+        i += 1
+        if a == "--":
+            words += rest[i:]
+            break
+        if not a.startswith("-") or a == "-":
+            words.append(a)
+            continue
+        if a.startswith("--"):
+            name = a.split("=", 1)[0]
+            if name not in LS_NAMES_LONG:
+                what = "contents"
+            if name in LS_ARG and "=" not in a:
+                i += 1
+            continue
+        # a cluster of short options; x and X take the rest or the next word
+        for j, c in enumerate(a[1:]):
+            if c in "xX":
+                if j == len(a) - 2:
+                    i += 1
+                break
+            if c not in LS_NAMES_SHORT:
+                what = "contents"
+    return what, pathspecs(rel, words)
+
+
 def git_reads(text, root, dirs):
-    """('files', set) / ('names', None) / ('contents', None) / (None, None) of a git event."""
+    """What a git event reads: ('files', set), ('names'|'contents', None) for
+    the whole tree, ('ls_names'|'ls_contents', [pathspec]) or (None, None)."""
     words = text.split("\x1f")
     cwd, args = words[0], words[1:]
     repo, i = cwd, 0
@@ -141,13 +246,17 @@ def git_reads(text, root, dirs):
     if sub == "check-ignore":
         return "files", {".gitignore"}
     if sub == "ls-files":
-        return "names", None
+        what, specs = ls_files(rest, rel)
+        if "" in specs:
+            return what, None
+        return "ls_" + what, specs
     return "contents", None
 
 
 def depinfo(deps_file, root):
     """The paths of this tree the dep-info files and build outputs a deps
-    file names, or None when the deps file is missing."""
+    file names, ({sources}, {rerun-if-changed inputs}), or None when the
+    deps file is missing."""
     try:
         lines = open(deps_file, errors="surrogateescape").read().split("\n")
     except OSError:
@@ -157,7 +266,7 @@ def depinfo(deps_file, root):
 
 def depinfo_lines(lines, root):
     """The paths the `d <file.d>` and `b <output>` lines name."""
-    paths = set()
+    sources, inputs = set(), set()
     for line in lines:
         kind, _, f = line.partition(" ")
         try:
@@ -166,19 +275,20 @@ def depinfo_lines(lines, root):
             continue
         if kind == "d":
             for dl in text.replace("\\\n", " ").split("\n"):
-                if ":" not in dl:
+                # `# env-dep:NAME=value` lines name variables, not files
+                if ":" not in dl or dl.startswith("#"):
                     continue
                 for w in re.split(r"(?<!\\) ", dl.split(":", 1)[1]):
                     w = w.replace("\\ ", " ").strip()
                     if w:
-                        paths.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
+                        sources.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
         elif kind == "b":
             for bl in text.split("\n"):
                 m = re.match(r"cargo::?rerun-if-changed=(.*)$", bl)
                 if m:
                     w = m.group(1)
-                    paths.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
-    return paths
+                    inputs.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
+    return sources, inputs
 
 
 def unit_sources(fingerprints, root):
@@ -195,31 +305,38 @@ def unit_sources(fingerprints, root):
     return depinfo_lines(lines, root)
 
 
-def within(files, d):
-    return {f for f in files if f.startswith(d + "/")}
+def within(paths, d):
+    return {f for f in paths if d == "" or f.startswith(d + "/")}
 
 
 def reduce(tdir, rows_file, commit, out):
     root = os.path.realpath(os.getcwd())
-    files, dirs = tracked_tree()
+    files = set(git_lines("ls-files"))
+    dirs = dirs_of(files)
     procs = read_events(tdir)
     children = {}
     for p, (parent, _) in procs.items():
         children.setdefault(parent, []).append(p)
-    tree_paths, rows = [], []
+    rows = []
     with open(rows_file, errors="surrogateescape") as f:
         for line in f:
             line = line.rstrip("\n")
-            if line.startswith("#tree "):
-                tree_paths.append(line[6:])
-            elif line:
+            if line and not line.startswith("#"):
                 rows.append(line.split("\t"))
+
+    def rel_of(path):
+        path = os.path.normpath(path)
+        if path == root:
+            return ""
+        return path[len(root) + 1:] if path.startswith(root + "/") else None
+
     record = {}
     for fields in rows:
         label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
         if verdict != "ok":
             continue
-        rfiles, rdirs, rgit, ran_cargo, units = set(), set(), set(), False, set()
+        r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
+        ran_cargo, units = False, set()
         todo, seen = [proc], set()
         while todo:
             p = todo.pop()
@@ -234,82 +351,179 @@ def reduce(tdir, rows_file, commit, out):
             for kind, text in events:
                 if is_cargo and kind == "o" and "/.fingerprint/" in text:
                     units.add(text)
-                # cargo's own looks, and all of git's: their reads are their
-                # units' dep-info and their words
-                if kind == "e" or (is_cargo and kind in ("s", "d")) or (is_git and kind in ("o", "s", "d")):
+                # all of git's opens and looks: its reads are its words
+                if kind == "e" or (is_git and kind in ("o", "s", "d")):
                     continue
                 if kind == "g":
                     what, named = git_reads(text, root, dirs)
                     if what == "files":
-                        rfiles |= named & files
+                        r["files"] |= named & files
+                    elif what in ("ls_names", "ls_contents"):
+                        r[what] |= set(named)
                     elif what:
-                        rgit.add(what)
+                        r["git"].add(what)
                     continue
-                path = os.path.normpath(text)
-                if not path.startswith(root + "/"):
+                rel = rel_of(text)
+                if rel is None or rel == ".git" or rel.startswith(".git/"):
                     continue
-                rel = path[len(root) + 1:]
-                if rel in files:
-                    rfiles.add(rel)
-                elif rel in dirs and kind in ("d", "o"):
-                    rdirs.add(rel)
+                if rel in files or rel in dirs:
+                    # cargo's own looks and listings: its reads are its units'
+                    if is_cargo and kind in ("s", "d"):
+                        continue
+                    if rel in files:
+                        r["files"].add(rel)
+                    elif kind in ("d", "o"):
+                        r["dirs"].add(rel)
+                else:
+                    r["probes"].add(rel)
         if proc not in procs:
             continue  # the trace saw nothing of the row: no record
-        if any(w in files and w not in rfiles for w in program):
+        if any(w in files and w not in r["files"] for w in program):
             continue  # the row's own program is not among its reads: not trusted
         if ran_cargo:
             tested = depinfo(deps, root)
-            sources = (tested or set()) | unit_sources(units, root)
+            built = unit_sources(units, root)
+            sources = (tested[0] if tested else set()) | built[0]
+            inputs = (tested[1] if tested else set()) | built[1]
             if not sources:
                 continue  # cargo ran and no dep-info names its sources: not trusted
-            for path in sources:
-                rel = path[len(root) + 1:] if path.startswith(root + "/") else None
+            for path in sources | inputs:
+                rel = rel_of(path)
+                if rel is None:
+                    continue
                 if rel in files:
-                    rfiles.add(rel)
+                    r["files"].add(rel)
                 elif rel in dirs:
-                    rfiles |= within(files, rel)
-            if tested is not None:  # cargo_test ran: its binaries' run-time reads
-                for p in tree_paths:
-                    rfiles |= {p} & files | within(files, p)
-        record[label] = {"files": sorted(rfiles), "dirs": sorted(rdirs), "git": sorted(rgit)}
+                    # cargo reruns a build script when anything under a
+                    # directory it names changes: the files and the listings
+                    r["files"] |= within(files, rel)
+                    r["dirs"] |= within(dirs, rel) | {rel}
+                else:
+                    r["probes"].add(rel)
+        record[label] = r
+    # the probes .gitignore ignores are build output and scratch, not kept
+    drop = ignored(sorted({p for r in record.values() for p in r["probes"] if p}))
+    rows_out = {}
+    for label, r in record.items():
+        r["probes"] -= drop
+        rows_out[label] = {k: sorted(v) for k, v in r.items()}
     with open(out, "w") as f:
-        json.dump({"commit": commit, "rows": record}, f, separators=(",", ":"), sort_keys=True)
+        json.dump({"commit": commit, "rows": rows_out}, f, separators=(",", ":"), sort_keys=True)
     return 0
 
 
-def under(path, dirs):
-    d = os.path.dirname(path)
-    while d:
-        if d in dirs:
+def spec_match(path, spec):
+    """git's pathspec match, widened: the path or one of its directories
+    matches the spec as a prefix or as a glob (`*` matches `/` too)."""
+    if spec == "" or path == spec or path.startswith(spec + "/"):
+        return True
+    if not any(c in spec for c in "*?["):
+        return False
+    p = path
+    while p:
+        if fnmatch.fnmatchcase(p, spec):
             return True
-        d = os.path.dirname(d)
+        p = os.path.dirname(p)
     return False
 
 
-def plan(record_file, stale_file, paths):
+def listing_dir(path, tree):
+    """The directory whose listing an added (removed) path changes: the one
+    that holds the path's first component that is not in <tree>, the tree
+    before (after) the change."""
+    parts = path.split("/")
+    for n in range(1, len(parts) + 1):
+        if "/".join(parts[:n]) not in tree:
+            return "/".join(parts[:n - 1])
+    return None
+
+
+class Change:
+    """The paths of a change against the tree before it (files, dirs): a
+    path not in it is added, one in it that does not exist after (not in
+    <exists_after>) removed, any other modified."""
+
+    def __init__(self, before, paths, exists_after):
+        bfiles, bdirs = before
+        self.mod, self.add, self.rem = [], [], []
+        for p in paths:
+            if p not in bfiles:
+                self.add.append(p)
+            else:
+                (self.mod if p in exists_after else self.rem).append(p)
+        afiles = (bfiles - set(self.rem)) | set(self.add)
+        self.after = (afiles, dirs_of(afiles))
+        self.changed = self.mod + self.add + self.rem
+        self.named = self.add + self.rem
+        self.listings = {listing_dir(p, bfiles | bdirs) for p in self.add} | \
+            {listing_dir(p, self.after[0] | self.after[1]) for p in self.rem}
+        self.new = set()  # the added paths and the directories above them
+        for p in self.add:
+            while p and p not in self.new:
+                self.new.add(p)
+                p = os.path.dirname(p)
+
+    def reaches(self, r):
+        if not self.changed:
+            return False
+        git = set(r.get("git", []))
+        if "contents" in git or ("names" in git and self.named):
+            return True
+        if not self.new.isdisjoint(r.get("probes", [])) or not self.listings.isdisjoint(r.get("dirs", [])):
+            return True
+        rf = set(r.get("files", []))
+        if any(p in rf for p in self.changed):
+            return True
+        if any(spec_match(p, s) for s in r.get("ls_contents", []) for p in self.changed):
+            return True
+        return any(spec_match(p, s) for s in r.get("ls_names", []) for p in self.named)
+
+
+def cargo_target(path, packages):
+    """Whether cargo would find <path> as a target of a package (or it is a
+    manifest or lock file): cargo's discovery is not traced."""
+    if os.path.basename(path) in ("Cargo.toml", "Cargo.lock"):
+        return True
+    for pkg in packages:
+        rest = path if pkg == "" else path[len(pkg) + 1:] if path.startswith(pkg + "/") else None
+        if rest is not None and CARGO_TARGET.fullmatch(rest):
+            return True
+    return False
+
+
+def plan(record_file, stale_file, base, paths):
     with open(record_file) as f:
         record = json.load(f)
     commit = record["commit"]
     if subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], capture_output=True).returncode != 0:
         return 0  # the record's commit is not here: no row is valid
-    at_record = set(git_lines("ls-tree", "-r", "--name-only", commit))
     with open(stale_file) as f:
         stale = set(line.rstrip("\n") for line in f)
     if "ALL" in stale:
         return 0
-    wide = [p for p in paths if p not in at_record]
-    exists_now = set(git_lines("ls-files", "--", *paths)) if paths else set()
-    names_changed = any(p not in at_record or p not in exists_now for p in paths)
-    for p in wide:
-        print("wide %s" % p)
+    at_record = tree_at(commit)
+    # the change from the record's commit to the base: a row it reaches may
+    # read other files at the base than its record says (a script edited on
+    # main to read a new file); such a row reaches by its scopes
+    before, drift = at_record, set()
+    if base and git_lines("rev-parse", base + "^{commit}")[0] != git_lines("rev-parse", commit + "^{commit}")[0]:
+        before = tree_at(base)
+        moved = git_lines("diff", "--no-renames", "--name-only", commit, base)
+        d = Change(at_record, moved, before[0])
+        drift = {label for label, r in record["rows"].items() if d.reaches(r)}
+        print("drift %d %d" % (len(moved), len(drift)))
+    exists_now = set(git_lines("ls-files", "--", *paths)) | {p for p in paths if os.path.lexists(p)} if paths else set()
+    c = Change(before, paths, exists_now)
+    packages = {os.path.dirname(p) for p in before[0] | c.after[0] if os.path.basename(p) == "Cargo.toml"}
+    unignored = set(c.add) - ignored(c.add)
+    for p in c.add:
+        if p not in unignored or cargo_target(p, packages):
+            print("wide %s" % p)
     for label, r in sorted(record["rows"].items()):
-        if label in stale:
+        if label in stale or label in drift:
             continue
         print("valid %s" % label)
-        rf, rd = set(r["files"]), set(r["dirs"])
-        if ("contents" in r["git"] and paths) or ("names" in r["git"] and names_changed) or \
-                any(p in rf or ((p in rd or under(p, rd)) and (p not in at_record or p not in exists_now))
-                    for p in paths):
+        if c.reaches(r):
             print("want %s" % label)
     return 0
 
@@ -317,8 +531,8 @@ def plan(record_file, stale_file, paths):
 def main(argv):
     if len(argv) == 5 and argv[0] == "reduce":
         return reduce(*argv[1:])
-    if len(argv) >= 3 and argv[0] == "plan":
-        return plan(argv[1], argv[2], argv[3:])
+    if len(argv) >= 4 and argv[0] == "plan":
+        return plan(argv[1], argv[2], argv[3], argv[4:])
     sys.exit(__doc__)
 
 

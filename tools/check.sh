@@ -614,15 +614,20 @@ script_rows_changed() {
 # the record answers for (READ_VALID) is reached by what it read
 # (READ_WANT), not by its scopes; any other row by its scopes, as before.
 # A row's record does not answer when the row is not in it (new, failed,
-# a gap, or its reads were not all seen) or when its definition differs
+# a gap, or its reads were not all seen), when its definition differs
 # from the record's commit's script (script_rows_changed; when the
-# machinery differs, no record answers). A changed path that is not in the
-# tree at the record's commit (new) reaches by its scopes every row,
-# recorded or not (SCOPES_WIDE): no record knows who reads it.
+# machinery differs, no record answers), or when the change from the
+# record's commit to the merge base reaches it (it may read other files
+# now). A new path reaches the rows that list its directory or looked for
+# it by name (tools/check_reads.py plan). An added path the record cannot
+# answer for (a target cargo would find, a path .gitignore ignores) reaches
+# by its scopes every row, recorded or not (SCOPES_WIDE), and a row that
+# runs a tests/ target the path reaches (TESTS_WIDE, check_tests_reach.py).
 declare -A READ_VALID=() READ_WANT=()
 SCOPES_WIDE=
+TESTS_WIDE=
 reads_plan() {
-  local commit base_sh stale line wide=() why
+  local commit base_sh stale line wide=() why drift=
   commit=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS" 2>/dev/null)
   if [ -z "$commit" ] || ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
     echo "check.sh: reads record $YAKOGL_CHECK_READS: unreadable, or its commit is not here: every row by its scopes"
@@ -647,15 +652,24 @@ reads_plan() {
     "valid "*) READ_VALID[${line#valid }]=1 ;;
     "want "*) READ_WANT[${line#want }]=1 ;;
     "wide "*) wide+=("${line#wide }") ;;
+    "drift "*) drift=${line#drift } ;;
     esac
-  done < <(python3 -I tools/check_reads.py plan "$YAKOGL_CHECK_READS" "$stale" $changed_paths)
+  done < <(python3 -I tools/check_reads.py plan "$YAKOGL_CHECK_READS" "$stale" "$CHANGED_BASE" $changed_paths)
   rm -f "$base_sh" "$stale"
   if [ "${#wide[@]}" -gt 0 ]; then
     owned_scopes_load "${wide[@]}"
     SCOPES_WIDE=$(for line in "${wide[@]}"; do scope_of_path "$line"; done | sort -u | tr '\n' ' ')
     case " $SCOPES_WIDE " in *" all "*) SCOPES_WIDE=all ;; esac
+    # the targets of tests/ the wide paths there reach (ALL: every one)
+    line=$(for why in "${wide[@]}"; do case "$why" in tests/*) echo "$why" ;; esac; done)
+    if [ -n "$line" ]; then
+      # shellcheck disable=SC2086  # the paths are words
+      TESTS_WIDE=$(python3 -I tools/check_tests_reach.py $line 2>/dev/null) || TESTS_WIDE=ALL
+      case "$TESTS_WIDE" in WIDEN) SCOPES_WIDE=all ;; "") TESTS_WIDE=ALL ;; esac
+    fi
   fi
-  echo "check.sh: reads record of ${commit:0:10}: ${#READ_VALID[@]} row(s) answer by what they read, ${#READ_WANT[@]} of them reached; ${#wide[@]} path(s) new since it, by their scopes: ${SCOPES_WIDE:-none}"
+  [ -z "$drift" ] || echo "check.sh: reads record of ${commit:0:10}: the change from it to ${CHANGED_BASE:0:10} (${drift% *} path(s)) reaches ${drift#* } recorded row(s); they reach by their scopes"
+  echo "check.sh: reads record of ${commit:0:10}: ${#READ_VALID[@]} row(s) answer by what they read, ${#READ_WANT[@]} of them reached; ${#wide[@]} added path(s) it cannot answer for, by their scopes: ${SCOPES_WIDE:-none}${TESTS_WIDE:+; tests/ targets: ${TESTS_WIDE% }}"
 }
 # 0 when the row with this label and command runs for a change of this
 # script: its definition changed, or its program reads tools/check.sh (a
@@ -704,8 +718,11 @@ if [ -n "$CHANGED_BASE" ]; then
   if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
     changed_paths=$(printf '%s\n' $YAKOGL_CHECK_PATHS)
   else
-    changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
-      git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
+    # --no-renames: a moved file is its old path removed and its new one
+    # added; a rename shows only the new path, and the old one's readers
+    # and scopes would not be reached
+    changed_paths=$( { git diff --no-renames --name-only "$CHANGED_BASE" HEAD
+      git status --porcelain --no-renames | cut -c4-; } | sort -u | grep . )
   fi
   # A change of this script or of a check.rows file runs the rows whose
   # definition it changed, not every row (rows_changed_by_script below); when
@@ -774,15 +791,20 @@ tests_narrow_row() {
 # 0 when the rows under the current `scope` line are selected.
 wanted() {
   local s
-  # a row the reads record answers for: what it read, and the new paths
+  # a row the reads record answers for: what it read, and the added paths
+  # the record cannot answer for
   if [ -n "${label-}" ] && [ -n "${READ_VALID[$label]+x}" ]; then
     [ -n "${READ_WANT[$label]+x}" ] && return 0
     [ "$SCOPES_WIDE" = all ] && return 0
     for s in $ROW_SCOPES; do
-      # `all` and `licence` rows are reached by any new path, as before
+      # `all` and `licence` rows are reached by any such path, as before
       [ "$s" = all ] || [ "$s" = licence ] && [ -n "$SCOPES_WIDE" ] && return 0
       case " $SCOPES_WIDE " in *" $s "*) return 0 ;; esac
     done
+    if [ -n "$ROW_TESTS" ] && [ -n "$TESTS_WIDE" ]; then
+      [ "$TESTS_WIDE" = ALL ] && return 0
+      for s in $ROW_TESTS; do case " $TESTS_WIDE " in *" $s "*) return 0 ;; esac; done
+    fi
     return 1
   fi
   if [ "$SCOPES" = all ]; then
@@ -2105,6 +2127,12 @@ live_test_targets() {
   cargo_args=("${kept[@]}")
 }
 
+# untraced <command...>: in a recording run, the command's programs run
+# without the trace (cargo_test's cache keys); else the command as it is.
+untraced() {
+  if [ -n "$READS_DIR" ]; then (unset LD_PRELOAD; "$@"); else "$@"; fi
+}
+
 # row_phase <build|tests> <start>: the seconds since <start> go to the row's
 # times (row_times).
 row_phase() {
@@ -2205,7 +2233,13 @@ for line in sys.stdin:
   fi
   local envk treek_lib treek_other
   # A key that could not be made is a red row, never an empty key.
-  envk=$(test_env_key) && treek_lib=$(test_tree_key lib) && treek_other=$(test_tree_key other) &&
+  #
+  # In a recording run the keys are made outside the trace: what they read
+  # (every file under TEST_TREE_PATHS, every .rs file for the environment
+  # variable names) decides only whether a binary that passed on main runs
+  # again, never what the row's binaries do. The record then names what the
+  # binaries themselves read (tools/check_reads.py).
+  envk=$(untraced test_env_key) && treek_lib=$(untraced test_tree_key lib) && treek_other=$(untraced test_tree_key other) &&
     [ ${#envk} -eq 64 ] && [ ${#treek_lib} -eq 64 ] && [ ${#treek_other} -eq 64 ] || {
     echo "cargo_test: the cache key could not be made (env '${envk-}', tree '${treek_other-}', lib tree '${treek_lib-}')"
     echo "0 0" >> "$TEST_STATE/counts"
@@ -2232,7 +2266,9 @@ for line in sys.stdin:
     hashes+=("$h")
     exes+=("$exe")
     entry="$TEST_OK_DIR/$h"
-    if [ -s "$entry" ] && [ -f "$entry.log" ]; then
+    # A recording run runs every binary: one skipped would read nothing,
+    # and the record would not know what it reads when it runs.
+    if [ -z "$READS_DIR" ] && [ -s "$entry" ] && [ -f "$entry.log" ]; then
       echo "skip   $label (passed on main $(head -1 "$entry"))" >&3
       [ "${YAKOGL_CHECK_VERBOSE-}" = 1 ] && echo "       key $h" >&3
       cp "$entry.log" "$logs/$i.log" && echo 0 > "$logs/$i.rc"
@@ -2489,10 +2525,7 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
 # lines. A record that cannot be made is said and fails no row: a pull
 # request without a record reaches its rows by their scopes, as before.
 reads_reduce() {
-  {
-    cat "$READS_DIR"/rows/* 2>/dev/null
-    printf '#tree %s\n' "${TEST_TREE_PATHS[@]}"
-  } > "$READS_DIR/rows.tsv"
+  cat "$READS_DIR"/rows/* > "$READS_DIR/rows.tsv" 2>/dev/null
   if env -u LD_PRELOAD python3 -I tools/check_reads.py reduce "$READS_DIR/trace" "$READS_DIR/rows.tsv" \
     "$(git rev-parse HEAD)" "$READS_DIR/record.json"; then
     echo "check.sh: the reads record: $READS_DIR/record.json ($(du -h "$READS_DIR/record.json" | cut -f1))"
