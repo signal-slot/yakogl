@@ -11,6 +11,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_narrow_int_rt_v3d
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",

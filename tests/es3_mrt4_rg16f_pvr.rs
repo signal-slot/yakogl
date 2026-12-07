@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 //! RG16F at COLOR_ATTACHMENT3 beside three RGBA8 on the PowerVR (plan #368,
 //! item rg16f-pin-pvr; defect D3 of item mesa-rt4-pvr).

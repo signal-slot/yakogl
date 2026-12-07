@@ -48,6 +48,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_spill_pvr
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 #![cfg(all(
     feature = "host-test",
     feature = "test-knobs",
