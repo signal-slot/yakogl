@@ -46,7 +46,7 @@ const ZS_DUMP: &str = include_str!("../../tools/mali/board-dump/preload-zs-2026-
  * view of preload_zs.c's target and D24S8, the descriptor buffer at ZS_DESC */
 const MSAA_DUMP: &str = include_str!("../../tools/mali/board-dump/msaa-preload-2026-10-23.txt");
 
-fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
+pub(super) fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
     let fragment = stage == ShaderStage::FRAGMENT;
     ShaderMeta {
         no_psiz_offset: None,
@@ -67,6 +67,58 @@ fn meta(stage: ShaderStage) -> ShaderMeta<'static> {
         writes_coverage: false,
         writes_global: false,
         ubo: &[],
+    }
+}
+
+/// The frame's draw: a quad of 6 vertices over the whole `target`,
+/// depth-tested (LESS, writes on) when `zs`.
+pub(super) fn one_draw<'a>(
+    vs: &'a Program<'a>,
+    fs: &'a Program<'a>,
+    attributes: &'a [VertexAttribute],
+    target: Target,
+    zs: bool,
+) -> DrawCall<'a> {
+    DrawCall {
+        sample_mask: 0xf,
+        vs,
+        fs,
+        primitive: Topology::Triangles,
+        first_vertex: 0,
+        vertex_count: 6,
+        instance_count: 1,
+        indices: None,
+        attributes,
+        viewport: Viewport {
+            x: 0,
+            y: 0,
+            width: target.width as i32,
+            height: target.height as i32,
+            near: 0.0,
+            far: 1.0,
+        },
+        scissor: None,
+        line_width: 1.0,
+        /* a window's layouts are the pbuffer's, top-down */
+        flip_y: target.format != TargetFormat::Rgba8888,
+        blend_color: [0.0; 4],
+        vs_uniforms: &[],
+        fs_uniforms: &[],
+        zs: if zs {
+            DepthStencilState { depth_func: Func::LESS, depth_write: true, ..DepthStencilState::OFF }
+        } else {
+            DepthStencilState::OFF
+        },
+        colour_mask: 0xf,
+        front_cw: false,
+        cull: Cull::None,
+        textures: &[],
+        vs_textures: &[],
+        occlusion_query: None,
+        alpha_to_coverage: false,
+        blend_shader: None,
+        blend: None,
+        polygon_offset: None,
     }
 }
 
@@ -105,47 +157,7 @@ fn build(desc_base: u64, target: Target, zs: Option<ZsMode>) -> (Vec<u8>, u64, u
             components: 4,
             instance_divisor: 0,
         }];
-        let draw = DrawCall {
-            sample_mask: 0xf,
-            vs: &vs,
-            fs: &fs,
-            primitive: Topology::Triangles,
-            first_vertex: 0,
-            vertex_count: 6,
-            instance_count: 1,
-            indices: None,
-            attributes: &attributes,
-            viewport: Viewport {
-                x: 0,
-                y: 0,
-                width: target.width as i32,
-                height: target.height as i32,
-                near: 0.0,
-                far: 1.0,
-            },
-            scissor: None,
-            line_width: 1.0,
-            /* a window's layouts are the pbuffer's, top-down */
-            flip_y: target.format != TargetFormat::Rgba8888,
-            blend_color: [0.0; 4],
-            vs_uniforms: &[],
-            fs_uniforms: &[],
-            zs: if zs.is_some() {
-                DepthStencilState { depth_func: Func::LESS, depth_write: true, ..DepthStencilState::OFF }
-            } else {
-                DepthStencilState::OFF
-            },
-            colour_mask: 0xf,
-            front_cw: false,
-            cull: Cull::None,
-            textures: &[],
-            vs_textures: &[],
-            occlusion_query: None,
-            alpha_to_coverage: false,
-            blend_shader: None,
-            blend: None,
-            polygon_offset: None,
-        };
+        let draw = one_draw(&vs, &fs, &attributes, target, zs.is_some());
         let mut cs = Stream::new(&mut words, 92);
         let mut open = begin_frame(&mut desc, &mut cs).unwrap();
         /* the program's own preload word ("R48-R63: 0x3000": r60, r61) */
