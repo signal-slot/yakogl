@@ -83,6 +83,7 @@ in the check.rows file of the directory of what it checks:
     uses: w:rgx-target
     rowkey: key_python_row tools/pvr/km
     needs: build/x/y.bin (how to make it)
+    weight: 2
 
 - `row:` is the label: the kind padded to eight columns (tools, run,
   gen, cc, sha256, host, test, clippy, check, build, zephyr) and the text,
@@ -99,7 +100,10 @@ in the check.rows file of the directory of what it checks:
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
-  row is a gap naming it).
+  row is a gap naming it), `weight:` the cores the row keeps busy, for a
+  row that starts several processes itself (check.sh's `weight`; without
+  it, check.sh gives the row the weight of its runner: the pool in
+  check.sh).
 - `gap-unless:` (a script's header only) a command, plain words without
   blanks or quotes, that check.sh runs from the top of the checkout as it
   plans the row: exit 0 and the row is planned; otherwise the row is a gap,
@@ -150,7 +154,7 @@ in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
     <branch> US <declaring path> US <label> US <scopes> US <uses> US
-    <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick>
+    <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
     US <command word> US ...
 
 <branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
@@ -163,7 +167,7 @@ label declared twice, a command the shell cannot split, a first word with a
 rowkey that does not start with a key_* function, a `needs:` without its
 how, a `gap-unless:` or `quick:` in a check.rows file, a `gap-unless:`
 whose words have a blank or whose first word with a `/` is not a tracked
-file, a `quick:` other than `no`, and every reason --scopes refuses the claims for. In a script's
+file, a `quick:` other than `no`, a weight that is not a count, and every reason --scopes refuses the claims for. In a script's
 header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
 a `scope:` that shares no scope with the script's own path (a change of
@@ -210,7 +214,7 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight")
 # the keys only a script's header row has (check.sh does not carry them in
 # a row's definition: a change of the header is a change of the script,
 # which reaches the row by the script's scopes)
@@ -563,6 +567,10 @@ def row_blocks(files, claims, bad):
                 if not needs or not how:
                     bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
                     continue
+            weight = b["weight"][1].strip() if "weight" in b else ""
+            if "weight" in b and not re.fullmatch(r"[1-9][0-9]*", weight):
+                bad.append("%s:%d: a weight is a count of cores" % (path, b["weight"][0]))
+                continue
             other = [k for k in HEADER_ONLY_KEYS if k in b]
             if other and path not in SCRIPTS:
                 bad.append("%s:%d: '%s:' is a key of a script's header row, not of a check.rows block"
@@ -592,7 +600,7 @@ def row_blocks(files, claims, bad):
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch
             branch = "zephyr" if m.group(1) == "zephyr" else "row"
             got.append(US.join([branch, path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how,
-                                gap_unless, quick] + words))
+                                gap_unless, quick, weight] + words))
     return got
 
 
