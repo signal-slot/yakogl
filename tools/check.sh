@@ -5225,9 +5225,9 @@ fi
 # The precompiled tables (yakogl-precompile, tools/precompile/prove.sh): for
 # each build, the whole list's table made twice is the same bytes, each of
 # its rows is what the compiler makes for that row alone in a fresh cache,
-# its row and code-byte counts and those of two applications' sublists
-# (femtovg; gl_test's ES 1.00 build) are tests/fixtures/precompile_counts.txt's,
-# and it compiles against the library. Measured on a warm tree, the tool's
+# each source's row and code-byte counts in it and in two applications'
+# sublists (femtovg; gl_test's ES 1.00 build) are the run's file under
+# tests/fixtures/precompile_counts/, and it compiles against the library. Measured on a warm tree, the tool's
 # build for each feature set included: 51 s (PowerVR), 164 s (GC7000), 35 s
 # and 5 s (their ES 2.0 builds), so not in --quick.
 #
@@ -5242,9 +5242,10 @@ fi
 # they were compiled from), the toolchain (rustc compiles the table against
 # the rlib), and what the tool reads at run time, measured with strace on
 # 2026-10-12 (gpu-vivante,report-es2): the list and its sources
-# (tools/shaders), the pinned counts and the refusal lists
-# (tests/fixtures/precompile_*, online_refused_*). Not in the key: the commit
-# and `git status`, which the tool writes into the table as its mark. `--verify`
+# (tools/shaders), the pinned counts (tests/fixtures/precompile_counts/) and
+# the refusal lists (tests/fixtures/precompile_*, online_refused_*). Not in
+# the key: the commit and `git status`, which the tool writes into the table
+# as its mark. `--verify`
 # does compare marks, but the two it compares are made by the same row from
 # the same checkout, so the commit's value cannot change the verdict; a
 # checkout that changes during the row can (seen 2026-10-12: a file edited
@@ -5259,7 +5260,7 @@ key_prove() {
     read -r tool rlib <<< "$out"
     key_program tool "$tool" && key_exe rlib "$rlib" || return 1
   fi
-  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders \
+  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
     ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
 }
 # The input key of the Mesa table (mesa_table_repro): the yakogl-tools

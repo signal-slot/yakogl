@@ -136,13 +136,13 @@ below puts its code in `select.rs`, either at selection time (`src`,
   (`mod.rs:129-130`). `fold::fold_float` (`fold.rs:24`) is called, not
   changed. `lower.rs` (the front end: `mat_times_column` `lower.rs:6115`,
   `Lower::reciprocal`, the constructors) is not touched. So
-  `src/pvr/internal.rs`, `tests/reference/*.rs` and the `pvr`/`v3d` lines
-  of `tests/fixtures/precompile_counts.txt` cannot move. The check is
+  `src/pvr/internal.rs`, `tests/reference/*.rs` and the `powervr` files
+  of `tests/fixtures/precompile_counts/` cannot move. The check is
   the CI gate (`tools/check.sh`): it rebuilds those generated files
   and compares the bytes.
 - **What moves on the GC side.** Every design shortens GC programs, so each
   item re-pins in its own commit:
-  - the six `gc7000` lines of `tests/fixtures/precompile_counts.txt`
+  - the `gc7000` files of `tests/fixtures/precompile_counts/`
     (`PRECOMPILE_PIN_WRITE=1 tools/precompile/prove.sh gpu-vivante`, and
     again with `gpu-vivante,report-es2`);
   - the pins in `tests/gc_terrain_shader_count.rs` and

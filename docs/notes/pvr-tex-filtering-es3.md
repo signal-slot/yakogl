@@ -339,7 +339,7 @@ kinds of things. From that commit's message, the applier must expect:
   the off arms of `tests/es3_pvr_3d.rs`;
 - tests that model a volume as the grid and must set the switch to 0 under
   their lock, as `tests/usc_limits.rs` does for the array and the cube;
-- `tests/fixtures/precompile_counts.txt` and `tools/precompile/prove.sh
+- `tests/fixtures/precompile_counts/` and `tools/precompile/prove.sh
   gpu-powervr` if a precompiled program samples a `sampler3D`
   (`src/shaderc/precompiled.rs:165` already makes the table depend on the
   switch standing at its default);
