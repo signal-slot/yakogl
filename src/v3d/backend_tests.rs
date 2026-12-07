@@ -2762,16 +2762,26 @@ fn the_clear_program_is_built_once_and_a_failed_one_refuses_the_quad() {
 /// with four components: per pixel, RT 7 - 0, TLB_TYPE_F32_COLOR, size 4 - 1
 /// (`select.rs: tlb_config_32b(0, 4)`; Mesa 26.2.1 nir_to_vir.c:1963-1977).
 /// An f16 vec4 write to RT 0 is the TLB's default and takes no config.
+#[cfg(not(feature = "report-es2"))]
 const TLB_CONFIG_32B_RT0_VEC4: u32 = 0xffff_ff3f;
 
 /// Does the program write its colour as 32-bit words (the TLBU config is
 /// among its constant uniforms)?
+#[cfg(not(feature = "report-es2"))]
 fn writes_32bit_words(q: &SeenDraw) -> bool {
     q.fs_uniforms.contains(&V3dUniform { contents: V3D_QUNIFORM_CONSTANT, data: TLB_CONFIG_32B_RT0_VEC4 })
 }
 
 /// Raw clear words with an all-ones word and a signalling-NaN pattern among
 /// them: the quad must hand them over as bits, never as floats.
+///
+/// The tests that build the integer clear program (`CLEAR_FS_INT`, GLSL ES
+/// 3.00) are not compiled in a `report-es2` build: its compiler refuses
+/// GLSL ES 3.00 (shaderc/online/pp.rs `out_of_scope`) and its GL core has
+/// no integer colour target (gl/framebuffer.rs). What such a build does
+/// instead is pinned by
+/// `a_report_es2_build_refuses_the_es3_clear_quads_by_name`.
+#[cfg(not(feature = "report-es2"))]
 const INT_CLEAR_BITS: [u32; 4] = [1, 0xffff_fffe, 0x7f80_0001, 0xffff_ffff];
 
 /// A scissored clear of an integer target (the GL core's `clear_quad`) is
@@ -2785,6 +2795,7 @@ const INT_CLEAR_BITS: [u32; 4] = [1, 0xffff_fffe, 0x7f80_0001, 0xffff_ffff];
 /// Revert check: with the refusal back, the draw is -EINVAL and nothing is
 /// recorded; with the float program, the uniforms hold no 32-bit config.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the integer clear program is GLSL ES 3.00; see INT_CLEAR_BITS
 fn a_scissored_integer_clear_is_the_integer_programs_quad() {
     let rig = Rig::new();
     rig.init();
@@ -2816,6 +2827,7 @@ fn a_scissored_integer_clear_is_the_integer_programs_quad() {
 /// on the first quad that needs it, and an RGBA8 quad keeps the float
 /// program (f16 pairs, no 32-bit config).
 #[test]
+#[cfg(not(feature = "report-es2"))] // the integer clear program is GLSL ES 3.00; see INT_CLEAR_BITS
 fn a_masked_integer_clear_is_the_integer_quad_and_rgba8_keeps_the_float_program() {
     let rig = Rig::new();
     rig.init();
@@ -2850,6 +2862,7 @@ fn a_masked_integer_clear_is_the_integer_quad_and_rgba8_keeps_the_float_program(
 /// with the clear's mask first, then the application's draw with its own,
 /// in one job.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the integer clear program is GLSL ES 3.00; see INT_CLEAR_BITS
 fn a_masked_integer_clear_fused_into_a_draw_is_the_quad_then_the_draw() {
     let rig = Rig::new();
     rig.init();
@@ -4164,18 +4177,28 @@ fn attachments_the_job_builder_cannot_take_are_refused_by_name() {
     assert_eq!(draw(&d), -ENOTSUP);
     assert_eq!(rig.logs_with("4x multisampling of several colour attachments"), 1);
     assert!(rig.draws().is_empty() && rig.jobs().is_empty(), "nothing was recorded");
-    let mut d = mrt_draw(&rig, &p, 2);
-    d.clear_quad = true;
-    (d.scissor, d.scissor_rect) = (true, [8, 4, 16, 32]);
-    assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
-    assert_eq!(rig.logs_with("a scissored or masked colour clear of several colour attachments"), 0);
-    assert_eq!(rig.draws().len(), 2, "the clear quad, then the draw");
+    #[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
+    {
+        let mut d = mrt_draw(&rig, &p, 2);
+        d.clear_quad = true;
+        (d.scissor, d.scissor_rect) = (true, [8, 4, 16, 32]);
+        assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
+        assert_eq!(rig.logs_with("a scissored or masked colour clear of several colour attachments"), 0);
+        assert_eq!(rig.draws().len(), 2, "the clear quad, then the draw");
+    }
 }
 
 /* ---- a scissored or masked colour clear of several attachments ------------------ */
 
 /// RT 3 of a four-attachment draw (a stand-in's count: the GL core's limit
 /// is three, tests/es3_four_rt_v3d.rs).
+///
+/// The tests that build a several-attachment clear program
+/// (clear_mrt.rs, GLSL ES 3.00) are not compiled in a `report-es2` build:
+/// its compiler refuses GLSL ES 3.00 (shaderc/online/pp.rs `out_of_scope`),
+/// and an ES 2.0 application has one draw buffer (GL_EXT_draw_buffers is not
+/// claimed). What such a build does instead is pinned by
+/// `a_report_es2_build_refuses_the_es3_clear_quads_by_name`.
 const RT3: u64 = TARGET + 0x0030_0000;
 
 /// A clear-only draw (glClear: every draw buffer, mask 0xf, no scissor) on
@@ -4198,6 +4221,7 @@ fn scissored(c: &mut GlesDraw) {
 
 /// The TLBU configs among the quad's constant uniforms, sorted: one per RT
 /// whose write needs one (every 32-bit write; an f16 write to any RT but 0).
+#[cfg(not(feature = "report-es2"))]
 fn tlb_configs(q: &SeenDraw) -> Vec<u32> {
     use crate::shaderc::online::v3d::select::{tlb_config_32b, tlb_config_f16};
     let known: Vec<u32> = (0..4).flat_map(|rt| [tlb_config_32b(rt, 4), tlb_config_f16(rt, 4)]).collect();
@@ -4209,16 +4233,19 @@ fn tlb_configs(q: &SeenDraw) -> Vec<u32> {
 }
 
 /// The configs a quad is expected to carry, in `tlb_configs`' order.
+#[cfg(not(feature = "report-es2"))]
 fn configs(c: &[u32]) -> Vec<u32> {
     let mut v = c.to_vec();
     v.sort_unstable();
     v
 }
 
+#[cfg(not(feature = "report-es2"))]
 fn config_32b(rt: u32) -> u32 {
     crate::shaderc::online::v3d::select::tlb_config_32b(rt, 4)
 }
 
+#[cfg(not(feature = "report-es2"))]
 fn config_f16(rt: u32) -> u32 {
     crate::shaderc::online::v3d::select::tlb_config_f16(rt, 4)
 }
@@ -4227,6 +4254,7 @@ fn config_f16(rt: u32) -> u32 {
 /// quad (`assert_is_the_quad`), with the fragment block holding the clear's
 /// four words once per cleared RT (`cleared` of them), read as dwords
 /// `0..4 * cleared`.
+#[cfg(not(feature = "report-es2"))]
 fn assert_is_the_mrt_quad(rig: &Rig, q: &SeenDraw, c: &GlesDraw, cleared: usize) {
     assert_ne!(q.fs_code, FS_USC as u32, "the clear program's code, not the application's");
     assert_eq!((q.prim, q.count, q.indexed), (V3D_PRIM_TRIANGLES, 6, false));
@@ -4251,6 +4279,7 @@ fn assert_is_the_mrt_quad(rig: &Rig, q: &SeenDraw, c: &GlesDraw, cleared: usize)
 /// four words three times. Revert check: with the refusal back the draw is
 /// -EINVAL and nothing is recorded.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_scissored_clear_of_mixed_attachments_is_one_quad_of_every_class() {
     let rig = Rig::new();
     rig.init();
@@ -4282,6 +4311,7 @@ fn a_scissored_clear_of_mixed_attachments_is_one_quad_of_every_class() {
 /// stay loaded. The class is per RT: an integer RT 1 of three, then a float
 /// RT 2 behind an integer RT 0.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_clear_buffer_of_one_attachment_of_several_writes_that_rt_alone() {
     let rig = Rig::new();
     rig.init();
@@ -4319,6 +4349,7 @@ fn a_clear_buffer_of_one_attachment_of_several_writes_that_rt_alone() {
 /// scissored; fused into a draw, the quad first with the clear's mask, then
 /// the draw with its own, in one job.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_masked_clear_of_several_attachments_is_one_quad_with_the_job_wide_mask() {
     let rig = Rig::new();
     rig.init();
@@ -4383,6 +4414,7 @@ fn an_unscissored_unmasked_clear_of_several_attachments_stays_the_tlbs() {
 /// on the one quad: depth test ALWAYS with the write, stencil REPLACE, the
 /// colour of every RT.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn depth_and_stencil_ride_on_the_several_attachment_quad() {
     let rig = Rig::new();
     rig.init();
@@ -4408,6 +4440,7 @@ fn depth_and_stencil_ride_on_the_several_attachment_quad() {
 /// (`TLB_CONFIG_32B_RT0_VEC4`) as at RT 1; a half-float attachment stays
 /// `Float` (f16 pairs).
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_32bit_float_attachment_is_cleared_as_raw_words_and_a_half_float_one_as_halves() {
     let rig = Rig::new();
     rig.init();
@@ -4437,6 +4470,7 @@ fn a_32bit_float_attachment_is_cleared_as_raw_words_and_a_half_float_one_as_halv
 /// by the quad: the program leaves its RT out, and a glClearBuffer that
 /// names it alone draws nothing at all.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_none_draw_buffer_is_left_out_of_the_several_attachment_quad() {
     let rig = Rig::new();
     rig.init();
@@ -4469,6 +4503,7 @@ fn a_none_draw_buffer_is_left_out_of_the_several_attachment_quad() {
 /// without a flush (the OSAL holds its freed code for the jobs that may
 /// fetch it) and built again when asked.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn several_attachment_clear_programs_are_kept_per_pattern_and_the_oldest_given_up() {
     let rig = Rig::new();
     rig.init();
@@ -4524,6 +4559,7 @@ fn several_attachment_clear_programs_are_kept_per_pattern_and_the_oldest_given_u
 /// its pattern by its own name, and only those: another pattern and the
 /// one-attachment quad still draw.
 #[test]
+#[cfg(not(feature = "report-es2"))] // the several-attachment program is GLSL ES 3.00; see RT3
 fn a_failed_several_attachment_clear_program_refuses_only_its_pattern() {
     let rig = Rig::new();
     rig.init();
@@ -4543,6 +4579,40 @@ fn a_failed_several_attachment_clear_program_refuses_only_its_pattern() {
     scissored(&mut one);
     assert_eq!(draw(&one), 0, "{:?}", rig.gl.logs());
     assert_eq!(rig.draws().len(), 2, "the other pattern's quad and the one-attachment quad");
+}
+
+/// What a `report-es2` build does with the clear quads whose programs are
+/// GLSL ES 3.00 (INT_CLEAR_BITS, RT3): its compiler refuses them, so a
+/// scissored clear of an integer target or of several attachments is
+/// refused by name, the compiler's reason in the log, and nothing is
+/// recorded; the one-attachment quad (GLSL ES 1.00) still draws.
+#[test]
+#[cfg(feature = "report-es2")]
+fn a_report_es2_build_refuses_the_es3_clear_quads_by_name() {
+    const ES2: &str = "the vertex shader did not compile: 0:1: '#version' : GLSL ES 3.00 source; \
+                       this build reports OpenGL ES 2.0";
+    let rig = Rig::new();
+    rig.init();
+    let mut int = clear_only(&rig);
+    int.target_format = GLES_SURF_R32I;
+    scissored(&mut int);
+    assert_eq!(draw(&int), -EINVAL);
+    let logs = rig.gl.logs(); /* taken once: logs() empties the list */
+    let count = |w: &str| logs.iter().filter(|l| l.contains(w)).count();
+    assert_eq!(count(&format!("integer clear program did not build: {ES2}")), 1, "{logs:?}");
+    assert_eq!(count("the integer clear program did not build, so a clear"), 1, "{logs:?}");
+    let mut mrt = mrt_clear(&rig, &[GLES_SURF_RGBA8888, GLES_SURF_RGBA8888]);
+    scissored(&mut mrt);
+    assert_eq!(draw(&mrt), -EINVAL);
+    let logs = rig.gl.logs();
+    let count = |w: &str| logs.iter().filter(|l| l.contains(w)).count();
+    assert_eq!(count(&format!("several-attachment clear program did not build: {ES2}")), 1, "{logs:?}");
+    assert_eq!(count("the several-attachment clear program did not build, so a clear"), 1, "{logs:?}");
+    assert!(rig.draws().is_empty(), "nothing was recorded");
+    let mut one = clear_only(&rig);
+    scissored(&mut one);
+    assert_eq!(draw(&one), 0, "{:?}", rig.gl.logs());
+    assert_eq!(rig.draws().len(), 1, "the one-attachment quad");
 }
 
 /// Another set of attachments is another job, as another RT 0 is: the RCL
