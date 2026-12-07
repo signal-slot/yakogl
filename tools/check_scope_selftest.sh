@@ -245,9 +245,7 @@ plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py tools/cts/RESULT
   "${stm32_paths[@]}" tools/vivante/gate_st.sh tools/probes/rpi_5/rpi5_hello/src/main.c
   tools/probes/verdin_imx95/imx95_scmi/src/main.c driver/samples/zephyr/glmark2/CMakeLists.txt
   driver/zephyr/lib/board/rpi5/rpi_wdog.c "${rpi_zero_paths[@]}" tools/v3d/shim71/clear.clif src/pvr/draw.rs
-  driver/zephyr/lib/board/imx8mp/board_imx8mp.c
-  "driver/zephyr/lib/board/include/yakogl_board.h driver/zephyr/lib/board/common/board_internal.h"
-  driver/rust/src/board/record.rs driver/samples/zephyr/glmark2/src/gm_perf_page.h
+  driver/samples/zephyr/glmark2/src/gm_perf_page.h
   tools/yakogl-tools/src/recordcmd.rs driver/tools/pvrlab/gl_test.c "src/gl/draw.rs docs/x.md"
   tools/mali/panthor/src/dev.rs tests/es3_srgb.rs tests/common/mod.rs "tests/es3_tf_api.rs src/gl/draw.rs"
   tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" "${not_treekey_paths[@]}" src/gl/draw.rs
@@ -291,13 +289,22 @@ expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*ski
 # a tools file, and it holds the rows that read documents.
 tools_plan=$(plan tools/cts/deqp-uart-tally.py)
 same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(rows 'plan|gap' "$out")"
-for row in "cargo fmt --check" \
-  "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
-  "tools   cts-selftest.sh check 38" \
-  "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)"; do
-  printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
+# scoped_rows <scope>...: the rows of the full listing (plan or gap) that one
+# of the scopes reaches
+scoped_rows() {
+  awk -F'\t' -v want=" $* " '/^(plan|gap) / {
+    s = $2; sub(/^reach /, "", s); sub(/;.*/, "", s); n = split(s, w, " ")
+    for (i = 1; i <= n; i++) if (index(want, " " w[i] " ")) { print substr($1, 7); break } }' "$pl/listing"
+}
+# planned <label> <rows> <plan output>: each of <rows> is planned (or a gap)
+planned() {
+  local miss
   checks=$((checks + 1))
-done
+  miss=$(comm -23 <(printf '%s\n' "$2" | grep . | sort -u) <(rows 'plan|gap' "$3" | sort -u))
+  [ -z "$miss" ] || { echo "FAIL $1:"; printf '%s\n' "$miss" | sed 's/^/  not planned: /'; fails=$((fails + 1)); }
+}
+# every row the tools, licence and all scopes reach: the documents' readers
+planned "docs: every row of the tools, licence and all scopes" "$(scoped_rows tools licence all)" "$out"
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 want docs/es3-cts-failures.md "docs tools"
 want docs/es3/host-gles3-tip.tsv "docs tools"
@@ -408,27 +415,22 @@ for p in "${rpi_zero_paths[@]}"; do
   expect "rpi_zero_2w $p: the upstream hash row" \
     '^plan  sha256  driver/ Zephyr files for rpi_zero_2w' "$out"
 done
-# The licence audit reads every tracked file: any added or changed path reaches
-# its row, whatever scope the path has (7bd8a8e94 added data under tools/v3d
-# and no row that audits licences ran).
-out=$(plan tools/v3d/shim71/clear.clif)
-expect "licence audit: a v3d data file reaches it" '^plan  .*tools   licence audit' "$out"
-out=$(plan docs/standalone-boot.md)
-expect "licence audit: a docs file reaches it" '^plan  .*tools   licence audit' "$out"
+# The rows of the licence scope (the licence audit, the redaction scan) read
+# every tracked file: any added or changed path reaches them, whatever scope
+# the path has (7bd8a8e94 added data under tools/v3d and no row that audits
+# licences ran).
+licence_rows=$(scoped_rows licence)
+checks=$((checks + 1))
+[ -n "$licence_rows" ] || { echo "FAIL the licence scope reaches no row"; fails=$((fails + 1)); }
+for p in tools/v3d/shim71/clear.clif docs/standalone-boot.md src/pvr/draw.rs; do
+  planned "licence rows: a change of $p reaches them" "$licence_rows" "$(plan "$p")"
+done
 out=$(plan src/pvr/draw.rs)
-expect "licence audit: a pvr file reaches it" '^plan  .*tools   licence audit' "$out"
 expect "pvr: no firmware row" '^skip  test    yakogl-drivers gpu::mali on the board.s mali_csffw.bin' "$out"
-# The two host rows (2026-10-27) run every key file they compile or decode
-# with: a change to one of them reaches the row (they were rows of nothing
-# before, so a change that broke them stayed green).
-out=$(plan driver/zephyr/lib/board/imx8mp/board_imx8mp.c)
-expect "host rows: the board file reaches the latch model" '^plan  host    imx8mp latch model: waits per swap$' "$out"
-out=$(plan "driver/zephyr/lib/board/include/yakogl_board.h driver/zephyr/lib/board/common/board_internal.h")
-expect "host rows: the headers they compile reach the latch model" '^plan  host    imx8mp latch model: waits per swap$' "$out"
-out=$(plan driver/rust/src/board/record.rs)
-expect "host rows: the decoder reaches the PERF page row" '^plan  host    glmark2 PERF page' "$out"
+# The two host rows (2026-10-27): a change of each file their input key
+# names reaches the row (the own-files rule below; they were rows of nothing
+# before, so a change that broke them stayed green), and no more.
 out=$(plan driver/samples/zephyr/glmark2/src/gm_perf_page.h)
-expect "host rows: the pack header reaches the PERF page row" '^plan  host    glmark2 PERF page' "$out"
 expect "host rows: a sample header does not reach the latch model" '^skip  host    imx8mp latch model' "$out"
 out=$(plan tools/yakogl-tools/src/recordcmd.rs)
 expect "host rows: the decoder's crate reaches the PERF page row" '^plan  host    glmark2 PERF page' "$out"
@@ -521,8 +523,8 @@ expect "v3d: the whole-directory tests row" "$v3d_all" "$v3d_plan"
 count "v3d: the whole-directory tests row, once" "$v3d_all" 1 "$v3d_plan"
 expect "tests: no image" '^skip  zephyr  am62p gl_test image, -Werror' "$tests_plan"
 expect "tests: no table proof" '^skip  gen     precompiled table gpu-powervr:' "$tests_plan"
-expect "tests: fmt and the licence audit run" '^plan  cargo fmt --check$' "$tests_plan"
-expect "tests: the licence audit" '^plan  tools   licence audit' "$tests_plan"
+expect "tests: fmt runs" '^plan  cargo fmt --check$' "$tests_plan"
+planned "tests: the licence rows" "$licence_rows" "$tests_plan"
 # The rows a change confined to tests/ never plans: an image, a driver, cc, run
 # or check row, a check.sh or board tool. `+` after a kind, not a count of
 # spaces: a label pads its kind to eight columns (`tools   check.sh ...`), and
@@ -598,7 +600,8 @@ if ! printf '%s\n' "$reach_plan" | grep -q $'^plan  .*\treach '; then
   echo "FAIL YAKOGL_CHECK_PLAN=reach: no plan line says what reaches its row"; fails=$((fails + 1))
 fi
 # A change of each file a row names (a test target it runs, a tracked path in
-# its label) plans the row.
+# its label; for a row of a check.rows file, a file its command or its input
+# key names) plans the row.
 checks=$((checks + 1))
 if own=$(printf '%s\n' "$reach_plan" | python3 -I tools/check_row_reach.py --own-files); then
   echo "ok: every row is planned by a change of each file it names ($(printf '%s\n' "$own" | sed -n 's/^checked //p') row and file pairs)"
@@ -712,7 +715,9 @@ printf '%s\n' "$out" | grep -qxF "plan  ${first_block[2]}" ||
 expect "rows, a row block changed: no scope is reached" "^check.sh: --changed HEAD: 1 path\(s\), scopes: none\$" "$out"
 expect "rows, a row block changed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
 out=$(cat "$pl/rows.refused")
-expect "rows, a refused base: every row" "^      every row: a check.rows file is refused" "$out"
+# (the reason may be the refusal or what it leaves out of the base's rows:
+# a key function no row of the refused base uses is machinery there)
+expect "rows, a refused base: every row" "^      every row: " "$out"
 expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
 check_wants
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
