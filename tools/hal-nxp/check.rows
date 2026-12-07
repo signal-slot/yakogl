@@ -4,3 +4,9 @@
 # The generator of both i.MX register maps: the i.MX 8M Plus's rows
 # (vivante) and the i.MX 95's (drivers).
 scope: vivante drivers
+
+# The generator's self-test. Its comparisons with hal_nxp itself are rows of
+# tools/check.sh: they need HAL_NXP_DIR, and without it they are gaps.
+row: tools   hal-nxp gen_regs self-test
+run: python3 tools/hal-nxp/gen_regs.py --self-test
+scope: vivante tools

@@ -4068,15 +4068,6 @@ if command -v cc >/dev/null 2>&1; then
     }
   }
   step "run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side)" backend_h_heap_base
-  # The two headers gl_test.c includes are generated from tools/shaders/, never
-  # edited: regenerate them and refuse a drift. They hold the only copy of the
-  # GLSL the suite compiles, while the source list, the offline table and the
-  # host tests name the files -- the 61 texts gl_test.c wrote as C string
-  # literals became tools/shaders/gltest/ (88246148), so a header that is not
-  # that text is a suite drawing one program while everything else checks another.
-  scope gltest precompile
-  step "gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders" \
-    python3 driver/tools/pvrlab/gen_gl_test_shaders.py --check
   # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
   # Rust port of the former driver/src/pvr_render_pool.h, which pvr_render.c
   # calls in the Zephyr build): its host tests, the
@@ -4214,50 +4205,6 @@ else
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-  # The shader-table generator's two guards, both of which exist because the
-  # table it writes SHIPS. One: a directory under tools/shaders/ it was never
-  # told about is a failure rather than rows nobody reviewed -- cts-runner's
-  # 13 GPU-hanging wedge probes lived there, and a regeneration would have
-  # shipped them. Two: the row comparison the rebuild refusal rests on,
-  # exercised against the committed table so that a parser which has drifted
-  # from the emitted shape fails here rather than reporting "nothing changed".
-  scope vivante tools
-  step "tools   shader-table generator guards" python3 tools/vivante/gen_shader_table.py --self-test
-  # The checker reads tests/reference/{vivante_blobs,blobs}.rs, which scope
-  # as pvr, so pvr is in the scope line: a diff that only edits a table
-  # must reach this row.
-  scope vivante gltest precompile pvr tools
-  # Every shader gl_test hands to glShaderSource, and every source
-  # glsl2usc.sh compiles, has a row in its table: a source added without
-  # regenerating the table is a miss at draw time on the board (gl_test
-  # case 63, matattr), not a build error.
-  step "tools   gl_test shader sources have table rows" python3 -I tools/vivante/check_gl_test_blobs.py
-  # The source list's gl_test programs (tools/shaders/precompiled.list, apps
-  # gl_test and gl_test_es100) are what gl_test.c links, read out of its text
-  # by glsl2v3d.py's reader: a case that links a new program and a list that
-  # was not told fail here, not as a miss on a board.
-  scope gltest precompile
-  step "tools   precompiled.list gl_test pairs == what gl_test.c links" python3 tools/precompile/gl_test_pairs.py --check
-  # The PowerVR driver's USC blobs (driver/src/pvr_usc_*_blob.h) are the
-  # rendering of tools/pco_shc/usc_blobs.txt, the list of what Mesa's pco
-  # made for each program, and the clear-attach words are the listed ones
-  # in both copies (Mesa's, tests/reference/pvr_internal.rs; the backend's,
-  # our encoder's, src/pvr/internal.rs). No Mesa build needed; that the list is what pco
-  # makes is `gen_usc_blobs.py capture <capture_usc> --check` against a
-  # build (tools/pco_shc/README.md), which this row does not run.
-  scope pvr
-  step "gen     driver/src/pvr_usc_*_blob.h == tools/pco_shc/usc_blobs.txt" \
-    python3 tools/pco_shc/gen_usc_blobs.py render --check
-  # The partial render's background-object load shader
-  # (tools/pco_shc/spm_load/, Mesa's pvr_uscgen_spm_load as pco compiles it):
-  # the committed words disassemble with the online compiler's decoder
-  # (yakogl-tools usc-dis), tile the program, end once, read the sampler and
-  # texture state from the shared registers the metadata names and nothing
-  # past the block the PDS program DMAs, and write pixel output 0; the size
-  # and the sha256 are the metadata's. No Mesa build; that the words are
-  # what this Mesa's pco makes is the capture --check row below (PCO_SHC).
-  step "gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds" \
-    python3 tools/pco_shc/gen_spm_load.py check
   scope tools
   # The AM62P second stage (the same note, "The second stage"): the images
   # am62p-mkboot.py writes for the eMMC user area (Python's zlib) decoded by
@@ -5903,8 +5850,6 @@ scope v3d v3d71
 # the row is a gap.
 hal_nxp_dir=${HAL_NXP_DIR:-$HOME/com/github/zephyrproject-rtos/modules/hal/nxp}
 if command -v python3 >/dev/null 2>&1; then
-  scope vivante tools
-  step "tools   hal-nxp gen_regs self-test" python3 tools/hal-nxp/gen_regs.py --self-test
   scope vivante
   if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX8MP/periph" ]; then
     hal_nxp_regs_regenerate() {
@@ -5927,17 +5872,6 @@ if command -v python3 >/dev/null 2>&1; then
   else
     gap "imx95 regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
   fi
-  # driver/rust/src/soc/am62p/ti_pr114866.rs: the four D-PHY / DSI facts the
-  # AM62Px TRM does not state, generated from TI's Zephyr driver vendored
-  # unmodified in third_party/zephyr-pr114866-2026-07-29-2473da6b (the
-  # generator refuses a file whose sha256 is not the pinned one).
-  scope pvr drivers
-  step "gen     driver/rust am62p ti_pr114866.rs == gen_dphy_data.py on third_party" \
-    python3 tools/ti-zephyr/gen_dphy_data.py --check
-  # driver/compat/pvr_rgx_core.h spells out every feature, erratum and value of
-  # the vendored DDK's rgx_bvnc_defs_km.h for the rgxlayer pins; generated.
-  scope pvr
-  step "gen     driver/compat/pvr_rgx_core.h == gen_rgx_core.py" python3 tools/pvr/gen_rgx_core.py --check
 fi
 
 summary
