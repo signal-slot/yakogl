@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The glmark2 image's host check (tools/check_rows.py --blocks).
+
+# The glmark2 image's PERF page (src/gm_perf_page.h) packed on the host and
+# decoded by `yakogl-tools record`, which run.sh builds with cargo when
+# YAKOGL_TOOLS is unset, so the toolchain and the tool's crate are in the key.
+row: host    glmark2 PERF page: packed and decoded by yakogl-tools record
+run: driver/samples/zephyr/glmark2/host/run.sh
+scope: drivers samples toolscrate
+rowkey: key_perf_page_row driver/samples/zephyr/glmark2/host driver/samples/zephyr/glmark2/src/gm_perf_page.h
+  driver/zephyr/lib/board/include/yakogl_record.h driver/rust/src/board/record.rs

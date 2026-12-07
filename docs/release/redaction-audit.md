@@ -167,8 +167,8 @@ about 72 s, most of it the tree scan):
 
 ### Gate row
 
-`tools/check.sh` has the row "tools   redaction scan (self-test, then public
-classes over HEAD)" in the `licence` scope, after the licence audit. Any
+`tools/release/check.rows` declares the gate row "tools   redaction scan
+(self-test, then public classes over HEAD)" in the `licence` scope. Any
 changed path selects that scope, so the row runs for every change, a
 docs-only one included (`tools/check_scope_selftest.sh` pins it in the docs
 plan).
