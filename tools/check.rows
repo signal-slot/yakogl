@@ -142,6 +142,14 @@ run: tools/check_testcache_selftest.sh
 scope: tools local
 uses: w:tree
 
+# cargo_test's order runs (issue #25448): a test file the change edits runs
+# again in shuffled orders and with each test alone; a probe crate with a
+# test that fails after another, one that needs another, and one that
+# passes in any order.
+row: tools   check.sh order runs: shuffled, on threads, each test alone
+run: tools/check_order_selftest.sh
+scope: tools local
+
 # The row pool (--jobs): the same log with one job and four, and a lane
 # that orders a writer before its reader.
 row: tools   check.sh --jobs: the log in order, the counts, a lane

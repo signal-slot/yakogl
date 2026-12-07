@@ -713,6 +713,29 @@ claim_changes() {
 SCOPES=all
 TEST_TARGETS=
 TESTS_NARROW=0
+# The targets of tests/ whose test code the change adds or edits (issue
+# #25448): cargo_test runs each of them again in other orders (order_runs).
+# A test's outcome can depend on the tests that ran before it in the same
+# process, or beside it on other threads; the row's own run tries one
+# order. Issue #25433: a
+# GL context inherited the render-target marks of the context that had its
+# slot before, and a test pinned the value that leak gave in libtest's
+# fixed order. The targets are those tools/check_tests_reach.py says the
+# changed paths of tests/ reach; when it cannot tell (ALL, WIDEN), the root
+# files the change edits. Paths of tests/ in other crates of the workspace
+# are not looked at.
+ORDER_TARGETS=
+order_targets_of_change() {
+  local paths p t
+  paths=$(for p in $changed_paths; do case "$p" in tests/*.rs) [ -f "$p" ] && echo "$p" ;; esac; done)
+  [ -n "$paths" ] || return 0
+  # shellcheck disable=SC2086  # the paths are words
+  t=$(python3 -I tools/check_tests_reach.py $paths 2>/dev/null) || t=ALL
+  case "$t" in
+  ALL | WIDEN | "") t=$(printf '%s\n' $paths | sed -nE 's#^tests/([^/]+)\.rs$#\1#p; s#^tests/([^/]+)/main\.rs$#\1#p') ;;
+  esac
+  ORDER_TARGETS=$(printf '%s\n' $t | grep . | sort -u | tr '\n' ' ')
+}
 if [ -n "$CHANGED_BASE" ]; then
   # YAKOGL_CHECK_PATHS="<path> ..." stands in for the diff (the self-test).
   if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
@@ -756,7 +779,9 @@ if [ -n "$CHANGED_BASE" ]; then
     *) TEST_TARGETS=$(printf '%s\n' $TEST_TARGETS redaction_scan | sort -u | tr '\n' ' '); TESTS_NARROW=1 ;;
     esac ;;
   esac
+  order_targets_of_change
   echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
+  [ -n "$ORDER_TARGETS" ] && echo "check.sh: order runs (cargo_test, order_runs) for the targets of tests/ the change edits: ${ORDER_TARGETS% }"
   if [ "$SCOPES" = all ]; then
     for cp in $scope_paths; do
       case " $(scope_of_path "$cp") " in *" all "*) echo "      every row: $cp" ;; *" tests "*) echo "      every row: $cp (read outside tests/)" ;; esac
@@ -2296,6 +2321,28 @@ for line in sys.stdin:
   if [ "$runner" = nextest ] && [ "$ran" -gt 0 ]; then
     nextest_run "$logs" || return 1
   fi
+  # The targets the change edits, once they passed: their tests in other
+  # orders (order_runs). One binary's order runs are ORDER_ONE +
+  # ORDER_THREADS + 1 processes at once, so as many binaries run at once as
+  # keep that near YAKOGL_CHECK_TEST_JOBS processes (one at least).
+  local t_order=${EPOCHREALTIME/,/.} ordered=0 order_slots
+  order_slots=$((TEST_JOBS / (ORDER_ONE + ORDER_THREADS + 1)))
+  [ "$order_slots" -ge 1 ] || order_slots=1
+  if [ -n "$ORDER_TARGETS" ]; then
+    i=0
+    while IFS=$'\t' read -r exe dir name kind src; do
+      i=$((i + 1))
+      [ "${states[i - 1]}" = run ] && [ "$kind" = test ] && [ "$(cat "$logs/$i.rc" 2>/dev/null)" = 0 ] || continue
+      case " $ORDER_TARGETS " in *" $name "*) ;; *) continue ;; esac
+      ordered=$((ordered + 1))
+      while [ "$(jobs -rp | wc -l)" -ge "$order_slots" ]; do wait -n; done
+      (
+        order_runs "$exe" "$dir" "$alogs/$i.order" "${filter[@]}" > "$alogs/$i.order.txt" 2>&1
+        echo $? > "$alogs/$i.order.rc"
+      ) &
+    done <<< "$bins"
+    wait
+  fi
   local failed=() rc_i
   for ((i = 1; i <= ${#labels[@]}; i++)); do
     if [ "${states[i - 1]}" = cached ]; then
@@ -2306,8 +2353,19 @@ for line in sys.stdin:
       cat "$logs/$i.log" 2>/dev/null
     fi
     rc_i=$(cat "$logs/$i.rc" 2>/dev/null || echo none)
+    # a passed binary's order line goes to the log beside the row, as a skip
+    # does; a failed one's lines are the row's output
+    if [ -e "$logs/$i.order.rc" ]; then
+      if [ "$(cat "$logs/$i.order.rc")" = 0 ]; then
+        sed "s/^order:/order  ${labels[i - 1]}:/" "$logs/$i.order.txt" >&3
+      else
+        sed "s/^order:/order  ${labels[i - 1]}:/" "$logs/$i.order.txt"
+      fi
+    fi
     if [ "$rc_i" != 0 ]; then
       failed+=("${labels[i - 1]}: exit $rc_i, log $logs/$i.log")
+    elif [ -e "$logs/$i.order.rc" ] && [ "$(cat "$logs/$i.order.rc")" != 0 ]; then
+      failed+=("${labels[i - 1]}: passed in the row's order, failed in another (the order lines above)")
     elif [[ ${labels[i - 1]} == *" (test)" && " $empty_targets" == *" ${labels[i - 1]% (test)} "* ]] &&
       ! grep -qE '^running 0 tests$|^no tests selected in ' "$logs/$i.log"; then
       # YAKOGL_CHECK_EMPTY_TARGETS=prove: the target was called empty
@@ -2321,6 +2379,8 @@ for line in sys.stdin:
     fi
   done
   [ "$runner" = nextest ] && [ "$ran" -gt 0 ] && cat "$logs/nextest.log"
+  [ "$ordered" -eq 0 ] ||
+    awk -v a="$t_order" -v b="${EPOCHREALTIME/,/.}" -v n="$ordered" 'BEGIN { printf "order  %d binaries in other orders: %.1fs\n", n, b - a }' >&3
   row_phase tests "$t_tests"
   if [ "${#failed[@]}" -gt 0 ]; then
     printf 'cargo_test: %d of %d test binaries failed:\n' "${#failed[@]}" "${#labels[@]}"
@@ -2525,6 +2585,83 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
   return 0
 }
 
+# order_runs <exe> <package dir> <log dir> [<filter>...]: the binary's tests
+# run again in other orders, for a target the change edits (ORDER_TARGETS).
+# The row's own run is one order: libtest's (names sorted, then as threads
+# free up) or nextest's (each test alone in its process). A test can pass
+# there and fail in another order, for two reasons:
+#
+#   - it reads state an earlier test of the process left (a static, a mock,
+#     a GL context slot): it passes alone only if nothing ran before it, or
+#     only if a certain test ran before it;
+#   - the product leaks state from one GL context to the next one, which a
+#     test sees only when the contexts come in some order (issue #25433).
+#
+# So the binary runs, each run a process of its own:
+#   ORDER_ONE runs in one thread, in a shuffled order (libtest
+#     --shuffle-seed): an order is a seed, and the same seed is the same
+#     order again, so a failure here is reproduced by its command line;
+#   ORDER_THREADS runs on libtest's default threads, shuffled: tests that
+#     overlap in time, as GL contexts do in a product;
+#   one pass with each test alone in a fresh process (`--exact`): a test that
+#     passes only after another one fails here every time.
+# The seeds come from the binary's bytes: a rerun of the same tree uses the
+# same seeds, a new build other ones. The shuffle is a libtest option that
+# a stable toolchain accepts only with RUSTC_BOOTSTRAP=1, set here for the
+# test process alone (the compiler never sees it). A toolchain that drops the
+# option makes libtest exit with an error: every run fails, none passes
+# (tools/check_order_selftest.sh runs an order-independent probe through it).
+# Prints one line per failed run with the command that reproduces it, and
+# returns 1 when a run failed. The logs are <log dir>/order.*.log.
+ORDER_ONE=4
+ORDER_THREADS=8
+order_runs() {
+  local exe=$1 dir=$2 out=$3 base k seed t f rc=0 n=0
+  shift 3
+  local -a filter=("$@")
+  mkdir -p "$out" || return 1
+  base=$((16#$(sha256sum < "$exe" | cut -c1-7)))
+  for ((k = 1; k <= ORDER_ONE + ORDER_THREADS; k++)); do
+    seed=$((base + k))
+    if [ "$k" -le "$ORDER_ONE" ]; then
+      (cd "$dir" && RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$dir "$exe" -Z unstable-options --shuffle-seed "$seed" \
+        --test-threads 1 "${filter[@]}" > "$out/order.one-$seed.log" 2>&1; echo $? > "$out/order.one-$seed.rc") &
+    else
+      (cd "$dir" && RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$dir "$exe" -Z unstable-options --shuffle-seed "$seed" \
+        "${filter[@]}" > "$out/order.threads-$seed.log" 2>&1; echo $? > "$out/order.threads-$seed.rc") &
+    fi
+  done
+  # each test alone; the names as libtest lists them, the same filter
+  (
+    cd "$dir" || exit 2
+    names=$(CARGO_MANIFEST_DIR=$dir "$exe" --list --format terse "${filter[@]}" 2>"$out/order.alone.log") || exit 2
+    st=0
+    while IFS= read -r t; do
+      CARGO_MANIFEST_DIR=$dir "$exe" --exact "$t" >> "$out/order.alone.log" 2>&1 ||
+        { st=1; echo "order: alone: $t failed" >> "$out/order.alone.log"; echo "$t" >> "$out/order.alone.failed"; }
+    done < <(printf '%s\n' "$names" | sed -n 's/: test$//p')
+    exit "$st"
+  ) &
+  local alone=$!
+  wait "$alone"
+  echo $? > "$out/order.alone.rc"
+  wait
+  for f in "$out"/order.*.rc; do
+    n=$((n + 1))
+    [ "$(cat "$f")" = 0 ] && continue
+    rc=1
+    t=${f%.rc}
+    case "$t" in
+    *.one-*) seed=${t##*.one-}; echo "order: FAILED in one thread, shuffle seed $seed: (cd $dir && RUSTC_BOOTSTRAP=1 $exe -Z unstable-options --shuffle-seed $seed --test-threads 1 ${filter[*]}), log $t.log" ;;
+    *.threads-*) seed=${t##*.threads-}; echo "order: FAILED on threads, shuffle seed $seed (the threads' timing is not reproduced by the seed): (cd $dir && RUSTC_BOOTSTRAP=1 $exe -Z unstable-options --shuffle-seed $seed ${filter[*]}), log $t.log" ;;
+    *.alone) echo "order: FAILED alone in a process: $(tr '\n' ' ' < "$t.failed" 2>/dev/null)(cd $dir && $exe --exact <test>), log $t.log" ;;
+    esac
+    grep -hE '^test .* FAILED$|panicked at' "$t.log" | sort -u | head -5 | sed 's/^/         /'
+  done
+  [ "$rc" -eq 0 ] && echo "order: $n runs passed ($ORDER_ONE shuffled in one thread, $ORDER_THREADS shuffled on threads, each test alone)"
+  return "$rc"
+}
+
 # reads_reduce: a recording run's record.json, from its trace and the rows'
 # lines. A record that cannot be made is said and fails no row: a pull
 # request without a record reaches its rows by their scopes, as before.
@@ -2619,6 +2756,15 @@ if [ "${1-}" = "--live-test-args" ]; then
 fi
 if [ "${1-}" = "--cargo-test" ]; then
   shift
+  step "test    $*" cargo_test "$@"
+  summary
+fi
+# --order-cargo-test "<target>..." <cargo test arguments>: as --cargo-test,
+# with those targets as the ones the change edits (ORDER_TARGETS: they run
+# in other orders too; tools/check_order_selftest.sh).
+if [ "${1-}" = "--order-cargo-test" ]; then
+  ORDER_TARGETS=" ${2?usage: tools/check.sh --order-cargo-test \"<target>...\" <cargo test arguments>} "
+  shift 2
   step "test    $*" cargo_test "$@"
   summary
 fi

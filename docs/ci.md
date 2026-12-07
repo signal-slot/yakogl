@@ -856,6 +856,26 @@ jobs' logs are not readable from this host; `gc_npot_repeat` passes on this
 tree, it writes no scratch file, and its 18 cases serialize on one mutex, so
 it is not claimed as explained).
 
+**A test file a change edits runs in other orders** (issue #25448). A row
+runs a test binary in one order: libtest's (names sorted, then as threads
+free up) or nextest's (each test alone in its process). A test can pass in
+that order and fail in another: it reads a static that an earlier test of
+the process changed, it needs a test that ran before it, or the product
+leaks state from one GL context to the next one (issue #25433: a new context
+took the render-target marks of the context that had its slot, and a test
+pinned the value the leak gave in libtest's order). So in a pull request,
+`cargo_test` runs each binary of a target the change edits
+(`tools/check_tests_reach.py`) again after it passed: shuffled in one thread
+(an order is a seed, and the failure line prints the command that runs the
+same order again), shuffled on libtest's threads, and with each test alone
+in a fresh process (`order_runs` in `tools/check.sh`;
+`tools/check_order_selftest.sh`). A test that needs another one fails alone
+every time; a test that another one harms fails in most shuffled orders. A
+leak that shows only when two contexts overlap in time is found by chance:
+the threaded runs raise the chance, they do not make it certain. The test
+that pins such a leak is a test of the product's rule (a new context starts
+clean), as #25433's fix added.
+
 **The gate does not stop at the first red row** (and why). `tools/check.sh`
 runs its rows through a pool and `run_row` records each row's verdict
 whatever the others did; the report prints a `FAIL` line when the row ends
