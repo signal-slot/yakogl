@@ -677,7 +677,7 @@ impl<'m, 'a> Walk<'m, 'a> {
 
     /// Exact algebraic rewrites of a float operation, in the spirit of Mesa's
     /// nir_opt_algebraic before its back end (the femtovg programs ran 1.6x
-    /// Mesa's length, 2026-09-26; `our_instruction_counts_are_pinned`):
+    /// Mesa's length, 2026-09-26; `our_instruction_counts_are_the_words_file`):
     /// - `x * 1.0` is `x`, and `x * -1.0` is `-x`;
     /// - `-(-x)` is `x`, and `(-a) * (-b)` is `a * b`;
     /// - `a * (-b)` (or `(-a) * b`) is `-(a * b)`, so that an add can take

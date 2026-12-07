@@ -2049,16 +2049,26 @@ mod tests {
         assert_eq!(two_threads.len(), 2, "the stages at 2 threads changed: {two_threads:#?}");
     }
 
-    /// The words of every corpus program this compiler compiles, pinned as
-    /// one FNV-1a digest over (pair, stage, word count, words) in fixture
-    /// order. Pinned on 2026-10-01 with the hand-transcribed QPU encoder, the
-    /// last commit before the encoder became Mesa's `v3d_qpu_instr_pack`
-    /// through FFI (docs/source-form.md, F1): the digest staying the same is
-    /// what shows the switch changed no word the compiler emits. A change of
-    /// the compiler that changes code re-derives it, deliberately; so does a
-    /// change of the fixture's pairs (2026-10-24: the Qt pairs left, #1509).
+    /// The file of [`compiled_corpus_words_are_the_fixture`], for this build.
+    const WORDS_FIXTURE: &str =
+        if cfg!(feature = "report-es2") { "tests/fixtures/v3d_words_es2.txt" } else { "tests/fixtures/v3d_words.txt" };
+
+    /// The words of every corpus program this compiler compiles, one
+    /// generated line per pair in WORDS_FIXTURE: each stage's word count
+    /// and an FNV-1a digest over (stage, word count, words), sorted by
+    /// pair. The run's text must be the file's byte for byte; on a
+    /// difference the pairs that moved are named. A change of the compiler
+    /// that changes code writes the file again (`V3D_WORDS_WRITE=1`,
+    /// CONTRIBUTING.md) and says why in the commit; two changes touch the
+    /// same line only when they change the same pair. No total is kept:
+    /// the run prints it, with the digest over the whole corpus in fixture
+    /// order that the old single pin held (it showed that the switch to
+    /// Mesa's `v3d_qpu_instr_pack` changed no word, docs/source-form.md,
+    /// F1). tests/v3d_sim_mesa.rs reads the same file for its counts.
     #[test]
-    fn compiled_corpus_words_are_pinned() {
+    fn compiled_corpus_words_are_the_fixture() {
+        use std::collections::BTreeMap;
+        use std::fmt::Write as _;
         let pairs: Vec<(&str, &str)> = MESA_PAIRS
             .lines()
             .filter_map(|l| l.strip_prefix("real "))
@@ -2067,13 +2077,15 @@ mod tests {
                 (it.next().unwrap(), it.next().unwrap())
             })
             .collect();
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-        let mut eat = |bytes: &[u8]| {
+        fn fnv(h: &mut u64, bytes: &[u8]) {
             for &b in bytes {
-                h ^= b as u64;
-                h = h.wrapping_mul(0x0000_0100_0000_01b3);
+                *h ^= b as u64;
+                *h = h.wrapping_mul(0x0000_0100_0000_01b3);
             }
-        };
+        }
+        const FNV_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut corpus = FNV_BASIS;
+        let mut lines: BTreeMap<String, String> = BTreeMap::new();
         let (mut programs, mut words) = (0usize, 0usize);
         for &(vp, fp) in &pairs {
             let read =
@@ -2089,58 +2101,60 @@ mod tests {
                 };
                 let Ok(p) = compile_program(&v.module, &f.module, Prim::Triangles, TARGET, a) else { return };
                 programs += 1;
-                eat(vp.as_bytes());
-                eat(fp.as_bytes());
+                fnv(&mut corpus, vp.as_bytes());
+                fnv(&mut corpus, fp.as_bytes());
+                let mut own = FNV_BASIS;
+                let mut counts = String::new();
                 for (stage, c) in [("fs", &p.fs.code), ("vs", &p.vs.code), ("cs", &p.cs.code)] {
-                    eat(stage.as_bytes());
-                    eat(&(c.words.len() as u64).to_le_bytes());
-                    for w in c.words {
-                        eat(&w.to_le_bytes());
+                    for h in [&mut corpus, &mut own] {
+                        fnv(h, stage.as_bytes());
+                        fnv(h, &(c.words.len() as u64).to_le_bytes());
+                        for w in c.words {
+                            fnv(h, &w.to_le_bytes());
+                        }
                     }
+                    let _ = write!(counts, "{stage}={} ", c.words.len());
                     words += c.words.len();
                 }
+                let key = std::format!("{vp} + {fp}");
+                let line = std::format!("{key}: {counts}digest={own:#018x}");
+                assert!(lines.insert(key, line).is_none(), "{vp} + {fp}: a pair twice in the fixture");
             })
             .unwrap();
         }
-        std::println!("v3d compiled corpus: {programs} programs, {words} words, digest {h:#018x}");
+        std::println!("v3d compiled corpus: {programs} programs, {words} words, digest {corpus:#018x}");
         assert_eq!(programs, COMPILED);
-        /* 2026-11-03: the ES 3.00 build's digest moved with gltest/isamp.frag
-         * compiling (texelFetch); over the 192 programs compiled before it
-         * is still 0xaae0_0ff1_9d5a_fbfc, 20_848 words (measured by skipping
-         * that pair): no word of an existing program changed. 2026-11-07:
-         * moved again with es300/array.frag, texsize.frag and vol.frag
-         * compiling (2D-array and 3D look-ups, their textureSize) and the
-         * fixture's two EXTRA_REAL pairs (texfetch.frag, texoffset.frag);
-         * over the 193 programs compiled before it is still
-         * 0xd705_1e75_32ff_19e7, 21_006 words (measured by skipping those
-         * five pairs): no word of an existing program changed.
-         * 2026-11-16 (v3d-shout4): a one- or two-component float output writes
-         * its own size and one word, 16 words fewer (21_345 to 21_329; report-es2 18_702 to 18_686).
-         * 2026-11-27 (plan #419 sched-pair, `PAIRING`): the shorter of the
-         * packing before and the one with the accumulators kept for short
-         * values, 989 words fewer (21_329 to 20_340; report-es2 18_686 to
-         * 17_839), no stage of any program longer.
-         * 2026-11-28 (plan #419 noise-fix1, select.rs `step_compare`): a
-         * B2f of a comparison or of a Bnot of one (step()) is the
-         * comparison's flag and one select, 28 words fewer (20_340 to
-         * 20_312; report-es2 17_839 to 17_811).
-         * 2026-11-30 (plan #419 noise-fix2, order.rs `reorder_before`,
-         * `shortest_before`): the shorter of the packing before and the
-         * ones allocated on a list order made before allocation, 288 words
-         * fewer (20_312 to 20_024; report-es2 17_811 to 17_557), no stage
-         * of any program longer and none at another thread count.
-         * 2026-12-07 (#7104): a counted loop makes a phi only of the lanes
-         * live at its head or after it, not of every lane its body writes;
-         * the fragment programs with a kept loop lose the copies of the
-         * others, 29 words fewer (20_024 to 19_995; the report-es2 build,
-         * without the ES 3.00 sources, 17_557 to 17_550), the vertex and
-         * coordinate totals as before (tests/v3d_sim_mesa.rs OURS_TOTALS). */
-        let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_550, 0x6141_c5a5_b95b_f96a)
-        } else {
-            (19_995, 0xbba4_13f4_1079_03ed)
-        };
-        assert_eq!((words, h), want, "the words the compiler emits changed");
+        let es2 = if cfg!(feature = "report-es2") { ",report-es2" } else { "" };
+        let mut text = std::format!(
+            "# GENERATED by chain.rs compiled_corpus_words_are_the_fixture (src/shaderc/online/v3d): for each\n\
+             # corpus pair the V3D compiler compiles, each stage's words and a digest of them.\n\
+             # Write it again with V3D_WORDS_WRITE=1 cargo test --no-default-features --features\n\
+             # host-test,gpu-v3d,shaderc-online,no-shader-table{es2} --lib compiled_corpus_words.\n"
+        );
+        for l in lines.values() {
+            text.push_str(l);
+            text.push('\n');
+        }
+        let path = std::format!("{}/{WORDS_FIXTURE}", env!("CARGO_MANIFEST_DIR"));
+        if std::env::var_os("V3D_WORDS_WRITE").is_some() {
+            std::fs::write(&path, &text).unwrap_or_else(|e| panic!("{path}: {e}"));
+            std::println!("wrote {WORDS_FIXTURE}");
+            return;
+        }
+        let had = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{path}: {e} (V3D_WORDS_WRITE=1 writes it; say why in the commit)"));
+        if had != text {
+            let (a, b): (Vec<&str>, Vec<&str>) = (had.lines().collect(), text.lines().collect());
+            let gone = a.iter().filter(|l| !b.contains(l)).map(|l| std::format!("- {l}"));
+            let new = b.iter().filter(|l| !a.contains(l)).map(|l| std::format!("+ {l}"));
+            let diff: Vec<String> = gone.chain(new).collect();
+            panic!(
+                "{WORDS_FIXTURE}: the words the compiler emits changed, {} line(s) (V3D_WORDS_WRITE=1 writes them; \
+                 say why in the commit):\n    {}",
+                diff.len(),
+                if diff.is_empty() { "(the same lines, not the same bytes)".into() } else { diff.join("\n    ") }
+            );
+        }
     }
 
     #[test]

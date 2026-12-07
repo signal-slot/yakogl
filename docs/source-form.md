@@ -566,7 +566,7 @@ positions, `fields.rs`, builds words for the tests and is checked against
 Mesa's packer). Equality: the `mesa_ref` digest over 590,080 enumerated words,
 the random sweep's counts and the corpus round trip are the same as with the
 transcription, and the words of all 217 compiled corpus programs hash the same
-(`chain::compiled_corpus_words_are_pinned`). Still copies of Mesa in the V3D
+(`chain::compiled_corpus_words_are_the_fixture`). Still copies of Mesa in the V3D
 compiler: `listing.rs` (qpu_disasm.c), `golden.rs` (tests/qpu_disasm.c),
 `verify.rs` (qpu_validate.c), the scheduler's and the order pass's rules
 (qpu_schedule.c), select.rs `takes_unpack` (what qpu_pack.c accepts), the

@@ -146,6 +146,15 @@ pull request (step 1 above).
   commit in an old board record) name commits of the non-public working
   repository the project was developed in; they are kept as they are and
   cannot be read here.
+- A change of the V3D compiler's output moves lines of
+  `tests/fixtures/v3d_words.txt` and `tests/fixtures/v3d_words_es2.txt`:
+  one generated line per corpus pair (each stage's words and a digest of
+  them). Write them again with `V3D_WORDS_WRITE=1 cargo test
+  --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table
+  --lib compiled_corpus_words`, and once more with `,report-es2` added to
+  the features, and say in the commit message why they moved. No total is
+  kept: the test prints it. When a rebase conflicts in these files, take
+  either side and write them again on the new base.
 - Regenerate generated files in the same commit as the change that moves
   them (Mesa packers, the internal shader tables, bindgen output, register
   and core tables). The gate regenerates them and requires the committed
