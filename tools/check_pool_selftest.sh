@@ -51,7 +51,7 @@ demo() {
   rm -f "$dir/lane" "$dir"/slot.*
   YAKOGL_CHECK_MEM_PER_COMPILER_MB=${YAKOGL_CHECK_MEM_PER_COMPILER_MB-1} \
   env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS tools/check.sh --jobs "$1" --pool-demo "$dir" ${2-} 2>&1 |
-    sed 's/\x1b\[[0-9;]*m//g'
+    sed -u 's/\x1b\[[0-9;]*m//g'
 }
 # The log without the times, which differ between runs.
 untimed() { printf '%s\n' "$1" | sed -E 's/ \[[0-9]+s\]$//; s/ in [0-9]+s;/;/; /compiler slot/d; /^      time  \+/d'; }
@@ -106,12 +106,32 @@ out=$(mkdir -p "$dir/guard" && YAKOGL_CHECK_SLOTS_DIR="$PWD/$dir/guard" YAKOGL_C
 expect "guard: a wrapper under itself fails with the reason" 'would wait for its own units for ever' "$out"
 expect "guard: it fails, not times out" '^exit 1$' "$out"
 # A row with no progress is named while it runs, with its processes: a row
-# that sleeps 6 s with no output, against a limit of 2 s. Without the
-# watcher, a row that never ended stopped the log with no word of which row
-# (PR #25319's gate). The control: the default limit names no row here.
-out=$(YAKOGL_CHECK_STALL_S=2 YAKOGL_DEMO_ROW='sleep 6' demo 4)
+# with no output, against a limit of 2 s. Without the watcher, a row that
+# never ended stopped the log with no word of which row (PR #25319's gate).
+# The control: the default limit names no row here.
+# The row waits for a lock this self-test holds, and the self-test lets it
+# go only when the log lists the row's process: the row ends after the
+# watcher's line, however slow the host (issue #25438: a row of `sleep 6`
+# ended before a loaded watcher listed it). demo's sed writes each line at
+# once (-u), so the log is read while the run writes it. The run does not
+# inherit the lock's fd, or the lock would stay held after the self-test
+# closes it. The wait is bounded only so that a broken watcher fails the
+# checks below.
+exec 5> "$dir/stall.lock"
+flock 5
+YAKOGL_CHECK_STALL_S=2 YAKOGL_DEMO_ROW="flock '$dir/stall.lock' true" demo 4 > "$dir/stall.log" 5>&- &
+stall=$!
+i=0
+until grep -q "^      .* flock $dir/stall\.lock true$" "$dir/stall.log" || ! kill -0 "$stall" 2> /dev/null; do
+  i=$((i + 1))
+  [ "$i" -lt 6000 ] || break
+  sleep 0.1
+done
+exec 5>&-
+wait "$stall"
+out=$(cat "$dir/stall.log")
 expect "stall: the row is named" '^check.sh: no progress for [0-9]+s: row [0-9]+ "demo    extra", running [0-9]+s; its processes:$' "$out"
-expect "stall: its processes are listed" '^      .* sleep 6$' "$out"
+expect "stall: its processes are listed" "^      .* flock $dir/stall\\.lock true$" "$out"
 expect "stall: the row still passes" '^ok    demo    extra' "$out"
 checks=$((checks + 1))
 if printf '%s\n' "$one" "$four" | grep -q 'no progress'; then
