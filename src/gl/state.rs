@@ -132,7 +132,8 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
     b"GL_EXT_debug_marker\0",
     b"GL_EXT_color_buffer_float\0",
     /* The last ES2_ONLY_NAMES entries: listed only on the ES 2.0 surface
-     * (NPOT_EXTENSION and DEPTH_TEXTURE_EXTENSIONS), whose core lacks them.
+     * (NPOT_EXTENSION and DEPTH_TEXTURE_EXTENSIONS; GL_OES_depth24 with the
+     * depth-texture pair), whose core lacks them.
      *
      * GL_OES_texture_npot: a non-power-of-two texture may have a mip chain
      * and wrap with GL_REPEAT or GL_MIRRORED_REPEAT, and glGenerateMipmap
@@ -182,6 +183,25 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
      * backend's buffer, which keeps what the last render left there. */
     b"GL_OES_depth_texture\0",
     b"GL_OES_packed_depth_stencil\0",
+    /* GL_OES_depth24: GL_DEPTH_COMPONENT24_OES as glRenderbufferStorage's
+     * internal format (renderbuffers only; the extension adds no texture
+     * format). Claimed because every back end really stores 24 bits of
+     * depth for it:
+     * - V3D 4.2: one D24S8 `ZsBuf` per depth/stencil object (v3d/backend.rs;
+     *   the only other layout is S8, for a stencil half);
+     * - V3D 7.1: `fill71::ds_format` gives GL_DEPTH_COMPONENT24 the D24S8
+     *   output image format and the DEPTH_24 internal type;
+     * - Vivante GC7000: a D24S8 surface (`GC_PE_DEPTH_FORMAT_D24S8`;
+     *   vivante/depth_format.rs maps DepthComponent24 to D24S8);
+     * - PowerVR: the ISP's packed D24S8 (ZLS_FORMAT_TYPE 24BITINT);
+     * - Mali: the attachment pair's linear D24S8 buffer.
+     * GL_RENDERBUFFER_DEPTH_SIZE answers 24 (framebuffer.rs
+     * renderbuffer_bits). glmark2's off-screen canvas asks for exactly this
+     * (canvas-generic.cpp, upstream 22c527cb: a config with 24-bit depth takes
+     * GL_DEPTH_COMPONENT24_OES only when the extension is listed, and
+     * otherwise has no depth format and runs no scene: c9cd9fdd2,
+     * docs/notes/rpi5-deqp-glmark2.md section 7). ES 3.0 has it in core. */
+    b"GL_OES_depth24\0",
 ];
 /// GL_EXT_color_buffer_float: R32F, RG32F, RGBA32F, R11F_G11F_B10F (and the
 /// 16F formats) colour-renderable. Listed only in an ES 3.0 build with the
@@ -195,8 +215,8 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
 pub(crate) const COLOR_BUFFER_FLOAT_EXTENSION: bool =
     cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2 && crate::backend::color_buffer_float_capable();
 /// How many names at the end of the list are the ES 2.0 surface's own:
-/// GL_OES_texture_npot and the depth-texture pair.
-const ES2_ONLY_NAMES: usize = 3;
+/// GL_OES_texture_npot, the depth-texture pair and GL_OES_depth24.
+const ES2_ONLY_NAMES: usize = 4;
 /// `GL_ALIASED_LINE_WIDTH_RANGE`: the Vivante part's profile
 /// (`vivante::profile::ACTIVE`: [1.0, 16.0] on the i.MX8MP and, measured,
 /// with `vivante-st`), [1.0, 16.0] elsewhere.
@@ -288,8 +308,11 @@ GL_EXT_debug_marker"
     };
 }
 const EXTENSION_STRING: &[u8] = if DEPTH_TEXTURE_EXTENSIONS {
-    concat!(base_extension_string!(), " GL_OES_texture_npot GL_OES_depth_texture GL_OES_packed_depth_stencil\0")
-        .as_bytes()
+    concat!(
+        base_extension_string!(),
+        " GL_OES_texture_npot GL_OES_depth_texture GL_OES_packed_depth_stencil GL_OES_depth24\0"
+    )
+    .as_bytes()
 } else if COLOR_BUFFER_FLOAT_EXTENSION {
     concat!(base_extension_string!(), " GL_EXT_color_buffer_float\0").as_bytes()
 } else {
@@ -1851,7 +1874,7 @@ mod tests {
         let listed: std::vec::Vec<&str> = s.split(' ').collect();
         let want = crate::REPORT_ES2;
         assert_eq!(DEPTH_TEXTURE_EXTENSIONS, want);
-        for name in ["GL_OES_depth_texture", "GL_OES_packed_depth_stencil"] {
+        for name in ["GL_OES_depth_texture", "GL_OES_packed_depth_stencil", "GL_OES_depth24"] {
             assert_eq!(listed.contains(&name), want, "{name}");
         }
         assert_eq!(listed.len() + UNLISTED_NAMES, ALL_EXTENSION_NAMES.len());

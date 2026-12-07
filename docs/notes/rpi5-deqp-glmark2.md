@@ -511,6 +511,12 @@ texture path in a product build (the `host-test` gate above). The
   (`GL_DEPTH24_STENCIL8_OES` when `GL_OES_packed_depth_stencil` is listed)
   starts all 33 entries, with one `GL_INVALID_FRAMEBUFFER_OPERATION` in
   canvas init's first `glClear`.
+  *Resolved in the GL core (item offscreen-depth): every `report-es2` build
+  lists `GL_OES_depth24` and takes `GL_DEPTH_COMPONENT24` renderbuffers,
+  because every back end stores them as D24S8 (`src/gl/state.rs`,
+  `ALL_EXTENSION_NAMES`, says how each does); `tests/gl_offscreen_depth24.rs`
+  builds glmark2's canvas. The 7.1 table's texture refusal (P10) is what
+  still stops the scenes.*
 - **Host harness: no `gpu-v3d71` arm.** `tools/hostharness/glmark2/run.sh`
   builds the top-level CMake, which takes `powervr|vivante|v3d` only. A
   `v3d` build with the extra feature `gpu-v3d71` does not link

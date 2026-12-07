@@ -45,9 +45,10 @@
 //! The values here are ES spec facts, not glmark2 text.
 //!
 //! Which report: the extension list differs. The default (ES 3.0) report
-//! has the depth texture and NPOT in core and does not list
-//! `GL_OES_depth_texture` or `GL_OES_texture_npot`; `report-es2`, the
-//! glmark2-es2 board library's report, lists them. The test pins both.
+//! has the depth texture, NPOT and DEPTH_COMPONENT24 in core and does not
+//! list `GL_OES_depth_texture`, `GL_OES_texture_npot` or `GL_OES_depth24`;
+//! `report-es2`, the glmark2-es2 board library's report, lists them. The
+//! test pins both.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_startup_queries
@@ -251,7 +252,7 @@ const GLMARK2_EXTENSIONS: &[(&str, bool, bool)] = &[
     ("GL_ARM_rgba8", false, false),
     ("GL_OES_rgb8_rgba8", true, true),
     // canvas-generic offscreen depth format
-    ("GL_OES_depth24", false, false),
+    ("GL_OES_depth24", false, true),
     ("GL_OES_depth32", false, false),
     // gl-state-egl: glMapBufferOES / glUnmapBufferOES
     ("GL_OES_mapbuffer", true, true),

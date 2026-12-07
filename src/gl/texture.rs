@@ -2923,9 +2923,9 @@ fn depth_base_of(internalformat: GLenum) -> Option<GLenum> {
 /// and <type> is not UNSIGNED_SHORT, or UNSIGNED_INT"), a GL_DEPTH_STENCIL one
 /// of GL_UNSIGNED_INT_24_8, and of the sized names only those
 /// GL_OES_required_internalformat gives these bases (GL_DEPTH_COMPONENT16,
-/// GL_DEPTH24_STENCIL8); GL_DEPTH_COMPONENT24 (GL_OES_depth24 is not
-/// claimed) and the float ones are ES 3.0's, GL_INVALID_VALUE as the other
-/// ES 3.0-only sized names are.
+/// GL_DEPTH24_STENCIL8); GL_DEPTH_COMPONENT24 (GL_OES_depth24, claimed,
+/// names it for renderbuffers only) and the float ones are ES 3.0's,
+/// GL_INVALID_VALUE as the other ES 3.0-only sized names are.
 fn depth_image_error(target: GLenum, internalformat: GLenum, format: GLenum, type_: GLenum) -> GLenum {
     let depth_format = matches!(format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL);
     let base = depth_base_of(internalformat);

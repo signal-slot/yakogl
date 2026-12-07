@@ -682,7 +682,8 @@ check "pi5 common dry run: the builder, GT alone" "tools/cts/cts-common.sh pi5 b
 check "pi5 common dry run: gl_test for rpi_5, -Werror (the board71 build line)" "GT gl_test -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON" "$out"
 absent "pi5 common dry run: no glmark2 image" "GM glmark2" "$out"
 check "pi5 common dry run: GM is a named gap" "pi5 common: gap: GM (glmark2) is not built or run" "$out"
-check "pi5 common dry run: the gap names its cause" "GL_OES_depth24" "$out"
+check "pi5 common dry run: the gap names its cause" "the 7.1 table samples no texture yet (P10)" "$out"
+absent "pi5 common dry run: GL_OES_depth24 is no longer a cause (report-es2 lists it)" "GL_OES_depth24" "$out"
 check "pi5 common dry run: the run takes GT's row only" "env TREE_ROWS=1 tools/cts/cts-common.sh pi5 run build/common/pi5-" "$out"
 check "pi5 common dry run: the runner" "tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-" "$out"
 out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=1 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?

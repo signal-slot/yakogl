@@ -276,7 +276,7 @@ fn row36_es3_only_renderbuffer_formats_are_invalid_enum() {
 #[test]
 fn rows37_39_formats_outside_the_advertised_set_stay_invalid_enum() {
     let _g = context();
-    for f in [GL_DEPTH_COMPONENT24, GL_SRGB8_ALPHA8, GL_RGB10_A2, GL_RGBA32F, GL_RGBA8UI, GL_R11F_G11F_B10F] {
+    for f in [GL_SRGB8_ALPHA8, GL_RGB10_A2, GL_RGBA32F, GL_RGBA8UI, GL_R11F_G11F_B10F] {
         assert_eq!(storage_error(f), GL_INVALID_ENUM, "format 0x{f:x}");
     }
 }
@@ -293,6 +293,7 @@ fn es2_and_advertised_renderbuffer_formats_are_kept() {
         GL_RGB8,
         GL_RGBA8,
         GL_DEPTH24_STENCIL8,
+        GL_DEPTH_COMPONENT24, /* GL_OES_depth24 */
     ] {
         assert_eq!(storage_error(f), GL_NO_ERROR, "format 0x{f:x}");
     }

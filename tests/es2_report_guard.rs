@@ -309,11 +309,11 @@ fn version_strings_say_es2() {
 
 /// The extension list of the ES 2.0 surface, exactly and in order. Every
 /// name is something the library does (state.rs ALL_EXTENSION_NAMES says
-/// what, name by name) and nothing ES 2.0 has in core; the last three are
+/// what, name by name) and nothing ES 2.0 has in core; the last four are
 /// ES 3.0 core features that ES 2.0 can only have as extensions, so they
 /// are claimed on this surface alone. The refusals pinned below rest on the
 /// names that are NOT here: GL_OES_texture_float, GL_EXT_sRGB,
-/// GL_OES_depth24, GL_OES_texture_3D, GL_EXT_draw_buffers / GL_NV_draw_buffers,
+/// GL_OES_texture_3D, GL_EXT_draw_buffers / GL_NV_draw_buffers,
 /// GL_EXT_color_buffer_float, GL_EXT_occlusion_query_boolean,
 /// GL_OES_texture_float_linear, GL_EXT_unpack_subimage. Adding one is a
 /// claim about behaviour and changes this pin on purpose.
@@ -342,6 +342,7 @@ fn extension_list_is_exact() {
         "GL_OES_texture_npot",
         "GL_OES_depth_texture",
         "GL_OES_packed_depth_stencil",
+        "GL_OES_depth24",
     ];
     assert_eq!(listed, want, "GL_EXTENSIONS");
 }
@@ -537,12 +538,12 @@ fn matrix_uploads_do_not_transpose() {
 /// (RGBA4, RGB5_A1, RGB565, DEPTH_COMPONENT16, STENCIL_INDEX8) and what a
 /// claimed extension adds -- GL_OES_rgb8_rgba8 (RGB8, RGBA8),
 /// GL_OES_packed_depth_stencil (DEPTH24_STENCIL8), GL_EXT_texture_rg (R8,
-/// RG8), GL_EXT_color_buffer_half_float (RGBA16F, RGB16F, RG16F, R16F) --
+/// RG8), GL_EXT_color_buffer_half_float (RGBA16F, RGB16F, RG16F, R16F),
+/// GL_OES_depth24 (DEPTH_COMPONENT24; dEQP fbo.completeness.renderable.
+/// renderbuffer.depth.depth_component24 then expects it renderable) --
 /// and any other internalformat is GL_INVALID_ENUM: the ES 3.0 integer,
 /// sRGB (GL_EXT_sRGB is not claimed), packed-float and 10-bit formats,
-/// DEPTH_COMPONENT24 (GL_OES_depth24 is not claimed; dEQP
-/// fbo.completeness.renderable.renderbuffer.depth.depth_component24 expects
-/// exactly this), and the unsized GL_RGBA, which names texture images only.
+/// and the unsized GL_RGBA, which names texture images only.
 #[test]
 fn renderbuffer_formats() {
     let _g = context();
@@ -561,6 +562,7 @@ fn renderbuffer_formats() {
         GL_RGB16F,
         GL_RG16F,
         GL_R16F,
+        GL_DEPTH_COMPONENT24,
     ] {
         assert_eq!(renderbuffer_storage(f), GL_NO_ERROR, "glRenderbufferStorage({n})");
     }
@@ -572,7 +574,6 @@ fn renderbuffer_formats() {
         GL_SRGB8_ALPHA8,
         GL_R11F_G11F_B10F,
         GL_RGB10_A2,
-        GL_DEPTH_COMPONENT24,
         GL_RGBA,
     ] {
         assert_eq!(name_of(renderbuffer_storage(f)), name_of(GL_INVALID_ENUM), "glRenderbufferStorage({n})");
@@ -637,8 +638,9 @@ fn the_unsized_bgra_renderbuffer_is_accepted_like_bgra8() {
 /// match GL_INVALID_OPERATION. Here: every ES 3.0 sized colour format (the
 /// integer, float, sRGB, snorm, packed and 10-bit ones), with a format/type
 /// pair ES 2.0 does accept so that the internal format is the one error; the
-/// ES 3.0 depth formats (GL_OES_depth24 is not claimed; the float ones are
-/// ES 3.0's); the integer transfer formats; and GL_FLOAT with an unsized
+/// ES 3.0 depth formats (GL_OES_depth24 names DEPTH_COMPONENT24 for
+/// renderbuffers only, no texture format; the float ones are ES 3.0's); the
+/// integer transfer formats; and GL_FLOAT with an unsized
 /// internal format, which is GL_OES_texture_float's upload (not claimed:
 /// the GL stores GL_RGBA32F as halves).
 #[test]
