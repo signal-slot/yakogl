@@ -148,6 +148,12 @@ row: tools   check.sh --jobs: the log in order, the counts, a lane
 run: tools/check_pool_selftest.sh
 scope: tools local
 
+# Two runs at once in one checkout: each keeps its own TMPDIR and jobserver
+# FIFO, and the FIFO is never inside the checkout.
+row: tools   check.sh runs: scratch directories and the jobserver FIFO are the run's own
+run: tools/check_run_dirs_selftest.sh
+scope: tools local
+
 # The lines every run prints before its verdict (lockwait_summary): the
 # row-minutes waited on the pool, each `uses` lane and a compiler slot, the
 # minutes a slot was free and no row could start, cargo's file-lock lines;
