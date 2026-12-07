@@ -4,12 +4,11 @@
 # The public snapshot commit (release stage 3, #1606 step 7)
 
 Defines what the first commit of the public repository holds, from what the
-tree records. Read with `docs/release/checklist.md` (line 8, D3, D7, D8) and
-`docs/release/redaction-audit.md` (Parts 1 to 4, which rest on `da99b2d7` and
-`fb51ce43`). The exclusion list the tool reads is
-`tools/release/snapshot-exclude`.
+tree records. Read with `docs/release/checklist.md` (line 8, D3, D7, D8). The
+exclusion list the tool reads is `tools/release/snapshot-exclude`.
 
-Values are masked as in the audit: first character, `***`, length.
+Values are masked as `tools/release/redaction-scan.py` masks them: first
+character, `***`, length.
 
 ## What the snapshot is
 
@@ -17,16 +16,14 @@ Values are masked as in the audit: first character, `***`, length.
   decision 1 of #1606 (2026-10-21): the public repository is a new one and its
   history starts with one fresh commit of the cleaned tree. Checklist D3
   ("publish the existing history, a rewritten one, or a fresh single-commit
-  history") is answered that way; the private history is never published
-  (`redaction-audit.md`, Part 3, "History").
+  history") is answered that way; the private history is never published.
 - Because the tree is the whole history, the scan of the tree is the scan of
   the history. Checklist line 8 is met only when the snapshot commit passes
   `YAKOGL_REDACTION_PRIVATE_FILE=<file outside the repository> python3 -I tools/release/redaction-scan.py <snapshot>`
   with exit 0. Exit 3 means the private classes did not run: that is not a
   pass. The public classes alone read 0 H/M on `fb51ce43` (exit 3); a private
-  value set derived in memory read 0 H/M, exit 0 (`redaction-audit.md`,
-  Part 4). No private-values file exists on the farm; the owner holds the full
-  set.
+  value set derived in memory read 0 H/M, exit 0. No private-values file
+  exists on the farm; the owner holds the full set.
 - Making the snapshot commit does not push, create a remote or publish.
   Promoting it and making the repository public is D7, the publication date
   D8, and the tagged first version with its CHANGELOG section is step 8: all
@@ -41,10 +38,9 @@ tree itself.
 
 Already out of the tree (nothing to exclude):
 
-- **Scope cut, decision 3 of #1606** (applied 2026-10-26,
-  `redaction-audit.md`, Part 3, "Scope cut"): `tools/mali/board-ref/` and
-  `docs/board-sessions/` are gone. The six excerpts the Mali tests read live
-  in `tools/mali/board-dump/`. References to removed files are hash
+- **Scope cut, decision 3 of #1606** (applied 2026-10-26):
+  `tools/mali/board-ref/` and `docs/board-sessions/` are gone. The six
+  excerpts the Mali tests read live in `tools/mali/board-dump/`. References to removed files are hash
   citations (decision 4, `docs/README.md`, "Removed records").
 - **Gitignored records**: `records/*` (except `records/README.md`) is in
   `.gitignore`; the run directories of `tools/board.sh` are never tracked, so
@@ -233,14 +229,13 @@ added.
   `--allow <outdir>/tools/release/redaction-scan.allow`): exit **3**, "0
   H/M finding(s), 3 class(es) not run, 115 informational, 145 look-alike(s)
   dropped: NOT COMPLETE (private classes not run)" (15061 files scanned;
-  `third_party/` and `docs/release/redaction-audit.md` excluded).
+  `third_party/` and the audit note of that time excluded).
 - **Redaction scan, private classes** (same commit and allow file; one
   `python3 -I -c` wrapper process held the values in the environment
   variable `YAKOGL_REDACTION_PRIVATE` and checked that none of them appears
   in the scan's output: 0 did): a **partial** set from `ask_farm` and the
-  resource list, as in Part 4 of `redaction-audit.md` (owner-login 1,
-  public-name 1, login 1, lab-host 39: the nodes, gateway and laptop, the
-  serial-bridge hosts under both names, the KVM hosts, the hardware ids of
+  resource list (owner-login 1, public-name 1, login 1, lab-host 39: the
+  nodes, gateway and laptop, the serial-bridge hosts under both names, the KVM hosts, the hardware ids of
   USB adapters; not the board and product names). Exit **0**: "0 H/M
   finding(s), 0 class(es) not run, 115 informational, 198 look-alike(s)
   dropped: clean". A broader set that also holds the resource ids that are

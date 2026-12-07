@@ -174,9 +174,9 @@ results file it quoted, are read at 275bb1519
 - RK3588: the GPU clock set stays inside its CLKSEL and OPP range
   (`8e415597`) and `QosPolicy` with `qos_apply` drives the four GPU QoS
   blocks (`483a3037`).
-- Tools: the redaction scan of `ed76d276`, private classes with masked
-  counts, is Part 4 of `docs/release/redaction-audit.md`
-  (`tools/release/redaction-scan.py`, `76143e93`); the NanoPC-T6 glmark2
+- Tools: the redaction scan `tools/release/redaction-scan.py`
+  (`ed76d276`, `76143e93`) also runs private classes, with masked
+  counts; the NanoPC-T6 glmark2
   suite (`tools/cts/mali-glmark2-run.sh` per scene over ssh with a fault
   timeout, `tools/cts/mali-glmark2-preflight.sh`,
   `tools/cts/glmark2-mali-tally.py`) has a host end-to-end self-test in
