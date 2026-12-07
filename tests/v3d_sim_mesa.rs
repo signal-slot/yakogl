@@ -3764,7 +3764,10 @@ fn back_to_back_loop_exits_are_counted() {
 /// made before allocation is kept, a vertex or coordinate shader's loads
 /// are already beside their readers, so hoist moves far fewer):
 /// [875, 2365, 226] with 12 cuts -> [984, 1078, 56] with 23; ES 2 build
-/// [812, 2192, 222] with 1 -> [917, 890, 56] with 3.
+/// [812, 2192, 222] with 1 -> [917, 890, 56] with 3. 2026-12-07, #7104:
+/// the fragment programs that lose a kept loop's dead copies
+/// (our_instruction_counts_are_pinned) hoist fs 984 -> 985 with one cut
+/// fewer (14 -> 13) in the ES 3 build; the ES 2 build's counts do not move.
 /// Pinned: a change to hoist or to what reaches it moves these.
 #[test]
 fn the_hoist_windows_cuts_are_counted() {
@@ -3795,7 +3798,7 @@ fn the_hoist_windows_cuts_are_counted() {
     }
     assert_eq!(
         (hoists, cuts),
-        if es2 { ([917, 890, 56], [3, 0, 0]) } else { ([984, 1078, 56], [14, 9, 0]) },
+        if es2 { ([917, 890, 56], [3, 0, 0]) } else { ([985, 1078, 56], [13, 9, 0]) },
         "the hoist counts moved"
     );
 }
@@ -4225,8 +4228,12 @@ const FEMTOVG_FS_COUNTS: &[(&str, usize)] = &[
 /// at 4 threads, three limits at 2): [10549, 5394, 4369] -> [10431, 5314,
 /// 4279] / ES2 [9356, 4654, 3801] -> [9255, 4577, 3725], no stage of any
 /// program longer and none at another thread count; all agree with the IR.
-const OURS_TOTALS: (usize, [usize; 3]) = (198, [10431, 5314, 4279]);
-const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9255, 4577, 3725]);
+/// 2026-12-07, #7104: a kept loop carries only the local lanes live at its
+/// head or after it (prepare.rs counted_loop), and the fragment programs
+/// with a kept loop lose the copies of the others: fs 10431 -> 10402, and
+/// 9255 -> 9248 in the ES 2 build; no vertex or coordinate total moves.
+const OURS_TOTALS: (usize, [usize; 3]) = (198, [10402, 5314, 4279]);
+const OURS_TOTALS_ES2: (usize, [usize; 3]) = (170, [9248, 4577, 3725]);
 
 // ---------------------------------------------------------------------------
 // Four colour targets (RC14).
