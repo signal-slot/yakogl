@@ -9076,1032 +9076,1033 @@ fn walk_nodes(
             Node::Continue if f.loops > 0 => return Ok(Flow::Continue),
             _ => return Err(MaliError::ControlFlow),
         };
-        let op = m.instr(id).ok_or(MaliError::Defect(Defect::IrIndex))?;
-        /* a value no output, discard or condition reads: `nir_opt_dce`
-         * removed it before Mesa asks any width or form question */
-        if f.ir_live.get(id.0 as usize) == Some(&false) {
-            continue;
+        if let Some(out) = walk_instr(f, m, id, vals, locals, prec, top, lp)? {
+            vals[id.0 as usize] = out;
         }
-        let lane = |vals: &[[Val; 4]], s: ir::Src, i: usize| -> Val {
-            vals.get(s.val.0 as usize).map_or(Val::Undef, |v| v[s.swizzle[i] as usize & 3])
-        };
-        let at = id.0 as usize;
-        let mut out = [Val::Undef; 4];
-        /* a uniform array read at an index the walk folded to a constant
-         * (an unrolled loop's counter): Mesa's unrolling makes the deref's
-         * index a constant before `nir_lower_uniforms_to_ubo`, so the read
-         * is the constant-index one (deqp_uniarray_loop_*_fs, byte-equal
-         * to their `*_const_fs`); the index clamped as the IR reads it */
-        let folded;
-        let op = match *op {
-            ir::Op::LoadUniformIdx { base_dw, stride_dw, len, index, comps } if len > 0 => match lane(vals, index, 0) {
-                Val::Const(k) => {
-                    let k = (k as i32).clamp(0, i32::from(len) - 1) as u16;
-                    folded = ir::Op::LoadUniform { dword_off: base_dw + k * stride_dw, comps };
-                    &folded
-                }
-                _ => op,
-            },
+    }
+    Ok(Flow::Next)
+}
+
+/// One instruction of a run of [`walk_nodes`]: its lanes, or `None` when
+/// the walk leaves it out (a value nothing reads). Out of line, so that the
+/// frame of [`walk_nodes`], which the walk nests once per `if` side, kept
+/// loop and guarded pass, holds the control flow alone, not the locals of
+/// the instruction forms (the stack a compile takes, tests/mali_locals.rs).
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn walk_instr(
+    f: &mut Fs<'_>,
+    m: &Module<'_>,
+    id: ir::InstrId,
+    vals: &mut [[Val; 4]],
+    locals: &mut [[Val; 4]; MAX_LOCALS],
+    prec: FsPrecision,
+    top: bool,
+    lp: Option<Unroll<'_>>,
+) -> Result<Option<[Val; 4]>, MaliError> {
+    let op = m.instr(id).ok_or(MaliError::Defect(Defect::IrIndex))?;
+    /* a value no output, discard or condition reads: `nir_opt_dce`
+     * removed it before Mesa asks any width or form question */
+    if f.ir_live.get(id.0 as usize) == Some(&false) {
+        return Ok(None);
+    }
+    let lane = |vals: &[[Val; 4]], s: ir::Src, i: usize| -> Val {
+        vals.get(s.val.0 as usize).map_or(Val::Undef, |v| v[s.swizzle[i] as usize & 3])
+    };
+    let at = id.0 as usize;
+    let mut out = [Val::Undef; 4];
+    /* a uniform array read at an index the walk folded to a constant
+     * (an unrolled loop's counter): Mesa's unrolling makes the deref's
+     * index a constant before `nir_lower_uniforms_to_ubo`, so the read
+     * is the constant-index one (deqp_uniarray_loop_*_fs, byte-equal
+     * to their `*_const_fs`); the index clamped as the IR reads it */
+    let folded;
+    let op = match *op {
+        ir::Op::LoadUniformIdx { base_dw, stride_dw, len, index, comps } if len > 0 => match lane(vals, index, 0) {
+            Val::Const(k) => {
+                let k = (k as i32).clamp(0, i32::from(len) - 1) as u16;
+                folded = ir::Op::LoadUniform { dword_off: base_dw + k * stride_dw, comps };
+                &folded
+            }
             _ => op,
-        };
-        match *op {
-            ir::Op::ConstF32(bits) => out = bits.map(Val::Const),
-            /* a 32-bit integer constant is its bits (NIR's `load_const`
-             * has no type; femtovg's `texType == 1`), a boolean NIR's
-             * 32-bit 0 / ~0 (`pan_nir_lower_bool_to_bitsize`): values the
-             * walk folds ([`nir::fold_int`]; case 72's `ivec2(1, 2)` and
-             * `bvec2(1, 0)`, case 112's side-effect flags) */
-            ir::Op::ConstI32(bits) => out = bits.map(|b| Val::Const(b as u32)),
-            ir::Op::ConstBool(bits) => out = bits.map(|b| Val::Const(if b { u32::MAX } else { 0 })),
-            ir::Op::LoadInput { slot: IoSlot::Varying(v), comps } => {
-                /* a mediump varying of a highp shader is an fp16 load
-                 * (nir_lower_mediump_io, bifrost_nir.c:914-916) */
-                f.mixed |= prec.highp && prec.other >> (v & 31) & 1 != 0;
-                /* a lane the vertex shader stores as a constant is that
-                 * constant ([`super::link::FsConsts`]): the load is of
-                 * the other lanes alone, when one is left */
-                let konst = |c: usize| prec.consts.get(v, c as u8);
-                /* a lane the vertex shader never writes is an undef
-                 * ([`super::link::FsConsts::undef`]): no load of it */
-                let undef = |c: usize| prec.consts.undef(v, c as u8);
-                let n = if (0..comps as usize).all(|c| konst(c).is_some() || undef(c)) {
-                    None
-                } else {
-                    Some(f.input(v, at)?)
+        },
+        _ => op,
+    };
+    match *op {
+        ir::Op::ConstF32(bits) => out = bits.map(Val::Const),
+        /* a 32-bit integer constant is its bits (NIR's `load_const`
+         * has no type; femtovg's `texType == 1`), a boolean NIR's
+         * 32-bit 0 / ~0 (`pan_nir_lower_bool_to_bitsize`): values the
+         * walk folds ([`nir::fold_int`]; case 72's `ivec2(1, 2)` and
+         * `bvec2(1, 0)`, case 112's side-effect flags) */
+        ir::Op::ConstI32(bits) => out = bits.map(|b| Val::Const(b as u32)),
+        ir::Op::ConstBool(bits) => out = bits.map(|b| Val::Const(if b { u32::MAX } else { 0 })),
+        ir::Op::LoadInput { slot: IoSlot::Varying(v), comps } => {
+            /* a mediump varying of a highp shader is an fp16 load
+             * (nir_lower_mediump_io, bifrost_nir.c:914-916) */
+            f.mixed |= prec.highp && prec.other >> (v & 31) & 1 != 0;
+            /* a lane the vertex shader stores as a constant is that
+             * constant ([`super::link::FsConsts`]): the load is of
+             * the other lanes alone, when one is left */
+            let konst = |c: usize| prec.consts.get(v, c as u8);
+            /* a lane the vertex shader never writes is an undef
+             * ([`super::link::FsConsts::undef`]): no load of it */
+            let undef = |c: usize| prec.consts.undef(v, c as u8);
+            let n =
+                if (0..comps as usize).all(|c| konst(c).is_some() || undef(c)) { None } else { Some(f.input(v, at)?) };
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                *o = match (konst(c), n) {
+                    _ if undef(c) => Val::Undef,
+                    (Some(bits), _) => {
+                        f.link_one |= bits == F32_ONE;
+                        Val::Const(bits)
+                    }
+                    (None, Some(n)) => Val::Lane(n, c as u8),
+                    (None, None) => return Err(MaliError::Defect(Defect::IrIndex)),
                 };
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    *o = match (konst(c), n) {
-                        _ if undef(c) => Val::Undef,
-                        (Some(bits), _) => {
-                            f.link_one |= bits == F32_ONE;
-                            Val::Const(bits)
-                        }
-                        (None, Some(n)) => Val::Lane(n, c as u8),
-                        (None, None) => return Err(MaliError::Defect(Defect::IrIndex)),
-                    };
-                }
             }
-            ir::Op::LoadInput { slot: IoSlot::PointCoord, comps } => {
-                let n = f.input(POINT_COORD, at)?;
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    *o = Val::Lane(n, c as u8);
-                }
+        }
+        ir::Op::LoadInput { slot: IoSlot::PointCoord, comps } => {
+            let n = f.input(POINT_COORD, at)?;
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                *o = Val::Lane(n, c as u8);
             }
-            /* gl_FragCoord is highp in ES 3.00 and mediump in ES 1.00: a
-             * mediump ES 1.00 shader's read is narrowed to fp16
-             * ([`Fs::frag_coord16`]); a mediump ES 3.00 shader's is the
-             * fp32 lanes, an island of fp32 in the fp16 shader ([`Fs::fc32`];
-             * case 218 shadowcmp, fsarith_218_shadowcmp.expect.json,
-             * docs/notes/mali-fragcoord-fp16-ops.md), its z and w
-             * [`Kind::FragCoordZw`]'s */
-            /* a highp shader's z is the special varying's fp32 lane
-             * ([`FRAG_Z`], loaded only when read, [`layout`]): Mesa reads it
-             * at fp32 where a highp operation does, as the position's x and
-             * y (`load_var_special_pan` is 32-bit, bifrost_compile.c:1428) */
-            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if prec.highp => {
-                out = f.frag_coord(at)?;
-                out[2] = Val::Lane(f.input(FRAG_Z, at)?, 0);
+        }
+        /* gl_FragCoord is highp in ES 3.00 and mediump in ES 1.00: a
+         * mediump ES 1.00 shader's read is narrowed to fp16
+         * ([`Fs::frag_coord16`]); a mediump ES 3.00 shader's is the
+         * fp32 lanes, an island of fp32 in the fp16 shader ([`Fs::fc32`];
+         * case 218 shadowcmp, fsarith_218_shadowcmp.expect.json,
+         * docs/notes/mali-fragcoord-fp16-ops.md), its z and w
+         * [`Kind::FragCoordZw`]'s */
+        /* a highp shader's z is the special varying's fp32 lane
+         * ([`FRAG_Z`], loaded only when read, [`layout`]): Mesa reads it
+         * at fp32 where a highp operation does, as the position's x and
+         * y (`load_var_special_pan` is 32-bit, bifrost_compile.c:1428) */
+        ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if prec.highp => {
+            out = f.frag_coord(at)?;
+            out[2] = Val::Lane(f.input(FRAG_Z, at)?, 0);
+        }
+        /* an ES 1.00 read a highp local takes whole ([`highp_copy`]):
+         * lower_precision narrows no bare dereference
+         * (lower_precision.cpp:835-843), so the local holds the fp32
+         * lanes and every operation on them is fp32 until a mediump
+         * variable takes the result (gm2_cf_ifelse_fs.expect.json:
+         * `FMA.f32` x2, `FROUND.f32.rtn`, `FADD.f32`, then `FADD.f32
+         * r0.h0, r0^, 0x0.neg`) */
+        ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp && highp_copy(m, id.0)? => {
+            f.fc_copy = true;
+            out = f.frag_coord(at)?;
+        }
+        ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp => out = f.frag_coord16(at)?,
+        ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } => out = f.frag_coord(at)?,
+        /* `load_front_face`: `ICMP_OR.u32.eq.m1` of the primitive
+         * flags and 0, the word whole on arch 10 (bifrost_compile.c:
+         * 2017-2029; builtin_49.expect.json's `ICMP_OR.u32.eq.m1 r0,
+         * r58^, 0x0, 0x0`), a 32-bit mask in either precision */
+        ir::Op::LoadInput { slot: IoSlot::FrontFacing, .. } => {
+            let before = f.nir.n;
+            let n = f.nir.load(Kind::Preload { reg: super::ra::PRIMITIVE_FLAGS })?;
+            if f.nir.n > before {
+                f.origin[n as usize] = at as u16;
             }
-            /* an ES 1.00 read a highp local takes whole ([`highp_copy`]):
-             * lower_precision narrows no bare dereference
-             * (lower_precision.cpp:835-843), so the local holds the fp32
-             * lanes and every operation on them is fp32 until a mediump
-             * variable takes the result (gm2_cf_ifelse_fs.expect.json:
-             * `FMA.f32` x2, `FROUND.f32.rtn`, `FADD.f32`, then `FADD.f32
-             * r0.h0, r0^, 0x0.neg`) */
-            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp && highp_copy(m, id.0)? => {
-                f.fc_copy = true;
-                out = f.frag_coord(at)?;
+            let u = Val::Undef;
+            out[0] = f.op32(Alu::Icmp(Cmpf::Eq), [Val::Lane(n, 0), Val::Const(0), u], at)?;
+        }
+        ir::Op::LoadInput { .. } => return Err(MaliError::SpecialInput),
+        ir::Op::LoadLocal { local, index: None, comps } => {
+            f.rank_local(local.0 as usize)?;
+            let s = locals.get(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            out[..comps as usize].copy_from_slice(&s[..comps as usize]);
+        }
+        ir::Op::StoreLocal { local, index: None, src, write_mask } => {
+            f.rank_local(local.0 as usize)?;
+            let mut lanes = [Val::Undef; 4];
+            for (i, t) in lanes.iter_mut().enumerate() {
+                *t = lane(vals, src, i);
             }
-            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } if !prec.frag_coord_highp => out = f.frag_coord16(at)?,
-            ir::Op::LoadInput { slot: IoSlot::FragCoord, .. } => out = f.frag_coord(at)?,
-            /* `load_front_face`: `ICMP_OR.u32.eq.m1` of the primitive
-             * flags and 0, the word whole on arch 10 (bifrost_compile.c:
-             * 2017-2029; builtin_49.expect.json's `ICMP_OR.u32.eq.m1 r0,
-             * r58^, 0x0, 0x0`), a 32-bit mask in either precision */
-            ir::Op::LoadInput { slot: IoSlot::FrontFacing, .. } => {
-                let before = f.nir.n;
-                let n = f.nir.load(Kind::Preload { reg: super::ra::PRIMITIVE_FLAGS })?;
-                if f.nir.n > before {
-                    f.origin[n as usize] = at as u16;
-                }
-                let u = Val::Undef;
-                out[0] = f.op32(Alu::Icmp(Cmpf::Eq), [Val::Lane(n, 0), Val::Const(0), u], at)?;
-            }
-            ir::Op::LoadInput { .. } => return Err(MaliError::SpecialInput),
-            ir::Op::LoadLocal { local, index: None, comps } => {
-                f.rank_local(local.0 as usize)?;
-                let s = locals.get(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                out[..comps as usize].copy_from_slice(&s[..comps as usize]);
-            }
-            ir::Op::StoreLocal { local, index: None, src, write_mask } => {
-                f.rank_local(local.0 as usize)?;
-                let mut lanes = [Val::Undef; 4];
+            /* an fp16 value stored to a highp local is converted at the
+             * assignment ([`Fs::widen`]; prec_82's `vec2 p =
+             * floor(gl_FragCoord.xy)`, `F16_TO_F32` of each half). A
+             * local of a highp shader is highp: one declared at the
+             * other width is refused ([`FsPrecision::mixed`]) */
+            if prec.highp {
                 for (i, t) in lanes.iter_mut().enumerate() {
-                    *t = lane(vals, src, i);
-                }
-                /* an fp16 value stored to a highp local is converted at the
-                 * assignment ([`Fs::widen`]; prec_82's `vec2 p =
-                 * floor(gl_FragCoord.xy)`, `F16_TO_F32` of each half). A
-                 * local of a highp shader is highp: one declared at the
-                 * other width is refused ([`FsPrecision::mixed`]) */
-                if prec.highp {
-                    for (i, t) in lanes.iter_mut().enumerate() {
-                        if write_mask & (1 << i) != 0 {
-                            *t = f.widen(*t, at)?;
-                        }
-                    }
-                }
-                /* the other way in a mediump shader: an fp32 value of the
-                 * highp gl_FragCoord's island ([`Fs::fc32_float`]) stored to a
-                 * declared mediump variable is narrowed at the assignment
-                 * (lower_precision retypes the variable, lower_precision.cpp:
-                 * 1023-1060, and converts at the edge of the tree it cannot
-                 * lower). A constructor's temporary (the front end's unnamed
-                 * local) takes its arguments' precision (GLSL ES 3.00 4.5.2)
-                 * and keeps the fp32 lanes until they are copied to the
-                 * variable: case 218's `vec2 b = vec2(floor(..), floor(..))`
-                 * is `FADD.f32 rN.h0, rN^, 0x0.neg` twice after both floors
-                 * (fsarith_218_shadowcmp.expect.json). A boolean's float
-                 * (`b2f`, a select of constants) has no precision and is
-                 * read where it is */
-                /* So is an integer's float ([`Fs::fp32_lane`]: `float(res)`
-                 * stays fp32, lower_precision lowers no conversion from an
-                 * int) stored to a declared mediump variable (dEQP's
-                 * `color.x = float(res)`, deqp_intval_opfs_add_int_mediump:
-                 * `S32_TO_F32 r0, r0^` then `FADD.f32 r0.h0, r0^, 0x0.neg`;
-                 * [`Fs::narrowed`], [`int_colour16`]) */
-                let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
-                /* a local declared highp keeps the fp32 lanes (glmark2's
-                 * `highp vec2 FragCoord`, [`highp_copy`]) */
-                if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
-                    for (i, t) in lanes.iter_mut().enumerate() {
-                        /* and arithmetic of a highp varying's island
-                         * ([`Fs::hp32_float`]; dEQP's `color.yz = res` of a
-                         * highp `res`, deqp_fclane_op_pair_yz) */
-                        if write_mask & (1 << i) != 0 && (f.fc32_float(*t) || f.int_float(*t) || f.hp32(*t, 0)) {
-                            *t = f.narrow_stored(*t, at)?;
-                        }
-                    }
-                }
-                /* a texel stored to a (highp) local: the look-up returns
-                 * fp32 ([`Fs::look_up`]) */
-                if prec.highp {
-                    for v in lanes {
-                        if let Some((j, _)) = f.texel(v) {
-                            f.tex32(f.look_ups[j].node)?;
-                        }
-                    }
-                }
-                let s = locals.get_mut(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                for (i, t) in lanes.iter().enumerate() {
                     if write_mask & (1 << i) != 0 {
-                        s[i] = *t;
+                        *t = f.widen(*t, at)?;
                     }
                 }
             }
-            ir::Op::StoreOutput { slot, src } => {
-                let mut lanes = [Val::Undef; 4];
+            /* the other way in a mediump shader: an fp32 value of the
+             * highp gl_FragCoord's island ([`Fs::fc32_float`]) stored to a
+             * declared mediump variable is narrowed at the assignment
+             * (lower_precision retypes the variable, lower_precision.cpp:
+             * 1023-1060, and converts at the edge of the tree it cannot
+             * lower). A constructor's temporary (the front end's unnamed
+             * local) takes its arguments' precision (GLSL ES 3.00 4.5.2)
+             * and keeps the fp32 lanes until they are copied to the
+             * variable: case 218's `vec2 b = vec2(floor(..), floor(..))`
+             * is `FADD.f32 rN.h0, rN^, 0x0.neg` twice after both floors
+             * (fsarith_218_shadowcmp.expect.json). A boolean's float
+             * (`b2f`, a select of constants) has no precision and is
+             * read where it is */
+            /* So is an integer's float ([`Fs::fp32_lane`]: `float(res)`
+             * stays fp32, lower_precision lowers no conversion from an
+             * int) stored to a declared mediump variable (dEQP's
+             * `color.x = float(res)`, deqp_intval_opfs_add_int_mediump:
+             * `S32_TO_F32 r0, r0^` then `FADD.f32 r0.h0, r0^, 0x0.neg`;
+             * [`Fs::narrowed`], [`int_colour16`]) */
+            let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
+            /* a local declared highp keeps the fp32 lanes (glmark2's
+             * `highp vec2 FragCoord`, [`highp_copy`]) */
+            if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
                 for (i, t) in lanes.iter_mut().enumerate() {
-                    *t = lane(vals, src, i);
-                }
-                /* a product of mixed masks whose masks are no measured
-                 * arrangement keeps the colour's refusal ([`Fs::mix_measured`]) */
-                if lanes.iter().any(|&v| f.mix_measured(v) == Some(false)) {
-                    return Err(MaliError::ColourForm);
-                }
-                /* an fp16 value stored to a highp output is converted at the
-                 * assignment, lane by lane (lower_precision's `f162f`;
-                 * mixed_44_hdrsample's four `F16_TO_F32 rN, rK.h0/.h1`), the
-                 * blend the fp32 one */
-                if prec.highp && prec.colour_f32 {
-                    for t in lanes.iter_mut() {
-                        *t = f.widen_store(*t, at)?;
-                    }
-                } else if prec.highp {
-                    /* stored to a mediump colour as they are: no reference
-                     * but one texel's product by a constant, an operation
-                     * of one lane ([`Fs::alu16`], gm2_texswz_2) */
-                    f.mixed |= lanes
-                        .iter()
-                        .any(|&t| f.texel16_product(t, 0) && !f.lone_texel_product(t) && !f.texel_pair_sum(t));
-                }
-                /* a value of a highp varying's island ([`Fs::hp32`]) stored
-                 * to the mediump colour itself, no mediump variable between
-                 * (`gl_FragColor = a + b` of highp varyings): the store's
-                 * narrowing of such a lane has no reference */
-                if !prec.highp && lanes.iter().any(|&t| f.hp32_float(t)) {
-                    f.mixed = true;
-                }
-                match slot {
-                    IoSlot::FragColor(0) => {
-                        if f.colour_rank == u32::MAX {
-                            f.colour_rank = f.next_rank;
-                            f.next_rank += 1;
-                        }
-                        f.colour = Some(lanes)
-                    }
-                    IoSlot::FragColor(n) if (n as usize) < MAX_TARGETS => f.targets[n as usize - 1] = Some(lanes),
-                    _ => return Err(MaliError::FragOutput),
-                }
-            }
-            ir::Op::LoadLocal { .. } | ir::Op::StoreLocal { .. } => return Err(MaliError::IndexedLocal),
-            /* `(x + d) - d` is `x`: `~fadd(fadd(a, b), fneg(b))` of
-             * nir_opt_algebraic.py, an inexact rule GLSL's values take (no
-             * `precise`), at the link (gl_nir_opts) before any lowering;
-             * the `d` no other operation reads is then left unread, a
-             * varying the link drops (deqp_unitype_vsstruct_add's
-             * `out0 + dummy - dummy`: the fragment shader's `val.b +
-             * val.a` alone, and no varying program) */
-            ir::Op::Alu(AluOp::Fadd, s)
-                if (0..width_of(m, ir::ValueId(id.0)))
-                    .all(|i| f.add_sub_cancel(lane(vals, s[0], i), lane(vals, s[1], i)).is_some()) =>
-            {
-                for (i, o) in out.iter_mut().enumerate().take(width_of(m, ir::ValueId(id.0))) {
-                    let x = f.add_sub_cancel(lane(vals, s[0], i), lane(vals, s[1], i));
-                    *o = x.ok_or(MaliError::Defect(Defect::IrIndex))?;
-                }
-            }
-            /* an operation on highp constants in a mediump shader (a
-             * quotient, a sum, a product): GLSL folds the tree at fp32,
-             * and the mediump value that takes it rounds once to fp16
-             * ([`highp_const16`]; deqp_vsconst_fsdiv_highp_mat2/_mat3, the FAU words
-             * `4100bccd 3c003800` and `b639bcab 3c003db7`;
-             * deqp_mixprec2_hp_mat2_add's `in0 + in1`). Only in a shader
-             * that declares a global `const highp`: a mediump shader's
-             * constant initializers are highp in the IR too, and the
-             * front end's expansion of a built-in on them (`atan`) is
-             * not what GLSL folds (libm, step B of
-             * docs/notes/mali-deqp-cfold2.md) */
-            ir::Op::Alu(AluOp::Frcp | AluOp::Fmul | AluOp::Fadd | AluOp::Fneg, _)
-                if !prec.highp && prec.highp_consts && highp_const16(m, id.0).is_some() =>
-            {
-                out = highp_const16(m, id.0).ok_or(MaliError::Defect(Defect::IrIndex))?;
-            }
-            /* a built-in call on constants in a mediump shader (`normalize`,
-             * `length`, `dot`, `distance` of a `const` or a literal):
-             * Mesa's GLSL front end folds the call at fp32 before
-             * lower_precision, which rounds the result once to fp16
-             * ([`const_tree32`]; gm2_nonfin_2's `normalize(vec3(0.5, 0.5,
-             * 1.0)) * 0.5`, the FAU word 0x32883288, and gm2_nonfin_4's
-             * `length(LightPos)`, 0x45d5). Every lane of the operation is
-             * such a fold; an operation of constants with no built-in in
-             * its tree is the 16-bit fold below ([`fold_const16`]) */
-            ir::Op::Alu(
-                AluOp::Fdot2
-                | AluOp::Fdot3
-                | AluOp::Fdot4
-                | AluOp::Frsq
-                | AluOp::Fsqrt
-                | AluOp::Fmul
-                | AluOp::Fadd
-                | AluOp::Fneg,
-                _,
-            ) if !prec.highp && builtin16(m, id.0).is_some() => {
-                out = builtin16(m, id.0).ok_or(MaliError::Defect(Defect::IrIndex))??;
-            }
-            /* fp32: one scalar node a lane, as the vertex stage builds it */
-            ir::Op::Alu(a, s) if prec.highp => {
-                /* an operation on the mediump built-in itself is mediump
-                 * (lower_precision.cpp:295-312: its precision is its
-                 * operands'), so Mesa computes it in fp16 when every other
-                 * operand is a constant or such an fp16 result
-                 * ([`Fs::alu16`]); with a highp operand it is fp32, the
-                 * read taken at fp32 as a highp copy's (a highp local or
-                 * parameter) is, and an fp16 operand widened ([`Fs::widen`]) */
-                let arity = ir_arity(a);
-                let mut fc = [false; 3];
-                for (k, x) in fc.iter_mut().enumerate().take(arity) {
-                    *x = !prec.frag_coord_highp
-                        && matches!(m.def(s[k].val), Some(ir::Op::LoadInput { slot: IoSlot::FragCoord, .. }));
-                }
-                let w = width_of(m, ir::ValueId(id.0));
-                let mut src = [[Val::Undef; 4]; 3];
-                for (k, l) in src.iter_mut().enumerate().take(arity) {
-                    for (i, v) in l.iter_mut().enumerate().take(w) {
-                        *v = lane(vals, s[k], i);
-                    }
-                }
-                /* the lanes an operand has (a compare's and a conversion's
-                 * width is its sources', [`Fs::alu32_lanes`]) */
-                let n = (0..w).take_while(|&i| src[0][i] != Val::Undef).count();
-                /* a lowp or mediump sampler's texel is fp16 (lower_precision's
-                 * `visit_enter(ir_texture)`: the look-up takes its sampler's
-                 * precision; hdrsample's `texture(hdr, ..) * 0.25`) */
-                /* and a sum of two such look-ups' texels (gm2_texcoord_4's
-                 * `texture2D(s0, v.xy) + texture2D(s1, v.zw)`: `FADD.v2f16`
-                 * of the two results' words); a texel plus a constant or a
-                 * highp value has no reference */
-                let texels = (0..arity).all(|k| (0..n).all(|i| f.texel16(src[k][i])));
-                let texel = |f: &Fs<'_>, v: Val| (a == AluOp::Fmul || (a == AluOp::Fadd && texels)) && f.texel16(v);
-                let low = |f: &Fs<'_>, k: usize| fc[k] || (0..n).any(|i| f.is_f16(src[k][i]) || texel(f, src[k][i]));
-                let konst = |k: usize| (0..n).all(|i| matches!(src[k][i], Val::Const(_)));
-                if (0..arity).any(|k| low(f, k)) && (0..arity).all(|k| low(f, k) || konst(k)) {
-                    /* a form [`Fs::alu16`] does not take on no gl_FragCoord
-                     * read: fp16 arithmetic of a mixed shader */
-                    let frag = fc.iter().any(|&b| b);
-                    out = f.alu16(a, src, fc, n, at).map_err(|e| match e {
-                        MaliError::FragCoordMediump if !frag => MaliError::MixedPrecision,
-                        e => e,
-                    })?;
-                } else {
-                    out = f.alu32(m, a, &s, vals, at)?;
-                    /* a sum with 0.0 the vector rule left (one lane of a
-                     * constant vector that is not all zero: `in0 + v_coords`
-                     * of a constant matrix with a 0.0 element): Mesa's rules
-                     * meet it again once the operation is scalar, fold the
-                     * lane and reassociate the sums that read it (`fadd(a,
-                     * fadd(a, b))`, nir_opt_algebraic.py:275, then :246:
-                     * deqp_fclane_mat4_swz_sum's `FMA.f32 r1, r1^,
-                     * 0x44000000.h1, 0x0.neg` of four equal lanes,
-                     * deqp_arith_matrix_storeout_fs_highp's `FMA.f32 r2, r0,
-                     * 0x40000000, 0x3F800000`), which is not transcribed
-                     * for a fragment shader's sums */
-                    if unfolded_zero_sum(f, m, a, &out) {
-                        return Err(MaliError::ArithConstant);
+                    /* and arithmetic of a highp varying's island
+                     * ([`Fs::hp32_float`]; dEQP's `color.yz = res` of a
+                     * highp `res`, deqp_fclane_op_pair_yz) */
+                    if write_mask & (1 << i) != 0 && (f.fc32_float(*t) || f.int_float(*t) || f.hp32(*t, 0)) {
+                        *t = f.narrow_stored(*t, at)?;
                     }
                 }
             }
-            /* a select of two fp16 values on the island's mask (case 218's
-             * `right > 0.5 ? l : n`, whose compare NIR folds into `step`'s
-             * own ([`Fs::lane32`]), the texels its sides): the mask's low
-             * half (`i2i16`, `pan_nir_lower_bool_to_bitsize`) tests a
-             * 16-bit `bcsel_pan`, `MUX.v2i16 r0, r1^.h00, r0^.h00, r2^.h00`
-             * (fsarith_218_shadowcmp.expect.json) */
-            ir::Op::Alu(AluOp::Bcsel, s)
-                if !prec.highp
-                    && f.fc32(lane(vals, s[0], 0))
-                    && [1, 2].iter().all(|&k| {
-                        let v = lane(vals, s[k], 0);
-                        f.is_f16(v) || f.texel16(v)
-                    }) =>
-            {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (c, y, z) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
-                    if c == Val::Undef || y == Val::Undef || z == Val::Undef {
-                        if i > 0 {
-                            break;
-                        }
-                        return Err(MaliError::ColourForm);
+            /* a texel stored to a (highp) local: the look-up returns
+             * fp32 ([`Fs::look_up`]) */
+            if prec.highp {
+                for v in lanes {
+                    if let Some((j, _)) = f.texel(v) {
+                        f.tex32(f.look_ups[j].node)?;
                     }
-                    *o = f.node(Alu::Bcsel, [c, y, z], at)?;
                 }
             }
-            /* a mediump ES 3.00 shader's operation on the highp gl_FragCoord
-             * or on a value computed from it ([`Fs::fc32`]): lower_precision
-             * leaves the whole tree at fp32, so it is a highp shader's
-             * operation ([`Fs::alu32`]: NIR's rules on fp32 values), its fp16
-             * operands widened ([`Fs::op32`]) */
-            ir::Op::Alu(a, s)
-                if !prec.highp && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.fc32(lane(vals, s[k], i)))) =>
-            {
+            let s = locals.get_mut(local.0 as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            for (i, t) in lanes.iter().enumerate() {
+                if write_mask & (1 << i) != 0 {
+                    s[i] = *t;
+                }
+            }
+        }
+        ir::Op::StoreOutput { slot, src } => {
+            let mut lanes = [Val::Undef; 4];
+            for (i, t) in lanes.iter_mut().enumerate() {
+                *t = lane(vals, src, i);
+            }
+            /* a product of mixed masks whose masks are no measured
+             * arrangement keeps the colour's refusal ([`Fs::mix_measured`]) */
+            if lanes.iter().any(|&v| f.mix_measured(v) == Some(false)) {
+                return Err(MaliError::ColourForm);
+            }
+            /* an fp16 value stored to a highp output is converted at the
+             * assignment, lane by lane (lower_precision's `f162f`;
+             * mixed_44_hdrsample's four `F16_TO_F32 rN, rK.h0/.h1`), the
+             * blend the fp32 one */
+            if prec.highp && prec.colour_f32 {
+                for t in lanes.iter_mut() {
+                    *t = f.widen_store(*t, at)?;
+                }
+            } else if prec.highp {
+                /* stored to a mediump colour as they are: no reference
+                 * but one texel's product by a constant, an operation
+                 * of one lane ([`Fs::alu16`], gm2_texswz_2) */
+                f.mixed |=
+                    lanes.iter().any(|&t| f.texel16_product(t, 0) && !f.lone_texel_product(t) && !f.texel_pair_sum(t));
+            }
+            /* a value of a highp varying's island ([`Fs::hp32`]) stored
+             * to the mediump colour itself, no mediump variable between
+             * (`gl_FragColor = a + b` of highp varyings): the store's
+             * narrowing of such a lane has no reference */
+            if !prec.highp && lanes.iter().any(|&t| f.hp32_float(t)) {
+                f.mixed = true;
+            }
+            match slot {
+                IoSlot::FragColor(0) => {
+                    if f.colour_rank == u32::MAX {
+                        f.colour_rank = f.next_rank;
+                        f.next_rank += 1;
+                    }
+                    f.colour = Some(lanes)
+                }
+                IoSlot::FragColor(n) if (n as usize) < MAX_TARGETS => f.targets[n as usize - 1] = Some(lanes),
+                _ => return Err(MaliError::FragOutput),
+            }
+        }
+        ir::Op::LoadLocal { .. } | ir::Op::StoreLocal { .. } => return Err(MaliError::IndexedLocal),
+        /* `(x + d) - d` is `x`: `~fadd(fadd(a, b), fneg(b))` of
+         * nir_opt_algebraic.py, an inexact rule GLSL's values take (no
+         * `precise`), at the link (gl_nir_opts) before any lowering;
+         * the `d` no other operation reads is then left unread, a
+         * varying the link drops (deqp_unitype_vsstruct_add's
+         * `out0 + dummy - dummy`: the fragment shader's `val.b +
+         * val.a` alone, and no varying program) */
+        ir::Op::Alu(AluOp::Fadd, s)
+            if (0..width_of(m, ir::ValueId(id.0)))
+                .all(|i| f.add_sub_cancel(lane(vals, s[0], i), lane(vals, s[1], i)).is_some()) =>
+        {
+            for (i, o) in out.iter_mut().enumerate().take(width_of(m, ir::ValueId(id.0))) {
+                let x = f.add_sub_cancel(lane(vals, s[0], i), lane(vals, s[1], i));
+                *o = x.ok_or(MaliError::Defect(Defect::IrIndex))?;
+            }
+        }
+        /* an operation on highp constants in a mediump shader (a
+         * quotient, a sum, a product): GLSL folds the tree at fp32,
+         * and the mediump value that takes it rounds once to fp16
+         * ([`highp_const16`]; deqp_vsconst_fsdiv_highp_mat2/_mat3, the FAU words
+         * `4100bccd 3c003800` and `b639bcab 3c003db7`;
+         * deqp_mixprec2_hp_mat2_add's `in0 + in1`). Only in a shader
+         * that declares a global `const highp`: a mediump shader's
+         * constant initializers are highp in the IR too, and the
+         * front end's expansion of a built-in on them (`atan`) is
+         * not what GLSL folds (libm, step B of
+         * docs/notes/mali-deqp-cfold2.md) */
+        ir::Op::Alu(AluOp::Frcp | AluOp::Fmul | AluOp::Fadd | AluOp::Fneg, _)
+            if !prec.highp && prec.highp_consts && highp_const16(m, id.0).is_some() =>
+        {
+            out = highp_const16(m, id.0).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        }
+        /* a built-in call on constants in a mediump shader (`normalize`,
+         * `length`, `dot`, `distance` of a `const` or a literal):
+         * Mesa's GLSL front end folds the call at fp32 before
+         * lower_precision, which rounds the result once to fp16
+         * ([`const_tree32`]; gm2_nonfin_2's `normalize(vec3(0.5, 0.5,
+         * 1.0)) * 0.5`, the FAU word 0x32883288, and gm2_nonfin_4's
+         * `length(LightPos)`, 0x45d5). Every lane of the operation is
+         * such a fold; an operation of constants with no built-in in
+         * its tree is the 16-bit fold below ([`fold_const16`]) */
+        ir::Op::Alu(
+            AluOp::Fdot2
+            | AluOp::Fdot3
+            | AluOp::Fdot4
+            | AluOp::Frsq
+            | AluOp::Fsqrt
+            | AluOp::Fmul
+            | AluOp::Fadd
+            | AluOp::Fneg,
+            _,
+        ) if !prec.highp && builtin16(m, id.0).is_some() => {
+            out = builtin16(m, id.0).ok_or(MaliError::Defect(Defect::IrIndex))??;
+        }
+        /* fp32: one scalar node a lane, as the vertex stage builds it */
+        ir::Op::Alu(a, s) if prec.highp => {
+            /* an operation on the mediump built-in itself is mediump
+             * (lower_precision.cpp:295-312: its precision is its
+             * operands'), so Mesa computes it in fp16 when every other
+             * operand is a constant or such an fp16 result
+             * ([`Fs::alu16`]); with a highp operand it is fp32, the
+             * read taken at fp32 as a highp copy's (a highp local or
+             * parameter) is, and an fp16 operand widened ([`Fs::widen`]) */
+            let arity = ir_arity(a);
+            let mut fc = [false; 3];
+            for (k, x) in fc.iter_mut().enumerate().take(arity) {
+                *x = !prec.frag_coord_highp
+                    && matches!(m.def(s[k].val), Some(ir::Op::LoadInput { slot: IoSlot::FragCoord, .. }));
+            }
+            let w = width_of(m, ir::ValueId(id.0));
+            let mut src = [[Val::Undef; 4]; 3];
+            for (k, l) in src.iter_mut().enumerate().take(arity) {
+                for (i, v) in l.iter_mut().enumerate().take(w) {
+                    *v = lane(vals, s[k], i);
+                }
+            }
+            /* the lanes an operand has (a compare's and a conversion's
+             * width is its sources', [`Fs::alu32_lanes`]) */
+            let n = (0..w).take_while(|&i| src[0][i] != Val::Undef).count();
+            /* a lowp or mediump sampler's texel is fp16 (lower_precision's
+             * `visit_enter(ir_texture)`: the look-up takes its sampler's
+             * precision; hdrsample's `texture(hdr, ..) * 0.25`) */
+            /* and a sum of two such look-ups' texels (gm2_texcoord_4's
+             * `texture2D(s0, v.xy) + texture2D(s1, v.zw)`: `FADD.v2f16`
+             * of the two results' words); a texel plus a constant or a
+             * highp value has no reference */
+            let texels = (0..arity).all(|k| (0..n).all(|i| f.texel16(src[k][i])));
+            let texel = |f: &Fs<'_>, v: Val| (a == AluOp::Fmul || (a == AluOp::Fadd && texels)) && f.texel16(v);
+            let low = |f: &Fs<'_>, k: usize| fc[k] || (0..n).any(|i| f.is_f16(src[k][i]) || texel(f, src[k][i]));
+            let konst = |k: usize| (0..n).all(|i| matches!(src[k][i], Val::Const(_)));
+            if (0..arity).any(|k| low(f, k)) && (0..arity).all(|k| low(f, k) || konst(k)) {
+                /* a form [`Fs::alu16`] does not take on no gl_FragCoord
+                 * read: fp16 arithmetic of a mixed shader */
+                let frag = fc.iter().any(|&b| b);
+                out = f.alu16(a, src, fc, n, at).map_err(|e| match e {
+                    MaliError::FragCoordMediump if !frag => MaliError::MixedPrecision,
+                    e => e,
+                })?;
+            } else {
                 out = f.alu32(m, a, &s, vals, at)?;
-            }
-            /* a mediump shader's float arithmetic on a highp varying's lanes
-             * or on values computed from them ([`Fs::hp32`]), every other
-             * operand a constant: the same, a highp shader's operation
-             * (deqp_fclane_op_pair_yz's `degrees(v_in0.wy)`: `FMA.f32 r0,
-             * r3^, u2.w0, 0x0.neg` a lane). An fp16 operand beside them has
-             * no reference: left to the arms below, which refuse it */
-            ir::Op::Alu(a, s)
-                if !prec.highp
-                    && (hp32_op(a) || (a == AluOp::Ffma && super::nir::is_fmod(m, &s)))
-                    && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
-                    && (0..ir_arity(a)).all(|k| {
-                        (0..4).all(|i| {
-                            let v = lane(vals, s[k], i);
-                            v == Val::Undef || matches!(v, Val::Const(_)) || f.hp32(v, 0)
-                        })
-                    }) =>
-            {
-                /* `degrees`: Mesa's factor is the literal 57.29578
-                 * (builtin_functions.cpp `_degrees`, 0x42652EE1; the
-                 * reference's FAU word), the front end's `180.0 / PI` in
-                 * fp32 one ulp below it. The fp16 walk rounds both to the
-                 * same half, so only this fp32 product takes the word */
-                const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
-                if a == AluOp::Fmul {
-                    for x in &s[..2] {
-                        if matches!(m.def(x.val), Some(ir::Op::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {
-                            if let Some(v) = vals.get_mut(x.val.0 as usize) {
-                                *v = [Val::Const(DEGREES + 1); 4];
-                            }
-                        }
-                    }
-                }
-                if a == AluOp::Fsqrt {
-                    /* `lower_fsqrt` on the vector before the lanes are
-                     * split: every lane's `frsq`, then every lane's `frcp`
-                     * (deqp_mixprec2_hp_sqrt_vec3: three `FRSQ.f32`, then
-                     * three `FRCP.f32`) */
-                    let w = width_of(m, ir::ValueId(id.0));
-                    let u = Val::Undef;
-                    for (i, o) in out.iter_mut().enumerate().take(w) {
-                        *o = f.op32(Alu::Frsq, [lane(vals, s[0], i), u, u], at)?;
-                    }
-                    for o in out.iter_mut().take(w) {
-                        *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
-                    }
-                } else if a == AluOp::Ffma && super::nir::is_fmod(m, &s) {
-                    /* GLSL's `mod(x, y)`, the front end's `ffma(y,
-                     * fneg(ffloor(x * frcp(y))), x)` (nir.rs `is_fmod`): Mesa's
-                     * `x - y * floor(x / y)` with the negation taken onto the
-                     * first factor (nir_opt_algebraic's `fneg(fmul(a, b))`),
-                     * `FMA.f32 r1, r0.neg, r4^, r1^`
-                     * (deqp_mixprec5_mod_vec2_float), as the vertex shader's
-                     * `vs_fmod` */
-                    let w = width_of(m, ir::ValueId(id.0));
-                    let u = Val::Undef;
-                    for (i, o) in out.iter_mut().enumerate().take(w.min(4)) {
-                        let (y, nf, x) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
-                        if y == u || x == u {
-                            break;
-                        }
-                        let Some((Alu::Fneg, [fl, ..])) = f.alu_of(nf) else {
-                            return Err(MaliError::Defect(Defect::IrIndex));
-                        };
-                        let ny = f.op32(Alu::Fneg, [y, u, u], at)?;
-                        *o = f.op32(Alu::Ffma, [ny, fl, x], at)?;
-                    }
-                } else {
-                    out = f.alu32(m, a, &s, vals, at)?;
-                }
+                /* a sum with 0.0 the vector rule left (one lane of a
+                 * constant vector that is not all zero: `in0 + v_coords`
+                 * of a constant matrix with a 0.0 element): Mesa's rules
+                 * meet it again once the operation is scalar, fold the
+                 * lane and reassociate the sums that read it (`fadd(a,
+                 * fadd(a, b))`, nir_opt_algebraic.py:275, then :246:
+                 * deqp_fclane_mat4_swz_sum's `FMA.f32 r1, r1^,
+                 * 0x44000000.h1, 0x0.neg` of four equal lanes,
+                 * deqp_arith_matrix_storeout_fs_highp's `FMA.f32 r2, r0,
+                 * 0x40000000, 0x3F800000`), which is not transcribed
+                 * for a fragment shader's sums */
                 if unfolded_zero_sum(f, m, a, &out) {
                     return Err(MaliError::ArithConstant);
                 }
             }
-            /* fp16 arithmetic on the island's narrowed values ([`Fs::narrowed`];
-             * case 218's `(b + 0.5) / 4.0` and `(b + 1.0) / 4.0`): the two
-             * halves one vector (`vec2`, `MKVEC.v2i16 r0, r0^.h0, r1^.h0`), the
-             * operation one of two lanes as a highp shader's fp16 island
-             * ([`Fs::alu16`]: `FADD_IMM.v2f16 r1, r0, #0x38003800`, `FMA.v2f16
-             * r1, r1^, 0x34000000.h11, 0x0.neg`) */
-            /* and on fp16 results of one lane of those (glmark2's `d =
-             * fract(3.0 * d)` steps after the narrowed head, [`Fs::island16`]) */
-            ir::Op::Alu(a, s)
-                if !prec.highp
-                    && (0..ir_arity(a)).any(|k| {
-                        (0..4).any(|i| {
-                            let v = lane(vals, s[k], i);
-                            f.narrowed(v) || f.island16(v, 0)
-                        })
+        }
+        /* a select of two fp16 values on the island's mask (case 218's
+         * `right > 0.5 ? l : n`, whose compare NIR folds into `step`'s
+         * own ([`Fs::lane32`]), the texels its sides): the mask's low
+         * half (`i2i16`, `pan_nir_lower_bool_to_bitsize`) tests a
+         * 16-bit `bcsel_pan`, `MUX.v2i16 r0, r1^.h00, r0^.h00, r2^.h00`
+         * (fsarith_218_shadowcmp.expect.json) */
+        ir::Op::Alu(AluOp::Bcsel, s)
+            if !prec.highp
+                && f.fc32(lane(vals, s[0], 0))
+                && [1, 2].iter().all(|&k| {
+                    let v = lane(vals, s[k], 0);
+                    f.is_f16(v) || f.texel16(v)
+                }) =>
+        {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (c, y, z) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
+                if c == Val::Undef || y == Val::Undef || z == Val::Undef {
+                    if i > 0 {
+                        break;
+                    }
+                    return Err(MaliError::ColourForm);
+                }
+                *o = f.node(Alu::Bcsel, [c, y, z], at)?;
+            }
+        }
+        /* a mediump ES 3.00 shader's operation on the highp gl_FragCoord
+         * or on a value computed from it ([`Fs::fc32`]): lower_precision
+         * leaves the whole tree at fp32, so it is a highp shader's
+         * operation ([`Fs::alu32`]: NIR's rules on fp32 values), its fp16
+         * operands widened ([`Fs::op32`]) */
+        ir::Op::Alu(a, s) if !prec.highp && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.fc32(lane(vals, s[k], i)))) => {
+            out = f.alu32(m, a, &s, vals, at)?;
+        }
+        /* a mediump shader's float arithmetic on a highp varying's lanes
+         * or on values computed from them ([`Fs::hp32`]), every other
+         * operand a constant: the same, a highp shader's operation
+         * (deqp_fclane_op_pair_yz's `degrees(v_in0.wy)`: `FMA.f32 r0,
+         * r3^, u2.w0, 0x0.neg` a lane). An fp16 operand beside them has
+         * no reference: left to the arms below, which refuse it */
+        ir::Op::Alu(a, s)
+            if !prec.highp
+                && (hp32_op(a) || (a == AluOp::Ffma && super::nir::is_fmod(m, &s)))
+                && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
+                && (0..ir_arity(a)).all(|k| {
+                    (0..4).all(|i| {
+                        let v = lane(vals, s[k], i);
+                        v == Val::Undef || matches!(v, Val::Const(_)) || f.hp32(v, 0)
                     })
-                    && (0..ir_arity(a)).all(|k| {
-                        (0..4).all(|i| {
-                            let v = lane(vals, s[k], i);
-                            v == Val::Undef || matches!(v, Val::Const(_)) || f.narrowed(v) || f.is_f16(v)
-                        })
-                    }) =>
-            {
-                let w = width_of(m, ir::ValueId(id.0));
-                let mut src = [[Val::Undef; 4]; 3];
-                for (k, l) in src.iter_mut().enumerate().take(ir_arity(a)) {
-                    for (i, v) in l.iter_mut().enumerate().take(w) {
-                        *v = lane(vals, s[k], i);
+                }) =>
+        {
+            /* `degrees`: Mesa's factor is the literal 57.29578
+             * (builtin_functions.cpp `_degrees`, 0x42652EE1; the
+             * reference's FAU word), the front end's `180.0 / PI` in
+             * fp32 one ulp below it. The fp16 walk rounds both to the
+             * same half, so only this fp32 product takes the word */
+            const DEGREES: u32 = (180.0 / core::f32::consts::PI).to_bits();
+            if a == AluOp::Fmul {
+                for x in &s[..2] {
+                    if matches!(m.def(x.val), Some(ir::Op::ConstF32(c)) if c.iter().all(|&b| b == DEGREES)) {
+                        if let Some(v) = vals.get_mut(x.val.0 as usize) {
+                            *v = [Val::Const(DEGREES + 1); 4];
+                        }
                     }
                 }
-                out = f.alu16(a, src, [false; 3], w, at)?;
             }
-            /* a product of compare-function results of a mediump shader
-             * (dEQP uniform_api's `compare_vecN`, `compare_float(..) *
-             * compare_float(..)` of `abs(a - b) < 0.05 ? 1.0 : 0.0`): the
-             * mediump return temporary narrows each select (`f2fmp(b2f32(a))`
-             * is `b2f16(a)`, nir_opt_algebraic.py:1980), `fmul(b2f(a),
-             * b2f(b))` is `b2f(iand(a, b))` (:1679) and `iand(flt(a, c),
-             * flt(b, c))` is `flt(fmax(a, b), c)` (:1159): one 16-bit compare
-             * of an `FMAX` tree (deqp_mixprec_cmpv4). The product with another
-             * mediump value is `fmul(b2f16(a), b)` ([`Fs::op`]); with an fp32
-             * value it is the next arm's */
-            ir::Op::Alu(AluOp::Fmul, s)
-                if (0..m.comps_of(ir::ValueId(id.0)) as usize).all(|i| {
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    let fp32 = |v: Val| f.fp32_lane(v) || (f.select32(v) && f.cmp_select(v).is_none());
-                    let both = f.cmp_select(x).is_some() && f.cmp_select(y).is_some();
-                    (f.cmp_select32(x) || f.cmp_select32(y) || both) && !fp32(x) && !fp32(y)
-                }) =>
-            {
-                let w = m.comps_of(ir::ValueId(id.0)) as usize;
+            if a == AluOp::Fsqrt {
+                /* `lower_fsqrt` on the vector before the lanes are
+                 * split: every lane's `frsq`, then every lane's `frcp`
+                 * (deqp_mixprec2_hp_sqrt_vec3: three `FRSQ.f32`, then
+                 * three `FRCP.f32`) */
+                let w = width_of(m, ir::ValueId(id.0));
                 let u = Val::Undef;
                 for (i, o) in out.iter_mut().enumerate().take(w) {
+                    *o = f.op32(Alu::Frsq, [lane(vals, s[0], i), u, u], at)?;
+                }
+                for o in out.iter_mut().take(w) {
+                    *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
+                }
+            } else if a == AluOp::Ffma && super::nir::is_fmod(m, &s) {
+                /* GLSL's `mod(x, y)`, the front end's `ffma(y,
+                 * fneg(ffloor(x * frcp(y))), x)` (nir.rs `is_fmod`): Mesa's
+                 * `x - y * floor(x / y)` with the negation taken onto the
+                 * first factor (nir_opt_algebraic's `fneg(fmul(a, b))`),
+                 * `FMA.f32 r1, r0.neg, r4^, r1^`
+                 * (deqp_mixprec5_mod_vec2_float), as the vertex shader's
+                 * `vs_fmod` */
+                let w = width_of(m, ir::ValueId(id.0));
+                let u = Val::Undef;
+                for (i, o) in out.iter_mut().enumerate().take(w.min(4)) {
+                    let (y, nf, x) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
+                    if y == u || x == u {
+                        break;
+                    }
+                    let Some((Alu::Fneg, [fl, ..])) = f.alu_of(nf) else {
+                        return Err(MaliError::Defect(Defect::IrIndex));
+                    };
+                    let ny = f.op32(Alu::Fneg, [y, u, u], at)?;
+                    *o = f.op32(Alu::Ffma, [ny, fl, x], at)?;
+                }
+            } else {
+                out = f.alu32(m, a, &s, vals, at)?;
+            }
+            if unfolded_zero_sum(f, m, a, &out) {
+                return Err(MaliError::ArithConstant);
+            }
+        }
+        /* fp16 arithmetic on the island's narrowed values ([`Fs::narrowed`];
+         * case 218's `(b + 0.5) / 4.0` and `(b + 1.0) / 4.0`): the two
+         * halves one vector (`vec2`, `MKVEC.v2i16 r0, r0^.h0, r1^.h0`), the
+         * operation one of two lanes as a highp shader's fp16 island
+         * ([`Fs::alu16`]: `FADD_IMM.v2f16 r1, r0, #0x38003800`, `FMA.v2f16
+         * r1, r1^, 0x34000000.h11, 0x0.neg`) */
+        /* and on fp16 results of one lane of those (glmark2's `d =
+         * fract(3.0 * d)` steps after the narrowed head, [`Fs::island16`]) */
+        ir::Op::Alu(a, s)
+            if !prec.highp
+                && (0..ir_arity(a)).any(|k| {
+                    (0..4).any(|i| {
+                        let v = lane(vals, s[k], i);
+                        f.narrowed(v) || f.island16(v, 0)
+                    })
+                })
+                && (0..ir_arity(a)).all(|k| {
+                    (0..4).all(|i| {
+                        let v = lane(vals, s[k], i);
+                        v == Val::Undef || matches!(v, Val::Const(_)) || f.narrowed(v) || f.is_f16(v)
+                    })
+                }) =>
+        {
+            let w = width_of(m, ir::ValueId(id.0));
+            let mut src = [[Val::Undef; 4]; 3];
+            for (k, l) in src.iter_mut().enumerate().take(ir_arity(a)) {
+                for (i, v) in l.iter_mut().enumerate().take(w) {
+                    *v = lane(vals, s[k], i);
+                }
+            }
+            out = f.alu16(a, src, [false; 3], w, at)?;
+        }
+        /* a product of compare-function results of a mediump shader
+         * (dEQP uniform_api's `compare_vecN`, `compare_float(..) *
+         * compare_float(..)` of `abs(a - b) < 0.05 ? 1.0 : 0.0`): the
+         * mediump return temporary narrows each select (`f2fmp(b2f32(a))`
+         * is `b2f16(a)`, nir_opt_algebraic.py:1980), `fmul(b2f(a),
+         * b2f(b))` is `b2f(iand(a, b))` (:1679) and `iand(flt(a, c),
+         * flt(b, c))` is `flt(fmax(a, b), c)` (:1159): one 16-bit compare
+         * of an `FMAX` tree (deqp_mixprec_cmpv4). The product with another
+         * mediump value is `fmul(b2f16(a), b)` ([`Fs::op`]); with an fp32
+         * value it is the next arm's */
+        ir::Op::Alu(AluOp::Fmul, s)
+            if (0..m.comps_of(ir::ValueId(id.0)) as usize).all(|i| {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                let fp32 = |v: Val| f.fp32_lane(v) || (f.select32(v) && f.cmp_select(v).is_none());
+                let both = f.cmp_select(x).is_some() && f.cmp_select(y).is_some();
+                (f.cmp_select32(x) || f.cmp_select32(y) || both) && !fp32(x) && !fp32(y)
+            }) =>
+        {
+            let w = m.comps_of(ir::ValueId(id.0)) as usize;
+            let u = Val::Undef;
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                /* (masks of both widths: [`Fs::mix_product`]) */
+                if let Some(r) = f.mix_product(x, y, at)? {
+                    *o = r;
+                    continue;
+                }
+                *o = match (f.cmp_select(x), f.cmp_select(y)) {
+                    (Some(_), Some(_)) => match f.chain_product(x, y, at)? {
+                        Some(r) => r,
+                        None => f.cmp_product(x, y, at)?,
+                    },
+                    (Some(a), None) | (None, Some(a)) => {
+                        let other = if f.cmp_select(x).is_some() { y } else { x };
+                        let b = f.node(Alu::B2f, [a, u, u], at)?;
+                        match other {
+                            /* the varying the link folded to 1.0: the
+                             * start of a select chain ([`Fs::chain_product`]) */
+                            Val::Const(F32_ONE) if f.link_one && f.chain_leaf(a).is_some() => {
+                                f.chain_start(b, a);
+                                b
+                            }
+                            Val::Const(F32_ONE) => b,
+                            _ => {
+                                let other = f.fp16_operand(other);
+                                f.op(AluOp::Fmul, other, b, at, Rule::None, None)?
+                            }
+                        }
+                    }
+                    (None, None) => return Err(MaliError::Defect(Defect::IrIndex)),
+                };
+            }
+        }
+        /* a highp product or sum on a float uniform Mesa keeps fp32
+         * (`FsPrecision::fp32_uniforms`, gl_DepthRange) in a mediump
+         * shader: lower_precision leaves the operation at 32 bits (its
+         * operand is highp), the narrowing at the store
+         * (deqp_unitype_depthrange_fs: `diff * 0.5 + 0.5`, `FMA.f32
+         * r0, u3.w0, 0x38000000.h1, 0x38000000.h1`, then `FADD.f32
+         * r0.h0`) */
+        ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
+            if !prec.highp
+                && super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High
+                && (0..width_of(m, ir::ValueId(id.0))).all(|i| {
                     let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    /* (masks of both widths: [`Fs::mix_product`]) */
+                    let wide = |v: Val| f.narrowed_uniform(v).is_some() || f.fp32_lane(v);
+                    (wide(x) && matches!(y, Val::Const(_))) || (wide(y) && matches!(x, Val::Const(_)))
+                }) =>
+        {
+            let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
+            for (i, o) in out.iter_mut().enumerate().take(width_of(m, ir::ValueId(id.0))) {
+                let un = |v: Val| f.narrowed_uniform(v).unwrap_or(v);
+                let (x, y) = (un(lane(vals, s[0], i)), un(lane(vals, s[1], i)));
+                *o = f.op32(op, [x, y, Val::Undef], at)?;
+            }
+        }
+        /* a product or sum on an fp32 value of a mediump shader (an
+         * integer's conversion, case 79's `float(q.x) / 4.0`): lower_
+         * precision leaves it at 32 bits, an operation the vertex stage
+         * builds (intbig_case79.stderr: `fmul %124, 0.25` at 32 bits,
+         * narrowed at the store) */
+        ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
+            if (0..width_of(m, ir::ValueId(id.0))).any(|i| {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                f.fp32_lane(x) || f.fp32_lane(y) || (f.select32(x) && f.select32(y))
+            }) =>
+        {
+            let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
+            let w = width_of(m, ir::ValueId(id.0));
+            /* an fp16 operand is widened (lower_precision's `f162f` at
+             * the edge of the lowered tree: case 42's `uv.x *
+             * float(sz.x)`, `F16_TO_F32` then `FMA.f32`) */
+            /* a mediump varying's lane is read as loaded, at fp32 (the
+             * varying's `f2fmp` is undone where an fp32 operation reads
+             * it, `f2f32(f2fmp(a))` is `a`, nir_opt_algebraic.py:1991:
+             * deqp_mixcol_int_uniform's `vec4(e, d, c, b) * a` of an
+             * `int e`, `S32_TO_F32 r1, u2.w0` then `FMA.f32 r0, r1^,
+             * r0^, 0x0.neg` on the load's own word, and its constant
+             * lane's `FMA.f32 r1, 0x34000000.h1, r2^, 0x0.neg`) */
+            /* a highp varying's lane is the load's fp32 word as well:
+             * it has no `f2fmp` (deqp_mixprec2_seq_side's `int(in0 +
+             * in2)` of `in0 = float(in1)` and `in2 = v_in2.y`:
+             * `S32_TO_F32 r0, r0^` then `FADD.f32 r0, r0^, r1^`) */
+            let raw = |f: &Fs<'_>, v: Val| {
+                f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+            };
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                let ok =
+                    |v: Val| f.fp32_lane(v) || f.select32(v) || f.is_f16(v) || matches!(v, Val::Const(_)) || raw(f, v);
+                if !ok(x) || !ok(y) {
+                    return Err(MaliError::MixedPrecision);
+                }
+                /* a product by a constant -0.0 (a folded constant
+                 * expression's, not GLSL's `-0.0`, which is `fneg(0.0)`)
+                 * is 0.0: `fmul(a, 0.0)`'s constant matches a zero of
+                 * either sign and the replacement is the rule's own 0.0
+                 * (nir_search compares the values; the same reference's
+                 * `d * a.y` of `d = float(false) * -1.5`, the word's
+                 * second half 0.0: `U16_TO_U32 r0, r0^.h0`) */
+                let pz = |v: Val| {
+                    if op == Alu::Fmul && v == Val::Const(F32_NEG_ZERO) && folded_neg_zero(m) {
+                        Val::Const(0)
+                    } else {
+                        v
+                    }
+                };
+                /* a constant's product by a constant zero is the same
+                 * rule's 0.0, +0.0 whatever the signs: the operation
+                 * has a lane that is no constant, so GLSL folds none
+                 * of it, and `fmul(a, 0.0)` runs on the scalarised
+                 * lane before `nir_opt_constant_folding` would make
+                 * the product's -0.0 (deqp_mixprec2_rnd_sconv36's
+                 * `-0.75 * float(0)` beside `float(d) * a`: the inline
+                 * zero of `MKVEC.v2i16 r1, 0x0.h0, r0^.h0`, no FAU half
+                 * of 0x8000) */
+                /* the product of two 32-bit booleans' floats is the
+                 * float of their `iand` (nir_opt_algebraic.py:1679, as
+                 * [`Fs::cmp_product`] at 16 bits), in source order:
+                 * dEQP's `result *= compare(..)` over int and bool
+                 * uniforms (deqp_fsunif_arr_ivec4: the `LSHIFT_AND.i32`
+                 * chain, one `MUX.v2i16`) */
+                /* (masks of both widths: [`Fs::mix_product`]) */
+                if op == Alu::Fmul && !matches!(x, Val::Const(_)) && !matches!(y, Val::Const(_)) {
                     if let Some(r) = f.mix_product(x, y, at)? {
                         *o = r;
                         continue;
                     }
-                    *o = match (f.cmp_select(x), f.cmp_select(y)) {
-                        (Some(_), Some(_)) => match f.chain_product(x, y, at)? {
-                            Some(r) => r,
-                            None => f.cmp_product(x, y, at)?,
-                        },
-                        (Some(a), None) | (None, Some(a)) => {
-                            let other = if f.cmp_select(x).is_some() { y } else { x };
-                            let b = f.node(Alu::B2f, [a, u, u], at)?;
-                            match other {
-                                /* the varying the link folded to 1.0: the
-                                 * start of a select chain ([`Fs::chain_product`]) */
-                                Val::Const(F32_ONE) if f.link_one && f.chain_leaf(a).is_some() => {
-                                    f.chain_start(b, a);
-                                    b
-                                }
-                                Val::Const(F32_ONE) => b,
-                                _ => {
-                                    let other = f.fp16_operand(other);
-                                    f.op(AluOp::Fmul, other, b, at, Rule::None, None)?
-                                }
-                            }
-                        }
-                        (None, None) => return Err(MaliError::Defect(Defect::IrIndex)),
-                    };
                 }
-            }
-            /* a highp product or sum on a float uniform Mesa keeps fp32
-             * (`FsPrecision::fp32_uniforms`, gl_DepthRange) in a mediump
-             * shader: lower_precision leaves the operation at 32 bits (its
-             * operand is highp), the narrowing at the store
-             * (deqp_unitype_depthrange_fs: `diff * 0.5 + 0.5`, `FMA.f32
-             * r0, u3.w0, 0x38000000.h1, 0x38000000.h1`, then `FADD.f32
-             * r0.h0`) */
-            ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if !prec.highp
-                    && super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High
-                    && (0..width_of(m, ir::ValueId(id.0))).all(|i| {
-                        let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                        let wide = |v: Val| f.narrowed_uniform(v).is_some() || f.fp32_lane(v);
-                        (wide(x) && matches!(y, Val::Const(_))) || (wide(y) && matches!(x, Val::Const(_)))
-                    }) =>
-            {
-                let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
-                for (i, o) in out.iter_mut().enumerate().take(width_of(m, ir::ValueId(id.0))) {
-                    let un = |v: Val| f.narrowed_uniform(v).unwrap_or(v);
-                    let (x, y) = (un(lane(vals, s[0], i)), un(lane(vals, s[1], i)));
-                    *o = f.op32(op, [x, y, Val::Undef], at)?;
+                if let (Alu::Fmul, Some(_), Some(_)) = (op, f.bool_float(x), f.bool_float(y)) {
+                    *o = f.bool_product(x, y, at)?;
+                    continue;
                 }
-            }
-            /* a product or sum on an fp32 value of a mediump shader (an
-             * integer's conversion, case 79's `float(q.x) / 4.0`): lower_
-             * precision leaves it at 32 bits, an operation the vertex stage
-             * builds (intbig_case79.stderr: `fmul %124, 0.25` at 32 bits,
-             * narrowed at the store) */
-            ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if (0..width_of(m, ir::ValueId(id.0))).any(|i| {
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    f.fp32_lane(x) || f.fp32_lane(y) || (f.select32(x) && f.select32(y))
-                }) =>
-            {
-                let op = if a == AluOp::Fmul { Alu::Fmul } else { Alu::Fadd };
-                let w = width_of(m, ir::ValueId(id.0));
-                /* an fp16 operand is widened (lower_precision's `f162f` at
-                 * the edge of the lowered tree: case 42's `uv.x *
-                 * float(sz.x)`, `F16_TO_F32` then `FMA.f32`) */
-                /* a mediump varying's lane is read as loaded, at fp32 (the
-                 * varying's `f2fmp` is undone where an fp32 operation reads
-                 * it, `f2f32(f2fmp(a))` is `a`, nir_opt_algebraic.py:1991:
-                 * deqp_mixcol_int_uniform's `vec4(e, d, c, b) * a` of an
-                 * `int e`, `S32_TO_F32 r1, u2.w0` then `FMA.f32 r0, r1^,
-                 * r0^, 0x0.neg` on the load's own word, and its constant
-                 * lane's `FMA.f32 r1, 0x34000000.h1, r2^, 0x0.neg`) */
-                /* a highp varying's lane is the load's fp32 word as well:
-                 * it has no `f2fmp` (deqp_mixprec2_seq_side's `int(in0 +
-                 * in2)` of `in0 = float(in1)` and `in2 = v_in2.y`:
-                 * `S32_TO_F32 r0, r0^` then `FADD.f32 r0, r0^, r1^`) */
-                let raw = |f: &Fs<'_>, v: Val| {
-                    f.alu_of(v).is_none() && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
-                };
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    let ok = |v: Val| {
-                        f.fp32_lane(v) || f.select32(v) || f.is_f16(v) || matches!(v, Val::Const(_)) || raw(f, v)
-                    };
-                    if !ok(x) || !ok(y) {
-                        return Err(MaliError::MixedPrecision);
-                    }
-                    /* a product by a constant -0.0 (a folded constant
-                     * expression's, not GLSL's `-0.0`, which is `fneg(0.0)`)
-                     * is 0.0: `fmul(a, 0.0)`'s constant matches a zero of
-                     * either sign and the replacement is the rule's own 0.0
-                     * (nir_search compares the values; the same reference's
-                     * `d * a.y` of `d = float(false) * -1.5`, the word's
-                     * second half 0.0: `U16_TO_U32 r0, r0^.h0`) */
-                    let pz = |v: Val| {
-                        if op == Alu::Fmul && v == Val::Const(F32_NEG_ZERO) && folded_neg_zero(m) {
-                            Val::Const(0)
-                        } else {
-                            v
-                        }
-                    };
-                    /* a constant's product by a constant zero is the same
-                     * rule's 0.0, +0.0 whatever the signs: the operation
-                     * has a lane that is no constant, so GLSL folds none
-                     * of it, and `fmul(a, 0.0)` runs on the scalarised
-                     * lane before `nir_opt_constant_folding` would make
-                     * the product's -0.0 (deqp_mixprec2_rnd_sconv36's
-                     * `-0.75 * float(0)` beside `float(d) * a`: the inline
-                     * zero of `MKVEC.v2i16 r1, 0x0.h0, r0^.h0`, no FAU half
-                     * of 0x8000) */
-                    /* the product of two 32-bit booleans' floats is the
-                     * float of their `iand` (nir_opt_algebraic.py:1679, as
-                     * [`Fs::cmp_product`] at 16 bits), in source order:
-                     * dEQP's `result *= compare(..)` over int and bool
-                     * uniforms (deqp_fsunif_arr_ivec4: the `LSHIFT_AND.i32`
-                     * chain, one `MUX.v2i16`) */
-                    /* (masks of both widths: [`Fs::mix_product`]) */
-                    if op == Alu::Fmul && !matches!(x, Val::Const(_)) && !matches!(y, Val::Const(_)) {
-                        if let Some(r) = f.mix_product(x, y, at)? {
-                            *o = r;
-                            continue;
-                        }
-                    }
-                    if let (Alu::Fmul, Some(_), Some(_)) = (op, f.bool_float(x), f.bool_float(y)) {
-                        *o = f.bool_product(x, y, at)?;
-                        continue;
-                    }
-                    *o = match (pz(x), pz(y)) {
-                        (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
-                        (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
-                    };
-                }
-            }
-            /* a sum or product of constants (an unrolled loop's `r +=
-             * 0.25`, case 72): `nir_opt_constant_folding` at fp16, each
-             * operand rounded to fp16 first (lower_precision's constants)
-             * and the result rounded (gm2_fsmisc_6's `mix(FILL, LINE, I)`,
-             * `1.0 - 0.8` the `0x3268` of `u3.w0`: 0.8 is `0x3A66` first) */
-            ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
-                if (0..width_of(m, ir::ValueId(id.0)))
-                    .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)))) =>
-            {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
-                        return Err(MaliError::Defect(Defect::IrIndex));
-                    };
-                    *o = Val::Const(fold_const16(a, p, q)?);
-                }
-            }
-            /* a one-lane product of a negated literal the GLSL passes left
-             * (glsl.rs `neg_products`: the literal first, `-2.0 * d`):
-             * `fneg(fmul(2.0, d))`, the constant first, as that pass rewrites
-             * a placed one (gm2_fsmisc_6: `FADD.v2f16 r1, r0.h00, r0.h00`,
-             * the late `fadd(d, d)`, then the product and `FADD.v2f16 r0,
-             * r0^.neg.h00, 0x0.neg`) */
-            ir::Op::Alu(AluOp::Fmul, s) if width_of(m, ir::ValueId(id.0)) == 1 && neg_literal(m, &s).is_some() => {
-                let k = neg_literal(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let (c, v) = (lane(vals, s[k], 0), f.fp16_operand(lane(vals, s[1 - k], 0)));
-                let (Val::Const(c), Val::Lane(..)) = (c, v) else { return Err(MaliError::ArithConstant) };
-                /* `-0.0 * b`: `fneg(fmul(0.0, b))`, whose product is 0.0
-                 * (`fmul(a, 0.0)`, nir_opt_algebraic.py:277) before the link,
-                 * so `b` is read nowhere and the constant is `fneg(0.0)`
-                 * (deqp_varyload_rnd57: `vec4(a, a, -0.0 * b, a)`, the FAU
-                 * word `80008000`, `b` no varying) */
-                out[0] = if c == F32_NEG_ZERO {
-                    Val::Const(F32_NEG_ZERO)
-                } else {
-                    let p = f.node(Alu::Fmul, [Val::Const(c ^ F32_NEG_ZERO), v, Val::Undef], at)?;
-                    f.neg(p, at)?
+                *o = match (pz(x), pz(y)) {
+                    (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
+                    (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
                 };
             }
-            /* `smoothstep`'s last product: the front end's `(t * t) * (3.0 -
-             * 2.0 * t)` is Mesa's `t * (t * (3.0 - 2.0 * t))`
-             * (builtin_functions.cpp `_smoothstep`; gm2_fsmisc_4: `FMA.v2f16
-             * r1, r0.h00, r1^.h00, 0x0.neg`, then `FMA.v2f16 r0, r0^.h00,
-             * r1^.h00, 0x0.neg`) */
-            ir::Op::Alu(AluOp::Fmul, s)
-                if (0..width_of(m, ir::ValueId(id.0)))
-                    .all(|i| f.smoothstep_tail(lane(vals, s[0], i), lane(vals, s[1], i)).is_some()) =>
-            {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    let t = f.smoothstep_tail(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                    let ti = f.node(Alu::Fmul, [t, y, Val::Undef], at)?;
-                    *o = f.node(Alu::Fmul, [t, ti, Val::Undef], at)?;
-                }
-            }
-            ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s) => {
-                /* the lanes the operands have: the front end's 4-wide
-                 * operation on a vec3 (`normalize(light)` of a `vec3`
-                 * uniform, gm2_fsarith_1) leaves the fourth undefined */
-                let w = width_of(m, ir::ValueId(id.0));
-                let defined =
-                    (0..w).take_while(|&i| lane(vals, s[0], i) != Val::Undef && lane(vals, s[1], i) != Val::Undef);
-                let w = match defined.count() {
-                    0 => w,
-                    n => n,
+        }
+        /* a sum or product of constants (an unrolled loop's `r +=
+         * 0.25`, case 72): `nir_opt_constant_folding` at fp16, each
+         * operand rounded to fp16 first (lower_precision's constants)
+         * and the result rounded (gm2_fsmisc_6's `mix(FILL, LINE, I)`,
+         * `1.0 - 0.8` the `0x3268` of `u3.w0`: 0.8 is `0x3A66` first) */
+        ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s)
+            if (0..width_of(m, ir::ValueId(id.0)))
+                .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)))) =>
+        {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
+                    return Err(MaliError::Defect(Defect::IrIndex));
                 };
-                /* the rules run on 16-bit lane pairs: a rule holds for a
-                 * pair when both its lanes' constants make it */
-                let ident: &[u32] = if a == AluOp::Fmul { &[F32_ONE] } else { &[0, F32_NEG_ZERO] };
-                if !prec.highp
-                    && m.prec_of(ir::ValueId(id.0)) == ir::Prec::High
-                    && (0..w).any(|i| (0..2).any(|k| f.varying_lane(lane(vals, s[k], i))))
+                *o = Val::Const(fold_const16(a, p, q)?);
+            }
+        }
+        /* a one-lane product of a negated literal the GLSL passes left
+         * (glsl.rs `neg_products`: the literal first, `-2.0 * d`):
+         * `fneg(fmul(2.0, d))`, the constant first, as that pass rewrites
+         * a placed one (gm2_fsmisc_6: `FADD.v2f16 r1, r0.h00, r0.h00`,
+         * the late `fadd(d, d)`, then the product and `FADD.v2f16 r0,
+         * r0^.neg.h00, 0x0.neg`) */
+        ir::Op::Alu(AluOp::Fmul, s) if width_of(m, ir::ValueId(id.0)) == 1 && neg_literal(m, &s).is_some() => {
+            let k = neg_literal(m, &s).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (c, v) = (lane(vals, s[k], 0), f.fp16_operand(lane(vals, s[1 - k], 0)));
+            let (Val::Const(c), Val::Lane(..)) = (c, v) else { return Err(MaliError::ArithConstant) };
+            /* `-0.0 * b`: `fneg(fmul(0.0, b))`, whose product is 0.0
+             * (`fmul(a, 0.0)`, nir_opt_algebraic.py:277) before the link,
+             * so `b` is read nowhere and the constant is `fneg(0.0)`
+             * (deqp_varyload_rnd57: `vec4(a, a, -0.0 * b, a)`, the FAU
+             * word `80008000`, `b` no varying) */
+            out[0] = if c == F32_NEG_ZERO {
+                Val::Const(F32_NEG_ZERO)
+            } else {
+                let p = f.node(Alu::Fmul, [Val::Const(c ^ F32_NEG_ZERO), v, Val::Undef], at)?;
+                f.neg(p, at)?
+            };
+        }
+        /* `smoothstep`'s last product: the front end's `(t * t) * (3.0 -
+         * 2.0 * t)` is Mesa's `t * (t * (3.0 - 2.0 * t))`
+         * (builtin_functions.cpp `_smoothstep`; gm2_fsmisc_4: `FMA.v2f16
+         * r1, r0.h00, r1^.h00, 0x0.neg`, then `FMA.v2f16 r0, r0^.h00,
+         * r1^.h00, 0x0.neg`) */
+        ir::Op::Alu(AluOp::Fmul, s)
+            if (0..width_of(m, ir::ValueId(id.0)))
+                .all(|i| f.smoothstep_tail(lane(vals, s[0], i), lane(vals, s[1], i)).is_some()) =>
+        {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                let t = f.smoothstep_tail(x, y).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let ti = f.node(Alu::Fmul, [t, y, Val::Undef], at)?;
+                *o = f.node(Alu::Fmul, [t, ti, Val::Undef], at)?;
+            }
+        }
+        ir::Op::Alu(a @ (AluOp::Fmul | AluOp::Fadd), s) => {
+            /* the lanes the operands have: the front end's 4-wide
+             * operation on a vec3 (`normalize(light)` of a `vec3`
+             * uniform, gm2_fsarith_1) leaves the fourth undefined */
+            let w = width_of(m, ir::ValueId(id.0));
+            let defined =
+                (0..w).take_while(|&i| lane(vals, s[0], i) != Val::Undef && lane(vals, s[1], i) != Val::Undef);
+            let w = match defined.count() {
+                0 => w,
+                n => n,
+            };
+            /* the rules run on 16-bit lane pairs: a rule holds for a
+             * pair when both its lanes' constants make it */
+            let ident: &[u32] = if a == AluOp::Fmul { &[F32_ONE] } else { &[0, F32_NEG_ZERO] };
+            if !prec.highp
+                && m.prec_of(ir::ValueId(id.0)) == ir::Prec::High
+                && (0..w).any(|i| (0..2).any(|k| f.varying_lane(lane(vals, s[k], i))))
+            {
+                f.hp_at_fp16 = true;
+            }
+            /* an identity constant on every lane of the operation:
+             * nir_opt_algebraic folds it at the link already (`fmul(a,
+             * 1.0)`, `fadd(a, 0.0)`, nir_opt_algebraic.py:292, :236-237,
+             * in gl_nir_opts, gl_nir_linker.c:102; a constant source
+             * matches when every lane it reads is the constant, the
+             * sign of zero checked per lane, nir_search.c:260-286 and
+             * :282-285, so `+ vec2(0.0, -0.0)` is no identity there):
+             * f07's `a.x * 1.0` is the colour's own lane, converted at
+             * the store */
+            let whole = (0..2).any(|k| ident.iter().any(|&b| (0..w).all(|i| f.is_const(lane(vals, s[k], i), &[b]))));
+            /* zeros of both signs on every lane (`+ vec2(0.0, -0.0)`):
+             * no fold at the link by the source, and no measured shape
+             * tells the tree's conversions from the colour's (n20's
+             * order is both): refused */
+            let mixed = (0..2).any(|k| (0..w).all(|i| f.is_const(lane(vals, s[k], i), ident)));
+            if a == AluOp::Fadd && mixed && !whole {
+                return Err(MaliError::FsVaryingLoad);
+            }
+            /* a pair of constant lanes of a vector constructor with a
+             * computed lane, whose constants straddle a pair of the
+             * constructor's one constant, is split into its lanes, each
+             * lane's own rule holding. The mechanism is read from Mesa's
+             * source, not traced pass by pass: GLSL packs a
+             * constructor's constants into one `ir_constant` in lane
+             * order (ast_function.cpp `emit_inline_vector_constructor`),
+             * so `vec4(0.5, c, 0.0, -1.0)` is `vec4(k.x, c, k.y, k.z)`;
+             * `nir_opt_copy_prop` makes the pair's source `k.yz`, a
+             * swizzle across two 16-bit pairs, and `nir_lower_alu_width`
+             * splits the operation into lanes
+             * (`alu_is_swizzled_in_bounds`). Measured:
+             * deqp_colourpair_rnd_fs_zk_tree's `0 * a.z` is 0.0
+             * and `-1.0 * a.w` an fneg (`FADD.v2f16 r1, r2^.neg.h00`,
+             * then `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`), _ck_madd's `0.0 +
+             * b.z * -1.0` the product's lane (`MKVEC.v2i16 r1, r2^.h0,
+             * r1^.h0`). An operand of constants only is one `ir_constant`
+             * whose pairs are in bounds (_ck_madd's `vec4(a, 1, -1, -2)`
+             * keeps `FMA.v2f16 .., 0x3C003400`) */
+            /* Two lanes no rule folds are the same operation again, and
+             * `nir_opt_vectorize` makes them one of two lanes as it
+             * does any pair (deqp_newtext_link_bexpr85's `c + vec4(e,
+             * 1.5, f, -5.5)` of a constant `f`: `FADD_IMM.v2f16 r1,
+             * r2^, #0xC5804200` on `c.zw`, no sum a lane) */
+            let folds = |i: usize| {
+                (0..2).any(|k| {
+                    let v = lane(vals, s[k], i);
+                    f.is_const(v, ident) || (a == AluOp::Fmul && f.is_const(v, &[0, F32_NEG_ZERO, F32_MINUS_ONE]))
+                })
+            };
+            let straddles = |pair: usize| {
+                (0..2).any(|k| {
+                    let c = |i: usize| matches!(lane(vals, s[k], i), Val::Const(_));
+                    pair + 1 < w
+                        && c(pair)
+                        && c(pair + 1)
+                        && (0..w).any(|i| !c(i))
+                        && (0..pair).filter(|&i| c(i)).count() % 2 == 1
+                        && (folds(pair) || folds(pair + 1))
+                })
+            };
+            /* The same split where a lane of the pair is an operation
+             * on two constants: once the pair is two lanes that lane is
+             * folded (`nir_opt_constant_folding`) and the other is an
+             * operation of one lane, which `nir_opt_vectorize` pairs
+             * with nothing. Traced pass by pass on the shim
+             * (deqp_fsunires_rsg_tex65's `vec4(a, q, 7, 8.0) + vec4(-2.5,
+             * -1.0, -6.75, j)` of a `const int q`: `fadd %0.yz, %7.zw` of
+             * the constructor's `(2.0, 7.0, 8.0)` after
+             * `nir_opt_copy_prop`, two lanes after `nir_lower_alu_width`,
+             * then `FADD.v2f16 r1, 0x48000000.h11, u2.w1.h00` and
+             * `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0` of the folded 0.25).
+             * What GLSL packs is the constructor's constant
+             * expressions, a `const` variable among them; a variable
+             * that is not `const` is a value of its own, constant only
+             * after NIR's folds, and a pair with one is in bounds
+             * (deqp_kfold_c_expr58_fs's `vec4(o, n, m, l)` of a
+             * `float m`: `fmul %6 (0.875, -0.875), %9` stays two lanes).
+             * The IR tells the two apart for a float ([`glsl_constant`])
+             * and not for an int: there the pair keeps the form it had,
+             * and one that reads a uniform's half, which no reference
+             * drew before this split was known, stays refused */
+            let folded =
+                |i: usize| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)));
+            let mut uncertain = [false; 2];
+            let mut cut = [false; 2];
+            /* a uniform's half beside a constant in the pair */
+            let half_k = |pair: usize| {
+                (0..2).any(|k| {
+                    let (x, y) = (lane(vals, s[k], pair), lane(vals, s[k], pair + 1));
+                    (f.uniform_dword(x).is_some() && matches!(y, Val::Const(_)))
+                        || (f.uniform_dword(y).is_some() && matches!(x, Val::Const(_)))
+                })
+            };
+            for ((pair, cut), uncertain) in (0..w).step_by(2).zip(cut.iter_mut()).zip(uncertain.iter_mut()) {
+                /* (a pair one of NIR's rules folds on both lanes is
+                 * the same value split or not: deqp_kfold_c_cmp29_fs's
+                 * `vec4(-1, g, 0, -0.25) * vec4(f, c, e, d)` of two
+                 * `false`s) */
+                if pair + 1 >= w
+                    || straddles(pair)
+                    || !(folded(pair) ^ folded(pair + 1))
+                    || (folds(pair) && folds(pair + 1))
                 {
-                    f.hp_at_fp16 = true;
+                    continue;
                 }
-                /* an identity constant on every lane of the operation:
-                 * nir_opt_algebraic folds it at the link already (`fmul(a,
-                 * 1.0)`, `fadd(a, 0.0)`, nir_opt_algebraic.py:292, :236-237,
-                 * in gl_nir_opts, gl_nir_linker.c:102; a constant source
-                 * matches when every lane it reads is the constant, the
-                 * sign of zero checked per lane, nir_search.c:260-286 and
-                 * :282-285, so `+ vec2(0.0, -0.0)` is no identity there):
-                 * f07's `a.x * 1.0` is the colour's own lane, converted at
-                 * the store */
-                let whole =
-                    (0..2).any(|k| ident.iter().any(|&b| (0..w).all(|i| f.is_const(lane(vals, s[k], i), &[b]))));
-                /* zeros of both signs on every lane (`+ vec2(0.0, -0.0)`):
-                 * no fold at the link by the source, and no measured shape
-                 * tells the tree's conversions from the colour's (n20's
-                 * order is both): refused */
-                let mixed = (0..2).any(|k| (0..w).all(|i| f.is_const(lane(vals, s[k], i), ident)));
-                if a == AluOp::Fadd && mixed && !whole {
-                    return Err(MaliError::FsVaryingLoad);
-                }
-                /* a pair of constant lanes of a vector constructor with a
-                 * computed lane, whose constants straddle a pair of the
-                 * constructor's one constant, is split into its lanes, each
-                 * lane's own rule holding. The mechanism is read from Mesa's
-                 * source, not traced pass by pass: GLSL packs a
-                 * constructor's constants into one `ir_constant` in lane
-                 * order (ast_function.cpp `emit_inline_vector_constructor`),
-                 * so `vec4(0.5, c, 0.0, -1.0)` is `vec4(k.x, c, k.y, k.z)`;
-                 * `nir_opt_copy_prop` makes the pair's source `k.yz`, a
-                 * swizzle across two 16-bit pairs, and `nir_lower_alu_width`
-                 * splits the operation into lanes
-                 * (`alu_is_swizzled_in_bounds`). Measured:
-                 * deqp_colourpair_rnd_fs_zk_tree's `0 * a.z` is 0.0
-                 * and `-1.0 * a.w` an fneg (`FADD.v2f16 r1, r2^.neg.h00`,
-                 * then `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`), _ck_madd's `0.0 +
-                 * b.z * -1.0` the product's lane (`MKVEC.v2i16 r1, r2^.h0,
-                 * r1^.h0`). An operand of constants only is one `ir_constant`
-                 * whose pairs are in bounds (_ck_madd's `vec4(a, 1, -1, -2)`
-                 * keeps `FMA.v2f16 .., 0x3C003400`) */
-                /* Two lanes no rule folds are the same operation again, and
-                 * `nir_opt_vectorize` makes them one of two lanes as it
-                 * does any pair (deqp_newtext_link_bexpr85's `c + vec4(e,
-                 * 1.5, f, -5.5)` of a constant `f`: `FADD_IMM.v2f16 r1,
-                 * r2^, #0xC5804200` on `c.zw`, no sum a lane) */
-                let folds = |i: usize| {
-                    (0..2).any(|k| {
-                        let v = lane(vals, s[k], i);
-                        f.is_const(v, ident) || (a == AluOp::Fmul && f.is_const(v, &[0, F32_NEG_ZERO, F32_MINUS_ONE]))
-                    })
-                };
-                let straddles = |pair: usize| {
-                    (0..2).any(|k| {
-                        let c = |i: usize| matches!(lane(vals, s[k], i), Val::Const(_));
-                        pair + 1 < w
-                            && c(pair)
-                            && c(pair + 1)
-                            && (0..w).any(|i| !c(i))
-                            && (0..pair).filter(|&i| c(i)).count() % 2 == 1
-                            && (folds(pair) || folds(pair + 1))
-                    })
-                };
-                /* The same split where a lane of the pair is an operation
-                 * on two constants: once the pair is two lanes that lane is
-                 * folded (`nir_opt_constant_folding`) and the other is an
-                 * operation of one lane, which `nir_opt_vectorize` pairs
-                 * with nothing. Traced pass by pass on the shim
-                 * (deqp_fsunires_rsg_tex65's `vec4(a, q, 7, 8.0) + vec4(-2.5,
-                 * -1.0, -6.75, j)` of a `const int q`: `fadd %0.yz, %7.zw` of
-                 * the constructor's `(2.0, 7.0, 8.0)` after
-                 * `nir_opt_copy_prop`, two lanes after `nir_lower_alu_width`,
-                 * then `FADD.v2f16 r1, 0x48000000.h11, u2.w1.h00` and
-                 * `MKVEC.v2i16 r1, u3.w1.h0, r1^.h0` of the folded 0.25).
-                 * What GLSL packs is the constructor's constant
-                 * expressions, a `const` variable among them; a variable
-                 * that is not `const` is a value of its own, constant only
-                 * after NIR's folds, and a pair with one is in bounds
-                 * (deqp_kfold_c_expr58_fs's `vec4(o, n, m, l)` of a
-                 * `float m`: `fmul %6 (0.875, -0.875), %9` stays two lanes).
-                 * The IR tells the two apart for a float ([`glsl_constant`])
-                 * and not for an int: there the pair keeps the form it had,
-                 * and one that reads a uniform's half, which no reference
-                 * drew before this split was known, stays refused */
-                let folded =
-                    |i: usize| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)));
-                let mut uncertain = [false; 2];
-                let mut cut = [false; 2];
-                /* a uniform's half beside a constant in the pair */
-                let half_k = |pair: usize| {
-                    (0..2).any(|k| {
-                        let (x, y) = (lane(vals, s[k], pair), lane(vals, s[k], pair + 1));
-                        (f.uniform_dword(x).is_some() && matches!(y, Val::Const(_)))
-                            || (f.uniform_dword(y).is_some() && matches!(x, Val::Const(_)))
-                    })
-                };
-                for ((pair, cut), uncertain) in (0..w).step_by(2).zip(cut.iter_mut()).zip(uncertain.iter_mut()) {
-                    /* (a pair one of NIR's rules folds on both lanes is
-                     * the same value split or not: deqp_kfold_c_cmp29_fs's
-                     * `vec4(-1, g, 0, -0.25) * vec4(f, c, e, d)` of two
-                     * `false`s) */
-                    if pair + 1 >= w
-                        || straddles(pair)
-                        || !(folded(pair) ^ folded(pair + 1))
-                        || (folds(pair) && folds(pair + 1))
-                    {
+                for src in &s[..2] {
+                    let c = |i: usize| matches!(lane(vals, *src, i), Val::Const(_));
+                    if !(c(pair) && c(pair + 1) && (0..w).any(|i| !c(i))) {
                         continue;
                     }
-                    for src in &s[..2] {
-                        let c = |i: usize| matches!(lane(vals, *src, i), Val::Const(_));
-                        if !(c(pair) && c(pair + 1) && (0..w).any(|i| !c(i))) {
-                            continue;
-                        }
-                        /* the operand the constructor's value itself, lane
-                         * for lane: a swizzle of it reads the packed
-                         * constant otherwise */
-                        let whole = (0..w).all(|i| src.swizzle[i] as usize == i);
-                        let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0).filter(|_| whole);
-                        let mut packed = Some(0usize);
-                        for i in 0..pair + 2 {
-                            packed = match (packed, c(i).then(|| origin(i))) {
-                                (Some(n), Some(Some(k))) => Some(n + usize::from(k && i < pair)),
-                                (Some(n), None) => Some(n),
-                                _ => None,
-                            };
-                        }
-                        let both = (origin(pair), origin(pair + 1));
-                        match (packed, both) {
-                            (_, (Some(false), _) | (_, Some(false))) => {}
-                            (Some(n), (Some(true), Some(true))) => *cut |= n % 2 == 1,
-                            _ => *uncertain = half_k(pair),
-                        }
-                    }
-                }
-                if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
-                    return Err(MaliError::FsUniform);
-                }
-                let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
-                let mut groups = [(0usize, 0usize, false); 4];
-                let mut ng = 0;
-                for pair in (0..w).step_by(2) {
-                    if straddles(pair) {
-                        groups[ng] = (pair, pair + 1, true);
-                        groups[ng + 1] = (pair + 1, pair + 2, true);
-                        ng += 2;
-                    } else {
-                        groups[ng] = (pair, w.min(pair + 2), false);
-                        ng += 1;
-                    }
-                }
-                for &(g0, g1, split) in &groups[..ng] {
-                    let lanes = g0..g1;
-                    let all = |k: usize, bits: &[u32]| lanes.clone().all(|i| f.is_const(lane(vals, s[k], i), bits));
-                    let rule = if all(1, ident) {
-                        Rule::IdentitySecond
-                    } else if all(0, ident) {
-                        Rule::IdentityFirst
-                    } else if a == AluOp::Fmul && (all(1, &[0, F32_NEG_ZERO]) || all(0, &[0, F32_NEG_ZERO])) {
-                        Rule::Zero
-                    } else if a == AluOp::Fmul && (all(1, &[F32_MINUS_ONE]) || all(0, &[F32_MINUS_ONE])) {
-                        Rule::Negate
-                    } else {
-                        Rule::None
-                    };
-                    /* a pair whose every lane is an operation on two
-                     * constants: `nir_opt_constant_folding` of the 16-bit
-                     * vec2 that `nir_lower_alu_width` left (bi_vectorize_filter),
-                     * each lane `f16_rtne(op(half(a), half(b)))` as the
-                     * all-constant arm above. A pair with a computed lane
-                     * keeps its constant lane an ALU lane
-                     * (deqp_constop_op_degrees: lanes z, w the FAU word
-                     * 0x38523800, lanes x, y an `FMA.v2f16`) */
-                    if lanes
-                        .clone()
-                        .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_))))
-                    {
-                        for i in lanes.clone() {
-                            let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
-                                return Err(MaliError::Defect(Defect::IrIndex));
-                            };
-                            out[i] = Val::Const(fold_const16(a, p, q)?);
-                        }
-                        continue;
-                    }
-                    let negs = |f: &Fs<'_>, k: usize| {
-                        lanes.clone().all(|i| matches!(f.alu_of(lane(vals, s[k], i)), Some((Alu::Fneg, _))))
-                    };
-                    let vec_neg = lanes.len() == 1
-                        || negs(f, 0)
-                        || negs(f, 1)
-                        || !lanes.clone().any(|i| {
-                            matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)))
-                        });
-                    /* one lane of two fp32 uniform words narrowed alone:
-                     * `nir_opt_vectorize` makes their two `f2f16` one of two
-                     * lanes, in the order the operation reads them
-                     * (deqp_unitype_vsstruct_add's `val.b + val.a`:
-                     * `V2F32_TO_V2F16 r0, u2.w1, u2.w0`, then `FADD.v2f16
-                     * r0, r0^.h00, r0^.h11`) */
-                    if w == 1 && a == AluOp::Fadd {
-                        let (p, q) = (lane(vals, s[0], 0), lane(vals, s[1], 0));
-                        if let (Some(up), Some(uq)) = (f.narrowed_uniform(p), f.narrowed_uniform(q)) {
-                            if up != uq {
-                                let n = f.node16(Alu::F2f16, [up, uq, Val::Undef], 2, at)?;
-                                let Val::Lane(n, _) = n else { return Err(MaliError::Defect(Defect::IrIndex)) };
-                                out[0] = f.op(a, Val::Lane(n, 0), Val::Lane(n, 1), at, rule, Some(vec_neg))?;
-                                continue;
-                            }
-                        }
-                    }
-                    /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
-                     * (nir_opt_algebraic.py:2406), on the pair once both
-                     * lanes of each constant source are constants (the vec4
-                     * operation's own sources are not, so the rule waits
-                     * for `nir_lower_alu_width`): the constants folded at
-                     * fp16, first (deqp_intval3_rsg_swizzle12_fs's `vec4(o,
-                     * n, m, l) * vec4(0.75, k, j, -1.0) * vec4(-2.0, -0.75,
-                     * i, 0.25)`: `ffma (-6.5, 1.5), %7, (5.0, 1.5)` of `%7 =
-                     * vec2 0.75, k`, traced on the shim) */
-                    if a == AluOp::Fmul && rule == Rule::None && lanes.len() == 2 && !split {
-                        let (i0, i1) = (lanes.start, lanes.start + 1);
-                        /* a lane of a 16-bit product: its node and sources */
-                        let inner = |f: &Fs<'_>, v: Val| match (v, f.alu_of(v)) {
-                            (Val::Lane(n, _), Some((Alu::Fmul, [p, q, _]))) if f.nir.nodes[n as usize].bits == 16 => {
-                                Some((f.origin[n as usize], [p, q]))
-                            }
+                    /* the operand the constructor's value itself, lane
+                     * for lane: a swizzle of it reads the packed
+                     * constant otherwise */
+                    let whole = (0..w).all(|i| src.swizzle[i] as usize == i);
+                    let origin = |i: usize| glsl_constant(m, src.val, i, id.0 as usize, 0).filter(|_| whole);
+                    let mut packed = Some(0usize);
+                    for i in 0..pair + 2 {
+                        packed = match (packed, c(i).then(|| origin(i))) {
+                            (Some(n), Some(Some(k))) => Some(n + usize::from(k && i < pair)),
+                            (Some(n), None) => Some(n),
                             _ => None,
                         };
-                        let mut done = false;
-                        'sides: for k in 0..2 {
-                            let (Val::Const(a0), Val::Const(a1)) = (lane(vals, s[k], i0), lane(vals, s[k], i1)) else {
-                                continue;
-                            };
-                            let (v0, v1) = (lane(vals, s[1 - k], i0), lane(vals, s[1 - k], i1));
-                            let (Some((o0, p0)), Some((o1, p1))) = (inner(f, v0), inner(f, v1)) else { continue };
-                            if o0 != o1 {
-                                continue;
-                            }
-                            /* the inner product's constant source, both lanes */
-                            for j in 0..2 {
-                                let (Val::Const(c0), Val::Const(c1)) = (p0[j], p1[j]) else { continue };
-                                let (b0, b1) = (p0[1 - j], p1[1 - j]);
-                                if matches!((b0, b1), (Val::Const(_), Val::Const(_))) {
-                                    continue;
-                                }
-                                /* `log`'s product by ln 2 is of the fp32
-                                 * expansion, narrowed after it
-                                 * (deqp_highpfs_hp_log_vec3: `FMA.f32 r2,
-                                 * r2^, 0x3F317218, 0x0.neg`): no 16-bit
-                                 * product for the rule to meet */
-                                if [b0, b1].iter().any(|&b| f.alu_of(b).is_some_and(|(o, _)| is_transc(o))) {
-                                    continue;
-                                }
-                                let k0 = Val::Const(fold_const16(AluOp::Fmul, a0, c0)?);
-                                let k1 = Val::Const(fold_const16(AluOp::Fmul, a1, c1)?);
-                                out[i0] = f.op(a, k0, b0, at, rule, Some(vec_neg))?;
-                                out[i1] = f.op(a, k1, b1, at, rule, Some(vec_neg))?;
-                                done = true;
-                                break 'sides;
-                            }
-                        }
-                        if done {
+                    }
+                    let both = (origin(pair), origin(pair + 1));
+                    match (packed, both) {
+                        (_, (Some(false), _) | (_, Some(false))) => {}
+                        (Some(n), (Some(true), Some(true))) => *cut |= n % 2 == 1,
+                        _ => *uncertain = half_k(pair),
+                    }
+                }
+            }
+            if uncertain.iter().zip(&cut).any(|(&u, &c)| u && !c) {
+                return Err(MaliError::FsUniform);
+            }
+            let straddles = |pair: usize| straddles(pair) || cut[pair / 2];
+            let mut groups = [(0usize, 0usize, false); 4];
+            let mut ng = 0;
+            for pair in (0..w).step_by(2) {
+                if straddles(pair) {
+                    groups[ng] = (pair, pair + 1, true);
+                    groups[ng + 1] = (pair + 1, pair + 2, true);
+                    ng += 2;
+                } else {
+                    groups[ng] = (pair, w.min(pair + 2), false);
+                    ng += 1;
+                }
+            }
+            for &(g0, g1, split) in &groups[..ng] {
+                let lanes = g0..g1;
+                let all = |k: usize, bits: &[u32]| lanes.clone().all(|i| f.is_const(lane(vals, s[k], i), bits));
+                let rule = if all(1, ident) {
+                    Rule::IdentitySecond
+                } else if all(0, ident) {
+                    Rule::IdentityFirst
+                } else if a == AluOp::Fmul && (all(1, &[0, F32_NEG_ZERO]) || all(0, &[0, F32_NEG_ZERO])) {
+                    Rule::Zero
+                } else if a == AluOp::Fmul && (all(1, &[F32_MINUS_ONE]) || all(0, &[F32_MINUS_ONE])) {
+                    Rule::Negate
+                } else {
+                    Rule::None
+                };
+                /* a pair whose every lane is an operation on two
+                 * constants: `nir_opt_constant_folding` of the 16-bit
+                 * vec2 that `nir_lower_alu_width` left (bi_vectorize_filter),
+                 * each lane `f16_rtne(op(half(a), half(b)))` as the
+                 * all-constant arm above. A pair with a computed lane
+                 * keeps its constant lane an ALU lane
+                 * (deqp_constop_op_degrees: lanes z, w the FAU word
+                 * 0x38523800, lanes x, y an `FMA.v2f16`) */
+                if lanes
+                    .clone()
+                    .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_))))
+                {
+                    for i in lanes.clone() {
+                        let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
+                            return Err(MaliError::Defect(Defect::IrIndex));
+                        };
+                        out[i] = Val::Const(fold_const16(a, p, q)?);
+                    }
+                    continue;
+                }
+                let negs = |f: &Fs<'_>, k: usize| {
+                    lanes.clone().all(|i| matches!(f.alu_of(lane(vals, s[k], i)), Some((Alu::Fneg, _))))
+                };
+                let vec_neg = lanes.len() == 1
+                    || negs(f, 0)
+                    || negs(f, 1)
+                    || !lanes
+                        .clone()
+                        .any(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_))));
+                /* one lane of two fp32 uniform words narrowed alone:
+                 * `nir_opt_vectorize` makes their two `f2f16` one of two
+                 * lanes, in the order the operation reads them
+                 * (deqp_unitype_vsstruct_add's `val.b + val.a`:
+                 * `V2F32_TO_V2F16 r0, u2.w1, u2.w0`, then `FADD.v2f16
+                 * r0, r0^.h00, r0^.h11`) */
+                if w == 1 && a == AluOp::Fadd {
+                    let (p, q) = (lane(vals, s[0], 0), lane(vals, s[1], 0));
+                    if let (Some(up), Some(uq)) = (f.narrowed_uniform(p), f.narrowed_uniform(q)) {
+                        if up != uq {
+                            let n = f.node16(Alu::F2f16, [up, uq, Val::Undef], 2, at)?;
+                            let Val::Lane(n, _) = n else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                            out[0] = f.op(a, Val::Lane(n, 0), Val::Lane(n, 1), at, rule, Some(vec_neg))?;
                             continue;
                         }
                     }
-                    for i in lanes.clone() {
-                        let (mut x, mut y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
-                        let mut rule = rule;
-                        /* `fadd(fmul(a, 0.0), fmul(a, #c))` where the pair walk
-                         * folded the zero product to 0.0 (or a sum of zero
-                         * products, [`zero_product`]): at the link the vector
-                         * sum is factored first (nir_opt_algebraic.py:246 on
-                         * the vec4 operations, before the mediump split), so
-                         * the lane is `fmul(a, 0.0 + c)`, `a` first
-                         * (deqp_misc_constmat_mat4_mediump's `y` and `z`,
-                         * `FMA.v2f16 r1, r0.h00, u2.w0, 0x0.neg`, `FMA.v2f16
-                         * r0, r0^.h00, u2.w1, 0x0.neg`) */
-                        if a == AluOp::Fadd {
-                            for k in 0..2 {
-                                let other = [x, y][1 - k];
-                                /* `fadd(fmul(a, 1.0), fmul(a, #c))` likewise,
-                                 * where the walk folded the product by 1.0
-                                 * to `a` ([`unit_product`]): `fmul(a, 1.0 +
-                                 * c)` (deqp_opform_matmul_const's `in0 *
-                                 * v_coords` of a constant matrix, columns
-                                 * summed: `FMA.v2f16 r1, r0.h00, u2.w0,
-                                 * 0x0.neg` with the FAU word 0x399A3CCD,
-                                 * 1.2 and 0.7) */
-                                if let Some(p) = unit_product(f, m, vals, s[k], i, 0) {
-                                    if f.prod_of(other) == Some(p) {
-                                        let z = f.node(Alu::Fmul, [p, Val::Const(F32_ONE), Val::Undef], at)?;
-                                        if k == 0 {
-                                            x = z;
-                                        } else {
-                                            y = z;
-                                        }
-                                        rule = Rule::None;
-                                    }
-                                    continue;
-                                }
-                                if !matches!([x, y][k], Val::Const(_)) {
-                                    continue;
-                                }
-                                let Some(p) = zero_product(f, m, vals, s[k], i, 0) else { continue };
+                }
+                /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
+                 * (nir_opt_algebraic.py:2406), on the pair once both
+                 * lanes of each constant source are constants (the vec4
+                 * operation's own sources are not, so the rule waits
+                 * for `nir_lower_alu_width`): the constants folded at
+                 * fp16, first (deqp_intval3_rsg_swizzle12_fs's `vec4(o,
+                 * n, m, l) * vec4(0.75, k, j, -1.0) * vec4(-2.0, -0.75,
+                 * i, 0.25)`: `ffma (-6.5, 1.5), %7, (5.0, 1.5)` of `%7 =
+                 * vec2 0.75, k`, traced on the shim) */
+                if a == AluOp::Fmul && rule == Rule::None && lanes.len() == 2 && !split {
+                    let (i0, i1) = (lanes.start, lanes.start + 1);
+                    /* a lane of a 16-bit product: its node and sources */
+                    let inner = |f: &Fs<'_>, v: Val| match (v, f.alu_of(v)) {
+                        (Val::Lane(n, _), Some((Alu::Fmul, [p, q, _]))) if f.nir.nodes[n as usize].bits == 16 => {
+                            Some((f.origin[n as usize], [p, q]))
+                        }
+                        _ => None,
+                    };
+                    let mut done = false;
+                    'sides: for k in 0..2 {
+                        let (Val::Const(a0), Val::Const(a1)) = (lane(vals, s[k], i0), lane(vals, s[k], i1)) else {
+                            continue;
+                        };
+                        let (v0, v1) = (lane(vals, s[1 - k], i0), lane(vals, s[1 - k], i1));
+                        let (Some((o0, p0)), Some((o1, p1))) = (inner(f, v0), inner(f, v1)) else { continue };
+                        if o0 != o1 {
+                            continue;
+                        }
+                        /* the inner product's constant source, both lanes */
+                        for j in 0..2 {
+                            let (Val::Const(c0), Val::Const(c1)) = (p0[j], p1[j]) else { continue };
+                            let (b0, b1) = (p0[1 - j], p1[1 - j]);
+                            if matches!((b0, b1), (Val::Const(_), Val::Const(_))) {
+                                continue;
+                            }
+                            /* `log`'s product by ln 2 is of the fp32
+                             * expansion, narrowed after it
+                             * (deqp_highpfs_hp_log_vec3: `FMA.f32 r2,
+                             * r2^, 0x3F317218, 0x0.neg`): no 16-bit
+                             * product for the rule to meet */
+                            if [b0, b1].iter().any(|&b| f.alu_of(b).is_some_and(|(o, _)| is_transc(o))) {
+                                continue;
+                            }
+                            let k0 = Val::Const(fold_const16(AluOp::Fmul, a0, c0)?);
+                            let k1 = Val::Const(fold_const16(AluOp::Fmul, a1, c1)?);
+                            out[i0] = f.op(a, k0, b0, at, rule, Some(vec_neg))?;
+                            out[i1] = f.op(a, k1, b1, at, rule, Some(vec_neg))?;
+                            done = true;
+                            break 'sides;
+                        }
+                    }
+                    if done {
+                        continue;
+                    }
+                }
+                for i in lanes.clone() {
+                    let (mut x, mut y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
+                    let mut rule = rule;
+                    /* `fadd(fmul(a, 0.0), fmul(a, #c))` where the pair walk
+                     * folded the zero product to 0.0 (or a sum of zero
+                     * products, [`zero_product`]): at the link the vector
+                     * sum is factored first (nir_opt_algebraic.py:246 on
+                     * the vec4 operations, before the mediump split), so
+                     * the lane is `fmul(a, 0.0 + c)`, `a` first
+                     * (deqp_misc_constmat_mat4_mediump's `y` and `z`,
+                     * `FMA.v2f16 r1, r0.h00, u2.w0, 0x0.neg`, `FMA.v2f16
+                     * r0, r0^.h00, u2.w1, 0x0.neg`) */
+                    if a == AluOp::Fadd {
+                        for k in 0..2 {
+                            let other = [x, y][1 - k];
+                            /* `fadd(fmul(a, 1.0), fmul(a, #c))` likewise,
+                             * where the walk folded the product by 1.0
+                             * to `a` ([`unit_product`]): `fmul(a, 1.0 +
+                             * c)` (deqp_opform_matmul_const's `in0 *
+                             * v_coords` of a constant matrix, columns
+                             * summed: `FMA.v2f16 r1, r0.h00, u2.w0,
+                             * 0x0.neg` with the FAU word 0x399A3CCD,
+                             * 1.2 and 0.7) */
+                            if let Some(p) = unit_product(f, m, vals, s[k], i, 0) {
                                 if f.prod_of(other) == Some(p) {
-                                    let z = f.node(Alu::Fmul, [p, Val::Const(0), Val::Undef], at)?;
+                                    let z = f.node(Alu::Fmul, [p, Val::Const(F32_ONE), Val::Undef], at)?;
                                     if k == 0 {
                                         x = z;
                                     } else {
@@ -10109,1225 +10110,1235 @@ fn walk_nodes(
                                     }
                                     rule = Rule::None;
                                 }
+                                continue;
+                            }
+                            if !matches!([x, y][k], Val::Const(_)) {
+                                continue;
+                            }
+                            let Some(p) = zero_product(f, m, vals, s[k], i, 0) else { continue };
+                            if f.prod_of(other) == Some(p) {
+                                let z = f.node(Alu::Fmul, [p, Val::Const(0), Val::Undef], at)?;
+                                if k == 0 {
+                                    x = z;
+                                } else {
+                                    y = z;
+                                }
+                                rule = Rule::None;
                             }
                         }
-                        /* `eta * eta * b` of a built-in's expansion (the front
-                         * end folds `eta * eta` first, builtin_call.rs
-                         * `refract`) is Mesa's `eta * (eta * b)`, which GLSL's
-                         * `reassociate_constant` makes `b * (eta * eta)`, the
-                         * value first (opt_algebraic.cpp:175-202): gm2_nbshrf_6's
-                         * `FMA.v2f16 r5, r5^.neg.h00, u2.w0, 0x3C000000.h11` of
-                         * `1.0 - 2.25 * (1.0 - d * d)` */
-                        if a == AluOp::Fmul
-                            && matches!(x, Val::Const(_))
-                            && !matches!(y, Val::Const(_))
-                            && const_square_step(m, s[0])
-                        {
-                            (x, y) = (y, x);
-                        }
-                        out[i] = f.op(a, x, y, at, rule, Some(vec_neg))?;
-                        if split && f.nsplit < f.split.len() {
-                            f.split[f.nsplit] = out[i];
-                            f.nsplit += 1;
-                        }
-                        /* an identity on some lanes of the operation only:
-                         * at the link the operation is still an fp16 one
-                         * whose operand the tree's `f2fmp` converts
-                         * ([`Fs::folded`]) */
-                        if matches!(rule, Rule::IdentitySecond | Rule::IdentityFirst) && !whole {
-                            f.fold(out[i]);
-                        }
+                    }
+                    /* `eta * eta * b` of a built-in's expansion (the front
+                     * end folds `eta * eta` first, builtin_call.rs
+                     * `refract`) is Mesa's `eta * (eta * b)`, which GLSL's
+                     * `reassociate_constant` makes `b * (eta * eta)`, the
+                     * value first (opt_algebraic.cpp:175-202): gm2_nbshrf_6's
+                     * `FMA.v2f16 r5, r5^.neg.h00, u2.w0, 0x3C000000.h11` of
+                     * `1.0 - 2.25 * (1.0 - d * d)` */
+                    if a == AluOp::Fmul
+                        && matches!(x, Val::Const(_))
+                        && !matches!(y, Val::Const(_))
+                        && const_square_step(m, s[0])
+                    {
+                        (x, y) = (y, x);
+                    }
+                    out[i] = f.op(a, x, y, at, rule, Some(vec_neg))?;
+                    if split && f.nsplit < f.split.len() {
+                        f.split[f.nsplit] = out[i];
+                        f.nsplit += 1;
+                    }
+                    /* an identity on some lanes of the operation only:
+                     * at the link the operation is still an fp16 one
+                     * whose operand the tree's `f2fmp` converts
+                     * ([`Fs::folded`]) */
+                    if matches!(rule, Rule::IdentitySecond | Rule::IdentityFirst) && !whole {
+                        f.fold(out[i]);
                     }
                 }
             }
-            /* a mediump compare: one 16-bit lane each (`flt`, `fge` with
-             * GLSL's `<=` swapped, `feq`; the mask a discard tests,
-             * [`Fs::discard`]) */
-            ir::Op::Alu(a @ (AluOp::Flt | AluOp::Fle | AluOp::Feq), s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    /* a compare of a highp varying's lanes ([`Fs::hp_lane`]),
-                     * every other operand a constant: lower_precision leaves
-                     * it at fp32 (its operands are highp), `FCMP_OR.f32`
-                     * (deqp_mixprec3_hp_bvec4's `lessThan` of two highp
-                     * vec4, deqp_mixprec4_*, deqp_mixcol_hp_bool). A compare
-                     * of arithmetic on them (refract's `k < 0.0`,
-                     * tests/mali_fs_refract.rs) has no reference at fp32 */
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    let island = |v: Val| matches!(v, Val::Const(_)) || f.hp_lane(v);
-                    if !prec.highp && (f.hp_lane(x) || f.hp_lane(y)) && island(x) && island(y) {
-                        let u = Val::Undef;
-                        *o = match a {
-                            AluOp::Flt => f.op32(Alu::Fcmp(Cmpf::Lt), [x, y, u], at)?,
-                            AluOp::Fle => f.op32(Alu::Fcmp(Cmpf::Ge), [y, x, u], at)?,
-                            _ => f.op32(Alu::Fcmp(Cmpf::Eq), [x, y, u], at)?,
-                        };
-                        continue;
-                    }
-                    let (x, y) = (f.fp16_operand(x), f.fp16_operand(y));
-                    if x == Val::Undef || y == Val::Undef {
-                        if i > 0 {
-                            break;
-                        }
-                        return Err(MaliError::ColourForm);
-                    }
-                    /* an unrolled float counter's test (`for (float i = 0.0; i
-                     * < 8.0; ..)`, cflow_71_deadloop) folds as an int's
-                     * ([`nir::fold_int`]) */
-                    if matches!((x, y), (Val::Const(_), Val::Const(_))) {
-                        *o = nir::fold_int(a, x, y).ok_or(MaliError::ConstantFold)?;
-                        continue;
-                    }
-                    /* a -0.0 operand is the compare's new 0.0
-                     * (nir_opt_algebraic.py:771-776, the sides already where
-                     * glsl.rs `neg_zero_compares` puts them; negzero_const's
-                     * `DISCARD.f32.eq r0^.h0, 0x0`) */
-                    let pz = |v: Val| if v == Val::Const(F32_NEG_ZERO) { Val::Const(0) } else { v };
-                    let (x, y) = (pz(x), pz(y));
-                    /* an integer's float on either side (fp32: lower_precision
-                     * lowers no conversion from an integer) makes the compare
-                     * fp32, an fp16 operand widened (`f2f32`): dEQP's
-                     * `isOk(float a, int b)`, `float(b) <= atemp` of the
-                     * mediump `atemp = a + 0.5` (deqp_intval_reslib_int_vs:
-                     * `F16_TO_F32 r0, r0^.h0`, `FCMP_OR.f32.ge.m1`). Another
-                     * operand (a constant not read through a local, which an
-                     * algebraic rule may fold into the integer's compare; a
-                     * varying's lane) has no reference */
-                    if f.int_float(x) || f.int_float(y) {
-                        let local = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::LoadLocal { index: None, .. }));
-                        let mut xy = [x, y];
-                        for (k, v) in xy.iter_mut().enumerate() {
-                            *v = match *v {
-                                v if f.int_float(v) => v,
-                                v if f.is_f16(v) && local(k) => f.widen_local(v)?,
-                                /* a constant the link made of a vertex
-                                 * shader's constant varying, `atemp = a +
-                                 * 0.5` folded: the fp32 word in the FAU
-                                 * (deqp_intval3_reslib_const_int_vs:
-                                 * `FCMP_OR.f32.ge.m1 r1, r1^, u2.w1, 0x0`) */
-                                v @ Val::Const(_) if local(k) => v,
-                                _ => return Err(MaliError::IntValue),
-                            };
-                        }
-                        let [x, y] = xy;
-                        let u = Val::Undef;
-                        *o = match a {
-                            AluOp::Flt => f.op32(Alu::Fcmp(Cmpf::Lt), [x, y, u], at)?,
-                            AluOp::Fle => f.op32(Alu::Fcmp(Cmpf::Ge), [y, x, u], at)?,
-                            _ => f.op32(Alu::Fcmp(Cmpf::Eq), [x, y, u], at)?,
-                        };
-                        continue;
-                    }
+        }
+        /* a mediump compare: one 16-bit lane each (`flt`, `fge` with
+         * GLSL's `<=` swapped, `feq`; the mask a discard tests,
+         * [`Fs::discard`]) */
+        ir::Op::Alu(a @ (AluOp::Flt | AluOp::Fle | AluOp::Feq), s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                /* a compare of a highp varying's lanes ([`Fs::hp_lane`]),
+                 * every other operand a constant: lower_precision leaves
+                 * it at fp32 (its operands are highp), `FCMP_OR.f32`
+                 * (deqp_mixprec3_hp_bvec4's `lessThan` of two highp
+                 * vec4, deqp_mixprec4_*, deqp_mixcol_hp_bool). A compare
+                 * of arithmetic on them (refract's `k < 0.0`,
+                 * tests/mali_fs_refract.rs) has no reference at fp32 */
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                let island = |v: Val| matches!(v, Val::Const(_)) || f.hp_lane(v);
+                if !prec.highp && (f.hp_lane(x) || f.hp_lane(y)) && island(x) && island(y) {
+                    let u = Val::Undef;
                     *o = match a {
-                        AluOp::Flt => f.node(Alu::Fcmp(Cmpf::Lt), [x, y, Val::Undef], at)?,
-                        AluOp::Fle => f.node(Alu::Fcmp(Cmpf::Ge), [y, x, Val::Undef], at)?,
-                        _ => f.node(Alu::Fcmp(Cmpf::Eq), [x, y, Val::Undef], at)?,
+                        AluOp::Flt => f.op32(Alu::Fcmp(Cmpf::Lt), [x, y, u], at)?,
+                        AluOp::Fle => f.op32(Alu::Fcmp(Cmpf::Ge), [y, x, u], at)?,
+                        _ => f.op32(Alu::Fcmp(Cmpf::Eq), [x, y, u], at)?,
                     };
+                    continue;
                 }
-            }
-            ir::Op::Alu(a @ (AluOp::Fneg | AluOp::Fabs), s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = f.fp16_operand(lane(vals, s[0], i));
-                    *o = if a == AluOp::Fneg { f.neg(x, at)? } else { f.abs(x, at)? };
-                }
-            }
-            /* `ceil` of a computed lane: `fceil` (cflow_71_deadloop's `%4 =
-             * fceil %3.x`, `FROUND.v2f16.rtp r1, r0.h00`); `floor` and `ceil`
-             * of a varying's lane: the lane narrowed, then `FROUND.v2f16.rtn`
-             * / `.rtp` (deqp_arith_op_common_{floor,ceil}_fs_mediump:
-             * `FADD.f32.discard r0.h0, r2^, 0x0.neg`, `FROUND.v2f16.rtn r0,
-             * r0^.h00`); of a constant the front end folds, of anything else
-             * (a uniform's lane; `floor` of a computed lane, `fract`'s arm
-             * aside) no reference. A highp operation on a varying's lane is
-             * Mesa's fp32 one (op_common_floor_fs_highp's `FROUND.f32.rtn`,
-             * then the narrowing): no form here yet */
-            ir::Op::Alu(a @ (AluOp::Fceil | AluOp::Ffloor), s) => {
-                let op = if a == AluOp::Fceil { Alu::Fceil } else { Alu::Ffloor };
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = f.fp16_operand(lane(vals, s[0], i));
-                    /* `floor` of a quotient, `mod`'s `x - y * floor(x / y)`
-                     * (arith step 1a; deqp_arith_op_common_mod_fs_mediump:
-                     * `FRCP.f16`, `FMA.v2f16`, `FROUND.v2f16.rtn`, then
-                     * `FMA.v2f16 r0, r1^.neg.h00, r2^.h00, r0^.h00`) */
-                    let quotient = matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
-                        if [p, q].iter().any(|&v| matches!(f.alu_of(v), Some((Alu::Frcp, _)))));
-                    let computed = f.alu_of(x).is_some() && (a == AluOp::Fceil || quotient);
-                    /* the class is read where it decides: for a varying's
-                     * lane that is no computed operand (a class the front
-                     * end does not know is refused there, nir.rs `class_of`) */
-                    let varying = !computed
-                        && f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
-                        && super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High;
-                    if !computed && !varying {
-                        return Err(MaliError::Arithmetic);
+                let (x, y) = (f.fp16_operand(x), f.fp16_operand(y));
+                if x == Val::Undef || y == Val::Undef {
+                    if i > 0 {
+                        break;
                     }
-                    *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
-                }
-            }
-            /* `dFdx` / `dFdy` of a varying's lane or of the narrowed
-             * gl_FragCoord's x or y (case 138 deriv, fsarith_138_deriv.
-             * expect.json; docs/notes/mali-derivatives.md 1): one 16-bit
-             * node a lane. `dFdy`'s operand is scaled by the y-flip `T.x`
-             * first (`nir_lower_wpos_ytransform`'s `lower_fddy` multiplies
-             * the source, `fmul(a, f2f16(T.x))`, the state uniform's lane
-             * narrowed once for every `dFdy`: `FADD.f32 r2.h0, u2.w0,
-             * 0x0.neg`, then `FMA.v2f16 r1, r1^.h00, r2.h00, 0x0.neg`). The
-             * front end gives a scalar call a 4-wide node whose lanes all
-             * read the operand ([`Fs::node`] makes them one); a vector
-             * derivative (lanes that differ: Mesa's `CLPER` of the pair
-             * word) and a constant operand (no fold) have no reference. A
-             * highp varying's lane makes the shader mixed
-             * ([`Fs::fp16_operand`]); the highp gl_FragCoord's island of an
-             * ES 3.00 shader ([`Fs::fc32`]) meets the island's arm first
-             * ([`Fs::alu32`]); the operand's form is the pair graph's
-             * ([`deriv_operand`]) */
-            ir::Op::Alu(a @ (AluOp::Fddx | AluOp::Fddy), s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                let first = lane(vals, s[0], 0);
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let mut x = f.fp16_operand(lane(vals, s[0], i));
-                    match x {
-                        Val::Undef => return Err(MaliError::ColourForm),
-                        Val::Const(_) => return Err(MaliError::Arithmetic),
-                        _ if x != first => return Err(MaliError::Arithmetic),
-                        _ => {}
-                    }
-                    let u = Val::Undef;
-                    if a == AluOp::Fddy {
-                        let before = f.nir.n;
-                        let t = f.nir.load(Kind::Uniform { dword: FB_WPOS_Y_TRANSFORM, comps: 2 })?;
-                        if f.nir.n > before {
-                            f.origin[t as usize] = at as u16;
-                        }
-                        let t16 = f.node(Alu::F2f16, [Val::Lane(t, 0), u, u], at)?;
-                        x = f.op(AluOp::Fmul, x, t16, at, Rule::None, None)?;
-                    }
-                    *o = f.node(if a == AluOp::Fddx { Alu::Fddx } else { Alu::Fddy }, [x, u, u], at)?;
-                }
-            }
-            /* the front end's `mix(a, b, t)` is `ffma(t, fadd(b, fneg(a)),
-             * a)`, the `ffma` nir_lower_flrp makes too: case 197's vtl_fs,
-             * `FADD.v2f16 r2, r2^, r0.neg` then `FMA.v2f16 r0, u2.w0.h00,
-             * r2^, r0^` (tools/mali/testdata/vtl_fs.expect.json) */
-            ir::Op::Alu(AluOp::Ffma, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = [0, 1, 2].map(|k| f.fp16_operand(lane(vals, s[k], i)));
-                    if x.contains(&Val::Undef) {
-                        /* a vec3's undefined fourth lane ([`Fs::op`]'s arm) */
-                        if i > 0 {
-                            break;
-                        }
-                        return Err(MaliError::ColourForm);
-                    }
-                    /* a product of two constant matrices (the front end's
-                     * `fmul(m1, v.y)`, `ffma(m0, v.x, ..)`, `ffma(m2, v.z,
-                     * ..)` of constant columns and scales): Mesa's NIR has
-                     * the 16-bit `fmul`s and `fadd`s of lower_mat_op_to_vec,
-                     * and `nir_opt_constant_folding` folds each one, its
-                     * result rounded to fp16, long before the late fusion
-                     * ([`fold_const16`], as the sum and product of constants
-                     * above; deqp_fclres_mat3_mul_const_mp's `in0 * in1` and
-                     * the column sum, the FAU words 0x3bad3d71 and
-                     * 0x3c003a67, where the fp32 product rounded once would
-                     * be 0x3bae and 0x3a66) */
-                    if let [Val::Const(p), Val::Const(q), Val::Const(r)] = x {
-                        let pq = fold_const16(AluOp::Fmul, p, q)?;
-                        *o = Val::Const(fold_const16(AluOp::Fadd, pq, r)?);
-                        continue;
-                    }
-                    if x[1] == Val::Const(F32_ONE) {
-                        if let Some(r) = f.reassoc_last(x[0], x[2], at)? {
-                            *o = r;
-                            continue;
-                        }
-                    }
-                    /* the front end's `mod(x, y)` is `ffma(y, fneg(floor(x
-                     * / y)), x)`; NIR's `fsub(x, fmul(y, floor))` negates
-                     * the product's first operand, `y` (`fneg(fmul(a, b))`
-                     * is `fmul(fneg(a), b)`, nir_opt_algebraic.py):
-                     * deqp_arith_op_common_mod_fs_mediump's `FMA.v2f16 r0,
-                     * r1^.neg.h00, r2^.h00, r0^.h00` */
-                    if let Some((Alu::Fneg, [fl, ..])) = f.alu_of(x[1]) {
-                        if matches!(f.alu_of(fl), Some((Alu::Ffloor, _))) && !matches!(x[0], Val::Const(_)) {
-                            let ny = f.neg(x[0], at)?;
-                            *o = f.node(Alu::Ffma, [ny, fl, x[2]], at)?;
-                            continue;
-                        }
-                    }
-                    /* `refract`'s `ffma(fneg(t), N, eta * I)` (builtin_call.rs)
-                     * is Mesa's `eta * I - t * N` (builtin_functions.cpp
-                     * `_refract`), `fadd(fmul(eta, I), fneg(fmul(t, N)))`, whose
-                     * late fusion takes the first product (nir_opt_algebraic.py
-                     * :3817): gm2_nbshrf_6's `FMA.v2f16 r2, r4.h00, r2^, 0x0.neg`
-                     * of `t * N`, then `FMA.v2f16 r0, u2.w1, r0^, r2^.neg`. The
-                     * product is its own vector operation before the sum in
-                     * Mesa's program (both products, then both sums): it
-                     * stands where `fneg(t)` does */
-                    if refract_ffma(m, &s) {
-                        if let (Some((Alu::Fneg, [t, ..])), Some((Alu::Fmul, _))) = (f.alu_of(x[0]), f.alu_of(x[2])) {
-                            let before = s[0].val.0 as usize;
-                            let p = f.node(Alu::Fmul, [t, x[1], Val::Undef], before)?;
-                            let np = f.neg(p, before)?;
-                            *o = f.node(Alu::Fadd, [x[2], np, Val::Undef], at)?;
-                            continue;
-                        }
-                    }
-                    *o = f.node(Alu::Ffma, x, at)?;
-                }
-            }
-            /* `1.0 / c` of a constant: NIR's 16-bit fold of `frcp` on the
-             * constant rounded to fp16, the result rounded to nearest even
-             * ([`fold_rcp16`]; gm2_fsmisc_4's `smoothstep(0.25, 0.75, x)`,
-             * whose `(x - e0) / (e1 - e0)` is `(x - 0.25) * 2.0` in Mesa's
-             * program, and gm2_nbshrf_7's `1.0 / 1.2`, the FAU word
-             * 0x3aaa3aaa) */
-            ir::Op::Alu(AluOp::Frcp, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    /* `a / sqrt(b)`: `lower_fsqrt`'s `frcp(frsq(b))` under
-                     * the quotient's `frcp` is `frsq(b)` (nir_opt_algebraic.py
-                     * `frcp(frcp(a))`; gm2_nonfin_4's `length(LightPos) /
-                     * length(v)`, `FRSQ.f16 r0, r0^.h00` then `FMA.v2f16 r0,
-                     * u2.w1, r0^.h00, 0x0.neg`) */
-                    if let Some((Alu::Frcp, [r, ..])) = f.alu_of(lane(vals, s[0], i)) {
-                        if matches!(f.alu_of(r), Some((Alu::Frsq, _))) {
-                            *o = r;
-                            continue;
-                        }
-                    }
-                    let Val::Const(c) = lane(vals, s[0], i) else {
-                        /* `1.0 / x` of a mediump lane: one 16-bit `frcp`
-                         * (arith step 1a; deqp_arith_op_binary_div_fs_mediump:
-                         * `FRCP.f16 r1, r1^.h00` of the narrowed varying,
-                         * then the quotient's `FMA.v2f16 r0, r0^.h00,
-                         * r1^.h00, 0x0.neg`) */
-                        let x = f.fp16_operand(lane(vals, s[0], i));
-                        if x == Val::Undef {
-                            return Err(MaliError::ColourForm);
-                        }
-                        /* of a varying's or a uniform's lane (matrix_div_fs_
-                         * mediump: `FRCP.f16.discard r0, u2.w0.h00`). Of a
-                         * computed lane there is `smoothstep`'s `1.0 / (e1 -
-                         * e0)`, whose operands Mesa loads in another order
-                         * (`x - e0` first, op_common_smoothstep_fs_mediump):
-                         * not lowered */
-                        /* and `tan`'s `1.0 / cos(x)` of a varying's lane
-                         * (deqp_arith_op_angle_tan_fs_mediump: `FRCP.f16 r0,
-                         * r0^.h00` of the narrowed cosine) */
-                        let tan = matches!(f.alu_of(x), Some((Alu::Fcos, _))) && raw_transc(f, x);
-                        /* and of a product of two mediump lanes (arithres
-                         * AR3; deqp_arithres_fsrcp_prod's `1.0 / (in0.x *
-                         * in0.y)`: `FMA.v2f16 r0, r0^.h00, r0^.h11, 0x0.neg`,
-                         * then `FRCP.f16 r0, r0^.h00`) */
-                        let product = f.is_f16(x)
-                            && matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
-                                if !matches!(p, Val::Const(_)) && !matches!(q, Val::Const(_)));
-                        if f.input_lane(x).is_none()
-                            && f.uniform_dword(x).is_none()
-                            && !smoothstep_den(m, s[0].val)
-                            && !tan
-                            && !product
-                        {
-                            return Err(MaliError::Arithmetic);
-                        }
-                        *o = f.node(Alu::Frcp, [x, Val::Undef, Val::Undef], at)?;
-                        continue;
-                    };
-                    *o = Val::Const(fold_rcp16(c)?);
-                }
-            }
-            /* `max` and `min` of a mediump lane and a constant (`clamp(x, lo,
-             * hi)` is the front end's `fmin(fmax(x, lo), hi)`; gm2_fsmisc_3:
-             * `FMAX.v2f16 r0, r0^, 0x34000000.h11`, then `FMIN.v2f16 r0,
-             * r0^, u2.w0`): one 16-bit node a lane. `fmin(fmax(a, 0.0),
-             * 1.0)` is `fsat(a)` (nir_opt_algebraic.py:1088), folded into its
-             * producer (gm2_fsmisc_4's `FADD.v2f16.clamp_0_1`). Two computed
-             * operands, or two constants (no fold here), have no reference */
-            ir::Op::Alu(a @ (AluOp::Fmax | AluOp::Fmin), s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (x, y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
-                    if x == Val::Undef || y == Val::Undef {
-                        return Err(MaliError::ColourForm);
-                    }
-                    /* both commute: the constant second (`max(0.0, dot(..))`,
-                     * gm2_fsarith_3) */
-                    let (x, y) = if matches!(x, Val::Const(_)) { (y, x) } else { (x, y) };
-                    let u = Val::Undef;
-                    /* of two computed lanes (gm2_fsmisc_6's `min(x * w, min(y
-                     * * w, z * w))`: `FMIN.v2f16 r1, r0.h11, r1^.h00`), or of
-                     * varyings' lanes, each narrowed (deqp_arith_op_common
-                     * _clamp_fs_mediump's `clamp(in0, in1, in2)`: `FADD.f32
-                     * r1.h0, r2^, 0x0.neg` a lane, `FMAX.v2f16 r0, r0^.h00,
-                     * r1^.h00`, then `FMIN.v2f16`); a highp one is Mesa's fp32
-                     * operation (op_common_clamp_fs_highp's `FMAX.f32`), no
-                     * form here yet */
-                    let varying = |f: &Fs<'_>, v: Val| {
-                        !f.is_f16(v) && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
-                    };
-                    let (vx, vy) = (varying(f, x), varying(f, y));
-                    let pair = (f.is_f16(x) || vx) && (f.is_f16(y) || vy);
-                    /* the class is read where it decides: for a pair with a
-                     * varying's lane (a class the front end does not know
-                     * is refused there, nir.rs `class_of`; the `max` under a
-                     * `pow` of gm2_fsarith_1 has none and reads no varying) */
-                    if pair && (!(vx || vy) || super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High) {
-                        *o = f.node(if a == AluOp::Fmax { Alu::Fmax } else { Alu::Fmin }, [x, y, u], at)?;
-                        continue;
-                    }
-                    let Val::Const(k) = y else { return Err(MaliError::Arithmetic) };
-                    if matches!(x, Val::Const(_)) {
-                        return Err(MaliError::Arithmetic);
-                    }
-                    *o = match (a, f.alu_of(x)) {
-                        /* `fmax(a, 0.0)` is `fclamp_pos(a)` (bifrost_nir_algebraic.py:34),
-                         * folded into its producer (gm2_fsarith_1's `max(dot(N, L),
-                         * 0.0)`, `FMA.v2f16.clamp_0_inf`) */
-                        (AluOp::Fmax, _) if k == 0 => f.node(Alu::Fclamp(clamp::ZERO_INF), [x, u, u], at)?,
-                        (AluOp::Fmin, Some((Alu::Fclamp(clamp::ZERO_INF), [b, ..]))) if k == F32_ONE => {
-                            f.node(Alu::Fclamp(clamp::ZERO_ONE), [b, u, u], at)?
-                        }
-                        (AluOp::Fmax, _) => f.node(Alu::Fmax, [x, y, u], at)?,
-                        _ => f.node(Alu::Fmin, [x, y, u], at)?,
-                    };
-                }
-            }
-            /* `any` and `all` of a bvec: `nir_lower_alu_width`'s reduction
-             * from the last lane (`ior(ior(ior(w, z), y), x)`), of bool
-             * uniforms' words as 32-bit `ior` / `iand` and of mediump
-             * compares' masks as 16-bit ones (intbool_76_boolany:
-             * `LSHIFT_OR.i32 r2, u2.w1, r1.b00, u2.w0` of `u_bv.z` and
-             * `.y`, `LSHIFT_OR.v2i16 r3, r2.h11, 0x0.b00, r2` of `gt.w` and
-             * `.z`). The front end repeats the last lane read into the
-             * spare ones (builtin_call.rs) */
-            ir::Op::Alu(a @ (AluOp::Bany | AluOp::Ball), s) => {
-                let n = (1..=4).find(|&n| s[0].swizzle[n - 1..].iter().all(|&c| c == s[0].swizzle[3])).unwrap_or(4);
-                let op = if a == AluOp::Bany { Alu::Ior } else { Alu::Iand };
-                let mut acc = lane(vals, s[0], n - 1);
-                let mut accs = [Val::Undef; 3];
-                for i in (0..n - 1).rev() {
-                    let before = f.nir.n;
-                    acc = f.mask_op(op, acc, lane(vals, s[0], i), at)?;
-                    accs[n - 2 - i] = if f.nir.n > before { acc } else { Val::Undef };
-                }
-                if acc == Val::Undef {
                     return Err(MaliError::ColourForm);
                 }
-                /* `all(a == b)` / `any(a != b)` is one GLSL IR operation
-                 * (`ir_binop_all_equal`, `ball_iequal`), which
-                 * `nir_lower_alu_width`'s `lower_reduction` (nir_lower_alu_width.c:
-                 * 96-126) scalarises from the last lane, each lane's compare
-                 * right before the merge that reads it: `ieq.z`, `ieq.y`,
-                 * `iand`, `ieq.x`, `iand` (deqp_intval_reslib_bvec_fs,
-                 * opfs_equal_bvec2; measured on Mesa 26.2.1's per-pass NIR).
-                 * The compares the front end made in lane order take that
-                 * order here. A compare of floats (`all(lessThanEqual(..))`)
-                 * is its own vector operation, in lane order (reslib_float_fs) */
-                let equality = matches!(m.def(s[0].val), Some(ir::Op::Alu(AluOp::Ieq | AluOp::Ine, _)));
-                if equality && n > 1 && accs[..n - 1].iter().all(|v| *v != Val::Undef) {
-                    let lanes: [Val; 4] = [0, 1, 2, 3].map(|i| lane(vals, s[0], i));
-                    reduction_order(f, &lanes[..n], &accs[..n - 1])?;
+                /* an unrolled float counter's test (`for (float i = 0.0; i
+                 * < 8.0; ..)`, cflow_71_deadloop) folds as an int's
+                 * ([`nir::fold_int`]) */
+                if matches!((x, y), (Val::Const(_), Val::Const(_))) {
+                    *o = nir::fold_int(a, x, y).ok_or(MaliError::ConstantFold)?;
+                    continue;
                 }
-                out[0] = acc;
-            }
-            /* the integer and boolean operations of a mediump shader, as
-             * 32-bit values ([`Fs::int_lane`]): folded where the constants
-             * decide them (the index of a uniform array element: `int(t.w
-             * * 0.0)` is the constant 0 and `fidx + 0` is `fidx`, case 122's
-             * program has neither an F32_TO_S32 nor an IADD, uniidx_i), else
-             * the compares and conversions the references draw */
-            ir::Op::Alu(a, s) if int_op(a) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                let k = ir_arity(a);
-                for i in 0..w.min(4) {
-                    let x = [lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i)];
-                    if x[..k].contains(&Val::Undef) {
-                        if i > 0 {
-                            break;
-                        }
-                        return Err(MaliError::ColourForm);
-                    }
-                    out[i] = f.int_lane(m, a, &s, x, at)?;
-                }
-            }
-            /* a mediump select of constants on gl_FrontFacing's 32-bit mask
-             * (facing.frag): `bcsel(a, b, b)` is `b`, `bcsel(a, 1.0, 0.0)`
-             * `b2f(a)` (nir_opt_algebraic.py), the rest a select of the two
-             * constants, which the colour's conversion folds into a 16-bit
-             * select as a highp shader's ([`mask_colour`]; builtin_49's
-             * `MUX.v2i16 r1, 0x3C000000.h11, 0x0, r0.h00`) */
-            /* a condition the walk folded picks its side; `bcsel(inot(a),
-             * b, c)` is `bcsel(a, c, b)` (nir_opt_algebraic.py; case 112's
-             * `!b && .. ? green : red`, two `MUX.v2i16` on the bool
-             * uniform's word, intbig_case112.expect.json) */
-            ir::Op::Alu(AluOp::Bcsel, s) if f.bool32(lane(vals, s[0], 0)) || f.mask16(lane(vals, s[0], 0)) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (mut c, mut y, mut z) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
-                    if let Some((Alu::Inot, [a, ..])) = f.alu_of(c) {
-                        (c, y, z) = (a, z, y);
-                    }
-                    *o = match (c, y, z) {
-                        (Val::Const(k), ..) => {
-                            if k != 0 {
-                                y
-                            } else {
-                                z
-                            }
-                        }
-                        _ if y == z => y,
-                        (_, Val::Const(F32_ONE), Val::Const(0)) => f.op32(Alu::B2f, [c, Val::Undef, Val::Undef], at)?,
-                        (_, Val::Const(_), Val::Const(_)) => f.op32(Alu::Bcsel, [c, y, z], at)?,
-                        /* the lanes of such a select (below) past its scalar
-                         * word's (the constant arm's four of a `ConstI32`):
-                         * no value */
-                        (_, Val::Undef, _) | (_, _, Val::Undef)
-                            if i > 0
-                                && s[1..].iter().any(|o| usize::from(m.comps_of(o.val)) <= i)
-                                && s[1..].iter().any(|o| f.int_word(lane(vals, *o, 0))) =>
-                        {
-                            Val::Undef
-                        }
-                        /* an int's select of a 32-bit uniform word and a
-                         * constant on a bool uniform (deqp_loops_fs_select's
-                         * `ub_true ? ui_three : 0` bound): a 32-bit node,
-                         * `CSEL.u32` on the bool's word */
-                        (_, Val::Lane(..), Val::Const(_)) | (_, Val::Const(_), Val::Lane(..))
-                            if f.bool32(c) && [y, z].iter().any(|&v| f.int_word(v)) =>
-                        {
-                            f.int32(Alu::Bcsel, [c, y, z], at)?
-                        }
-                        /* a constant and an fp16 lane on a mediump compare's
-                         * mask: a 16-bit `bcsel_pan` (`refract`'s `k < 0.0 ?
-                         * 0.0 : ..`, gm2_nbshrf_6; [`bcsel_const_ops`] moves
-                         * the colour's operations on it into its sides) */
-                        (_, Val::Const(_), _) | (_, _, Val::Const(_))
-                            if f.mask16(c) && (f.is_f16(y) || f.is_f16(z)) =>
-                        {
-                            f.node(Alu::Bcsel, [c, y, z], at)?
-                        }
-                        _ => return Err(MaliError::Arithmetic),
-                    };
-                }
-            }
-            /* `sin`, `cos`, `log2` of an fp16 uniform's component: evaluated
-             * at fp32 and narrowed (`bi_lower_bit_size`), one 16-bit node a
-             * lane, so a reader stays fp16 (case 77's `log2(u_a.z) * 0.25`,
-             * `FMA.v2f16` after the narrowing, fsarith_77_transc.expect.json).
-             * Another operand (a constant the front end left, gltest's
-             * f1_fs `log2(16.0)` in a global's initialiser) has no
-             * reference. `exp2` is the next arm */
-            ir::Op::Alu(a @ (AluOp::Fsin | AluOp::Fcos | AluOp::Flog2), s) => {
-                let op = match a {
-                    AluOp::Fsin => Alu::Fsin,
-                    AluOp::Fcos => Alu::Fcos,
-                    _ => Alu::Flog2,
-                };
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = lane(vals, s[0], i);
-                    /* `log2` of a computed fp16 lane too (`pow`'s, gm2_fsarith_1:
-                     * `F16_TO_F32 r0, r0^.h0`, then `FREXPE.f32.log`) */
-                    let computed = op == Alu::Flog2 && f.is_f16(x);
-                    /* of a mediump varying's lane: the kernel on the
-                     * load's fp32 word itself, its `f2fmp` gone at the
-                     * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
-                     * _sin_fs_mediump: `FMA.f32 r0, r2, u2.w0, u2.w1` of
-                     * the loaded lane, no `F16_TO_F32`; [`Leaf::RawLane`]) */
-                    let xv = f.fp16_operand(x);
-                    if f.varying_lane(xv) {
-                        *o = f.node(op, [xv, Val::Undef, Val::Undef], at)?;
-                        continue;
-                    }
-                    if !computed && (f.alu_of(x).is_some() || f.uniform_dword(x).is_none()) {
-                        return Err(MaliError::Arithmetic);
-                    }
-                    *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
-                }
-            }
-            /* `exp2` of a mediump lane, evaluated at fp32 (`bi_lower_bit_size`,
-             * `bi_fexp_32`; [`exp2_rows`]): of a varying's lane, the load's
-             * fp32 word itself, its `f2fmp` gone at the link (`f2f32(f2fmp(
-             * a))` is `a`), the results narrowed in pairs (gm2_fsmisc_5:
-             * `FMA_RSCALE.f32 r3, r3^, 0x3F800000, 0x0.neg, r4` of the
-             * load's words, then `V2F32_TO_V2F16 r2, r2^, r3^`,
-             * [`vectorise`]); of a uniform's component or a computed fp16
-             * lane, widened and narrowed as `sin`'s is (gm2_fsmisc_6's
-             * `F16_TO_F32 r0, r0^.h0` .. `FADD.f32 r0.h0, r0^, 0x0.neg`,
-             * [`transc_rows`]). Of a constant there is no reference (no
-             * fold here) */
-            ir::Op::Alu(AluOp::Fexp2, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = f.fp16_operand(lane(vals, s[0], i));
-                    /* `fexp2(fmul(flog2(a), b))` is `fpow(a, b)`
-                     * (nir_opt_algebraic.py:1872; the front end's `pow`),
-                     * `bi_fpow_32`: `log2(a)`, then `bi_fexp_32` with `b` as
-                     * the scaled value and the log as the base (gm2_fsarith_1:
-                     * `FMA_RSCALE.f32 r0, u8.w1, r0^, 0x0.neg, r2^` of 100.0).
-                     * A constant `b` only, other than the exponents :1882-1886
-                     * rewrite (1.0 to 4.0) */
-                    if let Some((a, y)) = f.pow_lanes(x) {
-                        *o = f.node(Alu::Fpow, [a, y, Val::Undef], at)?;
-                        continue;
-                    }
-                    if let Some((a, b)) = f.pow_of(x) {
-                        if matches!(f32::from_bits(b), 1.0 | 2.0 | 3.0 | 4.0) {
-                            return Err(MaliError::AlgebraicForm);
-                        }
-                        *o = f.node(Alu::Fpow, [a, Val::Const(b), Val::Undef], at)?;
-                        continue;
-                    }
-                    let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
-                    match x {
-                        Val::Undef => return Err(MaliError::ColourForm),
-                        Val::Const(_) => return Err(MaliError::Arithmetic),
-                        _ if varying || f.uniform_dword(x).is_some() || f.is_f16(x) => {}
-                        _ => return Err(MaliError::Arithmetic),
-                    }
-                    *o = f.node(Alu::Fexp2, [x, Val::Undef, Val::Undef], at)?;
-                }
-            }
-            /* a mediump dot product (`dot`, and `normalize` and `length`'s
-             * `Fdot(v, v)`): `nir_lower_alu_width`'s chain from the last
-             * lane, its product then an `ffma` a lane, one 16-bit lane each
-             * (fsvec_length_mediump: `FMA.v2f16 r1, r1^.h00, r1^.h00,
-             * 0x0.neg` of z, then `.. r0.h11, r0.h11, r1^.h00` of y and
-             * `.. r0^.h00, r0^.h00, r1^.h00` of x). The scalar is in every
-             * lane the IR reads */
-            ir::Op::Alu(a @ (AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4), s) => {
-                let n = match a {
-                    AluOp::Fdot2 => 2,
-                    AluOp::Fdot3 => 3,
-                    _ => 4,
-                };
-                let x = |f: &mut Fs<'_>, k: usize, i: usize| f.fp16_operand(lane(vals, s[k], i));
-                /* a dot of constants the link made (`dot(v_unrelated,
-                 * vec4(1.0))` of a varying the vertex shader writes as
-                 * constants, invariance.*.common_subexpression_{0,3}):
-                 * NIR's fold of the 16-bit `fdot` ([`fold_fdot16`]); the
-                 * colour reads the folded lane (deqp_constres_cdot_*) */
-                if (0..n).all(|i| (0..2).all(|k| matches!(lane(vals, s[k], i), Val::Const(_)))) {
-                    let c = |k: usize| {
-                        core::array::from_fn(|i| match lane(vals, s[k], i) {
-                            Val::Const(b) if i < n => b,
-                            _ => 0,
-                        })
-                    };
-                    out = [Val::Const(fold_fdot16(n, c(0), c(1))?); 4];
-                }
-                /* by a vector of 1.0s: `fmul(a, 1.0)` is `a` and `ffma(a,
-                 * 1.0, b)` `fadd(a, b)` (nir_opt_algebraic.py:311-314), the
-                 * chain a sum from the last lane (deqp_misc2_invariant_cse's
-                 * `dot(v_unrelated, vec4(1.0))`: `FADD.v2f16 r1, r1^.h00,
-                 * r1^.h11` of z and w, then `r0.h11, r1^.h00` of y and
-                 * `r0^.h00, r1^.h00` of x) */
-                else if let Some(k) = (0..2).find(|&k| (0..n).all(|i| lane(vals, s[k], i) == Val::Const(F32_ONE))) {
-                    let mut acc = x(f, 1 - k, n - 1);
-                    for i in (0..n - 1).rev() {
-                        let p = x(f, 1 - k, i);
-                        if p == Val::Undef || acc == Val::Undef {
-                            return Err(MaliError::ColourForm);
-                        }
-                        acc = f.node(Alu::Fadd, [p, acc, Val::Undef], at)?;
-                    }
-                    out = [acc; 4];
-                } else {
-                    let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
-                    let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
-                    for i in (0..n - 1).rev() {
-                        let (p, q) = (x(f, 0, i), x(f, 1, i));
-                        if p == Val::Undef || q == Val::Undef {
-                            return Err(MaliError::ColourForm);
-                        }
-                        /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
-                         * (nir_opt_algebraic.py:2389): `dot(-p, -p)`'s lanes
-                         * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
-                        let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
-                            (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
-                            _ => (p, q),
+                /* a -0.0 operand is the compare's new 0.0
+                 * (nir_opt_algebraic.py:771-776, the sides already where
+                 * glsl.rs `neg_zero_compares` puts them; negzero_const's
+                 * `DISCARD.f32.eq r0^.h0, 0x0`) */
+                let pz = |v: Val| if v == Val::Const(F32_NEG_ZERO) { Val::Const(0) } else { v };
+                let (x, y) = (pz(x), pz(y));
+                /* an integer's float on either side (fp32: lower_precision
+                 * lowers no conversion from an integer) makes the compare
+                 * fp32, an fp16 operand widened (`f2f32`): dEQP's
+                 * `isOk(float a, int b)`, `float(b) <= atemp` of the
+                 * mediump `atemp = a + 0.5` (deqp_intval_reslib_int_vs:
+                 * `F16_TO_F32 r0, r0^.h0`, `FCMP_OR.f32.ge.m1`). Another
+                 * operand (a constant not read through a local, which an
+                 * algebraic rule may fold into the integer's compare; a
+                 * varying's lane) has no reference */
+                if f.int_float(x) || f.int_float(y) {
+                    let local = |k: usize| matches!(m.def(s[k].val), Some(ir::Op::LoadLocal { index: None, .. }));
+                    let mut xy = [x, y];
+                    for (k, v) in xy.iter_mut().enumerate() {
+                        *v = match *v {
+                            v if f.int_float(v) => v,
+                            v if f.is_f16(v) && local(k) => f.widen_local(v)?,
+                            /* a constant the link made of a vertex
+                             * shader's constant varying, `atemp = a +
+                             * 0.5` folded: the fp32 word in the FAU
+                             * (deqp_intval3_reslib_const_int_vs:
+                             * `FCMP_OR.f32.ge.m1 r1, r1^, u2.w1, 0x0`) */
+                            v @ Val::Const(_) if local(k) => v,
+                            _ => return Err(MaliError::IntValue),
                         };
-                        acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                     }
-                    out = [acc; 4];
+                    let [x, y] = xy;
+                    let u = Val::Undef;
+                    *o = match a {
+                        AluOp::Flt => f.op32(Alu::Fcmp(Cmpf::Lt), [x, y, u], at)?,
+                        AluOp::Fle => f.op32(Alu::Fcmp(Cmpf::Ge), [y, x, u], at)?,
+                        _ => f.op32(Alu::Fcmp(Cmpf::Eq), [x, y, u], at)?,
+                    };
+                    continue;
                 }
+                *o = match a {
+                    AluOp::Flt => f.node(Alu::Fcmp(Cmpf::Lt), [x, y, Val::Undef], at)?,
+                    AluOp::Fle => f.node(Alu::Fcmp(Cmpf::Ge), [y, x, Val::Undef], at)?,
+                    _ => f.node(Alu::Fcmp(Cmpf::Eq), [x, y, Val::Undef], at)?,
+                };
             }
-            /* `inversesqrt` of a computed mediump lane, and `sqrt` as
-             * `lower_fsqrt`'s `frcp(frsq(a))`: `FRSQ.f16`, then `FRCP.f16`,
-             * on the lane's low half (fsvec_normalize_mediump's `FRSQ.f16
-             * r2, r2^.h00`, fsvec_length_mediump's `FRSQ.f16 r0, r0^.h00`
-             * then `FRCP.f16 r0, r0^.h00`). Of a constant or of a lane the
-             * walk did not compute (a varying's, a uniform's) there is no
-             * reference; nor of `frcp` alone (`1.0 / x`) */
-            ir::Op::Alu(a @ (AluOp::Frsq | AluOp::Fsqrt), s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
+        }
+        ir::Op::Alu(a @ (AluOp::Fneg | AluOp::Fabs), s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                *o = if a == AluOp::Fneg { f.neg(x, at)? } else { f.abs(x, at)? };
+            }
+        }
+        /* `ceil` of a computed lane: `fceil` (cflow_71_deadloop's `%4 =
+         * fceil %3.x`, `FROUND.v2f16.rtp r1, r0.h00`); `floor` and `ceil`
+         * of a varying's lane: the lane narrowed, then `FROUND.v2f16.rtn`
+         * / `.rtp` (deqp_arith_op_common_{floor,ceil}_fs_mediump:
+         * `FADD.f32.discard r0.h0, r2^, 0x0.neg`, `FROUND.v2f16.rtn r0,
+         * r0^.h00`); of a constant the front end folds, of anything else
+         * (a uniform's lane; `floor` of a computed lane, `fract`'s arm
+         * aside) no reference. A highp operation on a varying's lane is
+         * Mesa's fp32 one (op_common_floor_fs_highp's `FROUND.f32.rtn`,
+         * then the narrowing): no form here yet */
+        ir::Op::Alu(a @ (AluOp::Fceil | AluOp::Ffloor), s) => {
+            let op = if a == AluOp::Fceil { Alu::Fceil } else { Alu::Ffloor };
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                /* `floor` of a quotient, `mod`'s `x - y * floor(x / y)`
+                 * (arith step 1a; deqp_arith_op_common_mod_fs_mediump:
+                 * `FRCP.f16`, `FMA.v2f16`, `FROUND.v2f16.rtn`, then
+                 * `FMA.v2f16 r0, r1^.neg.h00, r2^.h00, r0^.h00`) */
+                let quotient = matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
+                    if [p, q].iter().any(|&v| matches!(f.alu_of(v), Some((Alu::Frcp, _)))));
+                let computed = f.alu_of(x).is_some() && (a == AluOp::Fceil || quotient);
+                /* the class is read where it decides: for a varying's
+                 * lane that is no computed operand (a class the front
+                 * end does not know is refused there, nir.rs `class_of`) */
+                let varying = !computed
+                    && f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+                    && super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High;
+                if !computed && !varying {
+                    return Err(MaliError::Arithmetic);
+                }
+                *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
+            }
+        }
+        /* `dFdx` / `dFdy` of a varying's lane or of the narrowed
+         * gl_FragCoord's x or y (case 138 deriv, fsarith_138_deriv.
+         * expect.json; docs/notes/mali-derivatives.md 1): one 16-bit
+         * node a lane. `dFdy`'s operand is scaled by the y-flip `T.x`
+         * first (`nir_lower_wpos_ytransform`'s `lower_fddy` multiplies
+         * the source, `fmul(a, f2f16(T.x))`, the state uniform's lane
+         * narrowed once for every `dFdy`: `FADD.f32 r2.h0, u2.w0,
+         * 0x0.neg`, then `FMA.v2f16 r1, r1^.h00, r2.h00, 0x0.neg`). The
+         * front end gives a scalar call a 4-wide node whose lanes all
+         * read the operand ([`Fs::node`] makes them one); a vector
+         * derivative (lanes that differ: Mesa's `CLPER` of the pair
+         * word) and a constant operand (no fold) have no reference. A
+         * highp varying's lane makes the shader mixed
+         * ([`Fs::fp16_operand`]); the highp gl_FragCoord's island of an
+         * ES 3.00 shader ([`Fs::fc32`]) meets the island's arm first
+         * ([`Fs::alu32`]); the operand's form is the pair graph's
+         * ([`deriv_operand`]) */
+        ir::Op::Alu(a @ (AluOp::Fddx | AluOp::Fddy), s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            let first = lane(vals, s[0], 0);
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let mut x = f.fp16_operand(lane(vals, s[0], i));
+                match x {
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    _ if x != first => return Err(MaliError::Arithmetic),
+                    _ => {}
+                }
+                let u = Val::Undef;
+                if a == AluOp::Fddy {
+                    let before = f.nir.n;
+                    let t = f.nir.load(Kind::Uniform { dword: FB_WPOS_Y_TRANSFORM, comps: 2 })?;
+                    if f.nir.n > before {
+                        f.origin[t as usize] = at as u16;
+                    }
+                    let t16 = f.node(Alu::F2f16, [Val::Lane(t, 0), u, u], at)?;
+                    x = f.op(AluOp::Fmul, x, t16, at, Rule::None, None)?;
+                }
+                *o = f.node(if a == AluOp::Fddx { Alu::Fddx } else { Alu::Fddy }, [x, u, u], at)?;
+            }
+        }
+        /* the front end's `mix(a, b, t)` is `ffma(t, fadd(b, fneg(a)),
+         * a)`, the `ffma` nir_lower_flrp makes too: case 197's vtl_fs,
+         * `FADD.v2f16 r2, r2^, r0.neg` then `FMA.v2f16 r0, u2.w0.h00,
+         * r2^, r0^` (tools/mali/testdata/vtl_fs.expect.json) */
+        ir::Op::Alu(AluOp::Ffma, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = [0, 1, 2].map(|k| f.fp16_operand(lane(vals, s[k], i)));
+                if x.contains(&Val::Undef) {
+                    /* a vec3's undefined fourth lane ([`Fs::op`]'s arm) */
+                    if i > 0 {
+                        break;
+                    }
+                    return Err(MaliError::ColourForm);
+                }
+                /* a product of two constant matrices (the front end's
+                 * `fmul(m1, v.y)`, `ffma(m0, v.x, ..)`, `ffma(m2, v.z,
+                 * ..)` of constant columns and scales): Mesa's NIR has
+                 * the 16-bit `fmul`s and `fadd`s of lower_mat_op_to_vec,
+                 * and `nir_opt_constant_folding` folds each one, its
+                 * result rounded to fp16, long before the late fusion
+                 * ([`fold_const16`], as the sum and product of constants
+                 * above; deqp_fclres_mat3_mul_const_mp's `in0 * in1` and
+                 * the column sum, the FAU words 0x3bad3d71 and
+                 * 0x3c003a67, where the fp32 product rounded once would
+                 * be 0x3bae and 0x3a66) */
+                if let [Val::Const(p), Val::Const(q), Val::Const(r)] = x {
+                    let pq = fold_const16(AluOp::Fmul, p, q)?;
+                    *o = Val::Const(fold_const16(AluOp::Fadd, pq, r)?);
+                    continue;
+                }
+                if x[1] == Val::Const(F32_ONE) {
+                    if let Some(r) = f.reassoc_last(x[0], x[2], at)? {
+                        *o = r;
+                        continue;
+                    }
+                }
+                /* the front end's `mod(x, y)` is `ffma(y, fneg(floor(x
+                 * / y)), x)`; NIR's `fsub(x, fmul(y, floor))` negates
+                 * the product's first operand, `y` (`fneg(fmul(a, b))`
+                 * is `fmul(fneg(a), b)`, nir_opt_algebraic.py):
+                 * deqp_arith_op_common_mod_fs_mediump's `FMA.v2f16 r0,
+                 * r1^.neg.h00, r2^.h00, r0^.h00` */
+                if let Some((Alu::Fneg, [fl, ..])) = f.alu_of(x[1]) {
+                    if matches!(f.alu_of(fl), Some((Alu::Ffloor, _))) && !matches!(x[0], Val::Const(_)) {
+                        let ny = f.neg(x[0], at)?;
+                        *o = f.node(Alu::Ffma, [ny, fl, x[2]], at)?;
+                        continue;
+                    }
+                }
+                /* `refract`'s `ffma(fneg(t), N, eta * I)` (builtin_call.rs)
+                 * is Mesa's `eta * I - t * N` (builtin_functions.cpp
+                 * `_refract`), `fadd(fmul(eta, I), fneg(fmul(t, N)))`, whose
+                 * late fusion takes the first product (nir_opt_algebraic.py
+                 * :3817): gm2_nbshrf_6's `FMA.v2f16 r2, r4.h00, r2^, 0x0.neg`
+                 * of `t * N`, then `FMA.v2f16 r0, u2.w1, r0^, r2^.neg`. The
+                 * product is its own vector operation before the sum in
+                 * Mesa's program (both products, then both sums): it
+                 * stands where `fneg(t)` does */
+                if refract_ffma(m, &s) {
+                    if let (Some((Alu::Fneg, [t, ..])), Some((Alu::Fmul, _))) = (f.alu_of(x[0]), f.alu_of(x[2])) {
+                        let before = s[0].val.0 as usize;
+                        let p = f.node(Alu::Fmul, [t, x[1], Val::Undef], before)?;
+                        let np = f.neg(p, before)?;
+                        *o = f.node(Alu::Fadd, [x[2], np, Val::Undef], at)?;
+                        continue;
+                    }
+                }
+                *o = f.node(Alu::Ffma, x, at)?;
+            }
+        }
+        /* `1.0 / c` of a constant: NIR's 16-bit fold of `frcp` on the
+         * constant rounded to fp16, the result rounded to nearest even
+         * ([`fold_rcp16`]; gm2_fsmisc_4's `smoothstep(0.25, 0.75, x)`,
+         * whose `(x - e0) / (e1 - e0)` is `(x - 0.25) * 2.0` in Mesa's
+         * program, and gm2_nbshrf_7's `1.0 / 1.2`, the FAU word
+         * 0x3aaa3aaa) */
+        ir::Op::Alu(AluOp::Frcp, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                /* `a / sqrt(b)`: `lower_fsqrt`'s `frcp(frsq(b))` under
+                 * the quotient's `frcp` is `frsq(b)` (nir_opt_algebraic.py
+                 * `frcp(frcp(a))`; gm2_nonfin_4's `length(LightPos) /
+                 * length(v)`, `FRSQ.f16 r0, r0^.h00` then `FMA.v2f16 r0,
+                 * u2.w1, r0^.h00, 0x0.neg`) */
+                if let Some((Alu::Frcp, [r, ..])) = f.alu_of(lane(vals, s[0], i)) {
+                    if matches!(f.alu_of(r), Some((Alu::Frsq, _))) {
+                        *o = r;
+                        continue;
+                    }
+                }
+                let Val::Const(c) = lane(vals, s[0], i) else {
+                    /* `1.0 / x` of a mediump lane: one 16-bit `frcp`
+                     * (arith step 1a; deqp_arith_op_binary_div_fs_mediump:
+                     * `FRCP.f16 r1, r1^.h00` of the narrowed varying,
+                     * then the quotient's `FMA.v2f16 r0, r0^.h00,
+                     * r1^.h00, 0x0.neg`) */
                     let x = f.fp16_operand(lane(vals, s[0], i));
                     if x == Val::Undef {
                         return Err(MaliError::ColourForm);
                     }
-                    if f.alu_of(x).is_none() && f.input_lane(x).is_none() {
+                    /* of a varying's or a uniform's lane (matrix_div_fs_
+                     * mediump: `FRCP.f16.discard r0, u2.w0.h00`). Of a
+                     * computed lane there is `smoothstep`'s `1.0 / (e1 -
+                     * e0)`, whose operands Mesa loads in another order
+                     * (`x - e0` first, op_common_smoothstep_fs_mediump):
+                     * not lowered */
+                    /* and `tan`'s `1.0 / cos(x)` of a varying's lane
+                     * (deqp_arith_op_angle_tan_fs_mediump: `FRCP.f16 r0,
+                     * r0^.h00` of the narrowed cosine) */
+                    let tan = matches!(f.alu_of(x), Some((Alu::Fcos, _))) && raw_transc(f, x);
+                    /* and of a product of two mediump lanes (arithres
+                     * AR3; deqp_arithres_fsrcp_prod's `1.0 / (in0.x *
+                     * in0.y)`: `FMA.v2f16 r0, r0^.h00, r0^.h11, 0x0.neg`,
+                     * then `FRCP.f16 r0, r0^.h00`) */
+                    let product = f.is_f16(x)
+                        && matches!(f.alu_of(x), Some((Alu::Fmul, [p, q, _]))
+                            if !matches!(p, Val::Const(_)) && !matches!(q, Val::Const(_)));
+                    if f.input_lane(x).is_none()
+                        && f.uniform_dword(x).is_none()
+                        && !smoothstep_den(m, s[0].val)
+                        && !tan
+                        && !product
+                    {
                         return Err(MaliError::Arithmetic);
                     }
-                    *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;
-                }
-                /* `lower_fsqrt` runs on the vector before the lanes are
-                 * split: every lane's `frsq`, then every lane's `frcp`
-                 * (gm2_fsmisc_1's four `FRSQ.f16`, then four `FRCP.f16`) */
-                if a == AluOp::Fsqrt {
-                    for o in out.iter_mut().take(w) {
-                        *o = f.node(Alu::Frcp, [*o, Val::Undef, Val::Undef], at)?;
-                    }
-                }
+                    *o = f.node(Alu::Frcp, [x, Val::Undef, Val::Undef], at)?;
+                    continue;
+                };
+                *o = Val::Const(fold_rcp16(c)?);
             }
-            /* `fract` of a mediump lane: `lower_ffract` (nir_opt_algebraic.py:
-             * 546), `fadd(a, fneg(ffloor(a)))`, one 16-bit lane each
-             * (fsvec_fract_mediump: `FROUND.v2f16.rtn r1, r0.h00`, then
-             * `FADD.v2f16 r0, r0^.h00, r1^.neg.h00`). Of a constant there
-             * is no reference */
-            ir::Op::Alu(AluOp::Ffract, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = f.fp16_operand(lane(vals, s[0], i));
-                    match x {
-                        Val::Undef => return Err(MaliError::ColourForm),
-                        Val::Const(_) => return Err(MaliError::Arithmetic),
-                        _ => {}
-                    }
-                    let fl = f.node(Alu::Ffloor, [x, Val::Undef, Val::Undef], at)?;
-                    let ng = f.neg(fl, at)?;
-                    *o = f.node(Alu::Fadd, [x, ng, Val::Undef], at)?;
+        }
+        /* `max` and `min` of a mediump lane and a constant (`clamp(x, lo,
+         * hi)` is the front end's `fmin(fmax(x, lo), hi)`; gm2_fsmisc_3:
+         * `FMAX.v2f16 r0, r0^, 0x34000000.h11`, then `FMIN.v2f16 r0,
+         * r0^, u2.w0`): one 16-bit node a lane. `fmin(fmax(a, 0.0),
+         * 1.0)` is `fsat(a)` (nir_opt_algebraic.py:1088), folded into its
+         * producer (gm2_fsmisc_4's `FADD.v2f16.clamp_0_1`). Two computed
+         * operands, or two constants (no fold here), have no reference */
+        ir::Op::Alu(a @ (AluOp::Fmax | AluOp::Fmin), s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (x, y) = (f.fp16_operand(lane(vals, s[0], i)), f.fp16_operand(lane(vals, s[1], i)));
+                if x == Val::Undef || y == Val::Undef {
+                    return Err(MaliError::ColourForm);
                 }
-            }
-            /* `sign` of a mediump lane: `lower_fsign` (nir_opt_algebraic.py:
-             * 2818), `fsub(b2f(flt(0.0, a)), b2f(flt(a, 0.0)))`, each `b2f16`
-             * folded into its compare's `.f1` result
-             * (deqp_arith_op_common_sign_fs_mediump: `FCMP_OR.v2f16.lt.f1 r1,
-             * 0x0, r0.h00`, `FCMP_OR.v2f16.lt.f1 r0, r0^.h00, 0x0`, `FADD.v2f16
-             * r0, r1^.h00, r0^.neg.h00`). Of a constant the front end folds.
-             * A highp `sign` is Mesa's fp32 one: of a highp value
-             * (op_common_sign_fs_highp's `FCMP_OR.f32.lt.f1`), and `asin`'s
-             * and `acos`'s, which the front end builds at 32 bits as Mesa
-             * does (lower.rs; op_angle_acos_fs_mediump's `FCMP_OR.f32`): no
-             * form here yet */
-            ir::Op::Alu(AluOp::Fsign, _) if super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High => {
-                return Err(MaliError::Arithmetic);
-            }
-            ir::Op::Alu(AluOp::Fsign, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
+                /* both commute: the constant second (`max(0.0, dot(..))`,
+                 * gm2_fsarith_3) */
+                let (x, y) = if matches!(x, Val::Const(_)) { (y, x) } else { (x, y) };
                 let u = Val::Undef;
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let x = f.fp16_operand(lane(vals, s[0], i));
-                    match x {
-                        Val::Undef => return Err(MaliError::ColourForm),
-                        Val::Const(_) => return Err(MaliError::Arithmetic),
-                        _ => {}
-                    }
-                    let p = f.node(Alu::Fcmp(Cmpf::Lt), [Val::Const(0), x, u], at)?;
-                    let p = f.node(Alu::B2f, [p, u, u], at)?;
-                    let q = f.node(Alu::Fcmp(Cmpf::Lt), [x, Val::Const(0), u], at)?;
-                    let q = f.node(Alu::B2f, [q, u, u], at)?;
-                    let n = f.neg(q, at)?;
-                    *o = f.node(Alu::Fadd, [p, n, u], at)?;
+                /* of two computed lanes (gm2_fsmisc_6's `min(x * w, min(y
+                 * * w, z * w))`: `FMIN.v2f16 r1, r0.h11, r1^.h00`), or of
+                 * varyings' lanes, each narrowed (deqp_arith_op_common
+                 * _clamp_fs_mediump's `clamp(in0, in1, in2)`: `FADD.f32
+                 * r1.h0, r2^, 0x0.neg` a lane, `FMAX.v2f16 r0, r0^.h00,
+                 * r1^.h00`, then `FMIN.v2f16`); a highp one is Mesa's fp32
+                 * operation (op_common_clamp_fs_highp's `FMAX.f32`), no
+                 * form here yet */
+                let varying = |f: &Fs<'_>, v: Val| {
+                    !f.is_f16(v) && f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS)
+                };
+                let (vx, vy) = (varying(f, x), varying(f, y));
+                let pair = (f.is_f16(x) || vx) && (f.is_f16(y) || vy);
+                /* the class is read where it decides: for a pair with a
+                 * varying's lane (a class the front end does not know
+                 * is refused there, nir.rs `class_of`; the `max` under a
+                 * `pow` of gm2_fsarith_1 has none and reads no varying) */
+                if pair && (!(vx || vy) || super::nir::class_of(m, ir::ValueId(id.0))? != ir::Prec::High) {
+                    *o = f.node(if a == AluOp::Fmax { Alu::Fmax } else { Alu::Fmin }, [x, y, u], at)?;
+                    continue;
                 }
+                let Val::Const(k) = y else { return Err(MaliError::Arithmetic) };
+                if matches!(x, Val::Const(_)) {
+                    return Err(MaliError::Arithmetic);
+                }
+                *o = match (a, f.alu_of(x)) {
+                    /* `fmax(a, 0.0)` is `fclamp_pos(a)` (bifrost_nir_algebraic.py:34),
+                     * folded into its producer (gm2_fsarith_1's `max(dot(N, L),
+                     * 0.0)`, `FMA.v2f16.clamp_0_inf`) */
+                    (AluOp::Fmax, _) if k == 0 => f.node(Alu::Fclamp(clamp::ZERO_INF), [x, u, u], at)?,
+                    (AluOp::Fmin, Some((Alu::Fclamp(clamp::ZERO_INF), [b, ..]))) if k == F32_ONE => {
+                        f.node(Alu::Fclamp(clamp::ZERO_ONE), [b, u, u], at)?
+                    }
+                    (AluOp::Fmax, _) => f.node(Alu::Fmax, [x, y, u], at)?,
+                    _ => f.node(Alu::Fmin, [x, y, u], at)?,
+                };
             }
-            /* float `!=` of two varyings' lanes: Mesa compares their fp32
-             * words at either precision (`fneu_pan`, the `f2fmp` of each
-             * gone at the link), the mask 32-bit and its `b2f16` a 16-bit
-             * select (deqp_arith_op_binary_not_equal_fs_{mediump,highp},
-             * op_float_notequal_fs_*: `FCMP_OR.f32.ne.m1 r0, r4^, r0^`, then
-             * `MUX.v2i16 r0, 0x0, 0x3C000000.h11, r0^.h00`). The lanes are
-             * read raw, so a highp varying does not make the shader mixed;
-             * another operand (a computed fp16 lane, a uniform) has no
-             * reference */
-            ir::Op::Alu(AluOp::Fne, s) => {
-                let w = width_of(m, ir::ValueId(id.0));
-                let varying =
-                    |f: &Fs<'_>, v: Val| f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
-                for (i, o) in out.iter_mut().enumerate().take(w) {
-                    let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    if x == Val::Undef || y == Val::Undef {
-                        if i > 0 {
-                            break;
+        }
+        /* `any` and `all` of a bvec: `nir_lower_alu_width`'s reduction
+         * from the last lane (`ior(ior(ior(w, z), y), x)`), of bool
+         * uniforms' words as 32-bit `ior` / `iand` and of mediump
+         * compares' masks as 16-bit ones (intbool_76_boolany:
+         * `LSHIFT_OR.i32 r2, u2.w1, r1.b00, u2.w0` of `u_bv.z` and
+         * `.y`, `LSHIFT_OR.v2i16 r3, r2.h11, 0x0.b00, r2` of `gt.w` and
+         * `.z`). The front end repeats the last lane read into the
+         * spare ones (builtin_call.rs) */
+        ir::Op::Alu(a @ (AluOp::Bany | AluOp::Ball), s) => {
+            let n = (1..=4).find(|&n| s[0].swizzle[n - 1..].iter().all(|&c| c == s[0].swizzle[3])).unwrap_or(4);
+            let op = if a == AluOp::Bany { Alu::Ior } else { Alu::Iand };
+            let mut acc = lane(vals, s[0], n - 1);
+            let mut accs = [Val::Undef; 3];
+            for i in (0..n - 1).rev() {
+                let before = f.nir.n;
+                acc = f.mask_op(op, acc, lane(vals, s[0], i), at)?;
+                accs[n - 2 - i] = if f.nir.n > before { acc } else { Val::Undef };
+            }
+            if acc == Val::Undef {
+                return Err(MaliError::ColourForm);
+            }
+            /* `all(a == b)` / `any(a != b)` is one GLSL IR operation
+             * (`ir_binop_all_equal`, `ball_iequal`), which
+             * `nir_lower_alu_width`'s `lower_reduction` (nir_lower_alu_width.c:
+             * 96-126) scalarises from the last lane, each lane's compare
+             * right before the merge that reads it: `ieq.z`, `ieq.y`,
+             * `iand`, `ieq.x`, `iand` (deqp_intval_reslib_bvec_fs,
+             * opfs_equal_bvec2; measured on Mesa 26.2.1's per-pass NIR).
+             * The compares the front end made in lane order take that
+             * order here. A compare of floats (`all(lessThanEqual(..))`)
+             * is its own vector operation, in lane order (reslib_float_fs) */
+            let equality = matches!(m.def(s[0].val), Some(ir::Op::Alu(AluOp::Ieq | AluOp::Ine, _)));
+            if equality && n > 1 && accs[..n - 1].iter().all(|v| *v != Val::Undef) {
+                let lanes: [Val; 4] = [0, 1, 2, 3].map(|i| lane(vals, s[0], i));
+                reduction_order(f, &lanes[..n], &accs[..n - 1])?;
+            }
+            out[0] = acc;
+        }
+        /* the integer and boolean operations of a mediump shader, as
+         * 32-bit values ([`Fs::int_lane`]): folded where the constants
+         * decide them (the index of a uniform array element: `int(t.w
+         * * 0.0)` is the constant 0 and `fidx + 0` is `fidx`, case 122's
+         * program has neither an F32_TO_S32 nor an IADD, uniidx_i), else
+         * the compares and conversions the references draw */
+        ir::Op::Alu(a, s) if int_op(a) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            let k = ir_arity(a);
+            for i in 0..w.min(4) {
+                let x = [lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i)];
+                if x[..k].contains(&Val::Undef) {
+                    if i > 0 {
+                        break;
+                    }
+                    return Err(MaliError::ColourForm);
+                }
+                out[i] = f.int_lane(m, a, &s, x, at)?;
+            }
+        }
+        /* a mediump select of constants on gl_FrontFacing's 32-bit mask
+         * (facing.frag): `bcsel(a, b, b)` is `b`, `bcsel(a, 1.0, 0.0)`
+         * `b2f(a)` (nir_opt_algebraic.py), the rest a select of the two
+         * constants, which the colour's conversion folds into a 16-bit
+         * select as a highp shader's ([`mask_colour`]; builtin_49's
+         * `MUX.v2i16 r1, 0x3C000000.h11, 0x0, r0.h00`) */
+        /* a condition the walk folded picks its side; `bcsel(inot(a),
+         * b, c)` is `bcsel(a, c, b)` (nir_opt_algebraic.py; case 112's
+         * `!b && .. ? green : red`, two `MUX.v2i16` on the bool
+         * uniform's word, intbig_case112.expect.json) */
+        ir::Op::Alu(AluOp::Bcsel, s) if f.bool32(lane(vals, s[0], 0)) || f.mask16(lane(vals, s[0], 0)) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (mut c, mut y, mut z) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
+                if let Some((Alu::Inot, [a, ..])) = f.alu_of(c) {
+                    (c, y, z) = (a, z, y);
+                }
+                *o = match (c, y, z) {
+                    (Val::Const(k), ..) => {
+                        if k != 0 {
+                            y
+                        } else {
+                            z
                         }
+                    }
+                    _ if y == z => y,
+                    (_, Val::Const(F32_ONE), Val::Const(0)) => f.op32(Alu::B2f, [c, Val::Undef, Val::Undef], at)?,
+                    (_, Val::Const(_), Val::Const(_)) => f.op32(Alu::Bcsel, [c, y, z], at)?,
+                    /* the lanes of such a select (below) past its scalar
+                     * word's (the constant arm's four of a `ConstI32`):
+                     * no value */
+                    (_, Val::Undef, _) | (_, _, Val::Undef)
+                        if i > 0
+                            && s[1..].iter().any(|o| usize::from(m.comps_of(o.val)) <= i)
+                            && s[1..].iter().any(|o| f.int_word(lane(vals, *o, 0))) =>
+                    {
+                        Val::Undef
+                    }
+                    /* an int's select of a 32-bit uniform word and a
+                     * constant on a bool uniform (deqp_loops_fs_select's
+                     * `ub_true ? ui_three : 0` bound): a 32-bit node,
+                     * `CSEL.u32` on the bool's word */
+                    (_, Val::Lane(..), Val::Const(_)) | (_, Val::Const(_), Val::Lane(..))
+                        if f.bool32(c) && [y, z].iter().any(|&v| f.int_word(v)) =>
+                    {
+                        f.int32(Alu::Bcsel, [c, y, z], at)?
+                    }
+                    /* a constant and an fp16 lane on a mediump compare's
+                     * mask: a 16-bit `bcsel_pan` (`refract`'s `k < 0.0 ?
+                     * 0.0 : ..`, gm2_nbshrf_6; [`bcsel_const_ops`] moves
+                     * the colour's operations on it into its sides) */
+                    (_, Val::Const(_), _) | (_, _, Val::Const(_)) if f.mask16(c) && (f.is_f16(y) || f.is_f16(z)) => {
+                        f.node(Alu::Bcsel, [c, y, z], at)?
+                    }
+                    _ => return Err(MaliError::Arithmetic),
+                };
+            }
+        }
+        /* `sin`, `cos`, `log2` of an fp16 uniform's component: evaluated
+         * at fp32 and narrowed (`bi_lower_bit_size`), one 16-bit node a
+         * lane, so a reader stays fp16 (case 77's `log2(u_a.z) * 0.25`,
+         * `FMA.v2f16` after the narrowing, fsarith_77_transc.expect.json).
+         * Another operand (a constant the front end left, gltest's
+         * f1_fs `log2(16.0)` in a global's initialiser) has no
+         * reference. `exp2` is the next arm */
+        ir::Op::Alu(a @ (AluOp::Fsin | AluOp::Fcos | AluOp::Flog2), s) => {
+            let op = match a {
+                AluOp::Fsin => Alu::Fsin,
+                AluOp::Fcos => Alu::Fcos,
+                _ => Alu::Flog2,
+            };
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = lane(vals, s[0], i);
+                /* `log2` of a computed fp16 lane too (`pow`'s, gm2_fsarith_1:
+                 * `F16_TO_F32 r0, r0^.h0`, then `FREXPE.f32.log`) */
+                let computed = op == Alu::Flog2 && f.is_f16(x);
+                /* of a mediump varying's lane: the kernel on the
+                 * load's fp32 word itself, its `f2fmp` gone at the
+                 * link as `exp2`'s (arith step 1b; deqp_arith_op_angle
+                 * _sin_fs_mediump: `FMA.f32 r0, r2, u2.w0, u2.w1` of
+                 * the loaded lane, no `F16_TO_F32`; [`Leaf::RawLane`]) */
+                let xv = f.fp16_operand(x);
+                if f.varying_lane(xv) {
+                    *o = f.node(op, [xv, Val::Undef, Val::Undef], at)?;
+                    continue;
+                }
+                if !computed && (f.alu_of(x).is_some() || f.uniform_dword(x).is_none()) {
+                    return Err(MaliError::Arithmetic);
+                }
+                *o = f.node(op, [x, Val::Undef, Val::Undef], at)?;
+            }
+        }
+        /* `exp2` of a mediump lane, evaluated at fp32 (`bi_lower_bit_size`,
+         * `bi_fexp_32`; [`exp2_rows`]): of a varying's lane, the load's
+         * fp32 word itself, its `f2fmp` gone at the link (`f2f32(f2fmp(
+         * a))` is `a`), the results narrowed in pairs (gm2_fsmisc_5:
+         * `FMA_RSCALE.f32 r3, r3^, 0x3F800000, 0x0.neg, r4` of the
+         * load's words, then `V2F32_TO_V2F16 r2, r2^, r3^`,
+         * [`vectorise`]); of a uniform's component or a computed fp16
+         * lane, widened and narrowed as `sin`'s is (gm2_fsmisc_6's
+         * `F16_TO_F32 r0, r0^.h0` .. `FADD.f32 r0.h0, r0^, 0x0.neg`,
+         * [`transc_rows`]). Of a constant there is no reference (no
+         * fold here) */
+        ir::Op::Alu(AluOp::Fexp2, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                /* `fexp2(fmul(flog2(a), b))` is `fpow(a, b)`
+                 * (nir_opt_algebraic.py:1872; the front end's `pow`),
+                 * `bi_fpow_32`: `log2(a)`, then `bi_fexp_32` with `b` as
+                 * the scaled value and the log as the base (gm2_fsarith_1:
+                 * `FMA_RSCALE.f32 r0, u8.w1, r0^, 0x0.neg, r2^` of 100.0).
+                 * A constant `b` only, other than the exponents :1882-1886
+                 * rewrite (1.0 to 4.0) */
+                if let Some((a, y)) = f.pow_lanes(x) {
+                    *o = f.node(Alu::Fpow, [a, y, Val::Undef], at)?;
+                    continue;
+                }
+                if let Some((a, b)) = f.pow_of(x) {
+                    if matches!(f32::from_bits(b), 1.0 | 2.0 | 3.0 | 4.0) {
+                        return Err(MaliError::AlgebraicForm);
+                    }
+                    *o = f.node(Alu::Fpow, [a, Val::Const(b), Val::Undef], at)?;
+                    continue;
+                }
+                let varying = f.input_lane(x).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+                match x {
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    _ if varying || f.uniform_dword(x).is_some() || f.is_f16(x) => {}
+                    _ => return Err(MaliError::Arithmetic),
+                }
+                *o = f.node(Alu::Fexp2, [x, Val::Undef, Val::Undef], at)?;
+            }
+        }
+        /* a mediump dot product (`dot`, and `normalize` and `length`'s
+         * `Fdot(v, v)`): `nir_lower_alu_width`'s chain from the last
+         * lane, its product then an `ffma` a lane, one 16-bit lane each
+         * (fsvec_length_mediump: `FMA.v2f16 r1, r1^.h00, r1^.h00,
+         * 0x0.neg` of z, then `.. r0.h11, r0.h11, r1^.h00` of y and
+         * `.. r0^.h00, r0^.h00, r1^.h00` of x). The scalar is in every
+         * lane the IR reads */
+        ir::Op::Alu(a @ (AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4), s) => {
+            let n = match a {
+                AluOp::Fdot2 => 2,
+                AluOp::Fdot3 => 3,
+                _ => 4,
+            };
+            let x = |f: &mut Fs<'_>, k: usize, i: usize| f.fp16_operand(lane(vals, s[k], i));
+            /* a dot of constants the link made (`dot(v_unrelated,
+             * vec4(1.0))` of a varying the vertex shader writes as
+             * constants, invariance.*.common_subexpression_{0,3}):
+             * NIR's fold of the 16-bit `fdot` ([`fold_fdot16`]); the
+             * colour reads the folded lane (deqp_constres_cdot_*) */
+            if (0..n).all(|i| (0..2).all(|k| matches!(lane(vals, s[k], i), Val::Const(_)))) {
+                let c = |k: usize| {
+                    core::array::from_fn(|i| match lane(vals, s[k], i) {
+                        Val::Const(b) if i < n => b,
+                        _ => 0,
+                    })
+                };
+                out = [Val::Const(fold_fdot16(n, c(0), c(1))?); 4];
+            }
+            /* by a vector of 1.0s: `fmul(a, 1.0)` is `a` and `ffma(a,
+             * 1.0, b)` `fadd(a, b)` (nir_opt_algebraic.py:311-314), the
+             * chain a sum from the last lane (deqp_misc2_invariant_cse's
+             * `dot(v_unrelated, vec4(1.0))`: `FADD.v2f16 r1, r1^.h00,
+             * r1^.h11` of z and w, then `r0.h11, r1^.h00` of y and
+             * `r0^.h00, r1^.h00` of x) */
+            else if let Some(k) = (0..2).find(|&k| (0..n).all(|i| lane(vals, s[k], i) == Val::Const(F32_ONE))) {
+                let mut acc = x(f, 1 - k, n - 1);
+                for i in (0..n - 1).rev() {
+                    let p = x(f, 1 - k, i);
+                    if p == Val::Undef || acc == Val::Undef {
                         return Err(MaliError::ColourForm);
                     }
-                    if !varying(f, x) || !varying(f, y) {
-                        return Err(MaliError::Arithmetic);
+                    acc = f.node(Alu::Fadd, [p, acc, Val::Undef], at)?;
+                }
+                out = [acc; 4];
+            } else {
+                let (p, q) = (x(f, 0, n - 1), x(f, 1, n - 1));
+                let mut acc = f.op(AluOp::Fmul, p, q, at, Rule::None, None)?;
+                for i in (0..n - 1).rev() {
+                    let (p, q) = (x(f, 0, i), x(f, 1, i));
+                    if p == Val::Undef || q == Val::Undef {
+                        return Err(MaliError::ColourForm);
                     }
-                    *o = f.op32(Alu::Fcmp(Cmpf::Ne), [x, y, Val::Undef], at)?;
-                }
-            }
-            ir::Op::Alu(..) => return Err(MaliError::Arithmetic),
-            /* fp32: the load Mesa makes, as the vertex stage builds it
-             * (nir.rs), CSE'd by what it loads */
-            ir::Op::LoadUniform { dword_off, comps } if prec.highp => {
-                /* an int or bool uniform's words are raw bits, read as a
-                 * float's are (docs/notes/mali-int-uniforms.md) */
-                let (base, size) = uniform_load(m, dword_off)?;
-                let first = dword_off - base;
-                if first + u16::from(comps) > size {
-                    return Err(MaliError::Defect(Defect::IrIndex));
-                }
-                let before = f.nir.n;
-                let n = f.nir.load(Kind::Uniform { dword: base, comps: size as u8 })?;
-                if f.nir.n > before {
-                    f.origin[n as usize] = at as u16;
-                }
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    *o = Val::Lane(n, (first as usize + c) as u8);
-                }
-            }
-            ir::Op::LoadUniform { dword_off, comps } => {
-                let decl = m.uniforms.iter().find(|u| {
-                    u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
-                        && dword_off >= u.dword_off
-                        && dword_off < u.dword_off + u.dwords.max(1)
-                });
-                /* an int or a bool: one 32-bit word (a bool's as GL stores
-                 * it, read as it is, intbig_case112.expect.json); an ivec's
-                 * lanes too (deqp_intval_reslib_mixed_fs's `ivec3 ref_out0`,
-                 * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`) */
-                let int = decl.is_some_and(|u| {
-                    matches!(
-                        u.gl_type as u32,
-                        GL_INT
-                            | GL_INT_VEC2
-                            | GL_INT_VEC3
-                            | GL_INT_VEC4
-                            | GL_BOOL
-                            | GL_BOOL_VEC2
-                            | GL_BOOL_VEC3
-                            | GL_BOOL_VEC4
-                    )
-                });
-                /* a float uniform Mesa keeps fp32 (`FsPrecision::fp32_uniforms`):
-                 * each lane a 32-bit word narrowed by its own `f2fmp`
-                 * (fshighp_color: `V2F32_TO_V2F16 r0, u2.w0, u2.w1`) */
-                let k = m.uniforms.iter().position(|u| decl.is_some_and(|d| core::ptr::eq(u, d)));
-                let wide = k.is_some_and(|k| prec.fp32_uniforms & 1u64.checked_shl(k as u32).unwrap_or(0) != 0);
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    if wide {
-                        let l = f.uniform_lane(dword_off + c as u16, 32, at)?;
-                        *o = f.node16(Alu::F2f16, [l, Val::Undef, Val::Undef], 1, at)?;
-                        continue;
-                    }
-                    *o = f.uniform_lane(dword_off + c as u16, if int { 32 } else { 16 }, at)?;
-                    if let (Val::Lane(n, _), Some(u), false) = (*o, decl, int) {
-                        /* a matrix's load is its column's */
-                        /* an array's load is its element's */
-                        f.nir.uniform_load[n as usize] =
-                            match (nir::matrix_cols(u.gl_type), nir::element_load(u, dword_off)) {
-                                (Some((_, _, stride)), _) => u.dword_off + (dword_off - u.dword_off) / stride * stride,
-                                (None, Some((base, _))) => base,
-                                (None, None) => u.dword_off,
-                            };
-                    }
-                }
-            }
-            /* a mediump shader's read of a vec4 array element at a run-time
-             * index, Mesa's `load_ubo(0, index * 8)` then `LD_PKA.i64`
-             * (docs/notes/mali-uniform-index.md; uniidx_i, uniidx_d): the
-             * index an int uniform's word (the only index form a reference
-             * draws: `fidx + int(t.w * 0.0)` folds to `fidx`), one such
-             * read a shader; or a mediump float array's element, Mesa's
-             * 16-bit `load_ubo(0, base + (index << 2))` then `LD_PKA.i16`
-             * (docs/notes/mali-uniform-arrays.md; case108_uniidx: four
-             * reads, each at its own int uniform). A highp shader's fp32
-             * float array: the vertex stage's 32-bit `load_ubo` and
-             * `LD_PKA.i32` ([`nir::uniform_idx`], uniarray_highp) */
-            ir::Op::LoadUniformIdx { base_dw, index, comps, .. } if prec.highp => {
-                if f.nubo >= MAX_UBO_READS {
-                    return Err(MaliError::UniformIndexed);
-                }
-                let n = nir::uniform_idx(&mut f.nir, m, base_dw, comps, lane(vals, index, 0))?;
-                f.origin[n as usize] = at as u16;
-                f.ubo_idx[f.nubo] = n;
-                f.nubo += 1;
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            ir::Op::LoadUniformIdx { base_dw, index, comps, .. } => {
-                let (u, _) = uniform_extent(m, base_dw)?;
-                let idx = lane(vals, index, 0);
-                let int_word = matches!(idx, Val::Lane(n, 0)
-                    if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }));
-                let vec4 = f.ubo_idx[..f.nubo].iter().any(|&n| f.ubo_comps(n) == 4);
-                /* a vec2, vec3 or vec4 array's element read more than once,
-                 * every read of one array type (deqp_uniarray_dyn_vec*_fs:
-                 * each read's offset and `LD_PKA.i32` / `.i48` / `.i64`, as
-                 * case108_uniidx's float reads, [`ubo_fetch`]) */
-                let same = f.ubo_idx[..f.nubo].iter().all(|&n| f.ubo_comps(n) == comps);
-                let shape = match u.gl_type as u32 {
-                    GL_FLOAT => comps == 1 && !vec4,
-                    crate::gl::consts::GL_FLOAT_VEC2 => comps == 2 && same,
-                    crate::gl::consts::GL_FLOAT_VEC3 => comps == 3 && same,
-                    _ => comps == 4 && same,
-                };
-                if f.nubo >= MAX_UBO_READS || u.dword_off != base_dw || !shape || !int_word {
-                    return Err(MaliError::UniformIndexed);
-                }
-                let nd = NirNode {
-                    kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 },
-                    src: [idx; 3],
-                    bits: 16,
-                    width: 1,
-                };
-                let n = f.nir.push_node(nd)?;
-                f.origin[n as usize] = at as u16;
-                f.ubo_idx[f.nubo] = n;
-                f.nubo += 1;
-                for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            /* `textureLod` on a cube (cases 41 and 114): `va_lower_tex`
-             * replaces the direction by `build_cube_desc`'s two words in
-             * either stage (pan_nir_lower_tex.c:825-829), its lanes any
-             * value, a constant one an operand (case114_f.expect.json's
-             * `CUBEFACE1.discard r2, 0x3F800000, r0, r1`). An implicit
-             * level is the arm after the bias's */
-            ir::Op::Tex {
-                dim: ir::TexDim::Cube,
-                shadow: false,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod: ir::TexLod::Lod(level),
-                offset: None,
-            } => {
-                let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
-                let level = lane(vals, level, 0);
-                if dir.contains(&Val::Undef) || level == Val::Undef || dir.iter().all(|v| matches!(v, Val::Const(_))) {
-                    return Err(MaliError::TexCoord);
-                }
-                /* `nir_scalar_is_zero`: the bits 0 */
-                let explicit = level != Val::Const(0);
-                let src = if prec.highp {
-                    for v in dir.into_iter().chain([level]) {
-                        f.mark_mixed(v);
-                    }
-                    let first = f.nir.n;
-                    let (s, t) = f.nir.cube_desc(dir[0], dir[1], dir[2])?;
-                    let l = if explicit { f.nir.sfixed_8_8(level)? } else { Val::Undef };
-                    for id in first..f.nir.n {
-                        f.origin[id] = at as u16;
-                    }
-                    [s, t, l]
-                } else if explicit {
-                    /* a mediump level (its 8.8 word from an fp16 value):
-                     * no reference */
-                    return Err(MaliError::TexKind);
-                } else {
-                    dir
-                };
-                /* a highp sampler's look-up stays 32-bit in a highp
-                 * shader (case114_f.expect.json's `TEX_SINGLE ... .32`) */
-                let bits = if prec.highp && prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let cube = Some(Cube { lod: if explicit { CubeLod::Explicit } else { CubeLod::Zero } });
-                f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, cube, false, at, n))?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            /* `textureCube(s, dir, bias)` in a mediump shader (case 101
-             * cubebias, varyconst_101_cubebias.expect.json): the look-up at
-             * `COMPUTED_BIAS`, its third staging word `build_lod_bias_clamp`'s
-             * `pack_32_2x16(sfixed_8_8(bias), 0)` of the mediump uniform
-             * widened (pan_nir_lower_tex.c:144-149, :938-940: `F16_TO_F32
-             * r2, u2.w0.h0` then the 8.8 chain, [`select`]); the direction's
-             * lanes as a cube's at level 0, raw varying lanes and the
-             * link's constant among them, of the shapes the implicit arm
-             * takes ([`cube_dir_measured`]; fstex_cubebias_uni). A bias
-             * that is no uniform lane, or a highp shader's: no reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::Cube,
-                shadow: false,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod: ir::TexLod::Bias(bias),
-                offset: None,
-            } if !prec.highp => {
-                let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
-                let bias = lane(vals, bias, 0);
-                if !cube_dir_measured(f, m, coord, dir, false) {
-                    return Err(MaliError::TexCoord);
-                }
-                if sampler_array_element(m, sampler) {
-                    return Err(MaliError::TexArrayElement);
-                }
-                if f.uniform_dword(bias).is_none() {
-                    return Err(MaliError::TexKind);
-                }
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let mut t =
-                    TexLookup::new(sampler, TexCoord::Computed, Some(Cube { lod: CubeLod::Computed }), false, at, n);
-                t.bias = bias;
-                f.push_look_up(t)?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            /* `textureCube(s, dir)` in a mediump shader (dEQP-GLES2's
-             * texture cube cases, fstex_cube.expect.json): the look-up at
-             * `COMPUTED_LOD` (pan_nir_lower_tex.c:944-945), two staging
-             * words, `build_cube_desc`'s of the direction's lanes as case
-             * 41's arm takes them ([`select`]), for the direction shapes
-             * measured against Mesa ([`cube_dir_measured`]). Any other
-             * direction, or a highp shader's look-up: no reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::Cube,
-                shadow: false,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod: ir::TexLod::Implicit,
-                offset: None,
-            } if !prec.highp => {
-                let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
-                if !cube_dir_measured(f, m, coord, dir, true) {
-                    return Err(MaliError::TexCoord);
-                }
-                if sampler_array_element(m, sampler) {
-                    return Err(MaliError::TexArrayElement);
-                }
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let cube = Some(Cube { lod: CubeLod::Computed });
-                f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, cube, false, at, n))?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            /* `texelFetch(s, ivec2, 0)` of a highp shader: Mesa's `txf`,
-             * `TEX_FETCH` on the coordinate's two integer words with no
-             * level word (fbload_fbload.expect.json, of a `sampler2D`;
-             * fbload_fbload_int.expect.json, of a `usampler2D`;
-             * fbload_isamp.expect.json, of an `isampler2D`: the same
-             * `.32.2d` word). A level other than the constant 0 has no
-             * reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::D2,
-                shadow: false,
-                proj: false,
-                ret: ret @ (ir::ScalarType::F32 | ir::ScalarType::U32 | ir::ScalarType::I32),
-                sampler,
-                coord,
-                lod: ir::TexLod::Fetch(level),
-                offset: None,
-            } if prec.highp => {
-                if lane(vals, level, 0) != Val::Const(0) {
-                    return Err(MaliError::TexKind);
-                }
-                let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
-                if s == Val::Undef || t == Val::Undef {
-                    return Err(MaliError::TexCoord);
-                }
-                let highp = prec.highp_samplers >> (sampler & 31) & 1 != 0;
-                let bits = if highp || ret != ir::ScalarType::F32 { 32 } else { 16 };
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [s, t, Val::Undef], bits, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, None, true, at, n))?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
-                }
-            }
-            /* a 2D array's look-up of a mediump shader (case 42 es3array,
-             * texmore_206_array; docs/notes/mali-texture-lookups.md 3):
-             * `texture(s, vec3(uv, layer))` is `TEX_SINGLE .2d.array_enable
-             * .computed` of the three lanes at fp32 (`F16_TO_F32` each, the
-             * layer not rounded: the sampler clamps it), `texelFetch(s,
-             * ivec3, 0)` `TEX_FETCH .2d.array_enable` of the three 32-bit
-             * integers (pan_nir_lower_tex.c:835-849). A level other than the
-             * constant 0, a constant lane: no reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::D2Array,
-                shadow: false,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod,
-                offset: None,
-            } if !prec.highp => {
-                let fetch = match lod {
-                    ir::TexLod::Implicit => false,
-                    ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => true,
-                    _ => return Err(MaliError::TexKind),
-                };
-                let mut src = [Val::Undef; 3];
-                for (c, s) in src.iter_mut().enumerate() {
-                    let v = lane(vals, coord, c);
-                    let Val::Lane(n, _) = v else { return Err(MaliError::TexCoord) };
-                    let bits = f.nir.nodes[n as usize].bits;
-                    *s = match (fetch, bits) {
-                        (true, 32) if !f.is_f16(v) => v,
-                        (false, 16) => f.widen_any(v, at)?,
-                        _ => return Err(MaliError::TexCoord),
+                    /* `ffma(fneg(a), fneg(b), c)` is `ffma(a, b, c)`
+                     * (nir_opt_algebraic.py:2389): `dot(-p, -p)`'s lanes
+                     * (gm2_cprod_1's `FMA.v2f16 r2, r0.h11, r0.h11, r2^.h00`) */
+                    let (p, q) = match (f.alu_of(p), f.alu_of(q)) {
+                        (Some((Alu::Fneg, [a, ..])), Some((Alu::Fneg, [b, ..]))) => (a, b),
+                        _ => (p, q),
                     };
+                    acc = f.node(Alu::Ffma, [p, q, acc], at)?;
                 }
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let mut t = TexLookup::new(sampler, TexCoord::Computed, None, fetch, at, n);
-                t.array = true;
-                f.push_look_up(t)?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
+                out = [acc; 4];
+            }
+        }
+        /* `inversesqrt` of a computed mediump lane, and `sqrt` as
+         * `lower_fsqrt`'s `frcp(frsq(a))`: `FRSQ.f16`, then `FRCP.f16`,
+         * on the lane's low half (fsvec_normalize_mediump's `FRSQ.f16
+         * r2, r2^.h00`, fsvec_length_mediump's `FRSQ.f16 r0, r0^.h00`
+         * then `FRCP.f16 r0, r0^.h00`). Of a constant or of a lane the
+         * walk did not compute (a varying's, a uniform's) there is no
+         * reference; nor of `frcp` alone (`1.0 / x`) */
+        ir::Op::Alu(a @ (AluOp::Frsq | AluOp::Fsqrt), s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                if x == Val::Undef {
+                    return Err(MaliError::ColourForm);
+                }
+                if f.alu_of(x).is_none() && f.input_lane(x).is_none() {
+                    return Err(MaliError::Arithmetic);
+                }
+                *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;
+            }
+            /* `lower_fsqrt` runs on the vector before the lanes are
+             * split: every lane's `frsq`, then every lane's `frcp`
+             * (gm2_fsmisc_1's four `FRSQ.f16`, then four `FRCP.f16`) */
+            if a == AluOp::Fsqrt {
+                for o in out.iter_mut().take(w) {
+                    *o = f.node(Alu::Frcp, [*o, Val::Undef, Val::Undef], at)?;
                 }
             }
-            /* `texture`, `textureLod(.., 0.0)` and `texelFetch(.., 0)` of
-             * a `sampler3D` in a highp shader (case 48 es3vol, case 206;
-             * texmore_48, docs/notes/mali-texture-lookups.md 3): `TEX_SINGLE
-             * .3d` of the three fp32 lanes at the computed level or at
-             * `zero`, `TEX_FETCH .3d` of the three integers; the texels
-             * 32-bit for a highp sampler. Another level, a bias, an
-             * integer sampler: no reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::D3,
-                shadow: false,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod,
-                offset: None,
-            } if prec.highp => {
-                let (fetch, zero) = match lod {
-                    ir::TexLod::Implicit => (false, false),
-                    ir::TexLod::Lod(level) if lane(vals, level, 0) == Val::Const(0) => (false, true),
-                    ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => (true, false),
-                    _ => return Err(MaliError::TexKind),
-                };
-                let mut src = [Val::Undef; 3];
-                for (c, s) in src.iter_mut().enumerate() {
-                    let v = lane(vals, coord, c);
-                    if v == Val::Undef {
-                        return Err(MaliError::TexCoord);
+        }
+        /* `fract` of a mediump lane: `lower_ffract` (nir_opt_algebraic.py:
+         * 546), `fadd(a, fneg(ffloor(a)))`, one 16-bit lane each
+         * (fsvec_fract_mediump: `FROUND.v2f16.rtn r1, r0.h00`, then
+         * `FADD.v2f16 r0, r0^.h00, r1^.neg.h00`). Of a constant there
+         * is no reference */
+        ir::Op::Alu(AluOp::Ffract, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                match x {
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    _ => {}
+                }
+                let fl = f.node(Alu::Ffloor, [x, Val::Undef, Val::Undef], at)?;
+                let ng = f.neg(fl, at)?;
+                *o = f.node(Alu::Fadd, [x, ng, Val::Undef], at)?;
+            }
+        }
+        /* `sign` of a mediump lane: `lower_fsign` (nir_opt_algebraic.py:
+         * 2818), `fsub(b2f(flt(0.0, a)), b2f(flt(a, 0.0)))`, each `b2f16`
+         * folded into its compare's `.f1` result
+         * (deqp_arith_op_common_sign_fs_mediump: `FCMP_OR.v2f16.lt.f1 r1,
+         * 0x0, r0.h00`, `FCMP_OR.v2f16.lt.f1 r0, r0^.h00, 0x0`, `FADD.v2f16
+         * r0, r1^.h00, r0^.neg.h00`). Of a constant the front end folds.
+         * A highp `sign` is Mesa's fp32 one: of a highp value
+         * (op_common_sign_fs_highp's `FCMP_OR.f32.lt.f1`), and `asin`'s
+         * and `acos`'s, which the front end builds at 32 bits as Mesa
+         * does (lower.rs; op_angle_acos_fs_mediump's `FCMP_OR.f32`): no
+         * form here yet */
+        ir::Op::Alu(AluOp::Fsign, _) if super::nir::class_of(m, ir::ValueId(id.0))? == ir::Prec::High => {
+            return Err(MaliError::Arithmetic);
+        }
+        ir::Op::Alu(AluOp::Fsign, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            let u = Val::Undef;
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let x = f.fp16_operand(lane(vals, s[0], i));
+                match x {
+                    Val::Undef => return Err(MaliError::ColourForm),
+                    Val::Const(_) => return Err(MaliError::Arithmetic),
+                    _ => {}
+                }
+                let p = f.node(Alu::Fcmp(Cmpf::Lt), [Val::Const(0), x, u], at)?;
+                let p = f.node(Alu::B2f, [p, u, u], at)?;
+                let q = f.node(Alu::Fcmp(Cmpf::Lt), [x, Val::Const(0), u], at)?;
+                let q = f.node(Alu::B2f, [q, u, u], at)?;
+                let n = f.neg(q, at)?;
+                *o = f.node(Alu::Fadd, [p, n, u], at)?;
+            }
+        }
+        /* float `!=` of two varyings' lanes: Mesa compares their fp32
+         * words at either precision (`fneu_pan`, the `f2fmp` of each
+         * gone at the link), the mask 32-bit and its `b2f16` a 16-bit
+         * select (deqp_arith_op_binary_not_equal_fs_{mediump,highp},
+         * op_float_notequal_fs_*: `FCMP_OR.f32.ne.m1 r0, r4^, r0^`, then
+         * `MUX.v2i16 r0, 0x0, 0x3C000000.h11, r0^.h00`). The lanes are
+         * read raw, so a highp varying does not make the shader mixed;
+         * another operand (a computed fp16 lane, a uniform) has no
+         * reference */
+        ir::Op::Alu(AluOp::Fne, s) => {
+            let w = width_of(m, ir::ValueId(id.0));
+            let varying = |f: &Fs<'_>, v: Val| f.input_lane(v).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS);
+            for (i, o) in out.iter_mut().enumerate().take(w) {
+                let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
+                if x == Val::Undef || y == Val::Undef {
+                    if i > 0 {
+                        break;
                     }
+                    return Err(MaliError::ColourForm);
+                }
+                if !varying(f, x) || !varying(f, y) {
+                    return Err(MaliError::Arithmetic);
+                }
+                *o = f.op32(Alu::Fcmp(Cmpf::Ne), [x, y, Val::Undef], at)?;
+            }
+        }
+        ir::Op::Alu(..) => return Err(MaliError::Arithmetic),
+        /* fp32: the load Mesa makes, as the vertex stage builds it
+         * (nir.rs), CSE'd by what it loads */
+        ir::Op::LoadUniform { dword_off, comps } if prec.highp => {
+            /* an int or bool uniform's words are raw bits, read as a
+             * float's are (docs/notes/mali-int-uniforms.md) */
+            let (base, size) = uniform_load(m, dword_off)?;
+            let first = dword_off - base;
+            if first + u16::from(comps) > size {
+                return Err(MaliError::Defect(Defect::IrIndex));
+            }
+            let before = f.nir.n;
+            let n = f.nir.load(Kind::Uniform { dword: base, comps: size as u8 })?;
+            if f.nir.n > before {
+                f.origin[n as usize] = at as u16;
+            }
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                *o = Val::Lane(n, (first as usize + c) as u8);
+            }
+        }
+        ir::Op::LoadUniform { dword_off, comps } => {
+            let decl = m.uniforms.iter().find(|u| {
+                u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                    && dword_off >= u.dword_off
+                    && dword_off < u.dword_off + u.dwords.max(1)
+            });
+            /* an int or a bool: one 32-bit word (a bool's as GL stores
+             * it, read as it is, intbig_case112.expect.json); an ivec's
+             * lanes too (deqp_intval_reslib_mixed_fs's `ivec3 ref_out0`,
+             * `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`) */
+            let int = decl.is_some_and(|u| {
+                matches!(
+                    u.gl_type as u32,
+                    GL_INT
+                        | GL_INT_VEC2
+                        | GL_INT_VEC3
+                        | GL_INT_VEC4
+                        | GL_BOOL
+                        | GL_BOOL_VEC2
+                        | GL_BOOL_VEC3
+                        | GL_BOOL_VEC4
+                )
+            });
+            /* a float uniform Mesa keeps fp32 (`FsPrecision::fp32_uniforms`):
+             * each lane a 32-bit word narrowed by its own `f2fmp`
+             * (fshighp_color: `V2F32_TO_V2F16 r0, u2.w0, u2.w1`) */
+            let k = m.uniforms.iter().position(|u| decl.is_some_and(|d| core::ptr::eq(u, d)));
+            let wide = k.is_some_and(|k| prec.fp32_uniforms & 1u64.checked_shl(k as u32).unwrap_or(0) != 0);
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                if wide {
+                    let l = f.uniform_lane(dword_off + c as u16, 32, at)?;
+                    *o = f.node16(Alu::F2f16, [l, Val::Undef, Val::Undef], 1, at)?;
+                    continue;
+                }
+                *o = f.uniform_lane(dword_off + c as u16, if int { 32 } else { 16 }, at)?;
+                if let (Val::Lane(n, _), Some(u), false) = (*o, decl, int) {
+                    /* a matrix's load is its column's */
+                    /* an array's load is its element's */
+                    f.nir.uniform_load[n as usize] =
+                        match (nir::matrix_cols(u.gl_type), nir::element_load(u, dword_off)) {
+                            (Some((_, _, stride)), _) => u.dword_off + (dword_off - u.dword_off) / stride * stride,
+                            (None, Some((base, _))) => base,
+                            (None, None) => u.dword_off,
+                        };
+                }
+            }
+        }
+        /* a mediump shader's read of a vec4 array element at a run-time
+         * index, Mesa's `load_ubo(0, index * 8)` then `LD_PKA.i64`
+         * (docs/notes/mali-uniform-index.md; uniidx_i, uniidx_d): the
+         * index an int uniform's word (the only index form a reference
+         * draws: `fidx + int(t.w * 0.0)` folds to `fidx`), one such
+         * read a shader; or a mediump float array's element, Mesa's
+         * 16-bit `load_ubo(0, base + (index << 2))` then `LD_PKA.i16`
+         * (docs/notes/mali-uniform-arrays.md; case108_uniidx: four
+         * reads, each at its own int uniform). A highp shader's fp32
+         * float array: the vertex stage's 32-bit `load_ubo` and
+         * `LD_PKA.i32` ([`nir::uniform_idx`], uniarray_highp) */
+        ir::Op::LoadUniformIdx { base_dw, index, comps, .. } if prec.highp => {
+            if f.nubo >= MAX_UBO_READS {
+                return Err(MaliError::UniformIndexed);
+            }
+            let n = nir::uniform_idx(&mut f.nir, m, base_dw, comps, lane(vals, index, 0))?;
+            f.origin[n as usize] = at as u16;
+            f.ubo_idx[f.nubo] = n;
+            f.nubo += 1;
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        ir::Op::LoadUniformIdx { base_dw, index, comps, .. } => {
+            let (u, _) = uniform_extent(m, base_dw)?;
+            let idx = lane(vals, index, 0);
+            let int_word = matches!(idx, Val::Lane(n, 0)
+                if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 32, .. }));
+            let vec4 = f.ubo_idx[..f.nubo].iter().any(|&n| f.ubo_comps(n) == 4);
+            /* a vec2, vec3 or vec4 array's element read more than once,
+             * every read of one array type (deqp_uniarray_dyn_vec*_fs:
+             * each read's offset and `LD_PKA.i32` / `.i48` / `.i64`, as
+             * case108_uniidx's float reads, [`ubo_fetch`]) */
+            let same = f.ubo_idx[..f.nubo].iter().all(|&n| f.ubo_comps(n) == comps);
+            let shape = match u.gl_type as u32 {
+                GL_FLOAT => comps == 1 && !vec4,
+                crate::gl::consts::GL_FLOAT_VEC2 => comps == 2 && same,
+                crate::gl::consts::GL_FLOAT_VEC3 => comps == 3 && same,
+                _ => comps == 4 && same,
+            };
+            if f.nubo >= MAX_UBO_READS || u.dword_off != base_dw || !shape || !int_word {
+                return Err(MaliError::UniformIndexed);
+            }
+            let nd = NirNode {
+                kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 },
+                src: [idx; 3],
+                bits: 16,
+                width: 1,
+            };
+            let n = f.nir.push_node(nd)?;
+            f.origin[n as usize] = at as u16;
+            f.ubo_idx[f.nubo] = n;
+            f.nubo += 1;
+            for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* `textureLod` on a cube (cases 41 and 114): `va_lower_tex`
+         * replaces the direction by `build_cube_desc`'s two words in
+         * either stage (pan_nir_lower_tex.c:825-829), its lanes any
+         * value, a constant one an operand (case114_f.expect.json's
+         * `CUBEFACE1.discard r2, 0x3F800000, r0, r1`). An implicit
+         * level is the arm after the bias's */
+        ir::Op::Tex {
+            dim: ir::TexDim::Cube,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: ir::TexLod::Lod(level),
+            offset: None,
+        } => {
+            let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
+            let level = lane(vals, level, 0);
+            if dir.contains(&Val::Undef) || level == Val::Undef || dir.iter().all(|v| matches!(v, Val::Const(_))) {
+                return Err(MaliError::TexCoord);
+            }
+            /* `nir_scalar_is_zero`: the bits 0 */
+            let explicit = level != Val::Const(0);
+            let src = if prec.highp {
+                for v in dir.into_iter().chain([level]) {
                     f.mark_mixed(v);
-                    *s = v;
                 }
-                let bits = if prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let mut t = TexLookup::new(sampler, TexCoord::Computed, None, fetch, at, n);
-                t.d3 = true;
-                t.zero = zero;
-                f.push_look_up(t)?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
+                let first = f.nir.n;
+                let (s, t) = f.nir.cube_desc(dir[0], dir[1], dir[2])?;
+                let l = if explicit { f.nir.sfixed_8_8(level)? } else { Val::Undef };
+                for id in first..f.nir.n {
+                    f.origin[id] = at as u16;
                 }
+                [s, t, l]
+            } else if explicit {
+                /* a mediump level (its 8.8 word from an fp16 value):
+                 * no reference */
+                return Err(MaliError::TexKind);
+            } else {
+                dir
+            };
+            /* a highp sampler's look-up stays 32-bit in a highp
+             * shader (case114_f.expect.json's `TEX_SINGLE ... .32`) */
+            let bits = if prec.highp && prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let cube = Some(Cube { lod: if explicit { CubeLod::Explicit } else { CubeLod::Zero } });
+            f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, cube, false, at, n))?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
             }
-            /* `textureSize` at level 0 of a 2D texture, a 2D array or a 3D
-             * texture ([`Fs::tex_size`]; case 42, texmore_46, texmore_48).
-             * `lower_txs_lod` makes another level's size a shift of this
-             * one (pan_compiler.c:120), which no reference draws */
-            ir::Op::TexSize { sampler, dim, lod } => {
-                if lane(vals, lod, 0) != Val::Const(0) {
-                    return Err(MaliError::TexKind);
-                }
-                f.tex_size(sampler, dim, at, &mut out)?;
+        }
+        /* `textureCube(s, dir, bias)` in a mediump shader (case 101
+         * cubebias, varyconst_101_cubebias.expect.json): the look-up at
+         * `COMPUTED_BIAS`, its third staging word `build_lod_bias_clamp`'s
+         * `pack_32_2x16(sfixed_8_8(bias), 0)` of the mediump uniform
+         * widened (pan_nir_lower_tex.c:144-149, :938-940: `F16_TO_F32
+         * r2, u2.w0.h0` then the 8.8 chain, [`select`]); the direction's
+         * lanes as a cube's at level 0, raw varying lanes and the
+         * link's constant among them, of the shapes the implicit arm
+         * takes ([`cube_dir_measured`]; fstex_cubebias_uni). A bias
+         * that is no uniform lane, or a highp shader's: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::Cube,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: ir::TexLod::Bias(bias),
+            offset: None,
+        } if !prec.highp => {
+            let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
+            let bias = lane(vals, bias, 0);
+            if !cube_dir_measured(f, m, coord, dir, false) {
+                return Err(MaliError::TexCoord);
             }
-            /* `texture(sampler2DShadow, vec3(uv, ref))` of a mediump shader
-             * (case 218 shadowcmp, fsarith_218_shadowcmp.expect.json;
-             * docs/notes/mali-fragcoord-fp16-ops.md): `TEX_SINGLE ... .16.r
-             * .2d.shadow.computed` of three staging words, the fp16
-             * coordinate's two lanes widened (`F16_TO_F32` each, as a
-             * computed coordinate's, [`tex_highp`]) and the reference, an
-             * fp32 constant pushed (`MOV.i32 r6, u5.w1`); the one texel
-             * fp16 (a mediump sampler's). A computed reference, a highp
-             * shader's look-up, a cube or an array shadow sampler: no
-             * reference */
-            ir::Op::Tex {
-                dim: ir::TexDim::D2,
-                shadow: true,
-                proj: false,
-                ret: ir::ScalarType::F32,
-                sampler,
-                coord,
-                lod: ir::TexLod::Implicit,
-                offset: None,
-            } if !prec.highp => {
-                let (s, t, r) = (lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2));
-                if !f.is_f16(s) || !f.is_f16(t) {
-                    return Err(MaliError::TexCoord);
-                }
-                if !matches!(r, Val::Const(_)) {
-                    return Err(MaliError::TexKind);
-                }
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [s, t, r], bits: 16, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                let mut l = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
-                l.shadow = true;
-                f.push_look_up(l)?;
-                out[0] = Val::Lane(n, 0);
+            if sampler_array_element(m, sampler) {
+                return Err(MaliError::TexArrayElement);
             }
-            ir::Op::Tex { sampler, coord, .. } => {
-                if !matches!(op.es100_tex(), Some((Es100Tex::Tex2D, None))) {
-                    return Err(MaliError::TexKind);
-                }
-                let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
-                let coord = match (f.input_lane(s), f.input_lane(t), s, t) {
-                    (Some((v, 0)), Some((w, 1)), ..) if v == w && v != POINT_COORD => {
-                        /* a vec2 varying read whole (the references' coordinate),
-                         * or the first two lanes of a wider one in a highp
-                         * shader (gm2_texcoord_4's `v.xy` of a vec4, the
-                         * load `.v4` when `.zw` is read too, `.v2` when not:
-                         * docs/notes/mali-tex-coords.md). A mediump shader's
-                         * has no reference here */
-                        let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
-                        if comps < Some(2) || (comps != Some(2) && !prec.highp) {
-                            return Err(MaliError::TexCoord);
-                        }
-                        TexCoord::Varying(v)
-                    }
-                    (None, None, Val::Const(x), Val::Const(y)) => TexCoord::Const(x, y),
-                    /* a computed coordinate: fp32 values of a highp shader,
-                     * fp16 ones of a mediump shader, which the look-up reads
-                     * converted (`F16_TO_F32`, [`select`]) */
-                    _ if s != Val::Undef && t != Val::Undef => TexCoord::Computed,
+            if f.uniform_dword(bias).is_none() {
+                return Err(MaliError::TexKind);
+            }
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let mut t =
+                TexLookup::new(sampler, TexCoord::Computed, Some(Cube { lod: CubeLod::Computed }), false, at, n);
+            t.bias = bias;
+            f.push_look_up(t)?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* `textureCube(s, dir)` in a mediump shader (dEQP-GLES2's
+         * texture cube cases, fstex_cube.expect.json): the look-up at
+         * `COMPUTED_LOD` (pan_nir_lower_tex.c:944-945), two staging
+         * words, `build_cube_desc`'s of the direction's lanes as case
+         * 41's arm takes them ([`select`]), for the direction shapes
+         * measured against Mesa ([`cube_dir_measured`]). Any other
+         * direction, or a highp shader's look-up: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::Cube,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: ir::TexLod::Implicit,
+            offset: None,
+        } if !prec.highp => {
+            let dir = [lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2)];
+            if !cube_dir_measured(f, m, coord, dir, true) {
+                return Err(MaliError::TexCoord);
+            }
+            if sampler_array_element(m, sampler) {
+                return Err(MaliError::TexArrayElement);
+            }
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: dir, bits: 16, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let cube = Some(Cube { lod: CubeLod::Computed });
+            f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, cube, false, at, n))?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* `texelFetch(s, ivec2, 0)` of a highp shader: Mesa's `txf`,
+         * `TEX_FETCH` on the coordinate's two integer words with no
+         * level word (fbload_fbload.expect.json, of a `sampler2D`;
+         * fbload_fbload_int.expect.json, of a `usampler2D`;
+         * fbload_isamp.expect.json, of an `isampler2D`: the same
+         * `.32.2d` word). A level other than the constant 0 has no
+         * reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D2,
+            shadow: false,
+            proj: false,
+            ret: ret @ (ir::ScalarType::F32 | ir::ScalarType::U32 | ir::ScalarType::I32),
+            sampler,
+            coord,
+            lod: ir::TexLod::Fetch(level),
+            offset: None,
+        } if prec.highp => {
+            if lane(vals, level, 0) != Val::Const(0) {
+                return Err(MaliError::TexKind);
+            }
+            let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
+            if s == Val::Undef || t == Val::Undef {
+                return Err(MaliError::TexCoord);
+            }
+            let highp = prec.highp_samplers >> (sampler & 31) & 1 != 0;
+            let bits = if highp || ret != ir::ScalarType::F32 { 32 } else { 16 };
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [s, t, Val::Undef], bits, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            f.push_look_up(TexLookup::new(sampler, TexCoord::Computed, None, true, at, n))?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* a 2D array's look-up of a mediump shader (case 42 es3array,
+         * texmore_206_array; docs/notes/mali-texture-lookups.md 3):
+         * `texture(s, vec3(uv, layer))` is `TEX_SINGLE .2d.array_enable
+         * .computed` of the three lanes at fp32 (`F16_TO_F32` each, the
+         * layer not rounded: the sampler clamps it), `texelFetch(s,
+         * ivec3, 0)` `TEX_FETCH .2d.array_enable` of the three 32-bit
+         * integers (pan_nir_lower_tex.c:835-849). A level other than the
+         * constant 0, a constant lane: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D2Array,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod,
+            offset: None,
+        } if !prec.highp => {
+            let fetch = match lod {
+                ir::TexLod::Implicit => false,
+                ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => true,
+                _ => return Err(MaliError::TexKind),
+            };
+            let mut src = [Val::Undef; 3];
+            for (c, s) in src.iter_mut().enumerate() {
+                let v = lane(vals, coord, c);
+                let Val::Lane(n, _) = v else { return Err(MaliError::TexCoord) };
+                let bits = f.nir.nodes[n as usize].bits;
+                *s = match (fetch, bits) {
+                    (true, 32) if !f.is_f16(v) => v,
+                    (false, 16) => f.widen_any(v, at)?,
                     _ => return Err(MaliError::TexCoord),
                 };
-                let src = match coord {
-                    TexCoord::Computed => [s, t, Val::Undef],
-                    _ => [Val::Undef; 3],
-                };
-                /* a highp sampler's look-up is 32-bit in a highp shader, as
-                 * a cube's (fbload_mipgen.expect.json's `TEX_SINGLE ... .32
-                 * .2d.computed` of `highp sampler2D u_src`) */
-                let bits = if prec.highp && prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
-                let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
-                f.origin[n as usize] = at as u16;
-                f.push_look_up(TexLookup::new(sampler, coord, None, false, at, n))?;
-                for (c, o) in out.iter_mut().enumerate() {
-                    *o = Val::Lane(n, c as u8);
-                }
             }
-            /* a `discard` outside `if (c) discard;`: `demote`, which
-             * `bi_emit_intrinsic` makes `DISCARD.f32 0, 0 .eq`
-             * (bifrost_compile.c:1974-1977). As a statement of `main`
-             * itself (deqp_ctrlflow_disc_basic_always, after the colour's
-             * store); one in a block under a run-time `if` or in a kept
-             * loop has no reference */
-            ir::Op::Discard if top && lp.is_none() && f.kept.is_none() => {
-                f.discard(Val::Const(u32::MAX), id.0 as usize)?;
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits: 16, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let mut t = TexLookup::new(sampler, TexCoord::Computed, None, fetch, at, n);
+            t.array = true;
+            f.push_look_up(t)?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
             }
-            ir::Op::Discard => return Err(MaliError::DiscardForm),
         }
-        vals[id.0 as usize] = out;
+        /* `texture`, `textureLod(.., 0.0)` and `texelFetch(.., 0)` of
+         * a `sampler3D` in a highp shader (case 48 es3vol, case 206;
+         * texmore_48, docs/notes/mali-texture-lookups.md 3): `TEX_SINGLE
+         * .3d` of the three fp32 lanes at the computed level or at
+         * `zero`, `TEX_FETCH .3d` of the three integers; the texels
+         * 32-bit for a highp sampler. Another level, a bias, an
+         * integer sampler: no reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D3,
+            shadow: false,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod,
+            offset: None,
+        } if prec.highp => {
+            let (fetch, zero) = match lod {
+                ir::TexLod::Implicit => (false, false),
+                ir::TexLod::Lod(level) if lane(vals, level, 0) == Val::Const(0) => (false, true),
+                ir::TexLod::Fetch(level) if lane(vals, level, 0) == Val::Const(0) => (true, false),
+                _ => return Err(MaliError::TexKind),
+            };
+            let mut src = [Val::Undef; 3];
+            for (c, s) in src.iter_mut().enumerate() {
+                let v = lane(vals, coord, c);
+                if v == Val::Undef {
+                    return Err(MaliError::TexCoord);
+                }
+                f.mark_mixed(v);
+                *s = v;
+            }
+            let bits = if prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let mut t = TexLookup::new(sampler, TexCoord::Computed, None, fetch, at, n);
+            t.d3 = true;
+            t.zero = zero;
+            f.push_look_up(t)?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* `textureSize` at level 0 of a 2D texture, a 2D array or a 3D
+         * texture ([`Fs::tex_size`]; case 42, texmore_46, texmore_48).
+         * `lower_txs_lod` makes another level's size a shift of this
+         * one (pan_compiler.c:120), which no reference draws */
+        ir::Op::TexSize { sampler, dim, lod } => {
+            if lane(vals, lod, 0) != Val::Const(0) {
+                return Err(MaliError::TexKind);
+            }
+            f.tex_size(sampler, dim, at, &mut out)?;
+        }
+        /* `texture(sampler2DShadow, vec3(uv, ref))` of a mediump shader
+         * (case 218 shadowcmp, fsarith_218_shadowcmp.expect.json;
+         * docs/notes/mali-fragcoord-fp16-ops.md): `TEX_SINGLE ... .16.r
+         * .2d.shadow.computed` of three staging words, the fp16
+         * coordinate's two lanes widened (`F16_TO_F32` each, as a
+         * computed coordinate's, [`tex_highp`]) and the reference, an
+         * fp32 constant pushed (`MOV.i32 r6, u5.w1`); the one texel
+         * fp16 (a mediump sampler's). A computed reference, a highp
+         * shader's look-up, a cube or an array shadow sampler: no
+         * reference */
+        ir::Op::Tex {
+            dim: ir::TexDim::D2,
+            shadow: true,
+            proj: false,
+            ret: ir::ScalarType::F32,
+            sampler,
+            coord,
+            lod: ir::TexLod::Implicit,
+            offset: None,
+        } if !prec.highp => {
+            let (s, t, r) = (lane(vals, coord, 0), lane(vals, coord, 1), lane(vals, coord, 2));
+            if !f.is_f16(s) || !f.is_f16(t) {
+                return Err(MaliError::TexCoord);
+            }
+            if !matches!(r, Val::Const(_)) {
+                return Err(MaliError::TexKind);
+            }
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src: [s, t, r], bits: 16, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            let mut l = TexLookup::new(sampler, TexCoord::Computed, None, false, at, n);
+            l.shadow = true;
+            f.push_look_up(l)?;
+            out[0] = Val::Lane(n, 0);
+        }
+        ir::Op::Tex { sampler, coord, .. } => {
+            if !matches!(op.es100_tex(), Some((Es100Tex::Tex2D, None))) {
+                return Err(MaliError::TexKind);
+            }
+            let (s, t) = (lane(vals, coord, 0), lane(vals, coord, 1));
+            let coord = match (f.input_lane(s), f.input_lane(t), s, t) {
+                (Some((v, 0)), Some((w, 1)), ..) if v == w && v != POINT_COORD => {
+                    /* a vec2 varying read whole (the references' coordinate),
+                     * or the first two lanes of a wider one in a highp
+                     * shader (gm2_texcoord_4's `v.xy` of a vec4, the
+                     * load `.v4` when `.zw` is read too, `.v2` when not:
+                     * docs/notes/mali-tex-coords.md). A mediump shader's
+                     * has no reference here */
+                    let comps = m.inputs.iter().find(|d| d.slot() == IoSlot::Varying(v)).map(|d| d.components);
+                    if comps < Some(2) || (comps != Some(2) && !prec.highp) {
+                        return Err(MaliError::TexCoord);
+                    }
+                    TexCoord::Varying(v)
+                }
+                (None, None, Val::Const(x), Val::Const(y)) => TexCoord::Const(x, y),
+                /* a computed coordinate: fp32 values of a highp shader,
+                 * fp16 ones of a mediump shader, which the look-up reads
+                 * converted (`F16_TO_F32`, [`select`]) */
+                _ if s != Val::Undef && t != Val::Undef => TexCoord::Computed,
+                _ => return Err(MaliError::TexCoord),
+            };
+            let src = match coord {
+                TexCoord::Computed => [s, t, Val::Undef],
+                _ => [Val::Undef; 3],
+            };
+            /* a highp sampler's look-up is 32-bit in a highp shader, as
+             * a cube's (fbload_mipgen.expect.json's `TEX_SINGLE ... .32
+             * .2d.computed` of `highp sampler2D u_src`) */
+            let bits = if prec.highp && prec.highp_samplers >> (sampler & 31) & 1 != 0 { 32 } else { 16 };
+            let n = f.nir.push_node(NirNode { kind: Kind::Tex, src, bits, width: 1 })?;
+            f.origin[n as usize] = at as u16;
+            f.push_look_up(TexLookup::new(sampler, coord, None, false, at, n))?;
+            for (c, o) in out.iter_mut().enumerate() {
+                *o = Val::Lane(n, c as u8);
+            }
+        }
+        /* a `discard` outside `if (c) discard;`: `demote`, which
+         * `bi_emit_intrinsic` makes `DISCARD.f32 0, 0 .eq`
+         * (bifrost_compile.c:1974-1977). As a statement of `main`
+         * itself (deqp_ctrlflow_disc_basic_always, after the colour's
+         * store); one in a block under a run-time `if` or in a kept
+         * loop has no reference */
+        ir::Op::Discard if top && lp.is_none() && f.kept.is_none() => {
+            f.discard(Val::Const(u32::MAX), id.0 as usize)?;
+        }
+        ir::Op::Discard => return Err(MaliError::DiscardForm),
     }
-    Ok(Flow::Next)
+    Ok(Some(out))
 }
 
 /// The direction of a mediump `textureCube` at the implicit level or with

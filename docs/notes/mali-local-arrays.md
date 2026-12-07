@@ -315,17 +315,24 @@ ref-locals, drawn without `--uniform-values`), tested in
   (`KeptLoop::brk_locals`). The vertex loop references are now the second
   deepest pairs (162 KiB, `gm2_intloop_uniform_vs`); moving that copy too is
   left open.
-- Current figure: the deepest compile is 220 KiB
-  (`deqp_loops2_vs_for_dyn_nested`; it was 172 KiB at `fvg_filter_image` before
-  more pairs were compiled), and
+- The fragment walk's frames per nesting level (`walk_nodes`, `walk_guard`,
+  `walk_if_sides`, `walk_passes`, once per level of `fvg_filter_image`'s 24
+  guarded passes) hold the control flow alone: the instruction forms are
+  `walk_instr`, out of line (`#[inline(never)]`). With them inlined,
+  `walk_nodes`'s frame was 2400 bytes, so any local a form gained counted 24
+  times; unrelated commits moved `fvg_filter_image` from 231 KiB to 240 KiB
+  and over the test's bound that way. Out of line, `walk_nodes` takes about
+  900 bytes a level and the form's frame is on the stack once.
+- Current figure: the deepest compile is 215 KiB (`gm2_hpmulti_2`; 217 KiB
+  with `mali-shader-nir`; `fvg_filter_image` 210 KiB), and
   `the_stack_of_a_compile_does_not_grow_with_the_cap` bounds it at 240 KiB
   (`a7252727`, which moved the bound from 200 KiB) against the 256 KiB a
-  compiling thread is given (`zephyr/Kconfig`); that leaves 36 KiB under the
-  thread size and 20 KiB under the test's bound. Measured on `152eebf4c`
-  (`cargo test --test mali_locals --no-default-features --features
+  compiling thread is given (`zephyr/Kconfig`). The deepest chain is now flat,
+  not nested: `compile_module_on` (55 KiB), `nir_fs::walk` (33 KiB),
+  `order_keys` (55 KiB) and `grafted_locals` (24 KiB) frames. Measured with
+  `cargo test --test mali_locals --no-default-features --features
   host-test,gpu-mali,shaderc-online,no-shader-table -- --nocapture`, which
-  prints `deepest stack 220 KiB`); further Mali lowering work has about
-  20 KiB of headroom before `mali_locals` fails.
+  prints the deepest stack.
 
 ### The references, byte for byte
 

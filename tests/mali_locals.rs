@@ -155,7 +155,11 @@ fn depth_of<R>(f: impl FnOnce() -> R) -> (R, usize) {
 
 /// The deepest stack any reference pair's compile and link takes stays
 /// under 240 KiB with the cap at 512 locals and 4608 IR values. HOST-ONLY,
-/// x86_64, this profile: measured 228 KiB with those caps (plan #377
+/// x86_64, this profile: measured 215 KiB (gm2_hpmulti_2; 217 KiB with
+/// `mali-shader-nir`) once the instruction forms left the frame of the
+/// fragment walk's `walk_nodes` (`walk_instr`), which nests once per level
+/// of fvg_filter_image's 24 guarded passes: 240 KiB there before, of which
+/// 2400 bytes per level were `walk_nodes`'s; 228 KiB with those caps (plan #377
 /// lower-irvalues, fvg_filter_image; 236 KiB at 256 and 2048 just before,
 /// deqp_loops2_vs_do_dyn_conditional_continue: the guarded passes' graft
 /// table and both walks' tables of the locals moved to the scratch arena);
