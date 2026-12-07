@@ -368,8 +368,8 @@ gc-abort-ubo-random	dEQP-GLES3.functional.ubo.random.*	abort or compiler refusal
 gc-gpu-hang-ubo	dEQP-GLES3.functional.ubo.*	GPU hang on entries 122-127 (predicted, 05769bf2, not measured): the constant-offset load of block_read has not run on the silicon; the console scan's last case, compared with block_read, goes into the issue (docs/es3/board-recipe-imx8mp.md, s123)
 unexplained-ubo-no-record	dEQP-GLES3.functional.ubo.*	unexplained: ubo, no board record (the tree expects hangs on entries 122-127, docs/es3/board-recipe-imx8mp.md; docs/notes/gc-ubo-const-limit.md names four cases)
 unexplained-ubo-no-record	dEQP-GLES3.functional.shaders.uniform_block.*	unexplained: ubo, no board record (the tree expects hangs on entries 122-127, docs/es3/board-recipe-imx8mp.md; docs/notes/gc-ubo-const-limit.md names four cases)
-unexplained-no-record	dEQP-GLES3.functional.uniform_api.*	unexplained: no board record (entry not in the three committed slices), no host failure
-unexplained-no-record	dEQP-GLES3.functional.vertex_arrays.*	unexplained: no board record (entry not in the three committed slices), no host failure
-unexplained-no-record	dEQP-GLES3.functional.vertex_array_objects.*	unexplained: no board record (entry not in the three committed slices), no host failure
-unexplained-no-record	dEQP-GLES3.functional.fragment_ops.*	unexplained: no board record (entry not in the three committed slices), no host failure
-unexplained-no-record	dEQP-GLES3.info.*	unexplained: no board record (entry not in the three committed slices), no host failure
+unexplained-no-record	dEQP-GLES3.functional.uniform_api.*	unexplained: no host failure; entries 128-130 have a board record at 9bc82915 (Armadillo-X2), whose named mustpass fails random.21 and .83 the rc13 lines above take
+unexplained-no-record	dEQP-GLES3.functional.vertex_arrays.*	unexplained: no host failure; entries 131-132 have a board record at 9bc82915 (Armadillo-X2) with no fail
+unexplained-no-record	dEQP-GLES3.functional.vertex_array_objects.*	unexplained: no host failure; entry 131 has a board record at 9bc82915 (Armadillo-X2) with no fail
+unexplained-no-record	dEQP-GLES3.functional.fragment_ops.*	unexplained: no host failure; entries 10-17 have a board record at 9bc82915 (13-15 on the Armadillo-X2, counts only, no names), whose named fails the rc7 line above takes
+unexplained-no-record	dEQP-GLES3.info.*	unexplained: no host failure; entry 132 has a board record at 9bc82915 (Armadillo-X2) with no fail
