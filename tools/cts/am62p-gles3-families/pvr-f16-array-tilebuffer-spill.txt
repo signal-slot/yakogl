@@ -2,8 +2,24 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # pvr-f16-array-tilebuffer-spill: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. PowerVR: src/pvr/mrt_layout.rs: three RG16F / RGBA16F attachments (two
-# dwords each) spill the third to tile buffer 0 (eot3_tb), which draws wrong on
-# the board (docs/notes/pvr-fragout-array-float.md). Under #313; open.
+# Fail. One cause: the PowerVR tile-buffer spill. A fragment shader whose
+# colour outputs do not fit the pixel's four output registers keeps the later
+# attachments in tile buffer 0 (eot2_tb1 and eot3_tb). The layout is decided in
+# src/shaderc/online/powervr/assemble.rs (TileStores, build_fragment_shader_targets)
+# and src/pvr/mrt_layout.rs. It is correct on the host model (tests/usc_exec) and
+# wrong on the board. Three groups meet it:
+#   - fragment_out.array float/int/uint: three or more attachments of two or more
+#     dwords (docs/notes/pvr-fragout-array-float.md);
+#   - builtin_functions.common.modf vec3/vec4: two RGBA32UI outputs, 8 dwords;
+#   - builtin_functions.precision matrixcompmult/outerproduct/transpose: the matrix
+#     executor writes a column an output (docs/notes/pvr-precision-matrix.md).
+# Under #313; open.
 dEQP-GLES3.functional.fragment_out.array.float.rg16f_*	^Image comparison failed$
 dEQP-GLES3.functional.fragment_out.array.float.rgba16f_*	^Image comparison failed$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.fragment_out.array.int.*	^Image comparison failed$
+dEQP-GLES3.functional.fragment_out.array.uint.*	^Image comparison failed$
+dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_*	^Result comparison failed$
+dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_*	^Result comparison failed$
