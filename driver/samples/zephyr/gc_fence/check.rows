@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The STM32MP257F-DK's gc_fence sample (issues #7, #1281): no GL call, as
+# gc_triangle, so no present hook to check.
+row: zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files
+run: tools/zephyr_image.sh --no-present-check stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

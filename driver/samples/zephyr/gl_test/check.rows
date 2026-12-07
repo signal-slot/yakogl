@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The AM62P images embed the PowerVR firmware, driver/src/fw/pvr_fw_blob.h
+# (gitignored, never committed): without it the row is a gap naming it.
+row: zephyr  am62p gl_test image, -Werror on our C files
+run: tools/zephyr_image.sh verdin_am62p/am62p54/a53 gl_test am62p
+  -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
+scope: pvr gltest drivers samples precompile
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror
+run: driver/samples/zephyr/gl_test/precompiled_only_image.sh
+scope: pvr gltest drivers samples precompile
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp gl_test image, -Werror on our C files
+run: tools/zephyr_image.sh verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+# The STM32MP257F-DK's gl_test image (its first case runs there).
+row: zephyr  stm32mp257f-dk gl_test image, -Werror on our C files
+run: tools/zephyr_image.sh stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test -DCONFIG_GL_TEST_MP2_SET_HEAD=y
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  rpi4 gl_test image, -Werror on our C files
+run: tools/zephyr_image.sh rpi_4b gl_test rpi4
+scope: v3d gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+# gl_test on the Mali (the GL core, the online compiler, the Mali backend,
+# the OSAL over our own kernel side), with the CSF firmware embedded (a gap
+# without the board's file and without a header made from it), and it fits
+# the kexec window (driver/zephyr/lib/board/nanopc_t6/mali_image.sh).
+row: zephyr  nanopc_t6 gl_test image (Mali), -Werror on our C files, fits the kexec window
+run: driver/zephyr/lib/board/nanopc_t6/mali_image.sh gl_test nanopc_t6-gl_test
+scope: mali gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+# gl_test on the Verdin iMX95's Mali-G310 (read-back, no display; the same
+# firmware, the same gap; driver/zephyr/lib/board/verdin_imx95/images.sh).
+row: zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files
+run: driver/zephyr/lib/board/verdin_imx95/images.sh gl_test
+scope: mali gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

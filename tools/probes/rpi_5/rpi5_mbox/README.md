@@ -188,7 +188,7 @@ request missing; the framebuffer tags answered, not answered, cut before the
 geometry line and beside a failing run (and absent from the older logs); a log truncated inside request 3; a log cut before any
 request (its `cache:` line is then `missing`); `cache management off` and the
 timestamped CR form of `on`; usage. The gate gives it a row
-(`tools/check_selftests.py`), and `zephyr_rpi5_probe_images` builds the image.
+(`tools/check_selftests.py`), and `../rpi5_probe_images.sh` builds the image.
 
 ## On the board
 

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The Verdin iMX95's first-session probes: one row for all of them; imx95_fw
+# embeds the CSF firmware, a gap without it
+# (driver/zephyr/lib/board/verdin_imx95/images.sh probes).
+row: zephyr  verdin_imx95 probe images (tools/probes/verdin_imx95/*, built only), -Werror on our C files
+run: driver/zephyr/lib/board/verdin_imx95/images.sh probes
+scope: mali drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

@@ -244,9 +244,10 @@ After Z3 the kernel side must ping at least every 12 s (`PING_INTERVAL_MS`).
 **Closed on main, host side:**
 
 - **The `t6_fw` gate row** (370dd06b): `zephyr  nanopc_t6 t6_fw image
-  (Z3, the firmware boot), -Werror on our C files` in `tools/check.sh`,
-  after the `t6_mmu` row. It builds `tools/probes/nanopc_t6/t6_fw` with
-  `-Werror` on our C files (`zephyr_nanopc_t6_fw_image`); with the board's
+  (Z3, the firmware boot), -Werror on our C files` in
+  `tools/probes/nanopc_t6/check.rows`, after the `t6_mmu` row. It builds
+  `tools/probes/nanopc_t6/t6_fw` with `-Werror` on our C files
+  (`tools/zephyr_image.sh --mali-fw`); with the board's
   file at `MALI_CSFFW` it first makes `mali_csffw_blob.h` from it with
   `driver/tools/mkmalifw.sh` and replaces `driver/src/fw/mali_csffw_blob.h`
   only when the bytes differ. The header is never committed. A gap, not a
@@ -2616,7 +2617,7 @@ that carries the `yakogl-wdt: nanopc_t6` marker. `BOARD_HOST`,
 environment, never from this page.
 
 ```sh
-# 1. build, as the gate does (zephyr_werror_image in tools/check.sh), in
+# 1. build, as the gate does (tools/zephyr_image.sh), in
 #    the west workspace; the firmware header is in place (above)
 mods=$(PATH="$ZEPHYR_WS/.venv/bin:$PATH" tools/cts/zephyr-modules.sh "$ZEPHYR_WS")
 (cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zephyr" \

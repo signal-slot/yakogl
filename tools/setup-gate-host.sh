@@ -612,8 +612,9 @@ check_deqp_gles3_dir() {
   fi
 }
 
-# The PowerVR firmware header the AM62P image rows embed (check.sh,
-# needs_pvr_fw_blob). It is gitignored and never committed; this only reports.
+# The PowerVR firmware header the AM62P image rows embed (their `needs:` in
+# the check.rows files). It is gitignored and never committed; this only
+# reports.
 check_pvr_fw_blob() {
   local f
   f=$(dirname "$0")/../driver/src/fw/pvr_fw_blob.h

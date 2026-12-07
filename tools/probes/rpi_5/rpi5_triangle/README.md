@@ -14,7 +14,7 @@ west build -p always -b rpi_5 -DYAKOGL_WERROR=ON -d build/rpi5_triangle yakogl/t
 west build -p always -b rpi_5 -DYAKOGL_WERROR=ON -d build/rpi5_triangle_ours yakogl/tools/probes/rpi_5/rpi5_triangle_ours
 ```
 
-`tools/check.sh`'s `zephyr_rpi5_probe_images` row builds both, as it builds
+The gate's rpi_5 probe images row (`../rpi5_probe_images.sh`) builds both, as it builds
 every directory under `tools/probes/rpi_5/` with a `CMakeLists.txt` and a
 `prj.conf` (with `-DZEPHYR_MODULES=$(tools/cts/zephyr-modules.sh "$ZEPHYR_WS")`
 and `-DYAKOGL_WERROR=ON`).

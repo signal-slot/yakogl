@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The Raspberry Pi Zero 2 W: Zephyr's hello_world for rpi_zero_2w with the
+# pin, the board and SoC from driver/ (carried from upstream Zephyr,
+# driver/UPSTREAM.zephyr-rpi_zero_2w). Built, not run on a board: the row
+# says the carried files build against the pin's arch code and drivers.
+row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run
+run: tools/zephyr_image.sh rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
