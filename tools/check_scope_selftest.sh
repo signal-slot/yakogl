@@ -180,7 +180,7 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 # a merge base from before the rule
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
-script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")' "tools/check.sh src/mali/x.rs"
+script_case command 's.replace("""step "build   yakogl-capi (no_std)" capi_build""", """step "build   yakogl-capi (no_std)" capi_build -q""")' "tools/check.sh src/mali/x.rs"
 # A change of a check.rows file (rows_changed_by_script, claim_changes): the
 # merge base is this work tree with one check.rows file edited, made as a
 # commit in an object directory of its own (the repository's objects are

@@ -957,7 +957,8 @@ stop_watch() {
 #   tier-tables     build/precompiled/check-{powervr,gc7000}.rs
 #   precompile-test-tmp  build/test-tmp/precompile-*, yakogl-precompile-list-*
 #                   (fixed paths yakogl-precompile's tests write)
-#   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD
+#   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD, linked
+#                   as build/capi-debug/libyakogl_capi.a
 #                   (api_coverage.py reads it)
 #   release         <target>/release/libyakogl.rlib and libyakogl_capi.a
 #                   (the no-table and no-knob rows)
@@ -1902,9 +1903,10 @@ key_spm_load() {
 # because the units were per build before too (measured in issue #25313).
 #
 # The paths a row reads from a target directory follow: a row that reads
-# another row's output names the build that made it (cargo_target, the api
-# coverage rows), and a `uses` lane of a path under a target directory
-# (precompile-bin, capi-debug, release) still orders its rows.
+# another row's output names the build that made it (cargo_target: the capi
+# build row links its archive for the api coverage rows), and a `uses` lane
+# of a path under a target directory (precompile-bin, capi-debug, release)
+# still orders its rows.
 GATE_TARGET=$(realpath -m -s "${CARGO_TARGET_DIR:-target}")
 GATE_TARGET_ENV=${CARGO_TARGET_DIR-}
 # The variables that change what cargo builds: cargo's own (the flags, the
@@ -2882,13 +2884,18 @@ step "cargo fmt --check" cargo fmt --check
 # images take it (the Mesa reference as the table, `mesa-reference-table`),
 # the configuration with the most exported entry points, which
 # tools/api_coverage.py reads from this archive.
-# The api coverage rows below read the archive from this build's target
-# directory (CAPI_ARCHIVE).
+# The api coverage rows (tools/check.rows) read the archive in its lane,
+# capi-debug, at build/capi-debug/libyakogl_capi.a: the row links it there
+# from this build's target directory, which only check.sh's cargo knows.
 CAPI_BUILD=(build -p yakogl-capi --features gpu-powervr,mesa-reference-table)
 CAPI_ARCHIVE=$(cargo_target "${CAPI_BUILD[@]}")/debug/libyakogl_capi.a
+capi_build() {
+  cargo "${CAPI_BUILD[@]}" || return 1
+  mkdir -p build/capi-debug && ln -sfn "$CAPI_ARCHIVE" build/capi-debug/libyakogl_capi.a
+}
 scope pvr tools
 uses w:capi-debug
-step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}"
+step "build   yakogl-capi (no_std)" capi_build
 
 # The tables of the tier configurations: yakogl-precompile on the gl_test_es100
 # app for each GPU (about 5 s each warm). A configuration with the tier reads
@@ -3722,38 +3729,7 @@ if command -v python3 >/dev/null 2>&1; then
   else
     gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
   fi
-  scope tools
-  # R-23: nothing checked the public headers against what the library
-  # exports and what eglGetProcAddress answers, so a header could promise an
-  # entry point the archive never carried, or eglGetProcAddress could answer
-  # for a name that is not actually exported (and vice versa), and nobody
-  # would notice until an application's link or a conformance run hit it.
-  # tools/api_coverage.py reads gl2.h + egl.h (declared), `nm`s the
-  # yakogl-capi archive `cargo build -p yakogl-capi` above already built
-  # (exported), and parses the PROCS table in src/gl/egl.rs (procaddress).
-  # (The tool's own self-test is a row of tools/check.rows.)
-  scope tools pvr
-  uses r:capi-debug
-  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
-    --capi-artifact "$CAPI_ARCHIVE"
-  # The population, not only its zero: a declared-but-not-exported name does
-  # not fail api_coverage.py itself (that is a documented gap, not an
-  # inconsistency of ours -- see the tool's docstring), so its count is
-  # pinned here instead. Both are 0 today: the ES 2.0 core (gl2.h) and the
-  # EGL 1.x core (egl.h) are both fully exported. A regression (an entry
-  # point lost) and a silent improvement (one gained without updating this
-  # pin) are both a red row, never a quiet pass.
-  uses r:capi-debug
-  step "tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports" python3 -c '
-import re, subprocess, sys
-out = subprocess.run([sys.executable, "tools/api_coverage.py", "--capi-artifact", sys.argv[1]], capture_output=True, text=True).stdout
-line = next((l for l in out.splitlines() if l.startswith("PINNED ")), None)
-if line is None:
-    print("no PINNED line in api_coverage.py output"); sys.exit(1)
-m = re.match(r"PINNED missing_gl2=(\d+) missing_egl=(\d+)", line)
-missing_gl2, missing_egl = int(m.group(1)), int(m.group(2))
-print(line)
-sys.exit(0 if (missing_gl2, missing_egl) == (0, 0) else 1)' "$CAPI_ARCHIVE"
+  # The api coverage rows (tools/api_coverage.py) are in tools/check.rows.
 
 fi
 

@@ -37,8 +37,8 @@ pointer one way and not the other sees a different API surface depending on
 which call it used, which is a defect in this crate, not a documented gap.
 A declared-but-not-exported name (the ES 2.0 core or the EGL 1.x core is
 missing an entry point) is reported and counted (missing_gl2=N,
-missing_egl=N) but does not by itself fail the tool -- tools/check.sh pins
-those counts in a separate row, so a WORSE number (an entry point lost) and
+missing_egl=N) but does not by itself fail the tool -- api_coverage_pins.py
+pins those counts in a separate row, so a WORSE number (an entry point lost) and
 a BETTER one (an entry point added without updating the pin) are both
 noticed, per "a gate asserts its population, not only its zero".
 
@@ -376,7 +376,7 @@ def self_test():
 
     # The exit-status contract: a declared-but-not-exported name (a real gap
     # in the ES 2.0/EGL 1.x core) must NOT by itself trigger a non-zero exit
-    # -- that is check.sh's separate pinned-count row -- but an
+    # -- that is the separate pinned-count row (api_coverage_pins.py) -- but an
     # exported/procaddress mismatch (our own inconsistency) must.
     declared = {"glClear", "glMissingCore"}
     exported = {"glClear", "glExtraExported"}
