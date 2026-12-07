@@ -1420,6 +1420,10 @@ FOLD_HELPERS = {
     '_mesa_bfloat16_bits_to_float': ('bfloat16_bits_to_float', ['u16'], 'f32'),
     '_mesa_float_to_bfloat16_bits_rte': ('float_to_bfloat16_bits_rte', ['f32'], 'u16'),
 }
+# The C library functions whose first two arguments GCC treats as
+# commutative: Mesa's build passes them in GCC's canonical order
+# (FoldEmitter.gcc_swaps), which decides the NaN of two NaN arguments.
+FOLD_GCC_COMMUTATIVE = {'fma', 'fmaf', 'fmin', 'fmax'}
 # type-generic macros of math.h: a float or double argument, an int result
 FOLD_CLASSIFY = {'isnan': 'is_nan', 'isinf': 'is_inf', 'isfinite': 'is_finite', 'isnormal': 'is_normal'}
 # the execution mode is 0 (GL): every float control test is false
@@ -1963,6 +1967,50 @@ class FoldEmitter:
             return False
         return not final
 
+    def gcc_operand(self, e, t):
+        """What GCC -O0 has for the argument `e` of a parameter of type `t`
+        when it orders a commutative built-in's arguments: 'const' (a
+        literal), 'var' (a variable of the parameter's type: a declaration
+        until the SSA pass) or 'temp' (anything else: a conversion, a vector
+        component, a call, an operation, each an SSA temporary)."""
+        if self.is_literal(e):
+            return 'const'
+        if e[0] == 'cast' and e[1] == t:
+            e = e[2]  # a cast to the variable's own type is no conversion
+        if e[0] == 'name' and self.lookup(e[1]) == t:
+            return 'var'
+        return 'temp'
+
+    def is_literal(self, e):
+        """A number, signed or cast: a constant GCC folds."""
+        if e[0] == 'num' or e[0] == 'name' and e[1] in C_CONSTANTS:
+            return True
+        if e[0] == 'un' and e[1] in ('-', '+') or e[0] == 'cast':
+            return self.is_literal(e[2])
+        return False
+
+    def gcc_swaps(self, a, b, t):
+        """Does Mesa's build pass the first two arguments of `fma`, `fmaf`,
+        `fmin` or `fmax` swapped? GCC -O0 (the reference build, GCC 16.2.1)
+        puts them in canonical order in its `lower` pass, as
+        tree_swap_operands_p orders a commutative pair: a constant last,
+        then an SSA temporary last, a variable before it. The temporaries of
+        a call's arguments are made last argument first, so of two
+        temporaries the first argument's is the later one and goes last.
+        Seen in the reference build's nir_constant_expressions.c.o:
+        `fma(src0, src1, src2)` of float variables at ffma 16 (two
+        conversions) and `fmaf(src0.x, src1.x, acc)` at f16dot2_fadd (two
+        components) are called with the factors swapped, `fmaf(src0, src1,
+        src2)` and `fmaf(a, b, c)` of variables as written, and so is
+        `fmin(fmax(src0, 0.0), (double)u_uintN_max(16))` swapped. Which NaN
+        comes out of two NaN arguments depends on it (the C library takes
+        the second argument's first): tools/mali/testdata/nir_fold_vectors.txt
+        holds a pair of NaNs at each pair of sources (issue #25377)."""
+        ka, kb = self.gcc_operand(a, t), self.gcc_operand(b, t)
+        if kb == 'const':
+            return False
+        return ka in ('const', 'temp')
+
     def call(self, name, args, emit):
         if name in FOLD_FALSE:
             return 'false', 'cmp'
@@ -2010,6 +2058,8 @@ class FoldEmitter:
             raise FoldUnsupported('the function %s (fold_helpers.rs has no %s)' % (name, fn))
         if len(args) != len(params):
             raise FoldUnsupported('%s with %d arguments' % (name, len(args)))
+        if name in FOLD_GCC_COMMUTATIVE and self.gcc_swaps(args[0], args[1], params[0]):
+            args = [args[1], args[0]] + list(args[2:])
         codes = []
         for a, p in zip(args, params):
             if p.startswith('&'):

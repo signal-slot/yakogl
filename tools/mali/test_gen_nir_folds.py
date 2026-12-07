@@ -88,6 +88,29 @@ class Expressions(unittest.TestCase):
         self.assertEqual(emit('src0 * (1 - src2) + src1 * src2', src0='f32', src1='f32', src2='f32')[0],
                          'h::add32(h::mul32(src1, src2), h::mul32(h::sub32((1_i32 as f32), src2), src0))')
 
+    def test_commutative_calls_are_in_gcc_s_order(self):
+        # the calls of Mesa's -O0 object (gcc_swaps): two conversions or two
+        # vector components are passed swapped, variables of the parameter's
+        # type as written, a constant last
+        g._fold_helper_fns()
+        self.assertEqual(emit('fma(src0, src1, src2)', 16, src0='f32', src1='f32', src2='f32')[0],
+                         'h::fma64(h::f32_to_f64(src1), h::f32_to_f64(src0), h::f32_to_f64(src2))')
+        self.assertEqual(emit('fmaf(src0, src1, src2)', src0='f32', src1='f32', src2='f32')[0],
+                         'h::fma32(src0, src1, src2)')
+        em = g.FoldEmitter(32, {'acc': 'f32'}, {'src0': 'f32', 'src1': 'f32'})
+        self.assertEqual(em.expr(g._CParser('fmaf(src0.x, src1.x, acc)').expr())[0],
+                         'h::fma32(src1[0], src0[0], acc)')
+        self.assertEqual(emit('fmax(src0, 0.0)', src0='f32')[0], 'h::fmax64(h::f32_to_f64(src0), 0.0_f64)')
+        self.assertEqual(emit('fmax(0.0, src0)', src0='f64')[0], 'h::fmax64(src0, 0.0_f64)')
+        # a variable first and a temporary second stay; the other way swaps
+        self.assertEqual(emit('fmin(src0, src1 * 2.0)', src0='f64', src1='f64')[0],
+                         'h::fmin64(src0, h::mul64(2.0_f64, src1))')
+        self.assertEqual(emit('fmin(src1 * 2.0, src0)', src0='f64', src1='f64')[0],
+                         'h::fmin64(src0, h::mul64(2.0_f64, src1))')
+        # copysign is not commutative
+        self.assertEqual(emit('copysign(src1 * 2.0, src0)', src0='f64', src1='f64')[0],
+                         'h::copysign64(h::mul64(2.0_f64, src1), src0)')
+
     def test_a_ternary_on_the_bit_size_is_folded_but_keeps_its_type(self):
         code, t = emit('bit_size == 64 ? floor(src0) : floorf(src0)', 32, src0='f32')
         self.assertEqual(t, 'f64')

@@ -670,19 +670,16 @@ fn fused(x: f64, y: f64, z: f64) -> Fused {
 /// `fma` (ISO C 7.12.13.1, F.10.10.1; IEEE 754-2019 fusedMultiplyAdd,
 /// rounded to nearest even), with the choices the standards leave open as
 /// the x86-64 host C library makes them: an invalid operation gives the
-/// default NaN, and a NaN operand the first NaN of `x`, `y`, `z`, quieted,
-/// whether quiet or signalling. That is the host's `fma(y, x, z)`: the host
-/// returns the NaN of its second argument before that of its first.
-/// tests/mali_fold_libc.rs compares.
+/// default NaN, and a NaN operand the first NaN of `y`, `x`, `z` (the
+/// second argument's before the first's), quieted, whether quiet or
+/// signalling. tests/mali_fold_libc.rs compares.
 ///
-/// Mesa's x86-64 build passes the two factors to `fma` swapped at some
-/// folds (f16dot2_fadd, the 16-bit ffma) and not at others (the 32- and
-/// 64-bit ffma, bffma, bfdot2_*). This order is the one of the first
-/// group; the second differs from Mesa when both factors are NaNs with
-/// different payloads (issue #25377).
+/// fold.rs passes the factors in the order Mesa's build passes them to the
+/// C library, which is not always the order of the C expression
+/// (gen_nir_tables.py `FoldEmitter.gcc_swaps`, issue #25377).
 #[inline(never)]
 pub(super) fn fma64(x: f64, y: f64, z: f64) -> f64 {
-    if let Some(nan) = [x, y, z].into_iter().find(|v| v.is_nan()) {
+    if let Some(nan) = [y, x, z].into_iter().find(|v| v.is_nan()) {
         return quiet64(nan);
     }
     match fused(x, y, z) {
@@ -692,11 +689,10 @@ pub(super) fn fma64(x: f64, y: f64, z: f64) -> f64 {
     }
 }
 
-/// `fmaf`: as [`fma64`] in binary32, the sum rounded once to binary32 (the
-/// host's `fmaf(y, x, z)`).
+/// `fmaf`: as [`fma64`] in binary32, the sum rounded once to binary32.
 #[inline(never)]
 pub(super) fn fma32(x: f32, y: f32, z: f32) -> f32 {
-    if let Some(nan) = [x, y, z].into_iter().find(|v| v.is_nan()) {
+    if let Some(nan) = [y, x, z].into_iter().find(|v| v.is_nan()) {
         return quiet32(nan);
     }
     match fused(f64::from(x), f64::from(y), f64::from(z)) {
@@ -716,7 +712,8 @@ fn is_snan64(x: f64) -> bool {
 /// The NaN `fmax` and `fmin` give, if any: when an operand is a signalling
 /// NaN, the first NaN operand quieted (IEEE 754-2008 maxNum and minNum turn
 /// a signalling NaN into a quiet one); otherwise, when one operand is a
-/// quiet NaN, the other operand, and `x` when both are.
+/// quiet NaN, the other operand, and `x` when both are. As for [`fma64`],
+/// fold.rs passes the operands in the order of Mesa's build.
 fn min_max_nan(x: f64, y: f64) -> Option<f64> {
     if is_snan64(x) || is_snan64(y) {
         return Some(quiet64(if x.is_nan() { x } else { y }));
