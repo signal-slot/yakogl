@@ -7,8 +7,8 @@
 #
 #   west build -p always -b rpi_5 -d build/rpi5_display/west \
 #     yakogl/tools/probes/rpi5_display -- -DYAKOGL_WERROR=ON
-# (-d build/rpi5_display/west: src/plane_match_selftest.sh builds into
-#  build/rpi5_display/plane_match/, so the west tree keeps its own directory.)
+# (-d build/rpi5_display/west: screen_mock.sh builds into
+#  build/rpi5_display/screen_mock/, so the west tree keeps its own directory.)
 cmake_minimum_required(VERSION 3.20.0)
 
 # driver/ is a Zephyr module (the board layer: the watchdog and the mailbox).

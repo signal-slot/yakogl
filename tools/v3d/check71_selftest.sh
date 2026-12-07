@@ -6,11 +6,13 @@
 # failure paths, with scripts made in temporary directories (CHECK71_DIR):
 # all pass -> 0; one exits 77 -> 77 naming it; a failure and a gap -> 1;
 # a non-executable file is skipped; the counts in the summary are right.
+# The scripts live in a directory of its own under TMPDIR, removed at exit
+# (a fixed one under build/, removed at the start, was shared by every run in
+# the checkout: issue #25431).
 set -u
 cd "$(dirname "$0")/../.." || exit 2
-root=$PWD/build/v3d71/selftest
-rm -rf "$root"
-mkdir -p "$root" || exit 2
+root=$(mktemp -d "${TMPDIR:-/tmp}/check71_selftest.XXXXXX") || exit 2
+trap 'rm -rf "$root"' EXIT
 fails=0
 checks=0
 mk() { # dir name exit-status [mode]
@@ -69,7 +71,6 @@ mkdir -p "$d"
 run "$d"
 expect "empty directory" 0 "0 ok, 0 failed, 0 gap(s)"
 
-rm -rf "$root"
 if [ "$fails" -ne 0 ]; then
   echo "$((checks - fails)) of $checks passed"
   exit 1

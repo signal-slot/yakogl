@@ -4,7 +4,9 @@
 #
 # swap_check_selftest: compiles test/swap_check_test.c (host test of
 # src/swap_check.h) with the host cc under -std=c11 -Wall -Wextra -Werror
-# into build/rpi5_scanout32/ and runs it. Last line:
+# into a directory of its own under TMPDIR (removed at exit; a fixed one
+# under build/ was shared by every run in the checkout and by the west
+# build of the image: issue #25431) and runs it. Last line:
 # "swap_check_selftest: N checks, 0 failed"; exit 0. No cc: a gap, exit 77.
 # Covers the DL.LACT pickup helpers too (lact-probe-a): swap_named,
 # swap_seq_judge_lact, swap_restore_lact (the swap-1-only path),
@@ -21,12 +23,12 @@
 # stack within SWAP_STACK_MARGIN.
 cd "$(dirname "$0")/../../../.." || exit 1
 cc=${CC:-cc}
-out=build/rpi5_scanout32
 if ! command -v "$cc" >/dev/null 2>&1; then
   echo "gap: CC (no C compiler '$cc')"
   exit 77
 fi
-mkdir -p "$out" || exit 1
+out=$(mktemp -d "${TMPDIR:-/tmp}/swap_check_selftest.XXXXXX") || exit 1
+trap 'rm -rf "$out"' EXIT
 if ! "$cc" -std=c11 -Wall -Wextra -Werror -o "$out/swap_check_test" \
     tools/probes/rpi_5/rpi5_scanout32/test/swap_check_test.c; then
   echo "swap_check_selftest: compile failed"
