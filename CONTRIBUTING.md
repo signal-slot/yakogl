@@ -150,6 +150,15 @@ pull request (step 1 above).
   them (Mesa packers, the internal shader tables, bindgen output, register
   and core tables). The gate regenerates them and requires the committed
   bytes. Keep `third_party/` in its upstream form (`third_party/README.md`).
+- A change of the PowerVR or GC7000 compiler's output moves lines of
+  `tests/fixtures/precompile_counts/`: one generated file per build and
+  app, one line per shader (its rows and code bytes in the precompiled
+  table). Write them again with `PRECOMPILE_PIN_WRITE=1
+  tools/precompile/prove.sh <build>` for each build it moves
+  (`gpu-powervr`, `gpu-powervr,report-es2`, `gpu-vivante`,
+  `gpu-vivante,report-es2`) and say in the commit message why they moved.
+  No total is kept: the tool prints it. When a rebase conflicts in these
+  files, take either side and write them again on the new base.
 
 ## A result is its record
 

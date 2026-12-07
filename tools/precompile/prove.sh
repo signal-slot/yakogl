@@ -7,9 +7,11 @@
 #   1. the whole list's table, made twice by two processes, is the same bytes;
 #   2. `--verify`: each of its rows is what the compiler makes for that row
 #      alone, in a fresh cache (and the table is the regeneration);
-#   3. the row and code-byte counts of the whole list and of two applications'
-#      sublists (femtovg, as Slint and the cluster link it; gl_test's ES 1.00
-#      build) are tests/fixtures/precompile_counts.txt's;
+#   3. each source's row and code-byte counts in the whole list's table and
+#      in two applications' sublists (femtovg, as Slint and the cluster link
+#      it; gl_test's ES 1.00 build) are the run's file under
+#      tests/fixtures/precompile_counts/, byte for byte (one line per source;
+#      PRECOMPILE_PIN_WRITE=1 writes the three files of this build);
 #   4. the table compiles against the library it was made for (rustc, the
 #      library's own rlib, -D warnings; metadata only, which const-evaluates
 #      every static).
@@ -32,7 +34,7 @@ cd "$ROOT"
 TAG="${FEATURES//,/-}"
 OUT="build/precompiled/prove"
 mkdir -p "$OUT"
-COUNTS="tests/fixtures/precompile_counts.txt"
+COUNTS="tests/fixtures/precompile_counts"
 
 # The tool and the library's rlib it links, from cargo's own account.
 json=$(cargo build -q -p yakogl-precompile --features "$FEATURES" --message-format=json)
@@ -65,7 +67,7 @@ echo "prove.sh: $TAG: made twice, the same $(wc -c <"$OUT/$TAG.rs") bytes"
 # 2. each row is what the compiler makes for it alone
 "$TOOL" --verify "$OUT/$TAG.rs" | grep 'verify:'
 
-# 3. the two applications' sublists, pinned
+# 3. the two applications' sublists, each source's counts pinned
 for app in femtovg gl_test_es100; do
   "$TOOL" --app "$app" -o "$OUT/$TAG.$app.rs" --pin "$COUNTS" | grep -v '^yakogl-precompile: wrote'
 done

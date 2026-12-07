@@ -104,7 +104,7 @@ cargo run -p yakogl-precompile --features gpu-vivante,report-es2 -- ...
 | `--refusals FILE` | `tests/fixtures/online_refused_<gpu>[_es2].txt` | the sources the compiler refuses (`tests/online_corpus.rs` pins them message for message): left out with their pairs; a refusal not listed, or a listed source that compiles, fails the run |
 | `--refused-steps FILE` | `tests/fixtures/precompile_refused_<gpu>[_es2].txt` | the links and variants it refuses (a program the GL will not link, a blend state whose draws it refuses): the whole list's run must refuse exactly these; `PRECOMPILE_REFUSED_WRITE=1` writes them |
 | `--verify TABLE` | | TABLE must be the regeneration, and each of its rows what the compiler makes for that row alone in a fresh cache |
-| `--pin COUNTS` | | the run's row and code-byte counts must be COUNTS' line (`tests/fixtures/precompile_counts.txt`; `PRECOMPILE_PIN_WRITE=1` writes it) |
+| `--pin COUNTS` | | each source's row and code-byte counts must be the run's file in the directory COUNTS (`tests/fixtures/precompile_counts/<gpu>[_es2]-<app>.txt`, one line per source), byte for byte; `PRECOMPILE_PIN_WRITE=1` writes it |
 
 The GPU is a feature, exactly one (`gpu-powervr`, `gpu-vivante`), and
 `report-es2` builds the compiler of an image that reports ES 2.0. The table is a
