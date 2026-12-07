@@ -4,3 +4,16 @@
 # The DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
 # tools rows that run its self-tests.
 scope: tools
+
+# The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
+# stm32mp257f-dk-uboot-boot.md), without a board: the scripts and their
+# mkimage step (selftest.sh; without U-Boot's mkimage on PATH it counts the
+# comparison as skipped, MP2_REQUIRE_MKIMAGE=1 fails it), and the runner
+# (oneshot.sh) through oneshot_selftest.sh with its tools stubbed. No input
+# key: each runs on synthetic input every time. Their scope is this
+# directory's claim (tools).
+row: tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step
+run: driver/tools/uboot-mp2/selftest.sh
+
+row: tools   uboot-mp2 oneshot.sh dry-run matrix and replays
+run: driver/tools/uboot-mp2/oneshot_selftest.sh

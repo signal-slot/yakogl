@@ -4259,24 +4259,6 @@ if command -v python3 >/dev/null 2>&1; then
   step "gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds" \
     python3 tools/pco_shc/gen_spm_load.py check
   scope tools
-  # The AM62P netboot (docs/standalone-boot.md, "The TFTP runner"): the
-  # one-shot TFTP server on loopback (a 16 MiB transfer with windows, lost
-  # packets, block number wrap, one-shot rename, paths outside the root),
-  # about 5 s; and the UART phase scan, one verdict per missing phase,
-  # "empty" never a pass.
-  # Keyed by what each reads, measured with strace (2026-10-12): the TFTP
-  # server only itself; the UART scan itself, tools/board.sh, the RTI arming
-  # source and the 2026-10-03 captures.
-  rowkey key_python_row tools/tftp_oneshot.py
-  step "tools   am62p netboot TFTP server" python3 tools/tftp_oneshot.py --self-test
-  rowkey key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c \
-    ':(glob)tools/testdata/am62p-netboot-*'
-  step "tools   am62p netboot UART phases" python3 tools/am62p_netboot_uart.py --self-test
-  # The AM62P direct boot (docs/notes/am62p-direct-boot.md): u-boot.img with
-  # Zephyr in place of U-Boot proper, on a synthetic FIT in the prebuilt's form
-  # (the payload, load/entry, crc32, fdt-0 and its certificate kept, external
-  # data, the refusals, the boot-partition layout against U-Boot's environment).
-  step "tools   am62p-mkboot u-boot.img and boot partition" python3 tools/am62p-mkboot.py --self-test
   # The AM62P second stage (the same note, "The second stage"): the images
   # am62p-mkboot.py writes for the eMMC user area (Python's zlib) decoded by
   # the loader's own Rust (yakogl-boot-stage2: header, CRC-32, inflate): every
@@ -4334,20 +4316,7 @@ if command -v python3 >/dev/null 2>&1; then
   scope licence
   step "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
     python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided
-  # The redaction scan (docs/release/checklist.md line 8): its self-test, then
-  # the public classes over HEAD. Exit 3 (private classes not run) and 0 pass;
-  # exit 1 (an H/M finding) and 2 (the scan could not run) fail the row.
-  # Every tracked file is read, so any changed path reaches it: a tools/ or
-  # docs/ change never reaches the cargo test that runs the same scan (#4199).
-  step "tools   redaction scan (self-test, then public classes over HEAD)" \
-    bash -c 'python3 -I tools/release/redaction-scan.py --self-test | grep -q "self-test passed" && { python3 -I tools/release/redaction-scan.py HEAD; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }'
   scope tools
-  # tools/hostharness/glmark2/compare.py on its fixture run directories: the
-  # before/after ms-per-frame table of two GM2_PROFILE runs. Host only.
-  step "tools   glmark2 compare-selftest.sh (before/after profile table)" bash tools/hostharness/glmark2/compare-selftest.sh
-  # tools/hostharness/glmark2/ref71.sh: its refusals (a missing V3D_SHC or
-  # GLMARK2_SRC exits 3 naming it). Needs no Mesa tree. Host only.
-  step "tools   glmark2 ref71-selftest.sh (Mesa 7.1 counts script, its refusals)" no_board_env bash tools/hostharness/glmark2/ref71-selftest.sh
   # tools/host-replay/selftest/selftest.sh: the replay glue against a stand-in
   # sample (fake_sample.c), per GPU. A clean run must pass and a FAKE_BAD=1 run
   # must be reported. It builds the library per GPU into its output directory
@@ -4420,21 +4389,6 @@ sys.exit(0 if (missing_gl2, missing_egl) == (0, 0) else 1)' "$CAPI_ARCHIVE"
 
 fi
 
-# RUN the board setup script, do not read it.
-#
-# board-sudo-setup.sh shipped unrunnable: the fault-record wrapper's heredoc
-# expanded $FAULT_RECORD_ADDR at line 132 while the default that sets it sat at
-# line 207, so under `set -u` it died with "unbound variable" the first time
-# anyone ran it from a clean environment -- which was the user, installing the
-# wrapper this work is blocked on. It had been reviewed by reading.
-#
-# --dry-run prints what it would install and touches no machine, so the gate can
-# execute it. `env -u` is the point: inheriting the variable from the developer's
-# shell is exactly how the defect stayed invisible here.
-scope tools
-step "tools   board-sudo-setup.sh --dry-run runs from a clean environment" \
-  env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid \
-    driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
 
 # The table is GONE from the artefact, not merely absent from the source.
 #
@@ -4894,51 +4848,6 @@ step "gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)
 uses w:precompile-bin
 step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)" \
   cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
-# tools/board.sh, the one runner for the three boards (driver/docs/one-method.md
-# section 4), without a board: every verb on every board and backend under
-# --dry-run with ssh/scp/curl/ping/flock/stty/sudo stubbed (none may run), the
-# refusals, and the 2026-10-03 AM62P captures, i.MX8MP records, Pi 4 records
-# and the i.MX8MP full-tree results replayed through its verdict, tally and
-# diff, each against what the old runner prints for the same input. The check
-# count is pinned (about 35 s).
-# No input key: what it reads has not been traced (it runs board.sh on
-# every board and backend), so it runs every time.
-scope tools
-step "tools   board.sh dry-run matrix and replays" no_board_env tools/board_selftest.sh
-# tools/board-stm32mp2.sh, the STM32MP257F-DK's one-shot runner (its U-Boot
-# environment edited on the host with tools/uboot_env.py: the board has no
-# fw_setenv, #1281), without a board: every verb under --dry-run with ssh,
-# scp, stty, flock, sudo and fuser stubbed (none may run; no host, address
-# or console path in the output), the refusals, the environment edits on a
-# synthetic redundant image (hook, unhook, arm, disarm, byte for byte, the
-# hook strings pinned), synthetic consoles through the verdict, and the
-# redaction of a run directory. 68 checks, pinned in the script (about 10 s).
-# No input key: it runs the runner on fake images every time, as the row above.
-scope tools
-step "tools   board-stm32mp2.sh dry-run matrix, env edits and replays" tools/board_stm32mp2_selftest.sh
-step "tools   board.sh BOARD_UART=rfc2217:// for pi4, am62p and imx8mp (fake RFC 2217 server)" tools/board_rfc2217_selftest.sh
-step "tools   uart_rfc2217.py client (fake RFC 2217 server)" tools/uart_rfc2217_selftest.sh
-# The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
-# stm32mp257f-dk-uboot-boot.md), without a board: the scripts and their
-# mkimage step (selftest.sh; without U-Boot's mkimage on PATH it counts the
-# comparison as skipped, MP2_REQUIRE_MKIMAGE=1 fails it), the runner
-# (oneshot.sh) through oneshot_selftest.sh with its tools stubbed, the typed
-# console helper's and the environment editor's host self-tests. No input key:
-# each runs on synthetic input every time.
-scope tools
-step "tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step" driver/tools/uboot-mp2/selftest.sh
-scope tools
-step "tools   uboot-mp2 oneshot.sh dry-run matrix and replays" driver/tools/uboot-mp2/oneshot_selftest.sh
-scope tools
-step "tools   mp2_uboot_console.py: typed one-shot and phase scan" python3 -I tools/mp2_uboot_console.py --self-test
-# the DK U-Boot run's record and note checks: each runs its own synthetic
-# cases (57 checks; 19 cases). Not named *selftest.*, so no automatic row.
-scope tools
-step "tools   mp2_uboot_record_check.py --self-test (a DK U-Boot run record's evidence)" python3 -I tools/mp2_uboot_record_check.py --self-test
-scope tools
-step "tools   mp2_uboot_note_check.py --self-test (the note's Board run section)" python3 -I tools/mp2_uboot_note_check.py --self-test
-scope tools
-step "tools   uboot_env.py on the DK's environment layout" python3 -I tools/uboot_env_mp2_selftest.py
 # The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
 # uboot-mp2/qemu/run.sh). Optional: without qemu-system-aarch64, an aarch64
 # cross compiler or a host tool it prints "run.sh: skip: <why>" and exits 0;
@@ -4963,66 +4872,6 @@ mp2_qemu_row() {
 }
 scope tools
 step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)" mp2_qemu_row
-# The board lock every board runner takes (driver/tools/kexec-zephyr/
-# board_lock.sh), without a board: a second taker refuses at once and names
-# the holder's pid and script, and nanopc-t6.sh sources it with LOCK_WAIT 0
-# (a jump never waits onto a later session); who_remote.sh, the runner's
-# check for remote sessions on the board, leaves out the ssh command it runs
-# in and names every other. Every check line of the script must run.
-scope tools drivers
-step "tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits" \
-  driver/tools/kexec-zephyr/board_lock_selftest.sh
-# tools/release/make-snapshot.py, the snapshot tool of the public repository
-# (#1606 step 7), against a throwaway fixture repository: the snapshot is one
-# root commit with no parent, the exclusions are out of its tree and of its
-# working tree, the kept paths equal the revision's byte for byte (paths,
-# modes and blob ids), author, date and hash come from the arguments or the
-# environment with no host identity in the commit, and the refusals: a dirty
-# source, a missing revision, a non-empty outdir, a malformed or stale list,
-# a kept gitlink. 39 checks, pinned in the script (about 1 s). It writes
-# nothing outside its temporary directory, so it runs beside the other rows.
-scope tools
-step "tools   make-snapshot.py: one root commit, exclusions, refusals" \
-  python3 -I tools/release/make-snapshot.py --self-test
-# The judge of a NanoPC-T6 record (driver/tools/kexec-zephyr/t6-verdict.sh,
-# what nanopc-t6.sh's record is read with), without a board: the predicted
-# records in testdata/ pass, and each altered record (a line missing, a value
-# off, a stop line) gets its exit code, verdict line and per-line counts.
-# About 11 s. No input key: it runs every time, as the row above.
-scope drivers
-step "tools   t6-verdict.sh: the predicted records pass, each altered record is named" \
-  driver/tools/kexec-zephyr/t6-verdict-test.sh
-# The i.MX8MP board layer's host model (docs/notes/imx8mp-frame-floor.md,
-# "Waits per swap"): the latch thread and yakogl_zephyr_wait_vblank on cc and
-# pthreads, about 2 s. It reads the host/ directory and the three board
-# files it compiles; the host C compiler is the one tool. Its threads run on
-# a simulated clock (host/sim_kernel.c), so the load of the host does not
-# change its numbers and it runs next to the other rows. Headers it also reads
-# (the rest of board/include, board/common, include/) are not in the key.
-scope drivers
-rowkey key_host_cc_row driver/zephyr/lib/board/imx8mp/host driver/zephyr/lib/board/imx8mp/board_imx8mp.c \
-  driver/zephyr/lib/board/include/yakogl_board.h driver/zephyr/lib/board/common/board_internal.h
-step "host    imx8mp latch model: waits per swap" driver/zephyr/lib/board/imx8mp/host/run.sh
-# The glmark2 image's PERF page (src/gm_perf_page.h) packed on the host and
-# decoded by `yakogl-tools record`, which run.sh builds with cargo when
-# YAKOGL_TOOLS is unset, so the toolchain and the tool's crate are in the key.
-scope drivers samples toolscrate
-rowkey key_perf_page_row driver/samples/zephyr/glmark2/host driver/samples/zephyr/glmark2/src/gm_perf_page.h \
-  driver/zephyr/lib/board/include/yakogl_record.h driver/rust/src/board/record.rs
-step "host    glmark2 PERF page: packed and decoded by yakogl-tools record" \
-  driver/samples/zephyr/glmark2/host/run.sh
-# The map --changed selects rows by, pinned path by path, and the plans of
-# a docs, a V3D, a gl_test and a shared-layer change.
-scope tools local
-step "tools   check.sh --changed: the path-to-scope map and four plans" tools/check_scope_selftest.sh
-# cargo_test's cache: a recorded binary is skipped, a new key runs it again,
-# a failing binary is named and never recorded.
-# It writes probe files into the checkout, so it runs alone (w:tree).
-uses w:tree
-step "tools   check.sh test cache: record, skip, run again on a new key" tools/check_testcache_selftest.sh
-# The row pool (--jobs): the same log with one job and four, and a lane
-# that orders a writer before its reader.
-step "tools   check.sh --jobs: the log in order, the counts, a lane" tools/check_pool_selftest.sh
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every

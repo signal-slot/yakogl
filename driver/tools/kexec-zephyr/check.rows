@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The board runners' tools of driver/tools/kexec-zephyr (tools/check_rows.py
+# --blocks). Their default scope is driver/check.rows's claim (drivers).
+
+# RUN the board setup script, do not read it.
+#
+# board-sudo-setup.sh shipped unrunnable: the fault-record wrapper's heredoc
+# expanded $FAULT_RECORD_ADDR at line 132 while the default that sets it sat at
+# line 207, so under `set -u` it died with "unbound variable" the first time
+# anyone ran it from a clean environment -- which was the user, installing the
+# wrapper this work is blocked on. It had been reviewed by reading.
+#
+# --dry-run prints what it would install and touches no machine, so the gate can
+# execute it. `env -u` is the point: inheriting the variable from the developer's
+# shell is exactly how the defect stayed invisible here.
+row: tools   board-sudo-setup.sh --dry-run runs from a clean environment
+run: env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid
+  driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
+scope: tools
+
+# The board lock every board runner takes (board_lock.sh), without a board:
+# a second taker refuses at once and names the holder's pid and script, and
+# nanopc-t6.sh sources it with LOCK_WAIT 0 (a jump never waits onto a later
+# session); who_remote.sh, the runner's check for remote sessions on the
+# board, leaves out the ssh command it runs in and names every other. Every
+# check line of the script must run.
+row: tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits
+run: driver/tools/kexec-zephyr/board_lock_selftest.sh
+scope: tools drivers
+
+# The judge of a NanoPC-T6 record (t6-verdict.sh, what nanopc-t6.sh's record
+# is read with), without a board: the predicted records in testdata/ pass,
+# and each altered record (a line missing, a value off, a stop line) gets its
+# exit code, verdict line and per-line counts. About 11 s. No input key: it
+# runs every time.
+row: tools   t6-verdict.sh: the predicted records pass, each altered record is named
+run: driver/tools/kexec-zephyr/t6-verdict-test.sh

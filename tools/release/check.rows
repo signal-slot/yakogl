@@ -4,3 +4,29 @@
 # The redaction scan's allow list: the redaction_scan test target reads it.
 paths: redaction-scan.allow
 scope: tests
+
+# The release tools' rows (tools/check_rows.py --blocks). This directory
+# claims redaction-scan.allow only, so each row names its scope.
+
+# The redaction scan (docs/release/checklist.md line 8): its self-test, then
+# the public classes over HEAD. Exit 3 (private classes not run) and 0 pass;
+# exit 1 (an H/M finding) and 2 (the scan could not run) fail the row.
+# Every tracked file is read, so any changed path reaches it: a tools/ or
+# docs/ change never reaches the cargo test that runs the same scan (#4199).
+row: tools   redaction scan (self-test, then public classes over HEAD)
+run: bash -c 'python3 -I tools/release/redaction-scan.py --self-test | grep -q "self-test passed" &&
+  { python3 -I tools/release/redaction-scan.py HEAD; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }'
+scope: licence
+
+# tools/release/make-snapshot.py, the snapshot tool of the public repository
+# (#1606 step 7), against a throwaway fixture repository: the snapshot is one
+# root commit with no parent, the exclusions are out of its tree and of its
+# working tree, the kept paths equal the revision's byte for byte (paths,
+# modes and blob ids), author, date and hash come from the arguments or the
+# environment with no host identity in the commit, and the refusals: a dirty
+# source, a missing revision, a non-empty outdir, a malformed or stale list,
+# a kept gitlink (about 1 s). It writes nothing outside its temporary
+# directory, so it runs beside the other rows.
+row: tools   make-snapshot.py: one root commit, exclusions, refusals
+run: python3 -I tools/release/make-snapshot.py --self-test
+scope: tools
