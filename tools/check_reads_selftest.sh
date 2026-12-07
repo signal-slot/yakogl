@@ -34,10 +34,14 @@ command -v cc > /dev/null 2>&1 || { echo "check_reads_selftest: no cc for tools/
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/check_reads.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
-# A stand-in tree, committed: two documents, two tools, a listed directory.
+# A stand-in tree, committed: two documents, two tools, a listed directory,
+# a package with a test, and build output .gitignore ignores.
 tree=$tmp/tree
-mkdir -p "$tree/docs" "$tree/tools" "$tree/data" || exit 1
-for f in docs/a.md docs/b.md tools/a.sh tools/b.sh tools/c.py data/one.txt data/two.txt; do echo "$f" > "$tree/$f"; done
+mkdir -p "$tree/docs" "$tree/tools" "$tree/data" "$tree/tests" || exit 1
+for f in docs/a.md docs/b.md tools/a.sh tools/b.sh tools/c.py data/one.txt data/two.txt Cargo.toml tests/t.rs; do
+  echo "$f" > "$tree/$f"
+done
+echo build/ > "$tree/.gitignore"
 git -C "$tree" init -q && git -C "$tree" add . && git -C "$tree" -c user.name=t -c user.email=t@t commit -qm t || exit 1
 commit=$(git -C "$tree" rev-parse HEAD)
 root=$(cd "$tree" && pwd -P)
@@ -64,10 +68,26 @@ mkdir -p "$tmp/target/debug/.fingerprint/pkg-$h" "$tmp/target/debug/deps" || exi
 printf 'x: docs/b.md\n' > "$tmp/target/debug/deps/pkg-$h.d"
 printf 'P 1.1\n' > "$tr/95.5"
 printf 'P 95.5\ne /usr/bin/cargo\no %s/target/debug/.fingerprint/pkg-%s/dep-lib-pkg\n' "$tmp" "$h" > "$tr/96.6"
+# row K: a cargo test row. Cargo lists tests/ and looks for a config file
+# that is not there; the test binary, run by the row's shell, reads
+# data/one.txt and looks for data/opt.txt, which is not there.
+printf 'P 1.1\n' > "$tr/100.5"
+printf 'P 100.5\ne /usr/bin/cargo\nd %s/tests\ns %s/tests/t.rs\ns %s/.cargo/config.toml\n' "$root" "$root" "$root" > "$tr/101.6"
+printf 'P 100.5\ne %s/target/debug/deps/t-%s\no %s/data/one.txt\ns %s/data/opt.txt\n' "$tmp" "$h" "$root" "$root" > "$tr/102.7"
+# row L: git ls-files with pathspecs, from the top and from tools/
+printf 'P 1.1\ng %s\x1fls-files\x1f-z\x1f--\x1fdata\ng %s/tools\x1fls-files\x1fc.py\ng %s\x1fls-files\x1f-s\x1fdocs\n' \
+  "$root" "$root" "$root" > "$tr/110.5"
+# row M: lists the top of the tree, looks for tools/new.sh and for build
+# output (ignored)
+printf 'P 1.1\nd %s\ns %s/tools/new.sh\ns %s/build/x.o\n' "$root" "$root" "$root" > "$tr/120.5"
+# row N: ls-files with a magic pathspec: every name
+printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\n' "$root" > "$tr/130.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
 printf 'd %s\nb %s\n' "$tmp/x.d" "$tmp/output" > "$tmp/deps/F"
+printf 't: tests/t.rs\n# env-dep:CARGO_PKG_NAME=t\n' > "$tmp/t.d"
+printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
 {
   printf 'A\tok\t10.5\t-\tbash\ttools/a.sh\n'
   printf 'B\tok\t20.5\t-\tbash\ttools/b.sh\n'
@@ -79,7 +99,10 @@ printf 'd %s\nb %s\n' "$tmp/x.d" "$tmp/output" > "$tmp/deps/F"
   printf 'H\tok\t80.5\t-\tnothing_traced\n'
   printf 'I\tok\t90.5\t%s\tcargo_test\n' "$tmp/deps/I"
   printf 'J\tok\t95.5\t%s\tcargo_build\n' "$tmp/deps/J"
-  printf '#tree data\n'
+  printf 'K\tok\t100.5\t%s\tcargo_test\n' "$tmp/deps/K"
+  printf 'L\tok\t110.5\t-\tls_files\n'
+  printf 'M\tok\t120.5\t-\tlooks\n'
+  printf 'N\tok\t130.5\t-\tls_files\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -88,9 +111,8 @@ import json, sys
 r = json.load(open(sys.argv[1]))
 print("commit " + r["commit"])
 for label, v in sorted(r["rows"].items()):
-    print(label + " files " + " ".join(v["files"]))
-    print(label + " dirs " + " ".join(v["dirs"]))
-    print(label + " git " + " ".join(v["git"]))' "$tmp/record.json")
+    for k in sorted(v):
+        print(label + " " + k + " " + " ".join(x or "." for x in v[k]))' "$tmp/record.json")
 has "reduce: the record names its commit" "commit $commit" "$rec"
 has "reduce: a row's files, its children's and grandchildren's included" "A files data/one.txt docs/a.md tools/a.sh" "$rec"
 has "reduce: a directory a row listed" "A dirs data" "$rec"
@@ -98,21 +120,34 @@ hasnt "reduce: a row whose own program is not among its reads has no record (the
 hasnt "reduce: a row that failed has no record (its reads stop where it failed)" "C files tools/a.sh" "$rec"
 has "reduce: git show <rev>:<path> reads the path, git rev-parse no file, git's own looks are not reads" "D files docs/b.md" "$rec"
 has "reduce: git grep reads every file" "E git contents" "$rec"
-has "reduce: git ls-files reads the names" "F git names" "$rec"
-has "reduce: cargo's own looks are not reads; its units' dep-info, the build scripts' inputs and the test tree paths are" \
-  "F files data/one.txt data/two.txt docs/a.md docs/b.md tools/c.py" "$rec"
+has "reduce: git ls-files of the whole tree reads every name" "F git names" "$rec"
+has "reduce: cargo's own looks are not reads; its units' dep-info and the build scripts' inputs are" \
+  "F files docs/a.md docs/b.md tools/c.py" "$rec"
+has "reduce: a directory a build script's rerun-if-changed names is listed" "F dirs docs" "$rec"
 hasnt "reduce: a row that ran cargo with no dep-info has no record" "I files " "$rec"
-has "reduce: a unit cargo found fresh is known by its fingerprint, and the test tree paths only come with cargo_test" "J files docs/b.md" "$rec"
+has "reduce: a unit cargo found fresh is known by its fingerprint" "J files docs/b.md" "$rec"
 has "reduce: git in another repository reads nothing of the tree" "G git " "$rec"
 hasnt "reduce: a row the trace never saw has no record" "H files " "$rec"
+# issue #25328: a test row read every file under TEST_TREE_PATHS, so one
+# change there reached every test row. Now a binary's own reads are its row's.
+has "reduce: a test binary's reads at run time are its row's, and nothing else of the test tree" \
+  "K files data/one.txt tests/t.rs" "$rec"
+has "reduce: a path a test binary or cargo looked for and did not find is a probe" "K probes .cargo/config.toml data/opt.txt" "$rec"
+has "reduce: cargo's listing of tests/ is not in the record (discovery: plan answers it by scopes)" "K dirs " "$rec"
+has "reduce: the pathspecs of ls-files that prints names, from the top and from a directory" "L ls_names data tools/c.py" "$rec"
+has "reduce: ls-files -s prints what the contents are" "L ls_contents docs" "$rec"
+has "reduce: ls-files with pathspecs reads no whole tree" "L git " "$rec"
+has "reduce: the top of the tree listed (\"\", printed .)" "M dirs ." "$rec"
+has "reduce: a probe that .gitignore ignores is not kept" "M probes tools/new.sh" "$rec"
+has "reduce: ls-files with a magic pathspec reads every name" "N git names" "$rec"
 
-# plan <stale labels> <paths...>: tools/check_reads.py plan in the stand-in tree
+# plan <stale labels> <base> <paths...>: tools/check_reads.py plan in the stand-in tree
 plan() {
   printf '%s\n' "$1" > "$tmp/stale"
   shift
   (cd "$tree" && python3 -I "$top/tools/check_reads.py" plan "$tmp/record.json" "$tmp/stale" "$@")
 }
-out=$(plan "" docs/a.md)
+out=$(plan "" HEAD docs/a.md)
 has "plan: a row the record answers for is valid" "valid A" "$out"
 # issue #25243: tools/cts/RESULTS.md, read by one tools row (cts-selftest
 # check 38), changed alone; the docs scope did not reach that row and main
@@ -120,20 +155,71 @@ has "plan: a row the record answers for is valid" "valid A" "$out"
 has "plan: the #25243 case, a document reaches the row that read it" "want A" "$out"
 hasnt "plan: a row that did not read the document is not reached" "want D" "$out"
 has "plan: a row that reads every file is reached by any path" "want E" "$out"
-out=$(plan "" tools/a.sh)
+has "plan: an ls-files -s pathspec is reached by a changed content under it" "want L" "$out"
+out=$(plan "" HEAD tools/a.sh)
 hasnt "plan: a row that reads the names is not reached by a changed content" "want F" "$out"
-out=$(plan "A" docs/a.md)
+out=$(plan "A" HEAD docs/a.md)
 hasnt "plan: a row whose definition changed since the record answers by its scopes, not its record" "valid A" "$out"
-out=$(plan "ALL" docs/a.md)
+out=$(plan "ALL" HEAD docs/a.md)
 hasnt "plan: when the machinery changed, no record answers" "valid D" "$out"
-echo new > "$tree/docs/new.md"
-out=$(plan "" docs/new.md)
-has "plan: a new path no record knows reaches by its scopes (wide)" "wide docs/new.md" "$out"
-has "plan: a new path reaches a row that reads the names" "want F" "$out"
+
+# Rule 1: a test row is reached by what its binaries read, not by the test tree.
+out=$(plan "" HEAD data/two.txt)
+hasnt "plan: a test row is not reached by a file its binaries did not read" "want K" "$out"
+out=$(plan "" HEAD data/one.txt)
+has "plan: a test row is reached by a file its binary read at run time" "want K" "$out"
+hasnt "plan: an ls-files pathspec is not reached by a changed content when only names were printed" "want L" "$out"
+
+# Rule 2: ls-files reaches by its pathspecs, for added and removed paths.
+out=$(plan "" HEAD data/three.txt)
+has "plan: an added path under an ls-files pathspec reaches the row" "want L" "$out"
+has "plan: an added path reaches a row that reads every name" "want F" "$out"
+has "plan: an added path reaches a row that reads every name through a magic pathspec" "want N" "$out"
+out=$(plan "" HEAD tools/d.py)
+hasnt "plan: an added path outside the ls-files pathspecs does not reach the row" "want L" "$out"
+
+# Rule 3: an added path reaches the rows that list its directory or looked
+# for it, and is wide only where the record cannot answer.
+out=$(plan "" HEAD docs/new.md)
+hasnt "plan: an added document is not wide: the record answers for it" "wide docs/new.md" "$out"
+has "plan: an added path reaches a row that listed its directory" "want F" "$out"
+hasnt "plan: an added path does not reach a row that listed another directory" "want A" "$out"
+hasnt "plan: an added path does not reach a row that listed the top of the tree, which it does not change" "want M" "$out"
+hasnt "plan: an added path does not reach a test row that did not list or look for it" "want K" "$out"
+out=$(plan "" HEAD data/sub/x.txt)
+has "plan: a path added in a new directory reaches the row that listed the directory it lands in" "want A" "$out"
+out=$(plan "" HEAD tools/new.sh)
+has "plan: an added path reaches a row that looked for it by name" "want M" "$out"
+out=$(plan "" HEAD data/opt.txt)
+has "plan: an added path reaches the test row whose binary looked for it" "want K" "$out"
+out=$(plan "" HEAD .cargo/config.toml)
+has "plan: an added path reaches the cargo row that looked for it" "want K" "$out"
+out=$(plan "" HEAD NEW.md)
+has "plan: an added path at the top reaches a row that listed the top" "want M" "$out"
+out=$(plan "" HEAD tests/u.rs)
+has "plan: an added target of a package is wide: cargo's discovery is not traced" "wide tests/u.rs" "$out"
+hasnt "plan: an added target reaches no test row by the record (by scopes, in check.sh)" "want K" "$out"
+out=$(plan "" HEAD build/gen.rs)
+has "plan: an added path .gitignore ignores is wide (its probes are not kept)" "wide build/gen.rs" "$out"
 git -C "$tree" rm -q data/two.txt || exit 1
-out=$(plan "" data/two.txt)
+out=$(plan "" HEAD data/two.txt)
 has "plan: a path removed under a directory a row listed reaches it" "want A" "$out"
 hasnt "plan: a path known at the record's commit is not wide" "wide data/two.txt" "$out"
+hasnt "plan: a removed path that leaves its directory does not change the top's listing" "want M" "$out"
+git -C "$tree" rm -q data/one.txt || exit 1
+out=$(plan "" HEAD data/one.txt data/two.txt)
+has "plan: removing the last files of a directory changes the listing above it" "want M" "$out"
+git -C "$tree" reset -q --hard || exit 1
+
+# The change from the record's commit to the base: a row it reaches may
+# read other files now, and reaches by its scopes.
+echo edited >> "$tree/tools/c.py"
+git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
+out=$(plan "" HEAD docs/a.md)
+has "plan: the change since the record is counted" "drift 1 2" "$out"
+hasnt "plan: a row that read a file changed since the record does not answer by it" "valid F" "$out"
+has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
+has "plan: and is reached by what it read" "want A" "$out"
 
 # The real shim on a small row: its shell's own builtins (a $(<file) read and
 # a [ -f ] test), a child process and a git command, all under the tree.
@@ -151,17 +237,23 @@ hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 
 # check.sh with a record of this tree: a recorded row is reached by what it
 # read, a recorded row that did not read the path is skipped, a row with no
-# record reaches by its scopes, a new path reaches by its scopes.
+# record reaches by its scopes; an added document reaches no recorded row
+# that did not list docs/, an added test target reaches the recorded test
+# rows by its scopes and targets (cargo's discovery is not traced).
 unset YAKOGL_CHECK_CONFIGS MESA_V3D_TREE CCFARM_DEPS_DIR
 export CONNECTED_DEPS_DIR=$top/build/check/no-layout
 reader="tools   tools/check_rows_selftest.sh"
 other="tools   tools/check_selftests_selftest.sh"
+# a test row of this tree, the first one a test file declares
+IFS=$'\t' read -r _ tfeat ttarget tform _ < <(python3 -I tools/check_rows.py)
+if [ "$tform" = every-declared ]; then testrow="test    $tfeat (tests/$ttarget.rs, every declared test)"; else testrow="test    $tfeat (tests/$ttarget.rs)"; fi
 python3 -I -c '
 import json, sys
 json.dump({"commit": sys.argv[1], "rows": {
     sys.argv[2]: {"files": ["tools/check_rows.py", "docs/ci.md"], "dirs": [], "git": []},
-    sys.argv[3]: {"files": ["tools/check_selftests.py"], "dirs": [], "git": []}}}, open(sys.argv[4], "w"))' \
-  "$(git rev-parse HEAD)" "$reader" "$other" "$tmp/here.json" || exit 1
+    sys.argv[3]: {"files": ["tools/check_selftests.py"], "dirs": [], "git": []},
+    sys.argv[4]: {"files": ["tests/%s.rs" % sys.argv[5]], "dirs": [], "git": []}}}, open(sys.argv[6], "w"))' \
+  "$(git rev-parse HEAD)" "$reader" "$other" "$testrow" "$ttarget" "$tmp/here.json" || exit 1
 cp tools/check.sh "$tmp/record-check.sh" || exit 1
 gate_plan() {
   YAKOGL_CHECK_READS=$tmp/here.json YAKOGL_CHECK_READS_SCRIPT=$tmp/record-check.sh YAKOGL_CHECK_PLAN=1 \
@@ -169,16 +261,50 @@ gate_plan() {
 }
 gate_plan docs/ci.md > "$tmp/known" &
 gate_plan docs/a-new-document.md > "$tmp/new" &
+gate_plan tests/check_reads_selftest_new_target.rs > "$tmp/newtest" &
 wait
 out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: the recorded row that did not read it is skipped" "skip  $other" "$out"
+has "check.sh: the recorded test row that did not read it is skipped" "skip  $testrow" "$out"
 printf '%s\n' "$out" | grep -qE '^plan  tools   cts-selftest\.sh '
 check "check.sh: a row with no record reaches by its scopes (a document still reaches the tools rows)" $?
-printf '%s\n' "$out" | grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 2 row\(s\) answer by what they read, 1 of them reached; 0 path\(s\) new since it'
+printf '%s\n' "$out" | grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for'
 check "check.sh: it says how many rows the record answers for" $?
 out=$(cat "$tmp/new")
-has "check.sh: a new document reaches the recorded rows by its scopes" "plan  $other" "$out"
+has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
+has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
+printf '%s\n' "$out" | grep -qE '^plan  tools   cts-selftest\.sh '
+check "check.sh: an added document reaches a row with no record by its scopes" $?
+out=$(cat "$tmp/newtest")
+has "check.sh: an added test target reaches the recorded test rows by its scopes and targets" "plan  $testrow" "$out"
+has "check.sh: an added test target does not reach a recorded tools row" "skip  $other" "$out"
+printf '%s\n' "$out" | grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) it cannot answer for, by their scopes: .*tests'
+check "check.sh: it names the added path it cannot answer for, and its scopes" $?
+
+# A recording run of a real test row (the small package yakogl-tools): a
+# binary that passed before is run again, so the record names what it reads
+# at run time (driver/tools/pvrlab/gl_test.c, which its tests open), and
+# none of TEST_TREE_PATHS that it does not read.
+if command -v cargo > /dev/null 2>&1; then
+  cache=$(mktemp -d "$top/build/check/reads-cache.XXXXXX") || exit 1
+  env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_RECORD=deadbeef \
+    tools/check.sh --cargo-test -p yakogl-tools > "$tmp/first" 2>&1
+  out=$(env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_READS_RECORD="$tmp/rec" \
+    tools/check.sh --cargo-test -p yakogl-tools 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+  rm -rf "$cache"
+  printf '%s\n' "$out" | grep -qE 'test binaries: [1-9][0-9]* run, 0 skipped'
+  check "recording: every test binary runs, none is skipped as passed before" $?
+  rec=$(python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"]
+print("\n".join("file " + f for f in r["files"]))
+print("\n".join("names " + s for s in r["ls_names"] + r["ls_contents"] + r["git"]))' "$tmp/rec/record.json" 2>&1)
+  has "recording: the record names a file a test binary reads at run time" "file driver/tools/pvrlab/gl_test.c" "$rec"
+  hasnt "recording: the record does not name a file of TEST_TREE_PATHS no binary reads" "file tools/mali/check.sh" "$rec"
+  printf '%s\n' "$rec" | grep -q '^names '
+  check "recording: the test cache's keys (ls-files -s of TEST_TREE_PATHS) are not the row's reads" $((!$?))
+fi
 cd "$top" || exit 2
 checks_end || fails=$((fails + 1))
 echo "check_reads_selftest: $fails failed"
