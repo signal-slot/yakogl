@@ -137,9 +137,18 @@ limits the list to a scene.
 
 Pairing with the runner (`tools/board-stm32mp2.sh`):
 
-- `RUN_BOUND` (default 120 s) is the bound on the image's end, and the wait is
-  `RUN_BOUND + RETURN_BOUND` (180 s). A 33-scene run needs
-  **`RUN_BOUND=900`** (the lifetime), so the total is 1080 s.
+- `RUN_BOUND` (default 120 s) is the bound on the image's end, and
+  `RETURN_BOUND` (default 180 s) the bound on Linux coming back after it; the
+  wait is `RUN_BOUND + RETURN_BOUND` (300 s by default), counted from the
+  reboot command. The image's own clock starts later: Linux shuts down and
+  U-Boot loads the image first, and the layer's lifetime (900 s) counts from
+  the image's boot. So `RUN_BOUND=900` is too short: boot plus the lifetime
+  already exceeds it. A 33-scene run must pass **`RUN_BOUND=960`** (the
+  lifetime plus about 60 s of lead-in; the runner header says the same), and
+  the total wait is then 960 + 180 = 1140 s. A normal run ends on its own at
+  about 345 s; the 960 s only matters when the image hangs or never prints its
+  end, so the wait is not cut short by the layer's reset.
+  The runner's defaults stay as they are: a session passes its own bound.
   The runner is item runner-glmark2's.
 - A one-scene run (`-b build`) ends at the end of that scene; the lifetime is
   only the upper bound.
@@ -189,7 +198,7 @@ The glmark2 side:
 | --- | --- | --- | --- |
 | 1 | The double claim, the display chain in the glmark2 DK overlay and a layout that holds | `driver/samples/zephyr/glmark2/boards/stm32mp257f_dk_*` | done (448e4b6ad, 110080eb1; the VM window fixed here) |
 | 2 | `board_window()` / `board_show()` over the LTDC | `driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c` | done (in the tree) |
-| 3 | The runner holds a long run (`RUN_BOUND=900`) and keeps the whole console log | `tools/board-stm32mp2.sh` | done (item runner-glmark2) |
+| 3 | The runner holds a long run (`RUN_BOUND=960`) and keeps the whole console log | `tools/board-stm32mp2.sh` | done (item runner-glmark2) |
 | 4 | The first run: `-b build`, then a few scenes, then all 33, with a KVM picture per scene | board session | runs done (section 6); the KVM pictures are **open** (no screenshot in either session) |
 | 5 | The per-scene table, score and causes | this note | done (section 6); the by-eye column is pending |
 | 6 | One shared display overlay for gl_test, gc_triangle and glmark2 instead of three copies | `driver/zephyr/lib/board/stm32mp2/**` | open |
