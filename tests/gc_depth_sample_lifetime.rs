@@ -40,8 +40,8 @@
 //!   once per warm frame (the count of gc_scene_kicks_depth_tpu.rs), and the
 //!   knob's answer is no throughout.
 //!
-//! * `a_new_context_inherits_no_render_target_marks` (#[ignore]): a defect of
-//!   the GL core, described at the test.
+//! * `a_new_context_inherits_no_render_target_marks`: a context in the slot
+//!   of a destroyed one takes none of its render-into marks.
 //!
 //! What it cannot show: that the texture unit reads the surface (the board's
 //! case 222), and the memory reuse of an evicted cache slot (`victim` skips a
@@ -596,17 +596,14 @@ fn a_texture_larger_than_the_surface_is_refused_by_name() {
     });
 }
 
-/// Defect (src/gl, #397's): `gl_context_destroy` does not clear the render-into
-/// marks (`framebuffer::TARGET_USE`, `DEPTH_TARGET`; only a texture's delete
-/// does, `clear_target_mark`). A texture left undeleted by a destroyed context
-/// leaves its slot marked as rendered into by a kick that no longer exists, so
-/// the next context's texture in that slot looks like a render target: a
-/// depth clear alone, sampled, finds a non-zero `texture_target_use`, skips
-/// the CPU resolve that would give the clear value (0 resolves, not 1) and the
-/// draw samples cleared-to-zero texels. Fix: `clear_target_mark` for every
-/// slot of the context in `gl_context_destroy` (or at its create).
+/// A context made in the slot of a destroyed one inherits none of its
+/// render-into marks (`framebuffer::TARGET_USE`, `DEPTH_TARGET`;
+/// `framebuffer::reset_target_marks` at the slot's start, #25433). The first
+/// context leaves its texture undeleted and marked; the next one's texture in
+/// that slot holds only a depth clear, and its sampling draw resolves the
+/// clear value into the texels (1 resolve) instead of taking the old mark as
+/// its own render and sampling texels nothing wrote.
 #[test]
-#[ignore = "gl_context_destroy leaves framebuffer::TARGET_USE marks: the next context's texture in the slot looks rendered into"]
 fn a_new_context_inherits_no_render_target_marks() {
     rig(1, || {
         let s = shadow_scene(W, H);
@@ -636,9 +633,18 @@ fn knob_off_resolves_once_a_frame() {
         let (counts, _) = run_with(
             Gpu::Done,
             scene,
+            /* the knob is set and read only in the hooks, where the harness's
+             * lock is held: the other tests of this binary set it too, and a
+             * process that ran none of them starts at the product default */
             Hooks {
                 after_init: Some(Box::new(|| {
-                    assert_eq!(gc_debug_set_depth_tpu(0), 0, "the knob starts at 0");
+                    gc_debug_set_depth_tpu(0);
+                })),
+                after_frame: Some(Box::new(|n| {
+                    if n == FRAMES {
+                        /* the answer is no with it off, for any id */
+                        assert!(!gc_depth_sampled(0x4000_0001, W, H));
+                    }
                 })),
                 ..Hooks::default()
             },
@@ -648,6 +654,4 @@ fn knob_off_resolves_once_a_frame() {
             assert_eq!(c.resolves, 1, "{name} frame {}: one CPU depth resolve a frame: {counts:?}", FIRST_COUNTED + n);
         }
     }
-    /* and the answer is no with it off, for any id */
-    assert!(!gc_depth_sampled(0x4000_0001, W, H));
 }
