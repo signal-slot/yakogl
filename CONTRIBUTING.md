@@ -71,7 +71,7 @@ pull request (step 1 above).
 - The full run checks formatting, clippy (no warnings), the tests in every
   feature configuration, the C check programs, the generated files, the
   product archives, the Python tools, and the Zephyr image builds. On a CI
-  runner (8 cores, 3 compiler slots) a run that reaches every scope takes
+  runner (8 cores, 12 GB) a run that reaches every scope takes
   about 2 h 45 min (`.github/workflows/gate.yml`, comment above
   `timeout-minutes`); `--quick` takes from tens of minutes to over an hour
   depending on the host and the tree (cold or warm). No file keeps the row
