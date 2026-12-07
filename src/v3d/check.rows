@@ -9,3 +9,14 @@ row: cc      v3d FFI layout pins
 run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
   src/v3d/ffi_layout_check.c
+
+# The library's tests in the Pi 4's ES 2.0 image configuration: the V3D
+# feature set with `report-es2`, which the C builds turn on by default
+# (CMake and Kconfig YAKOGL_REPORT_ES2; the dEQP-GLES2 image of
+# driver/samples/zephyr/deqp). All of them, not a filter: tests that need
+# ES 3.0 say so with cfg(not(feature = "report-es2")), and the tests that
+# only this build compiles (separate depth and stencil images, which ES 3.0
+# 4.4.4.2 refuses) run here and nowhere else.
+row: test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 (--lib)
+run: cargo_test --no-fail-fast --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --lib
