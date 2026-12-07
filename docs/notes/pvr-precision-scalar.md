@@ -18,7 +18,7 @@ matrix cases (`SH-PREC-MAT`) are out of scope here.
 
 ## 1. The cases
 
-All 20 lines of `docs/es3/am62p-gles3-notpass.tsv` that `SH-PREC` takes are
+All 20 lines of `27411c9c0:docs/es3/am62p-gles3-notpass.tsv` that `SH-PREC` takes are
 **QualityWarning**, not Fail. Each carries the message "Shader output 0 has
 low-quality shader precision". There are two functions:
 

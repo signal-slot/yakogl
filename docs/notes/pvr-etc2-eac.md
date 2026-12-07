@@ -15,7 +15,7 @@ dEQP-GLES3 cases that `tools/cts/am62p-notpass-causes.py` sorted into cause
 `NS-ETC` (NotSupported) on the AM62P's PowerVR BXS-4-64 at build `ad2b5ed`. It
 says where they were refused, what the TPU can do, the design the code
 follows, and what is left. Code addresses are of main `d0b05e3f`
-(2026-11-30); line numbers drift, function names are the address. The board numbers are those of `docs/es3/am62p-gles3-notpass.tsv`.
+(2026-11-30); line numbers drift, function names are the address. The board numbers are those of `5e4ee804b:docs/es3/am62p-gles3-notpass.tsv`.
 Its rows 39-45 were run at `b25997e4` on 2026-11-28 (commit `0ddd88e3`). The
 ETC/EAC sampling code (`src/gl/texture.rs` compressed and decode paths,
 `src/gl/etc2_store.rs`, `src/backend.rs` `PVR_SAMPLED_TEXFMTS`,

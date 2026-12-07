@@ -26,7 +26,7 @@ word the driver sets wrongly, and neither is a defect. All 9 are accepted.
 
 ## 1. The cases
 
-From `docs/es3/am62p-gles3-notpass.tsv` (rows 11-21, build `b25997e4`, run
+From `14a8225c1:docs/es3/am62p-gles3-notpass.tsv` (rows 11-21, build `b25997e4`, run
 2026-11-27). All names are under `dEQP-GLES3.functional.rasterization.`.
 
 | # | Case | Message in the TSV | Group |

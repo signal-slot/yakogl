@@ -6,7 +6,7 @@
 
 Every string the V3D back end (`src/v3d`) can refuse a draw with, where it
 is, the ES 3.0 feature behind it, who works on it, and the dEQP-GLES3 rows
-of `docs/es3/pi4-gles3-fails.tsv` it most likely costs. Read at `a8e79b52`
+of `ae6c5c4ca:docs/es3/pi4-gles3-fails.tsv` it most likely costs. Read at `a8e79b52`
 (code) with the rows of the 925dbca9 / 0ff58329 runs (21 of 91 images, 1,383
 rows: 740 Fail, 535 NotSupported, 99 NoResult, 4 QualityWarning, 2
 ResourceError).

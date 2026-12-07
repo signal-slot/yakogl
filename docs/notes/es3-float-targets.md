@@ -25,7 +25,7 @@ Facts from board runs say so. What came from a measurement of another item
    (`src/gl/framebuffer.rs:646`), and dEQP
    `fbo.completeness.renderable.{renderbuffer,texture}.color0.r32f` fail
    "Framebuffer checked as complete, expected incomplete" on the AM62P
-   (`docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4 (image FB1).
+   (`fda14025b:docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4 (image FB1).
 3. Chosen: option **A+B**, i.e. keep not claiming `GL_EXT_color_buffer_float`,
    keep claiming the half-float extension, and make R32F follow the same rule
    as RG32F and RGBA32F (section 6). No back end work.
@@ -57,7 +57,7 @@ So no derivate case renders into an RGBA32F or RGBA16F framebuffer.
 
 | GPU, source | sub-group | rows | class |
 |---|---|---|---|
-| AM62P, `docs/es3/am62p-gles3-notpass.tsv` | `texture.msaa4` (dfdx, dfdy, fwidth x float/vec2 highp+mediump, vec4 mediump) | 15 | **multisample**: `checkFramebufferStatus` is not complete (`:757`) |
+| AM62P, `fda14025b:docs/es3/am62p-gles3-notpass.tsv` | `texture.msaa4` (dfdx, dfdy, fwidth x float/vec2 highp+mediump, vec4 mediump) | 15 | **multisample**: `checkFramebufferStatus` is not complete (`:757`) |
 | AM62P | `texture.basic`, `texture.float_fastest`, `texture.float_nicest` (dfdx 2, dfdy 4, fwidth 2) | 8 | image compare, message "Fail" |
 | Pi 4, `tools/cts/log/2026-11-pi4-gles3-b/S10.console.txt` (the TSV has no derivate row: image S10 is not one of its 21) | `texture.msaa4` | 15 | multisample, same `:757` message |
 | Pi 4, S10 | `texture.basic` 15, `texture.float_fastest` 20, `texture.float_nicest` 20 | 55 | image compare, message "Fail" |
@@ -125,7 +125,7 @@ name, after the framebuffer is complete:
 dEQP-GLES3 decides NotSupported from the extension string: with
 `GL_EXT_color_buffer_float` absent, the 32-bit and `r11f_g11f_b10f` rows are
 NotSupported, and the 16-bit rows run when `GL_EXT_color_buffer_half_float`
-is listed. The AM62P run shows it (`docs/es3/am62p-gles3-notpass.tsv`): 183
+is listed. The AM62P run shows it (`fda14025b:docs/es3/am62p-gles3-notpass.tsv`): 183
 "Format not supported", 30 "Format not supported, requires
 GL_EXT_color_buffer_float", 6 `pbo.renderbuffer` "Renderbuffer format not
 supported", and `rg16f`/`rgb16f`/`r16f` rows that ran and failed on content

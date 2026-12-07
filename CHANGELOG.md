@@ -17,9 +17,9 @@ the project was developed in.
 
 The board results are their run records: the slices under
 `tools/cts/log/` (`tools/cts/log/README.md`). This file repeats no figure
-of them (#25294). The hand-kept results list that stood here, and
-`tools/cts/RESULTS.md` it quoted, are read at 275bb1519
-(`git show 275bb1519:CHANGELOG.md`).
+of them (#25294). The hand-kept results list that stood here, and the
+results file it quoted, are read at 275bb1519
+(`git show 275bb1519:CHANGELOG.md`, `git show 275bb1519:tools/cts/RESULTS.md`).
 
 ### Added
 

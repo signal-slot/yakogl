@@ -9,7 +9,7 @@ GL-core conversion defects of packed and half-float attributes, fixed by
 `6c9606f6`; nothing is left in `src/pvr`.
 
 This note gives the cause of the 41 `Fail` lines under
-`dEQP-GLES3.functional.vertex_arrays.*` in `docs/es3/am62p-gles3-notpass.tsv`.
+`dEQP-GLES3.functional.vertex_arrays.*` in `9c6dd0c99:docs/es3/am62p-gles3-notpass.tsv`.
 `tools/cts/am62p-notpass-causes.py` files them under rule `VA`, status `open`.
 This is cause analysis only: no code changes. Everything measured here is
 HOST-ONLY. No board was used.
@@ -178,7 +178,7 @@ host-test,gpu-powervr,shaderc-online`.
   history. `es3-draw-random.md` section 3 did rerun it, for case 118, which
   has the same check and the same shape.
 - Second GPU: the Pi 4 (V3D 4.2) whole tree has no `vertex_arrays` line in
-  `docs/es3/pi4-gles3-fails.tsv`. Its images `VA1` and `VA2` ran at
+  `9c6dd0c99:docs/es3/pi4-gles3-fails.tsv`. Its images `VA1` and `VA2` ran at
   `b1b5b845` (2026-11), a build that has the fix. The V3D also claims only
   float32, so it takes the same GL-core staging.
 

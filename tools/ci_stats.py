@@ -43,8 +43,7 @@ import hashlib
 
 API = "https://api.github.com"
 TIMEOUT_MIN = 300
-DEFAULT_ROWS = ["host-test,gpu-powervr", "host-test,gpu-vivante",
-                "check-gles3-failures-doc-selftest"]
+DEFAULT_ROWS = ["host-test,gpu-powervr", "host-test,gpu-vivante"]
 
 
 # ---------------------------------------------------------------- time, maths
@@ -523,7 +522,7 @@ def main(argv=None):
                     help="print the three measures of two --json reports side by side")
     ap.add_argument("--row", action="append", metavar="SUBSTR",
                     help="a row label (substring) whose durations to report; repeatable "
-                         "(default: the host-test powervr/vivante rows and the gles3 doc self-test)")
+                         "(default: the host-test powervr and vivante rows)")
     ap.add_argument("--same-main-hours", type=float, default=6.0,
                     help="a failing row is `shared` when another branch's run created within "
                          "this many hours failed it too (default 6)")

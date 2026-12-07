@@ -149,7 +149,7 @@ another commit, a source with no records.
 `am62p-gles3-acceptance/`: a copy of the mustpass list (`gles3-mustpass.txt`),
 the tree table (`am62p-gles3-tree.txt`) and a not-pass TSV whose header names
 two builds (`am62p-gles3-notpass-two-builds.tsv`, the header of
-`docs/es3/am62p-gles3-notpass.tsv` as of 2026-12-02 over three rows).
+`ecf9d0f36:docs/es3/am62p-gles3-notpass.tsv` as of 2026-12-02 over three rows).
 `am62p-gles3-acceptance-selftest.sh` builds its fixture repositories from these
 and from the generator under test, so it opens no live tracked list, table or
 document: a later splice of the live TSV cannot turn the self-test red. The copies

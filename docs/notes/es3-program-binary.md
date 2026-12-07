@@ -16,7 +16,7 @@ info log through a transform feedback link error (`program_binary.rs`,
 `glProgramBinary`; `src/gl/state.rs` `get_integerv`). That is a legal ES 3.0
 answer, and dEQP reports it as NotSupported. The rows:
 `shader_api.program_binary.*` are 14 NotSupported on every board
-(`docs/es3/pi4-gles3-fails.tsv`, `docs/es3/am62p-gles3-notpass.tsv`), and
+(`fec9c7419:docs/es3/pi4-gles3-fails.tsv`, `fec9c7419:docs/es3/am62p-gles3-notpass.tsv`), and
 `state_query.shader.program_binary` is 1 Fail on both boards. That Fail
 predates 6f7d7772 (see (a)).
 

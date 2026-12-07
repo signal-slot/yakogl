@@ -49,7 +49,7 @@ settles it).
 
 All of `dEQP-GLES3.functional.shaders.qualification_order.variables.valid.*`
 (`data/gles3/shaders/qualification_order.test:8-295`), each "Image
-comparison failed" in `docs/es3/am62p-gles3-notpass.tsv`. Tree row 17 holds
+comparison failed" in `926ebd5f5:docs/es3/am62p-gles3-notpass.tsv`. Tree row 17 holds
 them, counting non-comment lines of `tools/cts/am62p-gles3-tree.txt` from 0;
 the TSV header says rows 11-21 are build `b25997e4`, run 2026-11-27.
 

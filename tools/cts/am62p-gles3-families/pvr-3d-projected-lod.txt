@@ -8,7 +8,7 @@
 # docs/notes/pvr-tex-mipmap-es3.md). Under #1285; open.
 
 # Undecided (issue #25373): the hand-set family column of the retired
-# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
 # not decide it: they ran on b25997e4, where every 3D texture is the slice
 # grid that fails the whole texture.mipmap.3d group; the projected LOD defect
 # is measured on the native-3D arm; the old rules gave RC15-3d. One case a

@@ -26,8 +26,8 @@ show a wrong picture turning right. What it does show after the fix is the
 binding the back end receives, which `tests/es3_tex_filtering.rs` pins.
 
 Per-case board data: the AM62P (PowerVR) run of build `ad2b5ed`
-(2026-10-13/14, `docs/es3/am62p-gles3-notpass.tsv`). The Pi 4 list
-(`docs/es3/pi4-gles3-fails.tsv`) holds images A1, D1 and FB1-FB3 only, none
+(2026-10-13/14, `381b0f09e:docs/es3/am62p-gles3-notpass.tsv`). The Pi 4 list
+(`381b0f09e:docs/es3/pi4-gles3-fails.tsv`) holds images A1, D1 and FB1-FB3 only, none
 of the texture group; the i.MX8MP has no dEQP-GLES3 run. So the GC7000 and
 V3D rows below come from reading the back ends, not from a board.
 
@@ -153,7 +153,7 @@ totals split as above (2d: 54 picture, 18 upload, 12 draw; cube: the same;
 
 ## 2. The board figures these cases have (AM62P `ad2b5ed`)
 
-From `docs/es3/am62p-gles3-notpass.tsv` against
+From `381b0f09e:docs/es3/am62p-gles3-notpass.tsv` against
 `tools/cts/gles3-mustpass.txt`; "pass" is a mustpass case absent from the
 not-pass list.
 
@@ -322,7 +322,7 @@ shared; `host-deqp-run.sh` names such a run `70142d35-dirty`.
 
 **The `sglrGLContext.cpp:863` compile refusals are gone on the host.** The
 `ad2b5ed` board run recorded 493 cases of four groups with that message
-(`docs/es3/am62p-gles3-notpass.tsv`): `texture.specification` 323,
+(`370a28b46:docs/es3/am62p-gles3-notpass.tsv`): `texture.specification` 323,
 `texture.units` 103 (`8_units` 40, `4_units` 34, `2_units` 22, `all_units`
 7), `fbo.color.texcube`, `fbo.color.tex3d` and `fbo.color.tex2darray` 19
 each -- the 19 integer-format attachments of each group's 36 cube-face,

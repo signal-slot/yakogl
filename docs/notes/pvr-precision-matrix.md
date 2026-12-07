@@ -120,13 +120,13 @@ For comparison, `mat2` (2 × RG32UI, 4 dwords) fits the registers and passes:
 To check the counts:
 
 ```sh
-python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv
+python3 -I tools/cts/am62p-notpass-causes.py <(git show 7283204d3:docs/es3/am62p-gles3-notpass.tsv)
 ```
 
 prints `SH-PREC-MAT 144`.
 
 ```sh
-grep -P 'precision\.(matrixcompmult|outerproduct|transpose)' docs/es3/am62p-gles3-notpass.tsv | cut -f1,3 | sort | uniq -c
+grep -P 'precision\.(matrixcompmult|outerproduct|transpose)' <(git show 7283204d3:docs/es3/am62p-gles3-notpass.tsv) | cut -f1,3 | sort | uniq -c
 ```
 
 gives 54 Fail and 90 QualityWarning, with the two messages above.

@@ -8,7 +8,7 @@
 dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*	^Image comparison failed$
 
 # Undecided (issue #25373): the hand-set family column of the retired
-# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
 # not decide it: the fix 97631079 is in the build these cases ran on
 # (ab961f4e) and they still fail; the old rules gave RC8-blit-msaa. One case a
 # line until the owner decides.

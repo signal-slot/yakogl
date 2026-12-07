@@ -213,7 +213,7 @@ Mesa has too (its `fsqrt` is the same two operations). What the host knows:
   `lodBits` and its derivative precision (`derivateBits`) would give; the
   reference code is not in this tree, so the exact numbers are to be read from the dEQP source when the item starts and
   entered into the test as constants, not guessed. `docs/es3/shader-host-repro.md:98`
-  and `docs/es3/am62p-gles3-notpass.tsv:1770-1792` list the case names (the
+  and `a7d37c2a8:docs/es3/am62p-gles3-notpass.tsv:1770-1792` list the case names (the
   `sampler2d`, `2darray`, `3d`, `cube` and `isampler` forms, fragment and
   vertex, with the shadow forms).
 - The ES spec allows any `rho` between the largest component of the two

@@ -7,9 +7,9 @@
 Research for plan #330, item v3d-fbo-blit-note. Read at main `434d2695`. No
 code was changed and nothing ran on a board. Every statement marked **[inferred]**
 comes from reading the code against the dEQP source, not from a Pi 4 message:
-`docs/es3/pi4-gles3-fails.tsv` keeps a status per row and no message, and
+`959e1adf2:docs/es3/pi4-gles3-fails.tsv` keeps a status per row and no message, and
 image FB2's console (`build/f-FB2.txt`, the `925dbca9` run) is not in the tree.
-The AM62P file `docs/es3/am62p-gles3-notpass.tsv` keeps messages and has
+The AM62P file `959e1adf2:docs/es3/am62p-gles3-notpass.tsv` keeps messages and has
 the same blit group (at an older commit), which is how most causes below are
 told apart from the V3D's own.
 

@@ -15,8 +15,8 @@ viewport_quad}, constancy_{alpha_to_coverage,both,both_inverted,
 sample_coverage,sample_coverage_inverted}, depth, num_samples_{line,polygon},
 proportionality_{alpha_to_coverage,sample_coverage,sample_coverage_inverted},
 sample_coverage_invert, stencil) are NotSupported on the AM62P ("No
-multisample buffers", `docs/es3/am62p-gles3-notpass.tsv` lines 765-780;
-family `ns-default-fb-no-multisample`, `tools/cts/am62p-gles3-families.txt:34`;
+multisample buffers", `2c9e602f1:docs/es3/am62p-gles3-notpass.tsv` lines 765-780;
+family `ns-default-fb-no-multisample`, `2c9e602f1:tools/cts/am62p-gles3-families.txt:34`;
 cause rule `NS-MSAA-DEFAULT-FB`, `tools/cts/am62p-notpass-causes.py:165`;
 `docs/notes/es3-msaa-renderbuffers.md` (d)). The cause rule's text "no 4x
 EGL config on the dEQP image" is loose: the config is there, the image does

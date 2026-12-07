@@ -239,7 +239,7 @@ into the renderbuffer's single-sample `rb.mem` through the PBE `downscale`,
 as the 4x window resolves today (`pbe_reg_words(.., b.samples > 1, ..)`,
 `src/pvr/backend.rs`, the kick's PBE words). Today that holds for a 4x
 window target only; an FBO taking it is the plan for `pvr-msaa-fbo`.
-**dEQP rows** (am62p-gles3-notpass.tsv, same counts as the Pi 4): see (d). The
+**dEQP rows** (04ac35d3c:docs/es3/am62p-gles3-notpass.tsv, same counts as the Pi 4): see (d). The
 ms4 image's 16 passes say the window's 4x draw is conformant; fbo_4_samples
 is the same draw into an FBO.
 
@@ -413,8 +413,8 @@ pins with the same builder (`Target { samples: 4 }` from a renderbuffer).
 
 ## (d) Which dEQP rows each part moves
 
-Counts from `docs/es3/am62p-gles3-notpass.tsv` (PowerVR, the 1x images) and
-`docs/es3/pi4-gles3-fails.tsv` (V3D); the two files give the same count for
+Counts from `04ac35d3c:docs/es3/am62p-gles3-notpass.tsv` (PowerVR, the 1x images) and
+`04ac35d3c:docs/es3/pi4-gles3-fails.tsv` (V3D); the two files give the same count for
 each group below (`Fail` / `NotSupported`). `docs/es3/host-gles3-tip.tsv` has
 only group totals per back end, **HOST-ONLY (render verdicts meaningless)**:
 `functional.multisample` is 9 pass / 7 fail / 48 NotSupported on all three of

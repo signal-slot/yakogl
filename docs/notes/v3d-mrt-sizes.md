@@ -251,7 +251,7 @@ Pi 4 run of the dEQP groups below checks the whole.
 
 ## (g) Which dEQP rows it moves
 
-`docs/es3/pi4-gles3-fails.tsv` (read only) has 1,383 not-pass rows. The
+`c5b9c0d8d:docs/es3/pi4-gles3-fails.tsv` (read only) has 1,383 not-pass rows. The
 board logs of the run (`tools/cts/log/2026-10-31-pi4-gles3-a/`) list the
 V3D refusals by name per image (`v3d_refused_draws`, "causes:"), and none
 names "colour attachments of different sizes"; the only cause printed in

@@ -416,7 +416,7 @@ test pins the fix. `rustfmt --check` is clean on the four files.
 
 ## 7. The dEQP cases it fixes (K3)
 
-56 AM62P `Fail` lines of `docs/es3/am62p-gles3-notpass.tsv`, all "Image
+56 AM62P `Fail` lines of `472630df0:docs/es3/am62p-gles3-notpass.tsv`, all "Image
 comparison failed":
 
 - `dEQP-GLES3.functional.texture.specification.texstorage2d.format.*_cube`:

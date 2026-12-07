@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the Pi 4 `fragment_out.*` not-pass rows
 
-Research, written before any code item. `docs/es3/pi4-gles3-fails.tsv` lists
+Research, written before any code item. `d9aeb7a1c:docs/es3/pi4-gles3-fails.tsv` lists
 158 `dEQP-GLES3.functional.fragment_out.*` rows that are not Pass on the
 Pi 4 (images FR1 and FR2, run `0ff58329`, records in
 `tools/cts/log/2026-10-31-pi4-gles3-a/FR1.console.txt` and `FR2.console.txt`).

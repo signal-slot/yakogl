@@ -6,8 +6,8 @@
 
 Design, no code. Cause of `dEQP-GLES3.functional.lifetime.attach.deleted_output.buffer_transform_feedback`
 ("Writing to container with deleted attachment modified a new object"), a
-Fail on the AM62P (`docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4
-(`docs/es3/pi4-gles3-fails.tsv`, image LT). It is GL core, so it is the same
+Fail on the AM62P (`4f92b0f7a:docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4
+(`4f92b0f7a:docs/es3/pi4-gles3-fails.tsv`, image LT). It is GL core, so it is the same
 on every back end.
 
 ## 1. The sequence

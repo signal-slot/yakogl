@@ -69,7 +69,7 @@ unit plumbing itself works.
 
 ## 3. The case families
 
-`docs/es3/am62p-gles3-notpass.tsv`, the rows of build `ad2b5ed`
+`4c0392ed6:docs/es3/am62p-gles3-notpass.tsv`, the rows of build `ad2b5ed`
 (`grep texture.units`, 120 lines):
 
 | group | cases in mustpass | Compile failed | Image comparison failed | pass |

@@ -3,7 +3,7 @@
 # Fix designs for the AM62P dEQP-GLES3 fbo fails
 
 Plan #400, item fbo-rest-design. This file gives a fix design for every cause of
-the `fbo.*` Fail lines of `docs/es3/am62p-gles3-notpass.tsv`. Each design names
+the `fbo.*` Fail lines of `cf36397e0:docs/es3/am62p-gles3-notpass.tsv`. Each design names
 the case count, the cause with file:line, the change and its files, the owner and
 a host test. Two causes already have fix items of their own, `fbo-rint` and
 `fbo-msaablit`. They are listed with their counts so that the counts add up, but
@@ -28,7 +28,7 @@ which tells the suspects apart before any change is made.
 
 ## 0. Reconciliation with the TSV
 
-`awk -F'\t' '$1=="Fail" && $2 ~ /functional\.fbo\./' docs/es3/am62p-gles3-notpass.tsv | wc -l`
+`awk -F'\t' '$1=="Fail" && $2 ~ /functional\.fbo\./' <(git show cf36397e0:docs/es3/am62p-gles3-notpass.tsv) | wc -l`
 gives **167** (the other 247 `fbo.*` lines are NotSupported and are not in scope).
 
 | § | Cause | Lines | Status | Fix item / owner |

@@ -7,7 +7,7 @@
 Research, with one fix since (section 7.1, cause F2: an R8, RG8 or RG16F
 texture is drawn and cleared with its own channels only). HOST-ONLY: nothing
 in this note after section 7's board facts was measured on a board.
-`docs/es3/pi4-gles3-fails.tsv` lists 511 not-pass
+`d3c73be59:docs/es3/pi4-gles3-fails.tsv` lists 511 not-pass
 rows in `dEQP-GLES3.functional.fbo.render.*` (305) and `fbo.color.*` (206).
 This note puts every one of them in exactly one set, says which note or
 layer explains the set, and designs the `src/v3d` part of each cause that is
@@ -412,7 +412,7 @@ and `FB4.tally.txt`; the image runs `fbo.invalidate.*`, `fbo.msaa.*`,
   all seven sub-groups. Of the 308 cases of the ES 3.0 group, three pass:
   `recreate_color.rbo_r16i`, `rbo_r16ui` and `rbo_r16f` (the tsv lacks them).
 - The PowerVR on the AM62P passes the `rgba8` cases of the same group
-  (`docs/es3/am62p-gles3-notpass.tsv` has none of them), so the test and the
+  (`05888810e:docs/es3/am62p-gles3-notpass.tsv` has none of them), so the test and the
   GL core are not what is wrong everywhere.
 - The Pi 4 passes the ES 2.0 `fbo.render` of the same harness (17,126 cases,
   0 fail, `46f93767`, `05888810e:tools/cts/RESULTS.md`), which compares with
@@ -496,7 +496,7 @@ a GL error the replay does not issue.
 
 The board run of `87881c78` (Raspberry Pi 4, image FB4,
 `tools/cts/log/2026-11-pi4-gles3-87881c78-fbo/FB4.console.txt`, the record
-`docs/es3/pi4-gles3-fails.tsv` takes these rows from) ran the 308
+`d3c73be59:docs/es3/pi4-gles3-fails.tsv` takes these rows from) ran the 308
 `fbo.render` cases: 3 pass, 30
 `NotSupported` (`GL_EXT_color_buffer_float`, set A), **275 `Fail`, every one
 `Image comparison failed`**. No case reports a GL error, an incomplete

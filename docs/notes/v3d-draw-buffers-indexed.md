@@ -4,7 +4,7 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-Research, written before any code item. `docs/es3/pi4-gles3-fails.tsv` lists
+Research, written before any code item. `9ec7a66a0:docs/es3/pi4-gles3-fails.tsv` lists
 76 `dEQP-GLES3.functional.draw_buffers_indexed.*` rows, all `NotSupported`,
 all from image D1 (`build/f-D1.txt`, the 925dbca9 run). This note sorts them
 by cause, says what the V3D 4.2 hardware has per render target (Mesa 26.2.1
@@ -44,7 +44,7 @@ not yet emit.
   not supported` (line 1245) checked first; else `Extension
   GL_EXT_draw_buffers_indexed not supported` (line 1248); the two `random`
   groups the same at line 1470. The reason strings come from the AM62P run
-  of the same dEQP (`docs/es3/am62p-gles3-notpass.tsv`, the same 76 case
+  of the same dEQP (`9ec7a66a0:docs/es3/am62p-gles3-notpass.tsv`, the same 76 case
   names); the Pi 4 tsv keeps the status only, so the split below is by case
   name plus that run. The correct status for a build that does not claim the
   extension *is* `NotSupported`: these rows do not count as a Fail and need

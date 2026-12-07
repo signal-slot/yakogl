@@ -13,7 +13,7 @@ fixed only on the native-3D arm (`PVR_NATIVE_3D_DEFAULT` 0), and 12
 tests. Design only, nothing run.
 
 Roadmap stage 4 (ES 3.0), plan #400. This note splits cause T-MIPMAP of
-`docs/es3/am62p-gles3-notpass.tsv` into sub-causes. For each one it says
+`f9ae2bf40:docs/es3/am62p-gles3-notpass.tsv` into sub-causes. For each one it says
 whether origin/main fixes it, and gives a fix design with a host test for
 those still open. Nothing here was run on a board for this note. Code
 references are at **`d3b3b408a`**, the origin/main tip when this was
@@ -24,7 +24,7 @@ lies past every line cited here.
 
 ## 1. Where the 85 come from
 
-`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`
+`python3 -I tools/cts/am62p-notpass-causes.py <(git show f9ae2bf40:docs/es3/am62p-gles3-notpass.tsv)`
 gives `T-MIPMAP 85 known` (rule `^texture\.mipmap\.`, Fail only). Every
 `texture.mipmap` line of the TSV is in it. No other cause (K3, K4, K5 ...)
 claims a `texture.mipmap` line. All 85 are in tree row 39 of

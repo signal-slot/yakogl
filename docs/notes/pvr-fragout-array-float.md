@@ -15,7 +15,7 @@ drift. The dEQP source is VK-GL-CTS `93bca01`,
 
 ## 1. The cases
 
-`docs/es3/am62p-gles3-notpass.tsv` has 24 `Fail` lines under
+`fd42db79e:docs/es3/am62p-gles3-notpass.tsv` has 24 `Fail` lines under
 `dEQP-GLES3.functional.fragment_out.array.float.*`. All 24 say "Image
 comparison failed". They are tree row 4, board build `b25997e4`, run
 2026-11-22 (commit `818aa90d`). That build already contains `f3409705`
