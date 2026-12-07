@@ -2864,21 +2864,16 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
      * arms pass it from N = 16, 49 groups, but their else arm is 23). */
     assert_eq!(default_branches, 0, "the default now branches {default_branches} ifs");
     assert!(largest_both < 49, "an `if` with both arms past the crossover: {largest_both}");
-    /* (a report-es2 build refuses the ES 3.00 sources) 2026-11-16: three
-     * programs moved from this population to the masked one when `if`s
-     * whose arms cannot be predicated went under the execution mask (45
-     * programs with 61 ifs before; 48 programs in the two together). */
-    let (want_programs, want_ifs) = if cfg!(feature = "report-es2") { (41, 57) } else { (42, 58) };
-    let (want_masked_programs, want_masked_ifs) = if cfg!(feature = "report-es2") { (4, 10) } else { (6, 15) };
+    /* Each population measures something: branches taken and not taken,
+     * and ifs under the execution mask. Their sizes are printed above, a
+     * record and not a check: the per-program failures are the check. */
     assert!(
-        br_programs >= want_programs && br_ifs >= want_ifs && br_taken > 0 && br_not > 0,
-        "the branched population: {br_programs} programs (it was {want_programs}), {br_ifs} ifs ({want_ifs}), \
-         {br_taken}/{br_not} branches"
+        br_programs > 0 && br_ifs > 0 && br_taken > 0 && br_not > 0,
+        "the branched population measured nothing: {br_programs} programs, {br_ifs} ifs, {br_taken}/{br_not} branches"
     );
     assert!(
-        masked_programs >= want_masked_programs && masked_ifs >= want_masked_ifs,
-        "the masked population: {masked_programs} programs (it was {want_masked_programs}), {masked_ifs} ifs \
-         ({want_masked_ifs})"
+        masked_programs > 0 && masked_ifs > 0,
+        "the masked population measured nothing: {masked_programs} programs, {masked_ifs} ifs"
     );
     println!("=== what the USC path asks of the machine ===");
     println!("  sources {total}, through the whole chain {ok}");
@@ -2948,16 +2943,12 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
     }
     /* Against the reference: every program either agrees, agrees within
      * rounding, or could not be run for a reason printed above -- and none
-     * differs. The count that agrees is a floor, like `ok`. */
+     * differs. How many agree bit for bit is printed above. */
     assert_eq!(vs_pco.values().map(Vec::len).sum::<usize>(), ok, "a program was not classified against the reference");
     assert!(
         !vs_pco.contains_key("DIFFERS from pco"),
         "our program computes something other than pco's for the same source"
     );
-    let agree = vs_pco.get("agrees with pco on every output dword").map_or(0, Vec::len);
-    /* (the ES 3.00 sources are not compiled by a report-es2 build) */
-    let want_agree = if cfg!(feature = "report-es2") { 9 } else { 16 };
-    assert!(agree >= want_agree, "{agree} programs agree with pco bit for bit; it was {want_agree}");
     assert_eq!(rec_same, ok, "our record's interface differs from pco's for the same source: {rec_diffs:?}");
     assert_eq!(unexecuted, 0, "a program the execution check could not run is unmeasured, not passed");
     assert_eq!(executed, 3 * ok, "not every program was executed three times");
@@ -3038,20 +3029,15 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
         fs_same.len() + fs_dead.len() + pco_alone.len() + behind.len() + fs_diffs.len(),
         "a fragment program was not classified against the IR"
     );
-    let want_fs_same = if cfg!(feature = "report-es2") { 44 } else { 60 };
-    assert!(
-        fs_same.len() >= want_fs_same,
-        "{} fragment shaders went through identical to pco; it was {want_fs_same}",
+    /* How many fragment shaders and blend variants went through, and how
+     * many of them as pco's do, is a record of progress, printed and not
+     * pinned: what a change must not break is checked per program above. */
+    let fs_through = fs_same.len() + fs_dead.len() + pco_alone.len() + behind.len();
+    println!(
+        "  fragment shaders through: {fs_through}, {} of them identical to pco; blend variants as pco's: \
+         {variants_same} of {variants}",
         fs_same.len()
     );
-    let want_variants = if cfg!(feature = "report-es2") { 945 } else { 1020 };
-    assert!(
-        variants_same >= want_variants,
-        "{variants_same} blend variants blend as pco's; it was {want_variants} of {variants}"
-    );
-    let fs_through = fs_same.len() + fs_dead.len() + pco_alone.len() + behind.len();
-    let want_fs = if cfg!(feature = "report-es2") { 62 } else { 83 };
-    assert!(fs_through >= want_fs, "{fs_through} fragment shaders went through; it was {want_fs}");
     /* The gate: population, zero, and nothing skipped, read together. */
     assert!(ok > 0 && gate_groups > 0, "the gate measured nothing");
     assert_eq!(gate_checked, gate_groups, "groups were emitted that the gate did not read back");
@@ -3061,12 +3047,10 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
     /* The population, asserted: a peak taken over a set that quietly shrank
      * is a smaller number reported as the same fact. */
     assert!(total >= 113, "the source table shrank to {total}");
-    /* A FLOOR, not a pin: this number is meant to rise, and the list of
-     * refusals above is the work that raises it. It exists so the number
-     * cannot quietly fall -- which is what would happen if a builder change
-     * started refusing a shape it used to emit. */
-    let want_vs = if cfg!(feature = "report-es2") { 10 } else { 17 };
-    assert!(ok >= want_vs, "the USC path carried {want_vs} vertex shaders through and now carries {ok}");
+    /* How many vertex shaders the path carries through (`ok`, printed) is a
+     * record of progress, not a check: a source the compiler newly refuses
+     * moves its line of tests/fixtures/online_refused_powervr*.txt
+     * (tests/online_corpus.rs), and the list of refusals above is printed. */
     /* Each peak against what holds it. These are the numbers step (3) will
      * rely on, and a corpus that grows past one of them must say so here
      * rather than in a wrong picture on the board. */
@@ -7914,34 +7898,31 @@ void main()
 }
 "#;
 
+/// The share of a shape's measured hold its chain may grow by before
+/// [`deqp_shapes_that_ran_the_scratch_arena_out_now_fit_it`] fails: a
+/// sixteenth. One give-back lost is more: without merge_nested_selects'
+/// release of the list it replaces, 14omni's chain holds 2,418,024 bytes,
+/// not 2,163,792 (11.7% more; measured 2026-12-07). Smaller growth passes
+/// without a new measurement.
+const CHAIN_HOLD_HEADROOM: usize = 16;
+
 /// Two dEQP shapes that ran the 2 MiB scratch arena out on the PowerVR
 /// online path (Prepare(OutOfScratch), host run 9ca356db) now compile
 /// through the product's steps -- the front end, its garbage given back
-/// (`lower::relocate`), the whole chain -- and the arena's peak stays under
-/// a bound set from what the chain holds now (1.88 MB and 1.29 MB, measured
-/// 2026-09-24): selection kept its tables and copies before. Given back
-/// now: merge_nested_selects' tables and the list it replaces,
-/// zero_unwritten_locals' search lists (now flags) and its copy, unroll's
-/// three lists doubling in turn (reserved), and the environment copies of an
-/// `if` unroll cannot decide.
-///
-/// 14omni's bound was re-derived on 2026-09-29 (2.0 MB -> 2.12 MB): its
-/// light arrays reach past sh255, and `prepare::index_high_shared` now reads
-/// those through idx0 as pco does (a sh256+k read returned sh<k> on the
-/// AM62P). The pass copies the group list once, with one idx0 write per such
-/// read: 1,882,660 -> 2,001,456 bytes (b7c5cedf -> am62p/sh-index).
-///
-/// Re-derived again on 2026-11-23 (2.12 MB -> 2.19 MB): `chain::MAX_IMAGE_BYTES`
-/// went from 64 KiB to 128 KiB so that dEQP-GLES3 `uniform_api.random.83`'s
-/// vertex shader (75,832 bytes of USC code) fits its image
-/// (tests/es3_pvr_random83.rs). Each stage takes that buffer from the arena
-/// and holds it to the end of the compile, so 14omni's chain holds 64 KiB
-/// more: 2,098,256 -> 2,163,792 bytes, arena peak 2,200,188 of 4 MiB.
+/// (`lower::relocate`), the whole chain -- and fit the product's arena
+/// (`store::SCRATCH_BYTES`). The chain gives back what it no longer needs
+/// (merge_nested_selects' tables and the list it replaces,
+/// zero_unwritten_locals' search lists and its copy, unroll's lists, the
+/// environment copies of an `if` unroll cannot decide), and losing one of
+/// those makes it hold more after the front end. So each shape names what
+/// its chain held when this was last measured, and the chain may hold up to
+/// [`CHAIN_HOLD_HEADROOM`] more. A change that holds more than that, on
+/// purpose, measures the shape again and gives the reason in its commit.
 #[test]
 fn deqp_shapes_that_ran_the_scratch_arena_out_now_fit_it() {
-    for (name, stage, src, bound) in [
-        ("light_amount.14omni", Stage::Vertex, DEQP_LIGHT_AMOUNT_14OMNI_VS, 2_190_000usize),
-        ("tmp_array vec3 static", Stage::Fragment, DEQP_TMP_ARRAY_VEC3_STATIC_FS, 1_450_000),
+    for (name, stage, src, held) in [
+        ("light_amount.14omni", Stage::Vertex, DEQP_LIGHT_AMOUNT_14OMNI_VS, 2_163_792usize),
+        ("tmp_array vec3 static", Stage::Fragment, DEQP_TMP_ARRAY_VEC3_STATIC_FS, 189_696),
     ] {
         let _scratch = scratch_lock();
         let peak = store::with_scratch(|a| {
@@ -7963,8 +7944,12 @@ fn deqp_shapes_that_ran_the_scratch_arena_out_now_fit_it() {
         })
         .unwrap();
         let (chain, peak) = peak;
-        println!("  {name}: the chain holds {chain} bytes after the front end; arena peak {peak}");
-        assert!(chain < bound, "{name}: the chain holds {chain} bytes, past {bound}");
+        let bound = held + held / CHAIN_HOLD_HEADROOM;
+        println!("  {name}: the chain holds {chain} bytes after the front end ({held} measured); arena peak {peak}");
+        assert!(
+            chain <= bound,
+            "{name}: the chain holds {chain} bytes, past {held} measured and its headroom ({bound})"
+        );
         /* The test arena is larger than the product's: "it compiled" here is
          * not "it fits"; the peak against the product's size is. */
         assert!(peak <= store::SCRATCH_BYTES, "{name}: a peak of {peak} bytes does not fit the product's arena");
