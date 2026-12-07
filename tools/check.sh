@@ -3389,171 +3389,10 @@ step "clippy  $MALI_CONFIG,mali-shader-nir" \
 v3d_inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
 if command -v cc >/dev/null 2>&1; then
-  # driver/src/v3d/generated/ is what Mesa's own generators make from the
-  # vendored inputs, byte for byte, with the commands of Mesa's meson files
-  # (driver/src/v3d/v3d_cl.h, v3d_tiling_mesa.c); u_format_table.py needs
-  # PyYAML, as Mesa's build does. And every vendored file is the upstream
-  # file (third_party/*/UPSTREAM).
-  v3d_generated_regenerate() {
-    local m=third_party/mesa-26.2.1/src g=driver/src/v3d/generated
-    PYTHONDONTWRITEBYTECODE=1 python3 "$m/broadcom/cle/gen_pack_header.py" \
-      "$m/broadcom/cle/v3d_packet.xml" 42 | cmp - "$g/v3d_packet_v42_pack.h" || return 1
-    PYTHONDONTWRITEBYTECODE=1 python3 "$m/util/format/u_format_table.py" \
-      "$m/util/format/u_format.yaml" --enums | cmp - "$g/util/format/u_format_gen.h"
-  }
-  scope v3d
-  step "gen     driver/src/v3d/generated == Mesa's generators on third_party" v3d_generated_regenerate
-  # driver/src/pvr/generated/csbgen/rogue/ is what Mesa's csbgen makes from
-  # the vendored XML, byte for byte, with the command of Mesa's
-  # src/imagination/csbgen/rogue/meson.build; every header there has its XML.
-  pvr_generated_regenerate() {
-    local m=third_party/mesa-26.2.1/src/imagination/csbgen g=driver/src/pvr/generated/csbgen/rogue h n
-    for h in "$g"/*.h; do
-      n=$(basename "$h" .h)
-      PYTHONDONTWRITEBYTECODE=1 python3 "$m/gen_pack_header.py" "$m/rogue/$n.xml" | cmp - "$h" || return 1
-    done
-  }
-  scope pvr
-  step "gen     driver/src/pvr/generated == Mesa's csbgen on third_party" pvr_generated_regenerate
-  upstream_files_unmodified() {
-    local u
-    for u in third_party/*/UPSTREAM; do
-      (cd "${u%/UPSTREAM}" && awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $1 "  " $2}' UPSTREAM | sha256sum --quiet -c -) || return 1
-    done
-  }
-  scope all
-  step "sha256  third_party files are the upstream files (UPSTREAM)" upstream_files_unmodified
-  # The Zephyr files driver/ carries for the Raspberry Pi Zero 2 W (the board,
-  # the BCM2710 SoC, its interrupt controllers; driver/UPSTREAM.zephyr-rpi_zero_2w)
-  # are the upstream files plus the recorded patches and nothing else: on a
-  # copy, the patches reversed (last first, exact context) give every listed
-  # hash, and the patches directory holds exactly the patches the record
-  # lists. git apply, outside any repository (the copy's parent is a ceiling),
-  # reverses them: git is on every gate host, patch(1) need not be.
-  carried_zephyr_files_upstream() {
-    local u="$PWD/driver/UPSTREAM.zephyr-rpi_zero_2w" t f p listed present
-    listed=$(grep -oE 'patches/zephyr-rpi_zero_2w/[0-9]{4}-[^ ]+\.patch' "$u" | sort -u)
-    present=$(cd driver && ls patches/zephyr-rpi_zero_2w/*.patch | sort)
-    [ "$listed" = "$present" ] || {
-      echo "driver/patches/zephyr-rpi_zero_2w/ and the patches: of $u differ:"
-      diff <(echo "$listed") <(echo "$present")
-      return 1
-    }
-    t=$(mktemp -d "$PWD/build/check/carried-zephyr.XXXXXX") || return 1
-    for f in $(awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $2}' "$u"); do
-      mkdir -p "$t/${f%/*}" && cp "driver/$f" "$t/$f" || { rm -rf "$t"; return 1; }
-    done
-    for p in $(sort -r <<<"$listed"); do
-      GIT_CEILING_DIRECTORIES="${t%/*}" git -C "$t" apply -R -p1 "$PWD/driver/$p" ||
-        { echo "driver/$p does not reverse on the carried files"; rm -rf "$t"; return 1; }
-    done
-    (cd "$t" && awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $1 "  " $2}' "$u" | sha256sum --quiet -c -) ||
-      { rm -rf "$t"; return 1; }
-    rm -rf "$t"
-  }
-  scope drivers
-  step "sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches" \
-    carried_zephyr_files_upstream
-  # The TI/Img DDK's RGXStart / RGXStop and firmware image loader
-  # (rgxstartstop.c, rgxfwimageutils.c, compiled through driver/compat exactly
-  # as the board's build does) on our rgxlayer (driver/rust, feature pvr, built
-  # for the host) with a recording register bus (tools/pvr/rgxlayer_check.c):
-  # every feature/erratum/value answer = the configuration headers, the image
-  # placement = the former loader's, and the start sequence's difference from
-  # the one the driver used before = tools/pvr/rgxstart/rgxstart.diff, the stop
-  # sequence = rgxstop.trace (tools/pvr/rgxstart/README.md explains each).
-  # The host's precompiled core names the personality routine, which the two
-  # harnesses define as `rust_eh_personality`. Nightlies from 2026-10 name it
-  # v0-mangled (`_RNv..._7___rustc19rust_eh_personality`, the hash per
-  # toolchain): that name is linked to the harness's routine. $1: the archive.
-  pvr_eh_personality_alias() {
-    local s
-    s=$(nm -u "$1" 2>/dev/null | grep -oE '_R[0-9A-Za-z_]+rust_eh_personality$' | sort -u | head -1)
-    [ -z "$s" ] || echo "-Wl,--defsym=$s=rust_eh_personality"
-  }
-  pvr_rgxlayer_check() {
-    local out d=build/pvr-check/rgxlayer a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a
-    mkdir -p "$d" || return 1
-    cargo build -q -p yakogl-drivers --features pvr --target-dir build/pvr-check/rgx-target || return 1
-    # shellcheck disable=SC2046  # the flags are one word each
-    cc -std=gnu11 -O1 -Wall -Wextra -Werror -DTEE_DDK $(driver/tools/offsetof/ddk-cflags.sh) \
-      -Idriver/rust/include tools/pvr/rgxlayer_check.c driver/compat/pvr_rgxstartstop.c \
-      driver/compat/pvr_rgxfwimageutils.c driver/compat/pvr_rgxlayer_log.c \
-      driver/compat/pvr_rgxlayer_check.c "$a" $(pvr_eh_personality_alias "$a") \
-      -o build/pvr-check/rgxlayer_check || return 1
-    out=$(build/pvr-check/rgxlayer_check "$d") || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^rgxlayer_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "rgxlayer_check exited 0 without its result line"
-      return 1
-    }
-    diff -u --label main-38438f4d.trace --label rgxstart.trace \
-      tools/pvr/rgxstart/main-38438f4d.trace "$d/rgxstart.trace" > "$d/rgxstart.diff"
-    cmp -s tools/pvr/rgxstart/rgxstart.diff "$d/rgxstart.diff" || {
-      echo "RGXStart's sequence moved: its diff from the former one is not tools/pvr/rgxstart/rgxstart.diff"
-      diff tools/pvr/rgxstart/rgxstart.diff "$d/rgxstart.diff" | head -20
-      return 1
-    }
-    cmp -s tools/pvr/rgxstart/rgxstop.trace "$d/rgxstop.trace" || {
-      echo "RGXStop's sequence moved"
-      diff tools/pvr/rgxstart/rgxstop.trace "$d/rgxstop.trace" | head -20
-      return 1
-    }
-  }
-  scope pvr drivers
-  uses w:rgx-target
-  step "run     pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer)" pvr_rgxlayer_check
-  # The PowerVR kernel side in Rust (driver/rust/src/gpu/pvr: mem, mmu, ccb,
-  # freelist, fwinit, render; docs/source-form.md step 7): every layout
-  # number it uses against the vendored DDK headers (km_check pins ->
-  # pins_check, one _Static_assert each, plus the alignment-check table and
-  # the MH tag names), and its scenarios on a recording platform
-  # (tools/pvr/km/scenario.h) whose records must hash to tools/pvr/km/
-  # records.sha256: the records of the C it replaced (record_c.sh, cut out of
-  # origin/main 674ea1cf), and fwinit-step7 for the DDK sizes
-  # (fwinit-step7.diff), and render-pr (the partial-render knob on, Rust
-  # only). tools/pvr/km/README.md explains each.
-  pvr_km_check() {
-    local out d=build/pvr-check/km s a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a
-    mkdir -p "$d" || return 1
-    row_private build/pvr-check/rgx-target # this row is its last reader
-    cargo build -q -p yakogl-drivers --features pvr --target-dir build/pvr-check/rgx-target || return 1
-    # shellcheck disable=SC2046  # the flag is one word
-    cc -std=gnu11 -O1 -Wall -Wextra -Werror -Idriver/rust/include -Itools/pvr/km -Idriver/src \
-      tools/pvr/km/km_check.c "$a" $(pvr_eh_personality_alias "$a") \
-      -o "$d/km_check" || return 1
-    "$d/km_check" pins > "$d/rust_pins.h" || return 1
-    # shellcheck disable=SC2046  # the flags are one word each
-    cc -std=gnu11 -Wall -Wextra -Werror $(driver/tools/offsetof/ddk-cflags.sh) -I"$d" \
-      tools/pvr/km/pins_check.c -o "$d/pins_check" || return 1
-    out=$("$d/pins_check") || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^pins_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "pins_check exited 0 without its result line"
-      return 1
-    }
-    for s in mem ccb; do
-      "$d/km_check" "$s" > "$d/$s-674ea1cf.rec" || return 1
-    done
-    "$d/km_check" fwinit-former > "$d/fwinit-674ea1cf.rec" || return 1
-    "$d/km_check" fwinit > "$d/fwinit-step7.rec" || return 1
-    for s in render render-verbose; do
-      "$d/km_check" "$s" > "$d/$s.rec" || return 1
-      python3 tools/pvr/km/rec_normalize.py < "$d/$s.rec" > "$d/$s-674ea1cf.norm" || return 1
-    done
-    # render-pr: the partial-render knob on, Rust only (no C counterpart)
-    "$d/km_check" render-pr > "$d/render-pr.rec" || return 1
-    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr.rec" > "$d/render-pr.norm" || return 1
-    "$d/km_check" render-pr-zs > "$d/render-pr-zs.rec" || return 1
-    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr-zs.rec" > "$d/render-pr-zs.norm" || return 1
-    cp tools/pvr/km/records.sha256 "$d/" || return 1
-    (cd "$d" && sha256sum --quiet -c records.sha256) || {
-      echo "a kernel-side record moved: tools/pvr/km/README.md says how to diff it against the C"
-      return 1
-    }
-  }
-  uses w:rgx-target
-  step "run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)" pvr_km_check
+  # (The generated-file checks of driver/src/v3d and driver/src/pvr, the
+  # upstream-file checks of third_party/ and of driver/'s carried Zephyr
+  # files, and the PowerVR rows on build/pvr-check/rgx-target are rows of
+  # their check.rows files.)
   # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
   # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
   # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
@@ -3685,7 +3524,7 @@ if command -v cc >/dev/null 2>&1; then
   scope pvr drivers
   step "test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)" pvr_pool_tests
 else
-  queue_line "$(red "check.sh: no C compiler: the generated-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
+  queue_line "$(red "check.sh: no C compiler: the V3D Mesa and PowerVR pool rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
 
@@ -3794,19 +3633,6 @@ if command -v python3 >/dev/null 2>&1; then
   step "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
     python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided
   scope tools
-  # tools/host-replay/selftest/selftest.sh: the replay glue against a stand-in
-  # sample (fake_sample.c), per GPU. A clean run must pass and a FAKE_BAD=1 run
-  # must be reported. It builds the library per GPU into its output directory
-  # (about 500 MB, 2 min on a warm host), removed when it passed; a failed
-  # run keeps it, for the logs it names.
-  host_replay_selftest() {
-    local out=build/host-replay-selftest
-    rm -rf "$out" || return 1
-    no_board_env tools/host-replay/selftest/selftest.sh "$out" || return 1
-    rm -rf "$out"
-  }
-  scope samples pvr vivante v3d
-  step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
 
   scope tools
   # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
@@ -4364,16 +4190,6 @@ if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-so
   step "clippy  yakogl-boot-stage2 (aarch64-unknown-none-softfloat)" stage2_softfloat_check
 else
   gap "yakogl-boot-stage2 for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
-fi
-if command -v cc >/dev/null 2>&1; then
-  step "cc      boot_stage2.h layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
-fi
-if command -v cc >/dev/null 2>&1; then
-  # The C view of the crate's structs, with the layout pins the Rust side
-  # asserts too (driver/rust/include/yakogl_drivers.h).
-  step "cc      yakogl_drivers.h layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    -x c driver/rust/include/yakogl_drivers.h
 fi
 # The Zephyr images (tools/zephyr_image.sh, -Werror on our C files) are rows
 # of the check.rows files beside their sources: the samples, the examples,

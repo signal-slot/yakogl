@@ -19,3 +19,9 @@ run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/s
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
   driver/src/v3d/v3d_tex.c
 scope: v3d
+
+# driver/src/v3d/generated/ is what Mesa's own generators make from the
+# vendored inputs, byte for byte (gen_check.sh).
+row: gen     driver/src/v3d/generated == Mesa's generators on third_party
+run: driver/src/v3d/gen_check.sh
+scope: v3d

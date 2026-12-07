@@ -45,3 +45,20 @@ row: run     am62p rti_arm_check (60 s preload per reported RTI clock rate)
 run: tools/host_c_check.sh build/pvr-check/rti_arm_check
   cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c
 scope: pvr tools
+
+# The rows that link the Rust rgxlayer and kernel side, built for the host
+# into build/pvr-check/rgx-target (rgx_check.sh): the DDK's RGXStart /
+# RGXStop and image loader on our rgxlayer, and the kernel side against the
+# DDK's layouts and the C it replaced. One lane for the directory; km_check is
+# its last reader (YAKOGL_CHECK_PRUNE=1 removes it after km_check passed).
+row: run     pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer)
+run: tools/pvr/rgx_check.sh rgxlayer
+scope: pvr drivers
+uses: w:rgx-target
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass
+
+row: run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)
+run: tools/pvr/rgx_check.sh km
+scope: pvr drivers
+uses: w:rgx-target
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass

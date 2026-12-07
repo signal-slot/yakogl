@@ -3,3 +3,9 @@
 #
 # The drivers crate and the rest of driver/ (the GPU parts claim their own).
 scope: drivers
+
+# The Zephyr files driver/ carries for the Raspberry Pi Zero 2 W are the
+# upstream files plus the recorded patches and nothing else
+# (tools/carried_zephyr_check.sh here, UPSTREAM.zephyr-rpi_zero_2w).
+row: sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches
+run: driver/tools/carried_zephyr_check.sh

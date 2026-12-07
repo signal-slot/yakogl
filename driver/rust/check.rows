@@ -13,3 +13,10 @@ scope: drivers pvr vivante
 row: test    yakogl-drivers (register model)
 run: cargo_test --no-fail-fast -p yakogl-drivers --all-features
 scope: drivers pvr vivante
+
+# The C view of the crate's structs, with the layout pins the Rust side
+# asserts too (include/yakogl_drivers.h).
+row: cc      yakogl_drivers.h layout pins
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/rust/include/yakogl_drivers.h
+scope: drivers pvr vivante
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass

@@ -168,3 +168,9 @@ scope: tools local
 row: tools   api_coverage.py self-test
 run: python3 tools/api_coverage.py --self-test
 scope: tools pvr
+
+# Every file vendored under third_party/ is the upstream file: the sha256 its
+# UPSTREAM records (upstream_check.sh; third_party/ holds no file of ours).
+row: sha256  third_party files are the upstream files (UPSTREAM)
+run: tools/upstream_check.sh
+scope: all
