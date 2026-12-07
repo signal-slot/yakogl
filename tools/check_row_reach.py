@@ -4,6 +4,7 @@
 """Which rows of the gate a change reaches, from one listing of the plan.
 
 usage: tools/check_row_reach.py --own-files    < <listing>
+       tools/check_row_reach.py --lanes <plan>... < <listing>
        tools/check_row_reach.py --plan <path>... < <listing>
        tools/check_row_reach.py --plans <dir> <paths>... < <listing>
 
@@ -28,7 +29,14 @@ exits 1 when one is not.
 order, then check.sh's lines that name the scopes and the test targets. One
 row is the runner's own and depends on the other rows chosen, not on a
 scope, so it is left out: the tier tables (planned before their first
-chosen reader). The summary counts are those of the rows printed.
+chosen reader). A skipped row that writes a lane (`uses` w:NAME) a planned row
+reads (r:NAME) is planned before that row, as check.sh's lane_writers plans it.
+The summary counts are those of the rows printed.
+
+--lanes <plan>...: each plan file (check.sh's or this tool's) plans, before
+every planned row that reads a lane (r:NAME), a row that writes it (w:NAME);
+the lanes are the listing's `uses`. Prints `lanes: <n> plan(s)` and one line
+per reader planned without its writer; exits 1 when there is one.
 
 --plans <dir> <paths>...: the --plan answer for each argument, a change of
 the paths it names (separated by spaces), into <dir>/<n> for the n-th
@@ -43,7 +51,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*); tests(.*)$")
+ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*); tests([^;]*)(?:; uses(.*))?$")
 BRACE = re.compile(r"tests/([a-z0-9_]*)\{([a-z0-9_,]+)\}([a-z0-9_]*)\.rs")
 PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+)")
 ROOT_TEST = re.compile(r"tests/([a-z0-9_]+)\.rs")
@@ -58,12 +66,12 @@ def load_tests_reach():
 
 
 def read_listing(stream):
-    """(kind, label, scopes, tests) of each row and gap, in order."""
+    """(kind, label, scopes, tests, lanes) of each row and gap, in order."""
     rows = []
     for line in stream:
         m = ROW.match(re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip("\n")))
         if m:
-            rows.append((m.group(1), m.group(2), m.group(3).split(), m.group(4).split()))
+            rows.append((m.group(1), m.group(2), m.group(3).split(), m.group(4).split(), (m.group(5) or "").split()))
     if not rows:
         sys.exit("check_row_reach.py: no `plan  <row>\\treach ...` line on stdin (YAKOGL_CHECK_PLAN=reach)")
     return rows
@@ -150,7 +158,7 @@ def main(argv):
         out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout
         tracked = set(out.splitlines())
         words = commands(tracked)
-        pairs = [(label, s, t, f) for kind, label, s, t in rows if kind == "plan"
+        pairs = [(label, s, t, f) for kind, label, s, t, _ in rows if kind == "plan"
                  for f in sorted(named(label, t, tracked, words.get(label, ())))]
         scopes = scopes_of({f for *_, f in pairs})
         bad = []
@@ -177,25 +185,68 @@ def main(argv):
             with open(os.path.join(argv[1], str(n)), "w") as f:
                 f.write(plan_text(rows, Change(paths, scopes, tests_reach)))
         return 0
+    if argv[:1] == ["--lanes"] and len(argv) > 1:
+        return lanes_check(read_listing(sys.stdin), argv[1:])
     sys.exit(__doc__)
+
+
+def lanes_check(rows, plans):
+    """Each plan's every planned row that reads a lane (r:NAME, the listing's
+    `uses`) comes after a planned row that writes it (w:NAME)."""
+    lanes = {label: ls for _, label, _, _, ls in rows}
+    bad = []
+    for path in plans:
+        written = set()
+        with open(path) as f:
+            for line in f:
+                m = re.match(r"^plan  (.*?)(\t.*)?$", re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip("\n")))
+                if not m:
+                    continue
+                ls = lanes.get(m.group(1), [])
+                for u in ls:
+                    if u.startswith("r:") and u != "r:tree" and u[2:] not in written:
+                        bad.append("%s: '%s' reads lane %s, and no planned row before it writes it"
+                                   % (path, m.group(1), u[2:]))
+                written |= {u[2:] for u in ls if u.startswith("w:")}
+    print("lanes: %d plan(s)" % len(plans))
+    for b in bad:
+        print(b)
+    return 1 if bad else 0
 
 
 def plan_text(rows, change):
     """check.sh's plan of the change, as --plan prints it."""
     out = []
     n_ok = n_gap = n_skip = 0
-    for kind, label, s, t in rows:
+    skipped = {}  # lane: the last writer skipped (check.sh's lane_writers)
+
+    def planned(label, lanes):
+        nonlocal n_ok, n_skip
+        for u in lanes:
+            if u.startswith("r:") and u != "r:tree" and u[2:] in skipped:
+                w_label, w_lanes = skipped.pop(u[2:])
+                n_skip -= 1
+                planned(w_label, w_lanes)
+        for u in lanes:
+            if u.startswith("w:"):
+                skipped.pop(u[2:], None)
+        out.append("plan  %s" % label)
+        n_ok += 1
+
+    for kind, label, s, t, lanes in rows:
         if RUNNER_ROWS.match(label):
             continue
         if not change.wanted(s, t):
             out.append("skip  %s" % label)
             n_skip += 1
+            for u in lanes:
+                if u.startswith("w:") and u != "w:tree":
+                    skipped[u[2:]] = (label, lanes)
         elif kind == "gap":
             out.append("gap   %s" % label)
             n_gap += 1
         else:
-            out.append("plan  %s" % label)
-            n_ok += 1
+            planned(label, lanes)
     scopes = " ".join(change.scopes)
     out.append("check.sh: --changed HEAD: %d path(s), scopes: %s%s" % (len(change.paths), scopes,
                                                                      "" if scopes == "all" else " "))
