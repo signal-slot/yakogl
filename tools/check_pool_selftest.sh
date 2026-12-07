@@ -4,10 +4,11 @@
 #
 # Pins tools/check.sh's row pool (--jobs). The same rows give the same log,
 # line for line, with one job and with four: the order is the script's, a
-# warning and a failure are red, a gap is counted and is not a pass. And a
-# row that reads what an earlier row writes (`uses w:NAME` / `r:NAME`) waits
-# for it; the control without the `uses` lines shows the reader fails when
-# it does not wait, so the pass above is the lane's. And the compiler slots
+# warning and a failure are red, a gap is counted and is not a pass (one gap
+# for one text, given twice). And a row that reads what an earlier row
+# writes (`uses w:NAME` / `r:NAME`) waits for it; the control without the
+# `uses` lines shows the reader fails when it does not wait, so the pass
+# above is the lane's. And the compiler slots
 # bound the compilers at once, never the rows (issue #25313): with one slot
 # two compilers that would overlap do not, while two rows that run no
 # compiler still do, and the control with many slots shows the probe sees
@@ -22,8 +23,9 @@
 # jobserver" in the shared target directory, where every later build of the
 # unit replays it), and a diagnostic of that kind that cargo stored earlier is
 # removed before the rows run -- tested on the file a real cargo wrote, and the
-# live case stays red (a probe whose jobserver cannot be opened). And a
-# self-test row whose self-test exits 77 is a gap, not a failure.
+# live case stays red (a probe whose jobserver cannot be opened). And a row
+# whose command exits 77 is a gap, not a failure: a self-test row's, and any
+# other row's.
 set -u
 # grep, sort and the tools the rows call print localized messages: compare C.
 export LC_ALL=C LANG=C LANGUAGE=C
@@ -336,6 +338,10 @@ expect "selftest 77: the self-test is named" "^check.sh: $dir/st77.sh exited 77:
 expect "selftest 77: the counts" '^check.sh: 7 ok, 2 failed, 2 gap\(s\)' "$out"
 out=$(YAKOGL_DEMO_SELFTEST="$dir/st1.sh" demo 1)
 expect "selftest 1: still a failed row" '^check.sh: 7 ok, 3 failed, 1 gap\(s\)' "$out"
+# Any row's command that exits 77 is a gap too (run_row), with its output.
+out=$(YAKOGL_DEMO_ROW='echo "row: no input here"; exit 77' YAKOGL_DEMO_ROW_NAME=row77 demo 1)
+expect "row 77: a gap row" '^gap   demo    row77: an input is missing \(a gap is not a pass\)' "$out"
+expect "row 77: the counts" '^check.sh: 7 ok, 2 failed, 2 gap\(s\)' "$out"
 # The sweep: a directory whose lock is held is not swept, whatever its pid
 # says; one whose lock is free is. (Pid 999999999 is not a live process.)
 mkdir -p "$dir/tmp/yakogl-check-js.999999999.held"
@@ -358,7 +364,7 @@ checks=$((checks + 1))
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-jsnew.999999999.dead" ] || { echo "FAIL sweep: an unnamed directory of a gone run was not removed"; fails=$((fails + 1)); }
 rm -rf "$dir/tmp/yakogl-check-jsnew.$$.live"
-PLANNED=61
+PLANNED=63
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]

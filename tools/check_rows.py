@@ -93,24 +93,51 @@ row of the gate, not a claim; it lives in the directory of what it checks:
   line). Without it, the scopes of the directory's claim: those a change of
   a file in the directory has (--scopes of the check.rows file's own path).
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
-  input key (a key_* function of check.sh and its arguments), `needs:` a
-  file the checkout does not carry and how to make it (without the file the
-  row is a gap naming it).
+  input key (a key_* function of check.sh and its arguments).
+- `needs:` an input the checkout does not carry. A block may have several
+  `needs:` lines; the row runs only when every one is there. Two forms:
+  - `needs: <file> <how to make it>`: a file the row reads (gitignored;
+    `${NAME}` as below), looked at when the row is reached in a run; without
+    it the row is a gap naming the file (`<label>: <file> is missing
+    (<how>): not built`). A plan still lists the row. One such line per
+    block.
+  - `needs: <kind> <subject> [or <kind> <subject>]... <gap text>`: an input
+    of the host, looked at when the plan is made. Without it (without each
+    alternative) the row is not run and the plan says `gap   <gap text>`; a
+    gap text that several rows give is one gap. The kinds:
+      env NAME       the environment variable NAME is set and not empty
+      dir PATH       a directory
+      exec PATH      an executable file
+      glob PATTERN   a file matches the pattern
+      program NAME   a program on PATH
+      target TRIPLE  an installed rustup target
+      rust-src TOOLCHAIN  that toolchain (`rustc +TOOLCHAIN`) has rust-src
+    `${NAME}` and `${NAME:-default}` in a subject and in the gap text are the
+    environment's values (empty when unset), as the shell writes them; no
+    other expansion.
+- `quick: no`: the row is in the full gate only, not in --quick.
 - A line that starts with a blank continues the line above it.
+
+A row's command that exits 77 is a gap (an input it needs is missing), not
+a failure and not a pass (check.sh's run_row): a check a row makes at run
+time says so that way.
 
 Prints one line per row, sorted by the path of the check.rows file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
     row US <check.rows path> US <label> US <scopes> US <uses> US <rowkey> US
-    <needs file> US <needs how> US <command word> US ...
+    <needs file> US <needs how> US <host needs, as written, `; ` between>
+    US <gap text of the first host need missing here, or empty> US
+    <`no` for quick: no, or empty> US <command word> US ...
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
 than those, a row without `run:`, a label that is not a kind and a text, a
 label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
-rowkey that does not start with a key_* function, a `needs:` without its
-how, and every reason --scopes refuses the claims for.
+rowkey that does not start with a key_* function, a file `needs:` without
+its how or given twice, a host need without its subject or its gap text, a
+`quick:` other than `no`, and every reason --scopes refuses the claims for.
 
 --claims: the claims, one line per block in the order --scopes reads them
 (`<directory> TAB <globs, or *> TAB <scopes>`).
@@ -131,9 +158,11 @@ definitions of its merge base with the merge base's check.rows files, so a
 change of a row block runs that row, as a change of a row in check.sh does.
 """
 import fnmatch
+import glob
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -145,7 +174,13 @@ LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build) +\S
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
 CLAIM_KEYS = ("scope", "paths")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "quick")
+# the keys a block may give more than once
+MANY_KEYS = ("needs",)
+# the kinds of a need of the host (looked at when the plan is made)
+HOST_KINDS = ("env", "dir", "exec", "glob", "program", "target", "rust-src")
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^{}]*))?\}")
 US = "\x1f"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
@@ -263,8 +298,9 @@ def rows():
 
 
 def blocks_of(path, bad):
-    """The blocks of one check.rows file: [{key: (line number, value)}]. A
-    line that starts with a blank continues the line above it."""
+    """The blocks of one check.rows file: [{key: (line number, value)}], and
+    for a key of MANY_KEYS a list of them. A line that starts with a blank
+    continues the line above it."""
     blocks, cur, last = [], {}, None
     for n, line in enumerate(text_of(path).split("\n") + [""], 1):
         s = line.strip()
@@ -278,19 +314,111 @@ def blocks_of(path, bad):
         if line[:1] in (" ", "\t"):
             if last is None:
                 bad.append("%s:%d: a continued line with no line above it in its block" % (path, n))
+            elif last in MANY_KEYS:
+                ln, value = cur[last][-1]
+                cur[last][-1] = (ln, (value + " " + s).strip())
             else:
                 ln, value = cur[last]
                 cur[last] = (ln, (value + " " + s).strip())
             continue
         key, sep, value = s.partition(":")
-        if not sep or key not in CLAIM_KEYS + ROW_KEYS or key in cur:
-            bad.append("%s:%d: '%s' is not a key of a claim (scope, paths) or a row (%s), once each in a block"
-                       % (path, n, s, ", ".join(ROW_KEYS)))
+        if not sep or key not in CLAIM_KEYS + ROW_KEYS or (key in cur and key not in MANY_KEYS):
+            bad.append("%s:%d: '%s' is not a key of a claim (scope, paths) or a row (%s), once each in a block "
+                       "(needs: as often as it has inputs)" % (path, n, s, ", ".join(ROW_KEYS)))
             last = None
             continue
-        cur[key] = (n, value.strip())
+        if key in MANY_KEYS:
+            cur.setdefault(key, []).append((n, value.strip()))
+        else:
+            cur[key] = (n, value.strip())
         last = key
     return blocks
+
+
+def line_of(b, key):
+    """The line number of a block's key (the first, for a key of MANY_KEYS)."""
+    v = b[key]
+    return v[0][0] if isinstance(v, list) else v[0]
+
+
+def expand(text):
+    """${NAME} and ${NAME:-default} of text, with the environment's values
+    (empty when unset; the default when unset or empty)."""
+    while True:
+        new = VAR.sub(lambda m: os.environ.get(m.group(1)) or (m.group(2) or ""), text)
+        if new == text:
+            return text
+        text = new
+
+
+TARGETS = []
+
+
+def installed_targets():
+    """The installed rustup targets of the toolchain in effect, read once."""
+    if not TARGETS:
+        try:
+            out = subprocess.run(["rustup", "target", "list", "--installed"], capture_output=True, text=True)
+            TARGETS.append(set(out.stdout.split()) if out.returncode == 0 else set())
+        except OSError:
+            TARGETS.append(set())
+    return TARGETS[0]
+
+
+def has_rust_src(toolchain):
+    try:
+        out = subprocess.run(["rustc", "+" + toolchain, "--print", "sysroot"], capture_output=True, text=True)
+    except OSError:
+        return False
+    root = out.stdout.strip()
+    return out.returncode == 0 and bool(root) and \
+        os.path.isdir(os.path.join(root, "lib/rustlib/src/rust/library/core"))
+
+
+def host_has(kind, subject):
+    """Whether the host has the input of one host need."""
+    if kind == "env":
+        return bool(os.environ.get(subject))
+    value = expand(subject)
+    if kind == "dir":
+        return os.path.isdir(value)
+    if kind == "exec":
+        return os.path.isfile(value) and os.access(value, os.X_OK)
+    if kind == "glob":
+        return bool(glob.glob(value))
+    if kind == "program":
+        return shutil.which(value) is not None
+    if kind == "target":
+        return value in installed_targets()
+    return has_rust_src(value)
+
+
+def parse_need(value):
+    """A needs: value: ("file", path, how), or ("host", [(kind, subject)...],
+    gap text), or None when it is neither."""
+    spans = list(re.finditer(r"\S+", value))
+    words = [m.group(0) for m in spans]
+    if not words:
+        return None
+    if words[0] not in HOST_KINDS:
+        how = value[len(words[0]):].strip()
+        return ("file", words[0], how) if how else None
+    alts, i = [], 0
+    while True:
+        if i + 1 >= len(words) or words[i] not in HOST_KINDS:
+            return None
+        kind, subject = words[i], words[i + 1]
+        if kind == "env" and not ENV_NAME.fullmatch(subject):
+            return None
+        alts.append((kind, subject))
+        i += 2
+        if i < len(words) and words[i] == "or":
+            i += 1
+            continue
+        break
+    # the gap text as written (a label in it keeps its padding)
+    text = value[spans[i].start():] if i < len(words) else ""
+    return ("host", alts, text) if text else None
 
 
 def read_files():
@@ -313,12 +441,12 @@ def owners(files, bad):
             if "row" in b:
                 continue
             if "scope" not in b:
-                bad.append("%s:%d: a block without 'scope:'" % (path, min(n for n, _ in b.values())))
+                bad.append("%s:%d: a block without 'scope:'" % (path, min(line_of(b, k) for k in b)))
                 continue
             other = [k for k in b if k not in CLAIM_KEYS]
             if other:
                 bad.append("%s:%d: '%s:' in a claim; a row's block starts with 'row:'"
-                           % (path, b[other[0]][0], other[0]))
+                           % (path, line_of(b, other[0]), other[0]))
                 continue
             n, value = b["scope"]
             words = value.split()
@@ -400,15 +528,32 @@ def row_blocks(files, claims, bad):
             if "rowkey" in b and (not key or not KEY_FN.fullmatch(key[0])):
                 bad.append("%s:%d: a rowkey starts with a key_* function of check.sh" % (path, b["rowkey"][0]))
                 continue
-            needs, how = "", ""
-            if "needs" in b:
-                needs, _, how = b["needs"][1].partition(" ")
-                how = how.strip()
-                if not needs or not how:
-                    bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
+            needs, how, host, gap, wrong = "", "", [], "", None
+            for ln, value in b.get("needs", []):
+                need = parse_need(value)
+                if need is None:
+                    wrong = "%s:%d: 'needs:' is a file and how to make it, or <kind> <subject> " \
+                        "[or <kind> <subject>]... and the gap text (kinds: %s)" % (path, ln, ", ".join(HOST_KINDS))
+                    break
+                if need[0] == "file":
+                    if needs:
+                        wrong = "%s:%d: a second file 'needs:' (one file per row)" % (path, ln)
+                        break
+                    needs, how = expand(need[1]), expand(need[2])
                     continue
-            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how]
-                               + words))
+                host.append(" ".join(value.split()))
+                # the first missing input names the gap
+                if not gap and not any(host_has(k, x) for k, x in need[1]):
+                    gap = expand(need[2])
+            if wrong:
+                bad.append(wrong)
+                continue
+            quick = b["quick"][1] if "quick" in b else ""
+            if "quick" in b and quick != "no":
+                bad.append("%s:%d: 'quick:' is 'no' (the row is in the full gate only)" % (path, b["quick"][0]))
+                continue
+            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how,
+                                "; ".join(host), gap, quick] + words))
     return got
 
 
