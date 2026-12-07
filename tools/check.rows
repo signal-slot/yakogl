@@ -155,3 +155,9 @@ scope: tools local
 row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
 run: tools/check_lockwait_selftest.sh
 scope: tools local
+
+# The compilers' memory classes: the table is whole, a compiler is measured
+# with its linker, and one above its class fails its row.
+row: tools   check_rustc_slot.py: the memory classes hold their compilers
+run: tools/check_rustc_slot_selftest.sh
+scope: tools local
