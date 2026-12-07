@@ -25,11 +25,10 @@ exits 1 when one is not.
 
 --plan <path>...: the plan of a change of those paths, in check.sh's form:
 `plan  <row>`, `gap   <row>` or `skip  <row>` for each row in the listing's
-order, then check.sh's lines that name the scopes and the test targets. Two
-rows are the runner's own and depend on the other rows chosen, not on a
-scope, so they are left out: the tier tables (planned before their first
-chosen reader) and the library's test_rules row (added to a narrowed tests
-run). The summary counts are those of the rows printed.
+order, then check.sh's lines that name the scopes and the test targets. One
+row is the runner's own and depends on the other rows chosen, not on a
+scope, so it is left out: the tier tables (planned before their first
+chosen reader). The summary counts are those of the rows printed.
 
 --plans <dir> <paths>...: the --plan answer for each argument, a change of
 the paths it names (separated by spaces), into <dir>/<n> for the n-th
@@ -48,7 +47,7 @@ ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*); tests(.*)$")
 BRACE = re.compile(r"tests/([a-z0-9_]*)\{([a-z0-9_,]+)\}([a-z0-9_]*)\.rs")
 PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+)")
 ROOT_TEST = re.compile(r"tests/([a-z0-9_]+)\.rs")
-RUNNER_ROWS = re.compile(r"^(gen     precompiled tables for the tier configurations|test    .* \(--lib test_rules::, .*\))$")
+RUNNER_ROWS = re.compile(r"^gen     precompiled tables for the tier configurations$")
 
 
 def load_tests_reach():

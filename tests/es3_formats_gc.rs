@@ -461,8 +461,8 @@ mod compiler {
     use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
     /// Held across the compile AND the read of its code: `forget_compiled`
-    /// resets the arena the code lives in (src/test_rules.rs, the third
-    /// family), so the listing is taken before the guard drops.
+    /// resets the arena the code lives in (tools/source_rules.py, the
+    /// rule `compiler-reset`), so the listing is taken before the guard drops.
     static COMPILING: Mutex<()> = Mutex::new(());
 
     /// The listing of `src`, one line an instruction, or the refusal's log.

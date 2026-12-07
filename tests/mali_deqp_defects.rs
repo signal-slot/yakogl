@@ -140,7 +140,7 @@ fn defects_pinned() {
 /// (`mali_ref::compile_pair` holds its own lock; this one covers
 /// [`compile_bound`], the pin's calls and the `lanecycle` tests, so every
 /// test of this binary compiles and reads under the one lock that
-/// src/test_rules.rs `a_test_binary_that_resets_the_compiler_holds_one_test`
+/// tools/source_rules.py (its rule `compiler-reset`)
 /// asks for: `forget_compiled` resets the arena all of them read).
 fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
     static COMPILING: Mutex<()> = Mutex::new(());

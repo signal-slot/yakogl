@@ -3,7 +3,7 @@
 //! An A/B instrument for a compiler change that must not change its output
 //! (issue #101): every corpus source through this build's online compiler,
 //! written to a file to diff against the other arm. A test binary of its
-//! own, because it resets the compiler (`src/test_rules.rs`).
+//! own, because it resets the compiler (`tools/source_rules.py`).
 #![cfg(all(feature = "shaderc-online", any(feature = "gpu-powervr", feature = "gpu-vivante")))]
 use core::ffi::c_char;
 use std::path::{Path, PathBuf};

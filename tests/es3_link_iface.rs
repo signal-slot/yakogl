@@ -10,7 +10,7 @@
 //!
 //! One `#[test]`: every link resets the compiler's keep arena
 //! (`forget_compiled`), so the cases run in sequence
-//! (`test_rules::a_test_binary_that_resets_the_compiler_holds_one_test`).
+//! (the rule `compiler-reset` of `tools/source_rules.py`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_link_iface

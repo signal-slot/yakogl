@@ -91,7 +91,7 @@ fn deqp_bodies() {
 }
 
 /// One `#[test]`: the compiler's keep arena is reset per compile and is not
-/// reentrant, so a binary that resets it holds a single test (src/test_rules.rs).
+/// reentrant, so a binary that resets it holds a single test (tools/source_rules.py).
 #[test]
 fn line_continuation() {
     directive_name_split();

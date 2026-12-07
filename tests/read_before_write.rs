@@ -362,7 +362,7 @@ fn powervr_half() {
 }
 
 /// Both halves, in ONE test: each compiles the corpus, and a binary that
-/// resets the compiler's state runs one test (`src/test_rules.rs`).
+/// resets the compiler's state runs one test (`tools/source_rules.py`).
 #[test]
 fn every_register_a_program_reads_is_written_first() {
     vivante_half();

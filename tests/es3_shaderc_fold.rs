@@ -46,7 +46,7 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 /// The compiler keeps its output in one arena that `forget_compiled` resets,
 /// and the tests of this binary run on parallel threads. `build` holds this
 /// lock across the reset, both compiles and the link, and reads every result
-/// before it lets go: the serialiser `src/test_rules.rs` asks of a test
+/// before it lets go: the serialiser `tools/source_rules.py` asks of a test
 /// binary that resets the compiler and holds more than one test (the shape
 /// of `tests/online_oracle.rs`).
 static COMPILING: Mutex<()> = Mutex::new(());

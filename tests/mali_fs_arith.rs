@@ -37,7 +37,7 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 /// One test at a time: the compiler's scratch arena and record cache are
 /// process-wide ([`mali_ref::compile_pair`] locks its own calls only), and
 /// [`compile_fs`] resets them, so each test holds this lock over its compiles
-/// and the reads of their results (`src/test_rules.rs`, the third family).
+/// and the reads of their results (`tools/source_rules.py`, rule `compiler-reset`).
 static COMPILING: Mutex<()> = Mutex::new(());
 
 fn one_at_a_time() -> MutexGuard<'static, ()> {

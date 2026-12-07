@@ -126,7 +126,7 @@ fn a_loop_with_a_non_constant_count_stays_a_loop() {
 }
 
 /// One test: the binary resets the compiler (`forget_compiled`), so it holds
-/// one (src/test_rules.rs).
+/// one (tools/source_rules.py).
 #[test]
 fn constant_loops_of_1_to_32_passes_are_unrolled_on_the_gc() {
     a_one_iteration_loop_over_a_uniform_array_is_one_add();

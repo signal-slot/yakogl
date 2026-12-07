@@ -123,7 +123,7 @@ void main()
 
 /// Compiled, or refused by name -- never a panic, which aborts the
 /// application. One test in this binary, because it resets the keep arena
-/// (`test_rules`).
+/// (`tools/source_rules.py`).
 /// dEQP-GLES2.functional.uniform_api.random.23, fragment: 10.9 KB of
 /// compare_* calls over nested uniform structs. Read out of the .qpa the
 /// host run (tools/cts/host-deqp-run.sh) writes with shader sources on,

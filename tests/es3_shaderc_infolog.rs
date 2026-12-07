@@ -570,7 +570,7 @@ struct Refusal {
 }
 
 /// One test: the binary resets the compiler (`forget_compiled`), so its
-/// tests may not run in parallel (src/test_rules.rs).
+/// tests may not run in parallel (tools/source_rules.py).
 #[test]
 fn every_refusal_has_an_info_log() {
     the_reconstruction_is_deqps();
@@ -657,7 +657,7 @@ fn every_refusal_has_an_info_log() {
 
     /* The GL API's side of the same claim (glTransformFeedbackVaryings, then
      * glLinkProgram on the captured names). It runs here and not as a second
-     * #[test], because this binary resets the compiler (src/test_rules.rs). */
+     * #[test], because this binary resets the compiler (tools/source_rules.py). */
     #[cfg(feature = "host-test")]
     gl_api::through_the_gl_api();
 }

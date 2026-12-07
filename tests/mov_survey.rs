@@ -644,7 +644,7 @@ fn join_reach(m: &yakogl::shaderc::online::ir::Module<'_>, local: yakogl::shader
 /// are one test anyway, because `temps_survey` had exactly this shape, its
 /// two tests DID collide, and its corpus count swung from 10 to 108 to 10 on
 /// identical code while passing. A binary that resets the compiler's global
-/// state runs one test; that is the rule `test_rules.rs` now checks, and an
+/// state runs one test; that is the rule `tools/source_rules.py` now checks, and an
 /// exception nobody can see the reason for is how the rule gets worn away.
 #[test]
 fn the_mov_surveys() {

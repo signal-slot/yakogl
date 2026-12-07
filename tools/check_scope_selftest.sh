@@ -120,8 +120,8 @@ local_plan() {
 # Each start of check.sh costs seconds, so it is started only for what one
 # listing cannot answer, and those starts run at once: the listing of every
 # row with what reaches it (YAKOGL_CHECK_PLAN=reach), and the plans that
-# depend on an option, the environment or the runner's own rows (the tier
-# tables, test_rules). Every other plan below comes from the listing through
+# depend on an option, the environment or the runner's own row (the tier
+# tables). Every other plan below comes from the listing through
 # tools/check_row_reach.py, which the last checks compare with check.sh's
 # own plans of this list.
 pl=$(mktemp -d "${TMPDIR:-/tmp}/check_scope_selftest.XXXXXX") || exit 2
@@ -519,7 +519,7 @@ expect "tests: the summary" 'scopes: tests' "$tests_plan"
 expect "tests: the targets" '^check.sh: tests scope: targets .*es3_tf_api.*redaction_scan' "$tests_plan"
 expect "tests: a PowerVR suite row" '^plan  test    host-test,gpu-powervr$' "$tests_plan"
 expect "tests: a GC7000 suite row" '^plan  test    host-test,gpu-vivante$' "$tests_plan"
-expect "tests: the library's test_rules" '^plan  test    .*test_rules::' "$tests_plan"
+expect "tests: the source rules row (it reads tests/*.rs)" '^plan  tools   source rules: ' "$tests_plan"
 expect "tests: the target's own row (V3D)" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_tf_api.rs\)$' "$tests_plan"
 expect "tests: no other target's row" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_srgb.rs\)$' "$tests_plan"
 v3d_all='^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(every tests/ target\)$'
@@ -646,9 +646,9 @@ bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); 
 [ -z "$bad" ] || { echo "FAIL row scopes no path selects:"; printf '%s\n' "$bad"; fails=$((fails + 1)); }
 # tools/check_row_reach.py answers as check.sh does: for the paths check.sh
 # planned above, the rows it plans, gaps and skips are check.sh's, and so is
-# the line that names the scopes. The runner's own rows that depend on the
-# other rows chosen (the tier tables, test_rules) are left out on both sides.
-runner_rows='^[a-z]+ (gen     precompiled tables for the tier configurations|test    .* \(--lib test_rules::, .*\))$'
+# the line that names the scopes. The runner's own row that depends on the
+# other rows chosen (the tier tables) is left out on both sides.
+runner_rows='^[a-z]+ gen     precompiled tables for the tier configurations$'
 for k in docs:docs/standalone-boot.md full:src/gl/draw.rs tests:tests/es3_tf_api.rs v3d:src/v3d/job.rs \
   pan_shc:tools/mali/pan_shc.c board:driver/boards/st/stm32mp257f_dk/board.yml; do
   checks=$((checks + 1))
