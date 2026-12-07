@@ -2,3 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: samples
+
+# selftest/selftest.sh: the replay glue against a stand-in sample
+# (fake_sample.c), per GPU, run by selftest/host_replay_row.sh in a fresh
+# output directory, without the board variables.
+row: tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)
+run: no_board_env tools/host-replay/selftest/host_replay_row.sh tools/host-replay/selftest/selftest.sh
+scope: samples pvr vivante v3d

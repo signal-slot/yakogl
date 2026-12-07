@@ -26,3 +26,10 @@ scope: tools samples
 needs: exec ${LZ4} or program lz4 am62p second stage: mkboot images decoded by the loader's Rust:
   no lz4 command and no $LZ4 (tools/cts/deps-env.sh --build LZ4; or the ZEPHYR_WS packages Debian lz4,
   app-arch/lz4 via tools/setup-gate-host.sh --install): the second-stage vectors were NOT decoded
+
+# The loader's C header with the layout pins the Rust side asserts too. Its
+# scope has samples: the header is a samples path.
+row: cc      boot_stage2.h layout pins
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
+scope: drivers pvr vivante samples
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass

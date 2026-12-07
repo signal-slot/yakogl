@@ -2,3 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: pvr
+
+# driver/src/pvr/generated/csbgen/rogue/ is what Mesa's csbgen makes from the
+# vendored XML, byte for byte (gen_check.sh).
+row: gen     driver/src/pvr/generated == Mesa's csbgen on third_party
+run: driver/src/pvr/gen_check.sh
+scope: pvr
