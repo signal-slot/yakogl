@@ -7,3 +7,24 @@ paths: es100.py
 scope: vivante mali
 
 scope: vivante
+
+# The shader-table generator's two guards, both of which exist because the
+# table it writes SHIPS. One: a directory under tools/shaders/ it was never
+# told about is a failure rather than rows nobody reviewed -- cts-runner's
+# 13 GPU-hanging wedge probes lived there, and a regeneration would have
+# shipped them. Two: the row comparison the rebuild refusal rests on,
+# exercised against the committed table so that a parser which has drifted
+# from the emitted shape fails here rather than reporting "nothing changed".
+row: tools   shader-table generator guards
+run: python3 tools/vivante/gen_shader_table.py --self-test
+scope: vivante tools
+
+# Every shader gl_test hands to glShaderSource, and every source
+# glsl2usc.sh compiles, has a row in its table: a source added without
+# regenerating the table is a miss at draw time on the board (gl_test
+# case 63, matattr), not a build error. The checker reads
+# tests/reference/{vivante_blobs,blobs}.rs, which scope as pvr, so pvr is in
+# the scope: a diff that only edits a table must reach this row.
+row: tools   gl_test shader sources have table rows
+run: python3 -I tools/vivante/check_gl_test_blobs.py
+scope: vivante gltest precompile pvr tools
