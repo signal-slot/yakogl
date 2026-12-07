@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-08-imx95-gltest-1d245f10-display: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx95
+set=gltest
+commit=1d245f1022fa5f5d60b9fcd5c46777154ed68dec
+date=2026-12-08
+result=cases
+variant=display
