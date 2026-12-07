@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# examples/triangle-rust for each board: it builds, and its main() is the
+# Rust one (triangle_rust_image.sh).
+row: zephyr  am62p examples/triangle-rust image, -Werror on our C files, the Rust main
+run: examples/triangle-rust/triangle_rust_image.sh verdin_am62p/am62p54/a53 am62p-triangle-rust
+scope: pvr drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp examples/triangle-rust image, -Werror on our C files, the Rust main
+run: examples/triangle-rust/triangle_rust_image.sh verdin_imx8mp/mimx8ml8/a53 imx8mp-triangle-rust
+scope: vivante drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  rpi4 examples/triangle-rust image, -Werror on our C files, the Rust main
+run: examples/triangle-rust/triangle_rust_image.sh rpi_4b rpi4-triangle-rust
+scope: v3d drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

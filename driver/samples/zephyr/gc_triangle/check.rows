@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# gc_triangle (the three-apex read-back check) for the i.MX8MP and the
+# STM32MP257F-DK. It makes no GL call, so no present hook is linked: the
+# images leave that check out.
+row: zephyr  imx8mp gc_triangle image, -Werror on our C files
+run: tools/zephyr_image.sh --no-present-check verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files
+run: tools/zephyr_image.sh --no-present-check stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

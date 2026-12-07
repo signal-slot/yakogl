@@ -76,7 +76,7 @@ From `$ZEPHYR_WS` (where `yakogl` is this repository):
 west build -p always -b rpi_5 -d build/rpi5_scanout16 yakogl/tools/probes/rpi_5/rpi5_scanout16 -- -DYAKOGL_WERROR=ON
 ```
 
-The `zephyr_rpi5_probe_images` row in `tools/check.sh` builds it
+The gate's rpi_5 probe images row (`../rpi5_probe_images.sh`) builds it
 automatically.
 
 The hold length is a CMake knob: `-DRPI5_SCANOUT16_HOLD_MS=<ms>`, 240000 by

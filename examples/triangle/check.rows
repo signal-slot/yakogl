@@ -9,3 +9,48 @@ run: cargo clippy -p yakogl-triangle-check --all-targets
 
 row: test    yakogl-triangle-check
 run: cargo_test -p yakogl-triangle-check
+
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# examples/triangle built for each board (examples/README.md), its board
+# files the board layer's app.conf and app.overlay.
+row: zephyr  am62p examples/triangle image, -Werror on our C files
+run: tools/zephyr_image.sh verdin_am62p/am62p54/a53 examples/triangle am62p-triangle
+scope: pvr drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp examples/triangle image, -Werror on our C files
+run: tools/zephyr_image.sh verdin_imx8mp/mimx8ml8/a53 examples/triangle imx8mp-triangle
+scope: vivante drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  rpi4 examples/triangle image, -Werror on our C files
+run: tools/zephyr_image.sh rpi_4b examples/triangle rpi4-triangle
+scope: v3d drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+# On the NanoPC-T6's board layer (its window at the carve-out's end, the
+# screen adopted at the first show): the CSF firmware, the same gap, the
+# kexec window's fit (driver/zephyr/lib/board/nanopc_t6/mali_image.sh).
+row: zephyr  nanopc_t6 examples/triangle image (Mali, the board layer), -Werror on our C files, fits the kexec window
+run: driver/zephyr/lib/board/nanopc_t6/mali_image.sh examples/triangle nanopc_t6-triangle
+scope: mali drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+# On the Verdin iMX95's A55 (Mali-G310): built only, with the same firmware
+# embedded (driver/zephyr/lib/board/verdin_imx95/images.sh).
+row: zephyr  verdin_imx95 examples/triangle image (Mali-G310, built only), -Werror on our C files
+run: driver/zephyr/lib/board/verdin_imx95/images.sh triangle
+scope: mali drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

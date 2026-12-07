@@ -14,7 +14,7 @@ core's `IDENT1.VPM_SIZE`, which `vpmsrc71` left open. ROADMAP stage 5
 west build -p always -b rpi_5 -d build/rpi5_cube_ours yakogl/tools/probes/rpi_5/rpi5_cube_ours -- -DYAKOGL_WERROR=ON
 ```
 
-`tools/check.sh` builds it in its `zephyr_rpi5_probe_images` row, as every
+The gate builds it in its rpi_5 probe images row (`../rpi5_probe_images.sh`), as every
 directory under `tools/probes/rpi_5/` with a `CMakeLists.txt` and a
 `prj.conf`. It runs `west build -p always -b rpi_5 -d <dir> <probe> --
 -DZEPHYR_MODULES=<tools/cts/zephyr-modules.sh> -DYAKOGL_DIR=<checkout>

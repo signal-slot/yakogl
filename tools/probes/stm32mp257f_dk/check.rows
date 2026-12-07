@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The DK's board-session images (issues #7, #1281): the return trial
+# (mp2_hello, with the watchdog marker: mp2_hello_image.sh), the identity and
+# the GPU power probes.
+row: zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files
+run: tools/probes/stm32mp257f_dk/mp2_hello_image.sh
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files
+run: tools/zephyr_image.sh stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify stm32mp257f_dk-mp2_identify
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
+run: tools/zephyr_image.sh stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu stm32mp257f_dk-mp2_gpu
+scope: vivante gltest drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# The probes of the NanoPC-T6's Mali port (Z1 to Z4, D2, D8): C the gate
+# must compile. t6_hello carries the watchdog glue (t6_hello_image.sh);
+# t6_fw (Z3, the firmware boot) and t6_submit (Z4, one frame submitted from
+# our kernel side) embed the CSF firmware (tools/zephyr_image.sh --mali-fw):
+# without the board's mali_csffw.bin and without a header made from it the
+# row is a gap naming the file.
+row: zephyr  nanopc_t6 t6_hello image (Z1, the watchdog glue), -Werror on our C files
+run: tools/probes/nanopc_t6/t6_hello_image.sh
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_gpu image (Z1, GPU power-on), -Werror on our C files
+run: tools/zephyr_image.sh nanopc_t6 tools/probes/nanopc_t6/t6_gpu nanopc_t6_gpu
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_mmu image (Z2, AS0 and a cache flush), -Werror on our C files
+run: tools/zephyr_image.sh nanopc_t6 tools/probes/nanopc_t6/t6_mmu nanopc_t6_mmu
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_display image (D2, the display adopt), -Werror on our C files
+run: tools/zephyr_image.sh nanopc_t6 tools/probes/nanopc_t6/t6_display nanopc_t6_display
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_cold image (D8, the cold display bring-up), -Werror on our C files
+run: tools/zephyr_image.sh nanopc_t6 tools/probes/nanopc_t6/t6_cold nanopc_t6_cold
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_fw image (Z3, the firmware boot), -Werror on our C files
+run: tools/zephyr_image.sh --mali-fw t6_fw nanopc_t6 tools/probes/nanopc_t6/t6_fw nanopc_t6_fw
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+
+row: zephyr  nanopc_t6 t6_submit image (Z4), -Werror on our C files
+run: tools/zephyr_image.sh --mali-fw t6_submit nanopc_t6 tools/probes/nanopc_t6/t6_submit nanopc_t6_submit
+scope: drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no

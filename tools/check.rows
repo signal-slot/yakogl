@@ -34,6 +34,12 @@ scope: tools
 paths: host_c_check.sh
 scope: v3d pvr osal vivante gltest tools
 
+# the Zephyr images' builder: its users are the `zephyr` rows of the
+# samples', examples', probes' and boards' check.rows files, every one in
+# the drivers and samples scopes
+paths: zephyr_image.sh
+scope: drivers samples
+
 # the check helper the self-tests source (issue #25329): its users are the
 # self-tests of the tools rows and of tools/mali
 paths: selftest_checks.sh

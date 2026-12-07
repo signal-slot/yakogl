@@ -83,7 +83,7 @@ row of the gate, not a claim; it lives in the directory of what it checks:
     needs: build/x/y.bin (how to make it)
 
 - `row:` is the label: the kind padded to eight columns (tools, run,
-  gen, cc, sha256, host, test, clippy, check, build) and the text, as
+  gen, cc, sha256, host, test, clippy, check, build, zephyr) and the text, as
   check.sh labels its rows. A label is declared once in the tree.
 - `run:` is the command, split as a POSIX shell splits words (quotes, no
   expansion), run from the top of the checkout. Its first word is a
@@ -170,7 +170,7 @@ DECL = re.compile(r"^\s*//!\s*gate:(.*)$")
 ROOT_TEST = re.compile(r"^tests/([a-z0-9_]+)\.rs$")
 FEATURE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCOPE = re.compile(r"[a-z0-9]+")
-LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build) +\S")
+LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build|zephyr) +\S")
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
 CLAIM_KEYS = ("scope", "paths")

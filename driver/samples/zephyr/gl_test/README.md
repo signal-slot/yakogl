@@ -279,7 +279,7 @@ Pi 4's menu, with these differences:
   (`YAKOGL_RPI5_WDOG_HOLD_S`, 30 s in the probes).
 
 ```sh
-# from the top of the west workspace, as tools/check.sh's zephyr_werror_image
+# from the top of the west workspace, as the gate's tools/zephyr_image.sh
 # builds it (the module list comes from tools/cts/zephyr-modules.sh)
 west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr/gl_test -- \
     "-DZEPHYR_MODULES=$(yakogl/tools/cts/zephyr-modules.sh "$PWD")" \

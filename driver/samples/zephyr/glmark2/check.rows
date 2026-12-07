@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr images built from here (tools/zephyr_image.sh: -Werror on our C
+# files; not in --quick; without a west workspace at ZEPHYR_WS each is a gap).
+# glmark2-es2 on the Verdin iMX95's Mali-G310 (boards/verdin_imx95_mimx9596_a55.conf):
+# built only. It needs the CSF firmware and a glmark2 checkout (GLMARK2_SRC);
+# without either the row is a gap naming it (one gap at a time: the glmark2
+# tree first).
+row: zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files
+run: driver/zephyr/lib/board/verdin_imx95/images.sh glmark2
+scope: mali drivers samples
+needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
+  ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
+quick: no
+needs: ${GLMARK2_SRC}/src/default-benchmarks.h no glmark2 checkout at GLMARK2_SRC='${GLMARK2_SRC}'
+  (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
