@@ -96,6 +96,35 @@ if diff <(tail -n +5 "$x/cases.tsv") <(printf 'dEQP-GLES2.functional.color_clear
   ok "cases from the i.MX8MP count table: named Fail, a console's status first, listed=notpass"
 else bad "cases from the count table: $out $(cat "$x/cases.tsv")"; fi
 
+# The Pi 5 consoles, as the Zephyr images print them (board.sh pi5's end lines:
+# `deqp: summary: `, `v3d_deqp: build <id> INCOMPLETE`, `v3d_gl_test RECORD end`):
+# a synthetic fixture each, with timestamps and CRLF as the leased console
+# file has them. Redacted: no host, address or UART path.
+p5="$t/cases/2026-12-08-pi5-gles2-${B:0:8}"; mkdir -p "$p5"
+{ printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# a Pi 5 dEQP console (synthetic)\n'
+  printf '%s\r\n' '12:00:00 v3d_deqp: build 0123abcd' \
+    "12:00:01 Test case 'dEQP-GLES2.functional.a'.." '12:00:01 deqp: Pass dEQP-GLES2.functional.a' '12:00:01   Pass (Pass)' \
+    "12:00:02 Test case 'dEQP-GLES2.functional.b'.." '12:00:02 deqp: Fail dEQP-GLES2.functional.b' '12:00:02   Fail (Image comparison failed)' \
+    "12:00:03 Test case 'dEQP-GLES2.functional.c'.." '12:00:03 deqp: NotSupported dEQP-GLES2.functional.c' '12:00:03   NotSupported (no 16-bit float at x.cpp:1)' \
+    '12:00:04 deqp: summary: 3 cases begun, 3 with a result, 0 without' \
+    '12:00:04 v3d_deqp: build 0123abcd INCOMPLETE: 3 cases, P 1 F 1 R 0 N 1 other 0'
+} > "$p5/TF.console.txt"
+{ echo "$spdx"; echo "# $(basename "$p5")"; echo board=pi5; echo set=gles2; echo "commit=$B"; echo date=2026-12-08; echo result=cases; } > "$p5/slice.txt"
+if python3 -I "$tool" cases "$p5" >/dev/null && python3 -I "$tool" check "$p5" >/dev/null &&
+   diff <(tail -n +5 "$p5/cases.tsv") <(printf 'dEQP-GLES2.functional.a\tPass\t-\t\ndEQP-GLES2.functional.b\tFail\t-\tImage comparison failed\ndEQP-GLES2.functional.c\tNotSupported\t-\tno 16-bit float at x.cpp:1\n') >/dev/null; then
+  ok "pi5 gles2 slice: cases from the rpi_5 dEQP console, then check"; else bad "pi5 gles2 slice: $(cat "$p5/cases.tsv" 2>&1)"; fi
+p5g="$t/cases/2026-12-08-pi5-gltest-${B:0:8}"; mkdir -p "$p5g"
+{ printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# a Pi 5 gl_test console (synthetic)\n'
+  printf '%s\r\n' '12:00:00 v3d_gl_test: build 0123abcd' '12:00:05 gl_test: case 58 blend: PASS' \
+    '12:00:09 v3d_gl_test: case 5 PASS' '12:00:09 v3d_gl_test: case 58 PASS' '12:00:09 v3d_gl_test: case 59 FAIL' \
+    '12:00:09 v3d_gl_test: case 66 SKIP' '12:00:09 v3d_gl_test: case 67 no such case' \
+    '12:00:09 v3d_gl_test: 2 of 3 cases passed (4000 ms)' '12:00:10 v3d_gl_test RECORD end, build 0123abcd'
+} > "$p5g/GT.console.txt"
+{ echo "$spdx"; echo "# $(basename "$p5g")"; echo board=pi5; echo set=gltest; echo "commit=$B"; echo date=2026-12-08; echo result=cases; } > "$p5g/slice.txt"
+if python3 -I "$tool" cases "$p5g" >/dev/null && python3 -I "$tool" check "$p5g" >/dev/null &&
+   diff <(tail -n +5 "$p5g/cases.tsv") <(printf 'gl_test.5\tPass\t-\t\ngl_test.58.blend\tPass\t-\t\ngl_test.59\tFail\t-\t\ngl_test.66\tNotSupported\t-\t\ngl_test.67\tNoResult\t-\tno such case\n') >/dev/null; then
+  ok "pi5 gltest slice: cases from the board71 gl_test console (v3d_gl_test lines), then check"; else bad "pi5 gltest slice: $(cat "$p5g/cases.tsv" 2>&1)"; fi
+
 # --- state -----------------------------------------------------------------
 # B is newer than A: its b wins; c stays from A. A rerun of A's commit named
 # "a-rerun" sorts before the first slice by name; replaces= puts it after.

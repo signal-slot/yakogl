@@ -114,6 +114,16 @@ verdict files, the Mali glmark2 runner's `run/scenes.tsv`, a Zephyr
 glmark2 console, and the i.MX8MP tree's count table (`results.tsv`: counts
 per entry and the failing names only, so the slice is `listed=notpass`). A session writes it before the commit, then runs `check`.
 
+A Pi 5 session (`board.sh pi5 tree`, `board-stage.sh pi5 deqp|common`)
+copies into its slice the per-row consoles from `records/pi5/...`, redacted
+(`<LABEL>.console.txt`: the rpi_5 dEQP image's `deqp: <Status> <case>` lines
+and `deqp: summary` / `v3d_deqp: build <id> DONE|INCOMPLETE|STOPPED`, or the
+gl_test build's `v3d_gl_test: case N PASS|FAIL|SKIP|...` and `v3d_gl_test
+RECORD end`), and the verdict lines `board.sh` printed, in its `README.md`.
+`slices.py cases` reads the consoles (a `v3d_gl_test` line has no case name:
+the case is `gl_test.<N>`); then `slices.py check`. The slice is
+`board=pi5`, `set=gles2` or `gltest`.
+
 ### Reading the results
 
 - `python3 -I tools/cts/slices.py state [--board B] [--set S] [--mustpass

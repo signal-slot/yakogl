@@ -330,16 +330,33 @@ GLTEST_CASE = re.compile(r"(?<![A-Za-z0-9_])gl_test: case (\d+) ([^:\n]*): (PASS
 GLTEST_WORD = {"PASS": "Pass", "FAIL": "Fail", "TIMEOUT": "Timeout", "SKIP": "NotSupported"}
 
 
+V3D_GLTEST_CASE = re.compile(r"(?<![A-Za-z0-9_])v3d_gl_test: case (\d+) (PASS|FAIL|TIMEOUT|SKIP|no such case|\?)\s*$")
+V3D_GLTEST_WORD = dict(GLTEST_WORD, **{"no such case": "NoResult", "?": "NoResult"})
+
+
 def from_gltest_consoles(paths):
     """gl_test consoles: 'gl_test: case N <name>: PASS|FAIL|TIMEOUT|SKIP (why)';
-    the case is gl_test.<N>.<name>"""
-    out = {}
+    the case is gl_test.<N>.<name>. The Pi 5 / Pi 4 V3D builds print their
+    verdicts as 'v3d_gl_test: case N PASS' (no name): such a case is
+    gl_test.<N>, unless a named line of the same N is in the consoles (then
+    that one is the case, and the unnamed line adds nothing)."""
+    out, bare = {}, {}
     for p in paths:
         for line in open(p, encoding="utf-8", errors="replace"):
-            m = GLTEST_CASE.search(line.rstrip("\n"))
+            line = line.rstrip("\r\n")
+            m = GLTEST_CASE.search(line)
             if m:
                 det = one_line(m.group(4)).strip("()")
                 out["gl_test.%s.%s" % (m.group(1), m.group(2).strip())] = (GLTEST_WORD[m.group(3)], "-", det)
+                continue
+            m = V3D_GLTEST_CASE.search(line)
+            if m:
+                det = m.group(2) if m.group(2) in ("no such case", "?") else ""
+                bare[m.group(1)] = (V3D_GLTEST_WORD[m.group(2)], "-", det)
+    named = {k.split(".")[1] for k in out}
+    for n, v in bare.items():
+        if n not in named:
+            out["gl_test.%s" % n] = v
     return out
 
 
