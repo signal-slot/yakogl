@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-27-am62p-gles3-b25997e4-notpass: the mustpass cases of the rows that did not pass
+case	status	value	detail
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.interp_storage	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.interp_storage_precision	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_interp_storage	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_interp_storage_precision	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_storage	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.invariant_storage_precision	Fail	-	Image comparison failed
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.storage_precision	Fail	-	Image comparison failed

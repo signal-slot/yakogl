@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-color-buffer-float: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0. Shared: src/backend.rs: R32F, RG32F,
+# RGBA32F and R11F_G11F_B10F targets, and multisample RGBA16F, need
+# GL_EXT_color_buffer_float, which is not claimed. Issue #313; claiming it:
+# docs/notes/pvr-color-buffer-float.md.
+dEQP-GLES3.functional.fbo.*	^Format not supported(, requires GL_EXT_color_buffer_float)?$
+dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	^Sample count not supported$
+dEQP-GLES3.functional.fragment_out.*	^Unsupported attachment format$
+dEQP-GLES3.functional.pbo.renderbuffer.*	^Renderbuffer format not supported

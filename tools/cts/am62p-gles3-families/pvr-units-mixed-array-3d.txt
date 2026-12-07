@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-units-mixed-array-3d: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/mod.rs: texture.units.*.mixed draws hold 2D arrays
+# and 3D textures on the stacked and slice-grid defaults
+# (docs/notes/pvr-tex-units.md replay; per case not proven). Issue #313; no fix
+# of its own (the two default flips).
+
+# Undecided (issue #25373): the hand-set family column of the retired
+# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# not decide it: they ran on df957890, where 2D arrays are native and 3D
+# textures are still the slice grid, so one of the two defaults this family
+# names was off; the old rules gave uninvestigated-texture-units. One case a
+# line until the owner decides.
+dEQP-GLES3.functional.texture.units.2_units.mixed.1
+dEQP-GLES3.functional.texture.units.2_units.mixed.2
+dEQP-GLES3.functional.texture.units.2_units.mixed.5
+dEQP-GLES3.functional.texture.units.2_units.mixed.9
+dEQP-GLES3.functional.texture.units.4_units.mixed.0
+dEQP-GLES3.functional.texture.units.4_units.mixed.1
+dEQP-GLES3.functional.texture.units.4_units.mixed.2
+dEQP-GLES3.functional.texture.units.4_units.mixed.5
+dEQP-GLES3.functional.texture.units.4_units.mixed.9
+dEQP-GLES3.functional.texture.units.8_units.mixed.1
+dEQP-GLES3.functional.texture.units.8_units.mixed.2
+dEQP-GLES3.functional.texture.units.8_units.mixed.4
+dEQP-GLES3.functional.texture.units.8_units.mixed.6
+dEQP-GLES3.functional.texture.units.8_units.mixed.8
+dEQP-GLES3.functional.texture.units.8_units.mixed.9
+dEQP-GLES3.functional.texture.units.all_units.mixed.0
+dEQP-GLES3.functional.texture.units.all_units.mixed.8

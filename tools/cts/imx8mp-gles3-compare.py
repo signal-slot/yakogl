@@ -7,7 +7,7 @@
       [--causes tools/cts/imx8mp-gles3-causes.tsv] [--table tools/cts/imx8mp-gles3-tree.txt]
       [--examples N] [--tsv] [--gpu NAME] [--verdin VERDIN_NOTPASS]
 
-Inputs: "<outcome>\\t<case>[\\t<message>]" (docs/es3/am62p-gles3-notpass.tsv), the case-first
+Inputs: "<outcome>\\t<case>[\\t<message>]" (slices.py families --tsv), the case-first
 "[<gpu>\\t]<case>\\t<outcome>[\\t...]" (docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv;
 its 'gpu\\tcase\\tstatus...' column row is skipped) or "[<record>:]<outcome> <case>" (the output of
 imx8mp-gles3-merge.py --notpass); '#' lines are headers. Each tab line's layout is told by its fields:

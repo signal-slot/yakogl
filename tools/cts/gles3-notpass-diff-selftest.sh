@@ -7,13 +7,14 @@
 # Host-only checks of tools/cts/gles3-notpass-diff.py on small synthetic TSVs
 # written to $TMPDIR (default: a mktemp directory): the output compared
 # exactly (totals, family table, --cases lists), --rows with --tree, bad
-# input (exit 2), and the git:<rev>:<path> form and the totals of the current
-# docs/es3/am62p-gles3-notpass.tsv against grep -c per outcome.
+# input (exit 2), and the git:<rev>:<path> form and the totals of a committed
+# not-pass TSV (a fixture under testdata/) against grep -c per outcome.
 set -u
 
 HERE=$(dirname "$0")
 TOOL=$HERE/gles3-notpass-diff.py
-REAL=$HERE/../../docs/es3/am62p-gles3-notpass.tsv
+REAL_PATH=tools/cts/testdata/am62p-gles3-acceptance/am62p-gles3-notpass-two-builds.tsv
+REAL=$HERE/../../$REAL_PATH
 fail=0
 pass=0
 ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
@@ -131,7 +132,7 @@ python3 "$TOOL" "$WORK/missing.tsv" "$WORK/new.tsv" --mustpass "$WORK/must.txt" 
 python3 "$TOOL" git:HEAD "$WORK/new.tsv" --mustpass "$WORK/must.txt" >/dev/null 2>&1
 [ $? = 2 ] && ok "malformed git: source: exit 2" || bad "malformed git: source: exit 2"
 
-# The current TSV: totals against grep -c, and the git: form (HEAD's copy of
+# A committed TSV: totals against grep -c, and the git: form (HEAD's copy of
 # the same file against the working copy: nothing differs when it is clean).
 out=$(python3 "$TOOL" "$REAL" "$REAL")
 rc=$?
@@ -148,11 +149,11 @@ done
 line=$(printf '%s\n' "$out" | grep '^Pass ')
 want=$(printf '%-15s %8d %8d %+8d' Pass $((must - np)) $((must - np)) 0)
 [ "$line" = "$want" ] || { okall=0; bad "totals Pass: '$line' want '$want'"; }
-[ "$rc" = 0 ] && [ "$okall" = 1 ] && ok "current TSV totals match grep -c"
+[ "$rc" = 0 ] && [ "$okall" = 1 ] && ok "committed TSV totals match grep -c"
 
-if git -C "$HERE" cat-file -e HEAD:docs/es3/am62p-gles3-notpass.tsv 2>/dev/null \
-   && git -C "$HERE" diff --quiet HEAD -- ../../docs/es3/am62p-gles3-notpass.tsv; then
-  git_out=$(python3 "$TOOL" git:HEAD:docs/es3/am62p-gles3-notpass.tsv "$REAL")
+if git -C "$HERE" cat-file -e "HEAD:$REAL_PATH" 2>/dev/null \
+   && git -C "$HERE" diff --quiet HEAD -- "../../$REAL_PATH"; then
+  git_out=$(python3 "$TOOL" "git:HEAD:$REAL_PATH" "$REAL")
   [ "$git_out" = "$out" ] && ok "git:HEAD:<path> reads the same file" || bad "git:HEAD:<path> differs"
 else
   ok "git:<rev>:<path> check skipped (TSV not in a clean HEAD)"

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Selftest of gles3-triage.py: the real am62p not-pass list and a synthetic one.
+# Selftest of gles3-triage.py: the AM62P not-pass list made from the slices
+# (tools/cts/slices.py families --tsv) and synthetic lists.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -14,7 +15,8 @@ sum_cases() { awk '/^- cases: /{s+=$3}END{print s+0}'; }
 nsec() { grep -c '^## ' || true; }
 
 # 1. real list: group counts sum to the non-header rows, at several depths.
-np="$root/docs/es3/am62p-gles3-notpass.tsv"
+np="$tmp/am62p-notpass.tsv"
+python3 -I "$here/slices.py" families --board am62p --set gles3 --rules "$here/am62p-gles3-families" --tsv >"$np"
 rows=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$np")
 for d in 2 4 6; do
   python3 -I "$tri" "$np" --host "$root/docs/es3/host-gles3-tip.tsv" \
@@ -118,12 +120,6 @@ grep -q 'empty family' "$tmp/e.txt" || fail "check does not name the empty famil
 printf '\tdEQP-GLES3.functional.a.x\tm\tRCx-a\n' >"$tmp/eo.tsv"
 if python3 -I "$tri" "$tmp/eo.tsv" --check >"$tmp/o.txt" 2>"$tmp/e.txt"; then fail "check passed with empty outcome"; fi
 grep -q 'empty outcome' "$tmp/e.txt" || fail "check does not name the empty outcome"
-# the real list through the seeded rules: --apply gives 4 columns, --check sums or lists
-python3 -I "$tri" "$np" --families "$here/am62p-gles3-families.txt" --apply "$tmp/real4.tsv"
-awk -F'\t' '!/^#/ && NF != 4 {exit 1}' "$tmp/real4.tsv" || fail "real apply: not 4 columns"
-if python3 -I "$tri" "$tmp/real4.tsv" --check >"$tmp/rc.txt" 2>/dev/null; then
-  [ "$(tail -n1 "$tmp/rc.txt")" = "$(printf 'total\t%s' "$rows")" ] || fail "real check total"
-fi
 
 # 6. stale class. The shas are ones no repository has, so the dates decide and
 #    the test does not depend on git: rows 0-1 built 2026-10-01, row 2 built
@@ -172,52 +168,5 @@ diff <(sed 's/sn3\.tsv/X/' "$tmp/sn3.md") <(sed 's/sn\.tsv/X/' "$tmp/sn2.md") >/
 # a bad rule line is refused
 printf 'S-bad\tdEQP-GLES3.functional.s.*\t-\n' >"$tmp/bad.txt"
 if python3 -I "$tri" "$tmp/sn.tsv" --stale "$tmp/bad.txt" --tree "$tmp/stree.txt" >/dev/null 2>&1; then fail "stale: rule without a commit accepted"; fi
-# the real list through the built-in rules: stale and open totals, adding up
-python3 -I "$tri" "$np" >"$tmp/real_s.md"
-st=$(sed -n 's/^- stale: \([0-9]*\)$/\1/p' "$tmp/real_s.md")
-op=$(sed -n 's/^- open: \([0-9]*\)$/\1/p' "$tmp/real_s.md" | head -n1)
-[ -n "$st" ] && [ -n "$op" ] || fail "real list: no stale/open totals"
-[ $((st + op)) = "$rows" ] || fail "real list: stale $st + open $op != $rows"
-grep -qx -- "- total: $rows" "$tmp/real_s.md" || fail "real list: total line"
-
-# 7. output-budget NotSupported: the message names the refusal, a Fail row keeps RC14-mrt.
-printf '# h\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.8\tFramebuffer not supported at es3fFragmentOutputTests.cpp:1\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.9\tFramebuffer not supported\nFail\tdEQP-GLES3.functional.fragment_out.random.24\tImage comparison failed\n' >"$tmp/ob.tsv"
-python3 -I "$tri" "$tmp/ob.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/ob4.tsv"
-grep -q "$(printf 'random.8\tFramebuffer.*\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: seed 8"
-grep -q "$(printf 'random.9\tFramebuffer not supported\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: other seed"
-grep -q "$(printf 'random.24\tImage comparison failed\tRC14-mrt$')" "$tmp/ob4.tsv" || fail "output budget: Fail seed 24 keeps RC14-mrt"
-
-# 8. tree rows 7-9 (the precision matrix reruns on ab961f4e): a case with a result is
-# never RC16-resourceerror-image7, which is only for a precision case that never ran.
-PM=dEQP-GLES3.functional.shaders.builtin_functions.precision
-OR='Shader output 0 is outside acceptable range'
-{ printf '# h\n'
-  printf 'Fail\t%s.transpose.highp_fragment.mat3\t%s\n' "$PM" "$OR"
-  printf 'Fail\t%s.outerproduct.lowp_vertex.mat2x4\t%s\n' "$PM" "$OR"
-  printf 'Fail\t%s.matrixcompmult.mediump_fragment.mat3x2\t%s\n' "$PM" "$OR"
-  printf 'Fail\t%s.transpose.highp_fragment.mat4x3\t%s\n' "$PM" "$OR"
-  printf 'QualityWarning\t%s.outerproduct.highp_vertex.mat2x3\tShader output 0 has low-quality shader precision\n' "$PM"
-  printf 'Fail\t%s.matrixcompmult.lowp_fragment.mat4\tShader compilation failed at glsBuiltinPrecisionTests.cpp:4967\n' "$PM"
-  printf 'NoResult\t%s.transpose.lowp_vertex.mat3\n' "$PM"
-  printf 'Fail\t%s.sinh.highp_fragment.vec2\twrong\n' "$PM"
-  printf 'Fail\tdEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth\tImage comparison failed\n'
-  printf 'Fail\tdEQP-GLES3.functional.fragment_out.random.27\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
-} >"$tmp/r79.tsv"
-python3 -I "$tri" "$tmp/r79.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79o.tsv" >/dev/null
-fam() { awk -F'\t' -v c="$1" '$2==c {print $4}' "$tmp/r79o.tsv"; }
-for c in transpose.highp_fragment.mat3 outerproduct.lowp_vertex.mat2x4 matrixcompmult.mediump_fragment.mat3x2 \
-    transpose.highp_fragment.mat4x3 outerproduct.highp_vertex.mat2x3; do
-  [ "$(fam "$PM.$c")" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: $c is $(fam "$PM.$c")"
-done
-[ "$(fam "$PM.matrixcompmult.lowp_fragment.mat4")" = pvr-draw-targets-3 ] || fail "rows 7-9: mat4 link refusal"
-[ "$(fam "$PM.transpose.lowp_vertex.mat3")" = RC16-resourceerror-image7 ] || fail "rows 7-9: NoResult is RC16"
-[ "$(fam "$PM.sinh.highp_fragment.vec2")" = uninvestigated-shaders-builtin-precision ] || fail "precision with a result: not RC16"
-[ "$(fam dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth)" = pvr-msaa-ds-resolve-blit ] || fail "row 2: msaa depth resolve blit"
-[ "$(fam dEQP-GLES3.functional.fragment_out.random.27)" = pvr-int-mix-past-4-regs ] || fail "row 4: random seed refused at :810"
-# the real list with its family column cleared: no precision matrix row is RC16
-awk -F'\t' 'BEGIN{OFS="\t"} /^#/{print;next} NF{print $1,$2,$3}' "$np" >"$tmp/r79real.tsv"
-python3 -I "$tri" "$tmp/r79real.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79real4.tsv" >/dev/null
-n=$(awk -F'\t' '$2 ~ /precision\.(matrixcompmult|outerproduct|transpose)\./ && $4 == "RC16-resourceerror-image7"' "$tmp/r79real4.tsv" | wc -l)
-[ "$n" = 0 ] || fail "real list: $n precision matrix row(s) map to RC16"
 
 echo "gles3-triage-selftest: ok"

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-rgba32f-stored-as-halves: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/texture.rs: GL_RGBA32F stored as halves, so dEQP's +-1e5
+# texels become infinity. Fixed by ecd9743e, after the build of these cases
+# (b25997e4). Issue #313.
+dEQP-GLES3.functional.texture.format.sized.*.rgba32f_*	^Image comparison failed$

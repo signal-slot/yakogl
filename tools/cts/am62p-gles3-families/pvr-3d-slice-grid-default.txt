@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-3d-slice-grid-default: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/mod.rs PVR_NATIVE_3D_DEFAULT = 0 (on b25997e4 and
+# df957890): a 3D texture is sampled as a level-0 grid of slices, so it has no
+# mip levels and loses REPEAT and MIRRORED_REPEAT on every axis. The native-3D
+# default is on from 00d2b81d (in ab961f4e). Issue #1285 (fix-3d-default).
+dEQP-GLES3.functional.texture.specification.*_3d	^Image comparison failed$
+dEQP-GLES3.functional.texture.specification.texstorage3d.size.3d_*	^Image comparison failed$
+dEQP-GLES3.functional.texture.units.*.only_3d.*	^Image comparison failed$
+dEQP-GLES3.functional.texture.mipmap.3d.affine.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.3d.basic.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.3d.bias.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.3d.max_level.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.3d.max_lod.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.3d.min_lod.*	^Image verification failed$

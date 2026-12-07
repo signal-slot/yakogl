@@ -8,8 +8,9 @@ print the views.
     tools/cts/slices.py cases DIR [--stdout]
     tools/cts/slices.py state [--log DIR] [--board B[,B...]] [--set S]
                               [--variant V] [--mustpass FILE] [--cases [STATUS,...]]
-    tools/cts/slices.py families --rules FILE --board B[,B...] --set S
-                              [--log DIR] [--variant V] [--mustpass FILE] [--cases]
+    tools/cts/slices.py families --rules FILE|DIR --board B[,B...] --set S
+                              [--log DIR] [--variant V] [--mustpass FILE]
+                              [--cases | --tsv]
 
 A slice is one directory `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`
 (tools/cts/log/README.md, "The slice format"). This tool reads only two files
@@ -37,19 +38,37 @@ state     The current result per board, set and variant: every case takes its
           commit (its commit time in git), then the later date, then the
           name; a slice's `replaces=` puts it after the slices it names. A
           slice with `listed=notpass` names only its not-pass cases: it is
-          shown on a line of its own, never merged. --mustpass counts the
-          cases of the list no slice gives a result ("no result") and leaves
-          out cases outside it. --cases prints one line per case (only the
+          read with the newer `listed=all` slices of its board and set (their
+          Pass replaces its case), and one newer than a `listed=all` slice is
+          refused (exit 1: the cases it passed are not named). --mustpass
+          counts the cases of the list no slice names and leaves out cases
+          outside it. --cases prints one line per case (only the
           given statuses, when named): status, case, commit, slice.
-families  The not-pass cases of the current state, grouped by a triage file of
-          cause families (tools/cts/<board>-<set>-families.txt): one rule per
-          line, `<family> TAB <case globs, comma-separated> [TAB <message
-          regex> [TAB <fixing commit>]]`, first match wins. The rule file holds
-          causes, never counts. --mustpass leaves out the cases outside the
-          list, as state does. --cases lists the cases under each family.
+families  The not-pass cases of the current state, grouped by cause family.
+          The rules are triage (causes), never counts, in one of two forms:
+          - a directory (tools/cts/<board>-<set>-families/): one file per
+            family, `<family>.txt`; after its `#` lines (the cause: where it
+            is decided, the issue) one rule per line, `<case glob> [TAB
+            <message regex>]`. A not-pass case belongs to the family whose
+            rules match it (fnmatch on the case, re.search on its first
+            message). Each case must match the rules of exactly one family,
+            and each rule must match a case: a case no family names, a case
+            two families name and a rule that matches nothing are refused
+            (stderr, exit 1), after the view is printed. So two changes that
+            add rules to different families touch different files.
+          - a file (tools/cts/<board>-<set>-families.txt): one rule per line,
+            `<family> TAB <case globs, comma-separated> [TAB <message regex>
+            [TAB <fixing commit>]]`, the first match wins; a case no rule
+            names is `unclassified`.
+          --mustpass leaves out the cases outside the list, as state does.
+          --cases lists the cases under each family. --tsv prints instead the
+          not-pass list itself, one case per line, sorted:
+          `<status> TAB <case> TAB <first message> TAB <family>` (the shape
+          gles3-triage.py and the other not-pass TSV readers take).
 
-Exit 0: done. 1: a slice is malformed (check, or any slice the views read)
-or a reader found nothing to read (cases). 2: usage.
+Exit 0: done. 1: a slice is malformed (check, or any slice the views read),
+a reader found nothing to read (cases), or a family rule directory was
+refused (families). 2: usage.
 """
 import argparse
 import fnmatch
@@ -212,7 +231,9 @@ def check_dir(d):
         else:
             cases, p = read_cases(cpath, "value" in keys)
             probs += p
-            if not cases and not p:
+            # an empty list is a result only where Pass is not listed: every
+            # case the slice ran passed
+            if not cases and not p and keys.get("listed") != "notpass":
                 probs.append("cases.tsv lists no case")
             if keys.get("listed") == "notpass" and any(v[0] == "Pass" for v in cases.values()):
                 probs.append("listed=notpass but cases.tsv lists a Pass")
@@ -568,15 +589,34 @@ def current(slices, times):
     return state
 
 
-def groups(slices, boards, set_, variant):
+def groups(slices, boards, set_, variant, times):
+    """{(boards, set, variant, listed): [slice]}. Slices that list every case
+    and slices that list only their not-pass cases read as one state when no
+    listed=notpass slice is newer than a listed=all one (an older not-pass
+    case a newer run passed is then replaced by its Pass); listed is `all`,
+    `notpass` or `mixed`. A listed=notpass slice newer than a listed=all one
+    could hide a Pass, so such a group is refused (exit 1)."""
     sel = [s for s in slices if s.k["result"] == "cases"
            and (not boards or s.board in boards) and (not set_ or s.set == set_)
            and (variant is None or s.variant == variant)]
     merged = ",".join(sorted(boards)) if boards and len(boards) > 1 else None
     g = {}
     for s in sel:
-        g.setdefault((merged or s.board, s.set, s.variant, s.listed), []).append(s)
-    return g
+        g.setdefault((merged or s.board, s.set, s.variant), []).append(s)
+    out = {}
+    for key, ss in g.items():
+        kinds = {s.listed for s in ss}
+        listed = kinds.pop() if len(kinds) == 1 else "mixed"
+        if listed == "mixed":
+            seen_all = None
+            for s in ordered(ss, times):
+                if s.listed == "all":
+                    seen_all = s
+                elif seen_all is not None:
+                    die("%s (listed=notpass) is newer than %s (listed=all): the cases it passed are not "
+                        "named, so the two cannot be read as one state" % (s.name, seen_all.name), 1)
+        out[key + (listed,)] = ss
+    return out
 
 
 def fmt(n):
@@ -593,7 +633,7 @@ def cmd_state(a):
     times = commit_times({s.commit for s in slices})
     mp = read_mustpass(a.mustpass) if a.mustpass else None
     want = set(a.cases.split(",")) if a.cases else None
-    g = groups(slices, boards, a.set, a.variant)
+    g = groups(slices, boards, a.set, a.variant, times)
     if not g:
         print("no slice with cases matches")
         return 0
@@ -614,10 +654,13 @@ def cmd_state(a):
             commits[s.commit] = commits.get(s.commit, 0) + 1
         dates = sorted(s.date for s in ss if s.name in used)
         head = "%s %s%s%s: %s cases" % (bnames, set_, " variant=" + variant if variant else "",
-                                         " (not-pass cases only: the record does not name its Pass cases)"
-                                         if listed == "notpass" else "", fmt(len(state)))
+                                         {"notpass": " (not-pass cases only: the record does not name its Pass cases)",
+                                          "mixed": " (some slices name only their not-pass cases)"}.get(listed, ""),
+                                         fmt(len(state)))
         if mp is not None:
-            head += " of %s in the list, %s with no result" % (fmt(len(mp)), fmt(len(mp) - len(state)))
+            head += " of %s in the list, %s %s" % (fmt(len(mp)), fmt(len(mp) - len(state)),
+                                                   "with no result" if listed == "all" else
+                                                   "not named (Pass, or no result)")
         print(head)
         print("  " + ", ".join("%s %s" % (st, fmt(counts[st])) for st in STATUSES if st in counts))
         print("  commits: " + ", ".join("%s (%s cases)" % (c[:8], fmt(n)) for c, n in
@@ -636,7 +679,14 @@ def cmd_state(a):
     return 0
 
 
+RULE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.txt$")
+
+
 def read_rules(path):
+    """[(family, [globs], regex or None, fixing commit, where)]: a directory
+    of family files (one glob a rule) or one ordered rule file"""
+    if os.path.isdir(path):
+        return read_rule_dir(path)
     rules = []
     for n, l in enumerate(open(path, encoding="utf-8"), 1):
         l = l.rstrip("\n")
@@ -649,39 +699,89 @@ def read_rules(path):
             rx = re.compile(f[2]) if len(f) > 2 and f[2] else None
         except re.error as e:
             die("%s line %d: %s" % (path, n, e))
-        rules.append((f[0], [g for g in f[1].split(",") if g], rx, f[3] if len(f) > 3 else ""))
+        rules.append((f[0], [g for g in f[1].split(",") if g], rx, f[3] if len(f) > 3 else "",
+                      "%s:%d" % (os.path.relpath(path), n)))
     return rules
+
+
+def read_rule_dir(path):
+    rules = []
+    names = sorted(os.listdir(path))
+    for name in names:
+        if not RULE_FILE.match(name) or not os.path.isfile(os.path.join(path, name)):
+            die("%s: %s is not a family file <family>.txt" % (path, name))
+    if not names:
+        die("%s: no family file" % path)
+    for name in names:
+        fam, fpath, n_rules = name[:-4], os.path.join(path, name), 0
+        for n, l in enumerate(open(fpath, encoding="utf-8"), 1):
+            l = l.rstrip("\n")
+            if not l.strip() or l.startswith("#"):
+                continue
+            f = l.split("\t")
+            if len(f) > 2 or not f[0] or f[0] != f[0].strip() or "," in f[0] or (len(f) == 2 and not f[1]):
+                die("%s line %d: <case glob> [TAB <message regex>], one glob a line" % (fpath, n))
+            try:
+                rx = re.compile(f[1]) if len(f) == 2 else None
+            except re.error as e:
+                die("%s line %d: %s" % (fpath, n, e))
+            rules.append((fam, [f[0]], rx, "", "%s:%d" % (os.path.relpath(fpath), n)))
+            n_rules += 1
+        if not n_rules:
+            die("%s: no rule" % fpath)
+    return rules
+
+
+def rule_matches(rule, case, detail):
+    _, globs, rx, _, _ = rule
+    return any(fnmatch.fnmatchcase(case, x) for x in globs) and (rx is None or rx.search(detail) is not None)
 
 
 def cmd_families(a):
     slices = load(a.log)
+    one_family = os.path.isdir(a.rules)  # the directory form: each case in exactly one family
     rules = read_rules(a.rules)
     times = commit_times({s.commit for s in slices})
-    g = groups(slices, set(a.board.split(",")), a.set, a.variant or "")
-    g = {k: v for k, v in g.items() if k[3] == "all"} or g
+    g = groups(slices, set(a.board.split(",")), a.set, a.variant or "", times)
     mp = read_mustpass(a.mustpass) if a.mustpass else None
     if not g:
         print("no slice with cases matches")
         return 0
+    refused, used = [], set()
     for key in sorted(g):
         state = current(g[key], times)
         if mp is not None:
             state = {c: v for c, v in state.items() if c in mp}
-        fam = {}
-        for case, (st, _, det, s) in state.items():
+        fam, listed = {}, []
+        for case in sorted(state):
+            st, _, det, s = state[case]
             if st == "Pass":
                 continue
-            fid = "unclassified"
-            for f, globs, rx, _ in rules:
-                if any(fnmatch.fnmatchcase(case, x) for x in globs) and (rx is None or rx.search(det)):
-                    fid = f
-                    break
+            hits = [r for r in rules if rule_matches(r, case, det)]
+            if one_family:
+                used.update(r[4] for r in hits)
+                names = sorted({r[0] for r in hits})
+                if len(names) > 1:
+                    refused.append("%s: in %d families (%s)" % (case, len(names), ", ".join(r[4] for r in hits)))
+                    fid = "overlap"
+                elif names:
+                    fid = names[0]
+                else:
+                    refused.append("%s %s: no family names it (message %r)" % (st, case, det))
+                    fid = "unclassified"
+            else:
+                fid = hits[0][0] if hits else "unclassified"
             fam.setdefault(fid, []).append((case, st, s))
+            listed.append((st, case, det, fid))
+        if a.tsv:
+            for row in listed:
+                print("\t".join(row))
+            continue
         print("%s %s%s: %s not-pass cases in %d families (rules %s)" % (
             key[0], key[1], " variant=" + key[2] if key[2] else "",
             fmt(sum(len(v) for v in fam.values())), len(fam), os.path.relpath(a.rules)))
-        fixed = {f: c for f, _, _, c in rules if c}
-        order = [f for f, _, _, _ in rules] + ["unclassified"]
+        fixed = {r[0]: r[3] for r in rules if r[3]}
+        order = sorted(fam) if one_family else [r[0] for r in rules] + ["unclassified"]
         seen = set()
         for f in order:
             if f in seen or f not in fam:
@@ -696,6 +796,14 @@ def cmd_families(a):
             if a.cases:
                 for case, st, s in sorted(rows):
                     print("      %s\t%s\t%s" % (st, case, s.commit[:8]))
+    if one_family:
+        refused += ["%s: the rule matches no not-pass case" % r[4] for r in rules if r[4] not in used]
+        for r in refused:
+            print("families: " + r, file=sys.stderr)
+        if refused:
+            print("families: %d refusal(s): every not-pass case is in exactly one family of %s, "
+                  "and every rule names a case" % (len(refused), os.path.relpath(a.rules)), file=sys.stderr)
+            return 1
     return 0
 
 
@@ -718,7 +826,9 @@ def main():
             p.add_argument("--cases", nargs="?", const="")
         else:
             p.add_argument("--rules", required=True)
-            p.add_argument("--cases", action="store_true")
+            out = p.add_mutually_exclusive_group()
+            out.add_argument("--cases", action="store_true")
+            out.add_argument("--tsv", action="store_true")
     a = ap.parse_args()
     if a.cmd == "check":
         return cmd_check(a.dirs)

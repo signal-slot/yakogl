@@ -5,8 +5,10 @@
 
 usage: python3 -I tools/cts/am62p-notpass-causes.py [--strict] [--list] TSV
 
-The TSV is docs/es3/am62p-gles3-notpass.tsv (lines '#...' are header; the rest
-are '<outcome>\\t<case>\\t<first message line>'). Every line is tried against
+The TSV is a not-pass list, for example what `slices.py families --board am62p
+--set gles3 --rules tools/cts/am62p-gles3-families --tsv` prints (lines '#...'
+are header; the rest are '<outcome>\\t<case>\\t<first message line>', a 4th
+column is not read). Every line is tried against
 the RULES table below, in order; the first rule that matches takes the line.
 The output is a per-cause count with the document that states the cause, then
 the lines no rule took ('unattributed'). Exit 0 always; with --strict exit 1

@@ -6,8 +6,8 @@
   tools/cts/gles3-results-row.py TSV TREE [--mustpass FILE] [--commit SHA]
       [--date YYYY-MM-DD]
 
-TSV is docs/es3/am62p-gles3-notpass.tsv (non-Pass rows only, see
-gles3-notpass.py), TREE tools/cts/am62p-gles3-tree.txt. Pass is the mustpass
+TSV is a session's not-pass TSV (non-Pass rows only, gles3-notpass.py's
+output), TREE tools/cts/am62p-gles3-tree.txt. Pass is the mustpass
 line count minus the TSV's rows. Prints the paragraph "**AM62P, whole tree**"
 and its table (Pass | Fail | NotSupported | QualityWarning | No result).
 
@@ -78,7 +78,7 @@ def render(counts, header, images, total, commit=None, date=None):
            '| Pass | Fail | NotSupported | QualityWarning | No result |',
            '|---:|---:|---:|---:|---:|',
            '| ' + ' | '.join(num(n) for n in row) + ' |', '',
-           '- Every case that is not Pass: `docs/es3/am62p-gles3-notpass.tsv`.']
+           '- Every case that is not Pass: `slices.py state --board am62p --set gles3 --cases` (the slices under `tools/cts/log/`).']
     for h in header:
         m = re.match(r'rerun\s+`?([0-9a-f]{7,40})`?:?\s*(.*)$', h)
         if m:

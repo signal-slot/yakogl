@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-f16-array-tilebuffer-spill: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/mrt_layout.rs: three RG16F / RGBA16F attachments (two
+# dwords each) spill the third to tile buffer 0 (eot3_tb), which draws wrong on
+# the board (docs/notes/pvr-fragout-array-float.md). Under #313; open.
+dEQP-GLES3.functional.fragment_out.array.float.rg16f_*	^Image comparison failed$
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_*	^Image comparison failed$

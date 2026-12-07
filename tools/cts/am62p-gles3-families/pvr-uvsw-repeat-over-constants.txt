@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-uvsw-repeat-over-constants: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/online/powervr/assemble.rs build_output_writes fuses
+# two vertex-output writes from the constant registers 64 and 65 into one
+# uvsw.write of repeat 2 (docs/notes/pvr-centroid-scalar.md). Fixed by 9273b2dc,
+# after the build of these cases (b25997e4). Under #313.
+dEQP-GLES3.functional.shaders.qualification_order.variables.valid.*	^Image comparison failed$

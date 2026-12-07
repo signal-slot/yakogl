@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-04-am62p-gles3-77956ef0-notpass: the mustpass cases of the rows that did not pass
+case	status	value	detail

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of am62p-gles3-merge.py's NoResult causes, end to end: three synthetic
-# images (clean, watchdog mid-way, GPU reset) -> merge -> gles3-notpass.py ->
-# gles3-triage.py --families --check. Fixtures are made here; no real board
-# address, host name or UART path is in them.
+# images (clean, watchdog mid-way, GPU reset) -> merge -> gles3-notpass.py.
+# Fixtures are made here; no real board address, host name or UART path is in
+# them. (The cause families of real cases are checked on the slices by
+# slices-families-selftest.sh.)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -55,11 +56,6 @@ python3 -I "$here/gles3-notpass.py" --mustpass "$tmp/mustpass.txt" -o "$tmp/notp
   || fail "gles3-notpass.py"
 diff <(grep -v '^#' "$tmp/merged.tsv" | cut -f1,2) <(grep -v '^#' "$tmp/notpass.tsv" | cut -f1,2) \
   || fail "notpass and merge disagree on the rows"
-
-# triage: every row of the merged list gets a family
-python3 -I "$here/gles3-triage.py" "$tmp/merged.tsv" --families "$here/am62p-gles3-families.txt" \
-  --apply "$tmp/fam.tsv" || fail "triage --apply"
-python3 -I "$here/gles3-triage.py" "$tmp/fam.tsv" --check >/dev/null || fail "triage --check"
 
 # records with no watchdog or reset: byte-identical to the merge before the change
 first=$(git -C "$root" log --format=%H --diff-filter=A -- tools/cts/am62p-gles3-merge.py | tail -1)

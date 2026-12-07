@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-draw-buffers-indexed: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, not ES 3.0. Shared: src/gl/state.rs: GL_EXT_draw_buffers_indexed
+# and GL_KHR_blend_equation_advanced are not in the extension list. Issue #313;
+# no fix.
+dEQP-GLES3.*	GL_EXT_draw_buffers_indexed (is )?not supported
+dEQP-GLES3.*	^Extension GL_KHR_blend_equation_advanced not supported

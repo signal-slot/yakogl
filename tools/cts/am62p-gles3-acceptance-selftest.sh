@@ -41,7 +41,7 @@ fixture() {
 		printf '# rows 0-%d: build %s, run 2026-11-30\n' $((N - 1)) "$SHA8"
 		printf 'Fail\tdEQP-GLES3.functional.a.b\tmsg\n'
 		printf 'NotSupported\tdEQP-GLES3.functional.a.c\tmsg\n'
-	} >"$r/docs/es3/am62p-gles3-notpass.tsv"
+	} >"$r/notpass.tsv"
 	{
 		printf '# note\n\n## 1. Earlier\n\nrow 30 resets 4 (old, outside the outcome section)\n\n'
 		printf '## 9. Outcome (#1285)\n\nBuild %s, run 2026-11-30.\n\n' "$SHA8"
@@ -56,6 +56,7 @@ fixture() {
 }
 
 # expect <name> <want exit> <grep -E pattern on stdout>... -- <acceptance args>
+# (the fixture's TSV $R/notpass.tsv is passed as --tsv after them)
 expect() {
 	local name=$1 want=$2
 	shift 2
@@ -66,7 +67,7 @@ expect() {
 	done
 	shift
 	local out rc
-	out=$(bash "$ACC" "$@" 2>"$WORK/stderr")
+	out=$(bash "$ACC" "$@" --tsv "$R/notpass.tsv" 2>"$WORK/stderr")
 	rc=$?
 	[ "$rc" -eq "$want" ] || fail "$name: exit $rc, want $want; stdout: $out"
 	local p
@@ -83,7 +84,7 @@ expect pass-sha8 0 '^c1 PASS ' -- --root "$R" --sha "$SHA8"
 
 # re-split rows: 22 split into 22a/22b (one range each), prose outcome lines
 R=$(fixture resplit)
-T="$R/docs/es3/am62p-gles3-notpass.tsv"
+T="$R/notpass.tsv"
 sed -i "s/^# rows 0-.*/# rows 0-21: build $SHA8, run 2026-11-30\n# rows 22a-22a: build $SHA8, run 2026-12-01\n# rows 22b-22b: build $SHA8, run 2026-12-01\n# rows 23-$((N - 1)): build $SHA8, run 2026-11-30/" "$T"
 M="$R/docs/notes/pvr-3d-mipmap-hang.md"
 sed -i '/^| 22 |/d' "$M"
@@ -93,7 +94,7 @@ expect resplit 0 '^c1 PASS ' '^c4 PASS ' -- --root "$R" --sha "$SHA"
 # the header gles3-notpass.py --splice --resplit writes: one range over the base
 # rows, the re-split rows named in a parenthesis
 R=$(fixture resplit-head)
-T="$R/docs/es3/am62p-gles3-notpass.tsv"
+T="$R/notpass.tsv"
 sed -i "s/^# rows 0-.*/# rows 0-$((N - 1)) (21 re-split as 21a-21b, 30 re-split as 30a-30c): build $SHA8, run 2026-11-30\/12-01/" "$T"
 expect resplit-head 0 '^c1 PASS .*'"$SHA8" -- --root "$R" --sha "$SHA"
 
@@ -107,24 +108,24 @@ regen() { # regen <fixture>: the fixture's generator re-split, its table regener
 }
 R=$(fixture gen-resplit)
 regen "$R"
-T="$R/docs/es3/am62p-gles3-notpass.tsv"
+T="$R/notpass.tsv"
 sed -i "s/^# rows 0-.*/# rows 0-$((N - 1)) (21 re-split as 21a-21b): build $SHA8, run 2026-11-30\/12-01/" "$T"
 expect gen-resplit 0 '^c1 PASS .*'"$SHA8" '^c3 PASS ' -- --root "$R" --sha "$SHA"
 
 R=$(fixture gen-resplit-missing)
 regen "$R"
-sed -i "s/^# rows 0-.*/# rows 0-$((N - 2)) (21 re-split as 21a-21b): build $SHA8, run 2026-11-30/" "$R/docs/es3/am62p-gles3-notpass.tsv"
+sed -i "s/^# rows 0-.*/# rows 0-$((N - 2)) (21 re-split as 21a-21b): build $SHA8, run 2026-11-30/" "$R/notpass.tsv"
 expect gen-resplit-missing-row 1 "^c1 FAIL .*rows $((N - 1)) of" -- --root "$R"
 
 R=$(fixture gen-resplit-two)
 regen "$R"
 sed -i "s/^# rows 0-.*/# rows 0-30 (21 re-split as 21a-21b): build $SHA8, run 2026-11-30\n# rows 31-$((N - 1)): build ad2b5ed, run 2026-10-14/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect gen-resplit-two-builds 1 '^c1 FAIL .*2 builds' -- --root "$R"
 
 R=$(fixture gen-resplit-note)
 regen "$R"
-sed -i "s/^# rows 0-.*/# rows 0-$((N - 1)): build $SHA8, run 2026-11-30/" "$R/docs/es3/am62p-gles3-notpass.tsv"
+sed -i "s/^# rows 0-.*/# rows 0-$((N - 1)): build $SHA8, run 2026-11-30/" "$R/notpass.tsv"
 expect gen-resplit-no-note 1 "^c1 FAIL .*rows $N of" -- --root "$R"
 
 # the re-split a plan commits: the generator gives functional.vertex_arrays an
@@ -152,7 +153,7 @@ if [ "$GN" -ne $((N + 1)) ]; then
 	fail "gen-own: the patched generator writes $GN rows, want $((N + 1)) (is vertex_arrays already alone?)"
 else
 	git -C "$R" -c user.name=t -c user.email=t@t commit -q -am 'generator re-split'
-	T="$R/docs/es3/am62p-gles3-notpass.tsv"
+	T="$R/notpass.tsv"
 	grep "^dEQP-GLES3.functional.vertex_arrays\." "$DATA/gles3-mustpass.txt" | head -2 |
 		sed 's/$/\tFail\tbad/' >"$WORK/gen-own-src.tsv"
 	grep '^#' "$T" >"$WORK/gen-own-old.tsv"
@@ -184,40 +185,40 @@ fi
 # --- c1 fail ----------------------------------------------------------------
 R=$(fixture c1-two)
 sed -i "s/^# rows 0-.*/# rows 0-10: build b25997e4, run 2026-11-22\n# rows 11-$((N - 1)): build ad2b5ed, run 2026-10-13\/14/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect c1-two-builds 1 '^c1 FAIL .*2 builds' '^c2 PASS ' '^c3 PASS ' '^c4 FAIL ' -- --root "$R"
 expect c1-two-builds-sha 1 '^c1 FAIL .*2 builds' '^c4 PASS ' -- --root "$R" --sha "$SHA"
 
 R=$(fixture c1-resplit-two)
 sed -i "s/^# rows 0-.*/# rows 0-30 (21 re-split as 21a-21b): build $SHA8, run 2026-11-30\n# rows 31-$((N - 1)): build ad2b5ed, run 2026-10-14/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect c1-resplit-two-builds 1 '^c1 FAIL .*2 builds' -- --root "$R"
 
 R=$(fixture c1-resplit-gap)
 sed -i "s/^# rows 0-.*/# rows 0-20 (21 re-split as 21a-21b): build $SHA8, run 2026-11-30\n# rows 22-$((N - 1)): build $SHA8, run 2026-11-30/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect c1-resplit-missing-row 1 '^c1 FAIL .*rows 21 of' -- --root "$R"
 
 R=$(fixture c1-gap)
 sed -i "s/^# rows 0-.*/# rows 0-20: build $SHA8, run 2026-11-30\n# rows 22-$((N - 1)): build $SHA8, run 2026-11-30/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect c1-gap 1 '^c1 FAIL .*rows 21 of' -- --root "$R"
 
 R=$(fixture c1-short)
-sed -i "s/^# rows 0-.*/# rows 0-$((N - 2)): build $SHA8, run 2026-11-30/" "$R/docs/es3/am62p-gles3-notpass.tsv"
+sed -i "s/^# rows 0-.*/# rows 0-$((N - 2)): build $SHA8, run 2026-11-30/" "$R/notpass.tsv"
 expect c1-short 1 "^c1 FAIL .*rows $((N - 1)) of" -- --root "$R"
 
 R=$(fixture c1-beyond)
-sed -i "s/^# rows 0-.*/# rows 0-$N: build $SHA8, run 2026-11-30/" "$R/docs/es3/am62p-gles3-notpass.tsv"
+sed -i "s/^# rows 0-.*/# rows 0-$N: build $SHA8, run 2026-11-30/" "$R/notpass.tsv"
 expect c1-beyond 1 '^c1 FAIL .*beyond' -- --root "$R"
 
 R=$(fixture c1-twice)
 sed -i "s/^# rows 0-.*/# rows 0-30: build $SHA8, run 2026-11-30\n# rows 30-$((N - 1)): build $SHA8, run 2026-12-01/" \
-	"$R/docs/es3/am62p-gles3-notpass.tsv"
+	"$R/notpass.tsv"
 expect c1-twice 1 '^c1 FAIL .*rows 30 are named by more than one' -- --root "$R"
 
 R=$(fixture c1-noheader)
-sed -i '/^# rows /d' "$R/docs/es3/am62p-gles3-notpass.tsv"
+sed -i '/^# rows /d' "$R/notpass.tsv"
 expect c1-noheader 1 '^c1 FAIL .*no .# rows' -- --root "$R"
 
 R=$(fixture c1-sha)
@@ -226,7 +227,7 @@ expect c1-wrong-sha 1 '^c1 FAIL .*not fedcba98' '^c4 FAIL .*fedcba98' -- --root 
 # --- c2 fail ----------------------------------------------------------------
 R=$(fixture c2)
 printf 'NoResult\tdEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_linear\t\n' \
-	>>"$R/docs/es3/am62p-gles3-notpass.tsv"
+	>>"$R/notpass.tsv"
 expect c2-noresult 1 '^c1 PASS ' '^c2 FAIL 1 NoResult' -- --root "$R"
 
 # --- c3 fail ----------------------------------------------------------------
@@ -260,13 +261,15 @@ expect usage-arg 2 -- --sha
 expect usage-hex 2 -- --sha xyz1234
 expect usage-short 2 -- --sha abc
 expect usage-root 2 -- --root "$WORK/no-such-dir"
+bash "$ACC" --root "$R" >/dev/null 2>&1
+[ $? -eq 2 ] || fail "usage-no-tsv: no --tsv must exit 2"
 
 # --- a TSV whose header names two builds ------------------------------------
 # The header of the checked-in TSV as of 2026-12-02 (two builds), over the
 # testdata tree table: c1 must say 'N builds', c3 must pass.
 R=$(fixture two-builds)
-cp "$DATA/am62p-gles3-notpass-two-builds.tsv" "$R/docs/es3/am62p-gles3-notpass.tsv"
-CUR_NB=$(sed -n 's/^# rows [0-9a-z]*-[0-9a-z]*: build \([0-9a-fA-F]*\), run .*/\1/p' "$R/docs/es3/am62p-gles3-notpass.tsv" |
+cp "$DATA/am62p-gles3-notpass-two-builds.tsv" "$R/notpass.tsv"
+CUR_NB=$(sed -n 's/^# rows [0-9a-z]*-[0-9a-z]*: build \([0-9a-fA-F]*\), run .*/\1/p' "$R/notpass.tsv" |
 	tr 'A-F' 'a-f' | sort -u | wc -l)
 [ "$CUR_NB" -gt 1 ] || fail "two-builds: the testdata TSV names $CUR_NB build(s)"
 expect two-builds 1 "^c1 FAIL .*$CUR_NB builds" '^c3 PASS ' -- --root "$R"

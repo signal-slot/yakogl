@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-fragdepth-olchk: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/online/powervr/shapes.rs: depthf had no output-lock
+# check, so gl_FragDepth written after control flow did not reach the ISP.
+# Issue #313; fixed by d2e86661.
+
+# Undecided (issue #25373): the hand-set family column of the retired
+# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# not decide it: the fix d2e86661 is in both builds these cases ran on
+# (ab961f4e, 5b557b96) and they still fail; the old rules gave no family
+# (shaders.fragdepth) or RC1-int-mix (fbo.depth). One case a line until the
+# owner decides.
+dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth24_stencil8
+dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth32f_stencil8
+dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component16
+dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component24
+dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component32f
+dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth24_stencil8
+dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth32f_stencil8
+dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component16
+dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component24
+dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component32f
+dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
+dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
+dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
+dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write
+dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write
+dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function
+dEQP-GLES3.functional.shaders.fragdepth.write.dynamic
+dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
+dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
+dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
+dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function

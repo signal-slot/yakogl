@@ -867,7 +867,7 @@ check_31() {
 
 # ---- 31: gles3-notpass.py --self-test ----------------------------------------
 #
-# The not-pass TSV writer (docs/es3/am62p-gles3-notpass.tsv): qpa logs, a
+# The not-pass TSV writer (a session's not-pass list): qpa logs, a
 # merged status table and a tree slice directory over a small mustpass list,
 # compared byte for byte with testdata/gles3-notpass/expected.tsv (Pass
 # dropped, cut-off and unreported cases NoResult, #terminateTestCaseResult
@@ -918,8 +918,9 @@ gl3check 35 imx8mp-gles3-wrap-selftest.sh "the board wrapper on a stub board.sh,
 }
 check_36() {
 
-# 36: gles3-triage.py on the real docs/es3/am62p-gles3-notpass.tsv (group
-# counts sum to its rows at several depths, host and table columns present)
+# 36: gles3-triage.py on the AM62P not-pass list that slices.py families
+# --tsv prints from the slices (group counts sum to its rows at several
+# depths, host and table columns present)
 # and on a synthetic list with a synthetic host file and table.
 gl3check 36 gles3-triage-selftest.sh "real and synthetic not-pass lists grouped into issue drafts"
 }

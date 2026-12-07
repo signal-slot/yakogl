@@ -3,11 +3,12 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Print the AM62P ES 3.0 whole-tree result block from the merged TSV.
 
-  tools/cts/gles3-results-section.py [--tsv docs/es3/am62p-gles3-notpass.tsv]
+  tools/cts/gles3-results-section.py --tsv TSV
       [--tree tools/cts/am62p-gles3-tree.txt] [--mustpass FILE]
       [--commit SHA] [--date YYYY-MM-DD]
 
-The block is the result of the run the TSV records, for a commit message or
+The block is the result of the run a session's not-pass TSV records
+(gles3-notpass.py's output), for a commit message or
 an issue comment. The TSV holds only non-Pass rows, so Pass = mustpass line
 count minus the TSV rows. The block names the build commit in backticks,
 "<N> images" (tree line count), and the table Pass | Fail | NotSupported |
@@ -29,7 +30,6 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
 OUTCOMES = ['Fail', 'NotSupported', 'QualityWarning', 'NoResult']
 
 
@@ -94,7 +94,7 @@ def build(tsv, tree, mustpass, commit=None, date=None):
            '| Pass | Fail | NotSupported | QualityWarning | No result |',
            '|---:|---:|---:|---:|---:|',
            '| ' + ' | '.join(num(n) for n in row) + ' |', '',
-           '- Every case that is not Pass: `docs/es3/am62p-gles3-notpass.tsv`.']
+           '- Every case that is not Pass: `slices.py state --board am62p --set gles3 --cases` (the slices under `tools/cts/log/`).']
     if counts['NoResult']:
         causes = '; '.join('%s: %s' % (c or '?', num(n)) for c, n in
                            sorted(noresult.items(), key=lambda kv: (-kv[1], kv[0])))
@@ -112,7 +112,7 @@ def build(tsv, tree, mustpass, commit=None, date=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--tsv', default=os.path.join(ROOT, 'docs/es3/am62p-gles3-notpass.tsv'))
+    ap.add_argument('--tsv', required=True)
     ap.add_argument('--tree', default=os.path.join(HERE, 'am62p-gles3-tree.txt'))
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--commit')

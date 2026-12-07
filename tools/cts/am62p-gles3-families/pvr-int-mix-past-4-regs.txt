@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-int-mix-past-4-regs: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR (shared key): src/target_key.rs shc_mixed_out_layout gives no
+# mixed key to an RGBA32I/UI attachment beside another layout: some draws are
+# refused with GL_INVALID_OPERATION (es3fFragmentOutputTests.cpp:810), some are
+# drawn wrong (clusters D2, E1 of docs/es3/int-rt-gc.md). Per seed, not proven
+# for every seed. Issue #313; open.
+dEQP-GLES3.functional.fragment_out.random.6
+dEQP-GLES3.functional.fragment_out.random.9
+dEQP-GLES3.functional.fragment_out.random.11
+dEQP-GLES3.functional.fragment_out.random.18
+dEQP-GLES3.functional.fragment_out.random.24
+dEQP-GLES3.functional.fragment_out.random.27
+dEQP-GLES3.functional.fragment_out.random.31
+dEQP-GLES3.functional.fragment_out.random.34
+dEQP-GLES3.functional.fragment_out.random.42
+dEQP-GLES3.functional.fragment_out.random.43
+dEQP-GLES3.functional.fragment_out.random.50
+dEQP-GLES3.functional.fragment_out.random.52
+dEQP-GLES3.functional.fragment_out.random.53
+dEQP-GLES3.functional.fragment_out.random.62
+dEQP-GLES3.functional.fragment_out.random.67
+dEQP-GLES3.functional.fragment_out.random.85
+dEQP-GLES3.functional.fragment_out.random.87
+dEQP-GLES3.functional.fragment_out.random.89
+dEQP-GLES3.functional.fragment_out.random.92
+dEQP-GLES3.functional.fragment_out.random.93
+dEQP-GLES3.functional.fragment_out.random.94
+dEQP-GLES3.functional.fragment_out.random.96
+dEQP-GLES3.functional.fragment_out.random.97
+dEQP-GLES3.functional.fragment_out.random.98

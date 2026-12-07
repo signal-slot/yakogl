@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-etc2-srgb8-alpha8-alpha-msb: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/backend.rs: the ETC2_EAC sRGB8_ALPHA8 image word leaves
+# alpha_msb clear; Mesa sets it (docs/notes/pvr-etc2-eac.md). Under #313; open.
+dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.*	^Image verification failed$
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_*	^Image comparison failed$

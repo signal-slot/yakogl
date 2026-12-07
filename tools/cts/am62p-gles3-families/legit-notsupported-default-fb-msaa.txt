@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-default-fb-msaa: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0. Shared: src/gl/egl.rs: the dEQP image has no
+# 4x EGL config ("No multisample buffers"); ES 3.0 does not require one
+# (docs/notes/pvr-msaa-default-fb.md). Issue #313; no fix.
+dEQP-GLES3.functional.multisample.default_framebuffer.*	^No multisample buffers$

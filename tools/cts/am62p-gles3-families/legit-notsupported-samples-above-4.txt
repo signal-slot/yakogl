@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-samples-above-4: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0. PowerVR: src/pvr/backend.rs: 8 samples exceed
+# max_samples 4. Issue #313; no fix.
+dEQP-GLES3.functional.fbo.msaa.8_samples.*	^Sample count not supported$
+dEQP-GLES3.functional.multisample.fbo_8_samples.*	^Maximum sample count returned by glGetInternalformativ\(\) for GL_RGBA8 is only 4$

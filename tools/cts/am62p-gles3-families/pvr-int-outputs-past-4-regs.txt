@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-int-outputs-past-4-regs: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/backend.rs int_targets_drawn
+# (REFUSE_ONE_LAYOUT_PAST_FOUR) refuses attachments of one integer layout past
+# the pixel's four output registers; dEQP's precision matrix executor writes a
+# matrix a column an output (docs/notes/pvr-precision-matrix.md 3.1, 4.3), so
+# its draws meet the same refusal (5224a98dd4). The tile-buffer spill e4f6c202
+# is in the builds these cases ran on (ab961f4e, 5b557b96), and they still
+# fail: the family needs a new look. Issue #313.
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.fragment_out.array.int.*	^Image comparison failed$
+dEQP-GLES3.functional.fragment_out.array.uint.*	^Image comparison failed$
+dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_*	^Result comparison failed$
+dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_*	^Result comparison failed$
