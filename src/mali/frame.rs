@@ -1863,6 +1863,22 @@ impl OpenFrame {
         usize::from(self.sample_store.is_some_and(|s| !s.resolve)) + self.more_stores.iter().flatten().count()
     }
 
+    /// The descriptor bytes the frame's end still takes from its arena, at
+    /// most: [`end_frame`]'s frame shader draws (a colour preload, a
+    /// depth/stencil preload; Mesa emits them when it submits the batch,
+    /// `submit_batch`, pan_cmdstream.c:4682-4685, from its batch pool), and
+    /// each resolve after it ([`resolve_frame`]). Every other block of the
+    /// end was taken when the frame began.
+    pub fn end_desc_bytes(&self) -> usize {
+        let zs = self.zs_preload.map(|p| zs_preload_bytes(usize::from(p.z) + usize::from(p.s)));
+        let colour = self.colour_preload.map(|_| COLOUR_PRELOAD_BYTES);
+        let shaders = match (colour, zs) {
+            (None, None) => 0,
+            (c, z) => PRELOAD_DCDS_BYTES + c.unwrap_or(0) + z.unwrap_or(0),
+        };
+        shaders + self.stores_written() * RESOLVE_DESC_BYTES
+    }
+
     /// What a frame with no colour surface must not have
     /// ([`INVALID_DEPTH_ONLY`]).
     fn check_depth_only(&self) -> Result<(), FrameError> {
@@ -1923,6 +1939,50 @@ pub struct ZsPreload {
 /// The resource tables of the preload's draw (`PAN_BLIT_TABLE_*`,
 /// pan_fb_preload.c:55-61): attribute, attribute buffer, sampler, texture.
 const PRELOAD_TABLES: usize = 4;
+
+/// The most bytes a block of `len` bytes aligned to `align` takes from an
+/// arena, wherever its top stands: the block and the most padding before it.
+const fn most(len: usize, align: usize) -> usize {
+    len + align - 1
+}
+
+/// The descriptors every frame shader's draw takes ([`preload_dcds`]): the
+/// corners and the three DCDs.
+const PRELOAD_DCDS_BYTES: usize = most(64, 64) + most(3 * Draw::LENGTH, Draw::ALIGN);
+/// What each part of [`preload_dcds`] takes beside its textures: the inputs
+/// ([`preload_inputs`]), the tables and the program ([`preload_tables`]) and
+/// the depth/stencil descriptor ([`preload_zsd`]).
+const PRELOAD_PART_BYTES: usize = most(Sampler::LENGTH, Sampler::ALIGN)
+    + most(Attribute::LENGTH, Attribute::ALIGN)
+    + most(Buffer::LENGTH, Buffer::ALIGN)
+    + most(PRELOAD_TABLES * Resource::LENGTH, 64)
+    + most(ShaderProgram::LENGTH, ShaderProgram::ALIGN)
+    + most(DepthStencil::LENGTH, 32);
+/// The colour part ([`colour_preload_dcd`]): its plane, its texture and its
+/// blend descriptor, and the part's common blocks.
+const COLOUR_PRELOAD_BYTES: usize = most(GenericPlane::LENGTH, NullPlane::ALIGN)
+    + most(Texture::LENGTH, Texture::ALIGN)
+    + most(Blend::LENGTH, 64)
+    + PRELOAD_PART_BYTES;
+
+/// The depth/stencil part of `planes` planes ([`zs_preload_dcd`]): a texture
+/// and a plane each, and the part's common blocks.
+const fn zs_preload_bytes(planes: usize) -> usize {
+    most(planes * Texture::LENGTH, Texture::ALIGN) + planes * most(GenericPlane::LENGTH, 64) + PRELOAD_PART_BYTES
+}
+
+/// A [`resolve_frame`]: [`begin_frame`]'s framebuffer room and local
+/// storage, and its end's colour frame shader.
+const RESOLVE_DESC_BYTES: usize =
+    most(fbd_bytes(1), 64) + most(LocalStorage::LENGTH, 64) + PRELOAD_DCDS_BYTES + COLOUR_PRELOAD_BYTES;
+
+/// The framebuffer descriptor's room for `targets` render targets
+/// ([`begin_frame_targets`]): FRAMEBUFFER, ZS_CRC_EXTENSION and one
+/// RENDER_TARGET a target, each 64 bytes aligned (`alloc_fbd`,
+/// pan_csf.c:220-226).
+const fn fbd_bytes(targets: usize) -> usize {
+    128 + 64 + 64 * targets
+}
 
 fn require(ok: bool, why: &'static str) -> Result<(), FrameError> {
     if ok {
@@ -2159,7 +2219,7 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         ..Default::default()
     }))?;
     cs.push(Instr::SetSbEntry(CsSetSbEntry { endpoint_entry: SB_RENDER, other_entry: SB_LS, ..Default::default() }))?;
-    let fbd = desc.alloc(128 + 64 + 64 * (1 + more.len()), 64)?;
+    let fbd = desc.alloc(fbd_bytes(1 + more.len()), 64)?;
     let tls = desc.alloc(LocalStorage::LENGTH, 64)?;
     Ok(OpenFrame {
         layout: Layout { fbd: Some(fbd), tls: Some(tls), ..Default::default() },
@@ -2215,7 +2275,8 @@ fn dummy_render_target() -> RgbRenderTarget {
 /// A refused draw leaves the frame as it was: the checks come first, and a
 /// draw that does not fit is undone (the arena's and the stream's tops put
 /// back). Not fitting is an arena or the stream running out, or fewer
-/// stream words left than the frame's end needs; for the frame's first
+/// stream words or descriptor bytes left than the frame's end needs (so a
+/// frame that holds its draws can always be ended); for the frame's first
 /// draw that is the error as it is (the arenas are too small for one
 /// draw), for a later one [`NOT_BUILT_FRAME_ROOM`] (the draws so far fit;
 /// the caller goes on in a second frame that preloads this one's image).
@@ -2241,14 +2302,19 @@ pub fn add_draw(
     /* a frame that keeps its samples is followed in its stream by the
      * resolve ([`resolve_frame`]) */
     let end_words = END_FRAME_WORDS + open.stores_written() * RESOLVE_WORDS;
-    let room = |cs: &Stream| {
+    /* and the descriptors its end takes, as the frame stands after the
+     * draw ([`OpenFrame::end_desc_bytes`]) */
+    let room = |desc: &Arena, cs: &Stream, end_bytes: usize| {
+        let free = desc.capacity() - desc.top();
         if cs.capacity() - cs.words().len() < end_words {
             Err(FrameError::Cs(CsError::StreamFull { capacity: cs.capacity() }))
+        } else if free < end_bytes {
+            Err(FrameError::Arena(ArenaError::Full { label: desc.label(), need: end_bytes, align: 1, free }))
         } else {
             Ok(())
         }
     };
-    match emit_draw(desc, cs, ctx, t, d, sbox, open).and_then(|()| room(cs)) {
+    match emit_draw(desc, cs, ctx, t, d, sbox, open).and_then(|()| room(desc, cs, open.end_desc_bytes())) {
         Ok(()) => {
             open.draws += 1;
             open.uses_zs |= d.zs.uses_attachment();
