@@ -7,12 +7,13 @@ usage: tools/check_selftests.py
 
 A self-test is a tracked file whose name ends in `selftest.sh` or
 `selftest.py` (third_party/ aside). The gate runs it when a runner names it:
-tools/check.sh, or a self-test that runs others as its checks (RUNNERS). A
-comment names nothing, and neither does path_scopes() of tools/check.sh (the
-path-to-scope map that scope_of_path() reads): it maps a path to the rows a
-change of it reaches and runs none. A file is named by the shortest end of its
-path that no other self-test shares: its file name, or
-`pr-configs/selftest.sh` for one of several `selftest.sh`.
+tools/check.sh, the row of a check.rows file (its `row:` and `run:` lines,
+tools/check_rows.py --blocks), or a self-test that runs others as its checks
+(RUNNERS). A comment names nothing, and neither does path_scopes() of
+tools/check.sh (the path-to-scope map that scope_of_path() reads): it maps a
+path to the rows a change of it reaches and runs none. A file is named by
+the shortest end of its path that no other self-test shares: its file name,
+or `pr-configs/selftest.sh` for one of several `selftest.sh`.
 
 Prints the self-tests no runner names, one path per line, sorted.
 tools/check.sh gives each of them a row, so a self-test is in the gate from the
@@ -62,9 +63,29 @@ def code(path):
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
+def row_blocks():
+    """What the rows of the check.rows files run: the text of their `row:` and
+    `run:` lines, with the lines that continue them. A claim's `paths:` names
+    the paths it claims and runs none."""
+    out = subprocess.run(["git", "ls-files", "-z", "--", "check.rows", "*/check.rows"],
+                         check=True, capture_output=True, text=True).stdout
+    lines = []
+    for path in sorted(p for p in out.split("\0") if p):
+        key = None
+        for line in Path(path).read_text(errors="replace").splitlines():
+            if line[:1] in (" ", "\t") and line.strip() and not line.strip().startswith("#"):
+                if key in ("row", "run"):
+                    lines.append(line)
+                continue
+            key = line.partition(":")[0].strip() if ":" in line and not line.startswith("#") else None
+            if key in ("row", "run"):
+                lines.append(line.partition(":")[2])
+    return "\n".join(lines)
+
+
 def unnamed():
     paths = selftests()
-    runners = "\n".join(code(r) for r in RUNNERS)
+    runners = "\n".join([code(r) for r in RUNNERS] + [row_blocks()])
     return [p for p in paths if not re.search(f"(?<!{WORD}){re.escape(name_of(p, paths))}(?!{WORD})", runners)]
 
 

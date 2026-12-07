@@ -17,8 +17,10 @@ tools/check_scope_selftest.sh uses it (issue #25328) and compares it with
 check.sh's own plan for a few paths, so the two cannot drift apart.
 
 --own-files: every row is reached by a change of each tracked file it names
-(a test target it runs, a path in its label). Prints `checked <n>` and one
-line per row and file that is not; exits 1 when one is not.
+(a test target it runs, a path in its label, and for a row of a check.rows
+file a word of its command: the script or the tool it runs, the files it
+passes). Prints `checked <n>` and one line per row and file that is not;
+exits 1 when one is not.
 
 --plan <path>...: the plan of a change of those paths, in check.sh's form:
 `plan  <row>`, `gap   <row>` or `skip  <row>` for each row in the listing's
@@ -103,9 +105,20 @@ class Change:
         return any(s == "all" or (s == "licence" and self.paths) or s in self.scopes for s in row_scopes)
 
 
-def named(label, tests, tracked):
-    """The tracked files a row names: its test targets and the paths in its label."""
-    files = {"tests/%s.rs" % t for t in tests}
+def commands():
+    """{label: the words of its command} of the rows of the check.rows files
+    (tools/check_rows.py --blocks; none when the collector refuses the tree,
+    whose own row then fails)."""
+    out = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check_rows.py"), "--blocks"],
+                         capture_output=True, text=True)
+    rows = [line.split("\x1f") for line in out.stdout.splitlines()] if out.returncode == 0 else []
+    return {f[2]: f[8:] for f in rows if len(f) > 8}
+
+
+def named(label, tests, tracked, words=()):
+    """The tracked files a row names: its test targets, the paths in its label
+    and the words of its command."""
+    files = {"tests/%s.rs" % t for t in tests} | set(words)
     for m in BRACE.finditer(label):
         files |= {"tests/%s%s%s.rs" % (m.group(1), x, m.group(3)) for x in m.group(2).split(",")}
     files |= set(PATH.findall(label))
@@ -124,8 +137,9 @@ def main(argv):
         rows = read_listing(sys.stdin)
         out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout
         tracked = set(out.splitlines())
+        words = commands()
         pairs = [(label, s, t, f) for kind, label, s, t in rows if kind == "plan"
-                 for f in sorted(named(label, t, tracked))]
+                 for f in sorted(named(label, t, tracked, words.get(label, ())))]
         scopes = scopes_of({f for *_, f in pairs})
         bad = []
         for label, s, t, f in pairs:

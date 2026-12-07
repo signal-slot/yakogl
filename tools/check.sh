@@ -535,30 +535,44 @@ config_scopes() {
 # backstop for what this misses (a script a row runs that reads check.sh
 # through another script). tools/check_scope_selftest.sh pins each rule.
 #
+# The rows the check.rows files declare (tools/check_rows.py --blocks) are
+# rows of the script too: a change of a check.rows file is read as a change
+# of this script is. The merge base's script lists its rows with the merge
+# base's check.rows files (YAKOGL_CHECK_ROWS_AT), so a row block that was
+# added or changed is a row whose definition differs (a row's default scope,
+# its directory's claim, is part of its definition). A claim that changed
+# reaches what the paths it moved reach (claim_changes, below), not every
+# row.
+#
 # YAKOGL_CHECK_BASE_SCRIPT=<file> stands in for the merge base's script (the
-# self-test).
+# self-test), with the rows of the commit YAKOGL_CHECK_BASE_ROWS_AT (the work
+# tree's when unset).
 SCRIPT_ROWS=
+ROWS_BASE=
 rows_changed_by_script() {
-  local base_sh
+  local base_sh rows_at=$CHANGED_BASE
   mkdir -p build/check || return 1
   base_sh=$(mktemp "$PWD/build/check/base-check.XXXXXX") || return 1
   if [ -n "${YAKOGL_CHECK_BASE_SCRIPT-}" ]; then
     cp "$YAKOGL_CHECK_BASE_SCRIPT" "$base_sh" || { rm -f "$base_sh"; return 1; }
+    rows_at=${YAKOGL_CHECK_BASE_ROWS_AT-}
   else
     git show "$CHANGED_BASE:tools/check.sh" > "$base_sh" 2>/dev/null ||
       { rm -f "$base_sh"; echo "      every row: tools/check.sh (the merge base has none)"; return 1; }
   fi
   SCRIPT_ROWS=$PWD/build/check/script-rows.$$
-  script_rows_changed "$base_sh" "$SCRIPT_ROWS" || { rm -f "$base_sh"; SCRIPT_ROWS=; return 1; }
+  script_rows_changed "$base_sh" "$SCRIPT_ROWS" "$rows_at" || { rm -f "$base_sh"; SCRIPT_ROWS=; return 1; }
+  ROWS_BASE=$rows_at
   rm -f "$base_sh"
   return 0
 }
-# script_rows_changed <base script> <out file>: 0 and the labels of the rows
-# whose definition differs between <base script> and this script (new rows
-# included) in <out file>; 1 and the reason (`every row: ...`) when it cannot
-# tell or the machinery differs.
+# script_rows_changed <base script> <out file> [<commit>]: 0 and the labels
+# of the rows whose definition differs between <base script> with the
+# check.rows files of <commit> (the work tree's when empty) and this script
+# with the work tree's (new rows included) in <out file>; 1 and the reason
+# (`every row: ...`) when it cannot tell or the machinery differs.
 script_rows_changed() {
-  local d base_sh=$1 out=$2 base_defs head_defs quick=() why
+  local d base_sh=$1 out=$2 rows_at=${3-} base_defs head_defs quick=() why
   d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
   if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$base_sh"; then
     rm -rf "$d"
@@ -566,13 +580,14 @@ script_rows_changed() {
     return 1
   fi
   [ "$QUICK" -eq 0 ] || quick=(--quick)
+  # row_defs_of <script> <commit of the check.rows files, or empty>
   row_defs_of() {
-    env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" bash "$1" ${quick[@]+"${quick[@]}"} 2>/dev/null |
-      grep -E $'^(rowdef|machinery)\t'
+    env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROWS_AT="$2" YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" \
+      bash "$1" ${quick[@]+"${quick[@]}"} 2>/dev/null | grep -E $'^(rowdef|machinery)\t'
   }
   # the two at once: each takes about 7 s
-  row_defs_of "$base_sh" > "$d/base" &
-  row_defs_of "$PWD/tools/check.sh" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
+  row_defs_of "$base_sh" "$rows_at" > "$d/base" &
+  row_defs_of "$PWD/tools/check.sh" "" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
   wait $! || { rm -rf "$d"; echo "      every row: tools/check.sh (the merge base's script did not list its row definitions)"; return 1; }
   base_defs=$(cat "$d/base") head_defs=$(cat "$d/head")
   rm -rf "$d"
@@ -616,9 +631,12 @@ reads_plan() {
   base_sh=$(mktemp "$PWD/build/check/reads-check.XXXXXX") || return 0
   stale=$base_sh.stale
   # YAKOGL_CHECK_READS_SCRIPT=<file> stands in for the record's script (the
-  # self-test, which records on a tree that is not committed)
+  # self-test, which records on a tree that is not committed), with the work
+  # tree's check.rows files; else the record's commit's script and files
+  local rows_at=$commit
+  [ -z "${YAKOGL_CHECK_READS_SCRIPT-}" ] || rows_at=
   if ! { if [ -n "${YAKOGL_CHECK_READS_SCRIPT-}" ]; then cat "$YAKOGL_CHECK_READS_SCRIPT"; else git show "$commit:tools/check.sh"; fi; } > "$base_sh" 2>/dev/null ||
-    ! why=$(script_rows_changed "$base_sh" "$stale"); then
+    ! why=$(script_rows_changed "$base_sh" "$stale" "$rows_at"); then
     echo "check.sh: reads record of ${commit:0:10}: not used, every row by its scopes: ${why#*every row: }"
     rm -f "$base_sh" "$stale"
     return 0
@@ -653,6 +671,29 @@ script_row_wanted() {
   done
   return 1
 }
+# claim_changes: for a change of check.rows files, the tracked paths whose
+# scopes differ between the claims of the merge base (ROWS_BASE) and those
+# of the work tree, in CLAIM_PATHS, and the scopes they had or have, in
+# CLAIM_SCOPES (tools/check_rows.py --claim-changes). Such a path reaches
+# what it reached and what it reaches now, as a change of it would: a claim
+# added, removed, or a path moved from one claim to another reaches the
+# rows of those scopes, and nothing else does. A check.rows file the
+# collector refuses, on either side, is every row (CLAIM_SCOPES=all).
+CLAIM_PATHS=
+CLAIM_SCOPES=
+claim_changes() {
+  local out
+  [ -n "$ROWS_BASE" ] || return 0
+  if ! out=$(YAKOGL_CHECK_ROWS_AT= python3 -I tools/check_rows.py --claim-changes "$ROWS_BASE" 2>&1); then
+    echo "      every row: a check.rows file is refused, here or at ${ROWS_BASE:0:10}:"
+    printf '%s\n' "$out" | sed 's/^/        /'
+    CLAIM_SCOPES=all
+    return 0
+  fi
+  CLAIM_PATHS=$(printf '%s\n' "$out" | cut -f1 | grep .)
+  CLAIM_SCOPES=$(printf '%s\n' "$out" | cut -f2,3 | tr '\t ' '\n\n' | grep . | sort -u | tr '\n' ' ')
+  echo "check.sh: the claims of $(printf '%s\n' "$CLAIM_PATHS" | grep -c .) path(s) changed; they reach the scopes they had and have: ${CLAIM_SCOPES:-none}"
+}
 SCOPES=all
 TEST_TARGETS=
 TESTS_NARROW=0
@@ -664,16 +705,20 @@ if [ -n "$CHANGED_BASE" ]; then
     changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
       git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
   fi
-  # A change of this script runs the rows whose definition it changed, not
-  # every row (rows_changed_by_script below); when it cannot tell, or the
-  # change is outside the row definitions, every row.
+  # A change of this script or of a check.rows file runs the rows whose
+  # definition it changed, not every row (rows_changed_by_script below); when
+  # it cannot tell, or the change is outside the row definitions (a claim
+  # of a check.rows file among them), every row.
   # shellcheck disable=SC2086  # the paths are words
   owned_scopes_load $changed_paths
   scope_paths=$changed_paths
-  if printf '%s\n' "$changed_paths" | grep -qx tools/check.sh && rows_changed_by_script; then
-    scope_paths=$(printf '%s\n' "$changed_paths" | grep -vx tools/check.sh)
+  defs_re='tools/check\.sh|(.*/)?check\.rows'
+  if printf '%s\n' "$changed_paths" | grep -qxE "$defs_re" && rows_changed_by_script; then
+    scope_paths=$(printf '%s\n' "$changed_paths" | grep -vxE "$defs_re")
+    printf '%s\n' "$changed_paths" | grep -qxE '(.*/)?check\.rows' && claim_changes
   fi
-  SCOPES=$(for cp in $scope_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  # shellcheck disable=SC2086  # the scopes are words
+  SCOPES=$( { for cp in $scope_paths; do scope_of_path "$cp"; done; printf '%s\n' $CLAIM_SCOPES; } | grep . | sort -u | tr '\n' ' ')
   case " $SCOPES " in *" all "*) SCOPES=all ;; esac
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
@@ -681,7 +726,10 @@ if [ -n "$CHANGED_BASE" ]; then
   # the targets, plus redaction_scan (it scans the whole tree, new test file
   # included) and the library's test_rules (it reads tests/*.rs).
   case " $SCOPES " in *" tests "*)
-    tests_paths=$(for cp in $changed_paths; do case " $(scope_of_path "$cp") " in *" tests "*) echo "$cp" ;; esac; done)
+    tests_paths=$(for cp in $changed_paths; do case " $(scope_of_path "$cp") " in *" tests "*) echo "$cp" ;; esac; done
+      # a path whose claim changed, as a changed path
+      [ -z "$CLAIM_PATHS" ] || YAKOGL_CHECK_ROWS_AT= python3 -I tools/check_rows.py --claim-changes "$ROWS_BASE" 2>/dev/null |
+        awk -F'\t' '(" " $2 " " $3 " ") ~ / tests / { print $1 }')
     TEST_TARGETS=$(python3 -I tools/check_tests_reach.py $tests_paths 2>/dev/null) || TEST_TARGETS=ALL
     case "$TEST_TARGETS" in
     WIDEN) SCOPES=all; TEST_TARGETS= ;;
@@ -697,7 +745,7 @@ if [ -n "$CHANGED_BASE" ]; then
   fi
   [ -n "$TEST_TARGETS" ] && echo "check.sh: tests scope: targets ${TEST_TARGETS% }"
   if [ -n "$SCRIPT_ROWS" ]; then
-    echo "check.sh: tools/check.sh changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
+    echo "check.sh: tools/check.sh and the check.rows files changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
     sed 's/^/      changed: /' "$SCRIPT_ROWS"
   fi
   [ -n "${YAKOGL_CHECK_READS-}" ] && [ "$LOCAL" -eq 0 ] && reads_plan
@@ -1369,7 +1417,7 @@ row_defs_hash() {
   python3 -I -c '
 import hashlib, re, sys
 pid = re.compile(r"(^|[^0-9])" + re.escape(sys.argv[1]) + r"([^0-9]|$)")
-skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_SLOTS_UNITS_TOTAL)(=|$)")
+skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_SLOTS_UNITS_TOTAL|YAKOGL_CHECK_ROWS_AT)(=|$)")
 out = sys.stdout
 def done(t):
     if t is None:
@@ -1522,7 +1570,8 @@ row_def() {
 # row_defs_end: the machinery, one line per part: `setup` (the set-up's
 # statements outside its functions), `shell` (the statements below the
 # rows line that change the shell itself) and `fn:<name>` for each function
-# no row's closure holds.
+# no row's closure holds. The commit the rows are listed at (YAKOGL_CHECK_ROWS_AT) is not
+# part of a row's environment: the two scripts compared differ in it.
 row_defs_end() {
   local f src=${BASH_SOURCE[0]} line st
   line=$(grep -n '^# ==== the rows ====$' "$src" | cut -d: -f1)
@@ -4141,6 +4190,27 @@ else
   queue_line "$(red "check.sh: aarch64-unknown-none is NOT installed -- the product arms were NOT compiled")"
   queue_line "$(red "          (rustup target add aarch64-unknown-none); this is a gap, not a pass")"
   rc=1
+fi
+
+# The rows the check.rows files declare, each in the directory of what it
+# checks (`row:`, `run:` and the scope, lanes, input key and needed file of
+# its block; tools/check_rows.py --blocks, issue #25328): so a row is added,
+# changed or removed in its own directory's check.rows, and a helper the row
+# needs is a script beside it. A change of a check.rows file runs the rows
+# whose block it changed (rows_changed_by_script). When the collector
+# refuses the tree, it runs as a row of its own: red, with its reasons.
+if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
+  while IFS=$'\x1f' read -r -a block; do
+    [ "${block[0]-}" = row ] || continue
+    scope "${block[3]}"
+    [ -z "${block[4]}" ] || uses "${block[4]}"
+    [ -z "${block[5]}" ] || rowkey "${block[5]}"
+    [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
+    step "${block[2]}" "${block[@]:8}"
+  done <<< "$block_rows"
+else
+  scope all
+  step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
 fi
 
 # The fault-record decoder repeats constants and word offsets that live in
