@@ -5,9 +5,18 @@
 //! `docs/notes/mali-deqp-vsloop4.md`) against the Mali online compiler: the
 //! vertex-shader loop shapes of the refusal "Valhall: a loop in a vertex
 //! shader is not lowered yet" that no earlier reference draws at the tip.
-//! Every one is refused, so each is `#[ignore]`d with its refusal;
-//! `refusals_pinned` runs now and holds each refusal's text, so a lowering
-//! must move its pin (and remove the `#[ignore]`).
+//! Plan #402 `lower-vsloop4` lowers all seven (nir.rs `vs_kept_begin`'s
+//! undefined fp16 pairs and a vec3's lone half, `vs_pair_bcsel16`,
+//! `vs_bisect16`, `vs_alu16_by_source`, `vs_mask_compares`): none is refused
+//! now. The three vec2 ones are Mesa's words with the kept-loop cap's
+//! ([`MATCHED`]); the four vec3 and vec4 ones have Mesa's instructions with
+//! the cap's but some of them in another order ([`DIFFERS`], their byte
+//! compare `#[ignore]`d): Mesa's `bi_pressure_schedule` reorders the write
+//! loop's body (the lone lane's compare and `MUX.v2i16` before the pair's
+//! `MUX.v2i16`, the counter's step last), ours keeps the order of Mesa's
+//! NIR, which the walk now reproduces (`docs/notes/mali-deqp-vsloop4.md`
+//! section 6). `references_pinned` holds both tables and the directory in
+//! step.
 //!
 //! HOST-ONLY at `f1f8bc63` (`tools/mali/deqp-host-measure.sh` over the 196
 //! VS loop cases of
@@ -50,22 +59,27 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::LoopVertex`.
-const LOOP_VERTEX: &str = "Valhall: a loop in a vertex shader is not lowered yet";
+/// The references that are Mesa's words with the kept-loop cap's: each with
+/// the words of its `vs.varying`, ours and Mesa's (`vs.position` and
+/// `fs.fragment` are Mesa's). Ours are Mesa's instructions in Mesa's order
+/// with the cap's 3 words per kept loop, compared word by word in the unit
+/// tests `deqp_vsloop4_<name>_is_mesa_26_2_1_with_the_loop_cap`
+/// (src/shaderc/online/mali/tests.rs, `CapEdit`).
+const MATCHED: &[(&str, usize, usize)] =
+    &[("idx_vec2_dl_dl", 39, 33), ("idx_vec2_dl_dynsub", 33, 30), ("idx_vec2_dl_static", 28, 25)];
 
-/// Every reference with its refusal at the tip (all refused).
-const REFUSED: &[(&str, &str)] = &[
-    ("idx_vec2_dl_dl", LOOP_VERTEX),
-    ("idx_vec2_dl_dynsub", LOOP_VERTEX),
-    ("idx_vec2_dl_static", LOOP_VERTEX),
-    ("idx_vec3_dl_direct", LOOP_VERTEX),
-    ("idx_vec3_dl_dl", LOOP_VERTEX),
-    ("idx_vec3_dl_dynsub", LOOP_VERTEX),
-    ("idx_vec4_dl_static", LOOP_VERTEX),
+/// The references that compile with Mesa's instructions and the cap's, some
+/// of them in another order (VL4-D to G): each with the words of its
+/// `vs.varying`, ours and Mesa's, the one region that differs.
+const DIFFERS: &[(&str, usize, usize)] = &[
+    ("idx_vec3_dl_direct", 36, 33),
+    ("idx_vec3_dl_dl", 48, 42),
+    ("idx_vec3_dl_dynsub", 49, 46),
+    ("idx_vec4_dl_static", 39, 36),
 ];
 
 #[test]
-fn refusals_pinned() {
+fn references_pinned() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut on_disk: Vec<String> = std::fs::read_dir(dir)
         .unwrap()
@@ -75,54 +89,66 @@ fn refusals_pinned() {
         })
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = REFUSED.iter().map(|(n, _)| n.to_string()).collect();
+    let mut listed: Vec<String> = MATCHED.iter().chain(DIFFERS).map(|(n, _, _)| n.to_string()).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsloop4_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop4_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+}
+
+/// Each reference of `table` compiles, and its `vs.varying` is the one
+/// region that differs from Mesa's, with `ours` words to Mesa's `mesa`.
+fn words_pinned(table: &[(&str, usize, usize)]) {
+    let mut moved = Vec::new();
+    for &(name, ours, mesa) in table {
+        let full = format!("deqp_vsloop4_{name}");
+        let r = mali_ref::Reference::load(&full);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(p) => {
+                let d = mali_ref::differences(&r, &p);
+                let want = format!("vs.varying: {ours} words ours, {mesa} reference");
+                if d.len() != 1 || !d[0].starts_with(&want) {
+                    moved.push(format!("{full}: expected only `{want}`, got:\n{}", d.join("\n")));
+                }
+            }
+            Err(e) => moved.push(format!("{full}: refused with: {e}")),
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
+}
+
+/// Each of [`MATCHED`] compiles, and its `vs.varying` is the one region
+/// that differs from Mesa's, by the cap's words.
+#[test]
+fn matched() {
+    words_pinned(MATCHED);
+}
+
+/// Each of [`DIFFERS`] compiles with its word counts; a change that makes one
+/// Mesa's order moves it to [`MATCHED`] with its `CapEdit` unit test.
+#[test]
+fn differences_pinned() {
+    words_pinned(DIFFERS);
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-A: a vec2 written by the run-time loop counter, read after the loop by constant lanes), mali-deqp-vsloop4.md"]
-fn idx_vec2_dl_static() {
-    mali_ref::assert_matches("deqp_vsloop4_idx_vec2_dl_static");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-B: a vec2 written by one run-time loop's counter, read by a second's), mali-deqp-vsloop4.md"]
-fn idx_vec2_dl_dl() {
-    mali_ref::assert_matches("deqp_vsloop4_idx_vec2_dl_dl");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-C: a vec2 written by the run-time loop counter, read by a run-time index), mali-deqp-vsloop4.md"]
-fn idx_vec2_dl_dynsub() {
-    mali_ref::assert_matches("deqp_vsloop4_idx_vec2_dl_dynsub");
-}
-
-#[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-D: a vec3 written by the run-time loop counter, read whole), mali-deqp-vsloop4.md"]
+#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-D: a vec3 written by the run-time loop counter, read whole), mali-deqp-vsloop4.md section 6"]
 fn idx_vec3_dl_direct() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_direct");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-E: a vec3 written by one run-time loop's counter, read by a second's), mali-deqp-vsloop4.md"]
+#[ignore = "compiles; Mesa's words with two loop caps', some in another order (VL4-E: a vec3 written by one run-time loop's counter, read by a second's), mali-deqp-vsloop4.md section 6"]
 fn idx_vec3_dl_dl() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_dl");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-F: a vec3 written by the run-time loop counter, read by a run-time index), mali-deqp-vsloop4.md"]
+#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-F: a vec3 written by the run-time loop counter, read by a run-time index), mali-deqp-vsloop4.md section 6"]
 fn idx_vec3_dl_dynsub() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec3_dl_dynsub");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (VL4-G: a vec4 written by the run-time loop counter, read after the loop by constant lanes), mali-deqp-vsloop4.md"]
+#[ignore = "compiles; Mesa's words with the loop cap's, some in another order (VL4-G: a vec4 written by the run-time loop counter, read after the loop by constant lanes), mali-deqp-vsloop4.md section 6"]
 fn idx_vec4_dl_static() {
     mali_ref::assert_matches("deqp_vsloop4_idx_vec4_dl_static");
 }
