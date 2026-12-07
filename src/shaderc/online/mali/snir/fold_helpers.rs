@@ -24,9 +24,13 @@
 //!   by GCC's sequence (subtract 2^63 above it);
 //! - Mesa's half-float conversions are the F16C instructions (the reference
 //!   host has them): a NaN is quieted and keeps its top payload bits;
-//! - the C library is glibc's x86-64 one: fmin/fmax from the generic C,
-//!   floor/ceil/trunc/rint as roundss/roundsd, fma/fmaf as vfmadd213, and
-//!   sinf, cosf, exp2f, log2f, powf in fold_libm.rs (their FMA variants).
+//! - the C library calls give the results of the reference host's C library
+//!   (glibc 2.44 on x86-64), measured by calling it, not read from its
+//!   source: fmin/fmax, ldexp/ldexpf, frexp and fma/fmaf are written from
+//!   ISO C Annex F and IEEE 754-2019, with the host's choices where those
+//!   leave the result open, and tests/mali_fold_libc.rs compares them with
+//!   the host library; floor/ceil/trunc/rint are roundss/roundsd, and sinf,
+//!   cosf, exp2f, log2f, powf are in fold_libm.rs.
 //!
 //! No heap and no `std`: integer arithmetic only where `core` has no float
 //! function.
@@ -370,7 +374,7 @@ pub(super) fn is_normal<F: Float>(x: F) -> bool {
     x.class().2
 }
 
-/* ---- the C library (glibc 2.44, x86-64) ---- */
+/* ---- the C library: the reference host's results ---- */
 
 #[inline(never)]
 pub(super) fn fabs32(x: f32) -> f32 {
@@ -562,189 +566,245 @@ pub(super) fn sqrt32(x: f32) -> f32 {
     f32::from_bits(sqrt_round(m, e, F32) as u32)
 }
 
-/// `a * b + c` rounded once to `fmt`; finite, non-zero `a * b`.
-#[inline(never)]
-fn fma_round(a: f64, b: f64, c: f64, fmt: Fmt) -> u64 {
-    let (na, ma, ea) = parts64(a);
-    let (nb, mb, eb) = parts64(b);
-    let np = na != nb;
-    let mp = u128::from(ma) * u128::from(mb);
-    let ep = ea + eb;
-    if c == 0.0 {
-        return round_to(np, mp, ep, false, fmt, Rnd::Ne);
+/// What IEEE 754-2019's fusedMultiplyAdd (clause 5.4.1) makes of
+/// `x * y + z` for operands that are not NaN.
+enum Fused {
+    /// An invalid operation: 0 * inf, or inf - inf (clause 7.2).
+    Invalid,
+    /// An exact result that is an infinity, a zero, or `z` itself (the
+    /// product is zero): representable in the operands' format.
+    Exact(f64),
+    /// A finite, non-zero product: the sum is `r * 2^e` with the sign
+    /// `neg`, or lies strictly between that and the next value of `r`
+    /// when `inexact` is set (`round_to`'s sticky bit).
+    Sum { neg: bool, r: u128, e: i32, inexact: bool },
+}
+
+/// The exact `x * y + z` of three operands that are not NaN.
+fn fused(x: f64, y: f64, z: f64) -> Fused {
+    let product_neg = x.is_sign_negative() != y.is_sign_negative();
+    let product_zero = x == 0.0 || y == 0.0;
+    if x.is_infinite() || y.is_infinite() {
+        if product_zero {
+            return Fused::Invalid;
+        }
+        if z.is_infinite() && z.is_sign_negative() != product_neg {
+            return Fused::Invalid;
+        }
+        return Fused::Exact(if product_neg { f64::NEG_INFINITY } else { f64::INFINITY });
     }
-    let (nc, mc, ec) = parts64(c);
-    let mc = u128::from(mc);
-    /* both with their top bit at 124, then the smaller one shifted down
-     * with a sticky bit: the sum keeps 120 exact bits or loses at most one
-     * to cancellation */
-    let lp = 128 - mp.leading_zeros() as i32;
-    let lc = 128 - mc.leading_zeros() as i32;
-    let (xp, xep) = (mp << (124 - lp) as u32, ep - (124 - lp));
-    let (xc, xec) = (mc << (124 - lc) as u32, ec - (124 - lc));
-    let (hi_n, hi, he, lo_n, lo, le) = if xep >= xec { (np, xp, xep, nc, xc, xec) } else { (nc, xc, xec, np, xp, xep) };
-    let d = (he - le) as u32;
-    let (lo, sticky) = if d >= 126 { (0, true) } else { (lo >> d, lo & ((1u128 << d) - 1) != 0) };
-    /* the sticky bit as one more low bit */
-    let (hi, lo) = (hi << 1, lo << 1 | u128::from(sticky));
-    let e = he - 1;
-    if hi_n != lo_n && hi == lo {
-        /* an exact zero sum is +0 when rounding to nearest */
-        return 0;
+    if z.is_infinite() {
+        return Fused::Exact(z);
     }
-    if hi_n == lo_n {
-        round_to(hi_n, hi + lo, e, false, fmt, Rnd::Ne)
-    } else if hi >= lo {
-        round_to(hi_n, hi - lo, e, false, fmt, Rnd::Ne)
+    if product_zero {
+        if z != 0.0 {
+            return Fused::Exact(z);
+        }
+        /* a sum of two zeros is -0 only when both are -0 (clause 6.3) */
+        let neg = product_neg && z.is_sign_negative();
+        return Fused::Exact(if neg { -0.0 } else { 0.0 });
+    }
+    let (nx, mx, ex) = parts64(x);
+    let (ny, my, ey) = parts64(y);
+    let product = (nx != ny, u128::from(mx) * u128::from(my), ex + ey);
+    if z == 0.0 {
+        let (neg, r, e) = product;
+        return Fused::Sum { neg, r, e, inexact: false };
+    }
+    let (nz, mz, ez) = parts64(z);
+    let addend = (nz, u128::from(mz), ez);
+    /* `big` is the operand whose leading bit is higher; both are scaled by
+     * the same power of two so that its leading bit lands on bit 126 */
+    let top = |(_, r, e): (bool, u128, i32)| e + (128 - r.leading_zeros() as i32);
+    let (big, small) = if top(product) >= top(addend) { (product, addend) } else { (addend, product) };
+    let shift = 126 - (128 - big.1.leading_zeros() as i32);
+    let e = big.2 - shift;
+    let big_r = big.1 << shift as u32;
+    /* `small` aligned to the exponent `e`: shifted left, or right with the
+     * bits that fall below bit 0 noted. `big` has at most 106 bits, so its
+     * lowest is at bit 20 or above, and a `small` that loses bits lies
+     * wholly below bit 106. */
+    let d = small.2 - e;
+    let (small_r, lost) = if d >= 0 {
+        (small.1 << d as u32, false)
+    } else if -d >= 128 {
+        (0, true)
     } else {
-        round_to(lo_n, lo - hi, e, false, fmt, Rnd::Ne)
+        let k = (-d) as u32;
+        (small.1 >> k, small.1 & ((1u128 << k) - 1) != 0)
+    };
+    if big.0 == small.0 {
+        return Fused::Sum { neg: big.0, r: big_r + small_r, e, inexact: lost };
+    }
+    if small_r == big_r && !lost {
+        /* an exact zero sum is +0 when rounding to nearest (clause 6.3) */
+        return Fused::Exact(0.0);
+    }
+    if lost {
+        /* big - (small_r + a fraction): between big - small_r - 1 and
+         * big - small_r; here big_r >= 2^126 > small_r + 1 */
+        return Fused::Sum { neg: big.0, r: big_r - small_r - 1, e, inexact: true };
+    }
+    if big_r > small_r {
+        Fused::Sum { neg: big.0, r: big_r - small_r, e, inexact: false }
+    } else {
+        Fused::Sum { neg: small.0, r: small_r - big_r, e, inexact: false }
     }
 }
 
-/// The special cases of vfmadd213 (x * y + z): a NaN (the first of x, y,
-/// z, quieted), 0 * inf, an infinite product or addend, a zero product.
-fn fma_special(x: f64, y: f64, z: f64) -> Option<Result<f64, ()>> {
-    if x.is_nan() {
-        return Some(Ok(quiet64(x)));
+/// `fma` (ISO C 7.12.13.1, F.10.10.1; IEEE 754-2019 fusedMultiplyAdd,
+/// rounded to nearest even), with the choices the standards leave open as
+/// the x86-64 host C library makes them: an invalid operation gives the
+/// default NaN, and a NaN operand the first NaN of `x`, `y`, `z`, quieted,
+/// whether quiet or signalling. That is the host's `fma(y, x, z)`: the host
+/// returns the NaN of its second argument before that of its first.
+/// tests/mali_fold_libc.rs compares.
+///
+/// Mesa's x86-64 build passes the two factors to `fma` swapped at some
+/// folds (f16dot2_fadd, the 16-bit ffma) and not at others (the 32- and
+/// 64-bit ffma, bffma, bfdot2_*). This order is the one of the first
+/// group; the second differs from Mesa when both factors are NaNs with
+/// different payloads (issue #25377).
+#[inline(never)]
+pub(super) fn fma64(x: f64, y: f64, z: f64) -> f64 {
+    if let Some(nan) = [x, y, z].into_iter().find(|v| v.is_nan()) {
+        return quiet64(nan);
+    }
+    match fused(x, y, z) {
+        Fused::Invalid => f64::from_bits(DEFAULT_NAN64),
+        Fused::Exact(v) => v,
+        Fused::Sum { neg, r, e, inexact } => f64::from_bits(round_to(neg, r, e, inexact, F64, Rnd::Ne)),
+    }
+}
+
+/// `fmaf`: as [`fma64`] in binary32, the sum rounded once to binary32 (the
+/// host's `fmaf(y, x, z)`).
+#[inline(never)]
+pub(super) fn fma32(x: f32, y: f32, z: f32) -> f32 {
+    if let Some(nan) = [x, y, z].into_iter().find(|v| v.is_nan()) {
+        return quiet32(nan);
+    }
+    match fused(f64::from(x), f64::from(y), f64::from(z)) {
+        Fused::Invalid => f32::from_bits(DEFAULT_NAN32),
+        /* an infinity, a zero or z: exact in binary32 */
+        Fused::Exact(v) => v as f32,
+        Fused::Sum { neg, r, e, inexact } => f32::from_bits(round_to(neg, r, e, inexact, F32, Rnd::Ne) as u32),
+    }
+}
+
+/// A signalling NaN: a NaN with the quiet bit clear (IEEE 754-2019
+/// clause 6.2.1).
+fn is_snan64(x: f64) -> bool {
+    x.is_nan() && x.to_bits() & QUIET64 == 0
+}
+
+/// The NaN `fmax` and `fmin` give, if any: when an operand is a signalling
+/// NaN, the first NaN operand quieted (IEEE 754-2008 maxNum and minNum turn
+/// a signalling NaN into a quiet one); otherwise, when one operand is a
+/// quiet NaN, the other operand, and `x` when both are.
+fn min_max_nan(x: f64, y: f64) -> Option<f64> {
+    if is_snan64(x) || is_snan64(y) {
+        return Some(quiet64(if x.is_nan() { x } else { y }));
     }
     if y.is_nan() {
-        return Some(Ok(quiet64(y)));
+        return Some(x);
     }
-    if z.is_nan() {
-        return Some(Ok(quiet64(z)));
-    }
-    let neg = (x.to_bits() ^ y.to_bits()) >> 63 != 0;
-    if x.is_infinite() || y.is_infinite() {
-        if x == 0.0 || y == 0.0 {
-            return Some(Err(()));
-        }
-        let p = if neg { f64::NEG_INFINITY } else { f64::INFINITY };
-        if z.is_infinite() && (z > 0.0) == neg {
-            return Some(Err(()));
-        }
-        return Some(Ok(p));
-    }
-    if z.is_infinite() {
-        return Some(Ok(z));
-    }
-    if x == 0.0 || y == 0.0 {
-        /* an exact zero product: z, or the sum of two zeros */
-        if z == 0.0 {
-            let both_neg = neg && z.to_bits() >> 63 != 0;
-            return Some(Ok(if both_neg { -0.0 } else { 0.0 }));
-        }
-        return Some(Ok(z));
+    if x.is_nan() {
+        return Some(y);
     }
     None
 }
 
-/// glibc `fma` (vfmadd213sd).
-#[inline(never)]
-pub(super) fn fma64(x: f64, y: f64, z: f64) -> f64 {
-    match fma_special(x, y, z) {
-        Some(Ok(v)) => v,
-        Some(Err(())) => f64::from_bits(DEFAULT_NAN64),
-        None => f64::from_bits(fma_round(x, y, z, F64)),
-    }
-}
-
-/// glibc `fmaf` (vfmadd213ss).
-#[inline(never)]
-pub(super) fn fma32(x: f32, y: f32, z: f32) -> f32 {
-    if x.is_nan() || y.is_nan() || z.is_nan() {
-        let n = if x.is_nan() {
-            x
-        } else if y.is_nan() {
-            y
-        } else {
-            z
-        };
-        return quiet32(n);
-    }
-    match fma_special(f64::from(x), f64::from(y), f64::from(z)) {
-        Some(Ok(v)) => v as f32, /* exact: an infinity, a zero or z */
-        Some(Err(())) => f32::from_bits(DEFAULT_NAN32),
-        None => f32::from_bits(fma_round(f64::from(x), f64::from(y), f64::from(z), F32) as u32),
-    }
-}
-
-/// glibc's generic fmax (math/s_fmax_template.c:21-37).
+/// `fmax` (ISO C 7.12.12.2, F.10.9.2): the larger operand; a quiet NaN
+/// operand is ignored. Where the standard leaves the result open it is the
+/// x86-64 host C library's: [`min_max_nan`] for NaNs, and +0 for a +0 and
+/// a -0 in either order. tests/mali_fold_libc.rs compares.
 #[inline(never)]
 pub(super) fn fmax64(x: f64, y: f64) -> f64 {
-    if !x.is_nan() && !y.is_nan() {
-        if x == y {
-            return if x.to_bits() >> 63 != 0 { y } else { x };
-        }
-        return if x > y { x } else { y };
+    if let Some(r) = min_max_nan(x, y) {
+        return r;
     }
-    if is_signaling64(x) || is_signaling64(y) {
-        return add64(x, y);
+    if x == y {
+        /* equal: the same value, or zeros of two signs (then +0) */
+        return if x.is_sign_negative() { y } else { x };
     }
-    if y.is_nan() {
+    if x > y {
         x
     } else {
         y
     }
 }
 
-/// glibc's generic fmin (math/s_fmin_template.c:21-37).
+/// `fmin` (ISO C 7.12.12.3, F.10.9.3): the smaller operand, as [`fmax64`];
+/// -0 for a +0 and a -0 in either order.
 #[inline(never)]
 pub(super) fn fmin64(x: f64, y: f64) -> f64 {
-    if !x.is_nan() && !y.is_nan() {
-        if x == y {
-            return if x.to_bits() >> 63 != 0 { x } else { y };
-        }
-        return if x > y { y } else { x };
+    if let Some(r) = min_max_nan(x, y) {
+        return r;
     }
-    if is_signaling64(x) || is_signaling64(y) {
-        return add64(x, y);
+    if x == y {
+        return if x.is_sign_negative() { x } else { y };
     }
-    if y.is_nan() {
+    if x < y {
         x
     } else {
         y
     }
 }
 
-fn is_signaling64(x: f64) -> bool {
-    x.is_nan() && x.to_bits() & QUIET64 == 0
+/// The exponent of `x * 2^n` for `round_to`, kept where the result is
+/// already 0 or an overflow so the shifts there do not overflow.
+fn scaled_exponent(e: i32, n: i32) -> i32 {
+    e.saturating_add(n).clamp(-4096, 4096)
 }
 
-/// glibc `ldexp` (math/s_ldexp_template.c, scalbn): `x * 2^n` rounded once.
+/// `ldexp` (ISO C 7.12.6.6, F.10.3.6; IEEE 754-2019 scaleB): `x * 2^n`
+/// rounded once to nearest even, to an infinity on overflow and to a
+/// subnormal or zero on underflow. A NaN is quieted; a zero or an infinity
+/// is `x`. Matches the x86-64 host C library's results; tests/mali_fold_libc.rs
+/// compares.
 #[inline(never)]
 pub(super) fn ldexp64(x: f64, n: i32) -> f64 {
-    if !x.is_finite() || x == 0.0 {
-        return add64(x, x);
+    if x.is_nan() {
+        return quiet64(x);
+    }
+    if x == 0.0 || x.is_infinite() {
+        return x;
     }
     let (neg, m, e) = parts64(x);
-    let n = n.clamp(-3000, 3000);
-    f64::from_bits(round_to(neg, u128::from(m), e + n, false, F64, Rnd::Ne))
+    f64::from_bits(round_to(neg, u128::from(m), scaled_exponent(e, n), false, F64, Rnd::Ne))
 }
 
-/// glibc `ldexpf` (math/s_ldexp_template.c, flt-32/s_scalbnf.c).
+/// `ldexpf`: as [`ldexp64`] in binary32.
 #[inline(never)]
 pub(super) fn ldexp32(x: f32, n: i32) -> f32 {
-    if !x.is_finite() || x == 0.0 {
-        return add32(x, x);
+    if x.is_nan() {
+        return quiet32(x);
+    }
+    if x == 0.0 || x.is_infinite() {
+        return x;
     }
     let (neg, m, e) = parts64(f64::from(x));
-    let n = n.clamp(-3000, 3000);
-    f32::from_bits(round_to(neg, u128::from(m), e + n, false, F32, Rnd::Ne) as u32)
+    f32::from_bits(round_to(neg, u128::from(m), scaled_exponent(e, n), false, F32, Rnd::Ne) as u32)
 }
 
-/// glibc `frexp` (dbl-64/s_frexp.c): the significand in [0.5, 1) and the
-/// exponent; 0, an infinity or a NaN give `x + x` and 0.
+/// `frexp` (ISO C 7.12.6.4, F.10.3.4): `x = sig * 2^exp` with `|sig|` in
+/// [0.5, 1), exact. A zero, an infinity or a NaN is returned as it is (a
+/// signalling NaN quieted) with `exp` 0, as the x86-64 host C library
+/// gives; tests/mali_fold_libc.rs compares.
 #[inline(never)]
 pub(super) fn frexp64(x: f64, exp: &mut i32) -> f64 {
-    *exp = 0;
-    if !x.is_finite() || x == 0.0 {
-        return add64(x, x);
+    if x.is_nan() || x == 0.0 || x.is_infinite() {
+        *exp = 0;
+        return if x.is_nan() { quiet64(x) } else { x };
     }
     let (neg, m, e) = parts64(x);
-    let shift = m.leading_zeros() as i32 - 11;
-    let m = m << shift;
-    *exp = e - shift + 53;
-    f64::from_bits(u64::from(neg) << 63 | (1022u64 << 52) | (m & 0x000f_ffff_ffff_ffff))
+    /* m has `len` bits, so x is in [2^(e + len - 1), 2^(e + len)) */
+    let len = 64 - m.leading_zeros() as i32;
+    *exp = e + len;
+    let fraction = (m << (53 - len) as u32) & 0x000f_ffff_ffff_ffff;
+    /* the biased exponent of 0.5 is 1022 */
+    f64::from_bits(u64::from(neg) << 63 | 1022u64 << 52 | fraction)
 }
 
 #[inline(never)]
@@ -916,15 +976,18 @@ pub(super) fn double_to_half_rtz(x: f64) -> u16 {
     float_to_half_rtz(reduce_double_for_f16(x))
 }
 
-/// `_mesa_double_to_float_rtz` (util/softfloat.c:1369-1415): a NaN is
-/// 0x7f800001 with the sign, the rest rounded toward zero.
+/// `_mesa_double_to_float_rtz`: binary64 to binary32 rounded toward zero
+/// (IEEE 754-2019 convertFormat under roundTowardZero, clause 4.3.2), so a
+/// finite value too large gives the largest finite binary32 and subnormal
+/// results are kept. A NaN gives 0x7f800001 with its sign: Mesa's choice,
+/// which tools/mali/testdata/nir_fold_vectors.txt records (fmul_rtz).
 #[inline(never)]
 pub(super) fn double_to_float_rtz(x: f64) -> f32 {
-    let b = x.to_bits();
     if x.is_nan() {
-        return f32::from_bits(((b >> 63) as u32) << 31 | 0x7f80_0001);
+        return f32::from_bits(((x.to_bits() >> 63) as u32) << 31 | 0x7f80_0001);
     }
-    if x.is_infinite() || x == 0.0 {
+    if x == 0.0 || x.is_infinite() {
+        /* exact in binary32 */
         return x as f32;
     }
     let (neg, m, e) = parts64(x);
