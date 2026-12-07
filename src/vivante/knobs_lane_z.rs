@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The lane-z literal knob: where the online compiler puts a float literal,
+//! for an A/B run of the STM32MP257F-DK's lane-z literal fault on one image
+//! (plan #426; docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only
+//! failures").
+//!
+//! The built part's profile says it
+//! ([`super::profile::ChipProfile::reads_lane_z_literals`], through
+//! [`super::backend::READS_LANE_Z_LITERALS`]): true on the i.MX8MP's
+//! GC7000UL (an f20 immediate in the instruction, `build::Src::imm_f32`),
+//! false on the STM32MP257F (the constant file). The knob overrides it, for
+//! the shaders compiled after it is set:
+//!
+//! - [`LANE_Z_LITERALS_PROFILE`] (0, the default): the profile's placement;
+//! - [`LANE_Z_LITERALS_IMMEDIATE`] (1): every float literal an f20
+//!   immediate, as on the i.MX8MP;
+//! - [`LANE_Z_LITERALS_CONSTANT_FILE`] (2): every float literal in the
+//!   constant file, as on the ST row.
+//!
+//! Any other value reads as 0. Only the float literals move; the integer
+//! immediates (s20, u20) are not affected.
+//!
+//! The knob's name and how a board session selects it: the C setter
+//! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
+//! only in a library built with the crate's `test-knobs` feature
+//! (CONFIG_YAKOGL_TEST_KNOBS in a Zephyr image, YAKOGL_TEST_KNOBS in a CMake
+//! build). gl_test's Vivante arm (driver/tools/pvrlab/gl_test.c,
+//! `gl_test_lane_z_arms`) runs the selected cases once under each mode; the
+//! DK image asks for it with CONFIG_GL_TEST_MP2_LANE_Z_AB=y beside
+//! CONFIG_GL_TEST_MP2_CASES (for example "189" or "47,182,189"), and each
+//! case prints its usual verdict line after a "gl_test: lane-z arm N <name>"
+//! line. A shader is compiled under the mode that stands when it compiles;
+//! the compile cache keeps one record per mode
+//! (`shaderc::online::backend`'s switches) and the precompiled table stands
+//! aside while the knob is not 0.
+//!
+//! Without `test-knobs` nothing sets the knob outside the host tests, and
+//! [`f20_literals`] is the profile's constant: the library's output is the
+//! one it was before the knob. In the `host-test` build the mode is per
+//! thread ([`set_mode`]), so a test that sets it moves no other test's
+//! compile. The setter is pinned in tests/vivante_lane_z_knob.rs, a compile
+//! under each mode in tests/vivante_st_profile.rs.
+
+/// The profile's placement ([`super::backend::READS_LANE_Z_LITERALS`]).
+pub const LANE_Z_LITERALS_PROFILE: i32 = 0;
+/// Every float literal an f20 immediate (`build::Src::imm_f32`).
+pub const LANE_Z_LITERALS_IMMEDIATE: i32 = 1;
+/// Every float literal in the constant file.
+pub const LANE_Z_LITERALS_CONSTANT_FILE: i32 = 2;
+
+/// Whether a float literal may be an f20 immediate under `mode`: the
+/// profile's answer for [`LANE_Z_LITERALS_PROFILE`] and any unknown value.
+pub const fn f20_literals_for(mode: i32) -> bool {
+    match mode {
+        LANE_Z_LITERALS_IMMEDIATE => true,
+        LANE_Z_LITERALS_CONSTANT_FILE => false,
+        _ => super::backend::READS_LANE_Z_LITERALS,
+    }
+}
+
+/// Whether a float literal compiled now may be an f20 immediate: what
+/// `shaderc::online::select::SelectOptions::now` hands selection.
+pub fn f20_literals() -> bool {
+    f20_literals_for(mode())
+}
+
+/// The knob as it stands: [`LANE_Z_LITERALS_PROFILE`] unless a test set it.
+/// Part of the compile cache's key, so a record compiled under one mode is
+/// never handed back under another.
+pub fn mode() -> i32 {
+    #[cfg(feature = "host-test")]
+    {
+        MODE.with(|m| m.get())
+    }
+    #[cfg(all(feature = "test-knobs", not(feature = "host-test")))]
+    {
+        MODE.load(core::sync::atomic::Ordering::Relaxed)
+    }
+    #[cfg(not(any(feature = "test-knobs", feature = "host-test")))]
+    {
+        LANE_Z_LITERALS_PROFILE
+    }
+}
+
+#[cfg(feature = "host-test")]
+std::thread_local! {
+    static MODE: core::cell::Cell<i32> = const { core::cell::Cell::new(LANE_Z_LITERALS_PROFILE) };
+}
+
+#[cfg(all(feature = "test-knobs", not(feature = "host-test")))]
+static MODE: core::sync::atomic::AtomicI32 = core::sync::atomic::AtomicI32::new(LANE_Z_LITERALS_PROFILE);
+
+/// Host tests: set the knob for this thread's compiles; returns the previous
+/// mode.
+#[cfg(feature = "host-test")]
+pub fn set_mode(mode: i32) -> i32 {
+    MODE.with(|m| m.replace(mode))
+}
+
+/// The C knob: set the lane-z literal placement for the shaders compiled
+/// from now on (0 the profile's, 1 f20 immediates, 2 the constant file);
+/// returns the previous mode, so a caller can put it back. A test knob: it
+/// exists only with the `test-knobs` feature. In the host-test build it sets
+/// the calling thread's mode, as [`set_mode`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_lane_z_literals(mode: i32) -> i32 {
+    #[cfg(feature = "host-test")]
+    {
+        set_mode(mode)
+    }
+    #[cfg(not(feature = "host-test"))]
+    {
+        use core::sync::atomic::Ordering::Relaxed;
+        /* single-threaded by contract: a load and a store, no swap, so a
+         * core without atomic read-modify-write builds it too */
+        let was = MODE.load(Relaxed);
+        MODE.store(mode, Relaxed);
+        was
+    }
+}
