@@ -298,6 +298,28 @@ if [ -n "${MIXED:-}" ]; then
 	bad "mixed campaign: needs the three real slices"
 fi
 
+echo "== campaign selection: slices of two commits"
+C2=fedcba9876543210fedcba9876543210fedcba98
+mkdir "$work/camp"
+python3 -I "$work/gen.py" "$work/camp" "$HERE" "$C2" 0 '0-20:2026-11-12-imx8mp-gles3-fedcba98-rows01-20' || { echo "generator failed" >&2; exit 2; }
+C2D=("$work"/camp/*-imx8mp-gles3-fedcba98-*/)
+python3 "$REPORT" --date 2026-11-10 "${S[@]}" "${C2D[@]}" > "$work/camp.out" 2> "$work/camp.err"; rc=$?
+expect "two commits without --campaign: refused, exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+python3 "$REPORT" --date 2026-11-10 --campaign 01234567 "${S[@]}" "${C2D[@]}" > "$work/camp1.out" 2> "$work/camp1.err"; rc=$?
+expect "--campaign takes the full commit: exit 0" "$rc"
+cmp -s "$work/full.out" "$work/camp1.out"; expect "--campaign: stdout equals the report of that commit alone" $?
+[ "$(grep -c 'ignoring' "$work/camp1.err")" = 1 ] && grep -q 'campaign 01234567: ignoring .*fedcba98-rows01-20' "$work/camp1.err"
+expect "--campaign: one stderr line names the chosen commit and the ignored slice" $?
+grep -q fedcba98 "$work/camp1.out"; [ $? = 1 ]; expect "--campaign: the ignored commit does not appear in the report" $?
+python3 "$REPORT" --date 2026-11-10 "${S[@]}" > "$work/single.out" 2> "$work/single.err"
+cmp -s "$work/full.out" "$work/single.out" && [ ! -s "$work/single.err" ]; expect "one commit: output unchanged, nothing on stderr" $?
+python3 "$REPORT" --date 2026-11-10 --campaign fedcba98 "${S[@]}" "${C2D[@]}" > "$work/camp2.out" 2> "$work/camp2.err"; rc=$?
+expect "--campaign takes the smaller commit: exit 1 (PARTIAL)" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+grep -q '^\*\*\* PARTIAL' "$work/camp2.out" && grep -q fedcba98 "$work/camp2.out" && [ "$(grep -c 'ignoring' "$work/camp2.err")" = 3 ]
+expect "--campaign: partial for that commit, the three other slices named on stderr" $?
+python3 "$REPORT" --date 2026-11-10 --campaign 11111111 "${S[@]}" "${C2D[@]}" > /dev/null 2> "$work/camp3.err"; rc=$?
+expect "--campaign matching no input: exit 2 and a message" "$([ "$rc" = 2 ] && grep -q 'matches no input' "$work/camp3.err" && echo 0 || echo 1)"
+
 echo "== drafts in the layout of their target files"
 python3 - "$REPORT_FMT" <<'PY'
 import re, sys

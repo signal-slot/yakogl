@@ -359,8 +359,17 @@ def main():
     ap.add_argument('--date', default=datetime.date.today().isoformat(), help='date of the drafts (default: today)')
     ap.add_argument('--names', action='store_true',
                     help='after the default output, per slice and entry the verdict counts and the cases that are not Pass')
+    ap.add_argument('--campaign', metavar='SHA8', help='use only the slices of this commit (8+ hex digits); without it '
+                    'slices of several commits are refused')
     ap.add_argument('dirs', nargs='+', help='slice record directories (tools/cts/log/*-imx8mp-gles3-*/)')
     args = ap.parse_args()
+    mod = load_merge()
+    args.dirs, msgs, err = mod.select_campaign(args.dirs, mod.load_table(args.table), args.campaign)
+    if err:
+        print('error:', err, file=sys.stderr)
+        return 2
+    for l in msgs:
+        print(l, file=sys.stderr)
 
     rc_c, out_c, err_c = merge('--check', args)
     problems = [nice(l[5:].strip()) for l in out_c.splitlines() if l.startswith('FAIL:')]

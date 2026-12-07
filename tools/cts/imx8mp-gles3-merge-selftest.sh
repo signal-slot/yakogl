@@ -61,12 +61,15 @@ case $out in *'different commits'*|*FAILED*) expect "(a) reports one commit" 1 ;
 case $out in *'measured on the Armadillo'*) expect "(a) labels the board X2" 0 ;; *) expect "(a) labels the board X2" 1 ;; esac
 case $out in *'3 entries with a record: OK'*) expect "(a) reports all entries (3)" 0 ;; *) expect "(a) reports all entries (3)" 1; echo "$out" ;; esac
 
-# (b) X2 set plus a Verdin 9bc82915 slice: refused, naming different commits.
+# (b) X2 slice plus a Verdin 9bc82915 slice: refused, naming different commits; --campaign takes one commit.
 cp -r "$L/verdin/2026-11-imx8mp-gles3-9bc82915-rows01-02" "$L/x2/2026-11-imx8mp-gles3-x2-c29a5ffe-rows03-03" "$L/mix/"
-out=$(merge --check "$L"/mix/*-imx8mp-gles3-*/); rc=$?
+out=$(merge --check "$L"/mix/*-imx8mp-gles3-*/ 2>"$ROOT/err"); rc=$?
 expect "(b) x2 slice plus a Verdin 9bc82915 slice: --check exits 1" $((rc == 1 ? 0 : 1))
 case $out in *'different commits'*) expect "(b) names different commits" 0 ;; *) expect "(b) names different commits" 1; echo "$out" ;; esac
 case $out in *x2-c29a5ffe*|*9bc82915*) expect "(b) names a slice directory" 0 ;; *) expect "(b) names a slice directory" 1 ;; esac
+out=$(merge --check --campaign c29a5ffe "$L"/mix/*-imx8mp-gles3-*/ 2>"$ROOT/err"); rc=$?
+case $out in *'checked 1 inputs, 1 entries with a record'*) expect "(b) --campaign takes the other commit" 0 ;; *) expect "(b) --campaign takes the other commit" 1; echo "$out" ;; esac
+case $(cat "$ROOT/err") in *'ignoring '*9bc82915-rows01-02*) expect "(b) --campaign names the slice it leaves out" 0 ;; *) expect "(b) --campaign names the slice it leaves out" 1 ;; esac
 
 # (c) the same records under X2-style and Verdin-style names: identical --notpass lines. The record
 # board.sh lines say x2 in one set and imx8mp in the other; the directory name must not change the case list.
