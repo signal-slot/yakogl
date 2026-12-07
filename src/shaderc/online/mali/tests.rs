@@ -10265,20 +10265,29 @@ fn a_negative_zero_folded_from_other_values_is_mesa_s_or_refused() {
     assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), MaliError::NegZeroShared);
 }
 
-/// A `-x` in a compare whose `x` the -0.0 rule cannot fold (glsl.rs
-/// `Tree::fold`): `-abs(0.0)`, `-min(0.0, 1.0)`, `-float(k)` of a
-/// `const int`, and a local stored in an unrolled loop. NIR folds each to
-/// -0.0 and nir_opt_algebraic.py:771-776 makes it 0.0; at c43649b30 each
-/// kept `0x0.neg`. Refused by name ([`MaliError::NegZeroShared`]): the rule
+/// A `-x` in a compare whose `x` the -0.0 rule folds exactly since it
+/// computes NIR's constant folding (glsl.rs `Tree::exact_lane`):
+/// `-abs(0.0)`, `-min(0.0, 1.0)`, `-float(k)` of a `const int`. NIR folds
+/// each to -0.0 and nir_opt_algebraic.py:771-776 makes it 0.0: Mesa's
+/// words.
+#[test]
+fn a_negated_operand_the_zero_rule_folds_exactly_is_mesa_s() {
+    for (name, vs, fs, json) in [pair!("negzero_abs"), pair!("negzero_min"), pair!("negzero_int")] {
+        let r = std::panic::catch_unwind(|| check_linked(vs, fs, json));
+        assert!(r.is_ok(), "{name}");
+    }
+}
+
+/// A `-x` in a compare whose `x` is a local stored in an unrolled loop:
+/// the -0.0 rule cannot fold it. NIR folds it to -0.0 and
+/// nir_opt_algebraic.py:771-776 makes it 0.0; at c43649b30 it kept
+/// `0x0.neg`. Refused by name ([`MaliError::NegZeroShared`]): the rule
 /// passes only operands it can fold or can show are no constant.
 #[test]
 fn a_negated_operand_the_zero_rule_cannot_fold_is_refused() {
-    for (name, _, fs, json) in
-        [pair!("negzero_abs"), pair!("negzero_min"), pair!("negzero_int"), pair!("negzero_loop_store")]
-    {
-        assert!(region(json, "fs.fragment").is_some(), "{name}: the reference");
-        assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), MaliError::NegZeroShared, "{name}");
-    }
+    let (name, _, fs, json) = pair!("negzero_loop_store");
+    assert!(region(json, "fs.fragment").is_some(), "{name}: the reference");
+    assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), MaliError::NegZeroShared, "{name}");
 }
 
 /// The `-x` compares the -0.0 rule folds since it reads `float()` of a

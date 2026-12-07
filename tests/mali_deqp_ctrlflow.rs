@@ -223,8 +223,6 @@ fn ctrlflow_vs_varying_select() {
 
 /// `MaliError::ControlFlow`.
 const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end) is not lowered yet";
-/// `MaliError::NegZeroShared`: `fs_int_cond_colour` past its dead `if` (cfdead.rs).
-const NEG_ZERO: &str = "a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
 
 /// `MaliError::VaryingNotFromAttribute`: `vs_nested_combined`, whose fragment
 /// shader reads fewer varyings since plan #387 mali-train-5e's VR2 (a store
@@ -236,7 +234,9 @@ const NOT_FROM_ATTRIBUTE: &str = "a varying lane computed from no attribute (a c
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_ctrlflow_fs_float_cond_varying", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_frontfacing", CONTROL_FLOW),
-    ("deqp_ctrlflow_fs_int_cond_colour", NEG_ZERO),
+    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
+     * the int and bool constants): at its `if` */
+    ("deqp_ctrlflow_fs_int_cond_colour", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_loop_break_continue", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_return_static_loop", CONTROL_FLOW),
     ("deqp_ctrlflow_fs_shaderlib_and", CONTROL_FLOW),
