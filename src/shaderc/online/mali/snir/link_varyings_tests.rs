@@ -397,6 +397,7 @@ fn the_pairs_and_the_refusals() {
             "on which a varying's use depends",
         ),
         /* an ES 3.00 structure: one declaration per member, `s.a` */
+        #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
         (
             "#version 300 es\nstruct S { vec2 a; float b; }; in vec4 p; out S s; \
              void main() { gl_Position = p; s.a = p.xy; s.b = p.z; }",

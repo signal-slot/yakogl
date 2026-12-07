@@ -18,6 +18,12 @@
 //!   and a new difference both fail.
 //!
 //! A score here says only that nothing these programs cover differs.
+//!
+//! A test that compiles GLSL ES 3.00 is `cfg(not(feature = "report-es2"))`:
+//! a `report-es2` build (the boards' dEQP-GLES2 images) refuses such a
+//! source in the front end, before this back end, which is the same code in
+//! both builds. The Mali feature set without `report-es2` runs those tests;
+//! `the_corpus_verdicts_are_pinned` pins the refusal.
 
 use super::bir;
 use super::fau::FauWord;
@@ -1037,6 +1043,12 @@ fn corpus_verdict_lines() -> Vec<String> {
 /// written again. With
 /// YAKOGL_CORPUS_PRINT set it prints the verdicts (`corpus: <line>`) and
 /// compares nothing: what the script reads.
+///
+/// The file holds the verdicts of the build the script runs, which reports
+/// ES 3.0. A `report-es2` build refuses every GLSL ES 3.00 source in the
+/// front end (pp.rs `out_of_scope`), before this back end: there the test
+/// wants that refusal for each source that starts `#version 300 es` and
+/// compares the others with the file.
 #[test]
 fn the_corpus_verdicts_are_pinned() {
     let lines = corpus_verdict_lines();
@@ -1046,12 +1058,24 @@ fn the_corpus_verdicts_are_pinned() {
         }
         return;
     }
-    let pinned: Vec<&str> =
-        include_str!("../../../../tools/mali/corpus-verdicts.txt").lines().filter(|l| !l.starts_with('#')).collect();
-    let now: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let path = |l: &str| l.split(": ").next().unwrap_or("").to_string();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let es3 = |l: &&str| {
+        crate::REPORT_ES2 && std::fs::read_to_string(root.join(path(l))).is_ok_and(|s| s.starts_with("#version 300 es"))
+    };
+    let refused: Vec<&str> = lines.iter().map(String::as_str).filter(es3).collect();
+    let not_refused: Vec<_> =
+        refused.iter().filter(|l| !l.contains("GLSL ES 3.00 source; this build reports OpenGL ES 2.0")).collect();
+    assert!(not_refused.is_empty(), "GLSL ES 3.00 sources a report-es2 build did not refuse: {not_refused:#?}");
+    assert_eq!(refused.is_empty(), !crate::REPORT_ES2, "the corpus has GLSL ES 3.00 sources");
+    let pinned: Vec<&str> = include_str!("../../../../tools/mali/corpus-verdicts.txt")
+        .lines()
+        .filter(|l| !l.starts_with('#'))
+        .filter(|l| !es3(l))
+        .collect();
+    let now: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !es3(l)).collect();
     /* only the sources on both sides: a source added to tools/shaders or
      * removed from it is not a verdict that moved */
-    let path = |l: &str| l.split(": ").next().unwrap_or("").to_string();
     let (pinned_paths, now_paths): (Vec<_>, Vec<_>) =
         (pinned.iter().map(|l| path(l)).collect(), now.iter().map(|l| path(l)).collect());
     let gone: Vec<_> = pinned.iter().filter(|l| now_paths.contains(&path(l)) && !now.contains(l)).collect();
@@ -2476,6 +2500,7 @@ fn a_lane_assigned_to_the_colour_keeps_the_lanes_read_as_mesa_26_2_1() {
 /// (each reference holds a `.src_flat32` load), a layout refused here
 /// (flat beside smooth), never q read from p's smooth slot.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn equal_lanes_of_two_qualifiers_are_not_merged() {
     check_linked_for(
         "fsload_qual4",
@@ -2504,6 +2529,7 @@ fn equal_lanes_of_two_qualifiers_are_not_merged() {
 /// `kept_whole`). fsload_cancel1-9 are byte-equal on main; fsload_cancel10
 /// and 11 are a constructor of the varying's lanes alone (`.v2`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_conversion_the_link_undoes_keeps_the_lanes_read_as_mesa_26_2_1() {
     let cases = [
         ("fsload_cancel1", td!("fsload_cancel1.vert"), td!("fsload_cancel1.frag"), td!("fsload_cancel1.expect.json")),
@@ -2699,6 +2725,7 @@ fn the_uniform_population_is_byte_equal_to_mesa_26_2_1() {
 /// ([`super::nir::Prod`]), each referenced by a case of the populations: a
 /// new production fails here until a shim case draws it.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_uniform_population_is_referenced() {
     let mut seen = 0u32;
     for src in vs_reference_sources() {
@@ -2718,6 +2745,7 @@ fn the_uniform_population_is_referenced() {
 /// the ones the references draw, the vertex stage's and the fragment
 /// graph's: a row no reference has fails here.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_selection_rows_are_the_references() {
     let mut seen: Vec<super::emit::Row> = Vec::new();
     for src in vs_reference_sources() {
@@ -2767,6 +2795,7 @@ fn the_selection_rows_are_the_references() {
 
 /// The fragment shaders of the references: the samples and the fragment
 /// populations.
+#[cfg(not(feature = "report-es2"))]
 fn fs_reference_sources() -> Vec<&'static str> {
     let mut srcs: Vec<&str> = vec![TRI_FS, TV_FS, SAMPLE_FS];
     srcs.extend(POPULATION.iter().map(|c| c.2));
@@ -2846,6 +2875,7 @@ const GM2_FS_ARITH: [&str; 9] = [
 
 /// The vertex shaders of the references: the populations, the samples, the
 /// point size and the constant product cases.
+#[cfg(not(feature = "report-es2"))]
 fn vs_reference_sources() -> Vec<&'static str> {
     let mut srcs: Vec<&str> = UNIFORM_POPULATION.iter().map(|c| c.1).collect();
     srcs.extend(POPULATION.iter().map(|c| c.1));
@@ -2958,6 +2988,7 @@ fn a_vertex_abs_and_floor_are_byte_equal_to_mesa_26_2_1() {
 /// 0.5) - 0.5`, scaled into `pos.xy * 0.5 + cell`
 /// (vsfma_221_instmix.expect.json, `--instances 4 --divisors 0,1,3`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_221_instmix_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs) = (td!("vsfma_221_instmix.vert"), td!("vsfma_221_instmix.frag"));
     check_linked_for("221 instmix", vs, fs, td!("vsfma_221_instmix.expect.json"));
@@ -3182,6 +3213,7 @@ fn vertex_samplers_are_ranked_by_binding_is_byte_equal_to_mesa_26_2_1() {
 /// fragment program the shim's to the byte (docs/notes/mali-vs-lookups.md §2).
 #[test]
 fn a_cube_direction_of_constants_is_byte_equal_to_mesa_26_2_1() {
+    let _cube = VertexCubeLookUp::hold();
     assert_eq!(include_str!("../../../../tools/shaders/es100/cubelod.vert"), td!("vslookup_101_cubelod.vert"));
     assert_eq!(include_str!("../../../../tools/shaders/es100/cubelod.frag"), td!("vslookup_101_cubelod.frag"));
     let (v, _) = check_linked(
@@ -3226,6 +3258,7 @@ fn a_cube_direction_of_constants_is_byte_equal_to_mesa_26_2_1() {
 /// interpolation of one value is that value).
 #[test]
 fn a_vertex_cube_look_up_is_byte_equal_to_mesa_26_2_1() {
+    let _cube = VertexCubeLookUp::hold();
     const VS: &str = td!("cube_vs.vert");
     const FS: &str = td!("cube_vs_color.frag");
     const JSON: &str = td!("cube_vs.expect.json");
@@ -3281,6 +3314,7 @@ fn a_vertex_cube_look_up_is_byte_equal_to_mesa_26_2_1() {
 /// this back end has no reference for, `varyings_mesa_s_link_moves_or_merges_are_refused`).
 #[test]
 fn a_cube_direction_from_an_attribute_is_divergent() {
+    let _cube = VertexCubeLookUp::hold();
     let src = "uniform samplerCube s; attribute vec4 p; varying vec4 v; void main(){ gl_Position = p; v = textureCubeLod(s, p.xyz, 0.0); }";
     let v = compile_alone(SHC_STAGE_VERTEX, src).expect("compiles");
     let (_, var) = vs_regions(&v);
@@ -3301,6 +3335,7 @@ fn a_cube_direction_from_an_attribute_is_divergent() {
 /// `BLEND.v4.f32`, no conversion). All three programs the shim's to the
 /// byte (case114_v.expect.json, `--uniform-values`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_vertex_cube_look_up_at_a_constant_lane_is_byte_equal_to_mesa_26_2_1() {
     let (v, f) = check_program(td!("case114_v.vert"), td!("case114_v.frag"), td!("case114_v.expect.json"));
     assert!(!f.info.colour_f16, "a highp ES 3.00 colour is stored at fp32");
@@ -3683,6 +3718,7 @@ fn a_cube_direction_lane_of_one_half_with_a_bias_reads_mesa_26_2_1_fau_word() {
 
 /// `textureLod(s, vec3(a2, 0.5), 0.0)` in a mediump ES 3.00 fragment shader.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_cube_direction_lane_of_one_half_at_mediump_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs, json) = (td!("cube_fau_es3lod.vert"), td!("cube_fau_es3lod.frag"), td!("cube_fau_es3lod.expect.json"));
     check_cube_direction_lane_from_fau("es3lod", vs, fs, json, SHC_STAGE_FRAGMENT);
@@ -3691,6 +3727,7 @@ fn a_cube_direction_lane_of_one_half_at_mediump_is_byte_equal_to_mesa_26_2_1() {
 /// `textureLod(s, vec3(1.0, b1, 0.5), 0.0)` in a highp ES 3.00 fragment
 /// shader.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_cube_direction_lane_of_one_half_at_highp_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs) = (td!("cube_fau_es3highp.vert"), td!("cube_fau_es3highp.frag"));
     check_cube_direction_lane_from_fau("es3highp", vs, fs, td!("cube_fau_es3highp.expect.json"), SHC_STAGE_FRAGMENT);
@@ -3700,6 +3737,7 @@ fn a_cube_direction_lane_of_one_half_at_highp_is_byte_equal_to_mesa_26_2_1() {
 /// varying program).
 #[test]
 fn a_vertex_cube_direction_lane_of_one_half_is_byte_equal_to_mesa_26_2_1() {
+    let _cube = VertexCubeLookUp::hold();
     let (vs, fs, json) = (td!("cube_fau_vslod.vert"), td!("cube_fau_vslod.frag"), td!("cube_fau_vslod.expect.json"));
     check_cube_direction_lane_from_fau("vslod", vs, fs, json, SHC_STAGE_VERTEX);
 }
@@ -3714,6 +3752,7 @@ fn a_vertex_cube_direction_lane_of_one_half_is_byte_equal_to_mesa_26_2_1() {
 /// stands before ATEST. Both programs the shim's to the byte
 /// (case41.expect.json, `--uniform-values`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_fragment_cube_look_up_is_byte_equal_to_mesa_26_2_1() {
     let (_, f) = check_program(td!("case41.vert"), td!("case41.frag"), td!("case41.expect.json"));
     assert_eq!(f.info.sampler, Some(0));
@@ -4028,6 +4067,7 @@ fn a_cube_bias_direction_mesa_compiles_otherwise_is_refused_by_name() {
 /// (case114_f.expect.json, `--uniform-values`). The vertex shader alone
 /// stays refused: it stores the constant, which no program of Mesa's does.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_highp_fragment_cube_look_up_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs) = (td!("case114_f.vert"), td!("case114_f.frag"));
     let (v, f) = check_linked(vs, fs, td!("case114_f.expect.json"));
@@ -4318,6 +4358,7 @@ fn case_122_s_fragment_shader_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(f.info.sampler, Some(0));
 }
 
+#[cfg(not(feature = "report-es2"))]
 fn prods(src: &str) -> u32 {
     module_facts(SHC_STAGE_VERTEX, src).0
 }
@@ -5102,6 +5143,7 @@ fn case91_hdrscale_is_byte_equal_to_mesa_26_2_1() {
 /// values, so its FAU words are zeros. The program states both targets
 /// (`MaliShader::colour_outputs`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case55_two_fragment_outputs_are_byte_equal_to_mesa_26_2_1() {
     const FS: &str = include_str!("../../../../tools/shaders/es300/mrt2.frag");
     let json = td!("fsout_55_es3mrt.expect.json");
@@ -5120,6 +5162,7 @@ fn case55_two_fragment_outputs_are_byte_equal_to_mesa_26_2_1() {
 /// pushed, `u2.w0`, `u2.w1`) and a `BLEND.v4.f16`, each but the last
 /// skipping its stub. Byte-equal to fsout_106_mrt3.expect.json.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case106_three_constant_outputs_are_byte_equal_to_mesa_26_2_1() {
     const FS: &str = include_str!("../../../../tools/shaders/es300/mrt3.frag");
     let json = td!("fsout_106_mrt3.expect.json");
@@ -5134,6 +5177,7 @@ fn case106_three_constant_outputs_are_byte_equal_to_mesa_26_2_1() {
 /// An output past location 0 that is computed, or stored in a branch, has
 /// no reference of where Mesa puts its code: still refused by name.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_computed_or_branched_further_output_is_refused() {
     const COMPUTED: &str = "#version 300 es\nprecision highp float; uniform vec4 u; \
         layout(location = 0) out vec4 a; layout(location = 1) out vec4 b; \
@@ -6604,6 +6648,7 @@ fn the_corpus_derivative_source_is_the_reference() {
 /// a highp varying's lane in a mediump shader, and a highp shader's
 /// derivatives (fsarith_derivs_es300, `Fs::alu32`'s arithmetic).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_derivative_of_another_form_is_refused() {
     let fs = |body: &str| format!("precision mediump float; varying vec2 v; uniform vec2 u; void main() {{ {body} }}");
     let cases: [(&str, MaliError); 7] = [
@@ -6701,6 +6746,7 @@ fn a_mediump_discard_of_a_varying_lane_is_byte_equal_to_mesa_26_2_1() {
 /// `u_scale` are the words 0), every word, the register count, preload and
 /// FAU words compared.
 /// (name, FS, expect.json)
+#[cfg(not(feature = "report-es2"))]
 const FRAG_COORD_POPULATION: [(&str, &str, &str); 9] = [
     ("fbload", td!("fbload_fbload.frag"), td!("fbload_fbload.expect.json")),
     ("fbload_int", td!("fbload_fbload_int.frag"), td!("fbload_fbload_int.expect.json")),
@@ -6714,6 +6760,7 @@ const FRAG_COORD_POPULATION: [(&str, &str, &str); 9] = [
 ];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_frag_coord_programs_are_byte_equal_to_mesa_26_2_1() {
     for (name, fs, json) in FRAG_COORD_POPULATION {
         let f = compile_alone(SHC_STAGE_FRAGMENT, fs).unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -6729,6 +6776,7 @@ fn the_frag_coord_programs_are_byte_equal_to_mesa_26_2_1() {
 /// `Requires helper threads: false`), the mip level's `texture()` does,
 /// and none stores fp16.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_internal_frag_coord_shaders_are_the_references() {
     let srcs = [
         (include_str!("../../../../tools/shaders/internal/es/fbload.frag"), td!("fbload_fbload.frag"), false),
@@ -6800,6 +6848,7 @@ fn a_mediump_constant_is_rounded_to_nearest_even() {
 /// (docs/notes/mali-mixed-precision.md 1 and 4). Both cases' references
 /// are the one program's; the vertex shader is es300/cube.vert.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_mixed_precision_hdrsample_is_byte_equal_to_mesa_26_2_1() {
     let cases = [
         (td!("mixed_44_hdrsample.vert"), td!("mixed_44_hdrsample.frag"), td!("mixed_44_hdrsample.expect.json")),
@@ -6889,6 +6938,7 @@ fn case_19_s_program_through_the_entry_points_is_byte_equal_to_mesa_26_2_1() {
 /// IDVS programs and their facts, drawn with `--uniform-values` (`u_x`
 /// 16, `u_q` 32, `u_a` 48).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_199_vertex_integers_are_byte_equal_to_mesa_26_2_1() {
     let (vs, fs, json) = (td!("intbool_199_vsc.vert"), td!("intbool_199_vsc.frag"), td!("intbool_199_vsc.expect.json"));
     assert_eq!(vs, include_str!("../../../../tools/shaders/gltest/es3trunc_vsc.vert"));
@@ -6906,6 +6956,7 @@ fn case_199_vertex_integers_are_byte_equal_to_mesa_26_2_1() {
 /// programs, the fragment program and every fact against
 /// intbool_89_flatlast.expect.json.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_89_flatlast_is_byte_equal_to_mesa_26_2_1() {
     use super::motion::Node;
     let (vs, fs, json) =
@@ -6956,6 +7007,7 @@ fn linked_record(vs: &str, fs: &str) -> (Vec<(u8, u8)>, Vec<MovedLanes>) {
 /// fragment program and every fact against fsarith_199_es3trunc.expect.json
 /// (drawn without uniform values).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_199_fragment_trunc_is_byte_equal_to_mesa_26_2_1() {
     use super::motion::Node;
     use super::nir::Alu;
@@ -7146,6 +7198,7 @@ fn case_195_offarm32_is_byte_equal_to_mesa_26_2_1() {
 /// cube look-up with a bias (`COMPUTED_BIAS`, the 8.8 bias word of the
 /// mediump uniform, the direction's raw varying lanes and the link's
 /// constant 1.0; nir_fs.rs `select`) joined with plan #309 tex-lookups.
+#[cfg(not(feature = "report-es2"))]
 const VARYCONST_POPULATION: [(&str, &str, &str, &str); 12] = [
     /* a constant lane dropped (the link's propagation) */
     ("63", td!("varyconst_63_matattr.vert"), td!("varyconst_63_matattr.frag"), td!("varyconst_63_matattr.expect.json")),
@@ -7202,6 +7255,7 @@ const VARYCONST_POPULATION: [(&str, &str, &str, &str); 12] = [
 ];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_varyconst_population_is_byte_equal_to_mesa_26_2_1() {
     let mut failed = Vec::new();
     for (name, vs, fs, json) in VARYCONST_POPULATION {
@@ -7402,6 +7456,7 @@ fn a_vertex_array_element_pushes_its_lanes_alone() {
 /// case's pair through the link ([`check_linked`]) against its drm-shim
 /// reference. 44 and 57 are 43's programs, 51 and 141 47's (the notes'
 /// study-builtin2 section); 45 and 98 are below.
+#[cfg(not(feature = "report-es2"))]
 const BUILTIN_POPULATION: [(&str, &str, &str, &str); 7] = [
     /* gl_VertexID (r60): vid.vert + vcolor.frag */
     ("43", td!("builtin_43.vert"), td!("builtin_43.frag"), td!("builtin_43.expect.json")),
@@ -7416,6 +7471,7 @@ const BUILTIN_POPULATION: [(&str, &str, &str, &str); 7] = [
 ];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_builtin_population_is_byte_equal_to_mesa_26_2_1() {
     let mut failed = Vec::new();
     for (name, vs, fs, json) in BUILTIN_POPULATION {
@@ -7434,6 +7490,7 @@ fn the_builtin_population_is_byte_equal_to_mesa_26_2_1() {
 /// [`builtin_98_is_mesa_26_2_1_with_the_loop_cap`],
 /// [`builtin_45_is_mesa_26_2_1_with_the_loop_cap`]).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn cases_45_and_98_vertex_programs_are_byte_equal_to_mesa_26_2_1() {
     for (vs, fs, json) in [
         (td!("builtin_45.vert"), td!("builtin_45.frag"), td!("builtin_45.expect.json")),
@@ -7449,6 +7506,7 @@ fn cases_45_and_98_vertex_programs_are_byte_equal_to_mesa_26_2_1() {
 /// lane computed from them is interpolated, not flat (they are divergent,
 /// `nir_vertex_divergence_analysis`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn vertex_and_instance_ids_are_preloaded_registers() {
     let (v, _) = compile_linked(td!("builtin_43.vert"), td!("builtin_43.frag"));
     let sec = v.info.secondary.expect("a varying program");
@@ -7469,6 +7527,7 @@ fn vertex_and_instance_ids_are_preloaded_registers() {
 /// (opt.rs `fuse_cmp`, Mesa's `va_fuse_cmp`): the shared `i == 3` once,
 /// each `||` an `ICMP_OR` reading it, no `LSHIFT_OR`.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn an_or_of_two_compares_is_one_compare() {
     let (v, _) = compile_linked(td!("builtin_43.vert"), td!("builtin_43.frag"));
     let (_, var) = vs_regions(&v);
@@ -7483,6 +7542,7 @@ fn an_or_of_two_compares_is_one_compare() {
 /// (r58, r60, r61); the mediump selects of constants on it are 16-bit
 /// `MUX`es of its low half (builtin_49.expect.json).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn front_facing_is_the_primitive_flags_compared_with_zero() {
     let f = compile_alone(SHC_STAGE_FRAGMENT, td!("builtin_49.frag")).expect("compiles");
     assert_eq!(f.info.preload, 0x34 << 56);
@@ -7496,9 +7556,12 @@ fn front_facing_is_the_primitive_flags_compared_with_zero() {
 /// gl_FrontFacing of a side that is no constant.
 #[test]
 fn the_builtin_lowering_keeps_its_gaps() {
-    let vs3 = "#version 300 es\nin vec4 p; out vec4 c; void main(){ gl_Position = p; \
-               c = vec4(gl_VertexID % 3 == 0 ? 1.0 : 0.0); }";
-    assert_eq!(gap(SHC_STAGE_VERTEX, vs3), MaliError::IntValue);
+    #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    {
+        let vs3 = "#version 300 es\nin vec4 p; out vec4 c; void main(){ gl_Position = p; \
+                   c = vec4(gl_VertexID % 3 == 0 ? 1.0 : 0.0); }";
+        assert_eq!(gap(SHC_STAGE_VERTEX, vs3), MaliError::IntValue);
+    }
     let fs = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = gl_FrontFacing ? v : vec4(1.0); }";
     assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), MaliError::Arithmetic);
 }
@@ -7616,11 +7679,13 @@ fn case_76_boolany_is_byte_equal_to_mesa_26_2_1() {
 }
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn intuni_ishr_is_byte_equal_to_mesa_26_2_1() {
     check_intbool("ishr");
 }
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn intuni_intrt_is_byte_equal_to_mesa_26_2_1() {
     check_intbool("intrt");
 }
@@ -7633,6 +7698,7 @@ fn intuni_intrt_is_byte_equal_to_mesa_26_2_1() {
 /// stores `BLEND.v4.i32`/`.u32` and keys the blend shader on int32/uint32.
 /// The declared `highp uvec4` stays (intuni_intrt above, fbload_int).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn an_integer_colour_without_a_reference_is_refused_by_name() {
     let fs = |decls: &str, value: &str| {
         format!("#version 300 es\nprecision highp float;\n{decls}\nvoid main() {{ o = {value}; }}\n")
@@ -7678,6 +7744,7 @@ fn intloop_idiv_is_byte_equal_to_mesa_26_2_1() {
 /// every region and fact ([`check_program_for`]), the fragment program's
 /// words with the kept-loop cap's edits ([`CapEdit`]: the counter's words
 /// added, the registers it moves and the branch offsets over it fixed).
+#[cfg(not(feature = "report-es2"))]
 const LOOP_POPULATION: [(&str, &str, &str, &str); 2] = [
     /* `for (int i = 0; i < n; i++)` with `n` an `int` of a varying: the
      * header's `ICMP_OR.s32.ge.m1` of the counter and the bound, its
@@ -7698,6 +7765,7 @@ const LOOP_POPULATION: [(&str, &str, &str, &str); 2] = [
 
 /// The population's member `name` against its reference with the kept-loop
 /// cap's `edits` ([`capped`]).
+#[cfg(not(feature = "report-es2"))]
 fn check_loop(name: &str, edits: &[CapEdit]) {
     let (_, vs, fs, json) = LOOP_POPULATION.iter().find(|c| c.0 == name).expect("a member");
     let (v, f) = compile_linked(vs, fs);
@@ -7705,6 +7773,7 @@ fn check_loop(name: &str, edits: &[CapEdit]) {
 }
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn intloop_loop_exit_is_mesa_26_2_1_with_the_loop_cap() {
     check_loop(
         "loop_exit",
@@ -7724,6 +7793,7 @@ fn intloop_loop_exit_is_mesa_26_2_1_with_the_loop_cap() {
 }
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn intloop_divnest_is_mesa_26_2_1_with_the_loop_cap() {
     check_loop(
         "divnest",
@@ -7766,6 +7836,7 @@ fn intloop_divnest_is_mesa_26_2_1_with_the_loop_cap() {
 /// position program alone ([`cases_45_and_98_vertex_programs_are_byte_equal_to_mesa_26_2_1`])
 /// and the fragment program, against the reference drawn with
 /// `--uniform-values` ([`uniform_value`]).
+#[cfg(not(feature = "report-es2"))]
 fn check_builtin_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
     let (v, f) = compile_linked(vs, fs);
     check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
@@ -7782,6 +7853,7 @@ fn check_builtin_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
 /// counter takes r3 (the header's copy of `i` moves to r4) and, the test a
 /// float compare, its mask is OR-ed in by a `LSHIFT_OR`: 4 words more.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn builtin_98_is_mesa_26_2_1_with_the_loop_cap() {
     check_builtin_loop(
         td!("builtin_98.vert"),
@@ -7810,6 +7882,7 @@ fn builtin_98_is_mesa_26_2_1_with_the_loop_cap() {
 /// kept-loop cap ([`CapEdit`]) the counter takes r5 and its mask is the
 /// integer test's third source (`va_fuse_cmp`): 3 words more.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn builtin_45_is_mesa_26_2_1_with_the_loop_cap() {
     let (fs, json) = (td!("builtin_45.frag"), td!("builtin_45.expect.json"));
     let f = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("the fragment shader compiles");
@@ -7842,6 +7915,7 @@ fn builtin_45_is_mesa_26_2_1_with_the_loop_cap() {
 /// timeout. With the cap ([`CapEdit`]) the counter takes r4, the header's
 /// copy of `i` r5, and a `LSHIFT_OR` ORs its mask into the float test.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn alu_divloop_is_mesa_26_2_1_with_the_loop_cap() {
     check_linked_capped(
         td!("alu_divloop.vert"),
@@ -9756,6 +9830,7 @@ fn check_unitype(name: &str) {
 }
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_100_idxtex_is_byte_equal_to_mesa_26_2_1() {
     check_unitype("100");
 }
@@ -9852,6 +9927,7 @@ fn a_mediump_array_takes_one_layout_row_an_element_up_to_the_table() {
 /// `texelFetch` at `int(layer)` (`TEX_FETCH .a.2d.array_enable`), the
 /// colour `vec4(t.rgb, f.a)`. The shim set no uniform value.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_42_es3array_is_byte_equal_to_mesa_26_2_1() {
     check_program_for(
         "42",
@@ -9865,6 +9941,7 @@ fn case_42_es3array_is_byte_equal_to_mesa_26_2_1() {
 /// The same program recorded for the texture study with gl_ref.py's
 /// uniform values (texmore_206_array, `--uniform-values --levels 3`).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn texmore_206_array_is_byte_equal_to_mesa_26_2_1() {
     check_program(td!("texmore_206_array.vert"), td!("texmore_206_array.frag"), td!("texmore_206_array.expect.json"));
 }
@@ -9877,6 +9954,7 @@ fn texmore_206_array_is_byte_equal_to_mesa_26_2_1() {
 /// integer `S32_TO_F32` then `FMA` by the pushed 1/255. The fragment shader
 /// reads no varying, so the program's vertex shader has no varying program.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn texmore_46_is_byte_equal_to_mesa_26_2_1() {
     check_program_for("46", td!("texmore_46.vert"), td!("texmore_46.frag"), td!("texmore_46.expect.json"), false);
 }
@@ -9890,6 +9968,7 @@ fn texmore_46_is_byte_equal_to_mesa_26_2_1() {
 /// after the `texture` named first (nir_fs.rs `order_keys`). Drawn with
 /// `--uniform-values` (`zz` = 32).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn texmore_48_is_byte_equal_to_mesa_26_2_1() {
     check_program(td!("texmore_48.vert"), td!("texmore_48.frag"), td!("texmore_48.expect.json"));
 }
@@ -9897,6 +9976,7 @@ fn texmore_48_is_byte_equal_to_mesa_26_2_1() {
 /// Case 206's volume: the program of texmore_48 over a 3-level chain
 /// (`--levels 3`; the same words, the descriptors differ).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn texmore_206_vol_is_byte_equal_to_mesa_26_2_1() {
     check_program(td!("texmore_206_vol.vert"), td!("texmore_206_vol.frag"), td!("texmore_206_vol.expect.json"));
 }
@@ -10549,6 +10629,7 @@ fn other_63_matattr_is_byte_equal_to_mesa_26_2_1() {
 /// and has as many attribute records as Mesa's draw has Attribute
 /// descriptors.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn vertex_attribute_indices_count_the_locations_mesa_numbers() {
     let refs = testdata_references("vsattr_");
     assert!(!refs.is_empty());
@@ -11259,6 +11340,7 @@ fn an_unrolled_pass_s_lone_fp16_product_is_refused() {
 /// the FAU words in Mesa's order (the transform, 32.0, -0.0, -32.0,
 /// 0.125, 0.0625, 0.5, the two handles, the fp16 1.0 pair).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_218_shadowcmp_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs, json) = (
         td!("fsarith_218_shadowcmp.vert"),
@@ -11286,6 +11368,7 @@ fn case_218_shadowcmp_is_byte_equal_to_mesa_26_2_1() {
 /// m, 0x0, 0x0, u.wN` ([`b2f_products`]); the unused `sampler2DArray`
 /// leaves no instruction. Both stages, every fact.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn es300_layersunused_step_is_byte_equal_to_mesa_26_2_1() {
     let (vs, fs, json) =
         (td!("fsarith_layersunused.vert"), td!("fsarith_layersunused.frag"), td!("fsarith_layersunused.expect.json"));
@@ -11416,6 +11499,31 @@ fn a_keyed_vertex_cube_look_up_switches_to_magnification_at_one_half() {
 /// own answer, 1 the six-layer read, 2 the cube look-up. Set under
 /// `store::test_lock` and put back to 0 ([`vcube_layers`]).
 pub(super) static CUBE_LAYERS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// A vertex stage reads a cube with the cube look-up while this lives,
+/// whatever the build reports: [`CUBE_LAYERS`] 2 under `store::test_lock`,
+/// 0 again on drop. For the tests that compare a vertex cube look-up with
+/// Mesa 26.2.1's program: a build that reports ES 2.0 reads a vertex cube as
+/// six array layers instead (`cube_noseam`), and
+/// `a_vertex_cube_look_up_reads_the_face_as_an_array_layer` pins that read.
+struct VertexCubeLookUp {
+    _serial: store::Serial,
+}
+
+impl VertexCubeLookUp {
+    fn hold() -> Self {
+        let _serial = store::test_lock();
+        CUBE_LAYERS.store(2, core::sync::atomic::Ordering::Relaxed);
+        Self { _serial }
+    }
+}
+
+impl Drop for VertexCubeLookUp {
+    fn drop(&mut self) {
+        /* before the lock: the fields drop after this body */
+        CUBE_LAYERS.store(0, core::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 /// The reference's vertex cube look-up compiled with the cube read as six
 /// array layers (`layers`, docs/notes/mali-cube-noseam.md) or as a cube,
