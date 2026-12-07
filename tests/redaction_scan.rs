@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The redaction scan's self-test (tools/release/redaction-scan.py
-//! --self-test): its classes, the masking, the allow rules, the "not run"
-//! private classes and the exit codes, on a throwaway fixture repository.
-//! Release checklist line 8 runs the scan itself on the snapshot commit.
+//! The redaction scan's behaviour on throwaway fixture repositories
+//! (tools/release/redaction-scan.py, run from outside with the tree's own
+//! allow file): a committed home path is a masked finding (exit 1), and a
+//! clean commit exits 3 (private classes not run). So a regex or allow-rule
+//! change that stops the scan seeing a home path fails the test.
 //!
-//! The scan also runs from here on a commit of a throwaway repository, so a
-//! scan that stops seeing a home path fails the test. This file is in the
-//! scanned tree: it builds every fixture value at run time and never holds
-//! one literally.
+//! The scan of this tree and the scanner's --self-test run in the row
+//! `tools   redaction scan` (tools/release/check.rows), which every change
+//! reaches. They are not here: a whole-suite test row that scans the tree
+//! reads every file, so every change, a document too, would reach those
+//! rows (#25406). This file is in the scanned tree: it builds every fixture
+//! value at run time and never holds one literally.
 //!
 //! Run: `cargo test --test redaction_scan --features gpu-vivante,shaderc-online`
 //! (the crate needs one GPU feature and one shader back end; without them the
-//! library does not compile. About 80 s, mostly the tree scan.)
+//! library does not compile).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,23 +27,6 @@ const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/release/redacti
 /// private classes not run (the clean result of a public-class scan).
 const EXIT_FINDING: i32 = 1;
 const EXIT_NOT_RUN: i32 = 3;
-
-#[test]
-fn redaction_scan_self_test() {
-    let out = Command::new("python3")
-        .args(["-I", SCRIPT, "--self-test"])
-        .env_remove("YAKOGL_REDACTION_PRIVATE")
-        .env_remove("YAKOGL_REDACTION_PRIVATE_FILE")
-        .output()
-        .expect("python3 runs");
-    let text = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "redaction-scan.py --self-test failed:\n{text}\n{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(text.contains("self-test passed"), "{text}");
-}
 
 /// One scan's result: the exit code, the summary line's H/M count and the
 /// whole stdout (the scan masks every hit in it).
@@ -148,31 +134,4 @@ fn redaction_scan_passes_a_clean_commit() {
     assert_eq!(s.hm, 0, "{}", s.stdout);
     assert_eq!(s.class_findings("home-path"), 0, "{}", s.stdout);
     let _ = std::fs::remove_dir_all(&repo);
-}
-
-/// The repository itself, public classes only: a home path, address, login or
-/// e-mail added to any tracked file fails here before it reaches the audit.
-/// The failure names each finding's file:line and class, never the hit.
-#[test]
-fn redaction_scan_finds_nothing_in_this_tree() {
-    let s = scan(Path::new(env!("CARGO_MANIFEST_DIR")), "HEAD");
-    // 3 is the clean result without private values; 0 when they are set.
-    assert!(s.code == 0 || s.code == EXIT_NOT_RUN || s.hm > 0, "exit code {}:\n{}", s.code, s.stdout);
-    if s.hm > 0 {
-        let mut class = "";
-        let mut found = Vec::new();
-        for l in s.stdout.lines() {
-            if l.starts_with('[') {
-                // Only the H and M classes' hit lines are findings.
-                class = match l.get(..4) {
-                    Some("[H] " | "[M] ") => l[4..].split_whitespace().next().unwrap_or(""),
-                    _ => "",
-                };
-            } else if !class.is_empty() && l.starts_with("      ") && !l.trim_start().starts_with("info ") {
-                found.push(format!("{} {class}", l.split_whitespace().next().unwrap_or("")));
-            }
-        }
-        panic!("{} H/M finding(s) in the tree:\n{}", s.hm, found.join("\n"));
-    }
-    assert_eq!(s.hm, 0, "{}", s.stdout);
 }

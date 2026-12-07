@@ -271,9 +271,9 @@ rows it builds, lints and runs only the integration test targets it reaches
 (`tools/check_tests_reach.py`): a changed `tests/<name>.rs` is the target
 `<name>`; a changed module or file under a `tests/` subdirectory reaches
 every target that pulls it in (`mod`, `#[path]`, `include!`) or names it,
-a fixture the targets that name it. `redaction_scan` (it scans the whole
-tree) always runs, and so do the library's `test_rules::` tests (they read
-`tests/*.rs`). The explicit per-target rows (V3D, fragdepth, knobs, the
+a fixture the targets that name it. The library's `test_rules::` tests
+(they read `tests/*.rs`) always run; the scan of the whole tree is the
+`licence`-scope row `tools   redaction scan`, which every change reaches. The explicit per-target rows (V3D, fragdepth, knobs, the
 glmark2 corpus) are selected by their target, whatever their GPU scope; the
 whole-directory V3D row (`--tests` with the `gpu-v3d` feature set, about
 4,990 tests, 445 s on 2026-11-17) is reached by every `tests/` change and
