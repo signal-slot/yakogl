@@ -1,0 +1,75 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A fake `timeout` for the fake board of tools/cts/mali-glmark2-selftest.sh:
+#
+#   timeout [-k <grace>] <limit> <command...>
+#
+# It does what GNU timeout does at the limit (SIGTERM to the command's
+# process group, SIGKILL <grace> seconds later if it is still there; exit
+# 124, or 137 when the SIGKILL was needed), but the limit counts from the
+# moment the command says it hangs, not from its start. The fake
+# glmark2-es2-mali says so by creating the file FAKE_HANG_MARK names, at its
+# hang point; a scene that does not hang never says it and is never cut, on
+# a host however loaded (issue #25434: one 2 s limit from the start cut
+# normal fake scenes on a busy host, and they became hangs). A hang still
+# runs its whole limit and grace after its hang point, so the runner sees
+# what a board gives it: the status GNU timeout gives (124 for a scene that
+# went at SIGTERM, death by SIGKILL for one that ignored it), with the
+# elapsed time at or past the limit.
+#
+# The command keeps this program's stderr (fd 3 below); bash's own notices
+# about its job ("Segmentation fault", for the crash scene) go nowhere, as
+# GNU timeout prints none.
+: "${FAKE_BOARD:?names the fake board directory}"
+exec 3>&2 2> /dev/null
+grace=
+if [ "${1-}" = -k ]; then
+  grace=$2
+  shift 2
+fi
+[ $# -ge 2 ] || { echo "usage: timeout [-k grace] limit command..." >&3; exit 125; }
+limit=$1
+shift
+mark=$FAKE_BOARD/hang.$$
+rm -f "$mark"
+FAKE_HANG_MARK=$mark "$@" 2>&3 3>&- &
+child=$!
+# Until the command ends or says it hangs. A poll, not a bound: nothing here
+# decides by time before the mark.
+while [ ! -e "$mark" ]; do
+  if ! kill -0 "$child" 2> /dev/null; then
+    wait "$child"
+    exit $?
+  fi
+  sleep 0.1
+done
+rm -f "$mark"
+# From the mark on as GNU timeout does: the command's end or the limit,
+# whichever comes first.
+sleep "$limit" &
+clock=$!
+wait -n -p ended "$child" "$clock"
+rc=$?
+if [ "$ended" = "$child" ]; then
+  kill "$clock" 2> /dev/null
+  exit "$rc"
+fi
+# GNU timeout signals the command and, not in --foreground mode, its whole
+# process group (this one: setsid made it), so the hanging program's
+# children go too. This process ignores the SIGTERM it sends itself.
+trap '' TERM
+kill -TERM -- "-$(ps -o pgid= $$ | tr -d ' ')" 2> /dev/null
+if [ -n "$grace" ]; then
+  i=0
+  while kill -0 "$child" 2> /dev/null && [ "$i" -lt "$((grace * 10))" ]; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  # Still there after the grace: SIGKILL to the group, this process too, as
+  # GNU timeout's own kill(0, SIGKILL) does; the caller sees 137.
+  kill -0 "$child" 2> /dev/null && kill -KILL -- "-$(ps -o pgid= $$ | tr -d ' ')"
+fi
+wait "$child" 2> /dev/null
+exit 124

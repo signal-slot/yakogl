@@ -11,7 +11,9 @@
 # default), fpsonly (no FrameTime), glerror, oom (and oomosal, oomsample, oomzs,
 # oomalloc, oomgl: GL_OUT_OF_MEMORY; oomkernel: the kernel's lines), refused, gpufault and
 # jobtimeout (kernel lines from FAKE_FIXTURES/kmsg/ into the board's ring),
-# setupfail, crash (SIGSEGV), hang (never returns), lostssh (the board goes
+# setupfail, crash (SIGSEGV), hang (never returns; it first creates the file
+# FAKE_HANG_MARK names, if set: the fake board's timeout counts its limit from
+# there, board-bin/timeout), lostssh (the board goes
 # away), reboot (a new boot_id), nolib (no loaded line), foreignlib (a loaded
 # line naming the board's own library), split (the result line on a line of
 # its own after the back end's stdout log, the board's shape). Each call is
@@ -50,6 +52,9 @@ case $action in
      fi ;;
 esac
 kmsg() { grep -v '^#' "$FAKE_FIXTURES/kmsg/$1.txt" >> "$FAKE_BOARD/kmsg"; }
+# The scene reached the point where it hangs: from here on nothing it does
+# changes its outcome.
+hang_point() { [ -z "${FAKE_HANG_MARK-}" ] || : > "$FAKE_HANG_MARK"; }
 # The state a fault leaves behind (wedge: the device is dead, every later
 # process dies of SIGSEGV; faultdown: the board goes away at the next process).
 [ ! -e "$FAKE_BOARD/downnext" ] || touch "$FAKE_BOARD/down"
@@ -86,12 +91,12 @@ case $action in
   csfault) kmsg cs-fault ;;
   wedge) kmsg page-fault; touch "$FAKE_BOARD/wedged" ;;
   faultdown) kmsg page-fault; touch "$FAKE_BOARD/downnext" ;;
-  hangterm) kmsg job-timeout; printf '%s:' "$info"; trap '' TERM; sleep 600 ;;
+  hangterm) kmsg job-timeout; printf '%s:' "$info"; trap '' TERM; hang_point; sleep 600 ;;
   setupfail) printf '%s: Set up failed\n' "$info"
     echo "yakogl-mali-exit: draws=0 refused=0 first_refused=- gpu_faults=0 job_timeouts=0" >&2
     exit 0 ;;
   crash) printf '%s:' "$info"; kill -SEGV $$ ;;
-  hang) printf '%s:' "$info"; sleep 600 ;;
+  hang) printf '%s:' "$info"; hang_point; sleep 600 ;;
   lostssh) touch "$FAKE_BOARD/down" ;;
   reboot) echo 5a1e0000-0000-4000-8000-00000000beef > "$FAKE_BOARD/boot_id" ;;
   split) # the board's shape: the back end's stdout log glued to the header, the result on its own line

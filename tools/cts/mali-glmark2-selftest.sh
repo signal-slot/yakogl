@@ -26,7 +26,12 @@
 #   tools/cts/mali-glmark2-selftest.sh    prints "mali-glmark2-selftest: N checks passed"
 #
 # Host only, about 30 s (the hang waits for a 2 s timeout, the lost board for
-# a 2 s bound). Its gate row in tools/check.sh is added by a separate item of
+# a 2 s bound). The fake board's timeout counts the limit from the moment a
+# hanging fake scene says it hangs (testdata/mali-glmark2-run/README.md), so
+# a normal scene or a probe is never cut on a loaded host, and a hang still
+# runs its whole limit: the runner's rule that rc 137 is a hang only when the
+# elapsed time reached the limit is what the TERM-proof hang (hangterm)
+# meets, as on a board. Its gate row in tools/check.sh is added by a separate item of
 # plan #332 (gate-row), after #327's mali-gate-rows; this script does not add it.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)

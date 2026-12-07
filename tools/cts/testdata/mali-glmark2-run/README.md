@@ -15,9 +15,15 @@ NanoPC-T6 glmark2-es2 runner `tools/cts/mali-glmark2-run.sh` without a board.
 - `board-bin/`: the board's tools the host may lack or must not answer for
   the host: `dmesg` prints `FAKE_BOARD/kmsg` (the ring), `fuser` says nobody
   holds the render node unless `FAKE_BOARD/busy` exists, `uname -r` answers
-  as the T6's Armbian does. `setsid`, `timeout`, `pkill`, `pgrep` and `df`
-  are the host's own; `pkill` and `pgrep` only ever match the per-run stage
-  path under the self-test's directory.
+  as the T6's Armbian does. `timeout` acts as GNU timeout at the limit
+  (SIGTERM to the process group, SIGKILL after `-k`), but counts the limit
+  from the moment the scene says it hangs (the file `FAKE_HANG_MARK` names,
+  made by the fake program's `hang` and `hangterm`), not from its start: a
+  scene that does not hang is never cut, however loaded the host (issue
+  #25434: a 2 s limit from the start made normal scenes hangs on a busy
+  host). `setsid`, `pkill`, `pgrep` and `df` are the host's own; `pkill` and
+  `pgrep` only ever match the per-run stage path under the self-test's
+  directory.
 - `fixture-build/`: a build directory in the layout `mali-glmark2-build.sh`
   makes (`bin/glmark2-es2-mali`, `lib/libGLESv2.so.2` and `libEGL.so.1`,
   `share/glmark2/`, `BUILD-INFO`; the self-test rewrites `commit=` and
