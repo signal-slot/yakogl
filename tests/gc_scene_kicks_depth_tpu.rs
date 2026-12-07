@@ -9,14 +9,13 @@
 //! `finish()` calls, CPU tiled copies and CPU depth resolves (and the waits
 //! in the swap, which the Lag model moves).
 //!
-//! What the counts say (2026-11-21, tip 104748bb):
+//! What the counts say:
 //!
 //! * shadow: knob off, 2 kicks, 1 CPU depth resolve (and under Lag 1 wait
-//!   outside the swap); mode 1: 1 kick, 0 resolves, 0 waits outside the swap
-//!   (under Lag the wait moves into the swap). The resolve and the kick it
-//!   forced are gone.
-//!   Mode 1's frames 3 to 5 still take 2 kicks; frame 6's count is the
-//!   settled one and is what is pinned (no frame resolves).
+//!   outside the swap); mode 1: 2 kicks, 0 resolves, 0 waits outside the
+//!   swap (under Lag the wait moves into the swap). The resolve is gone; the
+//!   depth pass is still submitted before the ground draw samples it
+//!   (`gl::texture::depth_for_draw`, no wait), so the kick count stays.
 //! * refract: off, 3 kicks, 1 resolve (Lag: 1 wait outside the swap); mode 1:
 //!   3 kicks, 0 resolves (Lag: 2 waits outside the swap, 1 in it).
 //! * both: 0 `finish()` calls and 0 CPU tiled copies either way. The knob
@@ -24,6 +23,14 @@
 //!   no draw returns -ENOTSUP and `no_error` holds in every frame.
 //! * terrain samples no depth (its depth is a renderbuffer): mode 1 changes
 //!   nothing and it resolves nothing either way.
+//!
+//! Every counted frame of every run has the same counts, whatever ran before
+//! in the process. A run's context takes the pool slot of the run before;
+//! until #25433 the slot kept that context's render-into marks
+//! (`gl::framebuffer` `TARGET_USE`, `DEPTH_TARGET`), the backend counts its
+//! kicks from 1 again after `gc_init`, and shadow's mode 1 frame whose depth
+//! pass got the kick number the mode 0 run had resolved sampled the stale
+//! texels with no view and no submit: the "1 kick" this file once pinned.
 //!
 //! The headline: CPU depth resolves 1 -> 0 a frame in shadow and refract.
 //!
@@ -75,29 +82,22 @@ fn c(kicks: u32, waits_other: u32, tiled_copies: u32, resolves: u32, waits_swap:
     Counts { kicks, waits_other, finishes_other: 0, tiled_copies, resolves, waits_swap }
 }
 
-/// `scene` under `gpu` and `mode`: every mode 0 frame has the counts `want`;
-/// with mode 1 no frame resolves and the settled (last) frame has `want`
-/// (shadow's first counted frames with the view still take 2 kicks).
+/// `scene` under `gpu` and `mode`: every counted frame has the counts `want`.
 fn check(name: &str, scene: Scene, gpu: Gpu, mode: i32, want: Counts) {
     let frames = run_mode(gpu, mode, scene);
     eprintln!("{name} {gpu:?} mode {mode}: {frames:?}");
     assert_eq!(frames.len(), FRAMES + 1 - FIRST_COUNTED);
-    if mode == 0 {
-        for (n, got) in frames.iter().enumerate() {
-            assert_eq!(*got, want, "{name} ({gpu:?}) mode 0 frame {}", FIRST_COUNTED + n);
-        }
-    } else {
-        assert!(frames.iter().all(|f| f.resolves == 0), "{name} ({gpu:?}): a CPU resolve with mode 1: {frames:?}");
-        assert_eq!(frames.last(), Some(&want), "{name} ({gpu:?}) mode 1, last frame");
+    for (n, got) in frames.iter().enumerate() {
+        assert_eq!(*got, want, "{name} ({gpu:?}) mode {mode} frame {}", FIRST_COUNTED + n);
     }
 }
 
 #[test]
-fn shadow_depth_view_drops_the_cpu_resolve_and_a_kick() {
+fn shadow_depth_view_drops_the_cpu_resolve() {
     check("shadow", shadow, Gpu::Lag, 0, c(2, 1, 0, 1, 0));
-    check("shadow", shadow, Gpu::Lag, 1, c(1, 0, 0, 0, 1));
+    check("shadow", shadow, Gpu::Lag, 1, c(2, 0, 0, 0, 1));
     check("shadow", shadow, Gpu::Done, 0, c(2, 0, 0, 1, 0));
-    check("shadow", shadow, Gpu::Done, 1, c(1, 0, 0, 0, 0));
+    check("shadow", shadow, Gpu::Done, 1, c(2, 0, 0, 0, 0));
 }
 
 #[test]

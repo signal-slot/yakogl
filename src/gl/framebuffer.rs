@@ -134,6 +134,24 @@ pub(super) fn reset_loss_seen(index: u8) {
     unsafe { LOSS_SEEN.get()[index as usize % MAX_CONTEXTS] = backend::gpu_work_lost() };
 }
 
+/// A context slot starts: no texture of it was rendered into. The marks of
+/// the context that had the slot before ([`TARGET_USE`], [`DEPTH_TARGET`])
+/// name kicks of that context, and its textures went with its share group
+/// without [`clear_target_mark`]. Kept, a texture made in the same slot
+/// would look rendered at an old kick, and after the backend's kick count
+/// starts again (its shutdown and init) a new render kick of the same
+/// number would look resolved already: the draw would sample stale texels
+/// without the resolve or the depth view.
+pub(super) fn reset_target_marks(index: u8) {
+    let ctx = index as usize % MAX_CONTEXTS;
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let used = unsafe { TARGET_USE.get() };
+    used[ctx] = [0; MAX_TEXTURES];
+    // SAFETY: as above.
+    let depth = unsafe { DEPTH_TARGET.get() };
+    depth[ctx] = [DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES];
+}
+
 /// Per context slot: glDrawBuffers({GL_NONE}) on the default framebuffer.
 /// ES 3.0 4.2.1 keeps draw buffer state "for each framebuffer", the default
 /// one included, whose draw buffer 0 is GL_BACK or GL_NONE; GL_NONE "will
@@ -9222,6 +9240,32 @@ mod tests {
         assert_eq!(b, a, "the lowest free slot is handed out again");
         assert_eq!(texture_target_use(gl.ctx(), b as usize), 0);
         assert_eq!(depth_target(gl.ctx(), b as usize).resolved, 0);
+    }
+
+    /// A context made in the slot of a destroyed one finds none of its
+    /// render-into marks: the textures that had them went with the old
+    /// context, and a kept `resolved` would match a new kick of the same
+    /// number once the backend counts its kicks from 1 again, so a draw
+    /// would sample stale texels (tests/gc_scene_kicks_depth_tpu.rs).
+    #[test]
+    fn a_context_slot_starts_with_no_render_into_marks() {
+        let gl = TestGl::new(4, 4);
+        // SAFETY: tests are serialised; contexts of the pool, made current again after.
+        unsafe {
+            let old = crate::gl::context::gl_context_create(4, 4);
+            assert!(!old.is_null());
+            let slot = (*old).index;
+            set_target_use(slot as usize, 1, 5);
+            set_depth_resolved(&*old, 1, 5);
+            crate::gl::context::gl_context_destroy(old);
+            let new = crate::gl::context::gl_context_create(4, 4);
+            assert!(!new.is_null());
+            assert_eq!((*new).index, slot, "the freed slot is handed out again");
+            assert_eq!(texture_target_use(&*new, 1), 0);
+            assert_eq!(depth_target(&*new, 1).resolved, 0);
+            crate::gl::context::gl_context_destroy(new);
+            crate::gl::context::gl_context_set_current(gl.ctx());
+        }
     }
 
     /// An orphan (deleted while another framebuffer holds it) keeps its mark
