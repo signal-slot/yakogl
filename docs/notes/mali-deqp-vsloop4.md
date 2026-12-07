@@ -151,3 +151,63 @@ These are notes for `proto-vsloop4`, not a design.
 Counts: lowering all seven shapes frees 12 cases from the VS loop refusal.
 With the two covered programs it would free all 18 `vector_subscript`
 cases. All 18 are NotSupported on the board, so none is Fail.
+
+## 6. The lowering (plan #402 `lower-vsloop4`)
+
+The vertex walk takes all seven references and the four covered programs
+(`deqp_idxloc_vs_vec3_dl_component`,
+`deqp_loops2_vs_idx_vec_{dldl,w_direct,w_dynsub}`). None is refused now.
+The diff is proto-vsloop4's (sha256 `c01aa0ce…`), plus the order steps
+below. The parts, all in `src/shaderc/online/mali/nir.rs` unless named:
+
+- `vs_kept_begin`: a mediump vector that the body reads before it writes
+  it is carried as fp16 pairs from 0. A vec3's third lane is one lone fp16
+  half (`VS_LONE`), narrowed alone (`SCALAR_F2F16`, so `LD_ATTR_IMM.v3`).
+  A mediump float that starts from a constant is a 16-bit phi when the
+  body reads fp16 lanes (the second loop's `res += tmp[i]`).
+- `vs_pair_bcsel16`: the two selects of a lane write are one
+  `MUX.v2i16` over the masks' `MKVEC.v2i16`.
+- `vs_bisect16`: a run-time read `tmp[k]` is Mesa's `ilt` bisection.
+- `vs_alu16_by_source`: `coords.yzx * 0.5` is one op per carried value.
+- A mediump `dot(v, vec3(1.0))` of fp16 lanes is a 16-bit add chain.
+- A varying lane that is a widened fp16 value is stored on its own.
+- `select.rs`: a `vec2` of one pair's halves is a swizzle, and a 32-bit
+  mask in a 16-bit `vec2` is read at `.h0`.
+
+Mesa's NIR, printed by the drm-shim (`BIFROST_MESA_DEBUG=shaders` through
+`drm_shim_ref.sh run`), fixed three orders. The walk now produces each one:
+
+- **Compares of a lane write's mask.** For a vec3 or vec4 they stand right
+  before the mask's `vec2`, the higher lane first (`ieq 1`, `ieq 0`; then
+  `ieq 3`, `ieq 2`). For a vec2 the lower lane comes first
+  (`vs_mask_compares`).
+- **Joined fp16 ops.** One that `nir_opt_vectorize` joins stands where its
+  earlier lane stood: `fmul %10.yx`, then the lone `fmul %11`.
+- **The latch `vec2`.** The `vec2` of two arithmetic results stands after
+  the counter's step, and a vec3's lone half comes after the pairs:
+  `iadd`, `vec2 %25.x, %26`, `mov %25.y`.
+
+Verdicts (`vs.varying` words, ours/Mesa's; the other regions equal Mesa's):
+
+| reference | words | verdict |
+|---|---|---|
+| VL4-A `idx_vec2_dl_static` | 28/25 | Mesa's words plus the cap's (`CapEdit` unit test) |
+| VL4-B `idx_vec2_dl_dl` | 39/33 | Mesa's words plus two caps (`CapEdit` unit test) |
+| VL4-C `idx_vec2_dl_dynsub` | 33/30 | Mesa's words plus the cap's (`CapEdit` unit test) |
+| VL4-D `idx_vec3_dl_direct` | 36/33 | Mesa's instructions plus the cap's, some in another order |
+| VL4-E `idx_vec3_dl_dl` | 48/42 | the same, with two caps |
+| VL4-F `idx_vec3_dl_dynsub` | 49/46 | the same as D |
+| VL4-G `idx_vec4_dl_static` | 39/36 | the same as D |
+
+What D to G still lack is the back end's schedule, not the walk. Our IR
+for D's write-loop body, before scheduling, is now Mesa's BIR (the same
+instructions in the same order, without Mesa's two phi-copy `MOV.i32`s).
+Mesa's `bi_pressure_schedule` reorders that block: the lone lane's compare
+and `MUX.v2i16` before the pair's `MUX.v2i16`, the FMAs swapped, the
+counter's step last. Our `sched.rs` makes exactly that bottom-up order,
+but drops it, because its maximum pressure (2) is not below the original
+order's (2). Counting Mesa's printed BIR by hand gives the same 2 and 2.
+So what Mesa's scheduler sees must differ from the printed BIR (a pass
+between the print and the schedule, or the liveness it uses). The next
+step is to print `bi_pressure_schedule`'s input and its two maxima in
+the drm-shim.

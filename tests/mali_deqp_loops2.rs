@@ -122,9 +122,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_idx_tmp_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("vs_idx_var_vec4_dd", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("vs_idx_var_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_idx_vec_dldl", LOOP_VERTEX),
-    ("vs_idx_vec_w_direct", LOOP_VERTEX),
-    ("vs_idx_vec_w_dynsub", LOOP_VERTEX),
     ("vs_inv_highp_1", CONST_PRODUCT),
     ("vs_inv_mediump_2", CONST_PRODUCT),
     ("vs_ret_dyn", LOOP_VERTEX),
@@ -482,6 +479,24 @@ fn idx_differences_pinned() {
     }
 }
 
+/// The vector-subscript vertex loops plan #402 `lower-vsloop4` lowers (the
+/// VL4-D to G forms of `docs/notes/mali-deqp-vsloop4.md`; they left
+/// [`REFUSALS`]): they compile with other words than Mesa's. `vs_idx_vec_dldl`
+/// (`vs.varying` 52 words ours, 46 Mesa's) and `vs_idx_vec_w_direct` (39, 36)
+/// are Mesa's instructions with the kept-loop cap's, some in another order;
+/// `vs_idx_vec_w_dynsub` also lacks the empty counting loop Mesa keeps in
+/// `vs.position`.
+const VSLOOP4_DIFFERS: &[&str] = &["vs_idx_vec_dldl", "vs_idx_vec_w_direct", "vs_idx_vec_w_dynsub"];
+
+#[test]
+fn vsloop4_differences_pinned() {
+    for name in VSLOOP4_DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_loops2_{name}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused again: {e}"));
+        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
+    }
+}
+
 #[test]
 fn references_listed() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
@@ -502,6 +517,7 @@ fn references_listed() {
         .collect();
     listed.extend(OPEN_STEPS.iter().map(|(n, _, _)| n.to_string()));
     listed.extend(KEPT_JUMPS.iter().map(|(n, _, _, _)| n.to_string()));
+    listed.extend(VSLOOP4_DIFFERS.iter().map(|n| n.to_string()));
     listed.sort();
     assert_eq!(on_disk, listed, "a deqp_loops2_* reference is not in REFUSALS, or the other way round");
 }
