@@ -605,42 +605,50 @@ table:
    `tools/cts/check-gles3-tree.py tools/cts/am62p-gles3-tree.txt`.
 3. Land that change on origin/main, generator and table in one commit.
 4. Build the new rows from that main commit and rerun them (steps 1 and 2,
-   `TREE_ROWS=<new rows>`). A re-split renumbers the rows after it: rows run
-   under the old numbering are spliced against the old table
-   (`--tree <old table>`) or rerun.
+   `TREE_ROWS=<new rows>`). A re-split renumbers the rows after it: a
+   slice's `scope=` names the rows of the table it ran, with the table's
+   commit when the table has changed since.
 5. (when present) `tools/cts/am62p-gles3-resplit.py` turns the aborted row
    into the generator change and the rerun row list.
 
-### 4. Splice into the not-pass TSV, and check the run
+### 4. The result: a slice, and the cause family of each new case
 
-Each session replaces its rows of `docs/es3/am62p-gles3-notpass.tsv`:
-
-```sh
-python3 tools/cts/gles3-notpass.py --splice docs/es3/am62p-gles3-notpass.tsv \
-  --rows <AA-BB[,CC-DD]> --tree tools/cts/am62p-gles3-tree.txt \
-  --commit <sha8> --date <YYYY-MM-DD> --mustpass tools/cts/gles3-mustpass.txt \
-  -o docs/es3/am62p-gles3-notpass.tsv <SOURCE>...
-```
-
-A SOURCE is a directory with a `cases.tsv` and/or `*.qpa` at its top, a
-`.qpa` file, or a `<case> TAB <status> [TAB <message>]` file. A case of the
-rows that no source reports is NoResult; a reported case of another row is
-refused. stderr ends with `commit <sha8>, rows <rows>: <n> mustpass case(s)
-replaced`. The header then names one `# rows AA-BB: build <sha8>, run
-<date>` line per range; the goal is one build for rows 0-45. Then:
+The session's result is a slice under `tools/cts/log/`
+(`tools/cts/log/README.md`, "The slice format"):
+`<date>-am62p-gles3-<sha8>[-rowsAA-BB]/` with `slice.txt` (`board=am62p`,
+`set=gles3`, the full commit, the run date, `result=cases`,
+`scope=rows AA-BB of tools/cts/am62p-gles3-tree.txt`) and the redacted
+per-row consoles. Write its `cases.tsv` from the consoles and check it:
 
 ```sh
-python3 tools/cts/check-gles3-notpass-run.py docs/es3/am62p-gles3-notpass.tsv \
-  tools/cts/am62p-gles3-tree.txt
+python3 -I tools/cts/slices.py cases tools/cts/log/<slice>
+python3 -I tools/cts/slices.py check tools/cts/log/<slice>
+python3 -I tools/cts/slices.py state --board am62p --set gles3 --mustpass tools/cts/gles3-mustpass.txt
 ```
 
-c1: the ranges cover rows 0-45 once, from one build (a single row rerun may
-name its own), each build an ancestor of origin/main (`--ref`). c2: no row
-has an empty outcome or cause-family column. Exit 0 passes; exit 2 means the
-TSV has no family column yet (the c1 lines still print). (when present)
+A rerun of rows at a later commit is a slice of its own; `state` takes each
+case from the newest slice that has it. Then every case that did not pass
+needs exactly one cause family:
+
+```sh
+python3 -I tools/cts/slices.py families --board am62p --set gles3 --rules tools/cts/am62p-gles3-families
+```
+
+It exits 1 and names each case no family takes, each case two families
+take, and each rule that no longer matches a case (a fixed cause: delete the
+rule, or the file when it was the last). Add the rules to the family's file
+(`tools/cts/am62p-gles3-families/<family>.txt`, one a line: a case glob, a
+tab, a message regex) in the same pull request as the slice; a new cause is
+a new file whose `#` lines say where the outcome is decided and the issue.
+`tools/cts/slices-families-selftest.sh` runs the same check in the gate.
+
+Before the slice is made, `tools/cts/gles3-notpass.py --splice` can still
+write a not-pass TSV in the session's working directory (not in the tree)
+for the one-build check `tools/cts/check-gles3-notpass-run.py <TSV>
+tools/cts/am62p-gles3-tree.txt` and the plan's acceptance
+`tools/cts/am62p-gles3-acceptance.sh --tsv <TSV>`. (when present)
 `tools/cts/am62p-gles3-report.py` prints the per-row table and the #1285
-section; `tools/cts/am62p-gles3-acceptance.sh` checks the plan's acceptance
-in one command.
+section.
 
 ### 5. Records
 

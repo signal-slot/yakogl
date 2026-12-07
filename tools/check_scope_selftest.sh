@@ -254,7 +254,7 @@ for row in "cargo fmt --check" \
 done
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 want docs/es3-cts-failures.md "docs tools"
-want docs/es3/am62p-gles3-notpass.tsv "docs tools"
+want docs/es3/host-gles3-tip.tsv "docs tools"
 # the document a tools row reads, changed alone, plans what any document plans
 out=$(plan tools/cts/RESULTS.md)
 same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"

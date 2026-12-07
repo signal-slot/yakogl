@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Row specs of the AM62P dEQP-GLES3 not-pass TSV header.
 
-The head of docs/es3/am62p-gles3-notpass.tsv names the build and run date per
+The head of a not-pass TSV names the build and run date per
 row of tools/cts/am62p-gles3-tree.txt (rows counted from 0), as written by
 gles3-notpass.py --splice:
 

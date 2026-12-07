@@ -7,11 +7,11 @@
   am62p-gles3-issues.py issue-1285 [common options] [--note docs/notes/pvr-3d-mipmap-hang.md]
   am62p-gles3-issues.py new-issues [common options] [--known FILE]
 
-common options: [--tsv docs/es3/am62p-gles3-notpass.tsv] [--tree tools/cts/am62p-gles3-tree.txt]
+common options: --tsv TSV [--tree tools/cts/am62p-gles3-tree.txt]
                 [--mustpass tools/cts/gles3-mustpass.txt] [--commit SHA] [--allow-mixed]
 
-Reads the not-pass TSV (parsed by gles3-triage.py's parse_notpass), the image table and the mustpass
-list. Pass = mustpass cases minus the non-Pass rows; the five counts must add up to the mustpass count.
+Reads a session's not-pass TSV (gles3-notpass.py's output, parsed by gles3-triage.py's parse_notpass),
+the image table and the mustpass list. Pass = mustpass cases minus the non-Pass rows; the five counts must add up to the mustpass count.
 --commit defaults to the sha after "build" in the TSV's header; when the header names more than one
 build the script exits 2 unless --allow-mixed is given (the texts then name every build).
 A row's family is its 4th column, or, when the TSV has none, <group>.<subgroup> of the case name
@@ -114,7 +114,7 @@ def roadmap(commit, images, total, npass, cnt):
     word = 'builds' if ',' in commit else 'build'
     return ('- **%s, OpenGL ES 3.0 (dEQP-GLES3, whole tree).** %s %s, %d images: of %s mustpass cases '
             '%s Pass / %s Fail / %s NotSupported / %s QualityWarning / %s NoResult. '
-            'Every case that is not Pass is listed in docs/es3/am62p-gles3-notpass.tsv.'
+            'Every case that is not Pass: slices.py state --board am62p --set gles3 --cases (the slices under tools/cts/log/).'
             % (BOARD, word, commit, images, f(total), f(npass), f(cnt['Fail']),
                f(cnt['NotSupported']), f(cnt['QualityWarning']), f(cnt['NoResult'])))
 
@@ -158,7 +158,7 @@ def new_issues(rows, commit, known):
         for r in rs[:EXAMPLES]:
             body.append('- %s: %s' % (r[1], r[2].splitlines()[0] if r[2] else '(no message)'))
         if len(rs) > EXAMPLES:
-            body.append('- ... and %d more, all in docs/es3/am62p-gles3-notpass.tsv' % (len(rs) - EXAMPLES))
+            body.append('- ... and %d more, all in the slices: `slices.py state --board am62p --set gles3 --cases` (the slices under `tools/cts/log/`)' % (len(rs) - EXAMPLES))
         out.append('Title: %s dEQP-GLES3: %s %d %s\n\n%s' % (BOARD, fam, len(rs), oc, '\n'.join(body)))
     return '\n\n---\n\n'.join(out)
 
@@ -166,7 +166,7 @@ def new_issues(rows, commit, known):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('cmd', choices=['roadmap', 'issue-1285', 'new-issues'])
-    ap.add_argument('--tsv', default=os.path.join(ROOT, 'docs/es3/am62p-gles3-notpass.tsv'))
+    ap.add_argument('--tsv', required=True)
     ap.add_argument('--tree', default=os.path.join(HERE, 'am62p-gles3-tree.txt'))
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--commit')

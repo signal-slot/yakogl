@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# qw-rasterization-line-rules: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# QualityWarning, accepted by dEQP. PowerVR: src/pvr/backend.rs: 1 px lines take
+# major-axis weights and 4x wide lines stay a non-antialiased parallelogram
+# (docs/notes/pvr-rasterization-qw.md). Issue #313; no fix.
+dEQP-GLES3.functional.rasterization.*	^Interpolation was calculated using projected coordinateds$
+dEQP-GLES3.functional.rasterization.fbo.*.lines_wide	^(Interpolation|Rasterization) of multisampled wide lines failed$

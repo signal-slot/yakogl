@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-base-level-lod-not-applied: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/draw.rs: GL_TEXTURE_BASE_LEVEL, MIN_LOD and MAX_LOD never
+# reach a 2D or cube bind (M1-M3 of docs/notes/pvr-tex-mipmap-es3.md). Fixed by
+# 349f989f and d243aefe, after the build of these cases (b25997e4). Issue #313.
+dEQP-GLES3.functional.texture.mipmap.2d.base_level.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.2d.max_lod.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.2d.min_lod.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.cube.base_level.*	^Image verification failed$
+dEQP-GLES3.functional.texture.mipmap.cube.min_lod.*	^Image verification failed$

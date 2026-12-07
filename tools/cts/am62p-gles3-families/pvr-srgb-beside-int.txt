@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-srgb-beside-int: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/backend.rs int_targets_drawn refuses SRGB8_ALPHA8 in an
+# integer mix. Issue #313; fixed by 240dd87a.
+
+# Undecided (issue #25373): the hand-set family column of the retired
+# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# not decide it: the fix 240dd87a is in the build these seeds ran on
+# (ab961f4e) and they are still refused at es3fFragmentOutputTests.cpp:810;
+# the old rules gave pvr-int-mix-past-4-regs, per seed not proven. One case a
+# line until the owner decides.
+dEQP-GLES3.functional.fragment_out.random.1
+dEQP-GLES3.functional.fragment_out.random.64
+dEQP-GLES3.functional.fragment_out.random.69

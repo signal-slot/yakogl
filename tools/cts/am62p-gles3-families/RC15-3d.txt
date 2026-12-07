@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# RC15-3d: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/mod.rs PVR_NATIVE_3D_DEFAULT = 0 on df957890, the
+# slice grid of pvr-3d-slice-grid-default, seen in texture.vertex.3d
+# ("Image comparison failed"); first result in the rerun of row 40 on
+# df957890; per case not proven. Issue #1285 (fix-3d-default).
+dEQP-GLES3.functional.texture.vertex.3d.*	^Image comparison failed$

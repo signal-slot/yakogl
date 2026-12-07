@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """The TREE_ROWS of the AM62P dEQP-GLES3 tree that hold these cases.
 
-  tools/cts/gles3-rerun-rows.py [options] (--family NAME [--tsv TSV] [--rules RULES] | --case GLOB)...
+  tools/cts/gles3-rerun-rows.py [options] (--family NAME --tsv TSV [--rules RULES] | --case GLOB)...
 
 Prints the TREE_ROWS value of tools/cts/board-stage.sh and
 tools/cts/am62p-deqp-images.sh (rows counted from 0 over the tree's
@@ -13,9 +13,12 @@ builds and runs exactly the images its family lives in:
 
   TREE_ROWS=$(python3 tools/cts/gles3-rerun-rows.py --case 'dEQP-GLES3.functional.texture.filtering.3d.*')
   TREE_ROWS=$TREE_ROWS tools/cts/board-stage.sh am62p tree          # rerun-3d
-  python3 tools/cts/gles3-rerun-rows.py --family '#1285-watchdog'   # a fixed family
+  python3 -I tools/cts/slices.py families --board am62p --set gles3 \
+      --rules tools/cts/am62p-gles3-families --tsv > notpass.tsv
+  python3 tools/cts/gles3-rerun-rows.py --family pvr-fragdepth-olchk --tsv notpass.tsv
 
-Options (each given at most once; the defaults are the repo's own files):
+Options (each given at most once; the defaults of --tree and --mustpass are
+the repo's own files):
   --tree FILE     the tree table (default tools/cts/am62p-gles3-tree.txt): one
                   image per non-comment line (the CONFIG_DEQP_CASE value,
                   comma-separated dEQP patterns), read with check-gles3-tree.py's
@@ -24,11 +27,13 @@ Options (each given at most once; the defaults are the repo's own files):
                   img<N> (N from 1) as am62p-deqp-images.sh names it.
   --mustpass FILE the mustpass list a --case glob expands against (default
                   tools/cts/gles3-mustpass.txt, 42,810 names).
-  --tsv FILE      the not-pass list a --family reads (default
-                  docs/es3/am62p-gles3-notpass.tsv): rows
-                  "<outcome>\\t<case>[\\t<message>[\\t<family>]]", '#' headers.
-  --rules FILE    the family rule file (default tools/cts/am62p-gles3-families.txt)
-                  used for a TSV row that has no family column.
+  --tsv FILE      the not-pass list a --family reads (needed with --family):
+                  rows "<outcome>\\t<case>[\\t<message>[\\t<family>]]", '#'
+                  headers; `slices.py families --tsv` prints the AM62P list
+                  from the slices with the families of
+                  tools/cts/am62p-gles3-families/.
+  --rules FILE    a family rule file of gles3-triage.py's form, used for a
+                  TSV row that has no family column (no default).
 
 --case GLOB    a case name; with '*' it stands for the mustpass names it
                matches (a glob matching none is an error). The value is read as
@@ -64,7 +69,6 @@ import sys
 import importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
 
 
 def load_helper(mod_name, filename):
@@ -103,11 +107,10 @@ def main(argv):
     args = argv[1:]
     tree = os.path.join(HERE, 'am62p-gles3-tree.txt')
     mustpass = os.path.join(HERE, 'gles3-mustpass.txt')
-    tsv = os.path.join(REPO, 'docs', 'es3', 'am62p-gles3-notpass.tsv')
-    rules = os.path.join(HERE, 'am62p-gles3-families.txt')
+    tsv = rules = None
     specs = []  # ('case', glob) / ('family', name), in argument order
     usage = 'usage: gles3-rerun-rows.py [--tree F] [--mustpass F]' \
-            ' (--family NAME [--tsv F] [--rules F] | --case GLOB)...'
+            ' (--family NAME --tsv F [--rules F] | --case GLOB)...'
 
     def bad_usage(msg):
         print('gles3-rerun-rows: %s\n%s' % (msg, usage), file=sys.stderr)
@@ -138,10 +141,13 @@ def main(argv):
     if not specs:
         return bad_usage('no --case or --family given')
 
+    if tsv is None and any(c == 'family' for c, _ in specs):
+        return bad_usage('--family needs --tsv')
     for kind, path in (('tree', tree), ('mustpass', mustpass), ('not-pass TSV', tsv), ('rules', rules)):
         want = (kind == 'tree'
                 or (kind == 'mustpass' and any(c == 'case' and '*' in v for c, v in specs))
-                or (kind in ('not-pass TSV', 'rules') and any(c == 'family' for c, _ in specs)))
+                or (kind in ('not-pass TSV', 'rules') and path is not None
+                    and any(c == 'family' for c, _ in specs)))
         if want and not os.path.isfile(path):
             return bad_usage('no such %s file: %s' % (kind, path))
 
@@ -167,7 +173,7 @@ def main(argv):
         nonlocal tsv_rows, rules_list
         if tsv_rows is None:
             tsv_rows = triage.parse_notpass(tsv)     # (outcome, case, message, family)
-            rules_list = triage.parse_families(rules)
+            rules_list = triage.parse_families(rules) if rules else []
         return tsv_rows, rules_list
 
     selected = []   # case names, in argument order, deduplicated below
@@ -190,7 +196,7 @@ def main(argv):
             if not hits:
                 print("gles3-rerun-rows: --family '%s': no row of %s has this family%s"
                       % (val, tsv,
-                         '' if val in known else ' (no rule of %s names it either)' % rules),
+                         '' if val in known or not rules else ' (no rule of %s names it either)' % rules),
                       file=sys.stderr)
                 return 1
             selected.extend(hits)

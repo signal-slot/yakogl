@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-cube-max-level-copy-rewrite: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/draw.rs: a MAX_LEVEL 0 cell rewrites the native cube's
+# full-chain copy in place while earlier draws of the frame still read it (M4
+# of docs/notes/pvr-tex-mipmap-es3.md). Under #313; open.
+dEQP-GLES3.functional.texture.mipmap.cube.max_level.linear_linear	^Image verification failed$

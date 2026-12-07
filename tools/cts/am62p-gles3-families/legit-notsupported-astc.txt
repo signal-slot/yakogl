@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-astc: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0. Shared: src/gl/texture.rs
+# stored_compressed_formats lists no ASTC format, and
+# GL_KHR_texture_compression_astc_ldr is not an ES 3.0 requirement. Issue #313;
+# no fix.
+dEQP-GLES3.functional.texture.*	^ASTC not supported$

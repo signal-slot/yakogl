@@ -179,8 +179,10 @@ python3 -I "$cmp" "$tmp/board.txt" "$tmp/host.tsv" --verdin "$tmp/verdin.np" >"$
 grep -qi 'armadillo' "$tmp/vv.md" && fail "Verdin board with --verdin names the X2"
 grep -q '| verdin |' "$tmp/vv.md" || fail "Verdin board with --verdin: no column"
 
-# real files: a list against itself
-am="$root/docs/es3/am62p-gles3-notpass.tsv"
+# real files: the AM62P not-pass list (made from its slices) against itself
+am="$tmp/am62p-notpass.tsv"
+python3 -I "$here/slices.py" families --board am62p --set gles3 --rules "$here/am62p-gles3-families" --tsv >"$am" ||
+  fail "real: slices.py families --tsv"
 n=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$am")
 python3 -I "$cmp" "$am" "$am" --causes "$here/imx8mp-gles3-causes.tsv" \
   --table "$here/imx8mp-gles3-tree.txt" --tsv >"$tmp/real.tsv"

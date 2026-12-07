@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-separate-depth-stencil: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0 4.4.4.2. Shared: src/gl/framebuffer.rs: separate
+# depth and stencil images are GL_FRAMEBUFFER_UNSUPPORTED
+# (docs/notes/pvr-separate-depth-stencil.md). Issue #313; no fix.
+dEQP-GLES3.functional.fbo.*	^Separate depth and stencil buffers not supported$

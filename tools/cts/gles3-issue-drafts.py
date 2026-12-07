@@ -3,16 +3,19 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Draft the #313 and #1285 comments and the new cause-family issues (markdown).
 
-  tools/cts/gles3-issue-drafts.py [--tsv docs/es3/am62p-gles3-notpass.tsv]
+  tools/cts/gles3-issue-drafts.py --tsv TSV
       [--tree tools/cts/am62p-gles3-tree.txt]
       [--mustpass tools/cts/gles3-mustpass.txt]
-      [--families tools/cts/am62p-gles3-families.txt]
+      [--families tools/cts/am62p-gles3-families]
       [--doc docs/es3-cts-failures.md] [--build SHA]
       [--issue FAMILY=NUMBER]... [--examples N]
 
-It reads the AM62P dEQP-GLES3 not-pass TSV ("<outcome> TAB <case> TAB
-<message> [TAB <family>]", the header's "# rows SPEC: build X, run Y" lines
-naming the build per row range of the tree) and prints three drafts, each
+It reads an AM62P dEQP-GLES3 not-pass TSV ("<outcome> TAB <case> TAB
+<message> [TAB <family>]"; a session's gles3-notpass.py output names the
+build per row range of the tree in "# rows SPEC: build X, run Y" lines, and
+`slices.py families --board am62p --set gles3 --rules
+tools/cts/am62p-gles3-families --tsv` prints the list of the slices with its
+families and no such lines) and prints three drafts, each
 under a "## Draft N" heading. Nothing is posted and gh is never run.
 
   1. The #313 comment: the build commit, the image count (the tree's filter
@@ -30,16 +33,20 @@ under a "## Draft N" heading. Nothing is posted and gh is never run.
      rule names, is listed but not drafted): a title and a body with the
      count by outcome, the tree rows, the first --examples case names (5),
      the first message, the dEQP sites ("at file.cpp:N" of the messages), the
-     yakogl file:line sites of docs/es3-cts-failures.md and the comment of
-     the family's rule in the rule file.
+     yakogl file:line sites of docs/es3-cts-failures.md and the cause text
+     of the family (its family file, or the comment of its rule).
 
-A row's family is its 4th column; when that is empty, the first matching rule
-of --families (gles3-triage.py's parse_families / family_of). A family has an
-issue number when --issue names it, else when the "Issue" column of the doc's
-"## AM62P failures by cause family" table gives one, else when its
-id holds #NNN. Sites come
-from that table's "Sites" column, from the doc's lines that name the family
-id, and for an RCn-/Tn-/Gn- family from the doc's "### RCn." section.
+--families is a directory of family files (slices.py families: one
+`<family>.txt` each, its '#' lines the cause) or a rule file of
+gles3-triage.py's form. A row's family is its 4th column; when that is empty,
+the first matching rule of a rule file (gles3-triage.py's parse_families /
+family_of), else 'unassigned'. A family has an issue number when --issue
+names it, else when the "Issue" column of a "## AM62P failures by cause
+family" table of the doc gives one, else the first #NNN of its family file's
+cause text, else when its id holds #NNN. Sites come from that table's
+"Sites" column or the family file's cause text, from the doc's lines that
+name the family id, and for an RCn-/Tn-/Gn- family from the doc's "### RCn."
+section.
 
 Redaction: the drafts are printed only when they hold no IPv4 or IPv6
 literal, no /dev/tty or /dev/serial path and no user@host form (the
@@ -181,9 +188,28 @@ def doc_sites(doc, fam, table):
     return seen
 
 
+def family_texts(path):
+    """{family: the cause text of its family file}: the '#' lines after the
+    SPDX lines and the title, up to the first rule line."""
+    out = {}
+    for name in sorted(os.listdir(path)):
+        if not name.endswith(".txt"):
+            continue
+        text = []
+        for line in read_text(os.path.join(path, name), "family file").splitlines()[3:]:
+            if not line.startswith("#"):
+                break
+            text.append(line.lstrip("#").strip())
+        out[name[:-4]] = " ".join(t for t in text if t)
+    return out
+
+
 def rule_notes(path):
-    """{family: the '#' comment lines just above its first rule line}."""
+    """{family: the '#' comment lines just above its first rule line}, or
+    for a directory of family files their cause texts."""
     out, notes = {}, []
+    if path and os.path.isdir(path):
+        return family_texts(path)
     if not path or not os.path.isfile(path):
         return out
     for line in read_text(path, "rule file").splitlines():
@@ -248,10 +274,10 @@ def external_redaction(text):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--tsv", default=os.path.join(ROOT, "docs/es3/am62p-gles3-notpass.tsv"))
+    ap.add_argument("--tsv", required=True)
     ap.add_argument("--tree", default=os.path.join(HERE, "am62p-gles3-tree.txt"))
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles3-mustpass.txt"))
-    ap.add_argument("--families", default=os.path.join(HERE, "am62p-gles3-families.txt"))
+    ap.add_argument("--families", default=os.path.join(HERE, "am62p-gles3-families"))
     ap.add_argument("--doc", default=os.path.join(ROOT, "docs/es3-cts-failures.md"))
     ap.add_argument("--build", help="the whole-tree build (default: the build of the most rows)")
     ap.add_argument("--issue", action="append", default=[], metavar="FAMILY=NUMBER")
@@ -295,6 +321,10 @@ def main(argv):
         return 2
     notes = rule_notes(a.families)
     table = doc_table(doc)
+    if a.families and os.path.isdir(a.families):
+        for fam, text in notes.items():
+            m = re.search(r"#(\d+)", text)
+            table.setdefault(fam, (text, m.group(1) if m else None))
 
     # ---- counts and their checks ----
     problems = []
@@ -370,8 +400,7 @@ def main(argv):
     w("|" + "---:|" * len(hdr))
     w("| " + " | ".join(num(v) for v in vals) + " | " + num(sum(vals)) + " |")
     w("")
-    w("Families (%d, from `docs/es3/am62p-gles3-notpass.tsv` and "
-      "`tools/cts/am62p-gles3-families.txt`):" % len(order))
+    w("Families (%d, from the not-pass TSV and `%s`):" % (len(order), os.path.relpath(a.families, ROOT)))
     w("")
     for fam in order:
         n = issue_of(fam)
@@ -430,9 +459,9 @@ def main(argv):
     if not new:
         w("Every family has an issue.")
     if UNASSIGNED in fams:
-        w("%s cases have no family (`%s` by `tools/cts/am62p-gles3-families.txt`); "
+        w("%s cases have no family (`%s` by `%s`); "
           "they get one in the triage before an issue is drafted for them, first: %s."
-          % (num(len(fams[UNASSIGNED])), UNASSIGNED,
+          % (num(len(fams[UNASSIGNED])), UNASSIGNED, os.path.relpath(a.families, ROOT),
              ", ".join("`%s`" % r[1] for r in fams[UNASSIGNED][:max(a.examples, 0)])))
         w("")
     for fam in new:

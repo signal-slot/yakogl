@@ -7,8 +7,8 @@
                         [--rows SPEC --tree am62p-gles3-tree.txt]
 
 OLD and NEW are paths, or 'git:<rev>:<path>' (read with git show). A TSV line
-is <outcome> TAB <case> TAB <message> (docs/es3/am62p-gles3-notpass.tsv, written
-by gles3-notpass.py); '#' lines are the header. A mustpass case missing from a
+is <outcome> TAB <case> TAB <message> (written by gles3-notpass.py, or printed
+by slices.py families --tsv with a 4th column); '#' lines are the header. A mustpass case missing from a
 TSV counts as Pass. Prints the totals per outcome, a table per family (the
 first three components after 'dEQP-GLES3.functional.') and, with --cases, the
 case lists. fixed: not Pass before, Pass now. regressed: Pass before, not Pass

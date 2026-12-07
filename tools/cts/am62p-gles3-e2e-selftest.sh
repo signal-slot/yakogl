@@ -180,8 +180,8 @@ chk "splice 1: rows 0-$((N - 1)) of session 1" [ $rc = 0 ]
 [ $rc = 0 ] || show "$W/s1.err"
 chk "splice 1: the three cases of the aborted row are NoResult" bash -c "[ \$(grep -c '^NoResult' '$W/s1.tsv') = 3 ]"
 chk "splice 1: one header line, one build" bash -c "[ \"\$(grep '^# rows' '$W/s1.tsv')\" = '# rows 0-$((N - 1)): build $S8, run 2026-12-01' ]"
-cp "$W/s1.tsv" "$R/docs/es3/am62p-gles3-notpass.tsv"
-bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" > "$W/acc1.out" 2> /dev/null
+cp "$W/s1.tsv" "$R/notpass.tsv"
+bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --tsv "$R/notpass.tsv" --sha "$SHA" > "$W/acc1.out" 2> /dev/null
 chk "acceptance before the rerun: c1 PASS, c2 FAIL (3 NoResult)" bash -c "grep -q '^c1 PASS ' '$W/acc1.out' && grep -q '^c2 FAIL 3 NoResult' '$W/acc1.out'"
 
 # the rerun: row 21 is two rows of the 47-row table (21a, 21b), rows 21-22 of it, one source, a later date
@@ -244,13 +244,13 @@ echo '-- 5. acceptance'
 # '# rows 0-45 (21 re-split as 21a-21b): build ..' but am62p-gles3-acceptance.sh's c1 reads only
 # '# rows <a>[x]-<b>[y]: build ..' lines, so it finds no header. The first run below shows it; the rest
 # of the walk uses the per-part form the acceptance selftest uses (rows 21a-21a and 21b-21b).
-cp "$W/s2f.tsv" "$R/docs/es3/am62p-gles3-notpass.tsv"
-bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" > "$W/acc0.out" 2> /dev/null
+cp "$W/s2f.tsv" "$R/notpass.tsv"
+bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --tsv "$R/notpass.tsv" --sha "$SHA" > "$W/acc0.out" 2> /dev/null
 if grep -q '^c1 PASS ' "$W/acc0.out"; then
     ok "acceptance reads the re-split header gles3-notpass.py writes"
 else
     ok "KNOWN DEFECT: acceptance c1 does not read gles3-notpass.py's '(N re-split as Na-Nb)' header ($(grep '^c1' "$W/acc0.out" | cut -c1-60))"
-    python3 -I - "$R/docs/es3/am62p-gles3-notpass.tsv" "$S8" "$ABORT" "$N" <<'PY'
+    python3 -I - "$R/notpass.tsv" "$S8" "$ABORT" "$N" <<'PY'
 import re, sys
 p, s8, ab, n = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 t = open(p).read().splitlines()
@@ -273,7 +273,7 @@ sys.stdout.write(t)
 PY
 git -C "$R" add -A
 git -C "$R" -c user.name=e2e -c user.email=e2e@example.invalid commit -q -m 'record'
-bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" > "$W/acc.out" 2> "$W/acc.err"
+bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --tsv "$R/notpass.tsv" --sha "$SHA" > "$W/acc.out" 2> "$W/acc.err"
 rc=$?
 for c in c1 c2 c3 c4; do chk "acceptance: $c PASS" grep -q "^$c PASS " "$W/acc.out"; done
 chk "acceptance: exit 0" [ $rc = 0 ]

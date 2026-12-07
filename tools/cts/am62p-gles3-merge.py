@@ -39,7 +39,7 @@ as before: output for records with no console is unchanged.
 The commit is the <sha8> of the directory name; README.md's "commit:" line must
 say the same. Every slice must name the same commit.
 
-stdout: the not-pass TSV in the format of docs/es3/am62p-gles3-notpass.tsv (header
+stdout: the not-pass TSV in the format gles3-notpass.py writes (header
 comments, then "<outcome> TAB <case> TAB <first message line>" in mustpass order;
 outcome Fail, NotSupported, QualityWarning, or NoResult for a mustpass case with
 no status, whose message is empty). stderr: the totals (Pass, Fail, NotSupported,

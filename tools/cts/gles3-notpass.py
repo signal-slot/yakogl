@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Write the AM62P dEQP-GLES3 not-pass TSV (docs/es3/am62p-gles3-notpass.tsv).
+"""Write a dEQP-GLES3 not-pass TSV (a session's working list; the tree keeps its slices).
 
   gles3-notpass.py [--commit SHA] [--board NAME] [--date RUN]
                    [--mustpass FILE] [-o OUT] SOURCE...
@@ -102,7 +102,7 @@ stdout (or -o OUT): the header naming the build, the board and the run date,
 then every mustpass case (tools/cts/gles3-mustpass.txt) that is not Pass, in
 mustpass order, tab separated: <outcome> <case> <first message line>. A
 NoResult has an empty message and a Fail with no message shows the raw
-status word, as in docs/es3/am62p-gles3-notpass.tsv. stderr: the totals.
+status word. stderr: the totals.
 Exit 1 on any refusal, including sources from which nothing was read.
 """
 import argparse

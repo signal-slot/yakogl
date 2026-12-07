@@ -72,7 +72,10 @@ line:
   record is prose, a probe or a comparison; it has no per-case result).
 - `listed` (optional, `result=cases` only): `all` (the default: every case
   the run gave a result is listed) or `notpass` (the record names only the
-  cases that did not pass; the views never merge such a slice with others).
+  cases that did not pass; an empty `cases.tsv` then means every case
+  passed). The views read such slices with newer `all` slices of the same
+  board and set as one state, and refuse a `notpass` slice that is newer
+  than an `all` one: the cases it passed are not named.
 - `value` (optional): the unit of `cases.tsv`'s value column, for example
   `ms` (glmark2: milliseconds a frame).
 - `variant` (optional): a word for a run that is not the default build (a
@@ -121,9 +124,15 @@ per entry and the failing names only, so the slice is `listed=notpass`). A sessi
   some of its rows at a later commit, read as one state; the output names
   the commits and slices each case came from.
 - `python3 -I tools/cts/slices.py families --board B --set S --rules
-  tools/cts/<board>-<set>-families.txt [--cases]`: the not-pass cases of the
-  current state grouped by cause family. The rules file is triage (causes,
-  by case glob and message), never counts.
+  tools/cts/<board>-<set>-families[.txt] [--cases | --tsv]`: the not-pass
+  cases of the current state grouped by cause family; `--tsv` prints the
+  not-pass list itself with each case's family. The rules are triage
+  (causes, by case glob and message), never counts. A rules directory
+  (`tools/cts/am62p-gles3-families/`) holds one file per family, its `#`
+  lines the cause, one rule a line; every not-pass case must be in exactly
+  one family and every rule must match a case, or the view exits 1. A
+  session that adds a slice adds or changes the rules in the same pull
+  request (`tools/cts/slices-families-selftest.sh` checks it in the gate).
 
 The `slice.txt` and `cases.tsv` of the slices made before 2026-12-07 were
 added to them on that day from their own files (`slices.py cases`); nothing

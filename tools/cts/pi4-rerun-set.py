@@ -11,8 +11,8 @@ skipped), one per line, from the file CASES or stdin ('-' too); a glob must
 select at least one case of the mustpass list and a plain name must be in it,
 else it is an error (exit 1, nothing printed).
 
-  --families FILE   a families file (tools/cts/pi4-gles3-families.txt, shape of
-                    tools/cts/am62p-gles3-families.txt). With --fixed-after SHA
+  --families FILE   a families file (tools/cts/pi4-gles3-families.txt: one
+                    rule a line, the first match wins). With --fixed-after SHA
                     the case globs of every rule whose 4th column names a
                     commit are added to the input. "<commit>" is a sha or
                     "<sha>@<date>"; "pending:<item>" and "-" or an empty 4th

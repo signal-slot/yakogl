@@ -6,7 +6,11 @@
 # record, in one command. Read-only: it runs the tree generator's checks and
 # reads the not-pass TSV and the outcome note, it writes nothing.
 #
-#   tools/cts/am62p-gles3-acceptance.sh [--sha <sha>] [--root <repo dir>]
+#   tools/cts/am62p-gles3-acceptance.sh --tsv <not-pass TSV> [--sha <sha>] [--root <repo dir>]
+#
+# --tsv    the not-pass TSV of the session, as gles3-notpass.py --splice
+#          writes it in the session's working directory (the board result
+#          the tree keeps is the session's slices under tools/cts/log/).
 #
 # --sha    the commit the whole tree must be recorded at (7 to 40 hex digits;
 #          a header build matches when one is a prefix of the other). Without
@@ -18,7 +22,7 @@
 # The criteria:
 #
 #   c1  the '# rows <a>-<b>: build <sha8>, run <date>' header lines of
-#       docs/es3/am62p-gles3-notpass.tsv (gles3-notpass.py --splice) name
+#       the --tsv file (gles3-notpass.py --splice) name
 #       exactly one build, and their ranges cover rows 0..N-1 with N the
 #       image count of tools/cts/am62p-gles3-tree.txt (no row twice). A row
 #       end may carry a re-split suffix (22a-22d): it counts for its row.
@@ -46,20 +50,22 @@
 set -u
 
 usage() {
-	echo "usage: $(basename "$0") [--sha <sha>] [--root <repo dir>]" >&2
+	echo "usage: $(basename "$0") --tsv <not-pass TSV> [--sha <sha>] [--root <repo dir>]" >&2
 	exit 2
 }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SHA=
+TSV=
 ROOT=$(cd "$HERE/../.." && pwd)
 while [ $# -gt 0 ]; do
 	case $1 in
-	--sha | --root)
+	--sha | --root | --tsv)
 		[ $# -ge 2 ] || usage
 		case $1 in
 		--sha) SHA=$2 ;;
 		--root) ROOT=$2 ;;
+		--tsv) TSV=$2 ;;
 		esac
 		shift 2
 		;;
@@ -76,10 +82,10 @@ if [ -n "$SHA" ]; then
 	[ ${#SHA} -ge 7 ] && [ ${#SHA} -le 40 ] ||
 		{ echo "am62p-gles3-acceptance: --sha needs 7 to 40 hex digits, got ${#SHA}" >&2; exit 2; }
 fi
+[ -n "$TSV" ] || usage
 [ -d "$ROOT" ] || { echo "am62p-gles3-acceptance: no such directory: $ROOT" >&2; exit 2; }
 ROOT=$(cd "$ROOT" && pwd)
 
-TSV="$ROOT/docs/es3/am62p-gles3-notpass.tsv"
 TREE="$ROOT/tools/cts/am62p-gles3-tree.txt"
 GEN="$ROOT/tools/cts/gen-am62p-gles3-tree.py"
 NOTE="$ROOT/docs/notes/pvr-3d-mipmap-hang.md"
@@ -124,7 +130,7 @@ def out(ok, why, build="-"):
 try:
     lines = open(tsv, encoding="utf-8", errors="replace").read().splitlines()
 except OSError:
-    out(False, "docs/es3/am62p-gles3-notpass.tsv does not exist")
+    out(False, "the --tsv file %s does not exist" % tsv)
 try:
     n = sum(1 for l in open(tree, encoding="utf-8", errors="replace")
             if l.strip() and not l.lstrip().startswith("#"))
@@ -210,14 +216,14 @@ verdict 1 "$(printf '%s\n' "$c1_out" | sed -n 1p)"
 
 # --- c2: no NoResult line ----------------------------------------------------
 if [ ! -f "$TSV" ]; then
-	line 2 FAIL "docs/es3/am62p-gles3-notpass.tsv does not exist"
+	line 2 FAIL "the --tsv file $TSV does not exist"
 else
 	c2_n=$(grep -c '^NoResult' "$TSV")
 	if [ "$c2_n" -eq 0 ]; then
-		line 2 PASS "no NoResult line in docs/es3/am62p-gles3-notpass.tsv"
+		line 2 PASS "no NoResult line in the --tsv file"
 	else
 		grep '^NoResult' "$TSV" | head -5 >&2
-		line 2 FAIL "$c2_n NoResult line(s) in docs/es3/am62p-gles3-notpass.tsv"
+		line 2 FAIL "$c2_n NoResult line(s) in the --tsv file"
 	fi
 fi
 

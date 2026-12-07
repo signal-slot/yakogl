@@ -7,17 +7,16 @@
                   [--gpu vivante] [--table tools/cts/imx8mp-gles3-tree.txt]
                   [--depth 4] [--examples 5]
 
-NOTPASS.tsv: one case per line, "<outcome>\\t<case>[\\t<message>[\\t<family>]]" (the
-shape of docs/es3/am62p-gles3-notpass.tsv, with an optional 4th column, the
-cause-family id such as 'RC1-int-mix' or '#1285-watchdog'), or
+NOTPASS.tsv: one case per line, "<outcome>\\t<case>[\\t<message>[\\t<family>]]" (what
+gles3-notpass.py writes, or with the 4th column, the cause-family id, what
+`slices.py families --tsv` prints from the slices), or
 "[<record>:]<outcome> <case>" (the rows imx8mp-gles3-merge.py --notpass prints).
 Lines starting with '#' are headers. Rows with three columns parse as before.
 
 Cause families:
   --families RULES --apply OUT.tsv   write a copy of the input (headers kept)
         with the 4th column filled. A row that already has a family keeps it;
-        a row no rule matches gets 'unassigned'. RULES
-        (tools/cts/am62p-gles3-families.txt): non-comment lines
+        a row no rule matches gets 'unassigned'. RULES: non-comment lines
         "<family-id>\\t<comma-separated case globs>[\\t<message regex>]"; the
         first line whose glob matches the case (and whose regex, re.search,
         matches the message) wins. In RULES a line is a comment when it starts
@@ -25,8 +24,7 @@ Cause families:
   --check   exit 1 and list the rows with an empty outcome or an empty or
         'unassigned' family (a missing 4th column counts as empty). Otherwise
         print "family<TAB>count" per family, most rows first, then
-        "total<TAB>N" (N = the non-comment rows). The table is what the
-        family counts of docs/es3-cts-failures.md are compared with.
+        "total<TAB>N" (N = the non-comment rows).
   When the input has a family column and --depth is not given, the markdown
   groups by family (with each family's count) instead of by dEQP path.
 
@@ -359,7 +357,7 @@ def main():
     ap.add_argument("--gpu", default="vivante", help="host gpu column (default vivante)")
     ap.add_argument("--table")
     ap.add_argument("--depth", type=int, default=None)
-    ap.add_argument("--families", help="family rule file (am62p-gles3-families.txt)")
+    ap.add_argument("--families", help="family rule file (first match wins)")
     ap.add_argument("--apply", metavar="OUT.tsv", help="with --families: write the 4-column copy")
     ap.add_argument("--check", action="store_true", help="every row has an outcome and a family")
     ap.add_argument("--stale", metavar="RULES", help="stale rule file (default: built-in STALE_RULES)")

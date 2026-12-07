@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-2darray-stacked-default: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/shaderc/mod.rs PVR_NATIVE_ARRAY_DEFAULT = 0 (on b25997e4): a
+# 2D array is sampled as one stacked image, T clamped into the layer (RC6).
+# Native 2D arrays are the default from 02c5c9af. Issue #313.
+dEQP-GLES3.functional.texture.shadow.2d_array.*	^Image verification failed$
+
+# Undecided (issue #25373): the hand-set family column of the retired
+# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# not decide it: these two ran on 5b557b96, where 2D arrays are native by
+# default (02c5c9af), so the stacked default does not explain them; the old
+# rules gave RC6-2darray, the same stacked cause. One case a line until the
+# owner decides.
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_linear

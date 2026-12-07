@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# legit-notsupported-pvr-output-budget: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# NotSupported, allowed by ES 3.0 4.4.4.2 (an implementation-dependent
+# unsupported). Shared: src/gl/framebuffer.rs pvr_output_budget_ok makes a
+# four-target framebuffer past the pixel's four 32-bit output registers
+# GL_FRAMEBUFFER_UNSUPPORTED since 8b372cd5 ("Framebuffer not supported";
+# docs/notes/pvr-mrt4-budget.md). Issue #313; no fix.
+dEQP-GLES3.functional.fragment_out.random.*	^Framebuffer not supported

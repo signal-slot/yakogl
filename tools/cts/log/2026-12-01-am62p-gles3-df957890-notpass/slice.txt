@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-01-am62p-gles3-df957890-notpass: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=df957890e706553dd0a1556714020e7184d2fb2d
+date=2026-12-01
+result=cases
+listed=notpass
+scope=rows 40 of tools/cts/am62p-gles3-tree.txt as of 6f58ed4bf^ (46 rows, counted from 0); the cases are the rows of docs/es3/am62p-gles3-notpass.tsv at 678ce2010d for these rows
