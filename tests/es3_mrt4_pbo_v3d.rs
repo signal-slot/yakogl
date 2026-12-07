@@ -23,6 +23,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_pbo_v3d
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",

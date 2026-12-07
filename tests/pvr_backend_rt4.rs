@@ -36,6 +36,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_backend_rt4
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 #![cfg(all(
     feature = "host-test",

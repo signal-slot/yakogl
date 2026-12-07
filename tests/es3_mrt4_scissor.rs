@@ -42,6 +42,9 @@
 //! ```
 //!
 //! The file compiles to nothing under report-es2 (three draw buffers).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 #![cfg(all(
     feature = "host-test",
