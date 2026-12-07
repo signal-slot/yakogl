@@ -5,7 +5,7 @@
 # Frees a gate VM's clean file cache when it grows past a threshold, so the
 # VM stops pressing on its host's memory (started by gate-probe.sh).
 #
-#   gate-cache-trim.sh run <dir>    loop until killed; log to <dir>/cache-trim.log
+#   gate-cache-trim.sh run <dir>    loop until SIGTERM; log to <dir>/cache-trim.log
 #   gate-cache-trim.sh once <dir>   one check (what the loop does)
 #
 # When Cached in /proc/meminfo exceeds GATE_CACHE_TRIM_MB (default 3072; 0 =
@@ -13,6 +13,10 @@
 # not root) and logs one line: "<unix ts>\ttrim\t<cached MiB before>\t<after>".
 # When it may not write drop_caches it logs one "no-op" line and does nothing.
 # Checks at most every GATE_CACHE_TRIM_INTERVAL seconds (default 60).
+# The loop holds a lock on <dir>/cache-trim.lock while it lives. On SIGTERM it
+# ends the trim it is in (sync, drop, log line) and then exits, so the log is
+# whole once the lock is free: gate-probe.sh stop sends SIGTERM and waits for
+# the lock before it counts the trims.
 # GATE_CACHE_TRIM_MEMINFO and GATE_CACHE_TRIM_DROP replace the two /proc paths
 # (for the self-test).
 set -u
@@ -54,7 +58,19 @@ case "${1:-}" in
   run)
     [ -n "${2:-}" ] || { echo "usage: $0 run|once <dir>" >&2; exit 2; }
     mkdir -p "$2" || exit 2
-    while :; do once "$2"; sleep "$interval" || exit 0; done
+    exec 9> "$2/cache-trim.lock" || exit 2
+    flock 9 || exit 2
+    # bash runs the trap only after a foreground command (sync) has returned,
+    # and once() goes on to its log line; a sleep is cut short.
+    stopping=
+    trap 'stopping=1' TERM
+    while [ -z "$stopping" ]; do
+      once "$2"
+      [ -z "$stopping" ] || break
+      sleep "$interval" 9>&- &
+      nap=$!
+      wait "$nap" || kill "$nap" 2>/dev/null
+    done
     ;;
   once)
     [ -n "${2:-}" ] || { echo "usage: $0 run|once <dir>" >&2; exit 2; }
