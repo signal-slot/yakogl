@@ -68,3 +68,23 @@ run: python3 -I tools/mali/sweep-shrink-selftest.py
 # table's layout in full or fails naming the line.
 row: run     mali valhall_src_info self-test
 run: python3 -I tools/mali/test_valhall_src_info.py
+
+# The rows that read a Mesa 26.2.1 tree, MESA_PAN_TREE (made by
+# tools/mali/build_pan_shc.sh; tools/mali/mesa_pan_check.sh says what each
+# compares). Without the tree, or without a C compiler where the row builds
+# Mesa's code, each row is a gap naming it.
+row: run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)
+run: tools/mali/mesa_pan_check.sh pan_shc
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass
+needs: env MESA_PAN_TREE mali pan_shc on the tri pair, the blend references and blend_nir_rules.rs:
+  no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)
+
+row: run     mali snir tables == gen_nir_tables.py, its tests (MESA_PAN_TREE)
+run: tools/mali/mesa_pan_check.sh snir-tables
+needs: env MESA_PAN_TREE mali snir tables == gen_nir_tables.py: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)
+
+row: run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)
+run: tools/mali/mesa_pan_check.sh snir-folds
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass
+needs: env MESA_PAN_TREE mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE
+  (tools/mali/build_pan_shc.sh makes one)

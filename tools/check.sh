@@ -425,16 +425,23 @@ queue_line() {
 
 # A row that could not run is its own outcome, never folded into ok or failed:
 # `gap <what was not checked>` prints it, counts it, and makes the gate red,
-# because a skipped step that looks green is how a blind spot is born.
+# because a skipped step that looks green is how a blind spot is born. One
+# text is one line: the rows that need one missing input (the row blocks'
+# `needs:`, tools/check_rows.py) give it once.
 oks=0
 fails=0
 gaps=0
+declare -A GAP_SHOWN=()
 gap() {
-  if is_clippy_row "$*"; then
-    if wanted; then clippy_left "$*"; else skip "$*"; fi
-    return
-  fi
-  if ! wanted; then skip "$*"; return; fi
+  local how=gap
+  is_clippy_row "$*" && how=left
+  wanted || how=skip
+  [ -z "${GAP_SHOWN[$how $*]+x}" ] || return 0
+  GAP_SHOWN[$how $*]=1
+  case "$how" in
+  left) clippy_left "$*"; return ;;
+  skip) skip "$*"; return ;;
+  esac
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
     # what reaches the row, as a plan row says it (step below)
     queue_line "$(printf '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}")"
@@ -480,8 +487,8 @@ no_board_env() {
 # build/ (several refuse to write under /tmp or without TMPDIR), removed when
 # the self-test is over. Exit 77 is the self-test saying a host input it needs
 # is missing (no cc, for one): the row is a gap, not a pass and not a failure
-# of the code, as the v3d71 row's check71.d scripts; the marker file tells
-# run_row (tools/check_pool_selftest.sh pins it).
+# of the code, as for every row (run_row; tools/check_pool_selftest.sh pins
+# it).
 selftest_row() {
   local t=$1 tmp run=bash status=0
   case "$t" in *.py) run=python3 ;; esac
@@ -490,10 +497,8 @@ selftest_row() {
   mkdir -p "$tmp" || return 1
   no_board_env env TMPDIR="$tmp" "$run" "$t" || status=$?
   rm -rf "$tmp"
-  if [ "$status" -eq 77 ] && [ -n "${ROW_SEQ-}" ]; then
+  [ "$status" -ne 77 ] ||
     echo "check.sh: $t exited 77: a host input it needs is missing, so the row is a gap (not a pass)"
-    : > "$ROWS/$ROW_SEQ.gap"
-  fi
   return "$status"
 }
 
@@ -1107,12 +1112,16 @@ uses() { ROW_USES="$*"; }
 # rowkey <function> [args]: the row after it has an input key (below).
 ROW_KEY=
 rowkey() { ROW_KEY="$*"; }
-# needs <file> <how to make it>: the row after it reads <file>, which the
-# checkout does not carry (gitignored). Without it the row is a gap naming
-# the file, not a failed build. A plan and the key listing still list the row.
+# needs <file> <how to make it> [<host needs>]: the row after it reads
+# <file>, which the checkout does not carry (gitignored). Without it the row
+# is a gap naming the file, not a failed build. A plan and the key listing
+# still list the row. <host needs>: a row block's needs of the host, as
+# written (tools/check_rows.py decides them when the plan is made), for the
+# row's definition.
 ROW_NEEDS=
 ROW_NEEDS_HOW=
-needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; }
+ROW_INPUTS=
+needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; ROW_INPUTS=${3-}; }
 declare -A LANE_W=() LANE_R=()
 # lane_tag <name> <done-file>...: adds each file to ROW_DEPS as <name>=<file>,
 # so run_row can say which lane a row waited on (lockwait_summary).
@@ -1147,11 +1156,13 @@ lane_deps() {
 # step <label> <command...>
 step() {
   local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h
+  local row_inputs=$ROW_INPUTS
   shift
   ROW_USES=
   ROW_KEY=
   ROW_NEEDS=
   ROW_NEEDS_HOW=
+  ROW_INPUTS=
   local ta pt=
   for ta in "$@"; do
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
@@ -1162,7 +1173,7 @@ step() {
     local -a kw=()
     read -r -a kw <<< "$row_key"
     row_def_closure "$@" ${kw[@]+"${kw[@]}"}
-    row_def "$label" "$row_uses" "$row_key" "$row_needs" "$@"
+    row_def "$label" "$row_uses" "$row_key" "$row_needs${row_inputs:+; $row_inputs}" "$@"
     ROW_TESTS=
     return 0
   fi
@@ -1217,7 +1228,9 @@ step() {
 # the binaries it did not run), and leaves its verdict in n.verdict and its
 # seconds in n.time. n.done comes last: the entry is complete. A row with an
 # input key (<key> not empty) that passed on main is not run: its recorded
-# log stands in for its output (row_cached).
+# log stands in for its output (row_cached). A command that exits 77 says an
+# input it needs is missing: the row is a gap, not a failure and not a pass
+# (its output says which input).
 #
 # A row holds no compiler slot and no jobserver token: its compilers take
 # them (tools/check_rustc_slot.py), so a row that waits for earlier rows,
@@ -1264,9 +1277,10 @@ run_row() (
     : > "$ROWS/$n.done"
     exit 0
   fi
+  status=0
   if [ -e "$ROWS/$n.verdict" ]; then
     : # row_cached could not make the key: the verdict is written
-  elif "$@" > "$ROWS/$n.out" 2>&1 3> "$ROWS/$n.notes"; then
+  elif "$@" > "$ROWS/$n.out" 2>&1 3> "$ROWS/$n.notes" || { status=$?; false; }; then
     # clippy exits 0 even with warnings, so the warning count is what decides.
     #
     # Count EVERY `warning:` line and drop only cargo's per-crate summaries
@@ -1281,7 +1295,7 @@ run_row() (
     # than no gate, because it is believed. Anything but a summary counts.
     warns=$(grep -E '^warning: ' "$ROWS/$n.out" | grep -cvE 'generated [0-9]+ warning')
     if [ "$warns" -gt 0 ]; then echo "warn $warns"; else echo ok; fi > "$ROWS/$n.verdict"
-  elif [ -e "$ROWS/$n.gap" ]; then
+  elif [ "$status" -eq 77 ]; then
     echo gap > "$ROWS/$n.verdict"
   else
     echo fail > "$ROWS/$n.verdict"
@@ -1582,7 +1596,7 @@ closure_vars() {
 # at the start (the slots), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_INPUTS GAP_SHOWN LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2744,6 +2758,7 @@ if [ "${1-}" = "--pool-demo" ]; then
   step "demo    warns" echo "warning: a demo warning"
   step "demo    fails" sh -c 'echo "demo output"; exit 3'
   gap "demo    was not run"
+  gap "demo    was not run" # the same text again: still one gap (gap)
   # Two compilers (each a row whose command the compiler slots' wrapper runs
   # as cargo would run rustc) and two rows that run no compiler. Each counts
   # its kind inside the same second as itself and fails above
@@ -3636,158 +3651,14 @@ if command -v cc >/dev/null 2>&1; then
   # The V3D 7.1 (Raspberry Pi 5) host checks: tools/v3d/check71.sh runs each
   # script of tools/v3d/check71.d (its README is the convention). Exit 77 is a
   # missing input (it prints `gap: <names>`): the row is a gap, not a pass and
-  # not a failure of the code; the marker file tells run_row.
-  v3d71_checks() {
-    local status
-    tools/v3d/check71.sh
-    status=$?
-    [ "$status" -eq 77 ] && : > "$ROWS/$ROW_SEQ.gap"
-    return "$status"
-  }
+  # not a failure of the code (run_row).
   # The scripts build the same reference (tools/v3d/mesa_ref.sh rewrites
   # build/v3d-check/mesa in place), so the row is in the v3d rows' lane.
   scope v3d71
   uses w:v3d-mesa
-  step "run     v3d71 host checks (tools/v3d/check71.sh)" v3d71_checks
-  # pan_shc, the Mali-G610 reference shader tool (tools/mali/README-pan_shc.md),
-  # built from this checkout inside MESA_PAN_TREE (a Mesa 26.2.1 tree made by
-  # tools/mali/build_pan_shc.sh) and run on the board's two reference programs
-  # (tools/mali/testdata/tri*.vert/.frag). Each program region must be
-  # byte-equal to what Mesa 26.2.1's own GL driver made for the same source on
-  # drm-shim (tools/mali/testdata/*.expect.json, by tools/mali/drm_shim_ref.sh
-  # and pan_ref_diff.py extract). The row requires pan_shc's build line, no
-  # compiler warning in its sources, a build line equal to
-  # `pan_shc: build <git describe of this checkout> mesa 26.2.1`, and
-  # pan_ref_diff's count line for both programs: 5 regions compared, 0 differ. Without MESA_PAN_TREE the row is
-  # a gap. glslangValidator is GLSLANG (default: on PATH).
-  pan_shc_check() {
-    # every variable local: run_row, which calls this, keeps its row number in n
-    local dir=build/mali-check p out n total=0 want got
-    mkdir -p "$dir" || return 1
-    # The tree at MESA_PAN_TREE is shared by every checkout on the host, and
-    # --update copies THIS checkout's pan_shc sources into it and rebuilds
-    # there; two gates at once (two worktrees, 2026-10-19) raced Meson's
-    # regeneration ("Some other Meson process is already using this build
-    # directory") and each other's build line. One gate at a time in it:
-    # the lock is held from the update through the last pan_shc run.
-    exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || return 1
-    flock 8 || { echo "pan_shc: cannot lock $MESA_PAN_TREE/build-pan"; return 1; }
-    if ! tools/mali/build_pan_shc.sh --update "$MESA_PAN_TREE" >"$dir/build.log" 2>&1; then
-      tail -20 "$dir/build.log"
-      return 1
-    fi
-    if grep -E 'pan_shc/[^ ]*\.[ch]:[0-9]+:[0-9]+: (warning|error)' "$dir/build.log"; then
-      echo "pan_shc: the compiler warned on pan_shc's sources"
-      return 1
-    fi
-    for p in tri tri_varying; do
-      PAN_SHC=$MESA_PAN_TREE/build-pan/src/panfrost/pan_shc/pan_shc python3 tools/mali/glsl2pan.py \
-        "tools/mali/testdata/$p.vert" "tools/mali/testdata/$p.frag" >"$dir/$p.json" 2>"$dir/$p.disasm" || {
-        tail -5 "$dir/$p.disasm"
-        return 1
-      }
-      # the build line must name THIS checkout (a stale tree built from another
-      # commit prints another describe) and the Mesa the references come from
-      want="pan_shc: build $(git describe --always --dirty 2>/dev/null || echo unknown) mesa 26.2.1"
-      got=$(head -1 "$dir/$p.json")
-      [ "$got" = "$want" ] || { echo "$p: build line '$got', expected '$want'"; return 1; }
-      echo "$got"
-      out=$(python3 tools/mali/pan_ref_diff.py diff "$dir/$p.json" "$dir/$p.disasm" \
-        --expect "tools/mali/testdata/$p.expect.json") || { printf '%s\n' "$out"; return 1; }
-      printf '%s\n' "$out" | grep -v '^pan_shc: build '
-      n=$(printf '%s\n' "$out" | sed -n 's/^pan_ref_diff: \([0-9]*\) region(s) compared, 0 differ or missing$/\1/p')
-      [ -n "$n" ] || { echo "$p: no pan_ref_diff count line"; return 1; }
-      total=$((total + n))
-    done
-    [ "$total" -eq 5 ] || { echo "pan_shc: $total regions compared, 5 planned"; return 1; }
-    echo "pan_shc: 5 regions compared (planned 5), 0 differ"
-    # The blend shader references (README-pan_shc.md "Blend shaders"):
-    # pan_shc --blend on every key of blend_deqp.words, blend_random.sha,
-    # blend_u32.words and blend_min_f32.words gives their bytes again, and
-    # blend_nir_rules.rs is what gen_blend_nir_rules.py makes from this
-    # tree's NIR algebraic rules.
-    local shc=$MESA_PAN_TREE/build-pan/src/panfrost/pan_shc/pan_shc
-    python3 -I tools/mali/blend_deqp_ref.py list | "$shc" --blend >"$dir/blend_deqp.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py words "$dir/blend_deqp.json" | cmp - tools/mali/testdata/blend_deqp.words ||
-      { echo "pan_shc --blend: not blend_deqp.words"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py random | "$shc" --blend >"$dir/blend_random.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py digest "$dir/blend_random.json" | cmp - tools/mali/testdata/blend_random.sha ||
-      { echo "pan_shc --blend: not blend_random.sha"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py u32 | "$shc" --blend >"$dir/blend_u32.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py u32words "$dir/blend_u32.json" | cmp - tools/mali/testdata/blend_u32.words ||
-      { echo "pan_shc --blend: not blend_u32.words"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py min_f32 | "$shc" --blend >"$dir/blend_min_f32.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py lines "$dir/blend_min_f32.json" | cmp - tools/mali/testdata/blend_min_f32.words ||
-      { echo "pan_shc --blend: not blend_min_f32.words"; return 1; }
-    echo "pan_shc --blend: blend_deqp.words, blend_random.sha, blend_u32.words and blend_min_f32.words made again, byte-equal"
-    exec 8>&-
-    PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/gen_blend_nir_rules.py "$MESA_PAN_TREE" |
-      cmp - src/shaderc/online/mali/blend_nir_rules.rs ||
-      { echo "blend_nir_rules.rs: not what gen_blend_nir_rules.py makes from MESA_PAN_TREE"; return 1; }
-    echo "blend_nir_rules.rs == gen_blend_nir_rules.py on MESA_PAN_TREE"
-  }
-  scope mali
-  # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
-  # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
-  # nir_eval_const_opcode (its build-pan libraries, so under the pan_shc
-  # row's lock) are the committed tools/mali/testdata/nir_fold_vectors.txt,
-  # byte for byte; the Rust test that folds them all is in the Mali test
-  # row. Then the translator's tests (test_gen_nir_folds.py); `OK` alone, so
-  # none skipped. fold.rs itself is compared by the snir tables row.
-  snir_fold_vectors_check() {
-    local dir=build/mali-check/snir-fold out
-    mkdir -p "$dir" || return 1
-    exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || return 1
-    flock 8 || { echo "nir_fold_vectors: cannot lock $MESA_PAN_TREE/build-pan"; return 1; }
-    TMPDIR=$PWD/$dir tools/mali/nir_fold_vectors.sh "$MESA_PAN_TREE" >"$dir/nir_fold_vectors.txt" || { exec 8>&-; return 1; }
-    exec 8>&-
-    cmp "$dir/nir_fold_vectors.txt" tools/mali/testdata/nir_fold_vectors.txt ||
-      { echo "nir_fold_vectors.txt: not what nir_fold_vectors.sh makes from MESA_PAN_TREE"; return 1; }
-    echo "nir_fold_vectors.txt == nir_fold_vectors.sh on MESA_PAN_TREE ($(grep -vc '^#' "$dir/nir_fold_vectors.txt") cases)"
-    out=$(PYTHONDONTWRITEBYTECODE=1 MESA_PAN_TREE=$MESA_PAN_TREE python3 -I tools/mali/test_gen_nir_folds.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -3
-    printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_folds: not OK, or a test skipped"; return 1; }
-  }
-  # The shader NIR's generated tables (src/shaderc/online/mali/snir/) are
-  # what tools/mali/gen_nir_tables.py makes from MESA_PAN_TREE's Python files
-  # and headers (no build needed), byte for byte and both ways: each file it
-  # writes equals the committed one, and each committed file that names it as
-  # its generator is still written. Then its tests (test_gen_nir_tables.py:
-  # the condition evaluator gives gen_blend_nir_rules.py's hand table its
-  # values, two runs write the same bytes); `OK` alone, so none skipped.
-  snir_tables_check() {
-    local dir=build/mali-check/snir f out
-    rm -rf "$dir" && mkdir -p "$dir" || return 1
-    PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/gen_nir_tables.py "$MESA_PAN_TREE" --out "$dir" || return 1
-    for f in "$dir"/*; do
-      cmp "$f" "src/shaderc/online/mali/snir/${f##*/}" ||
-        { echo "snir/${f##*/}: not what gen_nir_tables.py makes from MESA_PAN_TREE"; return 1; }
-    done
-    for f in $(grep -l '^// [a-z_]*\.rs - GENERATED by tools/mali/gen_nir_tables\.py' src/shaderc/online/mali/snir/*.rs); do
-      [ -f "$dir/${f##*/}" ] || { echo "$f: gen_nir_tables.py no longer makes it"; return 1; }
-    done
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_tables.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -3
-    printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
-  }
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
-  else
-    gap "mali pan_shc on the tri pair, the blend references and blend_nir_rules.rs: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
-  fi
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali snir tables == gen_nir_tables.py, its tests (MESA_PAN_TREE)" snir_tables_check
-  else
-    gap "mali snir tables == gen_nir_tables.py: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
-  fi
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)" snir_fold_vectors_check
-  else
-    gap "mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
-  fi
+  step "run     v3d71 host checks (tools/v3d/check71.sh)" tools/v3d/check71.sh
+  # The Mali rows that read a Mesa tree (MESA_PAN_TREE: pan_shc, the shader
+  # NIR's tables and folds) are in tools/mali/check.rows.
   # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
   # Rust port of the former driver/src/pvr_render_pool.h, which pvr_render.c
   # calls in the Zephyr build): its host tests, the
@@ -3877,20 +3748,27 @@ else
 fi
 
 # The rows the check.rows files declare, each in the directory of what it
-# checks (`row:`, `run:` and the scope, lanes, input key and needed file of
-# its block; tools/check_rows.py --blocks, issue #25328): so a row is added,
+# checks (`row:`, `run:` and the scope, lanes, input key and needs of its
+# block; tools/check_rows.py --blocks, issue #25328): so a row is added,
 # changed or removed in its own directory's check.rows, and a helper the row
 # needs is a script beside it. A change of a check.rows file runs the rows
-# whose block it changed (rows_changed_by_script). When the collector
+# whose block it changed (rows_changed_by_script). A row whose host input is
+# missing (its block's `needs:`, decided by the collector) is a gap with the
+# block's text; a `quick: no` row is not in --quick. When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
+    [ "$QUICK" -eq 1 ] && [ "${block[10]}" = no ] && continue
     scope "${block[3]}"
+    if [ -n "${block[9]}" ] && [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
+      gap "${block[9]}"
+      continue
+    fi
     [ -z "${block[4]}" ] || uses "${block[4]}"
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
-    [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-    step "${block[2]}" "${block[@]:8}"
+    needs "${block[6]}" "${block[7]}" "${block[8]}"
+    step "${block[2]}" "${block[@]:11}"
   done <<< "$block_rows"
 else
   scope all
@@ -4414,34 +4292,6 @@ step "no test knob in the artefact" check_knobs_absent
 # The workspace's other crates have their rows in their own check.rows files
 # (yakogl-tools, yakogl-mali-panthor, yakogl-precompile, the examples'
 # checks, yakogl-drivers, yakogl-boot-stage2, yakogl-gltest-runner).
-scope mali gltest
-# The crate is built for the board (aarch64 Linux; tools/mali/panthor/
-# run-on-board.sh links it static), and the host rows above do not compile its
-# aarch64 cfg arms or link it. The gate links it dynamically: a static glibc
-# link makes ld warn that std's lookup_host needs the shared libraries at run
-# time (std carries it whether or not the crate resolves a name), and a row
-# with a warning is red. Without the rustup target or the cross compiler these
-# rows are gaps: not run, not a pass.
-mali_target=aarch64-unknown-linux-gnu
-if rustup target list --installed 2>/dev/null | grep -qx "$mali_target"; then
-  # clippy does not link: the rustup target is all it needs
-  # This row is NARROWED (issue #1130 is the reason; drop `--no-deps` when it
-  # is fixed). `--no-deps`: the crate links the library (the frame builder,
-  # panthor-frame), and the library has never been linted for an aarch64
-  # target, where c_char is u8 and eleven `as *const u8` / `as u8` casts are
-  # unnecessary (src/util.rs, src/gl/{draw,shader,tf}.rs, ...). The library's
-  # aarch64 builds are `cargo check`ed (TARGET_CONFIGS); this row lints this
-  # crate's own code.
-  # The gate compiles and lints the crate for the board's target; the board
-  # binary itself is linked by run-on-board.sh (aarch64-linux-gnu-gcc, static)
-  # and prints its build line in the board output, so no link row exists here:
-  # the runners carry no cross gcc, and a row that cannot run is a gap, never
-  # a pass.
-  step "clippy  yakogl-mali-panthor ($mali_target)" \
-    cargo clippy -p yakogl-mali-panthor --all-targets --no-deps --target "$mali_target"
-else
-  gap "clippy  yakogl-mali-panthor ($mali_target): needs rustup target $mali_target"
-fi
 # The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
 # uboot-mp2/qemu/run.sh). Optional: without qemu-system-aarch64, an aarch64
 # cross compiler or a host tool it prints "run.sh: skip: <why>" and exits 0;
@@ -4453,12 +4303,8 @@ mp2_qemu_row() {
   status=$?
   printf '%s\n' "$out"
   [ "$status" -eq 0 ] || return "$status"
-  if printf '%s\n' "$out" | grep -q '^run.sh: skip:'; then
-    # run_row reads the marker only when the row's command fails (as
-    # v3d71_checks): with `return 0` the skip was counted ok.
-    : > "$ROWS/$ROW_SEQ.gap"
-    return 77
-  fi
+  # a skip is a gap (run_row: exit 77), not a pass
+  printf '%s\n' "$out" | grep -q '^run.sh: skip:' && return 77
   printf '%s\n' "$out" | grep -Eq '^run.sh: [0-9]+ ok, 0 failed' || {
     echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
     return 1

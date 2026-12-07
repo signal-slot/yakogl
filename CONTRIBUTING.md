@@ -91,8 +91,14 @@ pull request (step 1 above).
   (tests/<name>.rs)`, reached by a change of the file and by its GPU's
   files. `every-declared` after the features makes every `#[test]` of the
   file required to run and pass; `also <scope>...` adds scopes (`local`,
-  `v3d71`). So a new test row edits only the test file. The rows not moved
-  yet are still written in `tools/check.sh` (issue #25328).
+  `v3d71`). So a new test row edits only the test file.
+- Any other row is a block in the `check.rows` file of the directory it
+  checks (`row:`, `run:`, and where needed `scope:`, `uses:`, `rowkey:`,
+  `needs:`, `quick: no`; `tools/check_rows.py --blocks`). A helper it needs
+  is a script beside it. `needs:` names an input of the host (a variable, a
+  directory, a program, a rustup target, ...) with the gap text the gate
+  prints without it. A row whose command exits 77 is a gap, not a pass. The
+  rows not moved yet are still written in `tools/check.sh` (issue #25328).
 - It is green only at "N ok, 0 failed, 0 gap(s)". A step that could not run
   is a **gap**, and a gap makes the gate red. These need setup: `ZEPHYR_WS`,
   `HAL_NXP_DIR`, `PCO_SHC` (with `GLSLANG`, `GLSL2USC_CACHE`), the PowerVR

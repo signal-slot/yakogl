@@ -15,3 +15,24 @@ scope: mali gltest
 row: test    yakogl-mali-panthor
 run: cargo_test -p yakogl-mali-panthor
 scope: mali gltest
+
+# The crate is built for the board (aarch64 Linux; run-on-board.sh links it
+# static), and the host rows above do not compile its aarch64 cfg arms. clippy
+# does not link: the rustup target is all it needs; without it the row is a
+# gap. The gate compiles and lints the crate for the board's target; the
+# board binary itself is linked by run-on-board.sh (aarch64-linux-gnu-gcc,
+# static) and prints its build line in the board output, so no link row
+# exists: the runners carry no cross gcc, and a row that cannot run is a gap,
+# never a pass.
+# This row is NARROWED (issue #1130 is the reason; drop `--no-deps` when it
+# is fixed). `--no-deps`: the crate links the library (the frame builder,
+# panthor-frame), and the library has never been linted for an aarch64
+# target, where c_char is u8 and eleven `as *const u8` / `as u8` casts are
+# unnecessary (src/util.rs, src/gl/{draw,shader,tf}.rs, ...). The library's
+# aarch64 builds are `cargo check`ed (TARGET_CONFIGS in tools/check.sh); this
+# row lints this crate's own code.
+row: clippy  yakogl-mali-panthor (aarch64-unknown-linux-gnu)
+run: cargo clippy -p yakogl-mali-panthor --all-targets --no-deps --target aarch64-unknown-linux-gnu
+scope: mali gltest
+needs: target aarch64-unknown-linux-gnu
+  clippy  yakogl-mali-panthor (aarch64-unknown-linux-gnu): needs rustup target aarch64-unknown-linux-gnu

@@ -216,9 +216,9 @@ EOF2
 : > "$blk/t/y/gen.sh"
 git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
-want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
-row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}t/x/check.sh${us}two words${us}--flag
-row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check"
+want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
+row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}${us}${us}${us}t/x/check.sh${us}two words${us}--flag
+row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check"
 got=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them"
@@ -315,6 +315,51 @@ a/two.txt	one	all" ] && ok "--claim-changes: a deleted file claims nothing" ||
   { bad "--claim-changes: a deleted file: $got"; cat "$tmp/err"; }
 git -C "$cc" checkout -q -- a/check.rows
 
+# A row's needs of the host (--blocks fields 8 to 10): the needs as written,
+# the gap text of the first one missing here (its ${NAME} values filled in),
+# and `quick: no`. A need is met by any of its alternatives (`or`); the
+# file form is not decided here (check.sh looks when the row runs).
+hn=$tmp/hn
+mkdir -p "$hn/t/d/sub" "$hn/t/corpus" && : > "$hn/t/corpus/a.test" && : > "$hn/t/notexec" &&
+  printf '#!/bin/sh\n' > "$hn/t/tool" && chmod +x "$hn/t/tool" || exit 1
+# host_case <what> <needs lines> <want gap text, or empty> [<env>...]
+host_case() {
+  local what=$1 needs=$2 want=$3 got
+  shift 3
+  printf 'row: tools   h\nrun: true\n%b' "$needs" > "$hn/t/check.rows"
+  rm -rf "$hn/.git" && git -C "$hn" init -q && git -C "$hn" add t || exit 1
+  if ! got=$(cd "$hn" && env "$@" python3 -I "$tool" --blocks 2> "$tmp/err"); then
+    bad "host needs, $what: refused"; cat "$tmp/err"; return
+  fi
+  got=$(printf '%s\n' "$got" | cut -d"$us" -f10)
+  if [ "$got" = "$want" ]; then ok "host needs, $what"; else bad "host needs, $what: gap '$got', want '$want'"; fi
+}
+host_case "a set variable" 'needs: env HN_SET the gap\n' "" HN_SET=1
+host_case "an unset variable: its gap text" 'needs: env HN_SET no HN_SET here\n' "no HN_SET here" -u HN_SET
+host_case "an empty variable is missing" 'needs: env HN_SET no HN_SET here\n' "no HN_SET here" HN_SET=
+host_case "a directory, \${NAME} filled in" 'needs: dir ${HN_D}/sub no sub at ${HN_D}\n' "" HN_D="$hn/t/d"
+host_case "a missing directory: its text with the value" 'needs: dir ${HN_D}/nosub no nosub at ${HN_D}\n' \
+  "no nosub at $hn/t/d" HN_D="$hn/t/d"
+host_case "\${NAME:-default}: the default when unset" 'needs: dir ${HN_D:-t/d}/sub no sub\n' "" -u HN_D
+host_case "an executable file" 'needs: exec t/tool not executable\n' ""
+host_case "a file that is not executable" 'needs: exec t/notexec not executable\n' "not executable"
+host_case "a pattern that matches" 'needs: glob ${HN_C}/*.test no corpus at ${HN_C}\n' "" HN_C="$hn/t/corpus"
+host_case "a pattern that matches nothing" 'needs: glob ${HN_C}/*.test no corpus at '"'"'${HN_C}'"'"'\n' "no corpus at ''" HN_C=
+host_case "a program on PATH" 'needs: program sh no sh\n' ""
+host_case "an alternative that is there" 'needs: program hn-no-such-program or exec t/tool neither\n' ""
+host_case "no alternative there" 'needs: program hn-no-such-program or exec t/notexec neither\n' "neither"
+host_case "a rustup target no toolchain has" 'needs: target hn-no-such-target no hn target\n' "no hn target"
+host_case "the first missing need names the gap" \
+  'needs: env HN_A no HN_A\nneeds: env HN_B no HN_B\n' "no HN_B" -u HN_B HN_A=1
+host_case "a gap text keeps its spacing, continued on the next line" \
+  'needs: env HN_A\n  clippy  a label: no HN_A\n' "clippy  a label: no HN_A" -u HN_A
+printf 'row: tools   h\nrun: true\nneeds: env HN_A no HN_A\nneeds: build/h.bin make it\nquick: no\n' > "$hn/t/check.rows"
+rm -rf "$hn/.git" && git -C "$hn" init -q && git -C "$hn" add t || exit 1
+got=$(cd "$hn" && env -u HN_A python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "row${us}t/check.rows${us}tools   h${us}all${us}${us}${us}build/h.bin${us}make it${us}env HN_A no HN_A${us}no HN_A${us}no${us}true" ] &&
+  ok "host needs: the file need beside them, the needs as written, quick: no" ||
+  { bad "host needs: the fields of a row with every kind of need: $(printf '%s' "$got" | tr "$us" '|')"; cat "$tmp/err"; }
+
 # block_refused <what> <check.rows text> <reason>: the stand-in rows with a
 # file t/z/check.rows of <text> are refused by --blocks, nothing is printed
 block_refused() {
@@ -344,6 +389,13 @@ block_refused "a program path that is not tracked" 'row: tools   z\nrun: t/z/mis
 block_refused "a lane that is not w:NAME or r:NAME" 'row: tools   z\nrun: true\nuses: lane\n' 't/z/check.rows:3: a lane is w:NAME or r:NAME'
 block_refused "a rowkey without its key function" 'row: tools   z\nrun: true\nrowkey: t/z\n' 't/z/check.rows:3: a rowkey starts with a key_* function'
 block_refused "needs without how" 'row: tools   z\nrun: true\nneeds: build/z\n' "t/z/check.rows:3: 'needs:' is a file and how to make it"
+block_refused "a second file need" 'row: tools   z\nrun: true\nneeds: build/a make a\nneeds: build/b make b\n' "t/z/check.rows:4: a second file 'needs:'"
+block_refused "a host need without its gap text" 'row: tools   z\nrun: true\nneeds: env Z\n' "t/z/check.rows:3: 'needs:' is a file"
+block_refused "a host need without its subject" 'row: tools   z\nrun: true\nneeds: dir\n' "t/z/check.rows:3: 'needs:' is a file"
+block_refused "an env need that is no variable name" 'row: tools   z\nrun: true\nneeds: env Z-1 no Z\n' "t/z/check.rows:3: 'needs:' is a file"
+block_refused "an alternative without its subject" 'row: tools   z\nrun: true\nneeds: env Z or dir\n' "t/z/check.rows:3: 'needs:' is a file"
+block_refused "quick other than no" 'row: tools   z\nrun: true\nquick: yes\n' "t/z/check.rows:3: 'quick:' is 'no'"
+block_refused "needs in a claim" 'scope: one\nneeds: env Z no Z\n' "t/z/check.rows:2: 'needs:' in a claim"
 block_refused "paths in a row" 'row: tools   z\nrun: true\npaths: z\n' "t/z/check.rows:1: 'paths:' in a row"
 block_refused "a row key in a claim" 'scope: one\nrun: true\n' "t/z/check.rows:2: 'run:' in a claim"
 block_refused "a continued line first in a block" '  run: true\nrow: tools   z\n' 't/z/check.rows:1: a continued line with no line above it'
