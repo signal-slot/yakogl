@@ -22,6 +22,12 @@
 //!   `shaders.functions.array_arguments.copy_local_inout_on_call_{fragment,vertex}`
 //!   (shape `array_inout`); at the tip their first refusal is the arithmetic
 //!   one, no longer the -0.0 one.
+//! - `fold_c1` .. `fold_c9` (no `c3`, `c6`): a compare of an attribute
+//!   with `-1.5 * <a constant the rule folds exactly>` (`float(2 + 1)`,
+//!   `abs(-2.0)`, a `const int` product, `sign(2.0)`, `max`, `floor`), as
+//!   `?:` and as an `if`; made by plan #377 lower-negzero-r from spike
+//!   negzero2's pairs (negzero N4, "exact fold", glsl.rs
+//!   `Tree::exact_lane`).
 //!
 //! The dEQP pairs are verbatim from the `.qpa` of
 //! `tools/mali/deqp-host-measure.sh` (VK-GL-CTS 93bca018).
@@ -100,6 +106,41 @@ fn negzero_array_inout_vs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_vs");
 }
 
+#[test]
+fn negzero_fold_c1() {
+    mali_ref::assert_matches("deqp_negzero_fold_c1");
+}
+
+#[test]
+fn negzero_fold_c2() {
+    mali_ref::assert_matches("deqp_negzero_fold_c2");
+}
+
+#[test]
+fn negzero_fold_c4() {
+    mali_ref::assert_matches("deqp_negzero_fold_c4");
+}
+
+#[test]
+fn negzero_fold_c5() {
+    mali_ref::assert_matches("deqp_negzero_fold_c5");
+}
+
+#[test]
+fn negzero_fold_c7() {
+    mali_ref::assert_matches("deqp_negzero_fold_c7");
+}
+
+#[test]
+fn negzero_fold_c8() {
+    mali_ref::assert_matches("deqp_negzero_fold_c8");
+}
+
+#[test]
+fn negzero_fold_c9() {
+    mali_ref::assert_matches("deqp_negzero_fold_c9");
+}
+
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
@@ -115,7 +156,17 @@ const REFUSALS: &[(&str, &str)] = &[
 ];
 
 /// The references that compile byte-equal (their tests run).
-const MATCHED: &[&str] = &["deqp_negzero_constglobal_reduced", "deqp_negzero_mainplain_fs"];
+const MATCHED: &[&str] = &[
+    "deqp_negzero_constglobal_reduced",
+    "deqp_negzero_fold_c1",
+    "deqp_negzero_fold_c2",
+    "deqp_negzero_fold_c4",
+    "deqp_negzero_fold_c5",
+    "deqp_negzero_fold_c7",
+    "deqp_negzero_fold_c8",
+    "deqp_negzero_fold_c9",
+    "deqp_negzero_mainplain_fs",
+];
 
 #[test]
 fn refusals_pinned() {

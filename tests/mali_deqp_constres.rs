@@ -68,17 +68,23 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
      * folds the highp tree at fp32 */
     ("cfd_div_highp_mat4", TEXT_MIX, &[EQUAL]),
     ("cfd_trig_fragment_3", TEXT_ARITH, &[]),
-    ("n3_allfeat_vertex_87", TEXT_NZ, &[]),
+    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
+     * the int and bool constants): at the next refusal */
+    ("n3_allfeat_vertex_87", TEXT_PREC, &[]),
     /* past the -0.0 once its dead `if`s are gone (cfdead.rs): the kept `if` */
     ("n3_cond_combined_10", TEXT_CONTROL, &[]),
-    ("n3_cond_fragment_17", TEXT_NZ, &[]),
-    ("n3_cond_vertex_17", TEXT_NZ, &[]),
+    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
+     * the int and bool constants): at the next refusal */
+    ("n3_cond_fragment_17", TEXT_FSOP, &[]),
+    ("n3_cond_vertex_17", TEXT_ARITH, &[]),
     /* past the `lane_tree`/`vectorise` cycle (plan #402 fix-irindex; it
      * was `Defect(LaneCycle)`), at the colour's lanes */
     ("nsz_basic_expression_fragment_4", TEXT_COLOUR, &[TEXT_ALG]),
     ("nzb_allfeat_fragment_5", TEXT_NZ, &[]),
     ("nzb_allfeat_vertex_40", TEXT_NZ, &[]),
-    ("nzd_allfeat_fragment_71", TEXT_NZ, &[]),
+    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
+     * the int and bool constants): at the next refusal */
+    ("nzd_allfeat_fragment_71", TEXT_ARITH, &[]),
     ("rb_allfeat_vertex_14", TEXT_RB, &[]),
     ("rb_allfeat_vertex_54", TEXT_RB, &[]),
     ("rb_invariance_lowp_cse1", TEXT_RB, &[]),
@@ -98,6 +104,7 @@ const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump 
 const TEXT_COLOUR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TEXT_FSOP: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
+const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_FSUNIF: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
