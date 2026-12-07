@@ -12,7 +12,7 @@
 #
 # Nothing is decided beyond what has already left the tree: the scope cut of
 # decision 3 of #1606 (tools/mali/board-ref/, docs/board-sessions/) was
-# applied to the tree itself (docs/release/redaction-audit.md, Part 3), and
+# applied to the tree itself (2026-10-26), and
 # records/* is gitignored, so no tree holds either. The list is therefore
 # empty. Each candidate that is not decided is an owner question under
 # "Undecided" in docs/release/snapshot.md; do not add one here without a

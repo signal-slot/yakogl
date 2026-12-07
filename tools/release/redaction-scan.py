@@ -3,15 +3,15 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Redaction scan of one revision's tree (release checklist line 8).
 
-The classes of docs/release/redaction-audit.md "Part 3", as a scan anyone can
-re-run on any commit without a checkout:
+The classes below, as a scan anyone can re-run on any commit without a
+checkout:
 
     tools/release/redaction-scan.py [REV]       scan REV's tree (default HEAD)
     tools/release/redaction-scan.py --self-test  run the fixtures
 
 The tree of REV is read with `git ls-tree` and `git cat-file` (binary files
-skipped, as `git grep -I` does), with Part 3's exclusions: third_party/ and
-docs/release/redaction-audit.md.
+skipped, as `git grep -I` does), without third_party/ (vendored upstream
+sources, kept as upstream published them).
 
 Classes (severity H or M is a finding, L is information):
 
@@ -49,7 +49,7 @@ scan (exit 2) with the line number, never the entry's text:
     login: <a lab, farm or vendor-image login>     (repeatable)
     lab-host: <a runner, laptop, resource or bridge host name>  (repeatable)
     public-name: <the owner's public name>  (repeatable; an owner-login hit
-                 inside it is a look-alike, as in Part 3)
+                 inside it is a look-alike)
 
 With neither set, the private classes are reported as "not run", never as
 passed. login-at-host still checks root@<host>.
@@ -65,7 +65,7 @@ whole path (`*` matches across `/`); the regex is searched in the line and
 drops a hit its match overlaps. Rules list patterns, never
 secrets.
 
-Every value is printed masked as in the audit: first character, `***`, the
+Every value is printed masked: first character, `***`, the
 length, e.g. `t***[6]`; both sides of an `@` are masked separately. Every
 line the tool prints (paths, hits, the revision, error messages) masks any
 private value in it the same way, in any case and inside longer words.
@@ -94,7 +94,6 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ALLOW = os.path.join(HERE, "redaction-scan.allow")
 EXCLUDE_PREFIXES = ("third_party/",)
-EXCLUDE_PATHS = ("docs/release/redaction-audit.md",)
 ENV_VALUES = "YAKOGL_REDACTION_PRIVATE"
 ENV_FILE = "YAKOGL_REDACTION_PRIVATE_FILE"
 PRIVATE_KEYS = ("owner-login", "public-name", "login", "lab-host")
@@ -383,8 +382,7 @@ def tree_blobs(repo, rev):
             continue
         meta, path = entry.split("\t", 1)
         _, typ, oid = meta.split()
-        if typ != "blob" or path.startswith(EXCLUDE_PREFIXES) \
-                or path in EXCLUDE_PATHS:
+        if typ != "blob" or path.startswith(EXCLUDE_PREFIXES):
             continue
         blobs.append((path, oid))
     return blobs
@@ -451,8 +449,8 @@ def scan(repo, rev, rules, private):
 def report(rev_label, nfiles, result, classes, private, source, out):
     """Print the report; return the exit status."""
     findings = not_run = infos = dropped = 0
-    print("redaction-scan: %s, %d files (third_party/ and %s excluded)"
-          % (rev_label, nfiles, ", ".join(EXCLUDE_PATHS)), file=out)
+    print("redaction-scan: %s, %d files (%s excluded)"
+          % (rev_label, nfiles, ", ".join(EXCLUDE_PREFIXES)), file=out)
     print("private values: %s" % (
         "from %s (%s)" % (source, ", ".join(
             "%s x%d" % (k, len(private[k])) for k in PRIVATE_KEYS if k in private))
@@ -563,7 +561,6 @@ def self_test():
         names["runner"] + ".log": "port " + j(["3593", "5"]) + " in a file named after a lab host\n",
         "logs/" + names["owner"] + "-notes.txt": "only the path names the owner\n",
         "third_party/x.txt": "excluded " + priv4 + "\n",
-        "docs/release/redaction-audit.md": "excluded " + priv4 + "\n",
         "bin.dat": "binary\0" + priv4 + "\n",
     }
     with open(os.path.join(HERE, "testdata", "redaction-scan", "deqp-version.txt"),
@@ -685,8 +682,8 @@ def self_test():
               "an address, the real one beside it is",
               [ln for ln in lines_of(out, "private-ipv4")
                if ln.startswith("src/deqp.txt:")] == ["src/deqp.txt:7  1***[8]"])
-        check("third_party/, the audit and binary files are excluded",
-              not any(("third_party/" in ln or "redaction-audit.md:" in ln
+        check("third_party/ and binary files are excluded",
+              not any(("third_party/" in ln
                        or "bin.dat" in ln) for ln in out.splitlines()
                       if ln.startswith("      ")))
         clear = [priv4, tail4, "someone", "hunter2x", "corp.example", "1a2b3c4d"]
