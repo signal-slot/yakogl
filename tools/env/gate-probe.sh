@@ -22,7 +22,7 @@
 # file cache (echo 1 > drop_caches; dirty pages are written first, so no data
 # is lost) and logs a line in <dir>/cache-trim.log. The trim shows in
 # samples.tsv as memavail_kb jumping up between two samples, and the summary
-# counts the trims.
+# counts the trims; stop waits for the helper's trim in flight to be logged.
 # GATE_PROBE_INTERVAL (seconds, default 30) and GATE_PROBE_ROWS (the rows
 # directory glob, default build/check/tests-*/rows) are for the self-test.
 set -u
@@ -109,25 +109,26 @@ sample_loop() {
 
 summary() {
   local f=$1/samples.tsv
+  # The trims are counted below whether or not a sample was taken.
   if [ ! -s "$f" ] || [ "$(wc -l < "$f")" -lt 2 ]; then
     echo "gate-probe: no samples in $f"
-    return 0
+  else
+    awk -F'\t' '
+      NR == 1 { next }
+      { n++; tot += $3; st += $4; io += $5; cs += $6; cf += $7; ms += $8; mf += $9; is += $10; if_ += $11
+        if ($13 > sw) sw = $13
+        if (mn == 0 || $12 < mn) mn = $12
+        if ($2 > lmax) lmax = $2
+        rows += $15; ru += $14; sl += $2 }
+      END {
+        printf "gate-probe: %d samples\n", n
+        printf "steal %.2f %%, iowait %.2f %% of cpu time\n", tot ? 100 * st / tot : 0, tot ? 100 * io / tot : 0
+        printf "psi cpu some avg %.2f, full avg %.2f; memory some %.2f, full %.2f; io some %.2f, full %.2f (avg10, %%)\n", cs/n, cf/n, ms/n, mf/n, is/n, if_/n
+        printf "load1 mean %.2f, max %.2f\n", sl/n, lmax
+        printf "min MemAvailable %d MiB, max swap used %d MiB\n", mn / 1024, sw / 1024
+        printf "rows at once: mean %.2f; rustc: mean %.2f\n", rows/n, ru/n
+      }' "$f"
   fi
-  awk -F'\t' '
-    NR == 1 { next }
-    { n++; tot += $3; st += $4; io += $5; cs += $6; cf += $7; ms += $8; mf += $9; is += $10; if_ += $11
-      if ($13 > sw) sw = $13
-      if (mn == 0 || $12 < mn) mn = $12
-      if ($2 > lmax) lmax = $2
-      rows += $15; ru += $14; sl += $2 }
-    END {
-      printf "gate-probe: %d samples\n", n
-      printf "steal %.2f %%, iowait %.2f %% of cpu time\n", tot ? 100 * st / tot : 0, tot ? 100 * io / tot : 0
-      printf "psi cpu some avg %.2f, full avg %.2f; memory some %.2f, full %.2f; io some %.2f, full %.2f (avg10, %%)\n", cs/n, cf/n, ms/n, mf/n, is/n, if_/n
-      printf "load1 mean %.2f, max %.2f\n", sl/n, lmax
-      printf "min MemAvailable %d MiB, max swap used %d MiB\n", mn / 1024, sw / 1024
-      printf "rows at once: mean %.2f; rustc: mean %.2f\n", rows/n, ru/n
-    }' "$f"
   if [ -e "$1/cache-trim.log" ]; then
     printf 'cache trims: %d' "$(grep -c "$(printf '\ttrim\t')" "$1/cache-trim.log")"
     grep -q "$(printf '\tno-op\t')" "$1/cache-trim.log" && printf ' (drop_caches not writable: no-op)'
@@ -164,8 +165,11 @@ case "$cmd" in
     fi
     if [ -s "$dir/trim.pid" ]; then
       tpid=$(cat "$dir/trim.pid")
-      case "$tpid" in ''|*[!0-9]*) ;; *) pkill -TERM -P "$tpid" 2>/dev/null; kill "$tpid" 2>/dev/null ;; esac
-      rm -f "$dir/trim.pid"
+      # SIGTERM to the helper alone (not to its sync or drop): it ends the
+      # trim in flight with its log line, then exits and frees its lock.
+      case "$tpid" in ''|*[!0-9]*) ;; *) kill -TERM "$tpid" 2>/dev/null ;; esac
+      flock "$dir/cache-trim.lock" true
+      rm -f "$dir/trim.pid" "$dir/cache-trim.lock"
     fi
     summary "$dir" | tee "$dir/summary.txt"
     ;;
