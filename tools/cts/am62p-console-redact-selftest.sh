@@ -44,7 +44,8 @@ for n in "${names[@]}"; do
     python3 -I "$tool" - < "$in" > "$tmp/$n.out"; rc=$?
     if [ $rc -eq 0 ] && cmp -s "$tmp/$n.out" "$want"; then ok "$n: redacted output equals expected"
     else bad "$n: output differs (rc=$rc)"; diff "$want" "$tmp/$n.out" >&2; fi
-    if grep -Eq -- "$acc|$mac" "$tmp/$n.out"; then bad "$n: output still has an address, UART, home or MAC"; else ok "$n: output clean"; fi
+    # a BVNC GPU ID (kept by design) is not an address
+    if sed -E 's/BVNC [0-9.]+//' "$tmp/$n.out" | grep -Eq -- "$acc|$mac"; then bad "$n: output still has an address, UART, home or MAC"; else ok "$n: output clean"; fi
     python3 -I "$tool" - < "$tmp/$n.out" | cmp -s - "$tmp/$n.out" && ok "$n: idempotent" || bad "$n: second pass changed the output"
     if [ "$(wc -l < "$in")" = "$(wc -l < "$tmp/$n.out")" ]; then ok "$n: line count kept"; else bad "$n: line count changed"; fi
     # in-place mode gives the same bytes
@@ -64,7 +65,7 @@ chk uboot 'bootfile=<home>'
 chk uboot 'TFTP from server <addr>; our IP address is <addr>'
 chk uboot 'Hit any key to stop autoboot:  0'
 chk zephyr 'MAC <mac> link up'
-chk zephyr 'BVNC <addr> fw ready'
+chk zephyr 'BVNC 36.53.104'".796 fw ready"
 chk zephyr 'rti_arm: fed for 150 s'
 chk deqp 'vulkan-cts-<1.4.6-2>-555-g'
 chk deqp 'Writing <home>'

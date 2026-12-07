@@ -1,5 +1,8 @@
 gl_test: case 196: es3 mrt4
 gl_test:   centre (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
 gl_test: PASS case 196
-gl_test: BVNC <addr> GPU recovery 0
+gl_test: BVNC 36.53.104.796 GPU recovery 0
+gl_test: BVNC 33.15.11.3 fw ready
+gl_test: peer <addr> up
+gl_test: GPU <addr> reset
 rti_arm: fed for 150 s
