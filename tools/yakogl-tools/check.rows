@@ -2,3 +2,17 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: toolscrate
+
+# The library's own rows name THIS package's features, so they never build
+# the workspace's other crates. yakogl-tools links the library and calls into
+# it, so a change to a public signature breaks it and every other row still
+# passes: `sema::check` gained a return value and `online-check` went on
+# compiling `Ok(())` until someone ran the binary by hand.
+row: clippy  yakogl-tools
+run: cargo clippy -p yakogl-tools --all-targets
+
+# Clippy alone does not run its tests: the cube helper's level-aware clamp
+# (6874c8ee) changed the GLSL prelude and three glsl::tests stayed red on main
+# under a clean gate.
+row: test    yakogl-tools
+run: cargo_test -p yakogl-tools

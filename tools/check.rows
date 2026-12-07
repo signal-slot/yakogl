@@ -147,3 +147,10 @@ uses: w:tree
 row: tools   check.sh --jobs: the log in order, the counts, a lane
 run: tools/check_pool_selftest.sh
 scope: tools local
+
+# tools/api_coverage.py (the public headers against the library's exports
+# and eglGetProcAddress) on its own stand-in inputs; its two rows on the
+# built archive are in tools/check.sh (they read the capi build's archive).
+row: tools   api_coverage.py self-test
+run: python3 tools/api_coverage.py --self-test
+scope: tools pvr

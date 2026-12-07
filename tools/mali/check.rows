@@ -2,3 +2,69 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: mali
+
+# tools/mali/route.sh measure over the reference directory: the tool runs
+# and gives one row per pair (it compares the two counts itself). The rows
+# are not judged here: the landing rules are `compare` of two trees.
+row: run     mali route.sh measure on tools/mali/testdata (one row per pair)
+run: tools/mali/route.sh measure tools/mali/testdata
+scope: mali local
+
+# The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
+# tests/mali_corpus_diff.rs, checks itself on committed references (its row
+# is in its header); this is the tool's self-test without Mesa or the CTS:
+# the pairing of single shaders and their partners, the dEQP and glmark2
+# inputs, the verdicts and the summary, and the tool as a command on four
+# committed programs (it runs the Rust test on them).
+row: run     mali corpus_diff self-test (four committed programs, no Mesa)
+run: env PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py
+scope: mali local
+
+# src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
+# makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
+# "Used by"); a failing generator prints nothing and so differs too.
+row: gen     src/mali/genxml == tools/mali/gen_pack_rs.py on third_party v10.xml
+run: tools/mali/gen_check.sh pack
+
+# src/shaderc/online/mali/isa/v10.rs is what tools/mali/gen_isa_rs.py makes
+# from the vendored isa-v9-v14.xml and valhall/ISA.xml, byte for byte (the
+# same UPSTREAM "Used by"); the generator exits 1 with no output on any
+# table it cannot vouch for, which differs too.
+row: gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on third_party
+run: tools/mali/gen_check.sh isa
+
+# The Mali tools' own tests, without a Mesa tree (unittest; a failed or
+# erroring test fails the row):
+# pan_ref_diff.py and ref_cases.py: the committed pan_shc outputs
+# (testdata/pan_shc-out) against the committed expect.json (exit 0), mutated
+# copies of it (exit 1), the board's traces and the case list's syntax.
+row: run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)
+run: python3 tools/mali/test_pan_ref_diff.py
+
+# route_cells.py (tools/mali/route.sh compare: the two landing rules of the
+# product route, main -> tip) on synthetic rows.
+row: run     mali route_cells self-test
+run: env PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py
+
+# nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at two
+# points, cut from the shim's prints and normalised) on fbload_fbload's
+# streams against copies normalised by hand (testdata/nir_refs), the
+# committed fbload_fbload.nir.sha, and small dumps and streams.
+row: run     mali nir_refs self-test
+run: env PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py
+
+# sweep_passsets.py (sweep PASS sets across board records, corpus verdicts
+# between revisions) on synthetic records.
+row: run     mali sweep_passsets self-test
+run: python3 -I tools/mali/test_sweep_passsets.py
+
+# sweep-shrink-selftest.py (the --delta records ordered by run date, so no
+# SHRINK; plan #367 sweep-shrink-fix) on synthetic records.
+row: run     mali sweep_shrink self-test
+run: python3 -I tools/mali/sweep-shrink-selftest.py
+
+# valhall_src_info.py (Mesa's valhall.c table as the facts the Mali test
+# compares bir.rs with) on small tables written in the test: it reads the
+# table's layout in full or fails naming the line.
+row: run     mali valhall_src_info self-test
+run: python3 -I tools/mali/test_valhall_src_info.py
