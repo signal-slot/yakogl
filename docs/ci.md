@@ -452,7 +452,7 @@ the cargo that compiled had no token to spare, so it ran one rustc on one
 thread while the other rows waited for its lock on the shared target
 directory or ran tests. The gate compiled on one core of eight. Now
 check.sh's GNU make jobserver (a FIFO in a directory of its own under
-TMPDIR) holds one token per core and is only for the compilers' threads
+TMPDIR, or /tmp when TMPDIR is inside the checkout) holds one token per core and is only for the compilers' threads
 (cargo `-j`, rustc's parallel code generation), and each feature set builds
 in a target directory of its own under `$CARGO_TARGET_DIR/set/` (check.sh,
 `cargo_build`), so rows of different sets compile at the same time and rows
@@ -494,7 +494,11 @@ every build of a fresh unit). Inferred, not observed: the next job's
 own directory under TMPDIR (locked for the run's lifetime, swept by the next
 run only when the lock is free), and the outermost run removes the stored
 warnings before its rows; a build that still cannot open its jobserver
-stays a red row.
+stays a red row. A TMPDIR inside the checkout (a self-test row's, passed on
+to a check.sh the self-test starts) is not used for it: the FIFO goes under
+/tmp (issue #25435). The other directories a run makes (a self-test row's
+TMPDIR, the host-replay self-test's output) are made by mktemp for that
+run, so two runs in one checkout never remove each other's.
 
 **Across machines.** When one machine is not enough, the workflow splits a
 run into shards (one job per scope class: `pvr`, `vivante`, `v3d`,
