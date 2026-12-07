@@ -35,6 +35,9 @@
     any(feature = "gpu-vivante", feature = "gpu-v3d"),
     not(feature = "gpu-powervr")
 ))]
+// The 4.2 table these tests drive (yakogl_backend_v3d) is not in a gpu-v3d71
+// build, which has the 7.1 table instead (src/v3d/backend.rs).
+#![cfg(not(feature = "gpu-v3d71"))]
 #![allow(dead_code)]
 
 #[cfg(feature = "gpu-v3d")]

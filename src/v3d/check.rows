@@ -9,3 +9,25 @@ row: cc      v3d FFI layout pins
 run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
   src/v3d/ffi_layout_check.c
+
+# The Raspberry Pi 5 (V3D 7.1) feature set: the library's tests, whole, and
+# clippy over every target, so a change that stops this set compiling is
+# seen in its pull request (from f5a64ebc4a to issue #25446 it did not
+# compile, and nothing noticed). Its tests/ targets get their row when they
+# pass: issues #25442 and #25443 hold the failing ones.
+row: clippy  host-test,gpu-v3d71,shaderc-online,no-shader-table
+run: cargo clippy --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
+
+row: test    host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib)
+run: cargo_test --no-fail-fast --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table --lib
+
+# The same with `report-es2`: the Pi 5 images report ES 2.0 by default
+# (Kconfig YAKOGL_REPORT_ES2). Its tests/ targets wait for issue #25445.
+row: clippy  host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
+run: cargo clippy --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --all-targets
+
+row: test    host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 (--lib)
+run: cargo_test --no-fail-fast --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2 --lib

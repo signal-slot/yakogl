@@ -28,6 +28,11 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d", feature = "shaderc-online"))]
+// Its 4.2 half compiles and links through the build's online back end
+// (SHC_ONLINE), which in a gpu-v3d71 build is the 7.1 chain (link71), so the
+// 4.2 list would be checked against 7.1 results there. The 7.1 half calls the
+// 7.1 chain directly in every gpu-v3d build.
+#![cfg(not(feature = "gpu-v3d71"))]
 use core::ffi::c_char;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

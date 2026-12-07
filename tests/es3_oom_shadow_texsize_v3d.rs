@@ -22,6 +22,9 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_oom_shadow_texsize_v3d
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test", not(feature = "report-es2")))]
+// The rig it reuses (es3_shadow_texsize_v3d.rs) drives the 4.2 table, which a
+// gpu-v3d71 build does not have.
+#![cfg(not(feature = "gpu-v3d71"))]
 
 #[allow(dead_code)]
 #[path = "es3_shadow_texsize_v3d.rs"]
