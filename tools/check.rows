@@ -130,9 +130,14 @@ scope: tools
 # The gate's own self-tests. The scope self-test: the map --changed selects
 # rows by and the plans of a docs, a V3D, a gl_test and a shared-layer
 # change.
+# It starts about 16 check.sh plans at once (its first `wait`), so it weighs
+# 16 cores in the pool (as many as the pool has, if fewer): about 30 s into
+# the row load1 was 26 to 35 and CPU pressure 81 to 93 % on the 8-core CI
+# machine (gate probe of runs 47806067916, 47785156758, 47800847922).
 row: tools   check.sh --changed: the path-to-scope map and four plans
 run: tools/check_scope_selftest.sh
 scope: tools local
+weight: 16
 
 # cargo_test's cache: a recorded binary is skipped, a new key runs it again,
 # a failing binary is named and never recorded.
@@ -174,3 +179,10 @@ scope: tools local
 row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
 run: python3 -I tools/source_rules.py
 scope: tools treekey mali pvr v3d v3d71 vivante
+
+# The pool's weights: the rows at once never weigh more than the cores, a
+# heavy row waits for the light rows before it and is not passed by those
+# behind it, light rows fill the cores; this tree's rows' weights.
+row: tools   check.sh pool weights: the cores, the order, the rows' weights
+run: tools/check_pool_weight_selftest.sh
+scope: tools local

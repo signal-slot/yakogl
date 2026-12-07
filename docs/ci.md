@@ -441,9 +441,19 @@ an uplifted binary or archive rebuilt per feature set, a generated table
 another row reads, a scratch directory, and the checkout itself for the
 rows that edit it. The list is in `check.sh`; one entry was found by the
 strace survey (yakogl-precompile's tests write fixed paths under
-`build/test-tmp`). The CI runs half the cores as jobs (`gate.yml` sets
-`YAKOGL_CHECK_JOBS` from `nproc`): on 8 cores, 4 jobs
-took half the time of 1 (section 1); more was not measured.
+`build/test-tmp`). The CI runs as many jobs as cores (`gate.yml` sets
+`YAKOGL_CHECK_JOBS` from `nproc`), and the pool also bounds the rows by
+the cores they use: each row has a weight, and the rows at once weigh at
+most the cores (`YAKOGL_CHECK_POOL_CORES`, default `nproc`). A whole-suite
+test row weighs a quarter of the cores, a Zephyr image row 2, a row whose
+block or `weight` line says so its number, every other row 1 (`check.sh`,
+"The pool", has the measurements). So on 8 cores four whole-suite rows
+run at once, as with the 4 jobs before (4 jobs took half the time of 1,
+section 1), and the one-core rows after them run 8 at once, not 4: with
+4 jobs, half the cores were idle for about 3,500 s of a 4,742 s full gate
+(issue #25313). The pool starts rows in the script's order and no row
+passes one that waits, so a heavy row is never starved. Each row's line
+of `build/check-times` gives its CPU seconds (`cpu_s`), to check a weight.
 
 **Compiler slots.** Every compiler cargo starts (rustc, clippy-driver)
 goes through `tools/check_rustc_slot.py` (check.sh sets it as
@@ -932,8 +942,8 @@ policy choice (cancelling would lose the other rows' results).
    counts skipped-by-cache rows separately from the `--changed` skips.
 3. `Cargo.toml`: `[profile.test] opt-level = 3`, with a measurement of the
    four slow binaries before and after in the commit message.
-4. Done: `check.sh` runs rows through a pool (`--jobs`, `gate.yml` sets
-   4), the slow rows outside cargo have input keys, the test binaries'
+4. Done: `check.sh` runs rows through a pool (`--jobs`; `gate.yml` set
+   4, the cores since issue #25313 with the rows' weights), the slow rows outside cargo have input keys, the test binaries'
    tree key holds only what the tests read, and the artefact row builds
    its archives in four directories at once. Measured in section 1: a full
    run on 8 cores 1174 s with one job, 547 to 593 s with four, 87 s when

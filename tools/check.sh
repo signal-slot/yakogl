@@ -863,7 +863,8 @@ skip() {
 # a place in the pool and for earlier rows (`uses`), and what its compilers
 # did: how many, their seconds compiling and waiting for memory, the largest
 # one's peak memory (tools/check_rustc_slot.py), and for a test row the
-# seconds of its build and of its test binaries. The same, one line per row
+# seconds of its build and of its test binaries, and the CPU seconds of its
+# processes (the pool's weights, below). The same, one line per row
 # in the order the rows ended, goes to build/check-times/<pid>.tsv as each
 # row ends, so a cancelled run keeps it too (the CI's artifact).
 gate_t0=$SECONDS
@@ -876,7 +877,7 @@ unset YAKOGL_CHECK_TIMES # this run's file only: a check.sh a row starts has its
 mkdir -p build/check-times "$(dirname "$TIMES")" && for d in build/check-times/*.tsv; do
   [ -e "$d" ] && [ "$d" != "$TIMES" ] && ! kill -0 "$(basename "$d" .tsv)" 2>/dev/null && rm -f "$d"
 done
-printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"
+printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\tcpu_s\n' > "$TIMES"
 
 # A row with no progress is named while it waits. The log prints the rows in
 # the script's order, so one row that never ends stops the log: PR #25319's
@@ -932,10 +933,52 @@ stop_watch() {
 }
 
 # The pool: --jobs N or YAKOGL_CHECK_JOBS=N runs up to N rows at once. The
-# default is 1, the rows one after another. A test row already runs its
-# binaries on every core (cargo_test), so what the pool buys is the rows
-# that use one core for a long time (the table proofs, the Mesa table, the
-# archives, the images) running beside the others.
+# default is 1, the rows one after another.
+#
+# The rows at once are also bounded by the cores they use. Each row has a
+# weight, the cores it keeps busy, and the pool starts the next row only
+# while the weights of the running rows and its own add up to no more than
+# the cores (YAKOGL_CHECK_POOL_CORES, default nproc). One count of rows was
+# wrong for the two kinds of rows a gate has (issue #25313; CI runs
+# 47806067916, 47785156758, 47677217403, 8 cores, 4 rows): in the first
+# ~1,240 s four whole-suite test rows ran and the CPU was full (load1 14 to
+# 15, CPU pressure 51-55 %); in the ~3,500 s after them four one-core rows
+# ran, load1 2 to 5, and half the cores were idle. "--jobs 8" alone would
+# also put eight whole-suite rows at once on the full CPU.
+#
+# The weight comes from what the row runs (row_weight), not from a list of
+# rows:
+#   - a whole-suite test row (cargo_test or mali_known_failures that names
+#     no target: every test binary of a feature set) weighs a quarter of
+#     the cores. One alone does not fill the machine: its build has long
+#     stretches of one compiler. On 8 cores a run of every row (docs/ci.md,
+#     section 1) took 1174 s one row at a time, 877 s with two and 547-593 s
+#     with four; and four whole-suite rows at once fill the CPU (above). So
+#     four of them run at once, as before, and nothing beside them. Their
+#     compilers share the jobserver and the memory slots with every other
+#     row's, as before.
+#   - a Zephyr image row (zephyr_*: west, cmake, ninja) weighs 2: four of
+#     them at once held load1 5 to 9 on 8 cores (run 47806067916).
+#   - every other row weighs 1: a script, a self-test, a row of one test
+#     target, a cargo build or clippy (their compilers take jobserver
+#     tokens, which bound them already). Four of them at once held load1 2
+#     to 5 (the same runs).
+#   - a row that starts several processes itself says so in a `weight N`
+#     line before its step (`weight:` in a check.rows block), with the
+#     measurement in its comment.
+# A weight above the cores counts as the cores, so such a row runs alone.
+#
+# The pool starts the rows in the script's order and never lets a later row
+# pass one that waits: a heavy row that does not fit waits for running rows
+# to end, and no row behind it starts meanwhile. So it starts at the latest
+# when every earlier row has ended; it is never starved by a stream of light
+# rows. The price is cores left idle while it waits, at most the length of
+# the longest earlier row. A row that waits for its lanes (`uses`, below)
+# holds its weight meanwhile, as it held its place in the pool before.
+#
+# Each row's line of build/check-times also gives its CPU seconds (cpu_s,
+# its processes' user and system time), so a weight can be checked against
+# what the row used (cpu_s / ran is its mean of cores busy).
 #
 # Rows that share a path say so in a `uses` line just before the step:
 # `w:NAME` writes it, `r:NAME` reads it. A row starts after the last earlier
@@ -965,6 +1008,10 @@ stop_watch() {
 #   v3d-mesa        build/v3d-check/mesa and build/v3d-check/tmp
 JOBS=${YAKOGL_CHECK_JOBS:-1}
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: --jobs/YAKOGL_CHECK_JOBS '$JOBS' is not a count"; exit 2; }
+POOL_CORES=${YAKOGL_CHECK_POOL_CORES:-$(nproc)}
+[[ $POOL_CORES =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: YAKOGL_CHECK_POOL_CORES '$POOL_CORES' is not a count"; exit 2; }
+# The weight of each running row of the pool, by its pid.
+declare -A POOL_W=()
 
 # The compiler slots. Every compiler cargo starts (rustc, and clippy-driver
 # under `cargo clippy`) goes through tools/check_rustc_slot.py (RUSTC_WRAPPER),
@@ -1131,6 +1178,49 @@ rowkey() { ROW_KEY="$*"; }
 ROW_NEEDS=
 ROW_NEEDS_HOW=
 needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; }
+# weight <N>: the row after it keeps N cores busy (the pool, above).
+ROW_WEIGHT=
+weight() {
+  [[ ${1-} =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: a weight line says '${1-}', not a count of cores" >&2; exit 2; }
+  ROW_WEIGHT=$1
+}
+# row_weight <weight line or empty> <command...>: the row's weight in the
+# pool, at most POOL_CORES (the pool, above).
+row_weight() {
+  local w=$1 a
+  shift
+  if [ -z "$w" ]; then
+    w=1
+    # the runner: past `env NAME=value...` and no_board_env
+    if [ "${1-}" = env ]; then
+      shift
+      while [[ ${1-} == [A-Za-z_]*=* ]]; do shift; done
+    fi
+    [ "${1-}" != no_board_env ] || shift
+    case "${1-}" in
+    cargo_test | mali_known_failures)
+      w=$((POOL_CORES / 4))
+      for a in "${@:2}"; do
+        case "$a" in
+        --test | --test=* | --lib | --bin | --bin=* | --bins | --example | --example=* | --examples | \
+          --bench | --bench=* | --benches | --doc | -p | --package | --package=*) w=1 ;;
+        esac
+      done
+      ;;
+    zephyr_*) w=2 ;;
+    esac
+  fi
+  [ "$w" -ge 1 ] || w=1
+  [ "$w" -le "$POOL_CORES" ] || w=$POOL_CORES
+  echo "$w"
+}
+# pool_weight: the weights of the rows running now (the jobs of this shell
+# are its rows; the stall watcher is disowned).
+pool_weight() {
+  local p sum=0
+  for p in $(jobs -rp); do sum=$((sum + ${POOL_W[$p]-1})); done
+  echo "$sum"
+}
 declare -A LANE_W=() LANE_R=()
 # lane_tag <name> <done-file>...: adds each file to ROW_DEPS as <name>=<file>,
 # so run_row can say which lane a row waited on (lockwait_summary).
@@ -1165,11 +1255,13 @@ lane_deps() {
 # step <label> <command...>
 step() {
   local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h
+  local row_w=$ROW_WEIGHT
   shift
   ROW_USES=
   ROW_KEY=
   ROW_NEEDS=
   ROW_NEEDS_HOW=
+  ROW_WEIGHT=
   local ta pt=
   for ta in "$@"; do
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
@@ -1191,6 +1283,13 @@ step() {
   # its scopes and its test targets (tools/check_scope_selftest.sh).
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
     queue_line "$(printf 'plan  %s\treach %s; tests%s' "$label" "$ROW_SCOPES" "$row_tests")"
+    oks=$((oks + 1))
+    return 0
+  fi
+  # YAKOGL_CHECK_PLAN=weight: each plan line also gives the row's weight in
+  # the pool and its lanes (tools/check_pool_selftest.sh).
+  if [ "${YAKOGL_CHECK_PLAN-}" = weight ]; then
+    queue_line "$(printf 'plan  %s\tweight %s; uses %s' "$label" "$(row_weight "$row_w" "$@")" "$row_uses")"
     oks=$((oks + 1))
     return 0
   fi
@@ -1220,11 +1319,16 @@ step() {
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
   else
     echo "queued $EPOCHREALTIME" > "$ROWS/$n.sched"
-    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
+    # In the script's order: this row waits until it fits, and no later row
+    # starts before it (the pool, above).
+    local w
+    w=$(row_weight "$row_w" "$@")
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ] || [ $(($(pool_weight) + w)) -gt "$POOL_CORES" ]; do
       wait -n
       flush_entries
     done
     run_row "$n" "$ROW_DEPS" "$row_key" "$@" &
+    POOL_W[$!]=$w
   fi
   flush_entries
 }
@@ -1310,6 +1414,9 @@ run_row() (
   else
     echo fail > "$ROWS/$n.verdict"
   fi
+  # The row's CPU time: this process's and that of the processes it waited
+  # for (row_times; the pool's weights, above).
+  times > "$ROWS/$n.cpu"
   # a recording run: the row's label, verdict, process and program
   # (tools/check_reads.py reduce)
   if [ -n "$READS_DIR" ]; then
@@ -1344,6 +1451,9 @@ row_times() {
     -v reached="$(cat "$f.reached")" -v forked="$(cat "$f.forked")" -v started="$(cat "$f.started")" \
     -v ended="$(cat "$f.ended")" -v verdict="$(cat "$f.verdict" 2>/dev/null || echo none)" \
     -v dirs="$(sort -u "$f.sets" 2>/dev/null | paste -sd' ')" '
+    # `times`: user and system time, as 1m2.345s, of the row and its children
+    function secs(t) { split(t, p, "m"); return p[1] * 60 + p[2] }
+    FILENAME ~ /\.cpu$/ { cpu += secs($1) + secs($2); next }
     FILENAME ~ /\.rustc$/ { c++; wait += $2; run += $3; if ($4 > rss) rss = $4; next }
     $1 == "build" { build += $2; next }
     $1 == "tests" { tests += $2; next }
@@ -1353,11 +1463,13 @@ row_times() {
       if (c) line = line sprintf("; %d compiler(s): %.1f compiler-s compiling, %.1f compiler-s waiting for memory, largest %d MB", \
         c, run, wait, rss / 1024)
       if (build != "" || tests != "") line = line sprintf("; build %.1fs, tests %.1fs", build, tests)
+      line = line sprintf("; %.1f CPU s", cpu)
       print line
-      printf "%s\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", \
+      printf "%s\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\t%.1f\n", \
         n, label, reached - t0, started - t0, ended - t0, forked - reached, started - forked, ended - started, \
-        verdict, c, run, wait, rss / 1024, build, tests, dirs
-    }' $([ ! -e "$f.rustc" ] || echo "$f.rustc") $([ ! -e "$f.phases" ] || echo "$f.phases") /dev/null
+        verdict, c, run, wait, rss / 1024, build, tests, dirs, cpu
+    }' $([ ! -e "$f.rustc" ] || echo "$f.rustc") $([ ! -e "$f.phases" ] || echo "$f.phases") \
+      $([ ! -e "$f.cpu" ] || echo "$f.cpu") /dev/null
 }
 
 # report_row <n>: print row <n>'s notes and verdict, and count it.
@@ -1614,7 +1726,7 @@ closure_vars() {
 # at the start (the slots), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2794,6 +2906,48 @@ if [ "${1-}" = "--pool-demo" ]; then
   # the self-test rows run theirs (tools/check_pool_selftest.sh: exit 77 is a
   # gap).
   [ -z "${YAKOGL_DEMO_SELFTEST-}" ] || step "demo    selftest" selftest_row "$YAKOGL_DEMO_SELFTEST"
+  summary
+fi
+# --weight-demo <dir>: rows of weight 1 and one of weight 4 through the pool
+# (tools/check_pool_weight_selftest.sh): three light rows, the heavy row,
+# four light rows. Each row adds its weight to a file of its own in <dir>
+# while it runs and writes to <dir>/log, in order, when it started and
+# ended and the weights and rows it saw running beside it (its own
+# included). The heavy row also spends CPU time (the times table's cpu_s).
+# YAKOGL_DEMO_BAD_WEIGHT=1: a weight line of 0 first (refused).
+if [ "${1-}" = "--weight-demo" ]; then
+  demo=${2:?usage: tools/check.sh --weight-demo <dir>}
+  [ -z "${YAKOGL_DEMO_BAD_WEIGHT-}" ] || weight 0
+  # weight_row <name> <weight> <work>: the row; <work> is a shell command
+  weight_row() {
+    weight "$2"
+    step "demo    $1 (weight $2)" sh -c '
+      d=$1 name=$2 w=$3 work=$4
+      # a row that ends meanwhile removes its file: it is then not counted
+      seen() {
+        s=0 n=0
+        for f in "$d"/run.*; do
+          v=$(cat "$f" 2> /dev/null) && [ -n "$v" ] || continue
+          s=$((s + v)) n=$((n + 1))
+        done
+      }
+      echo "$w" > "$d/run.$name"
+      seen
+      echo "start $name weight $s rows $n" >> "$d/log"
+      i=0
+      while [ $i -lt 6 ]; do
+        sleep 0.2
+        seen
+        echo "beside $name weight $s rows $n" >> "$d/log"
+        i=$((i + 1))
+      done
+      eval "$work"
+      rm -f "$d/run.$name"
+      echo "end $name" >> "$d/log"' - "$demo" "$1" "$2" "$3"
+  }
+  for x in l1 l2 l3; do weight_row "$x" 1 true; done
+  weight_row h 4 'i=0; while [ $i -lt 300000 ]; do i=$((i + 1)); done'
+  for x in l4 l5 l6 l7; do weight_row "$x" 1 true; done
   summary
 fi
 # --cargo-demo <manifest>: three rows that build the crate of <manifest>
@@ -4010,11 +4164,11 @@ else
 fi
 
 # The rows the check.rows files declare, each in the directory of what it
-# checks (`row:`, `run:` and the scope, lanes, input key and needed file of
-# its block; tools/check_rows.py --blocks, issue #25328): so a row is added,
-# changed or removed in its own directory's check.rows, and a helper the row
-# needs is a script beside it. A change of a check.rows file runs the rows
-# whose block it changed (rows_changed_by_script). When the collector
+# checks (`row:`, `run:` and the scope, lanes, input key, needed file and
+# weight in the pool of its block; tools/check_rows.py --blocks, issue
+# #25328): so a row is added, changed or removed in its own directory's
+# check.rows, and a helper the row needs is a script beside it. A change of
+# a check.rows file runs the rows whose block it changed (rows_changed_by_script). When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
@@ -4023,7 +4177,8 @@ if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
     [ -z "${block[4]}" ] || uses "${block[4]}"
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
     [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-    step "${block[2]}" "${block[@]:8}"
+    [ -z "${block[8]}" ] || weight "${block[8]}"
+    step "${block[2]}" "${block[@]:9}"
   done <<< "$block_rows"
 else
   scope all

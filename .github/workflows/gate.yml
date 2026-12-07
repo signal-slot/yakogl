@@ -147,22 +147,20 @@ jobs:
       # the machine lacks them (its comment says why each), and the list the
       # warm check before it reads: the one place both take it from.
       GATE_STEP_BUILDS: "MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU"
-      # Rows at once (tools/check.sh --jobs). Measured on 8 cores (runner A's
-      # count) on fc1bb2a6, every row, empty cache: 1174 s with 1, 877 s
-      # with 2, 547-593 s with 4 (docs/ci.md, section 1). A test row already
-      # uses every core, so more rows mostly overlap the one-core rows; more
-      # than 4 was not measured. The farm's agents keep priority through CPU
-      # weight (docs/ci.md 3.3, "Beside the farm"), not through this count.
-      # The count is not set here: the first step sets it from the machine's
-      # cores (half of them, 4 on 8), so it follows the pool's machine
-      # (tools/env/yakogl-gate.yaml) and not a number in this file. It was a
-      # fixed "4" until 2026-11-13.
+      # Rows at once (tools/check.sh --jobs): as many as the machine has
+      # cores. The pool also bounds the rows by the cores they use (each
+      # row's weight, tools/check.sh "The pool"): a whole-suite test row
+      # weighs a quarter of the cores, so four of them run at once as with
+      # the 4 jobs used until 2026-12 (on 8 cores: 1174 s with 1 job,
+      # 547-593 s with 4, docs/ci.md section 1), and the one-core rows after
+      # them run 8 at once instead of 4 (issue #25313: 4 jobs left half the
+      # cores idle for three quarters of a full gate). The farm's agents keep
+      # priority through CPU weight (docs/ci.md 3.3, "Beside the farm"), not
+      # through this count. The first step sets it from the machine's cores,
+      # so it follows the pool's machine (tools/env/yakogl-gate.yaml).
     steps:
       - name: Rows at once, from the cores
-        run: |
-          jobs=$(( $(nproc) / 2 ))
-          [ "$jobs" -ge 1 ] || jobs=1
-          echo "YAKOGL_CHECK_JOBS=$jobs" >> "$GITHUB_ENV"
+        run: echo "YAKOGL_CHECK_JOBS=$(nproc)" >> "$GITHUB_ENV"
       # Whether the run is needed. A nightly run on a commit that already passed
       # a nightly or a dispatched run proves nothing new; a red earlier run is
       # run again (it may have been the runner's fault). A pull request's run
