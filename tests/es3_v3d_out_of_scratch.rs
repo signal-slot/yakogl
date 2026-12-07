@@ -18,20 +18,20 @@
 //! host tables list it as RC13, code generator). The program is small:
 //! `recipient.frag`, the same program without the three early exits
 //! (`if (injectionSwitch.x > injectionSwitch.y) { break; / return; }`),
-//! links (the control). The fix belongs to plan #365
-//! (src/shaderc/online/v3d/**); `variant_3_is_refused_with_select_out_of_scratch`
-//! flips to `Outcome::Linked` then.
+//! links (the control). Since plan #432's v3d-rc13-scratch the chain gives
+//! back what it no longer reads (src/shaderc/online/v3d/chain.rs,
+//! prepare.rs) and both programs link at the default
+//! (`*_links_at_the_default_scratch`; tests/es3_scratch_v3d_host.rs has the
+//! peaks).
 //!
 //! UA1 `uniform_api.random.83` (same refusal on the board) is generated from
 //! a seed by dEQP's uniform_api random generator (the shaders below are its
 //! logged output). Its vertex shader is 13.8 KB (50 active uniforms: struct
-//! arrays of matrices and samplers); linking it needs about 7.5 MB
-//! of scratch. `random_83_is_refused_with_select_out_of_scratch` pins the
-//! refusal and flips to `Outcome::Linked` with variant_3 when #365 fixes
-//! the arena; `random_25_links` (a 2.6 KB fragment-side case of the same
-//! group) is the control.
+//! arrays of matrices and samplers); linking it needed about 7.4 MB
+//! of scratch, 3.9 MB now; `random_25_links` (a 2.6 KB fragment-side case
+//! of the same group) is the control.
 //!
-//! Both refusals are at the scratch the compiler gets by default
+//! Both refusals were at the scratch the compiler gets by default
 //! (`store::SCRATCH_BYTES`, 4 MiB, the Kconfig default). Since f2fb64c9 the
 //! Pi 4's dEQP images lend it 8 MiB (`driver/samples/zephyr/deqp/boards/rpi_4b.conf`),
 //! and at 8 MiB both programs link (`*_links_in_the_pi4_images_8_mib`), so
@@ -55,10 +55,6 @@ use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The compiler keeps its output in one arena that every compile resets.
 static COMPILING: Mutex<()> = Mutex::new(());
-
-/// The refusal glLinkProgram reports, verbatim.
-const OUT_OF_SCRATCH: &str =
-    "online shaderc: the code generator refused this program (vertex + fragment): Program(Select(OutOfScratch))";
 
 /// `vertexShader.glsl`, verbatim.
 const VERTEX: &str = r####"#version 100
@@ -642,11 +638,11 @@ fn build_in(scratch: usize, vs: &str, fs: &str) -> Outcome {
     }
 }
 
-/// S16 variant_3 is refused at link with the scratch-arena text.
-/// #365 flips this to `Outcome::Linked`.
+/// S16 variant_3, refused at link with `Program(Select(OutOfScratch))` until plan #432's
+/// v3d-rc13-scratch, links at the default scratch.
 #[test]
-fn variant_3_is_refused_with_select_out_of_scratch() {
-    assert_eq!(build(VERTEX, VARIANT_3), Outcome::LinkFail(OUT_OF_SCRATCH.to_string()));
+fn variant_3_links_at_the_default_scratch() {
+    assert_eq!(build(VERTEX, VARIANT_3), Outcome::Linked);
 }
 
 /// Control: the recipient of the same family (no early exits) links.
@@ -655,12 +651,12 @@ fn the_recipient_of_variant_3_links() {
     assert_eq!(build(VERTEX, RECIPIENT), Outcome::Linked);
 }
 
-/// UA1 `uniform_api.random.83` is refused at link with the same scratch-arena
-/// text as variant_3. #365 flips this to `Outcome::Linked` when the arena is
-/// fixed.
+/// UA1 `uniform_api.random.83`, refused at link with the same text as
+/// variant_3 until plan #432's v3d-rc13-scratch, links at the default
+/// scratch.
 #[test]
-fn random_83_is_refused_with_select_out_of_scratch() {
-    assert_eq!(build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT), Outcome::LinkFail(OUT_OF_SCRATCH.to_string()));
+fn random_83_links_at_the_default_scratch() {
+    assert_eq!(build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT), Outcome::Linked);
 }
 
 /// Control: a smaller case of the same group links.

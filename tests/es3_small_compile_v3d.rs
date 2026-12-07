@@ -11,7 +11,8 @@
 //! `tools/cts/host-deqp-run.sh --gpu=v3d --module=gles3 <group>` at e4c06487
 //! agrees: every program of the eight groups compiles and links, but for
 //! variant_3 and uniform_api.random.83 (the host library has the 4 MiB
-//! default).
+//! default), which link at the default too since plan #432's
+//! v3d-rc13-scratch.
 //!
 //! | family (board image, cases) | board refusal at b1b5b845 | now |
 //! |---|---|---|
@@ -20,17 +21,18 @@
 //! | `samplers.multi_tex_3d` (R1, 7) | the same | links since 8ae0a44b |
 //! | `ubo.single_struct_array` (UB3, 4) | fragment "does not fit the scratch arena" at 4 MiB | links at the default 4 MiB since 23edacff |
 //! | `ubo.random` (UB2, 1) | the same | links at the default 4 MiB since 23edacff |
-//! | `uniform_api.random` (UA1, 1) | `Program(Select(OutOfScratch))` | links in the Pi 4 image's 8 MiB (f2fb64c9) |
-//! | `shaders.metamorphic` (S16, 1) | `Program(Select(OutOfScratch))` | links in the Pi 4 image's 8 MiB (f2fb64c9) |
+//! | `uniform_api.random` (UA1, 1) | `Program(Select(OutOfScratch))` | links in the Pi 4 image's 8 MiB (f2fb64c9), at the default 4 MiB since v3d-rc13-scratch |
+//! | `shaders.metamorphic` (S16, 1) | `Program(Select(OutOfScratch))` | links in the Pi 4 image's 8 MiB (f2fb64c9), at the default 4 MiB since v3d-rc13-scratch |
 //! | `shaders.uniform_block` (S32d, 2) | link: name "as long as the reflection's 64-byte name field" | links since 06840143 |
 //!
-//! The two `OutOfScratch` families still need more than the compiler's default
-//! region (`store::SCRATCH_BYTES`, 4 MiB, the Kconfig default): only the
-//! Pi 4's dEQP images lend 8 MiB (`driver/samples/zephyr/deqp/boards/rpi_4b.conf`).
-//! At 4 MiB they are refused, and that is pinned too, so the test says when
-//! the compiler's own use falls under the default (plan #365, issue #1261:
-//! `prepare` keeps a copy of every local per `if` arm, and selection,
-//! allocation and scheduling of a 5,000-operation stage take about 4 MB).
+//! The two `OutOfScratch` families needed more than the compiler's default
+//! region (`store::SCRATCH_BYTES`, 4 MiB, the Kconfig default), which is
+//! why the Pi 4's dEQP images lend 8 MiB
+//! (`driver/samples/zephyr/deqp/boards/rpi_4b.conf`). Since plan #432's
+//! v3d-rc13-scratch the V3D chain gives back what it no longer reads (the
+//! selection levels a program did not fit at, each walk step's tables, the
+//! uniformity question's table) and both link at the default too
+//! (tests/es3_scratch_v3d_host.rs has the peaks).
 //! `metamorphic.synthetic.variant_3` and `uniform_api.random.83` are the
 //! programs `tests/es3_v3d_out_of_scratch.rs` holds verbatim; this test
 //! reads them from that file rather than keeping a second copy.
@@ -133,16 +135,6 @@ fn build_in(scratch: usize, vs: &str, fs: &str) -> Outcome {
         Outcome::Linked
     } else {
         Outcome::LinkFail(text_of(&log))
-    }
-}
-
-/// Whether `o` is a refusal for want of scratch, at compile or at link.
-fn out_of_scratch(o: &Outcome) -> bool {
-    match o {
-        Outcome::Linked => false,
-        Outcome::CompileFail(m) | Outcome::LinkFail(m) => {
-            m.contains("OutOfScratch") || m.contains("does not fit the scratch arena")
-        }
     }
 }
 
@@ -923,14 +915,11 @@ fn uniform_api_random_83_links_in_the_pi4_images_scratch() {
     assert_eq!(build_in(pi4_image_scratch(), held("RANDOM_83_VERTEX"), held("RANDOM_83_FRAGMENT")), Outcome::Linked);
 }
 
-/// Left (plan #365): at the default 4 MiB both are still refused for want of
-/// scratch (variant_3 needs about 5.1 MB, random.83 about 5.8 MB, HOST-ONLY,
-/// e4c06487). When the compiler's own use falls under the default this
-/// fails: drop the 8 MiB from rpi_4b.conf's reasons then.
+/// At the default 4 MiB both link too since plan #432's v3d-rc13-scratch
+/// (variant_3 peaks at 4,032,720 bytes, random.83 at 3,886,984, HOST-ONLY;
+/// they needed about 5.8 MB and 7.4 MB before).
 #[test]
-fn metamorphic_and_uniform_api_still_need_more_than_the_default_scratch() {
-    let v3 = build(held("VERTEX"), held("VARIANT_3"));
-    assert!(out_of_scratch(&v3), "variant_3 at 4 MiB: {v3:?}");
-    let r83 = build(held("RANDOM_83_VERTEX"), held("RANDOM_83_FRAGMENT"));
-    assert!(out_of_scratch(&r83), "random.83 at 4 MiB: {r83:?}");
+fn metamorphic_and_uniform_api_link_at_the_default_scratch() {
+    assert_eq!(build(held("VERTEX"), held("VARIANT_3")), Outcome::Linked);
+    assert_eq!(build(held("RANDOM_83_VERTEX"), held("RANDOM_83_FRAGMENT")), Outcome::Linked);
 }
