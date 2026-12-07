@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The gate rows of the CTS tools (tools/check_rows.py --blocks). This file
+# claims no path: tools/check.rows gives tools/cts/* the tools scope, which
+# is each row's scope here.
+
+# The fault-record decoder repeats constants and word offsets that live in
+# driver/zephyr/lib/board/imx8mp/gc_sample.c. A decoder that has drifted from
+# the writer reports a confident wrong reason, which is worse than no channel
+# at all, so its self-test runs here (six pages, well under a second).
+row: tools   fault-record decoder self-test
+run: python3 tools/cts/fault-record.py --self-test
+
+# The self-test only proves the decoder agrees with ITSELF. This one reads
+# gc_sample.c and checks every word it writes against what the decoder
+# believes, which is what catches a field moving or appearing. It found one
+# the first time it ran: word 14, the map-time uptime, was being written and
+# silently ignored.
+row: tools   fault-record matches its writer
+run: python3 tools/cts/fault-record.py --check-writer
+
+# The Zephyr dEQP tally's two verdicts on a log: MISSING (no summary) and
+# INCOMPLETE (fewer case lines than the summary's "with a result": the
+# serial capture lost lines, which on 2026-09-25 hid 12 mustpass cases
+# behind an exit status of 0).
+row: tools   deqp-uart-tally log verdicts
+run: python3 tools/cts/deqp-uart-tally.py --self-test
+
+# deqp-precision-values.py: out-of-bound got/expected values of precision cases.
+row: tools   deqp-precision-values on synthetic logs
+run: bash tools/cts/deqp-precision-values-selftest.sh
+
+# The common set's tally: board.sh's verdict per row and what it does not
+# say (glmark2 score and scenes, slint probes, gl_test passed of run and the
+# failing cases), on synthetic runs through board.sh's own tally.
+# No input key (about 28 s): it runs tools/board.sh's tally, which runs
+# cargo and git over the whole checkout (strace, 2026-10-12).
+row: tools   common-tally row verdicts
+run: python3 tools/cts/common-tally.py --self-test
+
+# The .qpa rebuilt from a CONFIG_DEQP_ECHO_QPA console: a case whose end
+# or an image the bridge lost is named, never read as a picture.
+row: tools   qpa-from-uart rebuild verdicts
+run: python3 tools/cts/qpa-from-uart.py --self-test
+
+# The GLES3 mustpass list (tools/cts/gen-gles3-mustpass.sh at VK-GL-CTS
+# 93bca01): its count is pinned, so a list regenerated from another
+# checkout fails here until the pin is changed on purpose, and a tally that
+# read a shorter file would never learn of the missing cases.
+row: tools   gles3-mustpass: 42,810 cases, sorted, unique, all GLES3
+run: python3 tools/cts/gles3-mustpass-check.py
+
+# The AM62P GLES3 tree (tools/cts/am62p-gles3-tree.txt) is generated from
+# that list; a hand edit, a case listed twice or in no image, or an image
+# over 2,000 cases fails here, and a case the board's 600 s watchdog cannot
+# fit is split in the generator, not in the table.
+# Keyed by the generator, the list and the table (strace, 2026-10-12).
+row: tools   am62p-gles3-tree: generator self-test and table check
+run: sh -c 'python3 tools/cts/gen-am62p-gles3-tree.py --self-test && python3 tools/cts/gen-am62p-gles3-tree.py --check'
+rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpass.txt tools/cts/am62p-gles3-tree.txt
+
+# tools/cts/es2-tree-gate-selftest.sh: es2-tree-gate.py (the five stage-1
+# fields of a whole dEQP-GLES2 tree record) on synthetic records. Host only.
+# cts-selftest.sh runs it as its check 58 as well, with the count pinned.
+row: tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)
+run: no_board_env bash tools/cts/es2-tree-gate-selftest.sh
+
+# tools/cts/imx8mp-glmark2-dumps.sh --self-test: the i.MX8MP glmark2 frame-
+# dump image builder against stubs and fixture logs: the 33 scenes, selection
+# by label, number and -b argument, the watchdog arm and frame-dump flags in
+# the build line, the UART-console overlay, the escaped effect2d `;`, a board.sh
+# run line with no address, and the dump decode (a damaged dump: exit 1 and a
+# .damaged.png, never a PNG under the record's name). Host only.
+row: tools   imx8mp-glmark2-dumps.sh --self-test (i.MX8MP glmark2 frame-dump image builder, dry run)
+run: no_board_env bash tools/cts/imx8mp-glmark2-dumps.sh --self-test
+
+# tools/cts/imx8mp-glmark2-verdicts.py lints the verdict table of the by-eye
+# note (docs/notes/imx8mp-glmark2-pictures-by-eye.md): 33 scenes, record path,
+# commit, verdict word, dump-versus-photograph shape; its self-test runs the
+# checker on tools/cts/testdata/imx8mp-glmark2-verdicts/. Host only.
+row: tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)
+run: no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
+
+# tools/cts/x2-glmark2-scenes-selftest.sh: the X2 scene runner without a board. Host only.
+row: tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)
+run: no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
+
+# tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
+# rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
+row: tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)
+run: no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+
+row: tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map)
+run: no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
+
+row: tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign)
+run: no_board_env bash tools/cts/imx8mp-gles3-e2e-selftest.sh
+
+row: tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)
+run: no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
+
+row: tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)
+run: no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
+
+row: tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output)
+run: no_board_env bash tools/cts/imx8mp-gles3-issues-selftest.sh
+
+row: tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)
+run: no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
+
+row: tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)
+run: no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
+
+row: tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)
+run: no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
+
+# The AM62P GLES3 stage's tools, each self-test on fixtures or a throwaway
+# tree (tools/cts/<name>-selftest.sh). Host only, no board.
+row: tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)
+run: no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+
+row: tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)
+run: no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+
+row: tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)
+run: no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+
+row: tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)
+run: no_board_env bash tools/cts/check-redaction-selftest.sh
+
+# The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
+# fake board (ssh, scp and deqp-gles2 stubs: a clean run, a crash with
+# resume, a hang, a panthor reset, lost ssh, --dry-run without ssh, the hold
+# deadline, a slice with no host name). Host only, about 20 s.
+row: tools   mali-deqp-selftest.sh (NanoPC-T6 dEQP-GLES2 runner, fake board)
+run: tools/cts/mali-deqp-selftest.sh
+
+# tools/cts/mali-kmsg.py, the panthor kernel message classifier the runner
+# logs per chunk (resets, job timeouts, MMU and CS faults), on its fixtures.
+row: tools   mali-kmsg-selftest.sh (panthor kernel message classifier)
+run: bash tools/cts/mali-kmsg-selftest.sh
+
+# The Mali glmark2 build recipe (--dry-run on stubs), the tally of a run
+# directory and the symbol check of glmark2-es2 against the panthor-gles
+# pair, each on its own fixtures. Host only; a part that needs GLMARK2_SRC or
+# a C compiler prints skip without it, never a gap.
+row: tools   mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run)
+run: no_board_env bash tools/cts/mali-glmark2-build-selftest.sh
+
+row: tools   glmark2-mali-tally-selftest.sh (Mali glmark2 per-scene tally)
+run: no_board_env bash tools/cts/glmark2-mali-tally-selftest.sh
+
+row: tools   glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair)
+run: no_board_env bash tools/cts/glmark2-mali-symbols-selftest.sh
+
+# The rest of the Mali glmark2 tools, each against fake ssh/scp and stubs:
+# the per-scene runner, the read-only preflight, the /boot + U-Boot env +
+# module snapshot, the session wrapper that chains them, and the end to end
+# chain (build --dry-run, runner on the fake board, tally). Host only.
+row: tools   mali-glmark2-selftest.sh (NanoPC-T6 glmark2-es2 runner, fake board)
+run: no_board_env bash tools/cts/mali-glmark2-selftest.sh
+
+row: tools   mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh)
+run: no_board_env bash tools/cts/mali-glmark2-preflight-selftest.sh
+
+row: tools   mali-board-state-selftest.sh (NanoPC-T6 /boot, U-Boot env and module snapshot, fake ssh)
+run: no_board_env bash tools/cts/mali-board-state-selftest.sh
+
+row: tools   mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board)
+run: no_board_env bash tools/cts/mali-glmark2-session-selftest.sh
+
+row: tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end)
+run: no_board_env bash tools/cts/glmark2-mali-e2e-selftest.sh
+
+# tools/cts/mali-testdata-ref71.sh: its refusals (a missing v3d_shc exits 3
+# naming V3D_SHC). Needs no Mesa tree. Host only.
+row: tools   mali-testdata-ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
+run: no_board_env bash tools/cts/mali-testdata-ref71-selftest.sh
