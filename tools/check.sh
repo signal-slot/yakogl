@@ -3147,14 +3147,7 @@ step "test    $PVR_DIVISOR_CONFIG (--lib pvr::backend::)" \
 scope v3d
 V3D_ES2_CONFIG="$V3D_CONFIG,report-es2"
 step "clippy  $V3D_ES2_CONFIG" cargo clippy --no-default-features --features "$V3D_ES2_CONFIG" --all-targets
-step "test    $V3D_ES2_CONFIG (--lib shaderc::online::v3d)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --lib shaderc::online::v3d
-# ES 3.0 4.4.4.2 refuses separate depth and stencil images, so the two v3d
-# regression pins that build them (shared_depthbuffer, zs_keys honouring
-# `split`) compile only under report-es2; no other row runs them.
-step "test    $V3D_ES2_CONFIG (--lib v3d::backend_tests, separate depth/stencil)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --lib \
-  fbos_sharing_a_depth_renderbuffer_with_their_own_stencil a_recreated_stencil_renderbuffer_keeps_the_fbos_depth
+# Its --lib row is declared in src/v3d/check.rows.
 # Plan #360's ES 2.0 answers of the float colour targets (cbf-es2-test): the
 # extensions and the storage refusals a report-es2 build must keep. Two of
 # its tests are #[ignore]d with their reason: GL_EXT_color_buffer_half_float
