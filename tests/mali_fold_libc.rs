@@ -337,8 +337,8 @@ fn the_folds_give_the_host_c_library_s_bits() {
             1 => (-(f32::from_bits(a) * f32::from_bits(b))).to_bits() ^ (rng.next() as u32 & 0xff),
             _ => s32[rng.next() as usize % s32.len()],
         };
-        /* the factors swapped: the fold takes x's NaN first (fold_helpers.rs, fma64) */
-        let want = (m.fmaf)(f32::from_bits(src32(b)), f32::from_bits(src32(a)), f32::from_bits(src32(z))).to_bits();
+        /* Mesa's build calls fmaf(src0, src1, src2) as written at 32 bits */
+        let want = (m.fmaf)(f32::from_bits(src32(a)), f32::from_bits(src32(b)), f32::from_bits(src32(z))).to_bits();
         let open = is_nan32(a) || is_nan32(b) || is_nan32(z);
         c.case(
             &format!("ffma 32 {a:#x} {b:#x} {z:#x}"),
@@ -354,7 +354,7 @@ fn the_folds_give_the_host_c_library_s_bits() {
             1 => (-(f64::from_bits(a) * f64::from_bits(b))).to_bits() ^ (rng.next() & 0xff),
             _ => s64[rng.next() as usize % s64.len()],
         };
-        let want = (m.fma)(f64::from_bits(b), f64::from_bits(a), f64::from_bits(z)).to_bits();
+        let want = (m.fma)(f64::from_bits(a), f64::from_bits(b), f64::from_bits(z)).to_bits();
         let open = is_nan64(a) || is_nan64(b) || is_nan64(z);
         c.case(&format!("ffma 64 {a:#x} {b:#x} {z:#x}"), open, fold(NirOp::Ffma, 64, &[a, b, z]), want);
     }
@@ -392,12 +392,17 @@ fn the_folds_give_the_host_c_library_s_bits() {
 #[test]
 fn the_open_choices_are_the_reference_host_s() {
     #[rustfmt::skip]
-    let cases: [(NirOp, u32, &[u64], u64, &str); 15] = [
-        /* fma: a NaN factor before a NaN addend, quieted; two NaN factors
-         * where Mesa's build swaps them (issue #25377 for the other folds) */
+    let cases: [(NirOp, u32, &[u64], u64, &str); 17] = [
+        /* fma: a NaN factor before a NaN addend, quieted; of two NaN
+         * factors, the second argument's of the C library call, which is
+         * src1 where Mesa's build calls fma(src0, src1, src2) as written
+         * (ffma 32 and 64) and src0 where it swaps them (ffma 16,
+         * f16dot2_fadd), issue #25377 */
         (NirOp::Ffma, 64, &[0x7ff8_0001_0000_0000, 0x3ff0_0000_0000_0000, 0x7ff0_0003_0000_0000], 0x7ff8_0001_0000_0000, "Mesa: quiet x, signalling z give x"),
         (NirOp::Ffma, 64, &[0x3ff0_0000_0000_0000, 0x3ff0_0000_0000_0000, 0x7ff0_0003_0000_0000], 0x7ff8_0003_0000_0000, "Mesa: z alone, quieted"),
         (NirOp::Ffma, 32, &[0x3f80_0000, 0x7fc0_0200, 0x7fc0_0300], 0x7fc0_0200, "Mesa: y before z"),
+        (NirOp::Ffma, 32, &[0x7fc1_2345, 0xff81_2345, 0x3f80_0000], 0xffc1_2345, "Mesa: two NaN factors give y"),
+        (NirOp::Ffma, 64, &[0x7ff8_0000_1234_5678, 0xfff0_0001_2345_6789, 0x3ff0_0000_0000_0000], 0xfff8_0001_2345_6789, "Mesa: two NaN factors give y"),
         (NirOp::Ffma, 16, &[0x7e01, 0x7e02, 0x3c00], 0x7e01, "Mesa: two quiet NaN factors give x"),
         (NirOp::F16dot2Fadd, 32, &[0x7e01, 0x7c02, 0x3f80_0000], 0x7fc0_2000, "Mesa: quiet x, signalling y give x"),
         (NirOp::Ffma, 64, &[0, 0x7ff0_0000_0000_0000, 0x3ff0_0000_0000_0000], 0xfff8_0000_0000_0000, "libm: 0 * inf is the default NaN"),

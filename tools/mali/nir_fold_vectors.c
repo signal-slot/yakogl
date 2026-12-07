@@ -24,7 +24,8 @@
 // conversion limits; for integers 0 and 1, the limits, all ones and bit
 // patterns), then values of a fixed xorshift64 sequence. A one-source
 // opcode gets every input; with more sources the first values of each list
-// are crossed and random picks from the whole lists follow.
+// are crossed and random picks from the whole lists follow, then two NaNs
+// at each pair of sources (nan_pairs).
 //
 // The results depend on the host where they are made (section "What the
 // folds depend on" in nir_fold_vectors.sh); main() refuses another kind of
@@ -259,6 +260,58 @@ one_case(nir_op op, unsigned bit_size, unsigned comps, uint64_t in[][NIR_MAX_VEC
    printf(" %x\n", poison);
 }
 
+/* Two NaNs, different in sign and payload, at one component of two
+ * sources, both ways round; every other source component is one. Which
+ * NaN comes out is the order in which Mesa's build hands the two operands
+ * to the instruction or the C library function (fma, fmaf, fmin, fmax pass
+ * them in the order GCC puts the arguments of a commutative built-in in,
+ * issue #25377). The patterns are NaNs of every format of their width: 8
+ * bits fp8 (e4m3fn, e5m2), 16 bits binary16 and bfloat16, 32 and 64 bits
+ * binary32 and binary64 (the first quiet, the second signalling). No
+ * random value is drawn, so the cases before these do not change. */
+static const uint64_t nan_first[65] = {
+   [8] = 0x7f, [16] = 0x7fc1, [32] = 0x7fc12345, [64] = 0x7ff8000012345678ull,
+};
+static const uint64_t nan_second[65] = {
+   [8] = 0xff, [16] = 0xff81, [32] = 0xff812345, [64] = 0xfff0000123456789ull,
+};
+
+static uint64_t
+one_of(nir_alu_type t, unsigned bits)
+{
+   if (nir_alu_type_get_base_type(t) != nir_type_float)
+      return 1;
+   return bits == 16 ? 0x3c00 : bits == 32 ? 0x3f800000 : 0x3ff0000000000000ull;
+}
+
+static void
+nan_pairs(nir_op op, unsigned bit_size, unsigned comps, const unsigned *n)
+{
+   const nir_op_info *info = &nir_op_infos[op];
+   uint64_t in[NIR_ALU_MAX_INPUTS][NIR_MAX_VEC_COMPONENTS];
+   unsigned bits[NIR_ALU_MAX_INPUTS];
+
+   for (unsigned j = 0; j < info->num_inputs; j++)
+      bits[j] = type_bits(info->input_types[j], bit_size);
+   for (unsigned j1 = 0; j1 < info->num_inputs; j1++) {
+      for (unsigned j2 = j1 + 1; j2 < info->num_inputs; j2++) {
+         if (bits[j1] < 8 || bits[j2] < 8)
+            continue;
+         unsigned nk = n[j1] < n[j2] ? n[j1] : n[j2];
+         for (unsigned k = 0; k < nk; k++) {
+            for (unsigned way = 0; way < 2; way++) {
+               for (unsigned j = 0; j < info->num_inputs; j++)
+                  for (unsigned c = 0; c < n[j]; c++)
+                     in[j][c] = one_of(info->input_types[j], bits[j]);
+               in[j1][k] = (way ? nan_second : nan_first)[bits[j1]];
+               in[j2][k] = (way ? nan_first : nan_second)[bits[j2]];
+               one_case(op, bit_size, comps, in);
+            }
+         }
+      }
+   }
+}
+
 static void
 cases(nir_op op, unsigned bit_size)
 {
@@ -328,6 +381,7 @@ cases(nir_op op, unsigned bit_size)
             in[j][k] = l[j]->v[rng() % l[j]->n];
       one_case(op, bit_size, comps, in);
    }
+   nan_pairs(op, bit_size, comps, n);
 }
 
 int

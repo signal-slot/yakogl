@@ -5599,8 +5599,8 @@ fn evaluate_f16dot2_fadd(num_components: usize, bit_size: u32, _src: &[[u64; 16]
             let mut dst: [f32; 16] = [0.0; 16];
             let mut poison = false;
             let mut acc: f32 = src2[0];
-            acc = h::fma32(src0[0], src1[0], acc);
-            acc = h::fma32(src0[1], src1[1], acc);
+            acc = h::fma32(src1[0], src0[0], acc);
+            acc = h::fma32(src1[1], src0[1], acc);
             dst[0] = acc;
             _dst[0] = u64::from(h::float_to_half(dst[0]));
         }
@@ -5611,8 +5611,8 @@ fn evaluate_f16dot2_fadd(num_components: usize, bit_size: u32, _src: &[[u64; 16]
             let mut dst: [f32; 16] = [0.0; 16];
             let mut poison = false;
             let mut acc: f32 = src2[0];
-            acc = h::fma32(src0[0], src1[0], acc);
-            acc = h::fma32(src0[1], src1[1], acc);
+            acc = h::fma32(src1[0], src0[0], acc);
+            acc = h::fma32(src1[1], src0[1], acc);
             dst[0] = acc;
             _dst[0] = u64::from(dst[0].to_bits());
         }
@@ -5623,8 +5623,8 @@ fn evaluate_f16dot2_fadd(num_components: usize, bit_size: u32, _src: &[[u64; 16]
             let mut dst: [f64; 16] = [0.0; 16];
             let mut poison = false;
             let mut acc: f32 = h::f64_to_f32(src2[0]);
-            acc = h::fma32(src0[0], src1[0], acc);
-            acc = h::fma32(src0[1], src1[1], acc);
+            acc = h::fma32(src1[0], src0[0], acc);
+            acc = h::fma32(src1[1], src0[1], acc);
             dst[0] = h::f32_to_f64(acc);
             _dst[0] = u64::from(dst[0].to_bits());
         }
@@ -6101,7 +6101,7 @@ fn evaluate_f2i16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: i16 = 0;
-                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((16_i32 as u32)) as f64)), (h::u_intn_max((16_i32 as u32)) as f64)) });
+                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((16_i32 as u32)) as f64), h::fmax64((h::u_intn_min((16_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6113,7 +6113,7 @@ fn evaluate_f2i16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: i16 = 0;
-                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((16_i32 as u32)) as f64)), (h::u_intn_max((16_i32 as u32)) as f64)) });
+                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((16_i32 as u32)) as f64), h::fmax64((h::u_intn_min((16_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6125,7 +6125,7 @@ fn evaluate_f2i16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: i16 = 0;
-                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(src0, (h::u_intn_min((16_i32 as u32)) as f64)), (h::u_intn_max((16_i32 as u32)) as f64)) });
+                dst = h::f64_to_i16(if ((h::is_nan(src0) as i16) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((16_i32 as u32)) as f64), h::fmax64(src0, (h::u_intn_min((16_i32 as u32)) as f64))) });
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6221,7 +6221,7 @@ fn evaluate_f2i32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: i32 = 0;
-                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((32_i32 as u32)) as f64)), (h::u_intn_max((32_i32 as u32)) as f64)) });
+                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((32_i32 as u32)) as f64), h::fmax64((h::u_intn_min((32_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6233,7 +6233,7 @@ fn evaluate_f2i32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: i32 = 0;
-                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((32_i32 as u32)) as f64)), (h::u_intn_max((32_i32 as u32)) as f64)) });
+                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((32_i32 as u32)) as f64), h::fmax64((h::u_intn_min((32_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6245,7 +6245,7 @@ fn evaluate_f2i32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: i32 = 0;
-                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(src0, (h::u_intn_min((32_i32 as u32)) as f64)), (h::u_intn_max((32_i32 as u32)) as f64)) });
+                dst = h::f64_to_i32(if ((h::is_nan(src0) as i32) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((32_i32 as u32)) as f64), h::fmax64(src0, (h::u_intn_min((32_i32 as u32)) as f64))) });
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6383,7 +6383,7 @@ fn evaluate_f2i8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: i8 = 0;
-                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((8_i32 as u32)) as f64)), (h::u_intn_max((8_i32 as u32)) as f64)) });
+                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((8_i32 as u32)) as f64), h::fmax64((h::u_intn_min((8_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6395,7 +6395,7 @@ fn evaluate_f2i8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: i8 = 0;
-                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(h::f32_to_f64(src0), (h::u_intn_min((8_i32 as u32)) as f64)), (h::u_intn_max((8_i32 as u32)) as f64)) });
+                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((8_i32 as u32)) as f64), h::fmax64((h::u_intn_min((8_i32 as u32)) as f64), h::f32_to_f64(src0))) });
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6407,7 +6407,7 @@ fn evaluate_f2i8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: i8 = 0;
-                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64(h::fmax64(src0, (h::u_intn_min((8_i32 as u32)) as f64)), (h::u_intn_max((8_i32 as u32)) as f64)) });
+                dst = h::f64_to_i8(if ((h::is_nan(src0) as i8) != 0) { 0.0_f64 } else { h::fmin64((h::u_intn_max((8_i32 as u32)) as f64), h::fmax64(src0, (h::u_intn_min((8_i32 as u32)) as f64))) });
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6584,7 +6584,7 @@ fn evaluate_f2u16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: u16 = 0;
-                dst = h::f64_to_u16(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((16_i32 as u32)) as f64)));
+                dst = h::f64_to_u16(h::fmin64((h::u_uintn_max((16_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6596,7 +6596,7 @@ fn evaluate_f2u16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: u16 = 0;
-                dst = h::f64_to_u16(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((16_i32 as u32)) as f64)));
+                dst = h::f64_to_u16(h::fmin64((h::u_uintn_max((16_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6608,7 +6608,7 @@ fn evaluate_f2u16_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: u16 = 0;
-                dst = h::f64_to_u16(h::fmin64(h::fmax64(src0, 0.0_f64), (h::u_uintn_max((16_i32 as u32)) as f64)));
+                dst = h::f64_to_u16(h::fmin64((h::u_uintn_max((16_i32 as u32)) as f64), h::fmax64(src0, 0.0_f64)));
                 _dst[_i] = u64::from(dst as u16);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6704,7 +6704,7 @@ fn evaluate_f2u32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: u32 = 0;
-                dst = h::f64_to_u32(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((32_i32 as u32)) as f64)));
+                dst = h::f64_to_u32(h::fmin64((h::u_uintn_max((32_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6716,7 +6716,7 @@ fn evaluate_f2u32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: u32 = 0;
-                dst = h::f64_to_u32(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((32_i32 as u32)) as f64)));
+                dst = h::f64_to_u32(h::fmin64((h::u_uintn_max((32_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6728,7 +6728,7 @@ fn evaluate_f2u32_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: u32 = 0;
-                dst = h::f64_to_u32(h::fmin64(h::fmax64(src0, 0.0_f64), (h::u_uintn_max((32_i32 as u32)) as f64)));
+                dst = h::f64_to_u32(h::fmin64((h::u_uintn_max((32_i32 as u32)) as f64), h::fmax64(src0, 0.0_f64)));
                 _dst[_i] = u64::from(dst as u32);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6866,7 +6866,7 @@ fn evaluate_f2u8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_16(_src[0][_i]));
                 let mut dst: u8 = 0;
-                dst = h::f64_to_u8(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((8_i32 as u32)) as f64)));
+                dst = h::f64_to_u8(h::fmin64((h::u_uintn_max((8_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6878,7 +6878,7 @@ fn evaluate_f2u8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f32 = h::f64_to_f32(h::get_float_source_32(_src[0][_i]));
                 let mut dst: u8 = 0;
-                dst = h::f64_to_u8(h::fmin64(h::fmax64(h::f32_to_f64(src0), 0.0_f64), (h::u_uintn_max((8_i32 as u32)) as f64)));
+                dst = h::f64_to_u8(h::fmin64((h::u_uintn_max((8_i32 as u32)) as f64), h::fmax64(h::f32_to_f64(src0), 0.0_f64)));
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -6890,7 +6890,7 @@ fn evaluate_f2u8_sat(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _
                 let mut poison = false;
                 let src0: f64 = h::get_float_source_64(_src[0][_i]);
                 let mut dst: u8 = 0;
-                dst = h::f64_to_u8(h::fmin64(h::fmax64(src0, 0.0_f64), (h::u_uintn_max((8_i32 as u32)) as f64)));
+                dst = h::f64_to_u8(h::fmin64((h::u_uintn_max((8_i32 as u32)) as f64), h::fmax64(src0, 0.0_f64)));
                 _dst[_i] = u64::from(dst as u8);
                 if poison {
                     poison_mask |= 1 << _i;
@@ -8431,7 +8431,7 @@ fn evaluate_ffma(num_components: usize, bit_size: u32, _src: &[[u64; 16]], _dst:
                 let src1: f32 = h::f64_to_f32(h::get_float_source_16(_src[1][_i]));
                 let src2: f32 = h::f64_to_f32(h::get_float_source_16(_src[2][_i]));
                 let mut dst: f32 = 0.0;
-                dst = h::f64_to_f32(h::fma64(h::f32_to_f64(src0), h::f32_to_f64(src1), h::f32_to_f64(src2)));
+                dst = h::f64_to_f32(h::fma64(h::f32_to_f64(src1), h::f32_to_f64(src0), h::f32_to_f64(src2)));
                 _dst[_i] = u64::from(h::float_to_half(dst));
                 if poison {
                     poison_mask |= 1 << _i;
@@ -8481,7 +8481,7 @@ fn evaluate_ffma_weak(num_components: usize, bit_size: u32, _src: &[[u64; 16]], 
                 let src1: f32 = h::f64_to_f32(h::get_float_source_16(_src[1][_i]));
                 let src2: f32 = h::f64_to_f32(h::get_float_source_16(_src[2][_i]));
                 let mut dst: f32 = 0.0;
-                dst = h::f64_to_f32(h::fma64(h::f32_to_f64(src0), h::f32_to_f64(src1), h::f32_to_f64(src2)));
+                dst = h::f64_to_f32(h::fma64(h::f32_to_f64(src1), h::f32_to_f64(src0), h::f32_to_f64(src2)));
                 _dst[_i] = u64::from(h::float_to_half(dst));
                 if poison {
                     poison_mask |= 1 << _i;
