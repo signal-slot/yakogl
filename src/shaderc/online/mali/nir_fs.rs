@@ -15430,6 +15430,7 @@ fn conversion_order(
     f: &Fs<'_>,
     pr: &Pairs,
     roots: [u8; 2],
+    coord_load: Option<u8>,
     conv_form: &mut [[Option<bool>; 4]; MAX_VARYINGS],
 ) -> Result<Conversions, MaliError> {
     let mut out = Conversions {
@@ -15706,6 +15707,21 @@ fn conversion_order(
                 false => c,
             };
             let tree_lane = tree.get(k as usize).is_some_and(|t| t & 1 << c != 0);
+            /* a colour lane of the load a computed coordinate's pair is
+             * converted from stands at the load, after the pair: the link
+             * made the colour's varying and the coordinate's one
+             * (deqp_texcoord_disc_texture, deqp_irx_disc_static_loop
+             * _texture: `V2F32_TO_V2F16 r0, r0^, r1^`, then `FADD.f32
+             * r1.h0, r2^, 0x0.neg` of z, before the coordinate's
+             * `FMA.v2f16`) */
+            if !tree_lane && coord_load == Some(k) {
+                let at = out.at_load.get_mut(k as usize).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                if !at.contains(&c) {
+                    let n_at = at.iter().position(|&x| x == NO_LANE).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    at[n_at] = c;
+                }
+                continue;
+            }
             if !tree_lane && !out.at_store[..out.n].contains(&(k, c)) {
                 *out.at_store.get_mut(out.n).ok_or(MaliError::Defect(Defect::IrIndex))? = (k, c);
                 out.n += 1;
@@ -17344,7 +17360,18 @@ fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
         P::Leaf(Leaf::Lanes { k: j, e, .. }) => j == k || e == k,
         _ => false,
     };
-    let others = pr.nodes[..pr.n].iter().enumerate().any(|(i, n)| i != a as usize && reads_k(n));
+    /* the colour reading the same converted pair, and lane 2 as a word
+     * with a constant, are the coordinate's pair kept live past the
+     * look-up and the lane narrowed apart: the link's one varying for
+     * `v_color = vec4(a_coords.xyz, 1.0)` and `v_coords = a_coords`
+     * (deqp_irx_disc_static_loop_texture: `V2F32_TO_V2F16 r0, r0^, r1^`,
+     * `FADD.f32 r1.h0, r2^, 0x0.neg`, `FMA.v2f16 r2, r0, ..`, then
+     * `MKVEC.v2i16 r1, r1^.h0, u3.w0.h0` and `BLEND @r0:r1`) */
+    let shared = |n: &P| {
+        matches!(*n, P::Leaf(Leaf::Half { k: j, h: 0, swz: Swz::H01 }) if j == k)
+            || matches!(*n, P::Leaf(Leaf::Mk { k: j, c: 2, .. }) if j == k)
+    };
+    let others = pr.nodes[..pr.n].iter().enumerate().any(|(i, n)| i != a as usize && reads_k(n) && !shared(n));
     /* or the narrowed fp32 uniform words of a struct, the factor a `vec2`
      * of [`wide_lane`]s, the addend a half of their [`Leaf::WidePair`]
      * (deqp_newtext_texlanes_struct_sampler_nested's `v_coords.xy * s.b.b +
@@ -17472,6 +17499,13 @@ fn mark(pr: &Pairs, x: u8, live: &mut [bool; MAX_PAIRS]) {
         }
         P::Leaf(_) => {}
     }
+}
+
+/// Where discard node `id` stands: its IR instruction's key, or, in an
+/// unrolled loop, the loop's last instruction's plus the pass, as the
+/// pass's nodes ([`Fs::key`]).
+fn disc_key(f: &Fs<'_>, id: usize) -> u32 {
+    f.key(Val::Lane(id as u16, 0))
 }
 
 /// The fragment program of `f` ([`walk`], [`layout`]) into `p`: the loads
@@ -17901,8 +17935,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
         if f.nir.nodes[id].src[0] == Val::Const(u32::MAX) {
             let zero = cmp_leaf(f, &mut pr, Val::Const(0), ubo)?;
-            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
-                (f.keys[f.origin[id] as usize], Cmpf::Eq, [zero, zero]);
+            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? = (disc_key(f, id), Cmpf::Eq, [zero, zero]);
             demote[nd] = true;
             nd += 1;
             continue;
@@ -17928,8 +17961,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 };
             }
             let zero = cmp_leaf(f, &mut pr, Val::Const(0), ubo)?;
-            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
-                (f.keys[f.origin[id] as usize], cmpf, [zero, zero]);
+            *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? = (disc_key(f, id), cmpf, [zero, zero]);
             *icmp.get_mut(nd).ok_or(MaliError::BlockTableFull)? = Some(s);
             nd += 1;
             continue;
@@ -17951,14 +17983,14 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             }
             let leaf = pr.push(P::Leaf(Leaf::Half { k, h: c / 2, swz: Swz::H01 }), (f.key(cmp.src[1]), 0))?;
             *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? =
-                (f.keys[f.origin[id] as usize], cmpf, [(leaf, Swz::H00), (leaf, Swz::H11)]);
+                (disc_key(f, id), cmpf, [(leaf, Swz::H00), (leaf, Swz::H11)]);
             neg_first[nd] = true;
             nd += 1;
             continue;
         }
         let a = cmp_leaf(f, &mut pr, cmp.src[0], ubo)?;
         let b = cmp_leaf(f, &mut pr, cmp.src[1], ubo)?;
-        *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? = (f.keys[f.origin[id] as usize], cmpf, [a, b]);
+        *discards.get_mut(nd).ok_or(MaliError::BlockTableFull)? = (disc_key(f, id), cmpf, [a, b]);
         nd += 1;
     }
     f.npairs = pr.n;
@@ -18025,7 +18057,19 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             }
         }
     }
-    let conv_order = conversion_order(f, &pr, roots, &mut conv_form)?;
+    /* the load whose converted pair is a computed coordinate's that the
+     * colour reads too ([`varying_coord_tree`]'s shared pair) */
+    let coord_load = match coord {
+        Some((xy, true)) if varying_coord_tree(&pr, xy) => match pr.nodes[xy as usize] {
+            P::Op(Alu::Ffma, [a, ..]) => match pr.nodes[a as usize] {
+                P::Leaf(Leaf::Half { k, .. }) => Some(k),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    };
+    let conv_order = conversion_order(f, &pr, roots, coord_load, &mut conv_form)?;
     /* a coordinate is read as fp32, not converted (one load may be the
      * coordinate of several look-ups: texmore_2's `@r0:r1`) */
     /* a coordinate in lanes 1 and 2 shares its load with lane 0, which
@@ -18183,8 +18227,15 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         }
     }
     let key_of = |at: u16| f.keys.get(at as usize).copied().ok_or(MaliError::Defect(Defect::IrIndex));
+    /* a look-up of an unrolled pass stands among the pass's nodes, which
+     * all stand where the loop's last instruction does ([`walk_loop`],
+     * [`Fs::key`]): after its computed coordinate, before the discard that
+     * reads its texel (deqp_irx_disc_static_loop_texture: `FMA.v2f16` of
+     * `v_coords.xy*0.25+0.5`, then `TEX_SINGLE`, then `DISCARD`) */
+    let unrolled = |t: &TexLookup| f.origin[t.node as usize] != t.at;
     for (j, t) in f.live_look_ups() {
-        events[ne] = (key_of(t.at)?, 0, TEX, j as u8);
+        let at = if unrolled(t) { f.key(Val::Lane(t.node, 0)) } else { key_of(t.at)? };
+        events[ne] = (at, 0, TEX, j as u8);
         ne += 1;
     }
     /* the indexed vec4 element the colour reads (its lanes in a live pair),
@@ -18246,9 +18297,11 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     let frag_event = events.iter().any(|e| e.2 == FRAG);
     let rank = |e: &(u32, u8, u8, u8)| match e.2 {
         CONV => 0,
-        LOAD if frag_event && f.varyings[e.3 as usize].location == FRAG_Z => FRAG + 2,
-        FRAG_WORD => FRAG + 3,
-        w => w + 1,
+        LOAD if frag_event && f.varyings[e.3 as usize].location == FRAG_Z => 2 * (FRAG + 2),
+        FRAG_WORD => 2 * (FRAG + 3),
+        /* an unrolled pass's look-up after the pass's nodes (above) */
+        TEX if f.look_ups.get(e.3 as usize).is_some_and(unrolled) => 2 * (NODE + 1) + 1,
+        w => 2 * (w + 1),
     };
     let org = |e: &(u32, u8, u8, u8)| if e.2 == NODE { pr.org[e.3 as usize] } else { 0 };
     events.sort_unstable_by_key(|e| (e.0, org(e), e.1, rank(e), e.3));
