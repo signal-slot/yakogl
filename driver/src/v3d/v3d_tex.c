@@ -694,6 +694,16 @@ static const struct {
 	[V3D_TEX_FORMAT_ETC2_RG11_SNORM] = { "ETC2_RG11_SNORM",
 					     { V3D_TEXTURE_DATA_FORMAT_SIGNED_RG11_EAC, 16, XY01, 16 }, 4,
 					     false },
+	/* the R32F row's texels as the depth type a shadow look-up needs: the
+	 * TMU applies the sampler's Depth Compare Function only to a depth
+	 * type (Mesa samples Z32_FLOAT as DEPTH_COMP32F, never compares on
+	 * R32F; docs/notes/v3d-shadow.md (g)). Same 4 bytes and return size 32;
+	 * Mesa's swizzle XXXX here, the backend puts the GL swizzle on the
+	 * record as for R32F and D24S8. */
+	[V3D_TEX_FORMAT_Z32F] = { "Z32F",
+				  { V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F, 4,
+				    { V3D_SWIZZLE_RED, V3D_SWIZZLE_RED, V3D_SWIZZLE_RED, V3D_SWIZZLE_RED },
+				    32 } },
 };
 #undef XYZW
 #undef XYZ1

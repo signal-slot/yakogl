@@ -512,7 +512,7 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
         let (type_, swizzle, _, _) = etc2_row(e);
         return (type_, swizzle);
     }
-    match b.format {
+    let (type_, swizzle) = match b.format {
         /* A depth texture as the GL core keeps it (texture.rs: DEPTH_COMPONENT
          * is an R32F look-up). Mesa's row: R32_FLOAT -> R32F, SWIZ_X001,
          * return size 32 (v3dx_format_table.c:91; driver/src/v3d/v3d_tex.c
@@ -521,7 +521,9 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
          * `depth_luminance`, the swizzle XXX1. Mesa's depth formats
          * (DEPTH_COMP16, DEPTH24_X8, DEPTH_COMP32F, v3dx_format_table.c:
          * 149-156) are return size 32 too, so none is cheaper than R32F, which
-         * needs no conversion of the core's texels. */
+         * needs no conversion of the core's texels. A shadow binding reads
+         * the same texels as DEPTH_COMP32F, the swizzle kept ([`depth_type`],
+         * below the match). */
         GLES_TEXFMT_R32F if b.depth_luminance != 0 => (V3D_TEXTURE_DATA_FORMAT_R32F, [R, R, R, V3D_SWIZZLE_ONE]),
         GLES_TEXFMT_R32F => (V3D_TEXTURE_DATA_FORMAT_R32F, [R, Z, Z, V3D_SWIZZLE_ONE]),
         GLES_TEXFMT_L8 => (V3D_TEXTURE_DATA_FORMAT_R8, [R, R, R, V3D_SWIZZLE_ONE]),
@@ -564,6 +566,11 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
         GLES_TEXFMT_RGBA32I => (V3D_TEXTURE_DATA_FORMAT_RGBA32I, int_store_swizzle(b)),
         _ if b.bgra != 0 => (V3D_TEXTURE_DATA_FORMAT_RGBA8, [V3D_SWIZZLE_BLUE, V3D_SWIZZLE_GREEN, R, V3D_SWIZZLE_ONE]),
         _ => (V3D_TEXTURE_DATA_FORMAT_RGBA8, XYZW),
+    };
+    if b.format == GLES_TEXFMT_R32F {
+        (depth_type(b), swizzle)
+    } else {
+        (type_, swizzle)
     }
 }
 
@@ -683,6 +690,32 @@ pub fn sampler(b: &GlesTextureBind) -> V3dSampler {
 
 /// `GlesTextureBind::compare_op`'s bit 4: no compare (GL_NONE).
 pub const COMPARE_OFF: u32 = 16;
+
+/// The TMU type of an R32F (depth) binding: DEPTH_COMP32F when its compare
+/// is on ([`compare_op`] without [`COMPARE_OFF`]), R32F otherwise.
+///
+/// The V3D's TMU applies the sampler record's "Depth Compare Function" only
+/// to a depth type; Mesa samples every depth texture as one (Z32_FLOAT ->
+/// DEPTH_COMP32F, Z16_UNORM -> DEPTH_COMP16, Z24 -> DEPTH24_X8,
+/// v3dx_format_table.c:149-156) and never compares on a colour type. With
+/// the R32F type every look-up of a shadow sampler read the texel instead
+/// of the compare's 0 or 1 (and an R32F texel is not filtered as PCF):
+/// all 432 dEQP-GLES3.functional.texture.shadow cases failed on the Pi 4 at
+/// 87881c78 ("Image verification failed", images T08 and T09), `always`
+/// and `never` on `depth_component32f` with NEAREST included
+/// (docs/notes/v3d-shadow.md (d) and (g)). DEPTH_COMP32F is the same 32
+/// bits of float a texel as R32F, return size 32 as R32F's, so the tiled
+/// copy, the size words and the program's ret32 key do not change; only the
+/// record's type does. A compare-off binding keeps R32F (no change to the
+/// ES 2.0 depth path or to a GL_R32F colour texture). A depth texture read
+/// from its D24S8 buffer is DEPTH24_X8 already ([`depth_buffer_state`]).
+pub fn depth_type(b: &GlesTextureBind) -> u32 {
+    if u32::from(b.compare_op) & COMPARE_OFF == 0 {
+        V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F
+    } else {
+        V3D_TEXTURE_DATA_FORMAT_R32F
+    }
+}
 
 /// The first bit of SAMPLER_STATE's "Depth Compare Function" (start 4, size
 /// 3, v3d_packet.xml:1728), in the record's first 32-bit word.
@@ -1209,13 +1242,17 @@ mod tests {
     /// 1; 4 bytes a texel) on the ES 3.0 surface, and as GL_OES_depth_texture's
     /// luminance (XXX1) where the core asks for it; it needs the 32-bit TMU
     /// output, and no other format here does: sampled only by a look-up
-    /// compiled for it (`refusal_for`), and the other way round.
+    /// compiled for it (`refusal_for`), and the other way round. With the
+    /// compare on (a shadow sampler) the same texels are Mesa's Z32_FLOAT
+    /// row, DEPTH_COMP32F (23), the swizzles kept ([`depth_type`]).
     #[test]
     fn a_depth_textures_r32f_storage_is_mesas_r32_float_row() {
-        let es3 = GlesTextureBind { format: GLES_TEXFMT_R32F, ..bind(4, 4) };
+        let es3 = GlesTextureBind { format: GLES_TEXFMT_R32F, compare_op: COMPARE_OFF as u8, ..bind(4, 4) };
         let es2 = GlesTextureBind { depth_luminance: 1, ..es3 };
         assert_eq!(tmu_format(&es3), (29, [2, 0, 0, 1]));
         assert_eq!(tmu_format(&es2), (29, [2, 2, 2, 1]));
+        assert_eq!(tmu_format(&GlesTextureBind { compare_op: 3, ..es3 }), (23, [2, 0, 0, 1]));
+        assert_eq!(tmu_format(&GlesTextureBind { compare_op: 3 | 8, ..es2 }), (23, [2, 2, 2, 1]));
         assert_eq!(texel_bytes(&es3), 4);
         assert_eq!(layout(&es3).unwrap().cpp, 4, "laid out at 4 bytes a texel");
         assert!(return_32(&es3) && return_32(&es2));

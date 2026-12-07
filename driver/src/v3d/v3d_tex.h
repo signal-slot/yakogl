@@ -233,6 +233,10 @@ bool v3d_tex_layer_offset(const struct v3d_tex_layout *l, uint32_t level, uint32
 /* a D24S8 depth/stencil buffer read as its depth: "X low, D high", the
  * depth in bits 31..8 of each word, as the TLB stores it */
 #define V3D_TEXTURE_DATA_FORMAT_DEPTH24_X8 24
+/* the R32F texels of a depth texture read by a shadow look-up: the TMU
+ * applies the sampler's depth compare only to a depth type (Mesa's
+ * Z32_FLOAT row, v3dx_format_table.c:152) */
+#define V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F 23
 #define V3D_TEXTURE_DATA_FORMAT_R32F  29
 /* the ES 3.0 storage classes (src/backend.rs GLES_TEXFMT_*), each the type
  * of Mesa's row for the same memory layout (v3dx_format_table.c) */
@@ -315,6 +319,9 @@ enum v3d_tex_format_id {
 	V3D_TEX_FORMAT_ETC2_R11_SNORM,  /* COMPRESSED_SIGNED_R11_EAC */
 	V3D_TEX_FORMAT_ETC2_RG11_UNORM, /* COMPRESSED_RG11_EAC */
 	V3D_TEX_FORMAT_ETC2_RG11_SNORM, /* COMPRESSED_SIGNED_RG11_EAC */
+	/* a depth texture's R32F texels read by a shadow look-up: Z32_FLOAT,
+	 * the TMU's DEPTH_COMP32F (the backend's texture::depth_type) */
+	V3D_TEX_FORMAT_Z32F,
 	V3D_TEX_FORMAT_COUNT
 };
 

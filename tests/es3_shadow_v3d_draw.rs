@@ -825,3 +825,168 @@ fn a_sampler_objects_compare_and_a_fixed_point_depth_reach_the_record() {
         glDeleteProgram(p);
     }
 }
+
+/* ---- the texture record's type (fix-shadow, plan #428) ---- */
+
+/// TEXTURE_SHADER_STATE's "Texture Type" (start 100, size 7) and Swizzle R,
+/// G, B, A (start 108, 111, 114, 117; v3d_packet.xml, V3D 4.2) of a packed
+/// record.
+fn type_and_swizzle(rec: u32) -> (u32, [u32; 4]) {
+    let mut lo = [0u8; 16];
+    lo.copy_from_slice(&gpu_bytes(rec, V3D_TEX_STATE_BYTES)[..16]);
+    let x = u128::from_le_bytes(lo);
+    let field = |start: u32, size: u32| ((x >> start) & ((1u128 << size) - 1)) as u32;
+    (field(100, 7), [field(108, 3), field(111, 3), field(114, 3), field(117, 3)])
+}
+
+/// The texture record of the FS binding of unit 0 of each recorded draw,
+/// once the job is done: (its address, its type, its swizzle).
+fn tex_records() -> Vec<(u32, u32, [u32; 4])> {
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    draws()
+        .iter()
+        .filter(|tmu| !tmu.is_empty())
+        .map(|tmu| {
+            let u = tmu.iter().find(|u| u.unit == 0).expect("unit 0 sampled");
+            let (ty, sw) = type_and_swizzle(u.tex_state);
+            (u.tex_state, ty, sw)
+        })
+        .collect()
+}
+
+/// dEQP-GLES3.functional.texture.shadow's three formats (es3fTextureShadowTests.cpp
+/// at 93bca01, :1035-1037): (name, internal format, format, type, the bytes
+/// of one texel of the upload).
+const DEQP_FORMATS: [(&str, GLenum, GLenum, GLenum); 3] = [
+    ("depth_component16", GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT),
+    ("depth_component32f", GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT),
+    ("depth24_stencil8", GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8),
+];
+
+/// The group's three targets: (dEQP group, GL target, the shadow sampler,
+/// the look-up, the non-shadow sampler and its look-up).
+const DEQP_TARGETS: [(&str, GLenum, &str, &str, &str, &str); 3] = [
+    ("2d", GL_TEXTURE_2D, "sampler2DShadow", "texture(t, vec3(v.xy, u_ref))", "sampler2D", "texture(t, v.xy).x"),
+    (
+        "2d_array",
+        GL_TEXTURE_2D_ARRAY,
+        "sampler2DArrayShadow",
+        "texture(t, vec4(v.xy, 1.0, u_ref))",
+        "sampler2DArray",
+        "texture(t, vec3(v.xy, 1.0)).x",
+    ),
+    (
+        "cube",
+        GL_TEXTURE_CUBE_MAP,
+        "samplerCubeShadow",
+        "texture(t, vec4(1.0, v.xy, u_ref))",
+        "samplerCube",
+        "texture(t, vec3(1.0, v.xy)).x",
+    ),
+];
+
+/// A 4x4 depth texture of `target` and dEQP format `f` on unit 0 (two
+/// layers for the array, six faces for the cube), LINEAR / LINEAR as the
+/// group's `linear` cases, GL_REPEAT, the compare mode `compare` and
+/// GL_LESS.
+fn deqp_depth_texture(target: GLenum, f: (&str, GLenum, GLenum, GLenum), compare: GLenum) -> GLuint {
+    let (_, internal, format, ty) = f;
+    /* 16 texels of 4 bytes cover every type's upload (u16, f32, u32 24_8) */
+    let texels = [0x3f00_0000u32; 16 * 2];
+    let px = texels.as_ptr() as *const c_void;
+    let mut t = 0;
+    // SAFETY: plain GL calls; the texels outlive the uploads.
+    unsafe {
+        glGenTextures(1, &mut t);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(target, t);
+        match target {
+            GL_TEXTURE_2D => glTexImage2D(target, 0, internal as GLint, 4, 4, 0, format, ty, px),
+            GL_TEXTURE_2D_ARRAY => glTexImage3D(target, 0, internal as GLint, 4, 4, 2, 0, format, ty, px),
+            _ => {
+                for face in 0..6 {
+                    glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, internal as GLint, 4, 4, 0, format, ty, px);
+                }
+            }
+        }
+        glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR as GLint);
+        glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR as GLint);
+        glTexParameteri(target, GL_TEXTURE_COMPARE_MODE, compare as GLint);
+        glTexParameteri(target, GL_TEXTURE_COMPARE_FUNC, GL_LESS as GLint);
+    }
+    assert_eq!(err(), GL_NO_ERROR, "the {} texture: {:?}", f.0, log_lines());
+    t
+}
+
+/// A shadow draw of every dEQP texture.shadow format on every target (2d,
+/// 2d_array, cube) reads its depth texels through a record of the TMU's
+/// depth type DEPTH_COMP32F (23), the GL core's depth swizzle (R, 0, 0, 1)
+/// kept: the V3D's TMU applies the sampler's Depth Compare Function only to
+/// a depth type, as Mesa samples every depth texture
+/// (v3dx_format_table.c:149-156). Before the fix the record was R32F (29),
+/// a colour type, and all 432 texture.shadow cases failed on the Pi 4 at
+/// 87881c78 (images T08 and T09, `always` and `never` too: no compare at
+/// all). Revert check: `texture::depth_type` returning R32F fails every
+/// row here; without the Z32F row in driver/src/v3d/v3d_tex.c the record
+/// is refused and the draw raises no record at all.
+#[test]
+fn a_shadow_draw_of_each_deqp_format_and_target_reads_depth_comp32f() {
+    let _g = rig();
+    for (group, target, shadow, look_up, _, _) in DEQP_TARGETS {
+        for f in DEQP_FORMATS {
+            let p = program(&fs_of(shadow, look_up), 0.5);
+            let t = deqp_depth_texture(target, f, GL_COMPARE_REF_TO_TEXTURE);
+            draw_triangle(&format!("{group} {}", f.0));
+            let got = tex_records();
+            let what = format!("texture.shadow.{group}.*_{}: {:?}", f.0, log_lines());
+            assert_eq!(got.len(), 1, "{what}");
+            assert_eq!(got[0].1, V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F, "{what}: the record's type");
+            assert_eq!(got[0].2, [2, 0, 0, 1], "{what}: the depth swizzle (d, 0, 0, 1)");
+            DRAWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            // SAFETY: plain GL calls.
+            unsafe {
+                glDeleteTextures(1, &t);
+                glDeleteProgram(p);
+            }
+        }
+    }
+}
+
+/// The same depth texels sampled in one job with the compare off (a
+/// `sampler2D` look-up: the depth itself, ES 3.0.6 3.8.15) and then on (a
+/// `sampler2DShadow` look-up) get two records, R32F then DEPTH_COMP32F, over
+/// one tiled copy (the same base pointer): the job's record cache is keyed
+/// by the TMU type, the kept copy is not. Revert check: without `tmu_type`
+/// in the record key the shadow draw is given the R32F record of the draw
+/// before it.
+#[test]
+fn compare_off_and_on_in_one_job_get_their_own_record_types() {
+    let _g = rig();
+    let (_, target, shadow, look_up, plain, plain_look_up) = DEQP_TARGETS[0];
+    let t = deqp_depth_texture(target, DEQP_FORMATS[1], GL_NONE);
+    let p0 = program(&fs_of(plain, plain_look_up), 0.5);
+    // SAFETY: plain GL calls.
+    unsafe {
+        glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+        glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+    }
+    draw_triangle("compare off");
+    let p1 = program(&fs_of(shadow, look_up), 0.5);
+    // SAFETY: plain GL call.
+    unsafe { glTexParameteri(target, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE as GLint) };
+    draw_triangle("compare on");
+    let got = tex_records();
+    assert_eq!(got.len(), 2, "{:?}", log_lines());
+    assert_eq!(got[0].1, V3D_TEXTURE_DATA_FORMAT_R32F, "compare off: the colour type, as before");
+    assert_eq!(got[1].1, V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F, "compare on: the depth type");
+    assert_ne!(got[0].0, got[1].0, "two records");
+    let base = |rec: u32| u32::from_le_bytes(gpu_bytes(rec, 4).try_into().unwrap()) & !63;
+    assert_eq!(base(got[0].0), base(got[1].0), "one tiled copy of the texels");
+    // SAFETY: plain GL calls.
+    unsafe {
+        glDeleteTextures(1, &t);
+        glDeleteProgram(p0);
+        glDeleteProgram(p1);
+    }
+}
