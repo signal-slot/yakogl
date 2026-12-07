@@ -1801,6 +1801,71 @@ key_host_cc_row() {
 key_perf_page_row() {
   key_toolchain && key_tree "$@" tools/yakogl-tools Cargo.toml Cargo.lock
 }
+# The input key of the table proofs (tools/precompile/prove.sh FEATURES): the
+# tool and the library's rlib it builds and runs (their bytes hold everything
+# they were compiled from), the toolchain (rustc compiles the table against
+# the rlib), and what the tool reads at run time, measured with strace on
+# 2026-10-12 (gpu-vivante,report-es2): the list and its sources
+# (tools/shaders), the pinned counts (tests/fixtures/precompile_counts/) and
+# the refusal lists (tests/fixtures/precompile_*, online_refused_*). Not in
+# the key: the commit and `git status`, which the tool writes into the table
+# as its mark. `--verify`
+# does compare marks, but the two it compares are made by the same row from
+# the same checkout, so the commit's value cannot change the verdict; a
+# checkout that changes during the row can (seen 2026-10-12: a file edited
+# while the GC7000 proof ran gave "+dirty" in one mark only), which is why
+# the rows that edit the checkout run alone (`uses w:tree`).
+key_prove() {
+  local out tool rlib
+  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
+    echo "artefacts of $1: not built (YAKOGL_CHECK_INPUT_KEYS)"
+  else
+    out=$(tools/precompile/prove.sh --artefacts "$1") || return 1
+    read -r tool rlib <<< "$out"
+    key_program tool "$tool" && key_exe rlib "$rlib" || return 1
+  fi
+  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
+    ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
+}
+# The input key of the Mesa table (tools/pco_shc/blobs_repro.sh, the row's
+# program, in the key with its files): the yakogl-tools
+# binary tools/glsl2usc.sh runs (`cargo run`, so its bytes), pco_shc and
+# glslang (their bytes), the variables the tool reads, and the files it
+# reads, measured with strace on 2026-10-12: glsl2usc.sh, the list and its
+# sources (tools/shaders) and the committed table it is compared with. Not
+# in the key: GLSL2USC_CACHE, a memo of pco_shc's output whose entries are
+# keyed by the text, the stage, the variant, the tools' ids and the options
+# (cache_key_material in tools/yakogl-tools/src/glsl2usc.rs), so an entry
+# is what pco_shc makes.
+key_mesa_table() {
+  local exe glslang
+  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
+    echo "yakogl-tools: not built (YAKOGL_CHECK_INPUT_KEYS)"
+  elif [ -n "${YAKOGL_TOOLS-}" ]; then
+    key_program yakogl-tools "$YAKOGL_TOOLS" || return 1
+  else
+    exe=$(cargo build -q -p yakogl-tools --message-format=json | python3 -c '
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "yakogl-tools" and m.get("executable"):
+        print(m["executable"])') || return 1
+    key_program yakogl-tools "$exe" || return 1
+  fi
+  key_program pco_shc "${PCO_SHC-}" || return 1
+  glslang=$(command -v "${GLSLANG:-glslangValidator}") && key_program glslang "$glslang" || return 1
+  env | grep -E '^(PCO_DEBUG|GLSL2USC_OPT|GLSL2USC_UNROLL|GLSL2USC_KEEP|YAKOGL_TOOLS_ROOT)=' | sort
+  key_tree tools/pco_shc/blobs_repro.sh tools/glsl2usc.sh tools/shaders tests/reference/blobs.rs
+}
+# The input key of the partial render's load shader
+# (tools/pco_shc/spm_load_check.sh): the capture program it runs, found as
+# that script finds it, the script and the files it reads.
+key_spm_load() {
+  local cap
+  cap=$(tools/pco_shc/spm_load_check.sh --capture) || return 1
+  key_program capture_spm_load "$cap" || return 1
+  key_tree tools/pco_shc/spm_load_check.sh tools/pco_shc/gen_spm_load.py tools/pco_shc/spm_load
+}
 
 # The target directories: one per build that rows can share.
 #
@@ -4196,150 +4261,10 @@ fi
 # the probes and the boards.
 
 
-# The precompiled tables (yakogl-precompile, tools/precompile/prove.sh): for
-# each build, the whole list's table made twice is the same bytes, each of
-# its rows is what the compiler makes for that row alone in a fresh cache,
-# each source's row and code-byte counts in it and in two applications'
-# sublists (femtovg; gl_test's ES 1.00 build) are the run's file under
-# tests/fixtures/precompile_counts/, and it compiles against the library. Measured on a warm tree, the tool's
-# build for each feature set included: 51 s (PowerVR), 164 s (GC7000), 35 s
-# and 5 s (their ES 2.0 builds), so not in --quick.
-#
-# Then the Mesa table from the same list: tools/glsl2usc.sh, which reads its
-# inputs and variants from tools/shaders/precompiled.list, regenerates
-# tests/reference/blobs.rs byte for byte with the toolchain the table records
-# (PCO_SHC; GLSLANG; GLSL2USC_CACHE keeps a rerun at about 3.5 minutes).
-# Without PCO_SHC the row is a gap: the list's PowerVR half was not shown to
-# be the committed table's.
-# The input key of the table proofs (tools/precompile/prove.sh FEATURES): the
-# tool and the library's rlib it builds and runs (their bytes hold everything
-# they were compiled from), the toolchain (rustc compiles the table against
-# the rlib), and what the tool reads at run time, measured with strace on
-# 2026-10-12 (gpu-vivante,report-es2): the list and its sources
-# (tools/shaders), the pinned counts (tests/fixtures/precompile_counts/) and
-# the refusal lists (tests/fixtures/precompile_*, online_refused_*). Not in
-# the key: the commit and `git status`, which the tool writes into the table
-# as its mark. `--verify`
-# does compare marks, but the two it compares are made by the same row from
-# the same checkout, so the commit's value cannot change the verdict; a
-# checkout that changes during the row can (seen 2026-10-12: a file edited
-# while the GC7000 proof ran gave "+dirty" in one mark only), which is why
-# the rows that edit the checkout run alone (`uses w:tree`).
-key_prove() {
-  local out tool rlib
-  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
-    echo "artefacts of $1: not built (YAKOGL_CHECK_INPUT_KEYS)"
-  else
-    out=$(tools/precompile/prove.sh --artefacts "$1") || return 1
-    read -r tool rlib <<< "$out"
-    key_program tool "$tool" && key_exe rlib "$rlib" || return 1
-  fi
-  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
-    ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
-}
-# The input key of the Mesa table (mesa_table_repro): the yakogl-tools
-# binary tools/glsl2usc.sh runs (`cargo run`, so its bytes), pco_shc and
-# glslang (their bytes), the variables the tool reads, and the files it
-# reads, measured with strace on 2026-10-12: glsl2usc.sh, the list and its
-# sources (tools/shaders) and the committed table it is compared with. Not
-# in the key: GLSL2USC_CACHE, a memo of pco_shc's output whose entries are
-# keyed by the text, the stage, the variant, the tools' ids and the options
-# (cache_key_material in tools/yakogl-tools/src/glsl2usc.rs), so an entry
-# is what pco_shc makes.
-key_mesa_table() {
-  local exe glslang
-  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
-    echo "yakogl-tools: not built (YAKOGL_CHECK_INPUT_KEYS)"
-  elif [ -n "${YAKOGL_TOOLS-}" ]; then
-    key_program yakogl-tools "$YAKOGL_TOOLS" || return 1
-  else
-    exe=$(cargo build -q -p yakogl-tools --message-format=json | python3 -c '
-import json, sys
-for line in sys.stdin:
-    m = json.loads(line)
-    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "yakogl-tools" and m.get("executable"):
-        print(m["executable"])') || return 1
-    key_program yakogl-tools "$exe" || return 1
-  fi
-  key_program pco_shc "${PCO_SHC-}" || return 1
-  glslang=$(command -v "${GLSLANG:-glslangValidator}") && key_program glslang "$glslang" || return 1
-  env | grep -E '^(PCO_DEBUG|GLSL2USC_OPT|GLSL2USC_UNROLL|GLSL2USC_KEEP|YAKOGL_TOOLS_ROOT)=' | sort
-  key_tree tools/glsl2usc.sh tools/shaders tests/reference/blobs.rs
-}
-mesa_table_repro() {
-  local out=build/mesa-repro/blobs.rs log=build/mesa-repro/glsl2usc.log
-  mkdir -p build/mesa-repro && rm -f "$out"
-  if ! env -u GLSL2USC_NEW_REFERENCE GLSL2USC_OUT="$PWD/$out" tools/glsl2usc.sh >"$log" 2>&1; then
-    tail -20 "$log"
-    return 1
-  fi
-  # The rows are the reference. The header's `// toolchain:` line names the
-  # pco_shc and glslang BINARIES (the first 12 hex digits of their SHA-256),
-  # and two hosts' builds of one Mesa source differ in that hash while every
-  # USC row is the same (tools/pco_shc/build_pco_shc.sh, 2026-10-07 vs
-  # 2026-10-10). So the ids are printed as provenance and the rows are
-  # compared byte for byte; a pco_shc whose rows differ still fails here.
-  local recorded here
-  recorded=$(grep -m1 '^// toolchain: ' tests/reference/blobs.rs | cut -c15-)
-  here=$(grep -m1 '^// toolchain: ' "$out" | cut -c15-)
-  cmp <(grep -v '^// toolchain: ' "$out") <(grep -v '^// toolchain: ' tests/reference/blobs.rs) || {
-    echo "the table glsl2usc.sh makes from precompiled.list is not tests/reference/blobs.rs (log: $log)"
-    echo "  recorded toolchain: $recorded"
-    echo "  this host:          $here"
-    return 1
-  }
-  echo "$(grep -c '^    ShcBlob {$' "$out") rows, byte for byte (recorded $recorded; this host $here)"
-}
-if [ "$QUICK" -eq 0 ]; then
-  for f in gpu-powervr gpu-vivante gpu-powervr,report-es2 gpu-vivante,report-es2; do
-    scope "$(config_scopes "$f")" precompile
-    uses w:precompile-bin
-    rowkey key_prove "$f"
-    step "gen     precompiled table $f: deterministic, rows == fresh compiles, counts pinned, compiles" \
-      tools/precompile/prove.sh "$f"
-  done
-  scope pvr precompile
-  if [ -n "${PCO_SHC-}" ] && [ -x "${PCO_SHC-}" ]; then
-    rowkey key_mesa_table
-    step "gen     tests/reference/blobs.rs == tools/glsl2usc.sh on precompiled.list (pco_shc)" mesa_table_repro
-  else
-    gap "tests/reference/blobs.rs from precompiled.list: no pco_shc at PCO_SHC='${PCO_SHC-}' (set PCO_SHC, GLSLANG, GLSL2USC_CACHE): the list was NOT shown to make the committed table"
-  fi
-  # The partial render's load shader (tools/pco_shc/spm_load/) regenerated
-  # with the same Mesa build's capture_spm_load (tools/pco_shc/README.md)
-  # and compared byte for byte. The program is tools/cts/deps.toml's
-  # PCO_SPM_LOAD_CAPTURE (deps-env.sh prints it; `deps-env.sh --check` says
-  # missing on a host prepared before the entry, and `--build
-  # PCO_SPM_LOAD_CAPTURE` makes it beside pco_shc); without the variable it
-  # is looked for beside PCO_SHC: the tools/README.md form (PCO_SHC in the
-  # build directory, or a link into it), then the deps layout's tree at
-  # <PCO_SHC's directory>.src. Without PCO_SHC the row is a gap; with a
-  # PCO_SHC and no program (a host prepared before the entry) the row is a
-  # gap naming the build, never a pass.
-  spm_load_capture() {
-    local p
-    for p in "${PCO_SPM_LOAD_CAPTURE-}" \
-             "$(dirname "$(readlink -f "$PCO_SHC")")/capture_spm_load" \
-             "$(dirname "$PCO_SHC").src/mesa-26.2.1/build/src/imagination/vulkan/capture_spm_load"; do
-      if [ -n "$p" ] && [ -x "$p" ]; then echo "$p"; return 0; fi
-    done
-    return 1
-  }
-  key_spm_load() {
-    key_program capture_spm_load "$1" || return 1
-    key_tree tools/pco_shc/gen_spm_load.py tools/pco_shc/spm_load
-  }
-  scope pvr
-  if [ -z "${PCO_SHC-}" ] || [ ! -x "${PCO_SHC-}" ]; then
-    gap "tools/pco_shc/spm_load from capture_spm_load: no pco_shc at PCO_SHC='${PCO_SHC-}' (set PCO_SHC): the load shader was NOT shown to be what Mesa's pco makes"
-  elif spm_load_cap=$(spm_load_capture); then
-    rowkey key_spm_load "$spm_load_cap"
-    step "gen     tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build)" \
-      python3 tools/pco_shc/gen_spm_load.py capture "$spm_load_cap" --check
-  else
-    gap "tools/pco_shc/spm_load from capture_spm_load: no capture_spm_load at PCO_SPM_LOAD_CAPTURE='${PCO_SPM_LOAD_CAPTURE-}' or beside PCO_SHC='$PCO_SHC' (tools/cts/deps-env.sh --build PCO_SPM_LOAD_CAPTURE, or ninja -C <mesa>/build src/imagination/vulkan/capture_spm_load in a tree built by tools/pco_shc/build_pco_shc.sh): the load shader was NOT shown to be what Mesa's pco makes"
-  fi
-fi
+# The table proofs are rows of tools/precompile/check.rows (prove.sh) and
+# tools/pco_shc/check.rows (the Mesa table and the partial render's load
+# shader); their input keys (key_prove, key_mesa_table, key_spm_load) are
+# with the other keys, above the rows.
 
 # glmark2's shaders through the online compiler of each back end
 # (tests/glmark2_corpus.rs). The corpus is GPL-3.0 text and never committed:

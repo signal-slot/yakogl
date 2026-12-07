@@ -20,6 +20,32 @@ run: python3 tools/pco_shc/gen_usc_blobs.py render --check
 # registers the metadata names and nothing past the block the PDS program
 # DMAs, and write pixel output 0; the size and the sha256 are the
 # metadata's. No Mesa build; that the words are what this Mesa's pco makes
-# is the capture --check row of tools/check.sh (PCO_SHC).
+# is the capture --check row below (PCO_SHC).
 row: gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds
 run: python3 tools/pco_shc/gen_spm_load.py check
+
+# The Mesa table from the source list: tools/glsl2usc.sh, which reads its
+# inputs and variants from tools/shaders/precompiled.list, regenerates
+# tests/reference/blobs.rs byte for byte with the toolchain the table records
+# (blobs_repro.sh). Without PCO_SHC the row is a gap: the list's PowerVR half
+# was not shown to be the committed table's. Not in --quick (about 3.5
+# minutes with GLSL2USC_CACHE).
+row: gen     tests/reference/blobs.rs == tools/glsl2usc.sh on precompiled.list (pco_shc)
+run: tools/pco_shc/blobs_repro.sh
+scope: pvr precompile
+rowkey: key_mesa_table
+needs: exec ${PCO_SHC} tests/reference/blobs.rs from precompiled.list: no pco_shc at PCO_SHC='${PCO_SHC}'
+  (set PCO_SHC, GLSLANG, GLSL2USC_CACHE): the list was NOT shown to make the committed table
+quick: no
+
+# The partial render's load shader (spm_load/) regenerated with the same Mesa
+# build's capture_spm_load and compared byte for byte (spm_load_check.sh:
+# with PCO_SHC and without the program, a gap naming the build). Without
+# PCO_SHC the row is a gap.
+row: gen     tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build)
+run: tools/pco_shc/spm_load_check.sh
+scope: pvr
+rowkey: key_spm_load
+needs: exec ${PCO_SHC} tools/pco_shc/spm_load from capture_spm_load: no pco_shc at PCO_SHC='${PCO_SHC}'
+  (set PCO_SHC): the load shader was NOT shown to be what Mesa's pco makes
+quick: no

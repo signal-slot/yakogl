@@ -62,3 +62,40 @@ row: gen     src/vivante/internal.rs == yakogl-precompile --internal (our compil
 run: cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
 scope: precompile pvr vivante
 uses: w:precompile-bin
+
+# The precompiled tables (prove.sh): for each build, the whole list's table
+# made twice is the same bytes, each of its rows is what the compiler makes
+# for that row alone in a fresh cache, each source's row and code-byte
+# counts in it and in two applications' sublists (femtovg; gl_test's ES
+# 1.00 build) are the run's file under tests/fixtures/precompile_counts/, and
+# it compiles against the library. Measured on a warm tree, the tool's build
+# for each feature set included: 51 s (PowerVR), 164 s (GC7000), 35 s and 5 s
+# (their ES 2.0 builds), so not in --quick. The input key is tools/check.sh's
+# key_prove.
+row: gen     precompiled table gpu-powervr: deterministic, rows == fresh compiles, counts pinned, compiles
+run: tools/precompile/prove.sh gpu-powervr
+scope: pvr precompile
+uses: w:precompile-bin
+rowkey: key_prove gpu-powervr
+quick: no
+
+row: gen     precompiled table gpu-vivante: deterministic, rows == fresh compiles, counts pinned, compiles
+run: tools/precompile/prove.sh gpu-vivante
+scope: vivante precompile
+uses: w:precompile-bin
+rowkey: key_prove gpu-vivante
+quick: no
+
+row: gen     precompiled table gpu-powervr,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
+run: tools/precompile/prove.sh gpu-powervr,report-es2
+scope: pvr precompile
+uses: w:precompile-bin
+rowkey: key_prove gpu-powervr,report-es2
+quick: no
+
+row: gen     precompiled table gpu-vivante,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
+run: tools/precompile/prove.sh gpu-vivante,report-es2
+scope: vivante precompile
+uses: w:precompile-bin
+rowkey: key_prove gpu-vivante,report-es2
+quick: no
