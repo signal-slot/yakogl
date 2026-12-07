@@ -10,7 +10,7 @@ The AM62P integer cube, 2D-array and 3D sampler fails (K1, K1b): 204
 such a sample, the fix at the tip (a host claim) and the expected board
 outcome.
 
-Causes K1 and K1b of `docs/es3/am62p-gles3-notpass.tsv` (texture-failure-map.md
+Causes K1 and K1b of `e28bcdcf6:docs/es3/am62p-gles3-notpass.tsv` (texture-failure-map.md
 section 2.2.1): 204 dEQP-GLES3 `texture.specification` cases that failed
 with "Compile failed at sglrGLContext.cpp:863" because the PowerVR online
 compiler refused an integer sampler on a cube, a 2D array or a 3D texture.
@@ -33,7 +33,7 @@ Commits named here:
 
 ## 1. The cases
 
-`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`
+`python3 -I tools/cts/am62p-notpass-causes.py <(git show e28bcdcf6:docs/es3/am62p-gles3-notpass.tsv)`
 gives `K1 200` and `K1b 4`. The rules are at
 `tools/cts/am62p-notpass-causes.py:49-54`. All 204 are `Fail`, "Compile
 failed at sglrGLContext.cpp:863". They come from TSV rows 22-45 (build

@@ -131,7 +131,7 @@ U8 / U8U8 channel order as `texstate.xml` says. The board result below does.
 
 ### 4.2 Board, build `b25997e4`
 
-`docs/es3/am62p-gles3-notpass.tsv` at the tip has no `texture.swizzle` line.
+`2116aee8e:docs/es3/am62p-gles3-notpass.tsv` has no `texture.swizzle` line.
 The group is in row 40 of `tools/cts/am62p-gles3-tree.txt`
 (`texture.specification.*,texture.swizzle.*,texture.units.*,texture.vertex.*`),
 which the session of 2026-11-28 ran on the Verdin AM62P from a `b25997e4`

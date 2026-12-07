@@ -13,7 +13,7 @@ their host tests and what only a board can say. Design only, nothing run.
 
 Plan #400, item design-tfilter. Cause T-FILTER of
 `tools/cts/am62p-notpass-causes.py` takes 244 `Fail` lines of
-`docs/es3/am62p-gles3-notpass.tsv`, all "Image verification failed". This
+`8133f9a20:docs/es3/am62p-gles3-notpass.tsv`, all "Image verification failed". This
 note splits them into nine sub-causes, says for each whether the origin/main
 tip fixes it, and gives the fix design for the rest. It changes no code.
 
@@ -48,7 +48,7 @@ are to `es3fTextureFilteringTests.cpp` of VK-GL-CTS `93bca01`.
 ## 1. How the 244 were counted
 
 ```sh
-python3 -I tools/cts/am62p-notpass-causes.py --list docs/es3/am62p-gles3-notpass.tsv
+python3 -I tools/cts/am62p-notpass-causes.py --list <(git show 8133f9a20:docs/es3/am62p-gles3-notpass.tsv)
 ```
 
 and the lines under `T-FILTER`. By dEQP group:

@@ -6,7 +6,7 @@
 //! volume (`pvr_native_3d` 1), for a float format (RGBA8) and an R/RG
 //! integer one (RG16I). This is the host test of docs/es3/fbo-fix-designs.md
 //! sections 4 and 5, the AM62P's 24 dEQP-GLES3 fbo.color.tex3d.* fails
-//! (docs/es3/am62p-gles3-notpass.tsv).
+//! (0b7f92af2:docs/es3/am62p-gles3-notpass.tsv).
 //!
 //! Neither section designs a code change of its own: section 4 moves the
 //! lines with the native-3D switch (a decision of its own, not this test's)

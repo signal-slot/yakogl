@@ -5,7 +5,7 @@
 //! 2d_array,3d}` for the integer formats (R8I/R8UI, RG16I/RG16UI, RGB32I,
 //! RGBA32UI, ...). On the AM62P at ad2b5ed about 150 of those lines failed
 //! with "Failed to compile shader program at glsTextureTestUtil.cpp:411"
-//! (docs/es3/am62p-gles3-notpass.tsv); the selector has taken them since, and
+//! (ad589d91f:docs/es3/am62p-gles3-notpass.tsv); the selector has taken them since, and
 //! nothing pinned it.
 //!
 //! The shader is dEQP's (glsTextureTestUtil.cpp): a varying coordinate, an

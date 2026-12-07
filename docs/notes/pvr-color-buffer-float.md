@@ -62,9 +62,9 @@ tile-buffer spill defect).
 
 ## 1. The cases
 
-Source: `docs/es3/am62p-gles3-notpass.tsv` at `df6240d0` (the same 334
+Source: `df6240d0:docs/es3/am62p-gles3-notpass.tsv` (the same 334
 cases and messages as at `5f781c49`), sorted by
-`python3 -I tools/cts/am62p-notpass-causes.py --list docs/es3/am62p-gles3-notpass.tsv`:
+`python3 -I tools/cts/am62p-notpass-causes.py --list <(git show df6240d0:docs/es3/am62p-gles3-notpass.tsv)`:
 
 - `NS-FLOAT-RT`: **328** NotSupported.
 - `NS-PBO-FLOAT`: **6** NotSupported.

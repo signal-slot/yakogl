@@ -14,7 +14,7 @@ Plan #400, item design-texfn. This is host-only reading at the integration tip
 `file:line` below refers to that tree unless another commit is named.
 
 The case list is cause SH-TEXFN of
-`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`
+`python3 -I tools/cts/am62p-notpass-causes.py <(git show f018180fe:docs/es3/am62p-gles3-notpass.tsv)`
 (188 lines, all `Fail`). They come from row 28 of
 `tools/cts/am62p-gles3-tree.txt` (`shaders.texture_functions` + uniform_block
 + state_query + texture.compressed). The TSV header says that row was last

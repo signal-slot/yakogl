@@ -1305,7 +1305,7 @@ compiler, as in `pvr_npot_cube`.
 
 ## 8. The dEQP cases it fixes (K4)
 
-76 AM62P `Fail` lines of `docs/es3/am62p-gles3-notpass.tsv` (counted from the
+76 AM62P `Fail` lines of `6dd0c05bd:docs/es3/am62p-gles3-notpass.tsv` (counted from the
 TSV):
 
 | group (`dEQP-GLES3.functional.texture.specification.`) | cases | TSV message at `ad2b5ed` |

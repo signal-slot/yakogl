@@ -12,7 +12,7 @@ Plan #400, item cause-vertex. Host-only work at the integration tip
 `ad2b6cc9`: no board run and no source change. The fails are from row 40
 of `tools/cts/am62p-gles3-tree.txt` (the specification + swizzle + units +
 vertex row). That row was last measured at build `ad2b5ed` (2026-10-13/14,
-`docs/es3/am62p-gles3-notpass.tsv` header). The ES 2 side
+`1eafc8e6d:docs/es3/am62p-gles3-notpass.tsv` header). The ES 2 side
 (`texture.vertex.2d`, an arena refusal fixed in `a6fc6f14`) is
 `docs/notes/es2-pvr-vertex-texture.md`. It is not this cause.
 

@@ -309,7 +309,7 @@ Nothing here has run on the GPU. What a session should check, cheapest first:
 
 Item fix-fragout-design of plan #400. The clusters come from the
 tri-fragout triage (its report, 2026-11-25; probes at `31cdaefc`). The cases
-are the `fragment_out` lines of `docs/es3/am62p-gles3-notpass.tsv` (tree row
+are the `fragment_out` lines of `064384871:docs/es3/am62p-gles3-notpass.tsv` (tree row
 13, ad2b5ed). Line numbers below are at `bdd2ba1c`. This section is a design:
 nothing in it is implemented or run. Every host test named here is new and
 uses the feature set `--no-default-features --features

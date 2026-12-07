@@ -8,7 +8,7 @@
 # of its own (the two default flips).
 
 # Undecided (issue #25373): the hand-set family column of the retired
-# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
 # not decide it: they ran on df957890, where 2D arrays are native and 3D
 # textures are still the slice grid, so one of the two defaults this family
 # names was off; the old rules gave uninvestigated-texture-units. One case a

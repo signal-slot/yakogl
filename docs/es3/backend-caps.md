@@ -464,7 +464,7 @@ and touches no `src/` file and not `tools/check.sh`.
 Plan #400, item fix-state-design, at `bdd2ba1c`. The causes are tri-state's
 (host dEQP-GLES3 at `31cdaefc`, VK-GL-CTS 93bca01, `--gpu=powervr`; its
 report, not a file in the tree). Every file:line was reread here at
-`bdd2ba1c`. The board lines are those of `docs/es3/am62p-gles3-notpass.tsv`.
+`bdd2ba1c`. The board lines are those of `90d422fe2:docs/es3/am62p-gles3-notpass.tsv`.
 Rows 11-45 there, which hold all four families, are from build ad2b5ed, so
 a host Pass at `31cdaefc` still needs the board to confirm it (board-b).
 Nothing below is changed by this item. A `src/gl` change is only named:
@@ -480,7 +480,7 @@ Nothing below is changed by this item. A `src/gl` change is only named:
 | `uniform_block` | 2 | 0 | 2 |
 | **all four** | **35** | **9** | **44** |
 
-`grep -cP '^Fail\t\S*\.state_query\.' docs/es3/am62p-gles3-notpass.tsv`, and
+`grep -cP '^Fail\t\S*\.state_query\.' <(git show 90d422fe2:docs/es3/am62p-gles3-notpass.tsv)`, and
 the same for each family and outcome. The three
 `implementation_limits.max_{color_attachments,draw_buffers,vertex_output_components}`
 lines share causes S-A and S-B. They belong to another family and are not

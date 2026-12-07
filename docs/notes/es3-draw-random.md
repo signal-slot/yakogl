@@ -5,7 +5,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `6c9606f6`, `cd738b1a`, `24fbdcd6`, `925dbca9`, `96810ab2`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Cause analysis, no code. On the AM62P whole tree at `ad2b5ed`
-(`docs/es3/am62p-gles3-notpass.tsv`), `dEQP-GLES3.functional.draw.random.`
+(`1275cb9f3:docs/es3/am62p-gles3-notpass.tsv`), `dEQP-GLES3.functional.draw.random.`
 {19, 36, 42, 71, 93, 94, 151, 167, 186, 202, 204, 207, 208} fail "Image
 comparison failed". `draw.random.118` fails with "glDrawElementsInstanced():
 glGetError() returned GL_INVALID_OPERATION at glsDrawTest.cpp:2378". This
@@ -20,7 +20,7 @@ ivec4 inputs" (2026-10-14; it reached main in the 0.1.0 squash `381b0f09`).
 `host-test,gpu-powervr,shaderc-online`). The Pi 4 confirms it on a second
 GPU. The same 14 names failed there on `cd738b1a` (`24fbdcd6`, image D1),
 and none fail on `925dbca9`, which has the fix (`96810ab2`:
-`draw.random 14 -> 0`; `docs/es3/pi4-gles3-fails.tsv` has no `draw.` row).
+`draw.random 14 -> 0`; `1275cb9f3:docs/es3/pi4-gles3-fails.tsv` has no `draw.` row).
 So no code item is left for these 14. What remains is an AM62P board rerun of
 `draw.random` (6) and one suspected GC7000UL defect outside the 14 (5).
 
@@ -194,7 +194,7 @@ stand-in back end replaces the real one. The real back ends differ only in
 
 ## 4. Pi 4 and host lists
 
-- `docs/es3/pi4-gles3-fails.tsv` (on `925dbca9`, image D1 among the nine
+- `1275cb9f3:docs/es3/pi4-gles3-fails.tsv` (on `925dbca9`, image D1 among the nine
   run) has no `draw.` row, so all `draw.random` cases pass on the V3D. The
   earlier run on `cd738b1a` failed the same 14 names. The causes are in the
   GL core, not in a GPU.

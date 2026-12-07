@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The dEQP-GLES3 `shaders.*` failures of the AM62P per-case run
-//! (docs/es3/am62p-gles3-notpass.tsv) that are not a GL API verdict, each as
+//! (381b0f09e:docs/es3/am62p-gles3-notpass.tsv) that are not a GL API verdict, each as
 //! the smallest program that shows it, put through the front end and this
 //! build's back end (docs/es3/shader-host-repro.md).
 //!

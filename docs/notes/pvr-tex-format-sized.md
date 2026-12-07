@@ -11,8 +11,8 @@ the open `etc2_eac_srgb8_alpha8` group (4 format + 36 wrap lines): its
 hypotheses, a gl_test board check, and fix designs.
 
 Cause row T-FORMAT of `tools/cts/am62p-notpass-causes.py` takes every `Fail`
-line of `docs/es3/am62p-gles3-notpass.tsv` under `texture.format.` (`python3
--I tools/cts/am62p-notpass-causes.py --list docs/es3/am62p-gles3-notpass.tsv`).
+line of `0f4fae4d0:docs/es3/am62p-gles3-notpass.tsv` under `texture.format.` (`python3
+-I tools/cts/am62p-notpass-causes.py --list <(git show 0f4fae4d0:docs/es3/am62p-gles3-notpass.tsv)`).
 At build `ad2b5ed` (run 2026-10-13/14) the row held 158 lines. This note
 splits them by format and target, gives each group's cause at that build,
 and says which commit on main fixes it. It also covers what the row holds
@@ -125,7 +125,7 @@ Checks on the totals:
 - By group: 36 + 36 + 72 + 6 + 8 = 158, the T-FORMAT row at `ad2b5ed`.
 - By target: 2 + 52 + 52 + 52 = 158.
 - By message: 150 compile + 8 image. `grep -P
-  "^Fail\tdEQP-GLES3.functional.texture.format" docs/es3/am62p-gles3-notpass.tsv`
+  "^Fail\tdEQP-GLES3.functional.texture.format" <(git show 0f4fae4d0:docs/es3/am62p-gles3-notpass.tsv)`
   gave 158 lines with these two messages and no others before `0ddd88e3`
   (`git show 0ddd88e3~1:docs/es3/am62p-gles3-notpass.tsv`). At `df6240d0`
   it gives 12, all "Image comparison failed".

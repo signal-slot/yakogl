@@ -28,29 +28,6 @@ Cause families:
   When the input has a family column and --depth is not given, the markdown
   groups by family (with each family's count) instead of by dEQP path.
 
-Stale class (on by default; --stale RULES reads the rules from a file instead
-of the built-in STALE_RULES below, --no-stale turns it off): the not-pass list
-holds rows from older builds, and a fix merged since then is expected to flip
-some of them on the board rerun. A stale rule is a family rule line with a 4th
-column, the commit expected to fix it:
-  "<family-id>\t<comma-separated case globs>\t<message regex or ->\t<commit>"
-<commit> is a sha, a sha with its commit date ("02c5c9af@2026-11-27", used when
-git does not know the sha), or "pending:<item>" (the fix is not on main yet:
-the rule never makes a row stale). A row's build comes from the NOTPASS header
-lines "# rows A-B: build <sha>, run <date>[/<day>]" (row ranges of the image
-table, --tree, default tools/cts/am62p-gles3-tree.txt, counted from 0). A row
-whose case glob and message regex (re.search) match a rule is stale when its
-build is older than the rule's commit: a proper git ancestor of it when git
-knows both, otherwise the build's date (git's commit date, else BUILD_DATES, else
-the header's last run day) is before the commit's date. The first such rule wins.
-NotSupported rows are never stale (a fix does not add the extension). A row
-built at or after the commit, or one no rule matches, stays open. When the
-input has build headers, the report prints the stale and open totals (and the
-stale rows per rule), and each group holding stale rows prints its stale and
-open counts as "- stale: expected flip on rerun (<commit>): <family> <n>";
-its suggested title counts only the open rows. Without build headers, or with
---no-stale, the output is the same as before the class existed.
-
 A group is the case's dEQP path under "dEQP-GLES3." cut at --depth levels
 (default 4, e.g. functional.texture.filtering.2d).
 
@@ -70,9 +47,7 @@ non-comment lines) whose comma-separated glob filters match it, shown as eNN.
 import argparse
 import collections
 import fnmatch
-import os
 import re
-import subprocess
 import sys
 
 PREFIX = "dEQP-GLES3."
@@ -168,125 +143,6 @@ def check(rows):
     return 0
 
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-DEFAULT_TREE = os.path.join(HERE, "am62p-gles3-tree.txt")
-
-# Families of the AM62P not-pass list that a fix on main covers (rows recorded
-# before it are expected to flip on rerun). The 3D cases wait for
-# fix-3d-default (native 3D textures by default, #1285).
-STALE_RULES = """\
-stale-2d-array-stacked\tdEQP-GLES3.functional.texture.filtering.2d_array.*,dEQP-GLES3.functional.texture.shadow.2d_array.*\t-\t02c5c9af@2026-11-27
-stale-vertex-2d-array\tdEQP-GLES3.functional.texture.vertex.2d_array.*\t-\t2df189df@2026-11-12
-stale-swizzle\tdEQP-GLES3.functional.texture.swizzle.*\t-\t2df189df@2026-11-12
-stale-texformat-compile\tdEQP-GLES3.functional.texture.format.*\tFailed to compile shader program at glsTextureTestUtil\\.cpp\teef6e35c@2026-11-22
-stale-units-compile\tdEQP-GLES3.functional.texture.units.*\tCompile failed at sglrGLContext\\.cpp\teef6e35c@2026-11-22
-stale-draw-random\tdEQP-GLES3.functional.draw.random.*\t-\t381b0f09@2026-10-27
-stale-vertex-arrays\tdEQP-GLES3.functional.vertex_arrays.*\t-\t381b0f09@2026-10-27
-stale-attribute-location\tdEQP-GLES3.functional.attribute_location.*\t-\t381b0f09@2026-10-27
-stale-3d-default\tdEQP-GLES3.functional.texture.filtering.3d.*,dEQP-GLES3.functional.texture.vertex.3d.*,dEQP-GLES3.functional.texture.mipmap.3d.*\t-\tpending:fix-3d-default
-"""
-# Commit dates of the builds in the AM62P TSV's headers, for when git does not
-# know them (a shallow or a git-less copy): b25997e4's rows ran on 2026-11-27,
-# the day 02c5c9af merged, so the run day alone cannot order them.
-BUILD_DATES = {"b25997e4": "2026-11-21"}
-BUILD_RE = re.compile(r"^#\s*rows\s+(\d+)(?:-(\d+))?:\s*build\s+([0-9a-fA-F]{7,40})"
-                      r"(?:,\s*run\s+(\d{4}-\d{2}-\d{2})((?:/\d{1,2})*))?")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-
-
-def parse_stale(lines, where):
-    """[(family, [globs], regex or None, sha, date or '')]; sha 'pending:...' never stale."""
-    rules = []
-    for n, raw in enumerate(lines, 1):
-        line = raw.rstrip("\n")
-        if not line.strip() or (line.startswith("#") and not re.match(r"#\d", line)):
-            continue
-        p = line.split("\t")
-        if len(p) < 4 or not p[0].strip() or not p[1].strip() or not p[3].strip():
-            sys.exit(f"{where}:{n}: need <family>TAB<globs>TAB<regex or ->TAB<commit>")
-        rx = p[2].strip()
-        commit = p[3].strip()
-        sha, _, date = commit.partition("@")
-        if date and not DATE_RE.match(date):
-            sys.exit(f"{where}:{n}: commit date must be YYYY-MM-DD: {commit}")
-        if not sha.startswith("pending:") and not re.fullmatch(r"[0-9a-fA-F]{7,40}", sha):
-            sys.exit(f"{where}:{n}: commit must be a sha[@date] or pending:<item>: {commit}")
-        rules.append((p[0].strip(), [g.strip() for g in p[1].split(",") if g.strip()],
-                      None if rx in ("", "-") else re.compile(rx), sha, date))
-    return rules
-
-
-def parse_builds(path):
-    """[(first row, last row, build sha, last run day or '')] from the header lines."""
-    out = []
-    with open(path, encoding="utf-8", errors="replace") as f:
-        for raw in f:
-            if not raw.startswith("#"):
-                continue
-            m = BUILD_RE.match(raw)
-            if not m:
-                continue
-            a = int(m.group(1))
-            run = m.group(4) or ""
-            if run and m.group(5):  # 2026-10-13/14 -> 2026-10-14
-                run = run[:8] + "%02d" % int(m.group(5).split("/")[-1])
-            out.append((a, int(m.group(2) or a), m.group(3), run))
-    return out
-
-
-_GIT = {}
-
-
-def _git(*args):
-    if args not in _GIT:
-        try:
-            r = subprocess.run(["git", "-c", "safe.directory=*", "-C", ROOT, *args],
-                               capture_output=True, text=True)
-            _GIT[args] = r.stdout.strip() if r.returncode == 0 else None
-        except OSError:
-            _GIT[args] = None
-    return _GIT[args]
-
-
-def _resolve(sha):
-    return _git("rev-parse", "--verify", "--quiet", sha + "^{commit}")
-
-
-def _ancestor(a, b):
-    return _git("merge-base", "--is-ancestor", a, b) is not None
-
-
-def older_than(build, run, sha, date):
-    """True when the build (run on `run`) predates commit `sha` (dated `date`)."""
-    if sha.startswith("pending:"):
-        return False
-    b, c = _resolve(build), _resolve(sha)
-    if b and c:
-        return b != c and _ancestor(b, c)
-    fix_day = (_git("show", "-s", "--format=%cs", c) if c else None) or date
-    build_day = (_git("show", "-s", "--format=%cs", b) if b else None) \
-        or next((d for k, d in BUILD_DATES.items() if build.startswith(k) or k.startswith(build)), run)
-    return bool(fix_day and build_day and build_day < fix_day)
-
-
-def stale_of(rules, builds, ents, case, msg):
-    """(family, commit) of the first stale rule covering the row, else None."""
-    e = find_entry(ents, case)
-    if e is None:
-        return None
-    for a, b, build, run in builds:
-        if a <= e <= b:
-            break
-    else:
-        return None
-    for fam, globs, rx, sha, date in rules:
-        if any(fnmatch.fnmatchcase(case, g) for g in globs) and (rx is None or rx.search(msg)) \
-                and older_than(build, run, sha, date):
-            return fam, sha
-    return None
-
-
 def parse_host(path, gpu):
     """group -> (pass, fail, notsupported, crash, other) for one gpu."""
     out = {}
@@ -360,9 +216,6 @@ def main():
     ap.add_argument("--families", help="family rule file (first match wins)")
     ap.add_argument("--apply", metavar="OUT.tsv", help="with --families: write the 4-column copy")
     ap.add_argument("--check", action="store_true", help="every row has an outcome and a family")
-    ap.add_argument("--stale", metavar="RULES", help="stale rule file (default: built-in STALE_RULES)")
-    ap.add_argument("--no-stale", action="store_true", help="no stale class")
-    ap.add_argument("--tree", help="image table of the build header rows (default am62p-gles3-tree.txt)")
     ap.add_argument("--examples", type=int, default=5)
     a = ap.parse_args()
     if a.depth is not None and a.depth < 1:
@@ -382,17 +235,6 @@ def main():
     host = parse_host(a.host, a.gpu) if a.host else None
     ents = parse_table(a.table) if a.table else None
 
-    srules = None
-    builds = [] if a.no_stale else parse_builds(a.notpass)
-    if builds:
-        if a.stale:
-            with open(a.stale, encoding="utf-8") as f:
-                srules = parse_stale(f.readlines(), a.stale)
-        else:
-            srules = parse_stale(STALE_RULES.splitlines(), "STALE_RULES")
-        tree = parse_table(a.tree or DEFAULT_TREE)
-    nstale = collections.Counter()
-
     groups = collections.OrderedDict()
     for outcome, case, msg, fam in rows:
         rel = case[len(PREFIX):] if case.startswith(PREFIX) else case
@@ -402,11 +244,6 @@ def main():
                                     "host": collections.Counter(),
                                     "msg": collections.Counter()})
         g["cases"].append(case)
-        st = stale_of(srules, builds, tree, case, msg) \
-            if srules and outcome != "NotSupported" else None
-        if st:
-            g.setdefault("stale", collections.Counter())[st] += 1
-            nstale[st] += 1
         g["out"][outcome] += 1
         if msg and msg != outcome:
             g["msg"][msg[:100]] += 1
@@ -421,14 +258,6 @@ def main():
           f"({'by family' if by_family else 'depth %d' % a.depth})\n")
     print(f"Input: `{a.notpass}`" + (f"; host: `{a.host}` (gpu {a.gpu})" if host else "")
           + (f"; table: `{a.table}`" if ents is not None else "") + "\n")
-    if srules is not None:
-        ns = sum(nstale.values())
-        print("Stale and open (stale: a fix merged after the row's build, expected flip on rerun):\n")
-        print(f"- stale: {ns}")
-        for (fam, sha), c in sorted(nstale.items(), key=lambda kv: (-kv[1], kv[0])):
-            print(f"  - {fam}: {c} (stale: expected flip on rerun ({sha}))")
-        print(f"- open: {len(rows) - ns}")
-        print(f"- total: {len(rows)}\n")
     for k in order:
         g = groups[k]
         n = len(g["cases"])
@@ -439,12 +268,6 @@ def main():
         if by_family:
             print(f"- family: {k} ({n})")
         print(f"- verdicts: {mix}")
-        stale = g.get("stale")
-        nopen = n - sum(stale.values()) if stale else n
-        if stale:
-            for (fam, sha), c in sorted(stale.items()):
-                print(f"- stale: expected flip on rerun ({sha}): {fam} {c}")
-            print(f"- open: {nopen}")
         if ents is not None:
             print("- table entries: " + ", ".join(f"{e} ({c})" for e, c in sorted(g["ent"].items())))
         if host is not None:
@@ -462,10 +285,7 @@ def main():
             print(f"  - `{c}`")
         scope = "GL core / shader compiler" if host is not None and \
             g["host"]["host-also-fails"] * 2 > n else "GPU"
-        if stale and nopen == 0:
-            print("- suggested title: none (every row stale)\n")
-        else:
-            print(f"- suggested title: `dEQP-GLES3 {k}: {nopen} {dom} cases ({scope})`\n")
+        print(f"- suggested title: `dEQP-GLES3 {k}: {n} {dom} cases ({scope})`\n")
 
 
 if __name__ == "__main__":

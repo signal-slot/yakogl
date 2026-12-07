@@ -648,9 +648,9 @@ the register-budget check of `glCheckFramebufferStatus` is missing.
 `…max_color_attachments`, `functional.draw_buffers_indexed.*` (76 rows today,
 all `NotSupported`; 66 can run, `v3d-draw-buffers-indexed.md` table),
 `functional.fragment_out.*` (the 26 G5 rows and G3's four-target share,
-`v3d-fragment-out.md`). Today's rows: Pi 4 `docs/es3/pi4-gles3-fails.tsv`
+`v3d-fragment-out.md`). Today's rows: Pi 4 `04df4e739:docs/es3/pi4-gles3-fails.tsv`
 (`A1`: `Fail …max_color_attachments`, `Fail …max_draw_buffers`), AM62P
-`docs/es3/am62p-gles3-notpass.tsv` (`Fail …max_draw_buffers  Requirement not
+`04df4e739:docs/es3/am62p-gles3-notpass.tsv` (`Fail …max_draw_buffers  Requirement not
 satisfied`). Lines are `deqp: Pass|Fail|NotSupported|… <case>`
 (`tools/cts/deqp-uart-tally.py`), one per case.
 

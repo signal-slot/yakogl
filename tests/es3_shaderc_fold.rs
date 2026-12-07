@@ -4,7 +4,7 @@
 //! GLSL ES 3.00 `round` and `roundEven` (section 8.3) give the exact
 //! result: the dEQP-GLES3 `shaders.builtin_functions.common.round.*_highp_*`
 //! and `roundeven.*_highp_*` cases (16), which failed on the AM62P with
-//! "Result comparison failed" (docs/es3/am62p-gles3-notpass.tsv).
+//! "Result comparison failed" (381b0f09e:docs/es3/am62p-gles3-notpass.tsv).
 //!
 //! The shaders are the ones dEQP's shader executor writes for these cases
 //! (VK-GL-CTS `modules/glshared/glsShaderExecUtil.cpp`,

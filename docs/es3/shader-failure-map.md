@@ -18,7 +18,7 @@ below cites that record. `552f7a567:tools/cts/STATUS.md`'s ES 3.0 bullet (:16, J
 reported the state then: the later AM62P tree re-run at `ad2b5ed` (2026-10-14), the
 Pi 4's first 9 of 91 images (`925dbca9`, no shaders image, so no Pi 4 shader
 figure exists — `ab43a20c5:tools/cts/RESULTS.md:459-473`, fails
-`docs/es3/pi4-gles3-fails.tsv`), and no i.MX8MP run
+`552f7a567:docs/es3/pi4-gles3-fails.tsv`), and no i.MX8MP run
 (`ab43a20c5:tools/cts/RESULTS.md:485`). `396d667a` is not an object in this clone
 (squashed history), so no code is cited at it. Sources and their abbreviations:
 
@@ -83,7 +83,7 @@ carries the wrong UART
 was silent" `:46-79`; "Per-subgroup first-message table: Not available",
 `:129-132`; board-session diaries left the tree in the 2026-10-16 clean-up and
 this one survives only at its branch-lineage commit). The later AM62P run's
-per-case list *is* in the tree — `docs/es3/am62p-gles3-notpass.tsv` (`ad2b5ed`,
+per-case list *is* in the tree — `552f7a567:docs/es3/am62p-gles3-notpass.tsv` (`ad2b5ed`,
 1,397 `shaders.*` names, `docs/es3/shader-host-repro.md:12-15`) — but it is a
 different build and its figures are not mixed with `396d667a` here.
 `tools/cts/testdata/` holds parser fixtures only, and the one `*.results.tsv`
@@ -341,7 +341,7 @@ mixed with the ones below.
   on the full-tree runs of items oq-gc and board-am62p, would turn every
   "unknown" above into a count for the build it tests — the
   `ad2b5ed` per-case list already at the tip
-  (`docs/es3/am62p-gles3-notpass.tsv`, `docs/es3/shader-host-repro.md:12-15`)
+  (`552f7a567:docs/es3/am62p-gles3-notpass.tsv`, `docs/es3/shader-host-repro.md:12-15`)
   is that run's, not 396d667a's, and its causes
   (`docs/es3/shader-host-repro.md`, INV `:238-240`) do not transfer to it.
 - HOST3 is no longer a merge to wait for: the record landed as
@@ -368,7 +368,7 @@ refers to that tree.
 ### 7.1 The 20 cases
 
 All 38 `texturesize` names fail on the AM62P with "Got unexpected texture
-size" (`docs/es3/am62p-gles3-notpass.tsv`, the `ad2b5ed` run). Item
+size" (`040640bdc:docs/es3/am62p-gles3-notpass.tsv`, the `ad2b5ed` run). Item
 texfn-s1-locate split them into three groups:
 
 - 10 `sampler2d`/`isampler2d`/`usampler2d`/`sampler2dshadow` cases (the 2D

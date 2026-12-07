@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the Pi 4 GLES3 not-pass rows outside fbo.*, fragment_out.* and draw_buffers_indexed.*
 
-Research, no code. `docs/es3/pi4-gles3-fails.tsv` holds 1,380 data rows (1,383
+Research, no code. `2ae5add0d:docs/es3/pi4-gles3-fails.tsv` holds 1,380 data rows (1,383
 lines with its three `#` header lines). `v3d-fbo-render.md` / `v3d-fbo-blit.md`
 cover `fbo.*` (867 rows), `v3d-fragment-out.md` covers `fragment_out.*` (158),
 `draw_buffers_indexed.*` (76) has its own item. This note takes the other 279.

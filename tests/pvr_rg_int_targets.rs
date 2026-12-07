@@ -17,7 +17,7 @@
 //! read (r, 0, 0, 0) and the reference (r, 0, 0, 1): on the AM62P at
 //! b25997e4 the 72 R/RG integer lines of fbo.color.tex2d, tex2darray,
 //! texcube, invalidate.format, render.resize and render.recreate_color
-//! (docs/es3/am62p-gles3-notpass.tsv, docs/es3/fbo-fix-designs.md section 1)
+//! (83f267ddc:docs/es3/am62p-gles3-notpass.tsv, docs/es3/fbo-fix-designs.md section 1)
 //! and, with the 3D slice cause, the 12 of fbo.color.tex3d.
 //!
 //! The fix (src/pvr/backend.rs `int_store_alpha`): the texture descriptor

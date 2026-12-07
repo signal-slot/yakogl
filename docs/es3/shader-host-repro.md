@@ -17,7 +17,7 @@ end's share turns out to be zero (§4).
 
 Sources, each a file in the repository or a run on this host:
 
-- **board**: `docs/es3/am62p-gles3-notpass.tsv`, the AM62P per-case list at
+- **board**: `381b0f09e:docs/es3/am62p-gles3-notpass.tsv`, the AM62P per-case list at
   build `ad2b5ed` (run 2026-10-13/14): every mustpass case whose result is
   not Pass, with dEQP's first message line. For `shaders.*` it holds 1,397
   names: 410 `Fail` and 987 `NoResult`.

@@ -3,7 +3,7 @@
 //! GLSL ES 3.00 `tanh` stays inside dEQP's highp bound on a GPU that flushes
 //! subnormals to zero: the 8 dEQP-GLES3
 //! `shaders.builtin_functions.precision.tanh.highp_*` cases that left it on
-//! the AM62P (docs/es3/am62p-gles3-notpass.tsv).
+//! the AM62P (b804b77d2:docs/es3/am62p-gles3-notpass.tsv).
 //!
 //! The lowering (src/shaderc/online/builtin_call.rs, `lower_es3`) used to
 //! compute (e^x - e^-x) * rcp(e^x + e^-x). For |x| > 87.34 the sum passes

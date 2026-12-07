@@ -18,8 +18,8 @@ lines 10 (draw_buffers_indexed) and the fbo/fragment_out lines).
 
 | Board | Record | Commit |
 |---|---|---|
-| Pi 4 | `docs/es3/pi4-gles3-fails.tsv` rows from `tools/cts/log/2026-11-pi4-gles3-b1b5b845-rows00-15/` (A1, D1, FR1, FR2 consoles and tallies) | run at `b1b5b845`, recorded in `d498d5ad` |
-| AM62P | `docs/es3/am62p-gles3-notpass.tsv` | build `ad2b5ed`, run 2026-10-13/14 (file header) |
+| Pi 4 | `e651e1601:docs/es3/pi4-gles3-fails.tsv` rows from `tools/cts/log/2026-11-pi4-gles3-b1b5b845-rows00-15/` (A1, D1, FR1, FR2 consoles and tallies) | run at `b1b5b845`, recorded in `d498d5ad` |
+| AM62P | `e651e1601:docs/es3/am62p-gles3-notpass.tsv` | build `ad2b5ed`, run 2026-10-13/14 (file header) |
 
 The AM62P record is the older one and predates many fixes; re-take the
 three groups below on the baseline image before the flip, so the flip is
@@ -93,7 +93,7 @@ rows (`11 27 31 43 64`, 5 cases, image comparison) are not count-related and
 should not move. The 12 `array.float.rg16f_*` Fail rows and the 115 NotSupported
 rows (G1-G3) are format rows and should not move.
 
-Pi 4 totals today (`pi4-gles3-fails.tsv`): `fragment_out` 43 Fail + 115
+Pi 4 totals today (`e651e1601:docs/es3/pi4-gles3-fails.tsv`): `fragment_out` 43 Fail + 115
 NotSupported = 158 rows. Expected change: up to 26 of the 43 leave `Fail`,
 none of the 115 move.
 
@@ -117,7 +117,7 @@ for n in 0 8 17 21 24 25 29 33 41 45 55 56 66 67 70 71 72 75 78 79 82 86 88 90 9
   grep -h "deqp: [A-Za-z]* dEQP-GLES3.functional.fragment_out.random.$n\$" FR2.console.txt; done
 
 # 4. no row that passed before turns Fail: list the image's non-Pass lines
-#    and compare with its rows in docs/es3/pi4-gles3-fails.tsv; only the rows
+#    and compare with its rows in e651e1601:docs/es3/pi4-gles3-fails.tsv; only the rows
 #    of sections 1 and 3 may differ
 grep -h 'deqp: Fail\|deqp: NotSupported' FR2.console.txt | sort
 
@@ -127,7 +127,7 @@ python3 tools/cts/deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt A1.
 
 On the AM62P replace the greps with the tsv shape
 (`grep -P '^(Fail|NotSupported)\t…'`) when comparing against
-`docs/es3/am62p-gles3-notpass.tsv`.
+`e651e1601:docs/es3/am62p-gles3-notpass.tsv`.
 
 ## Not in the tree
 

@@ -98,7 +98,7 @@ and the other three asserts stay: they are the fragment side, still 60).
   V3D: no change (already 64). Mali: no change (8 * 4). `report-es2`: no change.
 - Transform feedback (`src/gl/tf.rs:41`) quotes the limit in a comment only.
 - dEQP cases that move on the AM62P: `implementation_limits.max_vertex_output_components`
-  (Fail to Pass, am62p-gles3-notpass.tsv line 762), and the
+  (Fail to Pass, 00a07796c:docs/es3/am62p-gles3-notpass.tsv line 762), and the
   `state_query.integers.max_vertex_output_components_*` rows (getfloat,
   getinteger64: "Got invalid ... value", TSV lines 1371-1372, and any sibling
   row) if they compare with 64. No case regresses: a shader that declares at

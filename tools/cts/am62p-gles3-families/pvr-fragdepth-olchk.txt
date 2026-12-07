@@ -7,7 +7,7 @@
 # Issue #313; fixed by d2e86661.
 
 # Undecided (issue #25373): the hand-set family column of the retired
-# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
 # not decide it: the fix d2e86661 is in both builds these cases ran on
 # (ab961f4e, 5b557b96) and they still fail; the old rules gave no family
 # (shaders.fragdepth) or RC1-int-mix (fbo.depth). One case a line until the

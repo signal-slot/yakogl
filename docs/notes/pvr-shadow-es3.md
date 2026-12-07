@@ -21,7 +21,7 @@ them fixed on the host. The board's row-39 run at `b25997e4` contradicts
 that for the mipmap filters; section 7 maps the old ids to the causes here.
 
 The case list is cause T-SHADOW of
-`python3 -I tools/cts/am62p-notpass-causes.py docs/es3/am62p-gles3-notpass.tsv`.
+`python3 -I tools/cts/am62p-notpass-causes.py <(git show 4dcca78ac:docs/es3/am62p-gles3-notpass.tsv)`.
 At `7183f671` that row is **198 lines: 192 `Fail` and 6 `QualityWarning`**.
 They come from row 39 of `tools/cts/am62p-gles3-tree.txt`, which the TSV
 header says was last measured at build `b25997e4`, run 2026-11-28

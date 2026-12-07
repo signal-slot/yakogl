@@ -28,7 +28,7 @@ PowerVR change (section 4); 9 of the 12 need the PowerVR one.
 
 ## 1. The 12 cases
 
-`docs/es3/am62p-gles3-notpass.tsv`, lines 225-236 at `7183f671` (rows
+`7183f671:docs/es3/am62p-gles3-notpass.tsv`, lines 225-236 (rows
 11-21, build `b25997e4`, run 2026-11-27), all with the message
 `Separate depth and stencil buffers not supported`:
 

@@ -268,7 +268,7 @@ are the EGL config, not these two parts (see (5)).
 
 ## (5) dEQP rows each part should move
 
-From `docs/es3/pi4-gles3-fails.tsv` (read only; counts by status):
+From `cbf840341:docs/es3/pi4-gles3-fails.tsv` (read only; counts by status):
 
 | group | rows | now | needs |
 |---|---|---|---|

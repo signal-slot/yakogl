@@ -9,7 +9,7 @@ Design, no code. The rows are the nine
 `line_strip`, `line_loop`, their `_wide` forms, `triangles`,
 `triangle_strip` and `triangle_fan`. All nine fail on the AM62P whole tree at
 `ad2b5ed` with "Found invalid pixel values"
-(`docs/es3/am62p-gles3-notpass.tsv:1568-1576`). This note gives, per back end
+(`59c4a2c05:docs/es3/am62p-gles3-notpass.tsv:1568-1576`). This note gives, per back end
 and per topology, what yakogl does today, what Mesa 26.2.1 does, the cause,
 the fix and the host test, and lists the checks only a board can make. Every
 path a fix touches is held by another plan. The fix items name them and wait.
@@ -145,7 +145,7 @@ through `emit_varying_flags`/`emit_flat_shade_flags` (`v3dx_emit.c:127`,
 
 **Board evidence.** All nine rows **pass** on the Pi 4 at `0ff58329`
 (image R1, `tools/cts/log/2026-10-31-pi4-gles3-a/R1.console.txt:437-478`),
-and none is in `docs/es3/pi4-gles3-fails.tsv`.
+and none is in `59c4a2c05:docs/es3/pi4-gles3-fails.tsv`.
 
 **Cause.** None. The V3D has no flatshading failure.
 

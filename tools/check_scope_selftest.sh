@@ -239,7 +239,7 @@ rpi_zero_paths=(driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.dts driver/UPS
 treekey_paths=(tests/treekey_probe.rs tests/mali_treekey_probe.rs src/pvr/draw.rs driver/rust/src/treekey_probe.rs
   tools/check_tree_key_scan.py)
 not_treekey_paths=(docs/notes/x.md tools/cts/deqp-uart-tally.py)
-plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py tools/cts/RESULTS.md
+plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py docs/es3-cts-failures.md
   tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv src/v3d/job.rs src/mali/genxml/pack.rs
   tools/hostharness/glmark2/run.sh tools/mali/pan_shc.c driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c
   "${stm32_paths[@]}" tools/vivante/gate_st.sh tools/probes/rpi_5/rpi5_hello/src/main.c
@@ -309,8 +309,8 @@ expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-
 want docs/es3-cts-failures.md "docs tools"
 want docs/es3/host-gles3-tip.tsv "docs tools"
 # the document a tools row reads, changed alone, plans what any document plans
-out=$(plan tools/cts/RESULTS.md)
-same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+out=$(plan docs/es3-cts-failures.md)
+same "es3-cts-failures.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the slice format check" "^plan  tools   tools/cts/slices-selftest.sh\$" "$out"
 out=$(plan src/v3d/job.rs)

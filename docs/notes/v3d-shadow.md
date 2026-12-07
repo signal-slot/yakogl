@@ -386,7 +386,7 @@ context, so:
 
 dEQP: `dEQP-GLES3.functional.texture.shadow.*` (`docs/es3-cts-failures.md:104`,
 `:146-154`) is the target; after the work, the V3D host prediction and the
-Pi 4 image `T*` rows (`docs/es3/pi4-gles3-fails.tsv`) change; this item does
+Pi 4 image `T*` rows (`d88d9affe:docs/es3/pi4-gles3-fails.tsv`) change; this item does
 not edit those files.
 
 ## (f) What dEQP texture.shadow checks

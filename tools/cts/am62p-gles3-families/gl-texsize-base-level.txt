@@ -7,7 +7,7 @@
 # array by 962db06b; 3D not named.
 
 # Undecided (issue #25373): the hand-set family column of the retired
-# docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
+# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
 # not decide it: these are 2D samplers; the 2D fix 4c0bcd77 is in the build
 # they ran on (ab961f4e) and they still fail; the old rules gave
 # uninvestigated-shaders-texture-functions. One case a line until the owner
