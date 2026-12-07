@@ -40,7 +40,9 @@ scope: tools
 # "empty" never a pass.
 # Keyed by what each reads, measured with strace (2026-10-12): the TFTP
 # server only itself; the UART scan itself, tools/board.sh, the RTI arming
-# source and the 2026-10-03 captures.
+# source and the 2026-10-03 captures. A change of a file of the key reaches
+# the row: the RTI arming source is a drivers path, so drivers is in the
+# UART scan's scope.
 row: tools   am62p netboot TFTP server
 run: python3 tools/tftp_oneshot.py --self-test
 scope: tools
@@ -48,7 +50,7 @@ rowkey: key_python_row tools/tftp_oneshot.py
 
 row: tools   am62p netboot UART phases
 run: python3 tools/am62p_netboot_uart.py --self-test
-scope: tools
+scope: tools drivers
 rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
   :(glob)tools/testdata/am62p-netboot-*
 

@@ -14,11 +14,12 @@
 #
 # --dry-run prints what it would install and touches no machine, so the gate can
 # execute it. `env -u` is the point: inheriting the variable from the developer's
-# shell is exactly how the defect stayed invisible here.
+# shell is exactly how the defect stayed invisible here. The script is a
+# drivers path: a change of it reaches its own row.
 row: tools   board-sudo-setup.sh --dry-run runs from a clean environment
 run: env -u FAULT_RECORD_ADDR -u KO_DIR -u KEXEC_DIR BOARD_HOST=torizon@gate.invalid
   driver/tools/kexec-zephyr/board-sudo-setup.sh --dry-run
-scope: tools
+scope: tools drivers
 
 # The board lock every board runner takes (board_lock.sh), without a board:
 # a second taker refuses at once and names the holder's pid and script, and
