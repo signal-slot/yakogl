@@ -181,6 +181,12 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
 script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")' "tools/check.sh src/mali/x.rs"
+# PR #25403's file set, with a change of tools/check.sh that changes no row:
+# the api coverage row runs (its tool names check.sh), and it reads the
+# archive of the yakogl-capi build, whose scopes the change does not reach
+# (issue #25422)
+script_case pr25403 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)' \
+  "tools/check.sh src/v3d/check.rows src/v3d/backend_tests.rs"
 # A change of a check.rows file (rows_changed_by_script, claim_changes): the
 # merge base is this work tree with one check.rows file edited, made as a
 # commit in an object directory of its own (the repository's objects are
@@ -492,19 +498,16 @@ out=$(cat "$pl/full")
 # lacks is a gap here and a plan row on the gate host): none is skipped, and
 # its rows are the rows the docs plan above prints, planned or skipped. So a
 # row that a selection drops instead of skipping, or that is printed only
-# when its scope is selected, is named here. The one exception is the row
-# that makes the tier tables: it is planned only before a selected reader
-# (uses_tier_tables; "docs: no table row" below).
+# when its scope is selected, is named here.
 same "full plan: no row skipped" "" "$(rows skip "$out")"
 same "full plan: the rows of every plan" \
-  "$(rows 'plan|gap|skip' "$(cat "$pl/docs")")
-gen     precompiled tables for the tier configurations" "$(rows 'plan|gap' "$out")"
+  "$(rows 'plan|gap|skip' "$(cat "$pl/docs")")" "$(rows 'plan|gap' "$out")"
 count "full plan: the table row once" "^plan  gen     precompiled tables for the tier" 1 "$out"
 order "full plan: the tables before their first reader" "$gen" \
   'plan  clippy  host-test,gpu-powervr,shaderc-online,precompiled-shaders' "$out"
 # no reader selected, no table row (a docs change)
 out=$(cat "$pl/docs")
-count "docs: no table row" "precompiled tables for the tier" 0 "$out"
+count "docs: no table row" "^plan  gen     precompiled tables for the tier" 0 "$out"
 # A change confined to tests/ (scope tests): the test rows of the targets it
 # reaches, and what every change reaches; no image, driver, sample, aarch64,
 # table or tool row (tools/check_tests_reach.py names the targets).
@@ -705,6 +708,22 @@ expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(
 expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# a planned reader of a lane plans the lane's skipped writer before it
+out=$(cat "$pl/script.pr25403")
+capi='plan  build   yakogl-capi (no_std)'
+order "script, PR #25403's paths: the capi build before the api coverage that reads its archive" "$capi" \
+  'plan  tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress' "$out"
+expect "script, PR #25403's paths: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
+# and in every plan check.sh made here: each planned row that reads a lane
+# (r:NAME) comes after a planned row that writes it (the plans from the
+# listing leave the tier tables' writer out, as the runner's own row)
+checks=$((checks + 1))
+mapfile -t lane_plans < <(grep -lrsI --exclude-dir=objects --exclude-dir=base --exclude-dir=reach '^plan  ' "$pl")
+if ! got=$(python3 -I tools/check_row_reach.py --lanes "${lane_plans[@]}" < "$pl/listing"); then
+  echo "FAIL a reader of a lane is planned without its writer:"
+  printf '%s\n' "$got" | sed 1d | sed 's/^/  /'
+  fails=$((fails + 1))
+fi
 # A change of a check.rows file (the rows cases started above).
 out=$(cat "$pl/rows.claim_removed")
 expect "rows, a claim removed: its path is named" "^check.sh: the claims of 1 path\(s\) changed; they reach the scopes they had and have: .*selftestprobe" "$out"
