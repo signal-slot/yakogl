@@ -172,8 +172,12 @@ if any(n != g2["name"] and e.get("path", "").split("/", 1)[0] == top for n, e in
 pr = deps["DEQP_ES2_PROGRAMS"]
 if pr.get("requires") != ["HOST_DEQP_CTS"] or "board" in pr:
     bad.append("DEQP_ES2_PROGRAMS: not a gate entry requiring HOST_DEQP_CTS")
+# gate.yml's environment step builds the job's GATE_STEP_BUILDS list
+# (`deps-env.sh --build $GATE_STEP_BUILDS`, the list the warm check reads too)
+m = re.search(r'^\s*GATE_STEP_BUILDS:\s*"([^"]*)"', gate, re.M)
+builds = set(m.group(1).split()) if m and re.search(r"deps-env\.sh --build \$GATE_STEP_BUILDS\b", gate) else set()
 for n in ("DEQP_GLES2_TEST_DIR", "DEQP_ES2_PROGRAMS"):
-    if not re.search(r"deps-env\.sh --build [^\n]*\b" + n + r"\b", gate):
+    if n not in builds:
         bad.append(f"gate.yml does not build {n}")
 print("; ".join(bad) or "same")
 PY
