@@ -43,6 +43,11 @@ const LOWERED: &[&str] = &[
     "rnd_2d_const_sub",
     "rnd_2d_splat_mul",
     "rnd_2d_vec_sub",
+    /* lower-irindex3 (plan #402): the colour lane of the load the computed
+     * coordinate's pair is converted from stands at the load
+     * (nir_fs.rs `conversion_order`'s `coord_load`, `varying_coord_tree`'s
+     * shared pair; docs/notes/mali-deqp-irindex.md 5.10) */
+    "disc_texture",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -50,7 +55,6 @@ const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("disc_texture", TEXT_TC),
     ("rnd_bias_const", TEXT_TC),
     ("rnd_bias_ivec", TEXT_TC),
     ("rnd_bias_mul", TEXT_TC),
@@ -95,7 +99,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `texture2D(ut_brick, v_coords.xy*0.25+0.5).x < 0.7` before a `discard`, `v_coords` a mediump vec4 varying whose load Mesa shares with `v_color` (`shaders.discard.basic_texture`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn disc_texture() {
     mali_ref::assert_matches("deqp_texcoord_disc_texture");
 }

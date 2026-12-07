@@ -8,7 +8,7 @@
 //!
 //! | reference | dEQP case | stage | outcome | faulting site |
 //! |---|---|---|---|---|
-//! | `disc_static_loop_texture` | `shaders.discard.static_loop_texture` | fragment | `Defect(IrIndex)` | `nir_fs.rs` `operand`, `P::Op(..)`: `select_highp`'s event order puts the look-up before its coordinate's multiply-add |
+//! | `disc_static_loop_texture` | `shaders.discard.static_loop_texture` | fragment | byte-equal (was `Defect(IrIndex)`) | none: lower-irindex3 fixed it (`nir_fs.rs` `select`: an unrolled pass's look-up and discard stand among the pass's nodes, `disc_key`; the colour lane of the coordinate's load at the load, `conversion_order`'s `coord_load`; `docs/notes/mali-deqp-irindex.md` 5.10) |
 //! | `disc_function_static_loop_texture` | `shaders.discard.function_static_loop_texture` | fragment | the same | the same (the loop is in `myfunc`, inlined) |
 //! | `r99` | `uniform_api.random.99` | vertex | byte-equal | none: lower-vsuniarr3 fixed it (`vs_chain_step`, andtree.rs `Model::bool_neg`); the same pair as `deqp_vsuniarr3_r99` |
 //!
@@ -32,16 +32,18 @@
 mod mali_ref;
 
 /// The references a fix made byte-equal, without the `deqp_irx_` prefix.
-const LOWERED: &[&str] = &["r99"];
+const LOWERED: &[&str] = &[
+    "r99",
+    /* lower-irindex3 (plan #402): docs/notes/mali-deqp-irindex.md 5.10 */
+    "disc_function_static_loop_texture",
+    "disc_static_loop_texture",
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] =
-    &[("disc_function_static_loop_texture", IR_INDEX), ("disc_static_loop_texture", IR_INDEX)];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// The words of each reference's `fs.fragment` region.
 const FS_WORDS: &[(&str, usize)] =
@@ -50,7 +52,6 @@ const FS_WORDS: &[(&str, usize)] =
 /// `for (i < 2) { if (i > 0) if (texture2D(ut_brick, v_coords.xy*0.25+0.5).x < 0.7) discard; }`
 /// in `main` (`shaders.discard.static_loop_texture`).
 #[test]
-#[ignore = "refused (Defect(IrIndex), nir_fs.rs operand): the unrolled loop's coordinate nodes stand after the look-up; pinned by refusals_pinned"]
 fn disc_static_loop_texture() {
     mali_ref::assert_matches("deqp_irx_disc_static_loop_texture");
 }
@@ -58,7 +59,6 @@ fn disc_static_loop_texture() {
 /// The same loop in `myfunc` called from `main`
 /// (`shaders.discard.function_static_loop_texture`).
 #[test]
-#[ignore = "refused (Defect(IrIndex), nir_fs.rs operand): the unrolled loop's coordinate nodes stand after the look-up; pinned by refusals_pinned"]
 fn disc_function_static_loop_texture() {
     mali_ref::assert_matches("deqp_irx_disc_function_static_loop_texture");
 }
