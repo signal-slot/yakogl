@@ -1110,11 +1110,59 @@ lane_deps() {
     esac
   done
 }
+# A row that reads a lane (r:NAME) reads what the lane's writer (w:NAME)
+# made, and a fresh checkout has none of it. So a planned reader plans the
+# lane's last writer before it when the plan skipped that writer, however
+# either was chosen (scopes, a changed row definition, a program that reads
+# check.sh, the reads record, --local), and the writer's own reads the same
+# way. Lanes only ordered rows before: PR #25403's gate ran the api coverage
+# row (its tool names check.sh) without the yakogl-capi build that makes the
+# archive it reads (issue #25422). `tree`, every row's implicit r:tree, is
+# the checkout itself: no row makes it, so it plans nothing.
+# LANE_SKIPPED[NAME]: the last writer the plan skipped, as its saved `step`;
+# LANE_SEEN[NAME]: a writer was reached, planned or skipped; LANE_PULL=1:
+# the next `step` is such a writer, planned without asking wanted().
+declare -A LANE_SKIPPED=() LANE_SEEN=()
+LANE_PULL=0
+# lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <command...>
+lane_skipped() {
+  local u saved
+  saved=$(printf '%q ' "$@")
+  for u in $1; do
+    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1 ;; esac
+  done
+}
+# lane_writers <label> <uses>: before the planned row <label>, the skipped
+# writers of the lanes it reads; then its own writes replace the lanes'.
+lane_writers() {
+  local label=$1 u name saved scopes=$ROW_SCOPES
+  local -a w
+  for u in $2; do
+    case "$u" in r:tree | w:?*) continue ;; esac
+    name=${u#r:}
+    if [ -n "${LANE_SKIPPED[$name]+x}" ]; then
+      eval "w=(${LANE_SKIPPED[$name]})"
+      unset "LANE_SKIPPED[$name]"
+      ROW_SCOPES=${w[1]} ROW_USES=${w[0]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} LANE_PULL=1
+      skips=$((skips - 1))
+      step "${w[2]}" "${w[@]:6}"
+      queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
+      ROW_SCOPES=$scopes
+    elif [ -z "${LANE_SEEN[$name]+x}" ]; then
+      echo "check.sh: '$label' reads lane $name, and no row before it writes it" >&2
+      exit 2
+    fi
+  done
+  for u in $2; do
+    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
+  done
+}
 
 # step <label> <command...>
 step() {
-  local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h
+  local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h pull=$LANE_PULL
   shift
+  LANE_PULL=0
   ROW_USES=
   ROW_KEY=
   ROW_NEEDS=
@@ -1133,13 +1181,19 @@ step() {
     ROW_TESTS=
     return 0
   fi
-  if ! wanted && ! script_row_wanted "$label" "$@"; then ROW_TESTS=; skip "$label"; return 0; fi
+  if [ "$pull" -eq 0 ] && ! wanted && ! script_row_wanted "$label" "$@"; then
+    ROW_TESTS=
+    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    skip "$label"
+    return 0
+  fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
+  lane_writers "$label" "$row_uses"
   # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
   # its scopes and its test targets (tools/check_scope_selftest.sh).
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
-    queue_line "$(printf 'plan  %s\treach %s; tests%s' "$label" "$ROW_SCOPES" "$row_tests")"
+    queue_line "$(printf 'plan  %s\treach %s; tests%s; uses%s' "$label" "$ROW_SCOPES" "$row_tests" "${row_uses:+ $row_uses}")"
     oks=$((oks + 1))
     return 0
   fi
@@ -1537,7 +1591,7 @@ closure_vars() {
 # at the start (the slots), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_PULL ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2684,15 +2738,16 @@ tier_tables() {
   done
 }
 # Every row that reads the tier tables says so with `uses_tier_tables` (in
-# place of a `uses` line). The first selected reader plans the row that
-# makes the tables, just before itself, so the tables are made exactly when a
-# row of the run reads them: not only when CONFIGS names `precompiled-shaders`
+# place of a `uses` line). The row that makes the tables comes just before
+# the first reader, in its scopes; when the plan skips it, the first planned
+# reader plans it (lane_writers), so the tables are made exactly when a row
+# of the run reads them: not only when CONFIGS names `precompiled-shaders`
 # (the no-compiler, aarch64 and artefact rows are not CONFIGS rows; a
 # narrowed YAKOGL_CHECK_CONFIGS left them reading a table nothing made, #127),
-# and not at all when no reader is selected.
+# and not at all when no reader is planned.
 TIER_TABLES_ROW=0
 uses_tier_tables() {
-  if [ "$TIER_TABLES_ROW" -eq 0 ] && wanted; then
+  if [ "$TIER_TABLES_ROW" -eq 0 ]; then
     TIER_TABLES_ROW=1
     uses w:precompile-bin w:tier-tables
     step "gen     precompiled tables for the tier configurations" tier_tables
