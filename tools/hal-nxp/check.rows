@@ -5,8 +5,26 @@
 # (vivante) and the i.MX 95's (drivers).
 scope: vivante drivers
 
-# The generator's self-test. Its comparisons with hal_nxp itself are rows of
-# tools/check.sh: they need HAL_NXP_DIR, and without it they are gaps.
+# The generator's self-test.
 row: tools   hal-nxp gen_regs self-test
 run: python3 tools/hal-nxp/gen_regs.py --self-test
 scope: vivante tools
+
+# driver/rust/src/soc/imx8mp/regs.rs and imx95/regs.rs (the i.MX 95
+# display's registers: soc::imx95::dpu, ::display, ::combo_phy) are what
+# gen_regs.py makes from NXP's hal_nxp headers (regs_check.sh). HAL_NXP_DIR
+# is the hal_nxp checkout (Zephyr's modules/hal/nxp); without it each row is
+# a gap.
+row: gen     driver/rust imx8mp regs.rs == gen_regs.py on hal_nxp 1e91007b
+run: tools/hal-nxp/regs_check.sh imx8mp
+scope: vivante
+needs: dir ${HAL_NXP_DIR:-${HOME}/com/github/zephyrproject-rtos/modules/hal/nxp}/mcux/mcux-sdk-ng/devices/i.MX/i.MX8MP/periph
+  imx8mp regs.rs: no hal_nxp at ${HAL_NXP_DIR:-${HOME}/com/github/zephyrproject-rtos/modules/hal/nxp}
+  (set HAL_NXP_DIR): the generated registers were NOT checked
+
+row: gen     driver/rust imx95 regs.rs == gen_regs.py --soc imx95 on hal_nxp 1e91007b
+run: tools/hal-nxp/regs_check.sh imx95
+scope: drivers
+needs: dir ${HAL_NXP_DIR:-${HOME}/com/github/zephyrproject-rtos/modules/hal/nxp}/mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph
+  imx95 regs.rs: no hal_nxp at ${HAL_NXP_DIR:-${HOME}/com/github/zephyrproject-rtos/modules/hal/nxp}
+  (set HAL_NXP_DIR): the generated registers were NOT checked

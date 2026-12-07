@@ -11,3 +11,18 @@ scope: drivers pvr vivante
 row: test    yakogl-boot-stage2
 run: cargo test --no-fail-fast -p yakogl-boot-stage2
 scope: drivers pvr vivante
+
+# The images tools/am62p-mkboot.py writes for the eMMC user area decoded by
+# this loader's Rust (mkboot_vectors.sh). One row either way, so the plan has
+# the same rows on a host with the lz4 command and on one without: without it
+# the row is a gap naming what was not checked. lz4 comes from either side of
+# tools/cts/deps.toml: the LZ4 entry built by tools/cts/deps-env.sh --build
+# LZ4, exported as $LZ4 and read first (as in tools/am62p-mkboot.py), or the
+# ZEPHYR_WS entry's packages, brought by tools/setup-gate-host.sh --install.
+# Its scope: tools/am62p-mkboot.py's (tools) and this loader's (samples).
+row: tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust
+run: driver/samples/zephyr/boot_stage2/loader/mkboot_vectors.sh
+scope: tools samples
+needs: exec ${LZ4} or program lz4 am62p second stage: mkboot images decoded by the loader's Rust:
+  no lz4 command and no $LZ4 (tools/cts/deps-env.sh --build LZ4; or the ZEPHYR_WS packages Debian lz4,
+  app-arch/lz4 via tools/setup-gate-host.sh --install): the second-stage vectors were NOT decoded

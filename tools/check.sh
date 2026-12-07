@@ -3649,15 +3649,8 @@ if command -v cc >/dev/null 2>&1; then
   else
     gap "v3d tex_check, cl_golden, job_check: MESA_V3D_TREE='$v3d_mesa_tree' has no build-v3d (see tools/v3d/README.md; unset MESA_V3D_TREE for the reference build): the V3D texture and CL packers were NOT compared with Mesa"
   fi
-  # The V3D 7.1 (Raspberry Pi 5) host checks: tools/v3d/check71.sh runs each
-  # script of tools/v3d/check71.d (its README is the convention). Exit 77 is a
-  # missing input (it prints `gap: <names>`): the row is a gap, not a pass and
-  # not a failure of the code (run_row).
-  # The scripts build the same reference (tools/v3d/mesa_ref.sh rewrites
-  # build/v3d-check/mesa in place), so the row is in the v3d rows' lane.
-  scope v3d71
-  uses w:v3d-mesa
-  step "run     v3d71 host checks (tools/v3d/check71.sh)" tools/v3d/check71.sh
+  # The V3D 7.1 host checks (check71.sh, in the same lane) are a row of
+  # tools/v3d/check.rows.
   # The Mali rows that read a Mesa tree (MESA_PAN_TREE: pan_shc, the shader
   # NIR's tables and folds) are in tools/mali/check.rows.
   # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
@@ -3778,42 +3771,7 @@ fi
 
 if command -v python3 >/dev/null 2>&1; then
   scope tools
-  # The AM62P second stage (the same note, "The second stage"): the images
-  # am62p-mkboot.py writes for the eMMC user area (Python's zlib) decoded by
-  # the loader's own Rust (yakogl-boot-stage2: header, CRC-32, inflate): every
-  # ok-*.img loads, every bad-*.img is refused. The row requires the test's
-  # "verified" line (without BS2_VECTORS it checks nothing).
-  stage2_vectors_check() {
-    local d="$PWD/build/stage2-check" out
-    rm -rf "$d"
-    python3 tools/am62p-mkboot.py stage2-vectors "$d" > /dev/null || return 1
-    out=$(BS2_VECTORS="$d" cargo test -q -p yakogl-boot-stage2 mkboot_vectors -- --nocapture 2>&1) ||
-      { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" | grep -qE '^mkboot_vectors: [0-9]+ images verified' || {
-      echo "mkboot_vectors passed without its verified line"
-      return 1
-    }
-    # The LZ4 vectors come from the lz4 command ($LZ4 first, else lz4 on
-    # PATH); stage2-vectors writes the deflate and uncompressed ones without
-    # it, so their presence is asserted, not assumed from the row's verified
-    # line.
-    [ -f "$d/ok-lz4-mixed.img" ] || {
-      echo "stage2-vectors wrote no LZ4 vectors (ok-lz4-mixed.img): stage2-vectors resolved no lz4 command (it reads \$LZ4 first, else lz4 on PATH)"
-      return 1
-    }
-  }
-  # One row either way, so the plan has the same rows on a host with the lz4
-  # command and on one without: a gap in the row's place names what was not
-  # checked, as the MESA_PAN_TREE row above.
-  # lz4 comes from either side of tools/cts/deps.toml: the LZ4 entry built by
-  # tools/cts/deps-env.sh --build LZ4, exported as $LZ4 and read first (as in
-  # tools/am62p-mkboot.py), or the ZEPHYR_WS entry's packages, brought by
-  # tools/setup-gate-host.sh --install.
-  if { [ -f "${LZ4:-}" ] && [ -x "$LZ4" ]; } || command -v lz4 > /dev/null 2>&1; then
-    step "tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust" stage2_vectors_check
-  else
-    gap "am62p second stage: mkboot images decoded by the loader's Rust: no lz4 command and no \$LZ4 (tools/cts/deps-env.sh --build LZ4; or the ZEPHYR_WS packages Debian lz4, app-arch/lz4 via tools/setup-gate-host.sh --install): the second-stage vectors were NOT decoded"
-  fi
+  # The AM62P second stage's mkboot vectors: a row of the loader's check.rows.
   # tools/cts/cts-selftest.sh: the CTS tools' own checks (refusal parsing,
   # the image .config check, the tallies, the GLES3 tables, and check 20:
   # images-selftest.sh, the image builders against a fake west). Host only.
@@ -4293,26 +4251,6 @@ step "no test knob in the artefact" check_knobs_absent
 # The workspace's other crates have their rows in their own check.rows files
 # (yakogl-tools, yakogl-mali-panthor, yakogl-precompile, the examples'
 # checks, yakogl-drivers, yakogl-boot-stage2, yakogl-gltest-runner).
-# The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
-# uboot-mp2/qemu/run.sh). Optional: without qemu-system-aarch64, an aarch64
-# cross compiler or a host tool it prints "run.sh: skip: <why>" and exits 0;
-# the row turns that into a gap (a skip is not a pass), and a run that did not
-# print "run.sh: N ok, 0 failed" fails.
-mp2_qemu_row() {
-  local out status
-  out=$(driver/tools/uboot-mp2/qemu/run.sh 2>&1)
-  status=$?
-  printf '%s\n' "$out"
-  [ "$status" -eq 0 ] || return "$status"
-  # a skip is a gap (run_row: exit 77), not a pass
-  printf '%s\n' "$out" | grep -q '^run.sh: skip:' && return 77
-  printf '%s\n' "$out" | grep -Eq '^run.sh: [0-9]+ ok, 0 failed' || {
-    echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
-    return 1
-  }
-}
-scope tools
-step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)" mp2_qemu_row
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
@@ -4437,30 +4375,10 @@ if command -v cc >/dev/null 2>&1; then
   step "cc      yakogl_drivers.h layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
     -x c driver/rust/include/yakogl_drivers.h
 fi
-# The FDT walker's host test. Without dtc it prints a SKIPPED line and passes
-# on 10 checks only, so the row is ok only with dtc and "fdt_walk: N checks,
-# 0 failed" without a SKIPPED line. If it fails, test/test_fdt.c lines 211 to
-# 231 hard-code dtc's layout of pi5_cut.dts (a different dtc may lay it out
-# differently).
-fdt_walk_test() {
-  local out
-  out=$(sh tools/probes/rpi_5/common/fdt/test/run.sh 2>&1) || { tail -20 <<<"$out"; return 1; }
-  tail -5 <<<"$out"
-  if grep -q SKIPPED <<<"$out"; then echo "the test skipped its dtc-built tree: not a pass"; return 1; fi
-  grep -qE '^fdt_walk: [0-9]+ checks, 0 failed$' <<<"$out" || { echo "no 'fdt_walk: N checks, 0 failed' line (see test/test_fdt.c lines 211 to 231)"; return 1; }
-}
 # The Zephyr images (tools/zephyr_image.sh, -Werror on our C files) are rows
 # of the check.rows files beside their sources: the samples, the examples,
 # the probes and the boards.
 
-# The FDT walker of the rpi_5 probes (host cc with ASan/UBSan, no Zephyr); its
-# full run needs dtc, so without it the row is a gap, not the 10-check pass.
-scope drivers samples
-if command -v dtc >/dev/null 2>&1; then
-  step "test    rpi_5 fdt_walk host test (ASan/UBSan, dtc-built tree)" fdt_walk_test
-else
-  gap "rpi_5 fdt_walk host test: dtc is not on PATH (install device-tree-compiler): the dtc-built tree was NOT tested"
-fi
 
 # The precompiled tables (yakogl-precompile, tools/precompile/prove.sh): for
 # each build, the whole list's table made twice is the same bytes, each of
@@ -4739,49 +4657,6 @@ if [ "$QUICK" -eq 0 ]; then
   else
     gap "shaderc71_deqp_programs: no harvest at DEQP_ES2_PROGRAMS='$CORPUS71_PROGRAMS' (tools/cts/deps-env.sh --build DEQP_ES2_PROGRAMS): the dEQP-GLES2 programs were NOT compiled at 7.1"
     tests_row
-  fi
-fi
-
-# The other host tests of the V3D 7.1 online back end (tests/shaderc71_*.rs),
-# each with the feature set its header names: the in-tree shader sets through
-# chain71, codec71 and verify71 (deqp_repro, mali_testdata, tree_corpus), the
-# ceilings on our counts against Mesa's tables (count_bounds), the Points and
-# Lines variants (prims), the GLES2 limits, built-ins and clamps (limits,
-# fs_builtins, clamp), malformed input (malformed), repeated compiles
-# (determinism) and the refusal lists and reference tables themselves (lists,
-# ref_tables). The `every tests/ target` row builds them too; these name them,
-# so a change of one reaches its own row.
-scope v3d v3d71
-
-# driver/rust/src/soc/imx8mp/regs.rs is generated from NXP's BSD-3 hal_nxp
-# headers (tools/hal-nxp/gen_regs.py), never edited: regenerate and compare.
-# The generator itself refuses inputs whose sha256 is not the pinned one (hal_nxp
-# 1e91007b), so a different hal_nxp fails here rather than drifting silently.
-# HAL_NXP_DIR is the hal_nxp checkout (Zephyr's modules/hal/nxp); without one
-# the row is a gap.
-hal_nxp_dir=${HAL_NXP_DIR:-$HOME/com/github/zephyrproject-rtos/modules/hal/nxp}
-if command -v python3 >/dev/null 2>&1; then
-  scope vivante
-  if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX8MP/periph" ]; then
-    hal_nxp_regs_regenerate() {
-      python3 tools/hal-nxp/gen_regs.py "$hal_nxp_dir" | cmp - driver/rust/src/soc/imx8mp/regs.rs
-    }
-    scope vivante
-    step "gen     driver/rust imx8mp regs.rs == gen_regs.py on hal_nxp 1e91007b" hal_nxp_regs_regenerate
-  else
-    gap "imx8mp regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
-  fi
-  # driver/rust/src/soc/imx95/regs.rs: the i.MX 95 display's registers
-  # (soc::imx95::dpu, ::display, ::combo_phy), the same generator and pin.
-  scope drivers
-  if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph" ]; then
-    hal_nxp_imx95_regs_regenerate() {
-      python3 tools/hal-nxp/gen_regs.py --soc imx95 "$hal_nxp_dir" | cmp - driver/rust/src/soc/imx95/regs.rs
-    }
-    scope drivers
-    step "gen     driver/rust imx95 regs.rs == gen_regs.py --soc imx95 on hal_nxp 1e91007b" hal_nxp_imx95_regs_regenerate
-  else
-    gap "imx95 regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
   fi
 fi
 

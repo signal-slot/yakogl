@@ -17,3 +17,10 @@ run: driver/tools/uboot-mp2/selftest.sh
 
 row: tools   uboot-mp2 oneshot.sh dry-run matrix and replays
 run: driver/tools/uboot-mp2/oneshot_selftest.sh
+
+# The DK one-shot scripts in real U-Boot v2023.10 on QEMU (qemu/run.sh,
+# through qemu/qemu_row.sh). Without qemu-system-aarch64, an aarch64 cross
+# compiler or a host tool run.sh skips, and the row is a gap: a skip is not
+# a pass.
+row: tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)
+run: driver/tools/uboot-mp2/qemu/qemu_row.sh
