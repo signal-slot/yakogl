@@ -9,7 +9,7 @@
 # the hits its match overlaps.  Patterns and public names only: a private
 # value (login, lab, runner or bridge host, address) never goes here.
 #
-# Placeholders (docs/release/redaction-audit.md part 3).
+# Placeholders.
 drop | home-path | * | /(home|Users)/\.\.\. | elided path, not a user name
 drop | login-at-host | * | root@BOARD\b | placeholder for the board's ssh target
 drop | login-at-host | * | root@localhost\b | loopback through a tunnel
@@ -58,9 +58,12 @@ info | email | driver/src/vivante/hw/*.xml.h | @ | upstream: authors of the etna
 info | email | driver/src/v3d/* | \brobclark@freedesktop\.org\b | upstream: Mesa author of the code this file follows
 info | email | tools/vivante/*.patch | @gmail\.com\b | upstream: etnaviv author in a Mesa patch
 info | email | driver/* | \bjep@alphabetiq\.com\b | upstream: author of the Zephyr Raspberry Pi Zero 2 W board and BCM2710 SoC files carried unchanged (driver/UPSTREAM.zephyr-rpi_zero_2w)
-# Self-test fixtures of files held by other plans (their owners may drop the
-# fixture instead; see docs/release/redaction-audit.md part 4).  One rule per
-# value and exact path.  The names under .example and example.com are
+# Self-test fixtures of files held by other plans.  One rule per value and
+# exact path.  A new fixture needs no rule: it uses a documentation address
+# (RFC 5737: 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24; RFC 3849 for
+# IPv6) and a host under .invalid (the generic rule above drops it); the
+# scan reports none of them.  The owners may move the fixtures below to those
+# and drop their rules.  The names under .example and example.com are
 # reserved (RFC 2606); the addresses are private-range inputs of a redaction
 # or refusal test.
 drop | email | tools/board_selftest.sh | tester[@]pi5-fake\.example\b | RFC 2606 .example fake BOARD_HOST of the pi5 dry-run self-test

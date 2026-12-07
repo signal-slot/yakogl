@@ -116,8 +116,8 @@ out of the tree (`da11eb6b`). The state of each checklist line is in
   `da11eb6b` exits 0 with it: 15250 files, 5867 with an SPDX line, 7830
   allowlisted, 0 in every fail-on class, findings 0
   (`docs/release/snapshot.md`, 2026-11-23).
-- The redaction scan (line 8): Part 4 of `docs/release/redaction-audit.md`
-  was re-run on 2026-11-23 at `937161af5beb` (`eb83cbd5`), 15086 files.
+- The redaction scan (line 8), `tools/release/redaction-scan.py`, was
+  re-run on 2026-11-23 at `937161af5beb` (`eb83cbd5`), 15086 files.
   The public run exits 3 with "0 H/M finding(s), 3 class(es) not run, 115
   informational, 145 look-alike(s) dropped: NOT COMPLETE (private classes
   not run)" — exit 3 is not a pass; the scan's self-test prints

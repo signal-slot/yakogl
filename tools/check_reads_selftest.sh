@@ -240,7 +240,7 @@ hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
 # record reaches by its scopes; an added document reaches no recorded row
 # that did not list docs/, an added test target reaches the recorded test
 # rows by its scopes and targets (cargo's discovery is not traced).
-unset YAKOGL_CHECK_CONFIGS MESA_V3D_TREE CCFARM_DEPS_DIR
+unset YAKOGL_CHECK_CONFIGS MESA_V3D_TREE
 export CONNECTED_DEPS_DIR=$top/build/check/no-layout
 reader="tools   tools/check_rows_selftest.sh"
 other="tools   tools/check_selftests_selftest.sh"
