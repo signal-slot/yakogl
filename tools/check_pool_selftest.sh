@@ -336,28 +336,34 @@ expect "selftest 77: the self-test is named" "^check.sh: $dir/st77.sh exited 77:
 expect "selftest 77: the counts" '^check.sh: 7 ok, 2 failed, 2 gap\(s\)' "$out"
 out=$(YAKOGL_DEMO_SELFTEST="$dir/st1.sh" demo 1)
 expect "selftest 1: still a failed row" '^check.sh: 7 ok, 3 failed, 1 gap\(s\)' "$out"
+# The sweep runs where check.sh puts its jobserver: under TMPDIR, or under
+# /tmp when TMPDIR is inside the checkout (a self-test row's TMPDIR is).
+base=$(realpath -m "${TMPDIR:-/tmp}")
+case "$base/" in "$(realpath "$PWD")/"*) base=/tmp ;; esac
+sweep=$(mktemp -d "$base/check-pool-sweep.XXXXXX") || exit 2
+trap 'rm -rf "$dir" "$sweep"' EXIT
 # The sweep: a directory whose lock is held is not swept, whatever its pid
 # says; one whose lock is free is. (Pid 999999999 is not a live process.)
-mkdir -p "$dir/tmp/yakogl-check-js.999999999.held"
-: > "$dir/tmp/yakogl-check-js.999999999.held/lock"
-exec 6> "$dir/tmp/yakogl-check-js.999999999.held/lock"
+mkdir -p "$sweep/yakogl-check-js.999999999.held"
+: > "$sweep/yakogl-check-js.999999999.held/lock"
+exec 6> "$sweep/yakogl-check-js.999999999.held/lock"
 flock -n 6
-out=$(TMPDIR="$abs/tmp" probe 'true')
+out=$(TMPDIR="$sweep" probe 'true')
 checks=$((checks + 1))
-[ -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a held lock was removed"; fails=$((fails + 1)); }
+[ -d "$sweep/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a held lock was removed"; fails=$((fails + 1)); }
 exec 6>&-
-out=$(TMPDIR="$abs/tmp" probe 'true')
+out=$(TMPDIR="$sweep" probe 'true')
 checks=$((checks + 1))
-[ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
+[ ! -d "$sweep/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
 # A directory not yet named (yakogl-check-jsnew.*: made, its lock not yet
 # held) is left while its run lives and swept when the run is gone.
-mkdir -p "$dir/tmp/yakogl-check-jsnew.$$.live" "$dir/tmp/yakogl-check-jsnew.999999999.dead"
-out=$(TMPDIR="$abs/tmp" probe 'true')
+mkdir -p "$sweep/yakogl-check-jsnew.$$.live" "$sweep/yakogl-check-jsnew.999999999.dead"
+out=$(TMPDIR="$sweep" probe 'true')
 checks=$((checks + 1))
-[ -d "$dir/tmp/yakogl-check-jsnew.$$.live" ] || { echo "FAIL sweep: an unnamed directory of a live run was removed"; fails=$((fails + 1)); }
+[ -d "$sweep/yakogl-check-jsnew.$$.live" ] || { echo "FAIL sweep: an unnamed directory of a live run was removed"; fails=$((fails + 1)); }
 checks=$((checks + 1))
-[ ! -d "$dir/tmp/yakogl-check-jsnew.999999999.dead" ] || { echo "FAIL sweep: an unnamed directory of a gone run was not removed"; fails=$((fails + 1)); }
-rm -rf "$dir/tmp/yakogl-check-jsnew.$$.live"
+[ ! -d "$sweep/yakogl-check-jsnew.999999999.dead" ] || { echo "FAIL sweep: an unnamed directory of a gone run was not removed"; fails=$((fails + 1)); }
+rm -rf "$sweep/yakogl-check-jsnew.$$.live"
 PLANNED=61
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }

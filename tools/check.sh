@@ -478,16 +478,19 @@ no_board_env() {
 # selftest_row <path>: a self-test that takes no argument, without the board
 # variables and with a temporary directory of its own under the gitignored
 # build/ (several refuse to write under /tmp or without TMPDIR), removed when
-# the self-test is over. Exit 77 is the self-test saying a host input it needs
-# is missing (no cc, for one): the row is a gap, not a pass and not a failure
-# of the code, as the v3d71 row's check71.d scripts; the marker file tells
-# run_row (tools/check_pool_selftest.sh pins it).
+# the self-test is over. The directory is made by mktemp for this row only:
+# a fixed build/selftest/<name>, emptied with `rm -rf` when a row started,
+# was the same for every check.sh in the checkout, so a second run removed
+# the files of the first one's self-test while it ran (issue #25435;
+# tools/check_run_dirs_selftest.sh). Exit 77 is the self-test saying a host
+# input it needs is missing (no cc, for one): the row is a gap, not a pass
+# and not a failure of the code, as the v3d71 row's check71.d scripts; the
+# marker file tells run_row (tools/check_pool_selftest.sh pins it).
 selftest_row() {
   local t=$1 tmp run=bash status=0
   case "$t" in *.py) run=python3 ;; esac
-  tmp="$PWD/build/selftest/${t//\//_}"
-  rm -rf "$tmp" || return 1
-  mkdir -p "$tmp" || return 1
+  mkdir -p build/selftest || return 1
+  tmp=$(mktemp -d "$PWD/build/selftest/${t//\//_}.XXXXXX") || return 1
   no_board_env env TMPDIR="$tmp" "$run" "$t" || status=$?
   rm -rf "$tmp"
   if [ "$status" -eq 77 ] && [ -n "${ROW_SEQ-}" ]; then
@@ -1042,7 +1045,19 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   # it, took it and removed the directory (the scope self-test's plans, which
   # start check.sh many times at once: "mkfifo: ... No such file or
   # directory").
+  #
+  # Outside the checkout whatever TMPDIR is (issue #25435). A TMPDIR inside
+  # it is common: selftest_row gives each self-test one under build/, and a
+  # self-test that starts a check.sh (tools/check_pool_selftest.sh) passed
+  # it on, so that run's FIFO was in the checkout. Anything that removes
+  # files there while the run lives (the next job's `git clean -ffdx`, a
+  # person's `rm -rf build`) removes the FIFO; each rustc that cargo starts
+  # after that cannot open it, warns "failed to connect to jobserver", and
+  # cargo stores the warning in the target directory, which the run may
+  # share with the gate (CARGO_TARGET_DIR is inherited). Then /tmp: a FIFO
+  # holds no data, so the size of /tmp does not matter.
   JS_TMP=$(realpath -m "${TMPDIR:-/tmp}")
+  case "$JS_TMP/" in "$(realpath "$PWD")/"*) JS_TMP=/tmp ;; esac
   for d in "$JS_TMP"/yakogl-check-jsnew.*; do
     # a run that stopped between making and naming its directory
     d_pid=${d##*/yakogl-check-jsnew.}
@@ -3975,11 +3990,13 @@ if command -v python3 >/dev/null 2>&1; then
   # sample (fake_sample.c), per GPU. A clean run must pass and a FAKE_BAD=1 run
   # must be reported. It builds the library per GPU into its output directory
   # (about 500 MB, 2 min on a warm host), removed when it passed; a failed
-  # run keeps it, for the logs it names.
+  # run keeps it, for the logs it names. The directory is this row's own
+  # (mktemp): a fixed one, emptied when the row started, was removed under a
+  # running row by another check.sh in the checkout (issue #25435).
   host_replay_selftest() {
-    local out=build/host-replay-selftest
-    rm -rf "$out" || return 1
-    no_board_env tools/host-replay/selftest/selftest.sh "$out" || return 1
+    local out
+    out=$(mktemp -d build/host-replay-selftest.XXXXXX) || return 1
+    no_board_env tools/host-replay/selftest/selftest.sh "$out" || { echo "check.sh: host-replay self-test failed; its files are kept in $out"; return 1; }
     rm -rf "$out"
   }
   scope samples pvr vivante v3d
