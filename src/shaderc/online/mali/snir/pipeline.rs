@@ -8,16 +8,42 @@
 // SPDX-FileCopyrightText: 2018, 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2022, 2026 Amazon.com, Inc. or its affiliates.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c,
-// gl_nir_link_varyings.c, src/mesa/state_tracker/st_glsl_to_nir.cpp,
-// src/gallium/drivers/panfrost/pan_shader.c, pan_nir_lower_res_indices.c,
-// pan_blend_cso.c, src/panfrost/compiler/bifrost/bifrost_nir.c,
-// bifrost_compile.c, pan_compiler.c, pan_nir_lower_noperspective.c,
-// pan_nir_lower_bool_to_bitsize.c, pan_nir_collect_varyings.c,
-// pan_nir_resize_varying_io.c, pan_nir_fuse_io_cvt.c and
-// src/compiler/nir/nir_inline_sysval.c, nir_opt_dead_cf.c (MIT; holders
-// from those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c (the pass order)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the pass order)
+// Upstream: Mesa 26.2.1 src/mesa/state_tracker/st_glsl_to_nir.cpp (the pass order)
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_shader.c (the pass order)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (the pass order)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_compiler.c (the pass order)
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_blend_cso.c (the blend shader's pass
+//    order)
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_nir_lower_res_indices.c (passes and
+//    guards)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_noperspective.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_bool_to_bitsize.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_collect_varyings.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_resize_varying_io.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_fuse_io_cvt.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_inline_sysval.c (passes and guards)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_dead_cf.c (passes and guards)
+// Upstream-Copyright: Copyright (C) 2018 Alyssa Rosenzweig (pan_blend_cso.c)
+// Upstream-Copyright: Copyright (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
+//    gl_nir_linker.c, pan_nir_lower_bool_to_bitsize.c)
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir_opt_dead_cf.c)
+// Upstream-Copyright: Copyright (C) 2015, 2019 Red Hat (st_glsl_to_nir.cpp, pan_shader.c)
+// Upstream-Copyright: Copyright (C) 2019-2026 Collabora, Ltd. (pan_shader.c,
+//    pan_nir_lower_res_indices.c, pan_nir_lower_noperspective.c, pan_nir_collect_varyings.c,
+//    pan_nir_resize_varying_io.c, bifrost_nir.c, bifrost_compile.c, pan_compiler.c,
+//    pan_blend_cso.c)
+// Upstream-Copyright: Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c,
+//    nir_inline_sysval.c)
+// Upstream-Copyright: Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+//    (bifrost_nir.c, bifrost_compile.c, pan_shader.c)
+// Upstream-Copyright: Copyright (C) 2022, 2026 Amazon.com, Inc. or its affiliates (pan_shader.c,
+//    pan_nir_collect_varyings.c, pan_nir_fuse_io_cvt.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Mesa's pass order on the shader NIR, from the NIR the translation makes
 //! (the `ssa` point of docs/notes/mali-shader-nir.md section 7.2) to the
 //! NIR at selection: step S7 (the vertex shader, [`vertex`]) and S7b (the

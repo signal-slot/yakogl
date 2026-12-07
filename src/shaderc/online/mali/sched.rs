@@ -2,10 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2022 Collabora Ltd.
 // SPDX-FileCopyrightText: 2025 Google LLC
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_pressure_schedule.c,
-// bi_iterator_schedule.c, bi_liveness.c and src/util/dag.c (MIT). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_pressure_schedule.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_iterator_schedule.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_liveness.c
+// Upstream: Mesa 26.2.1 src/util/dag.c
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-Copyright: Copyright (C) 2025 Google LLC (bi_iterator_schedule.c)
+// Upstream-Copyright: Copyright (C) 2018-2019 Alyssa Rosenzweig (bi_liveness.c)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (bi_liveness.c)
+// Upstream-Copyright: Copyright (C) 2019 Broadcom (dag.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The pre-RA scheduler: `bi_pressure_schedule`, a bottom-up list scheduler
 //! per block that takes, among the instructions whose users are all
 //! scheduled, the one that lowers register pressure most, and keeps the

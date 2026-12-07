@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2021 Google, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_phi_precision.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_phi_precision.c
+// Upstream-Copyright: Copyright (C) 2021 Google, Inc. (nir_opt_phi_precision.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_phi_precision`: a 32-bit phi whose uses all narrow it (to 16
 //! bits) narrows its sources instead, and one whose sources are all
 //! widened from 16 bits (or constants that fit) takes them unwidened and

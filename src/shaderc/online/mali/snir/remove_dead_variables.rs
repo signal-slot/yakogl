@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_remove_dead_variables.c
-// (MIT; holders from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_remove_dead_variables.c
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_lower_flrp.c,
+//    nir_lower_vars_to_ssa.c, nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+//    nir_remove_dead_variables.c, nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_remove_dead_variables`: variables of the given modes that nothing
 //! uses are taken out, with the derefs of them and the stores to them.
 //!

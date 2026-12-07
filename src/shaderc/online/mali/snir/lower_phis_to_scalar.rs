@@ -2,10 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2019-2022 Collabora, Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_phis_to_scalar.c and
-// src/panfrost/compiler/bifrost/bifrost_nir.c (bi_vectorize_filter) (MIT;
-// holders from those files' headers). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_phis_to_scalar.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (bi_vectorize_filter)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir_lower_phis_to_scalar.c)
+// Upstream-Copyright: Copyright (C) 2019-2022 Collabora, Ltd. (bifrost_nir.c)
+// Upstream-Copyright: Copyright (C) 2022 Alyssa Rosenzweig (bifrost_nir.c)
+// Upstream-Copyright: Copyright (C) 2025 Arm Ltd. (bifrost_nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_phis_to_scalar`: a vector phi becomes phis of
 //! `target_width` components, each source a `mov` of its channels made at
 //! the end of its predecessor (an `undef` of an undef source), and a

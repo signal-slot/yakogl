@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2019 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_combine_stores.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_combine_stores.c
+// Upstream-Copyright: Copyright (C) 2019 Intel Corporation (nir_opt_combine_stores.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_combine_stores`: per block, the stores of parts of one vector
 //! (its components through a write mask, or a constant array deref of it)
 //! are combined into the last store of the sequence; the parts a later

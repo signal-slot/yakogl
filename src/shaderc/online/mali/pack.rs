@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2021-2022 Collabora Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_pack.c
-// (MIT). The upstream part stays under its licence (LICENSES/MIT.txt); our
-// changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_pack.c
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Packing: the allocated, flow-annotated BIR into 64-bit words, through the
 //! ISA table's encoder ([`super::isa::encode`]), which decodes every word it
 //! writes again and refuses what would read back as anything else.

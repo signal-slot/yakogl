@@ -3,10 +3,17 @@
 // SPDX-FileCopyrightText: 2018 Red Hat
 // SPDX-FileCopyrightText: 2019 Valve Corporation
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_sink.c and nir.c
-// (nir_intrinsic_can_reorder, nir_alu_instr_is_comparison) (MIT; holders
-// from those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_sink.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_intrinsic_can_reorder,
+//    nir_alu_instr_is_comparison)
+// Upstream-Copyright: Copyright (C) 2018 Red Hat (nir_opt_sink.c)
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c, nir_opt_sink.c)
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_lower_flrp.c,
+//    nir_lower_vars_to_ssa.c, nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+//    nir_remove_dead_variables.c, nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_sink`: an instruction of the kinds the options name moves to
 //! the least common ancestor of its uses' blocks, after its phis.
 //!

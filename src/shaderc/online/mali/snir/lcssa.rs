@@ -2,9 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Thomas Helland
 // SPDX-FileCopyrightText: 2019 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_to_lcssa.c (MIT; holder
-// from that file's header). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_to_lcssa.c
+// Upstream-Copyright: Copyright (C) 2015 Thomas Helland and Copyright (C) 2019 Valve Corporation
+//    (nir_to_lcssa.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_convert_loop_to_lcssa`: every def of a loop used after it is read
 //! there through a phi at the block after the loop (a "loop-closed" phi),
 //! so the loop passes can move or copy the loop. A deref is rematerialized

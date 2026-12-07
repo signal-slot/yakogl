@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2019 Collabora, Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_undef_to_zero.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_undef_to_zero.c
+// Upstream-Copyright: Copyright (C) 2019 Collabora, Ltd. (nir_lower_undef_to_zero.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_undef_to_zero`: every `undef` becomes a zero constant of its
 //! size, in its place.
 //!

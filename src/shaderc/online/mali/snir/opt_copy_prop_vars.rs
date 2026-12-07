@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014, 2016 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_copy_prop_vars.c and
-// nir_builder.c (nir_vec_scalars) (MIT; holders from those files'
-// headers).
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_copy_prop_vars.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_vec_scalars)
+// Upstream-Copyright: Copyright (C) 2009, 2014, 2016, 2018 Intel Corporation
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h, nir_builder.c)
+// Upstream-Copyright: Copyright (C) 2021 Google (nir_builder.c)
+// Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
-// are Apache-2.0. See NOTICE.
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_copy_prop_vars`: a load of a variable whose value is known
 //! from an earlier store, copy or load in the same stretch of code takes
 //! that value (or reads the copy's source instead); a store or copy of

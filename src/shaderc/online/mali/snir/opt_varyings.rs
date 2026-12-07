@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2023 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_varyings.c (MIT; holder
-// from that file's header). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_varyings.c
+// Upstream-Copyright: Copyright (C) 2023 Advanced Micro Devices, Inc.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_varyings(vs, fs)` (nir_opt_varyings.c:6003-6136): the link of
 //! a vertex shader with a fragment shader, both with their IO lowered to
 //! scalar intrinsics (`nir_opt_varyings_bulk`, :6191-6215). The pass works

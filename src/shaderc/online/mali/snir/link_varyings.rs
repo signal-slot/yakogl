@@ -2,14 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2011, 2012 Intel Corporation
 // SPDX-FileCopyrightText: 2021, 2022 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the
-// matching of `assign_initial_varying_locations`,
-// `varying_matches_assign_temp_locations`, the final places of
-// `assign_final_varying_locations` and
-// `remove_unused_shader_inputs_and_outputs`) and
-// gl_nir_lower_packed_varyings.c (`lower_packed_varying_needs_lowering`,
-// the end of `gl_nir_lower_packed_varyings`). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the pairing and the temporary
+//    places of assign_initial_varying_locations with varying_matches_assign_temp_locations, the
+//    final places of assign_final_varying_locations
+//    and how they are set on a stage, remove_unused_shader_inputs_and_outputs)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_packed_varyings.c
+//    (lower_packed_varying_needs_lowering, the end of gl_nir_lower_packed_varyings)
+// Upstream-Copyright: Copyright (C) 2011, 2012 Intel Corporation, Copyright (C) 2021, 2022 Valve
+//    Corporation
+// Upstream-Note: what GLSL IR keeps of a stage (src/compiler/glsl/opt_dead_code.cpp,
+//    opt_if_simplification.cpp, lower_jumps.cpp) is our own code that cites them by line
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The places of a program's varyings at the point the translation stands
 //! for ([`super::from_ir`], whose module doc has the link's order): the
 //! temporary places of `assign_initial_varying_locations`

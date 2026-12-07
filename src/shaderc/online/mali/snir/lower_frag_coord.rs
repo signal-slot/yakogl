@@ -2,10 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2023 Valve Corporation
 // SPDX-FileCopyrightText: 2024, 2026 Collabora Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_frag_coord_to_pixel_coord.c
-// and src/panfrost/compiler/pan_nir_lower_var_special.c (MIT; holders from
-// those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_frag_coord_to_pixel_coord.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_var_special.c
+// Upstream-Copyright: Copyright 2023 Valve Corpoation (nir_lower_frag_coord_to_pixel_coord.c)
+// Upstream-Copyright: Copyright (C) 2024,2026 Collabora Ltd. (pan_nir_lower_var_special.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! gl_FragCoord in a fragment shader on Valhall, the two passes of
 //! `bifrost_postprocess_nir` (bifrost_nir.c:910-911):
 //!

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_load_const_to_scalar.c
-// (MIT; holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_load_const_to_scalar.c
+// Upstream-Copyright: Copyright (C) 2015 Broadcom (nir_lower_load_const_to_scalar.c,
+//    nir_opt_undef.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_load_const_to_scalar`: a vector `load_const` becomes one
 //! scalar `load_const` per component and a `vecN` of them.
 //!

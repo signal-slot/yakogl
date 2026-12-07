@@ -2,10 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2022 Collabora Ltd.
 // SPDX-FileCopyrightText: 2026 Arm Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/
-// va_insert_flow.c, va_merge_flow.c, va_mark_last.c and
-// bi_helper_invocations.c (MIT). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_insert_flow.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_merge_flow.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_mark_last.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_helper_invocations.c
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Message slots, flow control and last-use marks, after RA, over the
 //! blocks: `va_assign_slots`, `va_insert_flow_control_nops`,
 //! `va_merge_flow` and `va_mark_last`, in Mesa's order

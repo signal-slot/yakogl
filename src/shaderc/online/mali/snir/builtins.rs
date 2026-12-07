@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2012-2013 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the
-// bodies) and ir_builder.cpp (clamp, lrp).
+// Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of normalize, length,
+//    reflect, mix, smoothstep, pow, cross and clamp)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/ir_builder.cpp (clamp, lrp)
+// Upstream-Copyright: Copyright (C) 2012-2013 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The bodies Mesa's GLSL compiler gives the ES 2 float built-ins of step
 //! 1's class, as they stand when glsl_to_nir runs
 //! (docs/notes/mali-shader-nir.md, section 4.2; step S10c). The

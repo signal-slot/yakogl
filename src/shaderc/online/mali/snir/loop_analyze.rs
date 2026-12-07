@@ -2,10 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Thomas Helland
 // SPDX-FileCopyrightText: 2016, 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_loop_analyze.c,
-// nir_loop_analyze.h and nir_range_analysis.c (nir_unsigned_upper_bound)
-// (MIT; holders from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_loop_analyze.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_loop_analyze.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_range_analysis.c (nir_unsigned_upper_bound)
+// Upstream-Copyright: Copyright (C) 2015 Thomas Helland (nir_loop_analyze.c)
+// Upstream-Copyright: Copyright (C) 2016 Intel Corporation (nir_loop_analyze.h,
+//    nir_opt_loop_unroll.c)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (nir_range_analysis.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_loop_analyze_impl`: for each loop, its terminators (the top-level
 //! `if`s that only break), its basic induction variables (a header phi
 //! stepped by a constant or uniform `iadd`, `fadd`, `imul`, `fmul`,

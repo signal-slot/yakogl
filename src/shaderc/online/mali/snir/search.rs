@@ -4,12 +4,19 @@
 // SPDX-FileCopyrightText: 2016 Red Hat
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2021 Google
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_search.c, nir_search.h,
-// nir_search_helpers.h, nir_opt_constant_folding.c
-// (`nir_try_constant_fold_alu`) and nir_builder.c
-// (`nir_def_rewrite_uses_with_alu_src`) (MIT; holders from those files'
-// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
-// our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search_helpers.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_constant_folding.c (nir_try_constant_fold_alu)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_def_rewrite_uses_with_alu_src)
+// Upstream-Copyright: Copyright (C) 2014, 2018 Intel Corporation (nir_search.c, nir_search.h,
+//    nir_range_analysis.c, nir_range_analysis.h, nir_opt_constant_folding.c)
+// Upstream-Copyright: Copyright (C) 2016 Red Hat (nir_search_helpers.h)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom and Copyright (C) 2021 Google
+//    (nir_builder.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! nir_search on the shader NIR: the driver of Mesa's algebraic passes
 //! (`nir_algebraic_impl`, nir_search.c:841-916), step S5 of
 //! docs/notes/mali-shader-nir.md (its sections 3.3 and 5).

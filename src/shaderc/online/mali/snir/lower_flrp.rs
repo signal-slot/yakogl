@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_flrp.c and
-// nir_builder.c (nir_ssa_for_alu_src) (MIT; holders from those files'
-// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
-// our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_flrp.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_ssa_for_alu_src)
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_lower_flrp.c,
+//    nir_lower_vars_to_ssa.c, nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+//    nir_remove_dead_variables.c, nir.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_lower_alu_width.c, nir_builder.c)
+// Upstream-Copyright: Copyright (C) 2021 Google (nir_builder.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_flrp`: each `flrp(x, y, t)` becomes `ffma_weak`, `fmul`,
 //! `fadd` and `fneg` forms, the form chosen per instruction from its
 //! sources and the other `flrp`s that share `t` (`convert_flrp_instruction`,

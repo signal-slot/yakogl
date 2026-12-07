@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2026 Collabora, Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_tex.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_tex.c (va_lower_tex, build_cube_desc,
+//    va_tex_handle)
+// Upstream-Copyright: Copyright (C) 2026 Collabora, Ltd.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `pan_nir_lower_tex` on v9 and up (`va_lower_tex_instr`,
 //! pan_nir_lower_tex.c:1077-1107, called at bifrost_nir.c:963): a texture
 //! look-up's sources become what Valhall's TEX instructions read.

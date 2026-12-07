@@ -2,11 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2011, 2012 Intel Corporation
 // SPDX-FileCopyrightText: 2021, 2022 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_packed_varyings.c
-// and gl_nir_link_varyings.c (the slots' component counts of
-// `varying_matches_assign_locations`) (MIT; holders from those files'
-// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
-// our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_packed_varyings.c (the rewrite of
+//    gl_nir_lower_packed_varyings for scalar and vector varyings)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the slots' component counts of
+//    varying_matches_assign_locations)
+// Upstream-Copyright: Copyright (C) 2011, 2012 Intel Corporation, Copyright (C) 2021, 2022 Valve
+//    Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `gl_nir_lower_packed_varyings`: the link's rewrite of the varyings that
 //! share a slot into `packed:` variables of whole slots, on one stage
 //! (paths under `src/compiler/glsl/` of Mesa 26.2.1).

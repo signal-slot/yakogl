@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2016 Intel Corporation
-// Derived from Mesa 26.2.1
-// src/compiler/nir/nir_lower_indirect_derefs_to_if_else_trees.c and
-// nir_builder.c (`nir_if_phi`) (MIT; holder from those files' headers).
-// The upstream part stays under its licence (LICENSES/MIT.txt); our
-// changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_indirect_derefs_to_if_else_trees.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_if_phi)
+// Upstream-Copyright: Copyright (C) 2016 Intel Corporation
+//    (nir_lower_indirect_derefs_to_if_else_trees.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.c)
+// Upstream-Copyright: Copyright (C) 2021 Google (nir_builder.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_indirect_derefs_to_if_else_trees`: a load or store through a
 //! deref with an index known only at run time becomes a binary search on
 //! the index (an `if` per halving, `ilt` against the middle), with one

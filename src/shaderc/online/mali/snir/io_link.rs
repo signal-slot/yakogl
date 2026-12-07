@@ -5,13 +5,26 @@
 // SPDX-FileCopyrightText: 2016 Broadcom
 // SPDX-FileCopyrightText: 2017, 2021, 2024 Advanced Micro Devices, Inc.
 // SPDX-FileCopyrightText: 2020 Google, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_io.c,
-// nir_lower_global_vars_to_local.c, nir_lower_uniforms_to_ubo.c,
-// nir_recompute_io_bases.c, nir_lower_io_to_scalar.c,
-// nir_opt_vectorize_io.c, nir_unlower_io_to_vars.c,
-// nir_linking_helpers.c and src/mesa/state_tracker/st_glsl_to_nir.cpp
-// (MIT; holders from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_global_vars_to_local.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_uniforms_to_ubo.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_recompute_io_bases.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io_to_scalar.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_vectorize_io.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_unlower_io_to_vars.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_linking_helpers.c
+// Upstream: Mesa 26.2.1 src/mesa/state_tracker/st_glsl_to_nir.cpp
+// Upstream-Copyright: Copyright (C) 2014, 2015 Intel Corporation (nir_lower_io.c,
+//    nir_lower_global_vars_to_local.c, nir_linking_helpers.c)
+// Upstream-Copyright: Copyright (C) 2015 Red Hat (st_glsl_to_nir.cpp)
+// Upstream-Copyright: Copyright (C) 2016 Broadcom (nir_lower_io_to_scalar.c)
+// Upstream-Copyright: Copyright (C) 2017, 2021, 2024 Advanced Micro Devices, Inc.
+//    (nir_lower_uniforms_to_ubo.c, nir_recompute_io_bases.c, nir_opt_vectorize_io.c,
+//    nir_unlower_io_to_vars.c)
+// Upstream-Copyright: Copyright (C) 2020 Google, Inc. (nir_recompute_io_bases.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The IO passes of the GLSL link and of the state tracker on the shader
 //! NIR (docs/notes/mali-shader-nir.md, section 5.1, rows L5 and L8): step S7.
 //!

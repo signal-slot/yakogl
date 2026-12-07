@@ -2,10 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2020-2025 Collabora Ltd.
 // SPDX-FileCopyrightText: 2025-2026 Arm Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/ (compiler.h,
-// bir.c, the generated bi_opcodes.c and valhall/valhall.c) (MIT). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/compiler.h
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bir.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opcodes.c.py (the generated bi_opcodes.c)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/valhall.c.py (the generated
+//    valhall.c)
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The Valhall back end's program between selection and packing: Mesa's
 //! BIR (`bi_instr`, bifrost/compiler.h) for the ops this back end selects,
 //! in basic blocks (`bi_block`: successors and predecessors, the blocks in

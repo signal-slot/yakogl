@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014, 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_io.c
-// (`get_io_offset`), nir_builder.h (`nir_amul_imm`) and nir_deref.c
-// (`nir_deref_instr_is_known_out_of_bounds`) (MIT; holders from those
-// files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io.c (get_io_offset)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c (nir_deref_instr_is_known_out_of_bounds)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h (nir_amul_imm)
+// Upstream-Copyright: Copyright (C) 2014, 2018 Intel Corporation (nir_lower_io.c, nir_deref.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The offset `nir_lower_io` gives an access through an array or matrix
 //! element (S7c): the deref chain from the variable to the element as
 //! arithmetic on the indices, in the type size the caller's pass counts

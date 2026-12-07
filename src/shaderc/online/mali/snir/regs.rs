@@ -2,10 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014, 2016 Intel Corporation
 // SPDX-FileCopyrightText: 2023 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_from_ssa.c,
-// nir_lower_reg_intrinsics_to_ssa.c, nir_phi_builder.c and nir_builder.h
-// (MIT; holders from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_from_ssa.c (nir_lower_phis_to_regs_block,
+//    nir_lower_ssa_defs_to_regs_block)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_reg_intrinsics_to_ssa.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_phi_builder.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h (nir_decl_reg, nir_load_reg, nir_store_reg)
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_from_ssa.c,
+//    nir_phi_builder.c, nir_deref.c)
+// Upstream-Copyright: Copyright 2014 Intel Corporation and Copyright 2023 Valve Corporation
+//    (nir_lower_reg_intrinsics_to_ssa.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Registers within one pass: the loop passes (`nir_opt_loop`,
 //! `nir_opt_if`'s loop peeling, `nir_opt_loop_unroll`) lower the phis of
 //! the blocks they move to `decl_reg` / `load_reg` / `store_reg`

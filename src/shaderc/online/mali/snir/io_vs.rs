@@ -11,15 +11,30 @@
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // SPDX-FileCopyrightText: 2015 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h,
-// nir_lower_viewport_transform.c, nir_lower_point_size.c,
-// nir_lower_io_vars_to_temporaries.c, nir_split_var_copies.c,
-// nir_lower_var_copies.c,
-// nir_lower_mem_access_bit_sizes.c, nir_lower_io.c (nir_io_offset_iadd),
-// src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
-// src/panfrost/compiler/pan_nir_lower_vs_outputs.c and bifrost/bifrost_nir.c
-// (mem_access_size_align_cb) (MIT; holders from those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_viewport_transform.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_point_size.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_mem_access_bit_sizes.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io.c (nir_io_offset_iadd)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io_vars_to_temporaries.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_split_var_copies.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_var_copies.c
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_vs_outputs.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (mem_access_size_align_cb)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h)
+// Upstream-Copyright: Copyright (C) 2019 Alyssa Rosenzweig (nir_lower_viewport_transform.c)
+// Upstream-Copyright: Copyright (C) 2019 Raspberry Pi Ltd (nir_lower_point_size.c)
+// Upstream-Copyright: Copyright (C) 2014, 2015, 2018 Intel Corporation (nir_lower_io.c,
+//    nir_lower_io_vars_to_temporaries.c, nir_split_var_copies.c, nir_lower_var_copies.c,
+//    nir_lower_mem_access_bit_sizes.c)
+// Upstream-Copyright: Copyright (C) 2020-2023, 2025-2026 Collabora, Ltd. (pan_nir_lower_sysvals.c,
+//    nir_lower_mem_access_bit_sizes.c, pan_nir_lower_vs_outputs.c, bifrost_nir.c)
+// Upstream-Copyright: Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+//    (bifrost_nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The vertex shader's IO lowering on the shader NIR: step S9a of
 //! docs/notes/mali-shader-nir.md (sections 5.1 to 5.3).
 //!

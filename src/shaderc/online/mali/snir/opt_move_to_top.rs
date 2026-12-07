@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2025 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_move_to_top.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move_to_top.c
+// Upstream-Copyright: Copyright 2025 Advanced Micro Devices, Inc. (nir_opt_move_to_top.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_move_to_top` with the options `nir_opt_varyings_bulk` gives a
 //! fragment shader (`nir_move_to_entry_block_only |
 //! nir_move_to_top_input_loads_simple`, nir_opt_varyings.c:6201-6205): an

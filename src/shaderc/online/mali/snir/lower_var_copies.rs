@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_var_copies.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_var_copies.c
+// Upstream-Copyright: Copyright (C) 2009, 2014, 2016, 2018 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_var_copies` and `nir_lower_deref_copy_instr`: a `copy_deref`
 //! becomes a load and a store per vector it copies, a wildcard step
 //! walked element by element.

@@ -4,12 +4,20 @@
 // SPDX-FileCopyrightText: 2008 VMware, Inc.
 // SPDX-FileCopyrightText: 2014, 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2017 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_samplers.c,
-// gl_nir_lower_samplers_as_deref.c, gl_nir_link_uniforms.c (the samplers'
-// opaque indices), src/compiler/nir/nir_lower_samplers.c and nir_deref.c
-// (nir_remove_dead_derefs) (MIT; holders from those files' headers). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes
-// are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_samplers.c
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_lower_samplers_as_deref.c
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_link_uniforms.c (the samplers' opaque indices)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_samplers.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c (nir_remove_dead_derefs)
+// Upstream-Copyright: Copyright (C) 2005-2007 Brian Paul, Copyright (C) 2008 VMware, Inc.,
+//    Copyright (C) 2014 Intel Corporation (gl_nir_lower_samplers.c,
+//    gl_nir_lower_samplers_as_deref.c, nir_lower_samplers.c)
+// Upstream-Copyright: Copyright (C) 2017 Advanced Micro Devices, Inc.
+//    (gl_nir_lower_samplers_as_deref.c)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (gl_nir_link_uniforms.c, nir_deref.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `gl_nir_lower_samplers`, the state tracker's `st_nir_lower_samplers`
 //! for a driver without `nir_samplers_as_deref` (st_glsl_to_nir.cpp:
 //! 669-686; panfrost leaves the cap unset): a texture instruction's

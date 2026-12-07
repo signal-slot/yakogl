@@ -2,9 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_builder.h and nir.c
-// (nir_scalar_chase_movs) (MIT; holders from those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_scalar_chase_movs)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! nir_builder.h's helpers that the IO steps share (io_vs.rs, io_fs.rs):
 //! swizzles and channels, vectors, integer immediates, variable loads and
 //! stores, and `nir_shader_intrinsics_pass`. Each is the Mesa function of

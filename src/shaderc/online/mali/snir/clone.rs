@@ -2,9 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Red Hat
 // SPDX-FileCopyrightText: 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_clone.c and nir_deref.c
-// (MIT; holders from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_clone.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c (nir_rematerialize_deref_in_use_blocks)
+// Upstream-Copyright: Copyright (C) 2015 Red Hat (nir_clone.c)
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_from_ssa.c,
+//    nir_phi_builder.c, nir_deref.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Copies of instructions and of control-flow lists: `nir_instr_clone`,
 //! `nir_cf_list_clone_and_reinsert` with its remap table, and the deref
 //! rematerialization the loop passes call (`nir_rematerialize_deref_in_use_blocks`).

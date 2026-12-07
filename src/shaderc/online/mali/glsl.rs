@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2010-2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/opt_rebalance_tree.cpp and
-// opt_algebraic.cpp (MIT). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree,
+//    is_reduction)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/opt_algebraic.cpp (reassociate_constant)
+// Upstream-Copyright: Copyright (C) 2010-2014 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The two passes of Mesa's GLSL compiler that change the shape of an
 //! expression tree before NIR sees it, on the front end's IR: what
 //! `do_common_optimization` (glsl_parser_extras.cpp:2597-2612, run once at

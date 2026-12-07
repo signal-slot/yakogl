@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_find_array_copies.c
-// (MIT; holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_find_array_copies.c
+// Upstream-Copyright: Copyright (C) 2009, 2014, 2016, 2018 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_find_array_copies`: a run of stores that copies an array (or a
 //! matrix) element by element from another variable, in order, becomes
 //! one `copy_deref` of the whole array after the last store.

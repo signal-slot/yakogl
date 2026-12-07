@@ -2,10 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2018 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_idiv_const.c and
-// src/util/fast_idiv_by_const.c (`util_compute_fast_udiv_info`) (MIT;
-// holders from those files' headers). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_idiv_const.c (build_udiv, build_umod, the pass)
+// Upstream: Mesa 26.2.1 src/util/fast_idiv_by_const.c (util_compute_fast_udiv_info, which that file
+//    imports from ridiculous_fish's public-domain libdivide reference)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (nir_opt_idiv_const.c)
+// Upstream-Copyright: Copyright (C) 2018 Advanced Micro Devices, Inc. (fast_idiv_by_const.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_idiv_const(shader, 8)`, which panfrost runs in
 //! `bi_optimize_loop` and in `bifrost_postprocess_nir` (bifrost_nir.c:240,
 //! :1072): an integer division or remainder by a constant becomes shifts,

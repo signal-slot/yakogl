@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2025 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_phi_to_bool.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_phi_to_bool.c
+// Upstream-Copyright: Copyright 2025 Valve Corporation (nir_opt_phi_to_bool.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_phi_to_bool`: a phi whose sources are all booleans of one
 //! kind (0/1, 0/-1 or 0/1.0) becomes a 1-bit phi. `bi_optimize_loop` runs
 //! it on v9 and up (bifrost_nir.c:266).

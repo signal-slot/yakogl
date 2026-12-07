@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2016 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_loop_unroll.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_loop_unroll.c
+// Upstream-Copyright: Copyright (C) 2016 Intel Corporation (nir_loop_analyze.h,
+//    nir_opt_loop_unroll.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_loop_unroll` with panfrost's options (`max_unroll_iterations`
 //! 32, no aggressive limit, bifrost_compile.h:140-144): a loop whose trip
 //! count [`super::loop_analyze`] knows is copied that many times
