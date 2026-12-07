@@ -840,8 +840,12 @@ skip() {
 # row ends, so a cancelled run keeps it too (the CI's artifact).
 gate_t0=$SECONDS
 GATE_EPOCH0=${EPOCHREALTIME/,/.}
-TIMES=build/check-times/$$.tsv
-mkdir -p build/check-times && for d in build/check-times/*.tsv; do
+# YAKOGL_CHECK_TIMES names the file instead (a self-test that reads the table
+# of a run it started: with several runs at once, "the newest file of
+# build/check-times" is another run's).
+TIMES=${YAKOGL_CHECK_TIMES:-build/check-times/$$.tsv}
+unset YAKOGL_CHECK_TIMES # this run's file only: a check.sh a row starts has its own
+mkdir -p build/check-times "$(dirname "$TIMES")" && for d in build/check-times/*.tsv; do
   [ -e "$d" ] && [ "$d" != "$TIMES" ] && ! kill -0 "$(basename "$d" .tsv)" 2>/dev/null && rm -f "$d"
 done
 printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"

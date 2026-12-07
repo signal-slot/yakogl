@@ -162,6 +162,7 @@ cargo_demo() {
   rm -rf "$abs/cargo-target" "$abs/compiles.$1"
   env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS RUSTC_WRAPPER="$abs/logwrap.sh" LOGWRAP="$abs/compiles.$1" \
     YAKOGL_DEMO_TESTS=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB="$2" CARGO_TARGET_DIR="$abs/cargo-target" \
+    YAKOGL_CHECK_TIMES="$abs/times.$1.tsv" \
     tools/check.sh --jobs 4 --cargo-demo "$crate/Cargo.toml" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
 }
 # overlap <log> <rows> <rows>: 0 when a compiler of the first rows ran while
@@ -185,7 +186,10 @@ overlap "$dir/compiles.many" "1 2" "3" ||
 checks=$((checks + 1))
 [ "$(most_units "$dir/compiles.many")" -gt 6 ] ||
   { echo "FAIL control: with many slots the compilers never took more than one slot's units at once"; fails=$((fails + 1)); }
-times=$(ls -t build/check-times/*.tsv | head -1)
+# The table of that run, by its own name: the newest file of build/check-times
+# is another run's when a second check.sh runs beside this self-test (the
+# gate that runs this row is one).
+times=$dir/times.many.tsv
 dirs=$(awk -F'\t' 'NR > 1 { print $1, $16 }' "$times" | sort -n)
 checks=$((checks + 1))
 if [ "$(printf '%s\n' "$dirs" | sed -n 's/^[12] //p' | sort -u | wc -l)" != 1 ] ||
