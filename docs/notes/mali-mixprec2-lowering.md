@@ -491,3 +491,23 @@ Results:
     stores only the one difference lane (5 `vs.varying` words, ours 21).
 - No glmark2 verdict moves (`mali_glmark2_corpus` with the corpus, and
   `MALI_GLMARK2_WRITE=1` leaves the fixture as it is).
+
+## 8. G8, the constant fold (plan #377, item `lower-mixprec2-g8`)
+
+`spike-mixprec2-pieces` named no G8 reference in the tree; the refused
+`deqp_mixprec6_*` ones whose refusal lies in constant folding are
+`mat3_mat3` (`const highp mat3 * const highp mat3`) and its width sibling.
+
+- `highp_tree32` folds `Ffma` (`a * b + c`, two roundings, GLSL's `result +=
+  a * b` of a matrix product) and `Fdot2/3/4` (`dot_f`, lane 0 first), beside
+  the `Fmul`/`Fadd`/`Frcp`/`Fneg` it had; the `highp_const16` arm takes them.
+- `tree_width`: the module's width table over-estimates a vec3 column's
+  operation as 4 lanes; `highp_const16` and `highp_consts_fold` use the
+  width the tree really has (a splat source counts 1, a load its comps), so
+  the dead fourth lane no longer fails the fold.
+- Byte-equal: `deqp_mixprec6_mat3_mat3` (moved to `MATCHED`) and `deqp_mixres_hp_mat2_mul` (pin moved to `Lowered`).
+- Pinned, not G8: `mat4_vec4` multiplies by a highp varying (a runtime fp32
+  product in a mediump shader, the MIX refusal proper). `mix_float`,
+  `mix_vec2`, `reflect_float` read varyings too, so no constant fold is
+  involved. `fold_fdot16`, `fold_rcp16` and `libm_call` are not touched:
+  those fold at fp16 for mediump shaders, this one is the highp fp32 tree.

@@ -75,7 +75,8 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_loop_while_dynamic", Refused(MIX), &[]),
     ("hp_lt_vec3", Refused(MIX), &[Lowered]),
     ("hp_mat2_div", Lowered, &[]),
-    ("hp_mat2_mul", Refused(MIX), &[]),
+    /* compiles since plan #377 lower-mixprec2-g8 (the Ffma/Fdot fold of a const highp matrix product) */
+    ("hp_mat2_mul", Lowered, &[]),
     ("hp_mat3_add", Lowered, &[]),
     ("hp_mat4_div", Lowered, &[]),
     ("hp_mat4_sub", Lowered, &[]),
@@ -231,7 +232,6 @@ fn hp_mat2_div() {
 /// `const highp mat2` times a `const highp mat2` (`matrix.mul.const_highp_mat2_mat2_fragment`,
 /// step M2-4b): a constant colour, two FAU words.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_mat2_mul() {
     mali_ref::assert_matches("deqp_mixres_hp_mat2_mul");
 }
