@@ -4938,37 +4938,7 @@ impl<'a> Lower<'_, 'a> {
         }
         /* the call's record ([`ir::UserCall`]), its place taken now: the
          * calls are recorded in the order they start */
-        let rec = if self.origins {
-            let start = self.instrs.len() as u32;
-            self.user_calls.push(
-                self.a,
-                ir::UserCall {
-                    start,
-                    body: start,
-                    tail: start,
-                    end: start,
-                    params: &[],
-                    ret: None,
-                    ret_ty: match *self.ast.decl(decl) {
-                        Decl::Function { ret: t, .. } => {
-                            ir::Type::new(self.scalar_of_type(t.base), t.base.slot_width().max(1))
-                        }
-                        _ => ir::Type::F32X4,
-                    },
-                    ret_prec: self.precs.decl(decl),
-                    prec: self.cur,
-                    refused: None,
-                    seq: [0; 3],
-                    reads: &[],
-                    locals: [0; 2],
-                    slot: None,
-                    early: &[],
-                },
-            )?;
-            Some(self.user_calls.len() - 1)
-        } else {
-            None
-        };
+        let rec = if self.origins { Some(self.open_call_record(decl)?) } else { None };
 
         /* Bind the arguments BEFORE the parameters come into scope, so that
          * `f(x)` where the parameter is also called `x` passes the caller's
@@ -5244,12 +5214,7 @@ impl<'a> Lower<'_, 'a> {
         }
         (self.cur, self.cur_class) = call_ctx;
         if let Some(k) = rec {
-            self.record_params(k, bound, param_ids, params.start as usize)?;
-            let seq = self.call_step();
-            if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
-                c.seq[0] = seq;
-            }
-            self.open_calls.push(self.a, k as u32)?;
+            self.start_call_record(k, bound, param_ids, params.start as usize)?;
         }
 
         /* A function body sees the globals and its own parameters, never the
@@ -5320,21 +5285,89 @@ impl<'a> Lower<'_, 'a> {
         let r = self.copy_back(bound, out).map(|()| r);
         (self.cur, self.cur_class) = outer;
         let end_seq = self.call_step();
+        if let Some(k) = rec {
+            self.close_call_record(k, decl, tail, [tail_seq, end_seq], body_rec);
+        }
+        r
+    }
+
+    /* The call records are kept out of line: `inline` is on the recursion
+     * of nested calls (one frame per level, `MAX_INLINE_DEPTH` deep), and
+     * the front end's stack bound (tests/stack_survey.rs, frontend.md
+     * "Stack") must not carry their locals. */
+
+    /// Opens the record of a call to `decl` ([`ir::UserCall`]) at the
+    /// current instruction; its index in `user_calls`.
+    #[inline(never)]
+    fn open_call_record(&mut self, decl: DeclId) -> R<'a, usize> {
+        let start = self.instrs.len() as u32;
+        let ret_ty = match *self.ast.decl(decl) {
+            Decl::Function { ret: t, .. } => ir::Type::new(self.scalar_of_type(t.base), t.base.slot_width().max(1)),
+            _ => ir::Type::F32X4,
+        };
+        self.user_calls.push(
+            self.a,
+            ir::UserCall {
+                start,
+                body: start,
+                tail: start,
+                end: start,
+                params: &[],
+                ret: None,
+                ret_ty,
+                ret_prec: self.precs.decl(decl),
+                prec: self.cur,
+                refused: None,
+                seq: [0; 3],
+                reads: &[],
+                locals: [0; 2],
+                slot: None,
+                early: &[],
+            },
+        )?;
+        Ok(self.user_calls.len() - 1)
+    }
+
+    /// The record `k` once the arguments are bound: its parameters, its
+    /// first step, and the call open while its body is lowered.
+    #[inline(never)]
+    fn start_call_record(&mut self, k: usize, bound: &[Bound<'a>], param_ids: &[Param<'a>], first: usize) -> R<'a, ()> {
+        self.record_params(k, bound, param_ids, first)?;
+        let seq = self.call_step();
+        if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
+            c.seq[0] = seq;
+        }
+        self.open_calls.push(self.a, k as u32)?;
+        Ok(())
+    }
+
+    /// Closes the record `k` of a call to `decl`: `tail` is the first
+    /// instruction after the body, `seq` the steps after the body and after
+    /// the copy back, `body_rec` the body's return value and refusal.
+    #[inline(never)]
+    fn close_call_record(
+        &mut self,
+        k: usize,
+        decl: DeclId,
+        tail: u32,
+        seq: [u32; 2],
+        body_rec: (Option<Src>, Option<&'static str>),
+    ) {
         let locals_end = self.locals.len() as u32;
-        if let Some(c) = rec.and_then(|k| self.user_calls.as_mut_slice().get_mut(k)) {
+        let end = self.instrs.len() as u32;
+        let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
+        if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
             c.locals[1] = locals_end;
-            c.seq[1] = tail_seq;
-            c.seq[2] = end_seq;
+            c.seq[1] = seq[0];
+            c.seq[2] = seq[1];
             c.tail = tail;
-            c.end = self.instrs.len() as u32;
+            c.end = end;
             c.ret = body_rec.0;
             c.refused = c.refused.or(body_rec.1);
-            let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
             if !void && c.ret.is_none() {
                 c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
             }
         }
-        r
     }
 
     /// The next step of the calls' records ([`ir::UserCall::seq`]).
@@ -5440,6 +5473,7 @@ impl<'a> Lower<'_, 'a> {
 
     /// The body of an inlined function: statements, then the return. `ret`
     /// is the scalar type of the function's return type.
+    #[inline(always)]
     fn inline_body(
         &mut self,
         name: &'a str,
