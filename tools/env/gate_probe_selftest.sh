@@ -44,7 +44,9 @@ touch "$tmp/b/tests-1/rows/1.out" "$tmp/b/tests-1/rows/1.done" "$tmp/b/tests-1/r
   "$tmp/b/tests-1/rows/3.out" "$tmp/b/tests-1/rows/4.label"
 export GATE_PROBE_ROWS="$tmp/b/tests-*/rows" GATE_PROBE_INTERVAL=1
 "$probe" start "$tmp/live" > /dev/null
-sleep 3.5
+# Stop after the third sample, not after a fixed time: on a loaded host one
+# sample can take longer than the interval.
+for _ in $(seq 600); do [ "$(wc -l < "$tmp/live/samples.tsv")" -ge 4 ] && break; sleep 0.1; done
 "$probe" stop "$tmp/live" > "$tmp/live.out"
 check "facts name nproc" "nproc: " "$(cat "$tmp/live/facts.txt")"
 check "running rows counted" "rows at once: mean 2.00" "$(cat "$tmp/live.out")"
@@ -76,13 +78,19 @@ check "no-op when not permitted" "$(printf 'no-op\t4096')" "$(cat "$tmp/t3/cache
 : > "$tmp/drop"
 run_trim "$tmp/t4" 0 "$tmp/drop"
 [ ! -s "$tmp/drop" ] && [ ! -e "$tmp/t4/cache-trim.log" ] && echo "ok   off at 0" || { echo "FAIL off at 0"; fail=1; }
-# the probe starts it, stops it, and counts the trims
-export GATE_CACHE_TRIM_MB=3072 GATE_CACHE_TRIM_INTERVAL=1 GATE_CACHE_TRIM_MEMINFO="$tmp/meminfo" GATE_CACHE_TRIM_DROP="$tmp/drop"
-"$probe" start "$tmp/live2" > /dev/null
-sleep 2.5
+# the probe starts it, stops it, and counts the trims. A slow sync (as under io
+# pressure) marks that the helper's first trim has begun; the probe is stopped
+# while that trim is in flight and must still count it. One trim only: the
+# next check is 600 s away.
+mkdir "$tmp/bin"
+printf '#!/bin/sh\n: > "%s/sync.began"\nsleep 1\n' "$tmp" > "$tmp/bin/sync"
+chmod +x "$tmp/bin/sync"
+export GATE_CACHE_TRIM_MB=3072 GATE_CACHE_TRIM_INTERVAL=600 GATE_CACHE_TRIM_MEMINFO="$tmp/meminfo" GATE_CACHE_TRIM_DROP="$tmp/drop"
+PATH="$tmp/bin:$PATH" "$probe" start "$tmp/live2" > /dev/null
+for _ in $(seq 600); do [ -e "$tmp/sync.began" ] && break; sleep 0.1; done
+[ -e "$tmp/sync.began" ] && echo "ok   trim helper began a trim" || { echo "FAIL trim helper began no trim in 60 s"; fail=1; }
 "$probe" stop "$tmp/live2" > "$tmp/live2.out"
-check "probe counts trims" "cache trims: " "$(cat "$tmp/live2.out")"
-sleep 1.5
+check "probe counts the trim in flight" "cache trims: 1" "$(cat "$tmp/live2.out")"
 if pgrep -f "gate-cache-trim.sh run $tmp/live2" > /dev/null; then echo "FAIL trim helper still running"; fail=1; else echo "ok   trim helper stopped with the probe"; fi
 export GATE_CACHE_TRIM_MB=0
 "$probe" start "$tmp/live3" > /dev/null
