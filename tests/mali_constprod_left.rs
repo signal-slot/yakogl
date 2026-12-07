@@ -68,10 +68,13 @@ fn gm2_cprod_6_a_dot_with_a_negated_vector_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_cprod_6");
 }
 
-/// phong's lighting is past the constant products and, since plan #367
-/// lower-train-4 (vec-div), past `vp.xyz / vp.w`'s splat: its next family
-/// is the order of its operations (FS_OPERAND: the reciprocal placed after
-/// its reader; docs/notes/mali-vec-div.md).
+/// phong's lighting without its diffuse term is past the constant products
+/// and, since plan #367 lower-train-4 (vec-div), past `vp.xyz / vp.w`'s
+/// splat. Since lower-train-6 phong itself (with the diffuse dot) compiles
+/// to Mesa's words (tests/mali_lower6_late.rs); this reduction keeps
+/// FS_OPERAND: with no later dot Mesa fuses `dot(N, I)`'s last product and
+/// pairs the negated ones, a form not lowered
+/// (docs/notes/mali-lower6-dot.md, the guard).
 #[test]
 fn gm2_cprod_2_stops_at_its_next_family() {
     let moved =
