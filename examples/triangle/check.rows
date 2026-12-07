@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The one triangle sample's scene and check (examples/triangle/check): the
+# whole-window classification, the tolerance, the PICTURE packing and the
+# shader texts against both offline tables, on synthetic frames.
+row: clippy  yakogl-triangle-check
+run: cargo clippy -p yakogl-triangle-check --all-targets
+
+row: test    yakogl-triangle-check
+run: cargo_test -p yakogl-triangle-check

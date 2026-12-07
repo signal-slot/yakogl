@@ -155,3 +155,10 @@ scope: tools local
 row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
 run: tools/check_lockwait_selftest.sh
 scope: tools local
+
+# tools/api_coverage.py (the public headers against the library's exports
+# and eglGetProcAddress) on its own stand-in inputs; its two rows on the
+# built archive are in tools/check.sh (they read the capi build's archive).
+row: tools   api_coverage.py self-test
+run: python3 tools/api_coverage.py --self-test
+scope: tools pvr

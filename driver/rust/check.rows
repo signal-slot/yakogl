@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The display/SoC drivers (the yakogl-drivers crate): its own lint and its
+# host tests against the register model (src/model.rs), with every feature,
+# since no row of the library names the package. `cargo fmt --check`
+# covers it (a workspace member). The clippy of each shipped feature arm
+# alone and the softfloat target's check are rows of tools/check.sh.
+row: clippy  yakogl-drivers
+run: cargo clippy -p yakogl-drivers --all-features --all-targets
+scope: drivers pvr vivante
+
+row: test    yakogl-drivers (register model)
+run: cargo_test --no-fail-fast -p yakogl-drivers --all-features
+scope: drivers pvr vivante

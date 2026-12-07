@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The gl_test runner (yakogl-gltest-runner): gl_test.c's walk in Rust, which
+# every build of gl_test.c links (the Zephyr images, panthor-gltest). Its
+# host tests pin the lines tools/board.sh parses, byte for byte, and the
+# count a board's record carries: a by-name skip is skipped, not failed, and
+# the first two failures are named (what tests/gltest_set_tally.c checked of
+# the C walker until it moved here, where the skip of case 16 once read as
+# the set's first failure).
+row: clippy  yakogl-gltest-runner
+run: cargo clippy -p yakogl-gltest-runner --all-targets
+scope: gltest local
+
+row: test    yakogl-gltest-runner (gl_test's lines and count)
+run: cargo_test -p yakogl-gltest-runner
+scope: gltest local

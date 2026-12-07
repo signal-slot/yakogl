@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-mali-panthor, the development OSAL of the Mali port over panthor's
+# uAPI: a std crate for the NanoPC-T6 under Linux that no image links, so no
+# row of the library builds it. Its tests pin the uAPI layout and ioctl
+# numbers against the C compiler's and the CS encoders against words the
+# board ran; the binaries run on the board only (run-on-board.sh). `gltest`
+# too: panthor-gltest compiles gl_test.c (its build.rs) and links the
+# gl_test runner.
+row: clippy  yakogl-mali-panthor
+run: cargo clippy -p yakogl-mali-panthor --all-targets
+scope: mali gltest
+
+row: test    yakogl-mali-panthor
+run: cargo_test -p yakogl-mali-panthor
+scope: mali gltest

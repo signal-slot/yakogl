@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The AM62P second-stage loader's logic (the yakogl-boot-stage2 crate): lint
+# and host tests (header, CRC-32, inflate). The target it ships for and the
+# cross-check with am62p-mkboot.py are rows of tools/check.sh.
+row: clippy  yakogl-boot-stage2
+run: cargo clippy -p yakogl-boot-stage2 --all-targets
+scope: drivers pvr vivante
+
+row: test    yakogl-boot-stage2
+run: cargo test --no-fail-fast -p yakogl-boot-stage2
+scope: drivers pvr vivante

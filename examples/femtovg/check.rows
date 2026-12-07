@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The femtovg example's scene and check (examples/femtovg/check): the
+# whole-window classification (its class counts are v3d_gl_femtovg's C
+# classifier's), the tolerances and the record words, on synthetic frames.
+row: clippy  yakogl-femtovg-check
+run: cargo clippy -p yakogl-femtovg-check --all-targets
+
+row: test    yakogl-femtovg-check
+run: cargo_test -p yakogl-femtovg-check

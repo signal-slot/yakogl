@@ -3347,15 +3347,6 @@ step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-fa
 step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
   mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
 scope mali local
-# tools/mali/route.sh measure over the reference directory: the tool runs
-# and gives one row per pair (it compares the two counts itself). The rows
-# are not judged here: the landing rules are `compare` of two trees.
-mali_route_measure() {
-  local out
-  out=$(tools/mali/route.sh measure tools/mali/testdata) || return 1
-  printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c
-}
-step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" mali_route_measure
 # The Mali's shader NIR compile path in the product (the crate feature
 # mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
 # that feature set. Its test rows, the hook's rules and the path's stack
@@ -3366,41 +3357,8 @@ step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" m
 # longer gives at its compile.
 step "clippy  $MALI_CONFIG,mali-shader-nir" \
   cargo clippy --no-default-features --features "$MALI_CONFIG,mali-shader-nir" --all-targets
-# The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
-# tests/mali_corpus_diff.rs, checks itself on committed references (its row
-# is in its header); this is the tool's self-test without Mesa or the CTS:
-# the pairing of single shaders and their partners, the dEQP and glmark2
-# inputs, the verdicts and the summary, and the tool as a command on four
-# committed programs (it runs the Rust test on them); 9 planned tests.
-mali_corpus_diff_selftest() {
-  local out
-  out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
-    { printf '%s\n' "$out" | tail -30; return 1; }
-  printf '%s\n' "$out" | tail -4
-  printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; return 1; }
-}
-step "run     mali corpus_diff self-test (four committed programs, no Mesa)" mali_corpus_diff_selftest
-# src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
-# makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
-# "Used by"); a failing generator prints nothing and so differs too.
-mali_generated_regenerate() {
-  local x=third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_pack_rs.py rust "$x" | cmp - src/mali/genxml/v10.rs || return 1
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_pack_rs.py cases "$x" | cmp - src/mali/genxml/v10_cases.rs
-}
-scope mali
-step "gen     src/mali/genxml == tools/mali/gen_pack_rs.py on third_party v10.xml" mali_generated_regenerate
-# src/shaderc/online/mali/isa/v10.rs is what tools/mali/gen_isa_rs.py makes
-# from the vendored isa-v9-v14.xml and valhall/ISA.xml, byte for byte (the
-# same UPSTREAM "Used by"); the generator exits 1 with no output on any
-# table it cannot vouch for, which differs too.
-mali_isa_regenerate() {
-  local c=third_party/mesa-26.2.1/src/panfrost/compiler
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_isa_rs.py "$c/kraid/isa-v9-v14.xml" "$c/bifrost/valhall" |
-    cmp - src/shaderc/online/mali/isa/v10.rs
-}
-scope mali
-step "gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on third_party" mali_isa_regenerate
+# The Mali tools' rows (route.sh, corpus_diff, the generated tables, the
+# tools' self-tests) are in tools/mali/check.rows.
 
 # The V3D job builder's and textures' byte-for-byte checks against Mesa
 # (tools/v3d/cl_golden.c, job_check.c, tex_check) run below against the Mesa
@@ -3768,51 +3726,7 @@ if command -v cc >/dev/null 2>&1; then
       { echo "blend_nir_rules.rs: not what gen_blend_nir_rules.py makes from MESA_PAN_TREE"; return 1; }
     echo "blend_nir_rules.rs == gen_blend_nir_rules.py on MESA_PAN_TREE"
   }
-  # pan_ref_diff.py and ref_cases.py without a Mesa tree: the committed
-  # pan_shc outputs (testdata/pan_shc-out) against the committed expect.json
-  # (exit 0), mutated copies of it (exit 1), the board's traces and the case
-  # list's syntax. The test asserts the 11 tests it plans.
-  pan_ref_diff_selftest() {
-    local out
-    out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 11 tests in ' || { echo "pan_ref_diff: not the 11 planned tests"; return 1; }
-  }
   scope mali
-  # sweep_passsets.py (sweep PASS sets across board records, corpus
-  # verdicts between revisions) on synthetic records; 25 planned tests.
-  sweep_passsets_selftest() {
-    local out
-    out=$(python3 -I tools/mali/test_sweep_passsets.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
-  }
-  # sweep-shrink-selftest.py (the --delta records ordered by run date, so
-  # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
-  sweep_shrink_selftest() {
-    local out
-    out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
-  }
-  # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
-  # test compares bir.rs with) on small tables written in the test: it reads
-  # the table's layout in full or fails naming the line; 7 planned tests.
-  valhall_src_info_selftest() {
-    local out
-    out=$(python3 -I tools/mali/test_valhall_src_info.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 7 tests in ' || { echo "valhall_src_info: not the 7 planned tests"; return 1; }
-  }
-  # route_cells.py (tools/mali/route.sh compare: the two landing rules of
-  # the product route, main -> tip) on synthetic rows; 8 planned tests.
-  route_cells_selftest() {
-    local out
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 8 tests in ' || { echo "route_cells: not the 8 planned tests"; return 1; }
-  }
   # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
   # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
   # nir_eval_const_opcode (its build-pan libraries, so under the pan_shc
@@ -3859,24 +3773,6 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
-  # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
-  # two points, cut from the shim's prints and normalised) on fbload_fbload's
-  # streams against copies normalised by hand (testdata/nir_refs), the
-  # committed fbload_fbload.nir.sha, and small dumps and streams; 19 planned
-  # tests.
-  nir_refs_selftest() {
-    local out
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 19 tests in ' || { echo "nir_refs: not the 19 planned tests"; return 1; }
-  }
-  step "run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)" pan_ref_diff_selftest
-  step "run     mali route_cells self-test" route_cells_selftest
-  step "run     mali nir_refs self-test" nir_refs_selftest
-  step "run     mali sweep_passsets self-test" sweep_passsets_selftest
-  step "run     mali sweep_shrink self-test" sweep_shrink_selftest
-  step "run     mali valhall_src_info self-test" valhall_src_info_selftest
   if [ -n "${MESA_PAN_TREE:-}" ]; then
     step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
   else
@@ -3927,17 +3823,6 @@ else
   queue_line "$(red "check.sh: no C compiler: the generated-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
-
-# The gl_test runner (driver/tools/pvrlab/runner): gl_test.c's walk in Rust,
-# which every build of gl_test.c links (the images below, panthor-gltest).
-# Its host tests pin the lines tools/board.sh parses, byte for byte, and the
-# count a board's record carries: a by-name skip is skipped, not failed, and
-# the first two failures are named (what tests/gltest_set_tally.c checked of
-# the C walker until it moved here, where the skip of case 16 once read as
-# the set's first failure).
-scope gltest local
-step "clippy  yakogl-gltest-runner" cargo clippy -p yakogl-gltest-runner --all-targets
-step "test    yakogl-gltest-runner (gl_test's lines and count)" cargo_test -p yakogl-gltest-runner
 
 # The arms that only a PRODUCT build compiles.
 #
@@ -4118,8 +4003,8 @@ if command -v python3 >/dev/null 2>&1; then
   # tools/api_coverage.py reads gl2.h + egl.h (declared), `nm`s the
   # yakogl-capi archive `cargo build -p yakogl-capi` above already built
   # (exported), and parses the PROCS table in src/gl/egl.rs (procaddress).
+  # (The tool's own self-test is a row of tools/check.rows.)
   scope tools pvr
-  step "tools   api_coverage.py self-test" python3 tools/api_coverage.py --self-test
   uses r:capi-debug
   step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
     --capi-artifact "$CAPI_ARCHIVE"
@@ -4526,27 +4411,10 @@ uses w:release
 rowkey key_release_archives
 step "no test knob in the artefact" check_knobs_absent
 
-# The rows above name THIS package's features, so they never build the
-# workspace's other crates. `yakogl-tools` links the library and calls into it,
-# so a change to a public signature breaks it and every row still passes:
-# `sema::check` gained a return value and `online-check` went on compiling
-# `Ok(())` until someone ran the binary by hand. One row closes that.
-scope toolscrate
-step "clippy  yakogl-tools" cargo clippy -p yakogl-tools --all-targets
-# Clippy alone does not run its tests: the cube helper's level-aware clamp
-# (6874c8ee) changed the GLSL prelude and three glsl::tests stayed red on main
-# under a clean gate.
-step "test    yakogl-tools" cargo_test -p yakogl-tools
-# yakogl-mali-panthor (tools/mali/panthor), the development OSAL of the Mali
-# port over panthor's uAPI: a std crate for the NanoPC-T6 under Linux that no
-# image links, so no row above builds it. Its tests pin the uAPI layout and
-# ioctl numbers against the C compiler's and the CS encoders against words
-# the board ran; the binaries run on the board only
-# (tools/mali/panthor/run-on-board.sh). `gltest` too: panthor-gltest
-# compiles gl_test.c (its build.rs) and links the gl_test runner.
+# The workspace's other crates have their rows in their own check.rows files
+# (yakogl-tools, yakogl-mali-panthor, yakogl-precompile, the examples'
+# checks, yakogl-drivers, yakogl-boot-stage2, yakogl-gltest-runner).
 scope mali gltest
-step "clippy  yakogl-mali-panthor" cargo clippy -p yakogl-mali-panthor --all-targets
-step "test    yakogl-mali-panthor" cargo_test -p yakogl-mali-panthor
 # The crate is built for the board (aarch64 Linux; tools/mali/panthor/
 # run-on-board.sh links it static), and the host rows above do not compile its
 # aarch64 cfg arms or link it. The gate links it dynamically: a static glibc
@@ -4574,35 +4442,6 @@ if rustup target list --installed 2>/dev/null | grep -qx "$mali_target"; then
 else
   gap "clippy  yakogl-mali-panthor ($mali_target): needs rustup target $mali_target"
 fi
-# yakogl-precompile (tools/precompile), the build-time precompiler of the
-# source list: it links the library as an image does -- the in-process
-# compiler, no table, no `host-test` -- so no row above builds that
-# configuration with std around it. Lint it for every build it makes a table
-# for, and run its tests for both GPUs (the GC7000 one has the link-time
-# attribute layout; about 15 s and 1 s).
-scope precompile pvr vivante
-for f in gpu-powervr gpu-vivante gpu-powervr,report-es2 gpu-vivante,report-es2; do
-  step "clippy  yakogl-precompile $f" cargo clippy -p yakogl-precompile --features "$f" --all-targets
-done
-# Its tests write fixed paths under build/test-tmp/ (precompile-refusal,
-# ...): run at once, the two builds' tests break each other's files (seen,
-# 2026-10-12: "l.list.none: No such file or directory").
-uses w:precompile-bin w:precompile-test-tmp
-step "test    yakogl-precompile gpu-powervr" cargo_test -p yakogl-precompile --features gpu-powervr
-uses w:precompile-bin w:precompile-test-tmp
-step "test    yakogl-precompile gpu-vivante" cargo_test -p yakogl-precompile --features gpu-vivante
-# The back ends' own programs (the frame and clear quads' shaders; the list's
-# `internal` lines), committed as src/pvr/internal.rs and
-# src/vivante/internal.rs because every image binds them, compiler or not:
-# made again by our compiler and required to be the committed bytes, so a
-# compiler change that moves one of them moves the file in the same commit
-# (and tests/internal_programs.rs runs the new programs against Mesa's).
-uses w:precompile-bin
-step "gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)" \
-  cargo run -q -p yakogl-precompile --features gpu-powervr -- --internal --verify src/pvr/internal.rs
-uses w:precompile-bin
-step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)" \
-  cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
 # The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
 # uboot-mp2/qemu/run.sh). Optional: without qemu-system-aarch64, an aarch64
 # cross compiler or a host tool it prints "run.sh: skip: <why>" and exits 0;
@@ -4636,38 +4475,8 @@ step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a 
 # self-test keeps the control: a probe read outside the key is named.
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
-# The PowerVR backend's view of Mesa's csbgen packers (src/pvr/csbgen.rs and
-# the C wrappers build.rs compiles, driver/src/pvr/generated/csbgen_wrap.c)
-# is bindgen's output over driver/compat/pvr_csbgen_rs.h, committed so that no
-# build needs libclang: regenerate it here and require the committed bytes.
-# bindgen loads libclang at run time (clang-sys: LIBCLANG_PATH, else the
-# usual places), which this machine has; a gate without it is a red row.
-scope pvr toolscrate
-step "gen     src/pvr/csbgen.rs + csbgen_wrap.c == bindgen" \
-  cargo run -q -p yakogl-tools -- csbgen-bindings --check
 
-# The display/SoC drivers (driver/rust, the yakogl-drivers crate): its own
-# lint and its host tests against the register model (src/model.rs), with both
-# SoC features, since no row above names the package. `cargo fmt --check` at the
-# top already covers it (a workspace member).
-# The one Slint sample's frame check (examples/slint/check): the
-# AM62P reference table, the tolerance and the record words, on synthetic
-# frames. The Zephyr images themselves are not built here.
-scope samples
-step "clippy  yakogl-slint-check" cargo clippy -p yakogl-slint-check --all-targets
-step "test    yakogl-slint-check" cargo_test -p yakogl-slint-check
-# The one triangle sample's scene and check (examples/triangle/check):
-# the whole-window classification, the tolerance, the PICTURE packing and the
-# shader texts against both offline tables, on synthetic frames.
-step "clippy  yakogl-triangle-check" cargo clippy -p yakogl-triangle-check --all-targets
-step "test    yakogl-triangle-check" cargo_test -p yakogl-triangle-check
-# The femtovg example's scene and check (examples/femtovg/check): the
-# whole-window classification (its class counts are v3d_gl_femtovg's C
-# classifier's), the tolerances and the record words, on synthetic frames.
-step "clippy  yakogl-femtovg-check" cargo clippy -p yakogl-femtovg-check --all-targets
-step "test    yakogl-femtovg-check" cargo_test -p yakogl-femtovg-check
 scope drivers pvr vivante
-step "clippy  yakogl-drivers" cargo clippy -p yakogl-drivers --all-features --all-targets
 # --all-features is not every arm that ships: a cfg arm can lint clean with all
 # features on and fail with one of them off (78c4c208's fence-wait loop was
 # the literal empty range 1..1 without pvr-fine-wait, which clippy refuses,
@@ -4691,7 +4500,6 @@ drivers_clippy_arms() {
   done
 }
 step "clippy  yakogl-drivers, each shipped feature arm (-D warnings)" drivers_clippy_arms
-step "test    yakogl-drivers (register model)" cargo_test --no-fail-fast -p yakogl-drivers --all-features
 # The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
 # firmware (Z3)"), which is never committed: the board's mali_csffw.bin at
 # MALI_CSFFW (tools/cts/deps.toml; when unset, deps-env.sh's place for it).
@@ -4754,12 +4562,9 @@ if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-so
 else
   gap "yakogl-drivers for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
 fi
-# The AM62P second-stage loader's logic (driver/samples/zephyr/boot_stage2/loader,
-# the yakogl-boot-stage2 crate): lint, host tests (header, CRC-32, inflate) and
-# the target it ships for, aarch64-unknown-none-softfloat (the jump is inline
-# assembly there). The cross-check with am62p-mkboot.py is the tools row above.
-step "clippy  yakogl-boot-stage2" cargo clippy -p yakogl-boot-stage2 --all-targets
-step "test    yakogl-boot-stage2" cargo test --no-fail-fast -p yakogl-boot-stage2
+# The AM62P second-stage loader (yakogl-boot-stage2) for the target it ships
+# for, aarch64-unknown-none-softfloat (the jump is inline assembly there);
+# its lint and host tests are rows of its check.rows.
 stage2_softfloat_check() {
   local t=aarch64-unknown-none-softfloat
   if rustup target list --installed 2>/dev/null | grep -qx "$t"; then

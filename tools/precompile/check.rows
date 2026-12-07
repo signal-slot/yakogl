@@ -11,3 +11,54 @@ scope: precompile
 row: tools   precompiled.list gl_test pairs == what gl_test.c links
 run: python3 tools/precompile/gl_test_pairs.py --check
 scope: gltest precompile
+
+# yakogl-precompile, the build-time precompiler of the source list: it links
+# the library as an image does -- the in-process compiler, no table, no
+# `host-test` -- so no row of the library builds that configuration with std
+# around it. Lint it for every build it makes a table for, and run its tests
+# for both GPUs (the GC7000 one has the link-time attribute layout; about
+# 15 s and 1 s).
+row: clippy  yakogl-precompile gpu-powervr
+run: cargo clippy -p yakogl-precompile --features gpu-powervr --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-vivante
+run: cargo clippy -p yakogl-precompile --features gpu-vivante --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-powervr,report-es2
+run: cargo clippy -p yakogl-precompile --features gpu-powervr,report-es2 --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-vivante,report-es2
+run: cargo clippy -p yakogl-precompile --features gpu-vivante,report-es2 --all-targets
+scope: precompile pvr vivante
+
+# Its tests write fixed paths under build/test-tmp/ (precompile-refusal,
+# ...): run at once, the two builds' tests break each other's files (seen,
+# 2026-10-12: "l.list.none: No such file or directory").
+row: test    yakogl-precompile gpu-powervr
+run: cargo_test -p yakogl-precompile --features gpu-powervr
+scope: precompile pvr vivante
+uses: w:precompile-bin w:precompile-test-tmp
+
+row: test    yakogl-precompile gpu-vivante
+run: cargo_test -p yakogl-precompile --features gpu-vivante
+scope: precompile pvr vivante
+uses: w:precompile-bin w:precompile-test-tmp
+
+# The back ends' own programs (the frame and clear quads' shaders; the list's
+# `internal` lines), committed as src/pvr/internal.rs and
+# src/vivante/internal.rs because every image binds them, compiler or not:
+# made again by our compiler and required to be the committed bytes, so a
+# compiler change that moves one of them moves the file in the same commit
+# (and tests/internal_programs.rs runs the new programs against Mesa's).
+row: gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)
+run: cargo run -q -p yakogl-precompile --features gpu-powervr -- --internal --verify src/pvr/internal.rs
+scope: precompile pvr vivante
+uses: w:precompile-bin
+
+row: gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)
+run: cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
+scope: precompile pvr vivante
+uses: w:precompile-bin

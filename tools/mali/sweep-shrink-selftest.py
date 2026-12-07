@@ -8,8 +8,7 @@ stays outside the test rows' tree key. 13 tests.
 
     python3 -I tools/mali/sweep-shrink-selftest.py
 
-A self-test by its name: tools/check.sh gives it a row of its own
-(tools/check_selftests.py).
+A self-test by its name: its row of the gate is in tools/mali/check.rows.
 """
 import os
 import re
