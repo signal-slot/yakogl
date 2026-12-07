@@ -3,10 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The path-to-scope map check.sh --changed selects rows by, and the plans of
-# a docs, a V3D, a gl_test and a shared-layer change.
+# a docs, a V3D, a gl_test and a shared-layer change. It starts about 16
+# check.sh plans at once (its first `wait`), so it weighs 16 cores in the
+# pool (as many as the pool has, if fewer).
 # gate-row: row: tools   check.sh --changed: the path-to-scope map and four plans
 # gate-row: run: tools/check_scope_selftest.sh
 # gate-row: scope: tools local
+# gate-row: weight: 16
 #
 # Checks how tools/check.sh --changed selects rows. A path that lands in the
 # wrong scope skips the rows that would have caught its break.
