@@ -198,14 +198,14 @@ claim_line=$(python3 -I tools/check_rows.py --claims | awk -F'\t' '$2 == "*" && 
 claim_dir=${claim_line%%$'\t'*}
 claim_file=$claim_dir/check.rows
 claim_path=$(git ls-files -- "$claim_dir" | grep -vx "$claim_file" | head -1)
-# rows_case <case> <python expression of s, the text of $claim_file>: the
-# plan of a change of $claim_file from a base where it is the expression
+# rows_case <case> <file> <python expression of s, the text of <file>>: the
+# plan of a change of <file> from a base where it is the expression
 rows_case() {
-  local blob tree commit
-  blob=$(python3 -c 'import sys; s = open(sys.argv[2]).read(); t = eval(sys.argv[1]); assert t != s, "the edit changed nothing"; sys.stdout.write(t)' "$2" "$claim_file" |
+  local blob tree commit file=$2
+  blob=$(python3 -c 'import sys; s = open(sys.argv[2]).read(); t = eval(sys.argv[1]); assert t != s, "the edit changed nothing"; sys.stdout.write(t)' "$3" "$file" |
     env "${git_objs[@]}" git hash-object -w --stdin) &&
     tree=$(cp "$pl/index" "$pl/index.$1" && env "${git_objs[@]}" GIT_INDEX_FILE="$pl/index.$1" sh -c \
-      'git read-tree "$1" && git update-index --cacheinfo "100644,$2,$3" && git write-tree' - "$work_tree_tree" "$blob" "$claim_file") &&
+      'git read-tree "$1" && git update-index --cacheinfo "100644,$2,$3" && git write-tree' - "$work_tree_tree" "$blob" "$file") &&
     commit=$(env "${git_objs[@]}" GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@invalid GIT_COMMITTER_NAME=selftest \
       GIT_COMMITTER_EMAIL=selftest@invalid git commit-tree "$tree" -m "rows case $1") || {
     echo "FAIL rows, $1: the base commit was not made"
@@ -214,13 +214,19 @@ rows_case() {
   }
   env "${git_objs[@]}" YAKOGL_CHECK_BASE_SCRIPT=tools/check.sh YAKOGL_CHECK_BASE_ROWS_AT="$commit" \
     ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 \
-    YAKOGL_CHECK_PATHS="$claim_file" tools/check.sh --changed HEAD > "$pl/rows.$1" 2>&1 &
+    YAKOGL_CHECK_PATHS="$file" tools/check.sh --changed HEAD > "$pl/rows.$1" 2>&1 &
 }
 # the base had one more claim, of the path, under a scope of its own (the
 # change removed it): the path reaches its scopes of then and of now
-rows_case claim_removed "\"paths: ${claim_path#"$claim_dir"/}\\nscope: selftestprobe\\n\\n\" + s"
+rows_case claim_removed "$claim_file" "\"paths: ${claim_path#"$claim_dir"/}\\nscope: selftestprobe\\n\\n\" + s"
 # a base the collector refuses: every row
-rows_case refused 's + "\nscope: Refused\n"'
+rows_case refused "$claim_file" 's + "\nscope: Refused\n"'
+# the first row a check.rows file declares, with another command in the base
+# (the change gave it its command): that row runs, and no other row of its
+# directory's claim
+IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks)
+ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
+  's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
 wait
 for f in "$pl"/*; do [ -f "$f" ] && sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
 # The path sets of the plans below that come from the listing. They are
@@ -698,6 +704,13 @@ for w in $claim_now; do
   printf '%s\n' "$out" | grep -qE "^check.sh: --changed HEAD: .*scopes: (.* )?$w( |$)" ||
     { echo "FAIL rows, a claim removed: the scope $w the path has now is not reached"; fails=$((fails + 1)); }
 done
+out=$(cat "$pl/rows.row_changed")
+expect "rows, a row block changed: one row changed" "^check.sh: tools/check.sh and the check.rows files changed the definition of 1 row\(s\)" "$out"
+checks=$((checks + 1))
+printf '%s\n' "$out" | grep -qxF "plan  ${first_block[2]}" ||
+  { echo "FAIL rows, a row block changed: the row '${first_block[2]}' is not planned"; fails=$((fails + 1)); }
+expect "rows, a row block changed: no scope is reached" "^check.sh: --changed HEAD: 1 path\(s\), scopes: none\$" "$out"
+expect "rows, a row block changed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
 out=$(cat "$pl/rows.refused")
 expect "rows, a refused base: every row" "^      every row: a check.rows file is refused" "$out"
 expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
