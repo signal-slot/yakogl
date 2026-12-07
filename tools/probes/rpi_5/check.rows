@@ -10,3 +10,12 @@ scope: drivers samples
 needs: dir ${ZEPHYR_WS:-/nonexistent}/zephyr zephyr images: no west workspace at
   ZEPHYR_WS='${ZEPHYR_WS}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror
 quick: no
+
+# The FDT walker of the rpi_5 probes (host cc with ASan/UBSan, no Zephyr;
+# common/fdt/fdt_walk_row.sh). Its full run needs dtc, so without it the row
+# is a gap, not the 10-check pass.
+row: test    rpi_5 fdt_walk host test (ASan/UBSan, dtc-built tree)
+run: tools/probes/rpi_5/common/fdt/fdt_walk_row.sh
+scope: drivers samples
+needs: program dtc rpi_5 fdt_walk host test: dtc is not on PATH (install device-tree-compiler):
+  the dtc-built tree was NOT tested

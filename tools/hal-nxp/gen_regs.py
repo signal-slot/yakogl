@@ -21,7 +21,8 @@ The inputs are pinned: each header's SHA-256 must equal the one recorded in
 PINNED below, which were taken at hal_nxp revision HAL_NXP_REVISION. A header
 that changed (a hal_nxp update) stops the generator, so regenerating against a
 newer hal_nxp is a deliberate act: update the revision and the hashes, review
-the diff of regs.rs, commit both. tools/check.sh regenerates and compares.
+the diff of regs.rs, commit both. The gate regenerates and compares
+(regs_check.sh, the rows of check.rows here).
 
 Only the blocks the Rust drivers use are generated (BLOCKS, IMX95_BLOCKS).
 Adding one is one entry: its name, optionally the registers to keep (None =

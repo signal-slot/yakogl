@@ -72,3 +72,15 @@ row: run     v3d osal_granules_check (the carve-out's first fit, small blocks fr
 run: tools/host_c_check.sh build/v3d-check/osal_granules_check
   cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_granules_check.c
 scope: v3d
+
+# The V3D 7.1 (Raspberry Pi 5) host checks: check71.sh runs each script of
+# check71.d (its README is the convention). Exit 77 is a missing input (it
+# prints `gap: <names>`): the row is a gap, not a pass and not a failure of
+# the code. The scripts build the same Mesa reference as the v3d rows of
+# tools/check.sh (mesa_ref.sh rewrites build/v3d-check/mesa in place), so
+# the row is in their lane.
+row: run     v3d71 host checks (tools/v3d/check71.sh)
+run: tools/v3d/check71.sh
+scope: v3d71
+uses: w:v3d-mesa
+needs: program cc no C compiler (cc on PATH): the host C rows were NOT run; this is a gap, not a pass
