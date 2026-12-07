@@ -2900,6 +2900,51 @@ check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), n
 check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
     eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
 
+# reterminal: the console file a background writer appends to while board.sh runs
+# (the farm's transcript, BOARD_UART=file:<path> / RETERMINAL_CONSOLE_LOG): an old
+# end line before the run does not satisfy it, the new one (CRLF, a repeated
+# chunk, a line split between two appends) does
+rt_live() { # rt_live NAME FEED WRITER-SCRIPT [ENV...]: run board.sh reterminal against the stubs, WRITER-SCRIPT run once rebooted
+    local name=$1 feed=$2 writer=$3 pid st="$S/rt-$1"
+    shift 3
+    mkdir -p "$st/fw" "$st/tmp"
+    echo fake-boot-id-1 > "$st/bootid"
+    env BOARD_HOST=tester@rt-fake.example "$@" LOCK="$S/rt-$name.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 \
+        FAKE_P5="$st" PATH="$S/rtstub:$PATH" \
+        "$B" reterminal run "$S/img/reterminal.bin" "$st/logs" "$name" > "$st/out" 2>&1 &
+    pid=$!
+    for _ in $(seq 1 300); do grep -qx rebooted "$st/log" 2>/dev/null && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    bash -c "$writer" _ "$feed"
+    wait "$pid"; RT_RC=$?
+    RT_RD=$(ls -d "$st/logs"/*/ 2>/dev/null | head -1); RT_RD=${RT_RD%/}
+}
+# the pi5 stub's ssh plus the reterminal's USB-disk pre-check (lsblk: none)
+mkdir -p "$S/rtstub"
+sed 's/^\*vcgencmd\*) /*lsblk*) echo 0 ;;\n&/' "$S/p5stub/ssh" > "$S/rtstub/ssh"
+chmod +x "$S/rtstub/ssh"
+mkdir -p "$S/rtlive"
+feed="$S/rtlive/a.console"
+printf 'login: \r\nv3d_deqp: build 0ld00001 DONE (stale, before the run)\r\n' > "$feed"
+rt_live a "$feed" '
+f=$1
+sleep 1; printf "boot: PM watchdog\r\nv3d_deqp: build ne" >> "$f"
+sleep 2; printf "w00002 RUNNING\r\n" >> "$f"
+sleep 2; printf "v3d_deqp: build new00002 DONE\r\n" >> "$f"
+printf "v3d_deqp: build new00002 DONE\r\n" >> "$f"' RUN_BOUND=60 RETURN_BOUND=30 BOARD_UART="file:$feed"
+check "reterminal growing console file: rc 0, the new end line (CRLF, a split line, a repeated chunk) seen, the stale one before the run not taken" \
+    eval '[ "$RT_RC" = 0 ] && grep -qx "end_seen=1" "$RT_RD/meta.txt" && grep -aq "v3d_deqp: build new00002 DONE" "$RT_RD/console.txt" &&
+          ! grep -aq 0ld00001 "$RT_RD/console.txt" "$RT_RD/console.raw" && grep -aq "build new00002 RUNNING" "$RT_RD/console.txt" &&
+          ! grep -aq "build ne$" "$RT_RD/console.txt" && ! grep -aq "$(printf "\r")" "$RT_RD/console.txt"'
+check "reterminal growing console file: board.sh's verdict is the new build's (reTerminal named, back to Linux)" \
+    eval 'grep -q "board.sh reterminal a rc=" "$S/rt-a/out" && grep -q "measured_on=reTerminal(CM4)" "$S/rt-a/out" && grep -q "v3d_deqp_DONE" "$S/rt-a/out" &&
+          ! grep -rq "rt-fake\|tester@\|rtlive" "$S/rt-a/out" "$RT_RD"'
+# only an old end line and nothing new: the run waits for its bound and does not take the old verdict
+feed="$S/rtlive/b.console"
+printf 'v3d_deqp: build 0ld00001 DONE\r\n' > "$feed"
+rt_live b "$feed" 'sleep 1; printf "unrelated line\r\n" >> "$1"' RUN_BOUND=8 RETURN_BOUND=10 RETERMINAL_CONSOLE_LOG="$feed"
+check "reterminal console file holding only an old end line: not satisfied (end_seen=0, waited out RUN_BOUND), RETERMINAL_CONSOLE_LOG read the same" \
+    eval 'grep -qx "end_seen=0" "$RT_RD/meta.txt" && ! grep -aq 0ld00001 "$RT_RD/console.txt" && grep -aq "unrelated line" "$RT_RD/console.txt"'
+
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
 # its own stubs: any of them running is a failure of --dry-run
 mkdir -p "$S/x2u/stub"
