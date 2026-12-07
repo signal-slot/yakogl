@@ -181,6 +181,46 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
 script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")' "tools/check.sh src/mali/x.rs"
+# A change of a check.rows file (rows_changed_by_script, claim_changes): the
+# merge base is this work tree with one check.rows file edited, made as a
+# commit in an object directory of its own (the repository's objects are
+# its alternates, so nothing is written into them), and the change is the
+# edit undone. The file and the path are chosen from the tree: the first
+# claim of a whole directory whose scopes are neither every row nor the
+# PowerVR's (the heavy row below), and a tracked file in that directory.
+objs=$pl/objects
+mkdir -p "$objs" || exit 2
+git_objs=(GIT_OBJECT_DIRECTORY="$objs" GIT_ALTERNATE_OBJECT_DIRECTORIES="$(git rev-parse --path-format=absolute --git-path objects)")
+cp "$(git rev-parse --git-path index)" "$pl/index" &&
+  env "${git_objs[@]}" GIT_INDEX_FILE="$pl/index" git add -u &&
+  work_tree_tree=$(env "${git_objs[@]}" GIT_INDEX_FILE="$pl/index" git write-tree) || exit 2
+claim_line=$(python3 -I tools/check_rows.py --claims | awk -F'\t' '$2 == "*" && $3 !~ /(^| )(all|pvr)( |$)/ { print; exit }')
+claim_dir=${claim_line%%$'\t'*}
+claim_file=$claim_dir/check.rows
+claim_path=$(git ls-files -- "$claim_dir" | grep -vx "$claim_file" | head -1)
+# rows_case <case> <python expression of s, the text of $claim_file>: the
+# plan of a change of $claim_file from a base where it is the expression
+rows_case() {
+  local blob tree commit
+  blob=$(python3 -c 'import sys; s = open(sys.argv[2]).read(); t = eval(sys.argv[1]); assert t != s, "the edit changed nothing"; sys.stdout.write(t)' "$2" "$claim_file" |
+    env "${git_objs[@]}" git hash-object -w --stdin) &&
+    tree=$(cp "$pl/index" "$pl/index.$1" && env "${git_objs[@]}" GIT_INDEX_FILE="$pl/index.$1" sh -c \
+      'git read-tree "$1" && git update-index --cacheinfo "100644,$2,$3" && git write-tree' - "$work_tree_tree" "$blob" "$claim_file") &&
+    commit=$(env "${git_objs[@]}" GIT_AUTHOR_NAME=selftest GIT_AUTHOR_EMAIL=selftest@invalid GIT_COMMITTER_NAME=selftest \
+      GIT_COMMITTER_EMAIL=selftest@invalid git commit-tree "$tree" -m "rows case $1") || {
+    echo "FAIL rows, $1: the base commit was not made"
+    fails=$((fails + 1))
+    return
+  }
+  env "${git_objs[@]}" YAKOGL_CHECK_BASE_SCRIPT=tools/check.sh YAKOGL_CHECK_BASE_ROWS_AT="$commit" \
+    ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 \
+    YAKOGL_CHECK_PATHS="$claim_file" tools/check.sh --changed HEAD > "$pl/rows.$1" 2>&1 &
+}
+# the base had one more claim, of the path, under a scope of its own (the
+# change removed it): the path reaches its scopes of then and of now
+rows_case claim_removed "\"paths: ${claim_path#"$claim_dir"/}\\nscope: selftestprobe\\n\\n\" + s"
+# a base the collector refuses: every row
+rows_case refused 's + "\nscope: Refused\n"'
 wait
 for f in "$pl"/*; do [ -f "$f" ] && sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
 # The path sets of the plans below that come from the listing. They are
@@ -572,11 +612,13 @@ esac
 # Every scope a row names is one a path selects: a row under a scope no path
 # maps to runs in the full plan only, never for a change of its files. The
 # scopes a path can have are the words the arms of path_scopes() print, the
-# `scope:` lines of the check.rows files, and treekey (scope_of_path()).
+# scopes of the claims of the check.rows files (tools/check_rows.py
+# --claims; a row block's `scope:` claims no path), and treekey
+# (scope_of_path()).
 checks=$((checks + 1))
 selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh |
   sed -nE 's/.*\) echo "?([a-z0-9 ]+)"? ;;$/\1/p'
-  git ls-files -z -- check.rows '*/check.rows' | xargs -0 sed -n 's/^scope: *//p'; } |
+  python3 -I tools/check_rows.py --claims | cut -f3; } |
   tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')"
 bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); tests.*$/\\2\t\\1/p' |
   while IFS=$'\t' read -r row_scopes label; do
@@ -609,7 +651,7 @@ done
 heavy='^plan  test    host-test,gpu-powervr$'
 # a comment of the set-up: no row changed; the gate's own self-tests still run
 out=$(cat "$pl/script.comment")
-expect "script, comment: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
+expect "script, comment: no row changed" '^check.sh: tools/check.sh and the check.rows files changed the definition of 0 row\(s\)' "$out"
 expect "script, comment: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
 expect "script, comment: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
 expect "script, comment: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
@@ -646,6 +688,19 @@ expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(
 expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# A change of a check.rows file (the rows cases started above).
+out=$(cat "$pl/rows.claim_removed")
+expect "rows, a claim removed: its path is named" "^check.sh: the claims of 1 path\(s\) changed; they reach the scopes they had and have: .*selftestprobe" "$out"
+expect "rows, a claim removed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
+checks=$((checks + 1))
+claim_now=$(tools/check.sh --scope-of "$claim_path" | cut -d' ' -f2-)
+for w in $claim_now; do
+  printf '%s\n' "$out" | grep -qE "^check.sh: --changed HEAD: .*scopes: (.* )?$w( |$)" ||
+    { echo "FAIL rows, a claim removed: the scope $w the path has now is not reached"; fails=$((fails + 1)); }
+done
+out=$(cat "$pl/rows.refused")
+expect "rows, a refused base: every row" "^      every row: a check.rows file is refused" "$out"
+expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
 check_wants
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
