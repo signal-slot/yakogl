@@ -131,6 +131,23 @@ def commit_of(d):
     return m.group(1) if m else None
 
 
+def board_of(d):
+    """'reterminal' for a <date>-reterminal-pi4-gles3-... session directory (a CM4), else 'pi4'."""
+    return 'reterminal' if re.search(r'(?:^|-)reterminal-pi4-gles3-', os.path.basename(os.path.normpath(d))) else 'pi4'
+
+
+def board_text(dirs):
+    """'' when every directory is a Pi 4 one (the output stays as it was); else which board measured what."""
+    rt = [d for d in dirs if board_of(d) == 'reterminal']
+    if not rt:
+        return ''
+    if len(rt) == len(dirs):
+        return 'measured on the reTerminal (CM4)'
+    pi = [d for d in dirs if board_of(d) == 'pi4']
+    return ('measured on the reTerminal (CM4) and on the Pi 4: reTerminal (CM4) rows in %s; Pi 4 rows in %s'
+            % (', '.join('`%s/`' % rel(d) for d in rt), ', '.join('`%s/`' % rel(d) for d in pi)))
+
+
 def expand(c):
     """A short hash as the full one when this checkout knows it."""
     if c and len(c) < 40:
@@ -503,6 +520,9 @@ def report(args, out):
         results_txt += ' Superseded records (the later session replaces the earlier): %s.' % replaced_txt(mixed)
     if not_run:
         results_txt += ' %s mustpass cases are in images not run.' % n(not_run)
+    btxt = board_text(dirs)
+    if btxt:
+        results_txt += ' Board: %s.' % btxt
     for p in problems:
         results_txt += '\n- PARTIAL, not final: %s.' % p
     P(results_txt)
@@ -513,6 +533,8 @@ def report(args, out):
     P('- %s' % commit_line)
     P('- Images run: %s (table `tools/cts/pi4-gles3-tree.txt`); %s.' % (imgs, ab_txt))
     P('- Records: %s.' % dirs_txt)
+    if btxt:
+        P('- Board: %s.' % btxt)
     P('- %s.' % rec_txt)
     P('- Console scan: %s.' % fig_en)
     P('- Totals (mustpass %s; %s in the images run): %s Pass / %s Fail / %s NotSupported / %s other / %s without a result.'
@@ -677,6 +699,24 @@ def self_test():
         expect('commit, images run, recoveries and the three blocks named',
                sha in out and '3 of 3 images' in out and 'GPU recoveries: 2' in out and 'PARTIAL' not in out
                and all(h in out for h in ('--- result (', '--- GitHub issue #2')), out)
+        # reTerminal (CM4) session directories: <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB
+        rt1 = os.path.join(td, '2026-12-01-reterminal-pi4-gles3-aaaaaaaa-rows0-1')
+        rt2 = os.path.join(td, '2026-12-01-pi4-gles3-aaaaaaaa-rows2-2')
+        shutil.copytree(s1, rt1)
+        shutil.copytree(s2, rt2)
+        expect('board_of: reterminal and pi4 names', board_of(rt1) == 'reterminal' and board_of(rt2) == 'pi4'
+               and board_of(rt1 + '/') == 'reterminal', '')
+        rc, outr = rep(td, rt1, rt2)
+        expect('reterminal + pi4 dirs: the board of each row group is named',
+               'measured on the reTerminal (CM4) and on the Pi 4: reTerminal (CM4) rows in `' in outr
+               and 'Pi 4 rows in `' in outr and outr.count('Board: measured on') == 2, outr)
+        rt2b = os.path.join(td, '2026-12-01-reterminal-pi4-gles3-aaaaaaaa-rows2-2')
+        os.rename(rt2, rt2b)
+        rc, outr = rep(td, rt1, rt2b)
+        expect('only reterminal dirs: says measured on the reTerminal (CM4), same totals',
+               outr.count('Board: measured on the reTerminal (CM4).') == 2 and 'Pi 4 rows' not in outr
+               and '2 Pass / 2 Fail / 1 NotSupported / 1 other / 0 without a result' in outr, outr)
+        expect('only pi4 dirs: no board line (output as before)', 'Board:' not in out and 'reTerminal' not in out, out)
         expect('no ROADMAP.md draft and no anchors block', '--- ROADMAP' not in out and '--- anchors' not in out, out)
         rc2, out2 = rep(td, '--apply', td, s1, s2)
         expect('--apply is gone: a usage error', rc2 == 2, out2)
