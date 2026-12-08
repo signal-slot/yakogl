@@ -363,6 +363,30 @@ finding: UART". The record per scene is
 `records/imx8mp/20261202-2017-<label>-97f8e950/` (its `meta.txt`, with
 `set_record=` naming the jump's record, and its captures under `kvm/`).
 
-To fill in when the table is complete: the count judged (of 33), right and
-wrong, the origin/main commits the images were built from, the method as run,
-and where the records are kept.
+The table is not complete yet; this is what is established so far. Judged by
+value from the frame dump, all route `dump`, all `right`, none wrong ("Wrong
+scenes" is empty), all measured on the Armadillo-X2: rows 1, 23, 24 and 25
+above (origin/main `92344e4d`, one jump on 2026-11-28); row 5 (texture
+mipmap) from `1d5f4f5f` on 2026-12-04 (record
+`records/imx8mp/20261204-0622-mipmap-dump-585e74c1/`; no llvmpipe picture was
+made beside it, it was judged by the probes and by content); rows 29 to 32 from
+`aa1a2644` in one jump on 2026-12-03 (set record
+`records/imx8mp/20261203-0751-gmset-29-30-31-32-53622139/`); row 33 from
+`f1f8bc63` on 2026-12-02 (record
+`records/imx8mp/20261202-2225-gm33-loop-d820eb73/`); rows 27 and 28 from
+`adb75991` in one jump on 2026-12-06 (set record
+`records/imx8mp/20261206-0017-gmset-27-28-519ea390/`, llvmpipe reference
+`records/host/20261206-0014-gmref-adb75991/`). Each image was built only from
+its origin/main commit with `CONFIG_GLMARK2_FRAME_DUMP=y` and the watchdog
+armed, run in one kexec-dev jump through `tools/board.sh x2 run`, the console
+read through the relay and the feed bridge ("Route finding: UART"), and each
+dump decoded with `tools/cts/glmark2-fb.py` and compared with the llvmpipe
+reference of `tools/cts/glmark2-host-ref.sh` by `tools/cts/glmark2-picdiff.py`,
+as "How" says; no dump was rerun, every set's dumps decoded 600 of 600 rows.
+Rows 2 to 4 and 6 to 9 are `seen without a value` from the photograph route,
+the paragraph above. Still to be looked at, verdict `not yet looked at`:
+rows 10 to 22 (the three bump renders, the two effect2d kernels, pulsar, the
+two desktop scenes, the three buffer scenes, ideas and jellyfish) and row 26
+(the first conditionals scene). The board records are under `records/imx8mp/`
+and the llvmpipe references under `records/host/` on the session machines:
+gitignored, redacted; the tree keeps this note and nothing of a run.
