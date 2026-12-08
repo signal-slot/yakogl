@@ -499,21 +499,13 @@ jobs:
       - name: the gate host's load while the gate ran (summary)
         if: always() && steps.seen.outputs.run == 'true'
         run: tools/env/gate-probe.sh stop build/gate-probe
-      # A run that ended with "No space left on device" shows here how full
-      # the disk was and what filled it (issue #10579); a green run, how much
-      # room is left.
-      - name: the disk's free space after the gate
-        if: always() && steps.seen.outputs.run == 'true'
-        run: |
-          df -h --output=size,used,avail,pcent,target "$HOME"
-          for d in "${CARGO_TARGET_DIR:-}" "${TMPDIR:-}" "$GITHUB_WORKSPACE"; do
-            if [ -d "$d" ]; then du -sh "$d"; fi
-          done
       # build/check-fail/ holds the whole output of each failed row
       # (tools/check.sh prints only its last 40 lines): without it a failed
       # check further up cannot be named once the runner is gone (issue #11244).
       # build/check-times/ holds each row's start, end, waits and compilers,
       # written as the row ends, so a cancelled run has them too (issue #25313).
+      # These uploads come first after the gate, before any diagnostic step,
+      # so that a timed-out run keeps them (issue #25568).
       - name: the gate log and the whole output of each failed row
         if: always() && steps.seen.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -525,6 +517,25 @@ jobs:
             build/check-times/
             build/gate-probe/
           if-no-files-found: ignore
+      # A run that ended with "No space left on device" shows here how full
+      # the disk was and what filled it (issue #10579); a green run, how much
+      # room is left. It comes after the evidence above: after a timeout the
+      # always() steps get a few minutes, and du over the build cache (one
+      # target directory per build since #25319) once took them all, so the
+      # 2026-12-07 nightly left no artifact and no log (issue #25568). du runs
+      # only when the disk is nearly full, the case it is there for.
+      - name: the disk's free space after the gate
+        if: always() && steps.seen.outputs.run == 'true'
+        run: |
+          df -h --output=size,used,avail,pcent,target "$HOME"
+          used=$(df --output=pcent "$HOME" | tail -1 | tr -dc 0-9)
+          if [ "${used:-0}" -lt 90 ]; then
+            echo "home file system ${used}% full: what filled it is not listed (only at 90% or more)"
+            exit 0
+          fi
+          for d in "${CARGO_TARGET_DIR:-}" "${TMPDIR:-}" "$GITHUB_WORKSPACE"; do
+            if [ -d "$d" ]; then du -sh "$d"; fi
+          done
   # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
   # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
   # log check.sh left in the artifact, the commits since the last green run
