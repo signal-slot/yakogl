@@ -24,6 +24,8 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-powervr,shaderc-online,report-es2
 
 #![cfg(feature = "host-test")]
 // the ES 2.0 report runs one test of the file; the helpers of the rest are idle there

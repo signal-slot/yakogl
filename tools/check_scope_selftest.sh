@@ -518,6 +518,8 @@ expect "tests: a PowerVR suite row" '^plan  test    host-test,gpu-powervr$' "$te
 expect "tests: a GC7000 suite row" '^plan  test    host-test,gpu-vivante$' "$tests_plan"
 expect "tests: the library's test_rules" '^plan  test    .*test_rules::' "$tests_plan"
 expect "tests: the target's own row (V3D)" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_tf_api.rs\)$' "$tests_plan"
+expect "tests: the PowerVR modf test's own row" '^skip  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_modf.rs\)$' "$tests_plan"
+expect "tests: the PowerVR sRGB row" '^skip  test    host-test,gpu-powervr,shaderc-online \(tests/es3_srgb.rs\)$' "$tests_plan"
 expect "tests: no other target's row" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_srgb.rs\)$' "$tests_plan"
 v3d_all='^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(every tests/ target\)$'
 expect "tests: the whole-directory V3D row" "$v3d_all" "$tests_plan"
