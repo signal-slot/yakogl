@@ -2015,7 +2015,12 @@ fn held_by(fb: &mut GlFramebuffer, attachment: GLenum) -> [(GLenum, GLuint); 2] 
 
 /// `set_attachment` on the bound framebuffer, releasing what the point held.
 fn replace_attachment(c: &mut GlContext, attachment: GLenum, type_: GLenum, name: GLuint, level: GLint, layer: GLint) {
-    super::draw::flush_parked_clear(c); /* to the images it was recorded for */
+    /* A clear still pending (glClear is lazy) goes out first, to the images
+     * it was recorded for: the bound framebuffer's own as well as a parked
+     * one. Only the parked clear was flushed until 2026-12-08, so a clear
+     * queued before glFramebufferTexture2D swapped attachment 3 landed on
+     * the new texture and the old one never got it. */
+    super::draw::flush_pending_clear(c);
     let bound = c.bound_framebuffer;
     let Some(fb) = c.framebuffer(bound) else { return };
     let old = held_by(fb, attachment);
@@ -4337,6 +4342,12 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
             return;
         }
         // SAFETY: single-threaded by contract; no other reference is live.
+        let none = unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] };
+        if none != (buf(0) == GL_NONE) {
+            /* a clear made under the old choice is carried out under it */
+            super::draw::flush_bound_clear(c);
+        }
+        // SAFETY: as above.
         unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] = buf(0) == GL_NONE };
         return;
     }
@@ -4351,9 +4362,6 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
             return;
         }
     }
-    let bound = c.bound_framebuffer;
-    let Some(fb) = c.framebuffer(bound) else { return };
-
     /* "The draw buffer for fragment colors beyond n is set to NONE", and
      * n == 0 "is equivalent to setting all the draw buffers to NONE" (ES 3.0
      * 4.2.1). The count kept is the whole table (a new object's is 1,
@@ -4361,10 +4369,24 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
      * 2026-09-29, when `num_draw_buf` 0 meant "glDrawBuffers was never
      * called" and wrote output i to attachment i, so glDrawBuffers(0, ...)
      * wrote every attachment. */
-    fb.draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
+    let mut draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
     for i in 0..n {
-        fb.draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
+        draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
     }
+    let bound = c.bound_framebuffer;
+    let changed = c
+        .framebuffer_ref(bound)
+        .is_some_and(|fb| fb.draw_buf != draw_buf || fb.num_draw_buf != CAP_COLOR_ATTACHMENTS as u8);
+    if changed {
+        /* A clear still pending on this framebuffer was made under the old
+         * list and goes out under it. Until 2026-12-08 it was carried out
+         * under the new one, so glDrawBuffers moving attachment 3 to GL_NONE
+         * (and back) after a glClear lost (or misplaced) that clear. A parked
+         * clear belongs to another framebuffer and stays parked. */
+        super::draw::flush_bound_clear(c);
+    }
+    let Some(fb) = c.framebuffer(bound) else { return };
+    fb.draw_buf = draw_buf;
     fb.num_draw_buf = CAP_COLOR_ATTACHMENTS as u8;
 }
 

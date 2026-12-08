@@ -375,9 +375,9 @@ fn swapped_slot_3_texture_gets_only_its_own_clear_after_a_flush() {
 }
 
 /// (b) Swap the texture at slot 3 between clears with no flush in between.
-/// DEFECT: see the ignore reason.
+/// The pending clear is flushed before the rebind (framebuffer.rs
+/// replace_attachment).
 #[test]
-#[ignore = "defect: a clear still pending (glClear is lazy, draw.rs flush_pending_clear) is lost when glFramebufferTexture2D swaps slot 3 (no flush before the rebind, suspected), so the old texture never gets its clear"]
 fn swapped_slot_3_texture_gets_only_its_own_clear() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);
@@ -456,9 +456,9 @@ fn draw_buffer_3_none_and_back_after_a_flush() {
 }
 
 /// (d) glDrawBuffers moves slot 3 to GL_NONE and back with no flush after the
-/// first clear. DEFECT: see the ignore reason.
+/// first clear: the pending clear is flushed under the old list first
+/// (framebuffer.rs glDrawBuffers).
 #[test]
-#[ignore = "defect: a clear still pending is lost when glDrawBuffers changes (no flush first, suspected), so slot 3 never gets the clear made while its draw buffer was on"]
 fn draw_buffer_3_none_and_back() {
     let _g = context();
     let (fb, texs) = fbo(GL_RGBA8);
