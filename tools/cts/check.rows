@@ -230,3 +230,10 @@ run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-c
 # synthetic slices. Host only.
 row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
 run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
+
+# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
+# regression slice, one directory filled by several sessions) on fake session
+# records: write, extend, wrong commit, duplicate entry and a planted address
+# refused, slices.py check on the result. Host only.
+row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
