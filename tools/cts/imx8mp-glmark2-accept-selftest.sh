@@ -8,7 +8,7 @@ set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 ACC=$HERE/imx8mp-glmark2-accept.sh
-SKEL=$ROOT/docs/notes/imx8mp-glmark2-pictures-by-eye.md
+SKEL=$HERE/testdata/imx8mp-glmark2-verdicts/skeleton.md  # fixture, not the live docs/notes note
 W=$(mktemp -d "$TMPDIR/accept-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$W"' EXIT
 H=$(git -C "$ROOT" rev-parse --short=8 HEAD) || exit 2
