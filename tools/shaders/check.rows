@@ -1,5 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The shader sources of the tier tables.
-scope: precompile
+# The shader sources of the tier tables, and the corpus the GPU test rows
+# compile. The first block that claims a path decides.
+
+# Three sources the mali tests compile by name (tests/mali_3d_levels.rs,
+# tests/mali_sweep_shrink.rs and the others tools/check_scope_readers.py
+# lists), besides what every GPU's corpus test reads.
+paths: es100/uniidx_j.frag es300/cube.vert es300/vol.frag
+scope: precompile pvr v3d vivante mali
+
+# Every other file: the test rows of the powervr, vivante and V3D feature
+# sets read the tree (the corpus tests walk tools/shaders/ and its
+# subdirectories; a directory is reached only when every file under it is),
+# and the precompiled tier compiles it.
+paths: *
+scope: precompile pvr v3d vivante
