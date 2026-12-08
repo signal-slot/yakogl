@@ -92,6 +92,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_budget_pvr
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 #![cfg(all(
     feature = "host-test",
@@ -1047,14 +1049,17 @@ fn over_budget_framebuffer_statuses() {
 }
 
 /// The budget counts the attachments the draw-buffer list names (item
-/// budget-db). A fresh FBO with the over-budget RGBA8 x3 + RGBA16F attached
-/// has the default list COLOR_ATTACHMENT0, NONE, NONE, NONE and is
-/// COMPLETE; glDrawBuffers naming all four makes it UNSUPPORTED, and
-/// narrowing the list back makes it COMPLETE again.
+/// budget-db). A fresh FBO with the over-budget RGBA16F x4 attached has the
+/// default list COLOR_ATTACHMENT0, NONE, NONE, NONE and is COMPLETE;
+/// glDrawBuffers naming all four makes it UNSUPPORTED, and narrowing the
+/// list back makes it COMPLETE again. RGBA16F x4 is the frame for it because
+/// it is the renderable OVER row the budget still refuses: a mix such as
+/// RGBA8 x3 + RGBA16F is complete with all four named since the budget lift
+/// ([`lifted`]), and four RGBA32UI are drawn spilled.
 #[test]
 fn budget_counts_the_attachments_the_draw_buffers_name() {
     let _g = rig();
-    let fmts = [A8, A8, A8, F16];
+    let fmts = [F16, F16, F16, F16];
     let (mut fb, mut rbs) = (0, [0u32; 4]);
     // SAFETY: plain GL calls on names made here.
     unsafe {
