@@ -636,7 +636,7 @@ check "x2 gles3 dry run: the build" "IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build
 check "x2 gles3 dry run: the table" "--table tools/cts/imx8mp-gles3-tree.txt" "$out"
 check "x2 gles3 dry run: the output under x2/" "\$IMX8MP_OUT/x2/es3-" "$out"
 check "x2 gles3 dry run: the stage 1" "DEQP_STAGE1_GLES3" "$out"
-for t in "x2 ms4" "imx8mp gles3" "pi4 gles3"; do
+for t in "x2 ms4" "imx8mp gles3" "pi5 gles3"; do
     out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
 done

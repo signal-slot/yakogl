@@ -22,6 +22,11 @@
 #   3. the real run without bounds or BOARD_MUSTPASS gives board.sh 900, 240
 #      and the GLES3 list; a caller's values are kept.
 #   4. a bad TREE_ROWS fails the dry run (the build would refuse it).
+#   6. pi4 gles3: the dry run prints the pi4-deqp-images.sh line (DEQP_MODULE=gles3)
+#      and the board.sh pi4 tree line (BOARD_MUSTPASS absolute, TREE_ROWS
+#      passed, records/pi4/deqp-gles3-<sha8>), no stub called; the real run
+#      calls both with that environment, no BOARD_BOOT; an incomplete stage 1
+#      stops with exit 2; pi5 and stm32mp257f-dk gles3 are still refused.
 #   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
 #      before the layout, the firmware copy, ssh and any build.
 set -uo pipefail
@@ -36,12 +41,12 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 
 # the scratch repository: the stage, the real tables and listing, stubs
 R=$SCR/repo STUB=$SCR/bin LOG=$SCR/calls.log
-mkdir -p "$R/tools/cts" "$STUB" "$SCR/work-gles3/build/modules/gles3" "$SCR/work/build"
+mkdir -p "$R/tools/cts" "$STUB" "$SCR/work-gles3/cts" "$SCR/work-gles3/build/modules/gles3" "$SCR/work/build"
 : > "$SCR/work-gles3/build/modules/gles3/libdeqp-gles3-package.a"
 : > "$SCR/fwblob.h"
 cp "$HERE/board-stage.sh" "$R/tools/cts/"
 cp "$HERE/am62p-deqp-images.sh" "$R/tools/cts/am62p-deqp-images.real.sh"
-for f in am62p-gles3-tree.txt gles3-mustpass.txt am62p-full-tree.txt am62p-ms4-tree.txt; do
+for f in am62p-gles3-tree.txt pi4-gles3-tree.txt gles3-mustpass.txt am62p-full-tree.txt am62p-ms4-tree.txt; do
     cp "$HERE/$f" "$R/tools/cts/"
 done
 stub() { # stub PATH NAME: a script that logs its name, the environment it was given and its arguments
@@ -174,6 +179,36 @@ stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" reterminal common
 check "6 reterminal common is refused" '[ "$RC" != 0 ] && grep -q "only .deqp." <<< "$OUT"'
 OUT=$(cd "$R" && env -i PATH="$STUB:$PATH" bash tools/cts/board-stage.sh 2>&1); RC=$?
 check "6 usage (no arguments) names reterminal" '[ "$RC" = 2 ] && grep -q "reterminal" <<< "$OUT"'
+# 6. pi4 gles3
+P4B=build/deqp/pi4-gles3-$H8 P4R=records/pi4/deqp-gles3-$H8 MP=$R/tools/cts/gles3-mustpass.txt
+stage BOARD_STAGE_DRY_RUN=1 TREE_ROWS=3-5 "${BOARD[@]}" pi4 gles3
+P4DRY=$OUT
+check "6 pi4 gles3 dry run exits 0, calls no stub, writes nothing" \
+    '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] && [ ! -e "$R/driver" ] || { echo "$OUT"; false; }'
+check "6 pi4 gles3 dry run prints the image line (DEQP_MODULE=gles3, the stage 1, the tree, the directory)" \
+    'grep -qxF "board-stage.sh\$ DEQP_MODULE=gles3 TREE_ROWS=3-5 DEQP_WORK=$SCR/work-gles3 tools/cts/pi4-deqp-images.sh tools/cts/pi4-gles3-tree.txt $P4B" <<< "$P4DRY"'
+check "6 pi4 gles3 dry run prints the board.sh line (rows, image dir, absolute mustpass, record; no BOARD_BOOT)" \
+    'grep -qxF "board-stage.sh\$ TREE_ROWS=3-5 TREE_IMAGE_DIR=$P4B BOARD_MUSTPASS=$MP tools/board.sh pi4 tree tools/cts/pi4-gles3-tree.txt $P4R" <<< "$P4DRY" && ! grep -q BOARD_BOOT <<< "$P4DRY"'
+stage BOARD_STAGE_DRY_RUN=1 pi4 gles3
+check "6 pi4 gles3 dry run without TREE_ROWS or GLES3_WORK: no TREE_ROWS, <DEQP_WORK>-gles3" \
+    '[ "$RC" = 0 ] && ! grep -q TREE_ROWS <<< "$OUT" && grep -qF "DEQP_WORK=<DEQP_WORK>-gles3 tools/cts/pi4-deqp-images.sh" <<< "$OUT" && grep -qxF "board-stage.sh\$ TREE_IMAGE_DIR=$P4B BOARD_MUSTPASS=$MP tools/board.sh pi4 tree tools/cts/pi4-gles3-tree.txt $P4R" <<< "$OUT"'
+stage TREE_ROWS=3-5 "${BOARD[@]}" BOARD_HDMI_TIMINGS="1 2 3" pi4 gles3
+check "6 pi4 gles3 real run prints the dry run's command lines" '[ "$RC" = 0 ] && [ "$(cmdlines "$OUT")" = "$(cmdlines "$P4DRY")" ] || { echo "$OUT"; false; }'
+check "6 pi4 gles3 real run: image builder gets gles3, rows and the stage 1" \
+    'called pi4-deqp-images.sh "tools/cts/pi4-gles3-tree.txt $P4B" DEQP_MODULE=gles3 TREE_ROWS=3-5 DEQP_WORK=$SCR/work-gles3'
+check "6 pi4 gles3 real run: board.sh gets the rows, image dir and mustpass, no BOARD_BOOT" \
+    'called board.sh "pi4 tree tools/cts/pi4-gles3-tree.txt $P4R" TREE_ROWS=3-5 TREE_IMAGE_DIR=$P4B BOARD_MUSTPASS=$MP && ! grep "^board.sh" "$LOG" | grep -q BOARD_BOOT'
+check "6 pi4 gles3 real run clears no stale image over ssh" '! grep -q "^ssh " "$LOG"'
+rm -rf "$R/build" "$R/records" "$R/driver"
+stage "${BOARD[@]}" GLES3_WORK="$SCR/nowork" BOARD_HDMI_TIMINGS="1 2 3" pi4 gles3
+check "6 pi4 gles3 with an incomplete stage 1 exits 2 naming it and builds nothing" \
+    '[ "$RC" = 2 ] && grep -qF "$SCR/nowork" <<< "$OUT" && ! grep -q "^pi4-deqp-images.sh\|^board.sh" "$LOG"'
+for bw in "pi5 gles3" "stm32mp257f-dk gles3"; do
+    # shellcheck disable=SC2086
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" $bw
+    check "6 $bw is still refused (exit 2)" '[ "$RC" = 2 ] && [ ! -s "$LOG" ]'
+done
+rm -rf "$R/build" "$R/records" "$R/driver"
 
 if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
 echo "board-stage-dryrun-selftest: $fails failed"
