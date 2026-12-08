@@ -41,13 +41,16 @@ export HOSTNAME=session-selftest-host
 session=$here/imx8mp-glmark2-session.sh
 fail=0
 
-# check NAME: ok or FAIL by the status of the command before it
+# check STATUS NAME: ok or FAIL by STATUS. Call sites pass $? as the first
+# argument, so it is read before the $(...) in NAME runs (a command
+# substitution there would overwrite $? and make the check always pass).
 check() {
-    local status=$?
+    local status=$1
+    shift
     if [ "$status" = 0 ]; then
-        echo "ok   $1"
+        echo "ok   $*"
     else
-        echo "FAIL $1"
+        echo "FAIL $*"
         fail=$((fail + 1))
     fi
 }
@@ -143,40 +146,45 @@ show() { sed "s/^/     $1: /" "$work/$1.err" "$work/$1.out"; }
 rec=$(mkrec "$work/a" "$work/cap/clean.log")
 run a 1 --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 0 ]
-check "(a) clean record exits 0 (got $rc)"
+check $? "(a) clean record exits 0 (got $rc)"
 [ "$rc" = 0 ] || show a
 order=$(sed -n 's/^session: step \([a-z-]*\): .*/\1/p' "$work/a.out" | paste -sd' ' -)
 [ "$order" = "resolve run decode redaction record-check compare judge" ]
-check "(a) the steps in order (got: $order)"
+check $? "(a) the steps in order (got: $order)"
 grep -q "120 of 120 rows good" "$work/a.out"
-check "(a) the decoder's line is shown"
+check $? "(a) the decoder's line is shown"
 [ -s "$rec/$label.png" ] && [ -s "$rec/$label.picdiff.png" ] && [ -s "$rec/$label.sidebyside.png" ]
-check "(a) picture, picdiff and side-by-side are in the record"
+check $? "(a) picture, picdiff and side-by-side are in the record"
 cmp -s "$rec/console.txt" "$work/cap/clean.log"
-check "(a) console.txt is unchanged"
+check $? "(a) console.txt is unchanged"
 grep -q "imx8mp-glmark2-note-fill.py --note docs/notes/imx8mp-glmark2-pictures-by-eye.md --scene $label --commit $commit --record records/imx8mp/$(basename "$rec")/ --route dump --verdict right --check-main --main origin/main" "$work/a.out"
-check "(a) the note-fill command names scene, commit, record and route"
+check $? "(a) the note-fill command names scene, commit, record and route"
 run a2 "$label" --dry-run --ref-dir "$work/ref" --record-dir "$rec"
 [ "$rc" = 0 ] && grep -q "^session: step judge: " "$work/a2.out"
-check "(a) by label, and --dry-run with a record redoes the checks (got $rc)"
+check $? "(a) by label, and --dry-run with a record redoes the checks (got $rc)"
 
 # (l) picdiff's line holds '|diff|': the printed lookedat-fill value says
 # 'abs diff' and has no '|', and the printed command is accepted on a copy of the note
 grep -q 'mean |diff| ' "$work/a.out"
-check "(l) the picdiff line shown holds '|diff|'"
+check $? "(l) the picdiff line shown holds '|diff|'"
 lcmd=$(grep -e 'imx8mp-glmark2-lookedat-fill.py' "$work/a.out" | sed 's/^ *//')
 [ "$(printf '%s\n' "$lcmd" | wc -l)" = 1 ] && [ -n "$lcmd" ]
-check "(l) one lookedat-fill command is printed"
+check $? "(l) one lookedat-fill command is printed"
 case "$lcmd" in *"--set picdiff='mean abs diff "*) true ;; *) false ;; esac
-check "(l) the value holds 'abs diff'"
+check $? "(l) the value holds 'abs diff'"
 absent '|' <<< "${lcmd#*--set }"
-check "(l) no '|' in the printed value"
+check $? "(l) no '|' in the printed value"
 cp "$here/testdata/imx8mp-glmark2-lookedat-fill/note.md" "$work/note-l.md"
+# The frozen note has scene gm01-build already looked at (its entry holds
+# values, no <token>): put the skeleton entry back on the copy, as the entry
+# is before the board session fills it.
+sed -i '/^- \*\*\[build\] use-vbo=false\*\* (gm01-build)/s/verdict right, .*$/verdict <verdict>, route <route>, commit <commit>, record <record>, frame crc32 <crc32>, picdiff <picdiff>./' "$work/note-l.md"
+cp "$work/note-l.md" "$work/note-l.skeleton"
 lrun=${lcmd/--note docs\/notes\/imx8mp-glmark2-pictures-by-eye.md/--note $work/note-l.md}
 lrc=0
 (cd "$here/../.." && eval "$lrun") > "$work/l.out" 2>&1 || lrc=$?
-[ "$lrc" = 0 ] && ! cmp -s "$work/note-l.md" "$here/testdata/imx8mp-glmark2-lookedat-fill/note.md"
-check "(l) the printed command is accepted on a copy of the note (got $lrc: $(head -c 200 "$work/l.out"))"
+[ "$lrc" = 0 ] && ! cmp -s "$work/note-l.md" "$work/note-l.skeleton"
+check $? "(l) the printed command is accepted on a copy of the note (got $lrc: $(head -c 200 "$work/l.out"))"
 
 # (k) the slug rules: the reference is <ref-dir>/<full host-ref slug>.png, the
 # board picture <label>.png; a short and a long (over 48 characters) slug, and
@@ -184,7 +192,7 @@ check "(l) the printed command is accepted on a copy of the note (got $lrc: $(he
 lslabel=gm31-loop
 lslug=loop-fragment-loop-false-fragment-steps-5-vertex-steps-5
 [ ${#lslug} -gt 48 ]
-check "(k) the long-slug scene's slug is over 48 characters (${#lslug})"
+check $? "(k) the long-slug scene's slug is over 48 characters (${#lslug})"
 lsrec=$work/k/20261125-1200-$lslabel-${image:0:8}
 mkdir -p "$lsrec" && cp "$work/cap/clean-loop.log" "$lsrec/console.txt"
 printf 'name=%s\ncommit=%s\nimage_sha256=%s\n' "$lslabel" "$commit" "$image" > "$lsrec/meta.txt"
@@ -192,16 +200,16 @@ mkdir "$work/kref" && cp "$work/cap/ref-loop.png" "$work/kref/$lslug.png"
 run k1 "$lslabel" --record-dir "$lsrec" --ref-dir "$work/kref"
 [ "$rc" = 0 ] && [ -s "$lsrec/$lslabel.png" ] && [ -s "$lsrec/$lslabel.picdiff.png" ] && [ -s "$lsrec/$lslabel.sidebyside.png" ] &&
     grep -q "^session: step judge: ok" "$work/k1.out"
-check "(k) long slug: the reference is found by the full slug, the judge runs (got $rc)"
+check $? "(k) long slug: the reference is found by the full slug, the judge runs (got $rc)"
 [ "$rc" = 0 ] || show k1
 mkdir "$work/kref48" && cp "$work/cap/ref-loop.png" "$work/kref48/${lslug:0:48}.png"
 run k2 "$lslabel" --record-dir "$lsrec" --ref-dir "$work/kref48"
 [ "$rc" != 0 ] && grep -q "no reference picture $lslug.png" "$work/k2.err"
-check "(k) long slug: a reference under the truncated name is not taken (got $rc)"
+check $? "(k) long slug: a reference under the truncated name is not taken (got $rc)"
 rec=$(mkrec "$work/k3" "$work/cap/clean.log")
 run k3 "$label" --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 0 ] && [ -s "$rec/$label.png" ] && grep -q "^session: reference name: $slug.png\$" "$work/k3.out"
-check "(k) short slug: reference $slug.png found (got $rc)"
+check $? "(k) short slug: reference $slug.png found (got $rc)"
 bash "$here/glmark2-host-ref.sh" --list | cut -f1 | sort > "$work/k.list"
 n=0
 : > "$work/k.names"
@@ -211,24 +219,24 @@ while [ "$n" -lt 33 ]; do
     sed -n 's/^session: reference name: \(.*\)\.png$/\1/p' "$work/kall.out" >> "$work/k.names"
 done
 [ "$(wc -l < "$work/k.list")" = 33 ] && sort "$work/k.names" | cmp -s - "$work/k.list"
-check "(k) the 33 scenes' reference names equal glmark2-host-ref.sh --list"
+check $? "(k) the 33 scenes' reference names equal glmark2-host-ref.sh --list"
 
 # (j) the route, --main and the note-fill command accepted by note-fill.py
 fillnote=$here/imx8mp-glmark2-note-fill.py
 run j1 1 --record-dir "$rec" --ref-dir "$work/ref" --route photograph+probes --main refs/heads/xmain
 [ "$rc" = 0 ] && grep -q -e "--route photograph+probes --verdict right --check-main --main refs/heads/xmain\$" "$work/j1.out" &&
     grep -q -e "--route photograph+probes --verdict wrong --check-main --main refs/heads/xmain\$" "$work/j1.out"
-check "(j) --route photograph+probes and --main reach the printed commands (got $rc)"
+check $? "(j) --route photograph+probes and --main reach the printed commands (got $rc)"
 run j2 1 --record-dir "$rec" --ref-dir "$work/ref" --route photograph
 [ "$rc" = 0 ] && grep -q -e "--route photograph --verdict 'seen without a value' --check-main --main origin/main\$" "$work/j2.out" &&
     absent "--verdict right" "$work/j2.out"
-check "(j) route photograph prints only the 'seen without a value' command (got $rc)"
+check $? "(j) route photograph prints only the 'seen without a value' command (got $rc)"
 IMX8MP_MAIN=refs/heads/envmain; export IMX8MP_MAIN; run j3 1 --record-dir "$rec" --ref-dir "$work/ref" --route both; unset IMX8MP_MAIN
 [ "$rc" = 0 ] && grep -q -e "--route both --verdict wrong --check-main --main refs/heads/envmain\$" "$work/j3.out"
-check "(j) IMX8MP_MAIN is the default ref (got $rc)"
+check $? "(j) IMX8MP_MAIN is the default ref (got $rc)"
 run j4 1 --record-dir "$rec" --ref-dir "$work/ref" --route nonsense
 [ "$rc" = 2 ]
-check "(j) an unknown route exits 2 (got $rc)"
+check $? "(j) an unknown route exits 2 (got $rc)"
 # the printed commands, with a record whose commit is this checkout's HEAD,
 # run on a copy of the note
 head=$(git -C "$here" rev-parse HEAD 2> /dev/null)
@@ -244,10 +252,10 @@ if [ -n "$head" ]; then
         cmd=$(grep -m1 -e "--verdict right" "$work/j5.out" | sed 's#^ *python3 tools/cts/##; s#--note [^ ]* #--note '"$nrec"' #')
         # shellcheck disable=SC2086
         (cd "$here/../.." && eval "python3 tools/cts/$cmd") > "$work/j5.fill" 2>&1
-        check "(j) note-fill.py accepts the printed command, route $r ($(tr '\n' ' ' < "$work/j5.fill"))"
+        check $? "(j) note-fill.py accepts the printed command, route $r ($(tr '\n' ' ' < "$work/j5.fill"))"
         # the fixture skeleton has no prose naming the routes, so the cell itself is checked
         grep -qF "| ${head:0:8} |" "$nrec" && grep -qF "| $r |" "$nrec"
-        check "(j) the note copy holds the route $r and the commit of meta.txt"
+        check $? "(j) the note copy holds the route $r and the commit of meta.txt"
     done
 else
     echo "FAIL (j) no git HEAD to test note-fill.py against"
@@ -258,15 +266,15 @@ fi
 rec=$(mkrec "$work/b" "$work/cap/bad.log")
 run b 1 --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 3 ]
-check "(b) dropped row exits 3 (got $rc)"
+check $? "(b) dropped row exits 3 (got $rc)"
 grep -q "^session: step decode failed: .*re-run, never patch" "$work/b.err"
-check "(b) names the decode step, re-run never patch"
+check $? "(b) names the decode step, re-run never patch"
 grep -q "row 20 missing" "$work/b.err"
-check "(b) the decoder's row line is shown"
+check $? "(b) the decoder's row line is shown"
 absent "^session: step \(decode\|redaction\|record-check\|compare\|judge\): " "$work/b.out"
-check "(b) nothing after decode ran"
+check $? "(b) nothing after decode ran"
 [ ! -e "$rec/$label.png" ] && [ -s "$rec/$label.damaged.png" ] && [ ! -e "$rec/$label.sidebyside.png" ]
-check "(b) the damaged picture does not keep the record's name"
+check $? "(b) the damaged picture does not keep the record's name"
 
 # (c) an unredacted fake address (TEST-NET-1, put together here)
 rec=$(mkrec "$work/c" "$work/cap/clean.log")
@@ -274,22 +282,22 @@ fake=192.0.2.$((70 + 7))
 echo "board=$fake" >> "$rec/meta.txt"
 run c 1 --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 1 ] && grep -q "^session: step redaction failed: " "$work/c.err"
-check "(c) an address fails at redaction (got $rc)"
+check $? "(c) an address fails at redaction (got $rc)"
 absent "^session: step \(record-check\|compare\|judge\): " "$work/c.out"
-check "(c) nothing after redaction ran"
+check $? "(c) nothing after redaction ran"
 if grep -qF "$fake" "$work/c.out" "$work/c.err"; then false; fi
-check "(c) the address is never printed"
+check $? "(c) the address is never printed"
 
 # (d) no image sha256 in the record
 rec=$(mkrec "$work/d" "$work/cap/clean.log")
 printf 'name=%s\ncommit=%s\n' "$label" "$commit" > "$rec/meta.txt"
 run d 1 --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 1 ] && grep -q "^session: step record-check failed: " "$work/d.err" && grep -q "^sha8: " "$work/d.err"
-check "(d) a record without the image's sha256 fails at record-check (got $rc)"
+check $? "(d) a record without the image's sha256 fails at record-check (got $rc)"
 absent "^\(photograph\|console\): " "$work/d.err"
-check "(d) other scenes' and photograph lines are left out"
+check $? "(d) other scenes' and photograph lines are left out"
 absent "^session: step \(compare\|judge\): " "$work/d.out"
-check "(d) nothing after record-check ran"
+check $? "(d) nothing after record-check ran"
 grep -v "glmark2-picture: " "$work/cap/clean.log" > "$work/cap/nopicture.log"
 rec=$(mkrec "$work/d2" "$work/cap/nopicture.log")
 run d2 1 --record-dir "$rec" --ref-dir "$work/ref"
@@ -297,55 +305,55 @@ run d2 1 --record-dir "$rec" --ref-dir "$work/ref"
 # (d3) the same capture: decode says "picture value not compared" with exit 0;
 # the session asks for a re-run
 [ "$rc" = 3 ] && grep -q "^session: step decode failed: picture line missing: re-run the scene" "$work/d2.err"
-check "(d) a dump without its picture line exits 3 at decode (got $rc)"
+check $? "(d) a dump without its picture line exits 3 at decode (got $rc)"
 absent "^session: step \(redaction\|record-check\|compare\|judge\): " "$work/d2.out"
-check "(d) nothing after decode ran"
+check $? "(d) nothing after decode ran"
 [ ! -e "$rec/$label.png" ] && [ -s "$rec/$label.damaged.png" ]
-check "(d) the picture of that dump does not keep the record's name"
+check $? "(d) the picture of that dump does not keep the record's name"
 
 # (e) no reference picture
 rec=$(mkrec "$work/e" "$work/cap/clean.log")
 mkdir "$work/noref"
 run e 1 --record-dir "$rec" --ref-dir "$work/noref"
 [ "$rc" = 1 ] && grep -q "^session: step compare failed: " "$work/e.err"
-check "(e) a missing reference fails at compare (got $rc)"
+check $? "(e) a missing reference fails at compare (got $rc)"
 absent "^session: step judge: " "$work/e.out"
-check "(e) judge did not run"
+check $? "(e) judge did not run"
 
 # (f) dry run: the board command, nothing created
 rc=0
 mkdir "$work/fimg" && echo "$commit" > "$work/fimg/gm24-shadow.commit"
 IMX8MP_IMG_DIR=$work/fimg IMX8MP_RECORDS=$work/f-records bash "$session" 24 --dry-run > "$work/f.out" 2> "$work/f.err" || rc=$?
 [ "$rc" = 0 ]
-check "(f) dry run exits 0 with BOARD_UART unset (got $rc)"
+check $? "(f) dry run exits 0 with BOARD_UART unset (got $rc)"
 [ "$rc" = 0 ] || show f
 grep -q "tools/board.sh imx8mp run .*gm24-shadow/zephyr/zephyr.bin .* gm24-shadow " "$work/f.out"
-check "(f) prints the board run command of gm24-shadow"
+check $? "(f) prints the board run command of gm24-shadow"
 absent "^session: step \(decode\|redaction\|record-check\|compare\|judge\): " "$work/f.out"
-check "(f) no later step ran"
+check $? "(f) no later step ran"
 [ ! -e "$work/f-records" ]
-check "(f) no records directory was created"
+check $? "(f) no records directory was created"
 
 # (g) bad scene, record of another scene, bad arguments
 run g1 99 --dry-run
 [ "$rc" = 2 ] && grep -q "^session: step resolve failed: " "$work/g1.err"
-check "(g) scene 99 fails at resolve, exit 2 (got $rc)"
+check $? "(g) scene 99 fails at resolve, exit 2 (got $rc)"
 run g2 gm01-nosuch --dry-run
 [ "$rc" = 2 ] && grep -q "^session: step resolve failed: " "$work/g2.err"
-check "(g) an unknown label fails at resolve, exit 2 (got $rc)"
+check $? "(g) an unknown label fails at resolve, exit 2 (got $rc)"
 rec=$(mkrec "$work/g" "$work/cap/clean.log")
 run g3 2 --record-dir "$rec" --ref-dir "$work/ref"
 [ "$rc" = 2 ] && grep -q "^session: step run failed: .*not a record of gm02-build" "$work/g3.err"
-check "(g) a record of another scene is refused at run, exit 2 (got $rc)"
+check $? "(g) a record of another scene is refused at run, exit 2 (got $rc)"
 run g4 1 --record-dir "$work/g/none" --ref-dir "$work/ref"
 [ "$rc" = 2 ] && grep -q "^session: step run failed: " "$work/g4.err"
-check "(g) a record directory that does not exist is refused, exit 2 (got $rc)"
+check $? "(g) a record directory that does not exist is refused, exit 2 (got $rc)"
 run g5
 [ "$rc" = 2 ] && grep -q "^usage: " "$work/g5.err"
-check "(g) no scene: usage, exit 2 (got $rc)"
+check $? "(g) no scene: usage, exit 2 (got $rc)"
 run g6 1 --no-such-option
 [ "$rc" = 2 ]
-check "(g) an unknown option: exit 2 (got $rc)"
+check $? "(g) an unknown option: exit 2 (got $rc)"
 
 # (h) the run step, with a stand-in for the dumps script's run: `scenes` is
 # the real one; `run <img> <records> <label>` copies $FAKE_CAPTURE (if set) as
@@ -371,37 +379,37 @@ runh() {
 old=$(mkrec "$work/h1" "$work/cap/bad.log" 20261125-0800)
 FAKE_CAPTURE=$work/cap/clean.log runh h1 "$work/h1"
 [ "$rc" = 0 ]
-check "(h) a run that leaves a clean record exits 0 (got $rc)"
+check $? "(h) a run that leaves a clean record exits 0 (got $rc)"
 [ "$rc" = 0 ] || show h1
 grep -q "^stand-in run: $work/img $work/h1 $label\$" "$work/h1.out"
-check "(h) the dumps script's run got image directory, records directory and label"
+check $? "(h) the dumps script's run got image directory, records directory and label"
 grep -q "^session: step run: record 20261126-0900-$label-${image:0:8} " "$work/h1.out"
-check "(h) the record the run created is taken"
+check $? "(h) the record the run created is taken"
 [ ! -e "$old/console-live.txt" ] && [ ! -e "$old/$label.damaged.png" ]
-check "(h) the older record of the scene is not touched"
+check $? "(h) the older record of the scene is not touched"
 old=$(mkrec "$work/h2" "$work/cap/clean.log" 20261125-0800)
 FAKE_RC=1 runh h2 "$work/h2"
 [ "$rc" = 1 ] && grep -q "^session: step run failed: .*no new record" "$work/h2.err"
-check "(h) a run that leaves no record fails at run, the older record is not used (got $rc)"
+check $? "(h) a run that leaves no record fails at run, the older record is not used (got $rc)"
 [ ! -e "$old/$label.png" ]
-check "(h) the older record was not decoded"
+check $? "(h) the older record was not decoded"
 FAKE_CAPTURE=$work/cap/bad.log FAKE_RC=1 runh h3 "$work/h3"
 [ "$rc" = 3 ] && grep -q "^session: step decode failed: " "$work/h3.err"
-check "(h) a run whose dump is damaged exits 3 at decode (got $rc)"
+check $? "(h) a run whose dump is damaged exits 3 at decode (got $rc)"
 FAKE_CAPTURE=$work/cap/clean.log FAKE_RC=1 runh h4 "$work/h4"
 [ "$rc" = 1 ] && grep -q "^session: step run failed: .*exited 1 though the dump decodes" "$work/h4.err"
-check "(h) a failed run with a whole dump fails at run (got $rc)"
+check $? "(h) a failed run with a whole dump fails at run (got $rc)"
 rc=0
 IMX8MP_SESSION_DUMPS=$work/dumps.sh IMX8MP_RECORDS=$work/h5 bash "$session" 1 > "$work/h5.out" 2> "$work/h5.err" || rc=$?
 [ "$rc" = 2 ] && grep -q "^session: step run failed: IMX8MP_IMG_DIR" "$work/h5.err" && absent "stand-in run" "$work/h5.out"
-check "(h) without IMX8MP_IMG_DIR nothing runs, exit 2 (got $rc)"
+check $? "(h) without IMX8MP_IMG_DIR nothing runs, exit 2 (got $rc)"
 
 # (i) no address, no serial device path in the two files (the patterns are put
 # together here so that this file does not hold them either)
 quad='([0-9]{1,3}\.){3}[0-9]{1,3}'
 tty=/dev/tt
 if grep -Eq -e "$quad" -e "${tty}y" "$session" "$here/imx8mp-glmark2-session-selftest.sh"; then false; fi
-check "(i) no address and no serial device path in the tool and its self-test"
+check $? "(i) no address and no serial device path in the tool and its self-test"
 
 if [ "$fail" = 0 ]; then
     echo "imx8mp-glmark2-session self-test: all cases passed"
