@@ -171,11 +171,11 @@ case "$lcmd" in *"--set picdiff='mean abs diff "*) true ;; *) false ;; esac
 check "(l) the value holds 'abs diff'"
 absent '|' <<< "${lcmd#*--set }"
 check "(l) no '|' in the printed value"
-cp "$here/../../docs/notes/imx8mp-glmark2-pictures-by-eye.md" "$work/note-l.md"
+cp "$here/testdata/imx8mp-glmark2-lookedat-fill/note.md" "$work/note-l.md"
 lrun=${lcmd/--note docs\/notes\/imx8mp-glmark2-pictures-by-eye.md/--note $work/note-l.md}
 lrc=0
 (cd "$here/../.." && eval "$lrun") > "$work/l.out" 2>&1 || lrc=$?
-[ "$lrc" = 0 ] && ! cmp -s "$work/note-l.md" "$here/../../docs/notes/imx8mp-glmark2-pictures-by-eye.md"
+[ "$lrc" = 0 ] && ! cmp -s "$work/note-l.md" "$here/testdata/imx8mp-glmark2-lookedat-fill/note.md"
 check "(l) the printed command is accepted on a copy of the note (got $lrc: $(head -c 200 "$work/l.out"))"
 
 # (k) the slug rules: the reference is <ref-dir>/<full host-ref slug>.png, the
@@ -238,16 +238,17 @@ if [ -n "$head" ]; then
     mkdir -p "$hrec" && cp "$work/cap/clean.log" "$hrec/console.txt"
     printf 'name=%s\ncommit=%s\nimage_sha256=%s\n' "$label" "$head" "$himage" > "$hrec/meta.txt"
     nrec=$work/j5/note.md
-    cp "$here/../../docs/notes/imx8mp-glmark2-pictures-by-eye.md" "$nrec"
+    cp "$here/testdata/imx8mp-glmark2-verdicts/skeleton.md" "$nrec"
     for r in dump photograph+probes both; do
         run j5 1 --record-dir "$hrec" --ref-dir "$work/ref" --route "$r" --main HEAD
         cmd=$(grep -m1 -e "--verdict right" "$work/j5.out" | sed 's#^ *python3 tools/cts/##; s#--note [^ ]* #--note '"$nrec"' #')
         # shellcheck disable=SC2086
         (cd "$here/../.." && eval "python3 tools/cts/$cmd") > "$work/j5.fill" 2>&1
         check "(j) note-fill.py accepts the printed command, route $r ($(tr '\n' ' ' < "$work/j5.fill"))"
+        # the fixture skeleton has no prose naming the routes, so the cell itself is checked
+        grep -qF "| ${head:0:8} |" "$nrec" && grep -qF "| $r |" "$nrec"
+        check "(j) the note copy holds the route $r and the commit of meta.txt"
     done
-    grep -q "photograph+probes" "$nrec" && grep -q "${head:0:8}" "$nrec"
-    check "(j) the note copy holds the route and the commit of meta.txt"
 else
     echo "FAIL (j) no git HEAD to test note-fill.py against"
     fail=$((fail + 1))
