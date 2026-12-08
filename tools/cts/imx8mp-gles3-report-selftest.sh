@@ -213,7 +213,8 @@ expect "extra NotSupported cases too: exit 0, no PARTIAL, the row sums to $MP" $
 
 echo "== the three real 9bc82915 slices"
 # the three Verdin slices only (later X2 slices of the campaign sit beside them in tools/cts/log)
-mapfile -t REAL < <(ls -d "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows01-13/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows17-34/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows35-51/ 2>/dev/null)
+mapfile -t REAL < <(ls -d "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-retired/*-imx8mp-gles3-9bc82915-rows01-13/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-retired/*-imx8mp-gles3-9bc82915-rows17-34/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-retired/*-imx8mp-gles3-9bc82915-rows35-51/ 2>/dev/null)
+mkdir -p "$work/real"; for i in "${!REAL[@]}"; do cp -r "${REAL[$i]}" "$work/real/"; REAL[$i]="$work/real/$(basename "${REAL[$i]}")"; done
 if [ ${#REAL[@]} = 3 ]; then
 	python3 "$REPORT" --date 2026-11-10 "${REAL[@]}" > "$work/real.out" 2>&1; rc=$?
 	{ [ "$rc" = 1 ] && grep -q '^\*\*\* PARTIAL' "$work/real.out" && grep -q 'no record: 85 of 133 entries (13-15, 51-132)' "$work/real.out"; }

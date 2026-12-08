@@ -22,7 +22,7 @@ sh "$HERE/imx8mp-gles3-finish.sh" --partial "$O/out" >"$O/summary.txt" || { cat 
 cat "$O/summary.txt"
 [ "$(grep -c '^[1-6] ' "$O/summary.txt")" -eq 6 ] && echo "ok   six summary lines" || { echo "FAIL summary lines"; fail=1; }
 mkdir "$O/log"
-for d in "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
+for d in "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-retired/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
 python3 -I "$HERE/slices.py" state --log "$O/log" --board imx8mp,x2 --set gles3 --mustpass "$HERE/gles3-mustpass.txt" --cases |
   awk -F'\t' '/^  [A-Za-z]+\t/ { sub(/^  /, "", $1); print $2 "\t" $1 }' | sort >"$O/slices.txt"
 grep -v '^#' "$O/out/notpass.tsv" | grep -v ':NoResult ' | sed 's/^e[0-9]*:\([A-Za-z]*\) \(.*\)$/\2	\1/' | sort >"$O/finish.txt"

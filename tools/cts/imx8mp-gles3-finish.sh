@@ -38,7 +38,7 @@ OUT=$(cd "$OUT" && pwd)
 cd "$ROOT" || exit 2
 C=tools/cts
 HOST=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
-D=$(ls -d $C/log/*-imx8mp-gles3-"$SHA"-rows* 2>/dev/null)
+D=$(ls -d $C/log/*-imx8mp-gles3-"$SHA"-rows* $C/log/*-imx8mp-gles3-"$SHA"-retired/*-imx8mp-gles3-"$SHA"-rows* 2>/dev/null)
 [ -n "$D" ] || { echo "no record directories $C/log/*-imx8mp-gles3-$SHA-rows*" >&2; exit 2; }
 py() { python3 -I "$@"; }
 spdx() { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'; }
