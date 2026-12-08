@@ -5,7 +5,7 @@
 
   imx8mp-gles3-sessions.py [--table T] [--mustpass M] [--record DIR] [--margin 0.8] [--window 600] [--scale 1.0]
                            [--sessions N | --session-budget SECONDS] [--overhead SECONDS]
-                           [--board-slices GLOB] [--no-board-rates] [--pages] [--page-seconds 91.8]
+                           [--board-slices GLOB] [--no-board-rates] [--group-rates] [--pages] [--page-seconds 91.8]
                            [--rows A..B] [--gles2] [--x2 [--x2-commit HASH8] [--x2-month YYYY-MM]
                            [--x2-headroom 1.5] [--x2-setup 600]]
 
@@ -38,6 +38,10 @@ is (estimate + pages) x --x2-headroom (default 1.5) + --x2-setup (default 600 s:
 rounded up to 5 minutes; 'risky' names the entries over margin x window. Entries 58-66 (rows59-67, hangs), ubo and
 transform_feedback carry the recipe's advice in the 'advice' column. The ranges are fixed; --rows, --sessions and
 --session-budget do not apply with --x2 (exit 2). The existing invocations are unchanged.
+
+Per entry first: an entry with its own committed measured time (back_after of its verdict line in the slices
+below) is estimated as exactly that time, rate_source 'entry:<board>:rows<AA>-<BB>'; entries without one use the
+per-group rates below. The rate_source column names the source of every estimate.
 
 Rate order, per dEQP group (group_key): 1. measured on the GC7000UL (rate_source 'imx8mp:<slice>' for a Verdin
 slice, 'x2:<slice>' for an Armadillo-X2 one), 2. Pi 4, 3. assumed. The GC7000UL rate comes from the committed
@@ -238,7 +242,8 @@ def pi4_rates(rec, cases, pi4_table):
 
 
 def board_rates(glob_pat, entry_groups):
-    """group key -> (s/case, source), group key -> fail fraction, notes, from the committed board slices.
+    """group key -> (s/case, source), group key -> fail fraction, notes, entry index -> (seconds, source) from the
+    committed board slices (the entry's own measured time; main prefers it to the group rate).
     entry_groups: index -> {group: cases}
     Slices are named '<date>-imx8mp-gles3-[x2-]<hex8>-rows<AA>-<BB>' (any campaign commit, the Verdin or the
     Armadillo-X2); each entry's board comes from its verdict line ('board.sh imx8mp' or 'board.sh x2') and the
@@ -303,7 +308,7 @@ def board_rates(glob_pat, entry_groups):
                     if begun:   # an all-'-' row (nothing recorded) has no fraction to pool
                         fail[int(f[0])] = ((vals[2] or 0) + (vals[5] or 0), begun)
     if not sec:
-        return {}, {}, notes + ['no board slice with verdicts.txt under %s: no measured rates' % glob_pat]
+        return {}, {}, notes + ['no board slice with verdicts.txt under %s: no measured rates' % glob_pat], {}
     pool, fpool = {}, {}
     for i, (t, sl, bd) in sec.items():
         g = entry_groups.get(i, {})
@@ -325,7 +330,8 @@ def board_rates(glob_pat, entry_groups):
             for k in sorted(g):
                 if k not in rates:
                     rates[k] = (t / sum(g.values()), bd + ':' + sl)
-    return rates, {k: f / b for k, (f, b) in fpool.items() if b}, notes
+    own = {i: (t, 'entry:%s:%s' % (bd, sl)) for i, (t, sl, bd) in sec.items()}
+    return rates, {k: f / b for k, (f, b) in fpool.items() if b}, notes, own
 
 
 def gles2_times(results):
@@ -477,6 +483,7 @@ def main():
     ap.add_argument('--overhead', type=float, default=0.0, help='fixed seconds per entry added to range totals (default 0)')
     ap.add_argument('--rows', help='only table entries A..B (inclusive, 0-based): the per-entry list and the session ranges')
     ap.add_argument('--gles2', action='store_true', help='plan the ES 2.0 regression session (29-row full tree, GLES2 mustpass)')
+    ap.add_argument('--group-rates', action='store_true', help='ignore the entries\' own measured times: use the pooled per-group rates only')
     ap.add_argument('--x2', action='store_true', help='list the Armadillo-X2 sessions still to run, with time budgets')
     ap.add_argument('--x2-commit', default='9bc82915', help='campaign commit in the X2 slice names (default 9bc82915)')
     ap.add_argument('--x2-month', default='2026-11', help='date part of the X2 slice names (default 2026-11)')
@@ -528,10 +535,10 @@ def main():
         hits.append((c, hit[0]))
         k = group_key(c)
         egroups[hit[0]][k] = egroups[hit[0]].get(k, 0) + 1
-    board, failfrac = {}, {}
+    board, failfrac, own = {}, {}, {}
     if not a.no_board_rates:
         try:
-            board, failfrac, bn = board_rates(a.board_slices, dict(enumerate(egroups)))
+            board, failfrac, bn, own = board_rates(a.board_slices, dict(enumerate(egroups)))
         except ValueError as ex:
             print('error:', ex, file=sys.stderr)
             return 2
@@ -549,6 +556,12 @@ def main():
         cnt[i] += 1
         sec[i] += rate
         srcs[i][src] = srcs[i].get(src, 0) + 1
+    # an entry with its own committed measured time uses it whole (the group rate is a model and over-estimates
+    # entries of many cheap cases); the source says 'entry:<board>:rows<AA>-<BB>'
+    for i, (t, lab) in ({} if a.group_rates else own).items():
+        if i < n and cnt[i]:
+            sec[i] = float(t)
+            srcs[i] = {lab: cnt[i]}
     if a.pages:
         for i in range(n):
             exp = sum(c * failfrac.get(k, 0.0) for k, c in egroups[i].items())
