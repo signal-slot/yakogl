@@ -20,8 +20,8 @@ has an `am62p`, a `pi4` and an `imx8mp` column of 33 scenes each, all from
 this commit's runs, with no scene black. Items 1, 2, 3, 5 and 10 are done;
 item 7 is done by value on all three boards and by eye on the AM62P
 (at `bc43ea09`) and the Pi 4 (`d1e77916`,
-`docs/notes/pi4-glmark2-pictures-by-eye.md`); only the i.MX8MP's by-eye
-part is open (#17). What is left is in "Left" at the end.
+`docs/notes/pi4-glmark2-pictures-by-eye.md`); the i.MX8MP's by-eye
+verdicts are kept in `docs/notes/imx8mp-glmark2-pictures-by-eye.md` (measured on the Armadillo-X2; #17). What is left is in "Left" at the end.
 
 **2026-10-19, the user's decision:** the demos are not tests or benchmarks.
 The Slint sample stays and is kept working, but no stage 2 criterion is
@@ -160,7 +160,7 @@ for Slint on none.
 |---|---|---|---|
 | 33 scenes run, none failed | yes | yes | yes (counts) |
 | no GL error, no scene out of GPU memory | **no** at 64 MiB (terrain, shadow, refract; 2573 errors); 504d4fae unmeasured | yes (0 errors) | yes (0 errors, `a8fdc9f0`) |
-| every scene's picture checked | **no** | by eye, 33 of 33 right (`d1e77916`, `pi4-glmark2-pictures-by-eye.md`) | by value, 33 of 33 (column `imx8mp`); not by eye (#17) |
+| every scene's picture checked | **no** | by eye, 33 of 33 right (`d1e77916`, `pi4-glmark2-pictures-by-eye.md`) | by value (column `imx8mp`); by eye: verdicts in `docs/notes/imx8mp-glmark2-pictures-by-eye.md`, measured on the Armadillo-X2 (#17) |
 | same picture on every board | **no** | **no** | **no** |
 | frame rate, glmark2 | per scene | score and 3 scenes | per scene (`a8fdc9f0`) |
 | frame rate, Slint | none | none | none |
@@ -199,7 +199,8 @@ for Slint on none.
    in 29 of 33 scenes. At this commit the `pi4` and `imx8mp` columns were
    regression baselines. The `pi4` column has since been looked at by eye, 33
    of 33 right (`d1e77916`, `docs/notes/pi4-glmark2-pictures-by-eye.md`); the
-   `imx8mp` column is still a regression baseline (#17).
+   `imx8mp` column stays a regression baseline, and the by-eye verdicts for
+   the i.MX8MP are kept in `docs/notes/imx8mp-glmark2-pictures-by-eye.md`, measured on the Armadillo-X2 (#17).
 3. **Make the i.MX8MP's glmark2 evidence per scene.** It has no console: carry
    the per-scene picture values and fps in the SNVS record (`record.rs`,
    decoded by `tools/board.sh`) or give the board a console path. Without
@@ -251,7 +252,8 @@ for Slint on none.
    three boards and put the result in `README.md`.
    Status: done by value on the three boards, by eye on the AM62P and, since
    `d1e77916`, the Pi 4 (terrain and refract included,
-   `pi4-glmark2-pictures-by-eye.md`); the i.MX8MP's is open (#17). At
+   `pi4-glmark2-pictures-by-eye.md`); the i.MX8MP's by-eye verdicts are in
+   `docs/notes/imx8mp-glmark2-pictures-by-eye.md` (measured on the Armadillo-X2; #17). At
    main `445c5653` all three boards drew terrain and refract, and neither is
    black on any of them (`tools/cts/glmark2-pictures.txt`). Terrain's mean
    is 120 129 44 on the AM62P and the Pi 4. The AM62P's terrain and refract
@@ -308,8 +310,10 @@ What is left is tracked in GitHub issues, not here:
 Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
 
 - Pictures by eye: the Pi 4's 33 pictures are checked, all right (`d1e77916`,
-  `docs/notes/pi4-glmark2-pictures-by-eye.md`). The `imx8mp` column is still a
-  regression baseline: nobody has looked at that panel (no camera, #17). Its
+  `docs/notes/pi4-glmark2-pictures-by-eye.md`). The `imx8mp` column of
+  `tools/cts/glmark2-pictures.txt` is a regression baseline; the by-eye verdicts
+  for the i.MX8MP are kept in `docs/notes/imx8mp-glmark2-pictures-by-eye.md`, measured on the
+  Armadillo-X2 (same SoC and GPU; #17). Its
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
   picture is right is not known (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP notes).
 - Speed: terrain, shadow and refract on the AM62P (CPU GL-call time; slices

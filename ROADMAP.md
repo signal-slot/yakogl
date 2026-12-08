@@ -71,9 +71,10 @@ Left for the criterion:
   the animated scenes aside, they match the current run). The Pi 4's were
   looked at by eye from the image's own frame dump and all are right
   (`docs/notes/pi4-glmark2-pictures-by-eye.md`, recorded in `d1e77916`; the
-  origin/main commit of each scene is in the note's table). Only the
-  i.MX8MP by-eye check stays open (#17); its pictures are checked by value
-  only.
+  origin/main commit of each scene is in the note's table). The i.MX8MP's
+  `imx8mp` column of `tools/cts/glmark2-pictures.txt` is a regression baseline;
+  its by-eye verdicts are kept in `docs/notes/imx8mp-glmark2-pictures-by-eye.md`, measured on
+  the Armadillo-X2 (#17), and are still coming in.
 - One main commit for the three scores again, with terrain and refract
   checked (#1196).
 
