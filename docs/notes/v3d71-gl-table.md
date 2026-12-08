@@ -347,6 +347,17 @@ verdicts after it (both cases drawn through kept D24S8 buffers).
   levels back when the core reads or writes them. The table's hooks are
   `table71.rs:2394-2421` (`generate_mipmap`, `return_mipmap_chain`,
   `texture_released`).
+- **Cube maps.** `generate` also takes a seamless cube map: `try_generate`
+  (`:570`) builds a cube binding (`:581-582`) and declines by name anything
+  other than six square faces (`:575-579`). `mip71::plan` (`:590`, `:623`;
+  `src/v3d/mip71.rs:128-131`) gives one TFU job per face, each at the face's
+  `layer_stride` offset, run in turn (`:624-642`) into one copy whose chain
+  is kept (`:641`); `chain_back` (`:330-346`) returns every face's levels 1..
+  and the chain copy between copies moves each layer at `layer_stride`
+  (`:409-411`). Host test: `tests/v3d71_gl_cube_mip.rs:205` (six jobs, `IOC`
+  set, one copy), `:213` (each job at its face, `IIA` = `IOA`). Mesa does not
+  send a cube to the TFU, so this is predicted; no board run yet covers it
+  through the GL core.
 - The assembly of a textured draw is `src/v3d/backend71tex.rs`: records in
   an `Arena71` (`:100`), `plan_draw` (`:333`), the `TexBuilder71` trait
   (`:405`) with the C builders behind `CTexBuilder71` (`:435`), and the
