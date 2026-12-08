@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A stub ssh for imx8mp-glmark2-dumps.sh --self-test: a board that never
+# answers (no ConnectTimeout, no keepalive can end it; only a bound can).
+exec sleep 86400

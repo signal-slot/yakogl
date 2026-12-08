@@ -77,8 +77,9 @@
 # <img> <records-dir> <label>` (crash-route kexec out of Armadillo Base OS, a
 # development run; BOARD_UART and BOARD_HOST from the environment, never a
 # file). RUN_BOUND/RETURN_BOUND are the same 720/600: the image ends itself
-# after ~410 s and WDOG1 resets at 660 s at the latest, inside board.sh's
-# kexec-dev defaults (1500/600). board.sh itself writes board=x2 and
+# after ~410 s and WDOG1 resets at 660 s at the latest; board.sh's x2 path
+# reads neither, so RUN_BOUND goes to it as X2_WAIT_BACK_MAX (the bounds
+# below). board.sh itself writes board=x2 and
 # board_measured=Armadillo-X2 ... into every x2 record's meta.txt (so every
 # record says it was measured on the X2; this script adds only commit=).
 # X2_STOP_CONTAINERS (board.sh: 1 stops the running podman containers for the
@@ -133,6 +134,50 @@
 # U-Boot) is WDOG_S + 120 = 720, so a hung image is waited for until its own
 # watchdog has fired; RETURN_BOUND stays 600, the U-Boot value. WDOG_S,
 # RUN_BOUND and RETURN_BOUND can be set in the environment.
+#
+# Every board wait has a bound (x2-stall-cause, 2026-12-08). X2 picture
+# sessions ran for 11 to 65 hours against 90-minute estimates; nothing in this
+# script bounded its one board wait, the board.sh call, and on the x2 board.sh
+# ignored the RUN_BOUND/RETURN_BOUND passed to it (its wait for the return is
+# X2_WAIT_BACK_MAX, 1500 s, whatever the image's window) and queued up to
+# LOCK_WAIT (2700 s) twice, for the host lock and for the board's lease. Now
+# each board.sh run is one bounded step made of named parts:
+#   LOCK_WAIT=0    no queueing: connected's lease already gives this session
+#                  the board, so another holder of the lock or of the board's
+#                  lease is someone else's run; board.sh refuses at once.
+#   PREP_S 600     board.sh's steps before the jump (x2: the console probe,
+#                  <= 60 s; the lease and the pre-checks, about ten ssh
+#                  commands of a second each; OpenRC's settle read, <= 40 s;
+#                  the copies of the tools and of a few-MB image over the
+#                  LAN; the Verdin: the eMMC staging and U-Boot's one-shot).
+#   RUN_BOUND      the image's end: WDOG_S + 120 (WDOG1 resets the SoC at
+#                  WDOG_S + 60 at the latest, then 60 s for Linux and ssh:
+#                  the X2's login prompt came 18 s after the reset,
+#                  2026-11-28). On the x2 it is passed as X2_WAIT_BACK_MAX,
+#                  board.sh's wait for ssh from the new boot, at most 1500
+#                  (board.sh's own value, never raised: a set of 4 is 1380 +
+#                  120). The Verdin waits RUN_BOUND + RETURN_BOUND (above).
+#   FINISH_S 300   board.sh's steps after the return (the record tool copied
+#                  again, about six ssh reads, the containers' and the key's
+#                  return) and its local record writing.
+#   KILL_S 10      after the bound, TERM to board.sh's process group (its EXIT
+#                  trap stops the console capture and gives the lease back),
+#                  KILL KILL_S later.
+# The run's bound is PREP_S + the wait + FINISH_S (one x2 scene: 1620 s; a set
+# of 4: 2400 s, board.sh's own HOLD_MAX for the x2, which is passed as that
+# bound so the lease lasts as long as the run may). PREP_S and FINISH_S can be
+# lowered with IMX8MP_DUMP_PREP_S and IMX8MP_DUMP_FINISH_S (the self-test does),
+# never raised: a wider bound is the stopgap the owner's rule of 2026-12-06
+# forbids. When a bound is reached (the run's bound, a step of board.sh timed
+# out, or the x2's wait for the return ran out with no console return taken),
+# run ends with exit 4 and one stderr line "<label>: step=<step> reached its
+# bound ..." naming board.sh's step (from BOARD_STEP_LOG, kept in the record as
+# board-steps.log). The record is kept, with bound_reached= in its meta.txt:
+# the session writes "wrong: no picture" with that record's path; the scenes
+# after it are not run (a silent board stays silent) and are named. Exit
+# statuses of run: 0 every picture decoded, 1 a damaged dump or a failed run,
+# 2 a refusal before the board, 4 a bound reached.
+#
 # --self-test is hermetic: it re-runs itself once without any variable this
 # script reads, so its expected lines hold whatever the caller has exported
 # (TMPDIR is kept). Run and build behaviour are not touched.
@@ -141,6 +186,8 @@ if [ "${1:-}" = --self-test ] && [ -z "${IMX8MP_DUMP_SELFTEST_CLEAN:-}" ]; then
         -u IMX8MP_DUMP_CONSOLE -u ZEPHYR_WS -u ZEPHYR_WORKSPACE -u MODS -u DRY \
         -u WDOG_S -u RUN_BOUND -u RETURN_BOUND -u PICTURES -u BOARD_UART \
         -u IMX8MP_DUMP_TREE -u IMX8MP_DUMP_SET -u IMX8MP_DUMP_X2_CONSOLE_RETURN -u IMX8MP_DUMP_NAME \
+        -u IMX8MP_DUMP_PREP_S -u IMX8MP_DUMP_FINISH_S -u LOCK_WAIT -u HOLD_MAX \
+        -u BOARD_STEP_LOG -u X2_WAIT_BACK_MAX \
         IMX8MP_DUMP_SELFTEST_CLEAN=1 bash "$0" --self-test
 fi
 set -uo pipefail
@@ -172,6 +219,19 @@ WDOG_S=${WDOG_S:-600}
 RUN_BOUND_GIVEN=${RUN_BOUND:-}
 RUN_BOUND=${RUN_BOUND:-$((WDOG_S + 120))}
 RETURN_BOUND=${RETURN_BOUND:-600}
+# the parts of a board.sh run's bound (the header's "Every board wait has a
+# bound"): each may be lowered from the environment, never raised
+PREP_MAX=600
+FINISH_MAX=300
+KILL_S=10
+X2_BACK_MAX=1500 # board.sh's own X2_WAIT_BACK_MAX default
+bound_part() { # NAME VALUE MAX: VALUE, or exit 2 when it is not 1..MAX
+    case $2 in '' | *[!0-9]* | 0) die "$1='$2': whole seconds, not 0" ;; esac
+    [ "$2" -le "$3" ] || die "$1=$2: at most $3 (a bound is lowered, never raised: the header's 'Every board wait has a bound')"
+    echo "$2"
+}
+PREP_S=$(bound_part IMX8MP_DUMP_PREP_S "${IMX8MP_DUMP_PREP_S:-$PREP_MAX}" "$PREP_MAX") || exit 2
+FINISH_S=$(bound_part IMX8MP_DUMP_FINISH_S "${IMX8MP_DUMP_FINISH_S:-$FINISH_MAX}" "$FINISH_MAX") || exit 2
 
 # scene_rows: "<NN>-<label>TAB<info string>TAB-b <argument>" per imx8mp scene
 scene_rows() {
@@ -350,12 +410,60 @@ stored_commit() {
     echo "$c"
 }
 
+# board_bounds: WAIT_S (the image's end and the return), BOUND_S (the whole
+# board.sh run) and BENV (board.sh's variables that carry them), from RUN_BOUND
+# and RETURN_BOUND as the run uses them (after set_apply)
+board_bounds() {
+    bound_part RUN_BOUND "$RUN_BOUND" 99999 > /dev/null || exit 2
+    bound_part RETURN_BOUND "$RETURN_BOUND" 99999 > /dev/null || exit 2
+    if [ "$BTARGET" = x2 ]; then
+        # board.sh's x2 wait for the return is X2_WAIT_BACK_MAX from the jump
+        [ "$RUN_BOUND" -le "$X2_BACK_MAX" ] ||
+            die "RUN_BOUND=$RUN_BOUND: the x2's wait for the return is at most board.sh's $X2_BACK_MAX s (lower WDOG_S, or fewer scenes in the set)"
+        WAIT_S=$RUN_BOUND
+        BENV=("X2_WAIT_BACK_MAX=$RUN_BOUND")
+    else
+        WAIT_S=$((RUN_BOUND + RETURN_BOUND))
+        BENV=()
+    fi
+    BOUND_S=$((PREP_S + WAIT_S + FINISH_S))
+    BENV=(LOCK_WAIT=0 "HOLD_MAX=$BOUND_S" "${BENV[@]}")
+}
+WAIT_S=; BOUND_S=; BENV=()
+
+# open_step STEP-LOG: the last board.sh step that started and did not end
+# (board.sh's "<time> board.sh step=<name> start|ok|fail rc=<n>" lines)
+open_step() {
+    awk '$2 == "board.sh" && $3 ~ /^step=/ { s = substr($3, 6); if ($4 == "start") o[s] = NR; else delete o[s] }
+        END { m = 0; for (k in o) if (o[k] > m) { m = o[k]; b = k }; print b }' "$1" 2> /dev/null
+}
+# timed_out_step STEP-LOG: the last step board.sh's own limit ended (rc 124 or 137)
+timed_out_step() {
+    awk '$2 == "board.sh" && $3 ~ /^step=/ && $4 == "fail" && ($5 == "rc=124" || $5 == "rc=137") { s = substr($3, 6) } END { print s }' "$1" 2> /dev/null
+}
+# not_back RECORD: the board jumped (or rebooted) and ssh did not come back
+not_back() {
+    { grep -q '^jump=ok$' "$1/meta.txt" || grep -q '^t_reboot=' "$1/meta.txt"; } 2> /dev/null &&
+        ! grep -q '^back=1$' "$1/meta.txt"
+}
+# bound_reached RECORD LABEL STEP WHY: the record kept with bound_reached= in
+# its meta.txt, and the stderr line naming the step
+bound_reached() {
+    if [ -n "$1" ] && [ -d "$1" ]; then
+        echo "bound_reached=step $3: $4; no picture" >> "$1/meta.txt"
+        echo "$2: step=$3 reached its bound ($4): no picture; the record is kept: $1 (write 'wrong: no picture' with it)" >&2
+    else
+        echo "$2: step=$3 reached its bound ($4): no picture; board.sh left no record" >&2
+    fi
+}
+
 cmd_run() {
     [ $# -ge 2 ] || die "usage: $0 [--dry-run] run <img-dir> <records-dir> [SCENE...]"
-    local img=$1 rec=$2 sel rc=0 l arg r c rn brc before
+    local img=$1 rec=$2 sel rc=0 l arg r c rn brc before steps t0 el bstep bwhy i=0
     shift 2
     sel=$(selected "$@") || exit 2
     if [ "$SET" = 1 ]; then set_apply "$sel"; sel=$SEL; fi
+    board_bounds
     [ -z "$RNAME" ] || [ "$(wc -l <<< "$sel")" = 1 ] || die "IMX8MP_DUMP_NAME names one record: select one scene"
     [ "$DRY" = 1 ] || : "${BOARD_UART:?set BOARD_UART to the serial bridge of the console (host:port)}"
     # every image needs its stored 40-hex build commit before anything runs
@@ -370,8 +478,10 @@ cmd_run() {
     while IFS=$'\t' read -r l arg; do
         c=$(stored_commit "$img" "$l")
         rn=${RNAME:-$l}
+        i=$((i + 1))
         if [ "$DRY" = 1 ]; then
-            echo "${X2ENV:+$X2ENV }BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh $BTARGET run $img/$l/zephyr/zephyr.bin $rec $rn   # BOARD_UART${X2ENV:+ and BOARD_HOST} from the environment"
+            echo "timeout -k $KILL_S $BOUND_S env ${BENV[*]} BOARD_STEP_LOG=<tmp> ${X2ENV:+$X2ENV }BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh $BTARGET run $img/$l/zephyr/zephyr.bin $rec $rn   # BOARD_UART${X2ENV:+ and BOARD_HOST} from the environment"
+            echo "# bound $BOUND_S s = PREP_S $PREP_S + wait $WAIT_S ($([ "$BTARGET" = x2 ] && echo "RUN_BOUND, as X2_WAIT_BACK_MAX" || echo "RUN_BOUND + RETURN_BOUND")) + FINISH_S $FINISH_S; reached: exit 4, the step named, the record kept with bound_reached="
             [ "$CONSRET" != 1 ] || echo "# IMX8MP_DUMP_X2_CONSOLE_RETURN=1: ssh not back (jump=ok, rc_cycle=5) is taken when the console shows 'board: resetting the SoC' and then 'login:'"
             echo "echo commit=$c >> $rec/<record of $l>/meta.txt"
             [ "$BTARGET" = x2 ] && echo "# board.sh writes board=x2 and board_measured=Armadillo-X2 ... into meta.txt itself"
@@ -389,21 +499,49 @@ cmd_run() {
         [ -s "$img/$l/zephyr/zephyr.bin" ] || { echo "$l: no image $img/$l/zephyr/zephyr.bin" >&2; rc=1; continue; }
         before=$(ls -d "$rec"/*-"$rn"-* 2> /dev/null)
         brc=0
-        env ${X2ENV:+"$X2ENV"} BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND \
+        steps=$(mktemp "${TMPDIR:-/tmp}/imx8mp-dumps-steps.XXXXXX") || die "mktemp failed"
+        t0=$(date +%s)
+        # the one board wait of this script, bounded as the header says;
+        # timeout signals board.sh's whole process group (ssh, the capture)
+        timeout -k "$KILL_S" "$BOUND_S" env "${BENV[@]}" "BOARD_STEP_LOG=$steps" ${X2ENV:+"$X2ENV"} \
+            BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND \
             "$TREE/tools/board.sh" "$BTARGET" run "$img/$l/zephyr/zephyr.bin" "$rec" "$rn" || brc=$?
+        el=$(($(date +%s) - t0))
         r=$(ls -d "$rec"/*-"$rn"-* 2> /dev/null | tail -1)
-        if [ "$brc" != 0 ]; then
-            # only this run's own record, and only the one failure named above
-            if [ -n "$r" ] && ! grep -Fxq -- "$r" <<< "$before" && [ "$brc" = 4 ] && dump_cost_fail "$r"; then
+        # only this run's own record
+        if [ -n "$r" ] && grep -Fxq -- "$r" <<< "$before"; then r=; fi
+        [ -z "$r" ] || [ ! -s "$steps" ] || cp "$steps" "$r/board-steps.log"
+        bstep=; bwhy=
+        if [ "$brc" = 124 ] || [ "$brc" = 137 ]; then
+            bstep=$(open_step "$steps")
+            bstep=${bstep:-board.sh-$BTARGET-run}
+            bwhy="the run's bound, $BOUND_S s = PREP_S $PREP_S + wait $WAIT_S + FINISH_S $FINISH_S, ended after $el s"
+        elif [ "$brc" != 0 ]; then
+            # only the one failure named above
+            if [ -n "$r" ] && [ "$brc" = 4 ] && dump_cost_fail "$r"; then
                 echo "$l: board.sh exited 4 (verdict failed): the only failure is the dump image's own score-0 FAIL (the dump's cost); the console shows 'scenes ran, 0 failed' and 'GPU resets 0': the dump is decoded" >&2
-            elif [ -n "$r" ] && ! grep -Fxq -- "$r" <<< "$before" && console_return "$r"; then
+            elif [ -n "$r" ] && console_return "$r"; then
                 echo "$l: board.sh exited $brc (ssh did not return); the console shows the image's reset and Linux's login prompt after it: the record is taken (IMX8MP_DUMP_X2_CONSOLE_RETURN=1)" >&2
+            elif [ -n "$r" ] && not_back "$r"; then
+                bstep=wait-back
+                bwhy="the wait for ssh from the new boot, $WAIT_S s, and no console return taken"
+            elif bstep=$(timed_out_step "$steps") && [ -n "$bstep" ]; then
+                bwhy="board.sh's own limit of that step (board.sh exited $brc)"
             else
-                echo "$l: board run failed" >&2; rc=1; continue
+                echo "$l: board run failed (board.sh exited $brc)" >&2; rc=1; rm -f "$steps"; continue
             fi
+        fi
+        rm -f "$steps"
+        if [ -n "$bstep" ]; then
+            bound_reached "$r" "$l" "$bstep" "$bwhy"
+            rc=4
+            break
         fi
         after_run "$r" "$l" "$arg" "$c" "$img" || rc=1
     done <<< "$sel"
+    if [ "$rc" = 4 ] && [ "$i" -lt "$(wc -l <<< "$sel")" ]; then
+        echo "not run after the bound: $(tail -n +$((i + 1)) <<< "$sel" | cut -f1 | paste -sd' ' -)" >&2
+    fi
     return $rc
 }
 
@@ -672,6 +810,57 @@ back=1
     return $rc
 }
 
+# bound_test: run against the silent boards of
+# tools/cts/testdata/imx8mp-glmark2-dumps/board.sh (a stand-in for board.sh in
+# an IMX8MP_DUMP_TREE): each ends with exit 4 within its bound plus KILL_S, a
+# stderr line naming the step, and the record kept with bound_reached=
+bound_test() {
+    local d rc=0 td=$HERE/testdata/imx8mp-glmark2-dumps cm=0123456789abcdef0123456789abcdef01234567 s
+    d=$(mktemp -d "${TMPDIR:-/tmp}/imx8mp-dumps-bound.XXXXXX") || return 1
+    mkdir -p "$d/tree/driver/samples/zephyr/glmark2" "$d/tree/tools" "$d/rec"
+    ln -s "$td/board.sh" "$d/tree/tools/board.sh"
+    for s in gm05-texture gm33-loop; do
+        mkdir -p "$d/img/$s/zephyr"
+        echo "$s" > "$d/img/$s/zephyr/zephyr.bin"
+        echo "$cm" > "$d/img/$s.commit"
+    done
+    # bcase NAME BOARD STUB EXPECT-RC STDERR-PATTERN SCENE... (bounds: PREP_S 1,
+    # RUN_BOUND 1, RETURN_BOUND 1, FINISH_S 1: the run's bound is 3 s on the x2)
+    bcase() {
+        local name=$1 board=$2 stub=$3 want=$4 pat=$5 t0 got el r
+        shift 5
+        rm -rf "${d:?}/rec" && mkdir "$d/rec"
+        t0=$(date +%s)
+        IMX8MP_DUMP_BOARD=$board STUB_BOARD=$stub IMX8MP_DUMP_TREE=$d/tree BOARD_UART=stub \
+            IMX8MP_DUMP_PREP_S=1 IMX8MP_DUMP_FINISH_S=1 RUN_BOUND=1 RETURN_BOUND=1 \
+            bash "$0" run "$d/img" "$d/rec" "$@" > "$d/out" 2> "$d/err" < /dev/null
+        got=$?
+        el=$(($(date +%s) - t0))
+        [ "$got" = "$want" ] || { echo "self-test: bound $name: exit $got, expected $want: $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+        [ "$el" -le $((4 + KILL_S + 3)) ] || { echo "self-test: bound $name: took $el s, past its bound" >&2; rc=1; }
+        grep -q -- "$pat" "$d/err" || { echo "self-test: bound $name: stderr lacks '$pat': $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+        [ "$want" = 4 ] || return 0
+        r=$(ls -d "$d/rec"/*-gm05-texture-* 2> /dev/null | head -1)
+        [ -n "$r" ] && grep -q '^bound_reached=step ' "$r/meta.txt" && [ -s "$r/board-steps.log" ] ||
+            { echo "self-test: bound $name: the record is not kept with bound_reached= and board-steps.log" >&2; rc=1; }
+    }
+    bcase "x2 ssh never answers" x2 ssh-silent 4 "gm05-texture: step=ssh-true reached its bound (the run's bound, 3 s" 5
+    bcase "x2 console never answers" x2 console-silent 4 "step=console-probe reached its bound" 5
+    bcase "x2 not back after the jump" x2 not-back 4 "step=wait-back reached its bound (the wait for ssh from the new boot, 1 s" 5
+    bcase "x2 a step's own limit" x2 step-timeout 4 "step=ssh-cat reached its bound (board.sh's own limit" 5
+    bcase "x2 later scenes not run" x2 ssh-silent 4 "not run after the bound: gm33-loop" 5 33
+    bcase "verdin ssh never answers" verdin ssh-silent 4 "step=ssh-true reached its bound (the run's bound, 4 s" 5
+    bcase "a run that answered is no bound" x2 ok 1 "no console.txt in the record" 5
+    # never raised
+    (IMX8MP_DUMP_PREP_S=601 bash "$0" scenes > /dev/null 2>&1); [ $? -eq 2 ] || { echo "self-test: a raised PREP_S accepted" >&2; rc=1; }
+    (IMX8MP_DUMP_FINISH_S=0 bash "$0" scenes > /dev/null 2>&1); [ $? -eq 2 ] || { echo "self-test: FINISH_S 0 accepted" >&2; rc=1; }
+    (IMX8MP_DUMP_BOARD=x2 RUN_BOUND=1501 bash "$0" --dry-run run "$d/img" /rec 5 > /dev/null 2>&1); [ $? -eq 2 ] ||
+        { echo "self-test: an x2 wait past board.sh's 1500 s accepted" >&2; rc=1; }
+    rm -rf "$d"
+    [ "$rc" = 0 ] && echo "self-test: a silent board ends with exit 4 within its bound (ssh, console, wait-back, a step's limit)"
+    return $rc
+}
+
 self_test() {
     local n out all
     n=$(scene_rows | wc -l)
@@ -737,13 +926,13 @@ self_test() {
     x2out=${x2out//"$ci"//img}
     rm -rf "$ci"
     case $x2out in
-    "X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gm05-texture/zephyr/zephyr.bin /rec gm05-texture"*"echo commit=$cm >>"*"board.sh writes board=x2 and board_measured=Armadillo-X2"*) ;;
+    "timeout -k 10 1620 env LOCK_WAIT=0 HOLD_MAX=1620 X2_WAIT_BACK_MAX=720 BOARD_STEP_LOG=<tmp> X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gm05-texture/zephyr/zephyr.bin /rec gm05-texture"*"echo commit=$cm >>"*"board.sh writes board=x2 and board_measured=Armadillo-X2"*) ;;
     *) echo "self-test: x2 run line: $x2out" >&2; return 1 ;;
     esac
     case $x2out in *uboot-mmc* | *"board.sh imx8mp"*) echo "self-test: x2 run line names the verdin route: $x2out" >&2; return 1 ;; esac
     if grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|/dev/tty' <<< "$x2out"; then echo "self-test: an address in the x2 run line" >&2; return 1; fi
     case $out in
-    "BOARD_BOOT=uboot-mmc RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh imx8mp run /img/gm05-texture/zephyr/zephyr.bin /rec gm05-texture"*) ;;
+    "timeout -k 10 2220 env LOCK_WAIT=0 HOLD_MAX=2220 BOARD_STEP_LOG=<tmp> BOARD_BOOT=uboot-mmc RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh imx8mp run /img/gm05-texture/zephyr/zephyr.bin /rec gm05-texture"*) ;;
     *) echo "self-test: run line: $out" >&2; return 1 ;;
     esac
     if grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|/dev/tty' <<< "$out"; then echo "self-test: an address in the run line" >&2; return 1; fi
@@ -773,7 +962,7 @@ self_test() {
     out=$(IMX8MP_DUMP_BOARD=x2 IMX8MP_DUMP_SET=1 IMX8MP_DUMP_X2_CONSOLE_RETURN=1 bash "$0" --dry-run run "$ci" /rec 1 23)
     out=${out//"$ci"//img}
     case $out in
-    "X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=920 RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gmset-01-23/zephyr/zephyr.bin /rec gmset-01-23"*"IMX8MP_DUMP_X2_CONSOLE_RETURN=1"*"/rec/<stamp>-gm01-build-<sha8>/gm01-build.png --scene build"*"/rec/<stamp>-gm23-terrain-<sha8>/gm23-terrain.png --scene terrain"*) ;;
+    "timeout -k 10 1820 env LOCK_WAIT=0 HOLD_MAX=1820 X2_WAIT_BACK_MAX=920 BOARD_STEP_LOG=<tmp> X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev RUN_BOUND=920 RETURN_BOUND=$RETURN_BOUND tools/board.sh x2 run /img/gmset-01-23/zephyr/zephyr.bin /rec gmset-01-23"*"IMX8MP_DUMP_X2_CONSOLE_RETURN=1"*"/rec/<stamp>-gm01-build-<sha8>/gm01-build.png --scene build"*"/rec/<stamp>-gm23-terrain-<sha8>/gm23-terrain.png --scene terrain"*) ;;
     *) rm -rf "$ci"; echo "self-test: set run lines: $out" >&2; return 1 ;;
     esac
     [ "$(grep -c 'board.sh x2 run' <<< "$out")" = 1 ] || { rm -rf "$ci"; echo "self-test: a set jumps more than once" >&2; return 1; }
@@ -785,6 +974,7 @@ self_test() {
     rm -rf "$ci"
     python3 "$HERE/glmark2-fb.py" --self-test > /dev/null || return 1
     dump_test || return 1
+    bound_test || return 1
     echo "imx8mp-glmark2-dumps self-test: ok"
 }
 
