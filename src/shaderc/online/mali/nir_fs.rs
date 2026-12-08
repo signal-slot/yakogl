@@ -9739,6 +9739,32 @@ fn walk_instr(
                 for o in out.iter_mut().take(w) {
                     *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
                 }
+            } else if a == AluOp::Ffract
+                && width_of(m, ir::ValueId(id.0)) > 1
+                && (0..width_of(m, ir::ValueId(id.0)).min(4)).all(|i| {
+                    let x = lane(vals, s[0], i);
+                    x != Val::Undef && !matches!(x, Val::Const(_))
+                })
+            {
+                /* `lower_ffract` on the vector before the lanes are split:
+                 * every lane's `ffloor`, then every lane's `fneg`, then
+                 * every lane's `fadd`, in lane order (NIR's `%3 = ffloor
+                 * %2.z, %4 = ffloor %2.x, %5 = ffloor %2.y`, then the three
+                 * `fadd`s; deqp_mixres_hp_fract_vec3). The pressure
+                 * schedule then folds the phases back into one lane after
+                 * another and orders the narrowings, as Mesa's does */
+                let w = width_of(m, ir::ValueId(id.0)).min(4);
+                let u = Val::Undef;
+                let mut fl = [u; 4];
+                for (i, o) in fl.iter_mut().enumerate().take(w) {
+                    *o = f.op32(Alu::Ffloor, [lane(vals, s[0], i), u, u], at)?;
+                }
+                for o in fl.iter_mut().take(w) {
+                    *o = f.op32(Alu::Fneg, [*o, u, u], at)?;
+                }
+                for (i, o) in out.iter_mut().enumerate().take(w) {
+                    *o = f.op32(Alu::Fadd, [lane(vals, s[0], i), fl[i], u], at)?;
+                }
             } else if a == AluOp::Ffma && super::nir::is_fmod(m, &s) {
                 /* GLSL's `mod(x, y)`, the front end's `ffma(y,
                  * fneg(ffloor(x * frcp(y))), x)` (nir.rs `is_fmod`): Mesa's

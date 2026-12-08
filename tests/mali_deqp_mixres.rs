@@ -63,10 +63,7 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
      * `FRSQ`, `FRCP`, and Mesa's vertex program stores only the one
      * difference lane (5 `vs.varying` words, ours 21) */
     ("hp_distance", Differs, &[]),
-    /* compiles since plan #377 lower-mixprec2-4c (M2-4c), Mesa's words in
-     * another order: Mesa's `fract` lanes of `v_in0.zxy` go r0, r2, r1, ours
-     * r2, r0, r1 (the swizzle's order) */
-    ("hp_fract_vec3", Differs, &[]),
+    ("hp_fract_vec3", Lowered, &[]),
     ("hp_inout_param", Lowered, &[]),
     ("hp_log", Refused(MIX), &[]),
     ("hp_log2", Refused(MIX), &[]),
@@ -160,9 +157,9 @@ fn hp_distance() {
 }
 
 /// `fract(in0)` of a highp vec3 (`operator.common_functions.fract.highp_vec3_fragment`,
-/// step M2-4c): `FROUND.f32.rtn` and `FADD.f32` per lane.
+/// step M2-4c, lower-hpfract-vec3): every lane's `ffloor`, then every lane's
+/// `fadd`, as NIR has them; the pressure schedule folds them per lane.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn hp_fract_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_fract_vec3");
 }
