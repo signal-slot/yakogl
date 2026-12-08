@@ -237,6 +237,11 @@ def check_dir(d):
                 probs.append("cases.tsv lists no case")
             if keys.get("listed") == "notpass" and any(v[0] == "Pass" for v in cases.values()):
                 probs.append("listed=notpass but cases.tsv lists a Pass")
+            # the i.MX8MP / X2 count table names only the failing cases
+            res = os.path.join(d, "results.tsv")
+            if (keys.get("listed") != "notpass" and os.path.exists(res) and
+                    open(res, encoding="utf-8", errors="replace").readline().startswith("# index\tfilter\tbegun")):
+                probs.append("results.tsv is a count table (it names only the failing cases): slice.txt needs listed=notpass")
     elif keys.get("result") == "none" and os.path.exists(cpath):
         probs.append("result=none but a cases.tsv is there")
     return keys, cases, probs
@@ -435,6 +440,8 @@ def from_imx8mp_counts(d, path):
     m = merge.Merge(table, merge.entry_cases(table, mustpass), [d])
     probs = [p for p in m.problems if "names no commit" not in p and "no verdict" not in p]
     out = {}
+    if not any(m.counts(i) is not None for i in m.rec):
+        probs.append("%s: no entry has a usable record (every row is '-'): nothing ran" % os.path.basename(path))
     for i in sorted(m.rec):
         r = m.rec[i]
         if m.counts(i) is None:
@@ -508,7 +515,9 @@ def cmd_cases(d, stdout):
     cases, unit, reader, probs = build_cases(d)
     for p in probs:
         print("%s: %s" % (d, p), file=sys.stderr)
-    if not cases:
+    # a count table with no failing name is a result (every case it counts
+    # passed): an empty cases.tsv of a listed=notpass slice
+    if not cases and unit != "notpass":
         print("%s: no run file this tool reads (results.tsv, run/scenes.tsv, dEQP, gl_test or glmark2 consoles)" % d,
               file=sys.stderr)
         return 1
