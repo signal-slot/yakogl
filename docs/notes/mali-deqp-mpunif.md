@@ -2,8 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): mediump fragment-shader uniform shapes no existing reference covers (deqp_mpunif)
 
-**Status: study** (plan #402, item `ref-mpunif`; issue #20). Nothing under
-`src/` changed. The references are `tools/mali/testdata/deqp_mpunif_*`,
+**Status: partly lowered** (plan #402, items `ref-mpunif`, then
+`lower-fsunif-old`, section 3; issue #20). The references are `tools/mali/testdata/deqp_mpunif_*`,
 pinned by `tests/mali_deqp_mpunif.rs`. Measured HOST-ONLY at the tip
 `7a91313bb`; nothing ran on the NanoPC-T6. Related: `mali-deqp-fsunif7.md`
 (whose "left" matrix rows these references take), `mali-deqp-fsunif5.md`.
@@ -40,10 +40,21 @@ at `6bcdc354`, the `ubo.half(d)` arm, now near `:14879`).
 | left: `fragment_ops.interaction.basic_shader.99`, `random.swizzle.fragment.30` | 2 | `shaders.random.swizzle.fragment.30` | none (operand forms) |
 | left: `random.texture.fragment.141`, `matrix.mul_assign.dynamic_highp_mat3`, `struct.uniform.dynamic_loop_struct_array`, `uniform_api.random.23` | 4 | `uniform_api.random.23` | `deqp_fsunif4_s5_conv_fs_63`, `deqp_fsunires_*`, none (no Mesa draw) |
 
-Every reference is refused at the tip with the FsUniform text above (the
-test pins it). Each was drawn once with `deqp_ref.sh --instrument shim`;
+Every reference was refused at `7a91313bb` with the FsUniform text above
+(the test pins the ones still refused; section 3 lists the ones lowered
+since). Each was drawn once with `deqp_ref.sh --instrument shim`;
 `.nir.sha` by `tools/mali/nir_refs.sh 'deqp_mpunif_*'`.
 
 The random programs (the `random.*` programs) are other seeds of the
 fsunif7 shapes G1-G8 and are taken by the same lowering; I made no
 reference for them.
+
+## 3. Lowered (plan #402, item `lower-fsunif-old`)
+
+HOST-ONLY. `mul_mat2_float`, `mul_vec2_mat2` and `sub_lp_mat2_float` are
+byte-equal: `nir_fs.rs` `column_lanes` takes a uniform `mat2` column as a
+varying one (whole-column `FADD`/`FMA.v2f16` on the FAU word), and
+`scalar_pair` takes a uniform half as a leaf of a lane's scalar chain (the
+per-lane `FMA` chains of `vec2 * mat2`). Their pins and `#[ignore]`s are
+gone. `mul_mat4_mat4`, `mul_dyn_mat2`, `muas_dyn_mat2`, `div_lp_mat4_float`
+and `cmult_dyn_lp_mat4` stay refused with the FsUniform text.

@@ -4,10 +4,13 @@
 //! 26.2.1 on drm-shim, plan #402 item `ref-mpunif`,
 //! `docs/notes/mali-deqp-mpunif.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
-//! FsUniform`) that no existing `deqp_*` reference covers. None is taken by
-//! a lowering yet: every reference is `#[ignore]`d, and `refusals_pinned`
-//! runs now and holds each one's exact refusal text, so a lowering must move
-//! its pin.
+//! FsUniform`) that no existing `deqp_*` reference covers. Plan #402 item
+//! `lower-fsunif-old` takes `mul_mat2_float`, `mul_vec2_mat2` and
+//! `sub_lp_mat2_float` (byte-equal: a uniform `mat2` column takes the column
+//! path of a varying one, `nir_fs.rs` `column_lanes`, and a uniform half is
+//! a leaf of a lane's scalar chain, `scalar_pair`). The others are
+//! `#[ignore]`d, and `refusals_pinned` runs now and holds each one's exact
+//! refusal text, so a lowering must move its pin.
 //!
 //! HOST-ONLY at 7a91313bb: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055`
@@ -43,8 +46,9 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal (none yet).
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal: three since plan #402
+/// lower-fsunif-old.
+const MATCHED: &[&str] = &["mul_mat2_float", "mul_vec2_mat2", "sub_lp_mat2_float"];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the
 /// ` is not lowered yet` suffix.
@@ -52,14 +56,11 @@ const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, 
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
-    ("mul_mat2_float", FS_UNIFORM),
-    ("mul_vec2_mat2", FS_UNIFORM),
     ("mul_mat4_mat4", FS_UNIFORM),
     ("mul_dyn_mat2", FS_UNIFORM),
     ("muas_dyn_mat2", FS_UNIFORM),
     ("div_lp_mat4_float", FS_UNIFORM),
     ("cmult_dyn_lp_mat4", FS_UNIFORM),
-    ("sub_lp_mat2_float", FS_UNIFORM),
 ];
 
 #[test]
@@ -86,14 +87,12 @@ fn refusals_pinned() {
 
 /// mediump `mat2` uniform times a varying `float`; stands for `mul.uniform_{mediump,lowp}_mat2_float_fragment`, `sub.uniform_lowp_mat2_float` family (mat2 half pair times a varying float) (2 cases).
 #[test]
-#[ignore = "refused: FsUniform (matrix halves of two words)"]
 fn mul_mat2_float() {
     mali_ref::assert_matches("deqp_mpunif_mul_mat2_float");
 }
 
 /// varying `vec2` times a `mat2` uniform; stands for `mul.uniform_{mediump,lowp}_vec2_mat2_fragment` (2 cases).
 #[test]
-#[ignore = "refused: FsUniform (matrix halves of two words)"]
 fn mul_vec2_mat2() {
     mali_ref::assert_matches("deqp_mpunif_mul_vec2_mat2");
 }
@@ -135,7 +134,6 @@ fn cmult_dyn_lp_mat4() {
 
 /// lowp `mat2` uniform minus a varying `float`; stands for `sub.uniform_lowp_mat2_float_fragment` (1 case).
 #[test]
-#[ignore = "refused: FsUniform (matrix halves of two words)"]
 fn sub_lp_mat2_float() {
     mali_ref::assert_matches("deqp_mpunif_sub_lp_mat2_float");
 }

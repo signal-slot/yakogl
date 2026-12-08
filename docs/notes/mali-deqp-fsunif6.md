@@ -6,8 +6,9 @@
 
 **Status: partly lowered** (plan #402, items `ref-fsunif6`, then
 `lower-fsunif6`; issue #20). References: `tools/mali/testdata/deqp_fsunif6_*`,
-pinned by `tests/mali_deqp_fsunif6.rs`. Three of the eight are byte-equal
-(section 4), five stay refused. Everything is HOST-ONLY, measured at the tip
+pinned by `tests/mali_deqp_fsunif6.rs`. Five of the eight are byte-equal
+(section 4; the two M1 ones since `lower-fsunif-old`, section 5), three stay
+refused. Everything is HOST-ONLY, measured at the tip
 `45cc999e7` (section 1) and `c9cd9fdd2` (section 4); nothing ran on the
 NanoPC-T6.
 
@@ -88,8 +89,8 @@ from is not traced (`nir_opt_reassociate` is asahi's only, not panfrost's).
 | `initial_struct_in_array_fs` | **byte-equal** (FAU words against the member values, `differences_members`) | |
 | `initial_nested_fs` | **byte-equal** (same) | |
 | `mat2_div_float_lowp` | byte-equal (since before; expect.json equals `deqp_fsunif5_mat2_div_float`) | |
-| `mat2_add_float_lowp` | refused, FS uniform | the "halves of two words of one matrix" guard: Mesa adds whole columns (`FADD.v2f16 r1, u2.w0, r0.h00`), FR4 of `mali-fsunires-lowering.md` (opform O1/O2 pair-graph rebuild); expect.json equals `deqp_fsunires_mat2_add_float` |
-| `mat2_sub_float` | refused, FS uniform | same (`FADD.v2f16 r1, u2.w0, r0.neg.h00`) |
+| `mat2_add_float_lowp` | refused, FS uniform; **byte-equal** since `lower-fsunif-old` (section 5) | the "halves of two words of one matrix" guard: Mesa adds whole columns (`FADD.v2f16 r1, u2.w0, r0.h00`); expect.json equals `deqp_fsunires_mat2_add_float` |
+| `mat2_sub_float` | refused, FS uniform; **byte-equal** since `lower-fsunif-old` (section 5) | same (`FADD.v2f16 r1, u2.w0, r0.neg.h00`) |
 | `mat4_mul_float` | refused, FS uniform | same, FR4 (column sums, then `FMA.v2f16` by the varying) |
 | `mat4_div_mat4_lowp` | refused, fragment operand | the `prods & !admitted` check; expect.json equals `deqp_fsunires_mat4_div_mat4`; FR4 |
 | `rsg_basic_expr14` | refused, FS uniform | a constant-then-uniform-half operand in a product whose other operand is a constant plus a lane pair; Mesa also builds `MOV.i32 r2, u2.w0; MKVEC.v2i16 r2, u3.w1.h0, r2^.h0`, which no reference draws |
@@ -101,3 +102,15 @@ verdict moved (`mali_glmark2_corpus`: 27 of 33 scenes compile-clean).
 `word_not_order`'s refusal of an `iand` of two `inot`s (lower-fsunif5) is
 no longer reached from `bool_product`; whether `mix_product`'s `_both` path
 still reaches it is not checked, so it stays.
+
+## 5. lower-fsunif-old: the M1 shapes (plan #402)
+
+HOST-ONLY, from proto-fsunif-old's diff. `nir_fs.rs` `column_lanes` takes a
+column of a uniform `mat2` as it took a column of a varying `mat2`: an
+operand that is an fp32-free uniform word (`Fs::uniform_dword`) counts as a
+matrix leaf, so each column is one `FADD.v2f16 r, u2.wN, r0.h00` read in
+place and the colour's `res[0][1] + res[1][1]` a `.h11` sum, as Mesa draws.
+`mat2_add_float_lowp` and `mat2_sub_float` are byte-equal; their pins and
+`#[ignore]`s are gone. `mat4_mul_float` (Mesa's factored sum before the
+product), `mat4_div_mat4_lowp` and `rsg_basic_expr14` stay refused with
+their texts.
