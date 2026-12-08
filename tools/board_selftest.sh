@@ -1518,6 +1518,11 @@ printf '%s\n' 'DHCP client bound to address 192.0.2.1 (785 ms)' \
 redact_dir "$S/red" verdin-imx8mp-00000000 pi4
 same "IPv4 -> 192.0.2.n per address, MAC, host name (>= 6 characters, whole word); 192.0.2.x, versions and 'pi4' kept" \
     "$S/red-want.txt" "$S/red/console.txt"
+printf '%s\n' 'PVR: BVNC 36.53.104.796 found' 'GPU ID: 33.15.11.3 (bvnc)' 'host 10.1.2.3 and 300.1.2.3 up' > "$S/red/gpu.txt"
+redact_dir "$S/red"
+check "GPU ID kept: a BVNC part > 255, and 33.15.11.3 on a BVNC line; 10.1.2.3 on another line still 192.0.2.n" \
+    eval '[ "$(tr "\n" "|" < "$S/red/gpu.txt")" = "PVR: BVNC 36.53.104.796 found|GPU ID: 33.15.11.3 (bvnc)|host 192.0.2.1 and 300.1.2.3 up|" ]'
+rm -f "$S/red/gpu.txt"
 check "the binary capture is redacted too, NULs kept" eval '[ "$(tr -dc "\\000" < "$S/red/console.raw" | wc -c)" = 2 ] && grep -aq "192.0.2.1" "$S/red/console.raw"'
 
 BO=0
