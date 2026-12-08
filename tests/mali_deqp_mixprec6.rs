@@ -27,7 +27,9 @@
 //! rnd_tex137     random.texture.fragment.137                        no highp text; mediump uniform vec4 times varyings, int uniform lane
 //! ```
 //!
-//! Every reference but `mat3_mat3` is refused at the tip (MIX), so its test is `#[ignore]`d
+//! `mat3_mat3`, `mat4_vec4`, `mix_float` and `reflect_float` are byte-equal
+//! (`lower-mixprec6`). Every other reference is refused at the tip (MIX), so
+//! its test is `#[ignore]`d
 //! and [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec6_*` reference on disk is listed. The lowering that lifts one
 //! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
@@ -46,19 +48,15 @@ const MIX: &str =
 
 /// The references byte-equal now: `mat3_mat3` (G8, the constant fold: the
 /// dot and multiply-add of a `const highp` matrix product at fp32, one
-/// rounding to fp16, `highp_tree32`).
-const MATCHED: &[&str] = &["mat3_mat3"];
+/// rounding to fp16, `highp_tree32`); `mat4_vec4` (a constant matrix times
+/// a highp vector, `const_col_chain`), `mix_float` (`mix`'s one `ffma` at
+/// fp32, `mix_ffma`) and `reflect_float` (a float `reflect` in Mesa's
+/// rebalanced order, `float_reflect`), lowered by `lower-mixprec6` in
+/// `nir_fs.rs`.
+const MATCHED: &[&str] = &["mat3_mat3", "mat4_vec4", "mix_float", "reflect_float"];
 
 /// Every refused reference with its whole refusal text.
-const REFUSED: &[(&str, &str)] = &[
-    ("mat4_vec4", MIX),
-    ("mix_float", MIX),
-    ("mix_vec2", MIX),
-    ("reflect_float", MIX),
-    ("rnd_cond84", MIX),
-    ("rnd_tex116", MIX),
-    ("rnd_tex137", MIX),
-];
+const REFUSED: &[(&str, &str)] = &[("mix_vec2", MIX), ("rnd_cond84", MIX), ("rnd_tex116", MIX), ("rnd_tex137", MIX)];
 
 #[test]
 fn refusals_pinned() {
@@ -88,13 +86,11 @@ fn mat3_mat3() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
 fn mat4_vec4() {
     mali_ref::assert_matches("deqp_mixprec6_mat4_vec4");
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
 fn mix_float() {
     mali_ref::assert_matches("deqp_mixprec6_mix_float");
 }
@@ -106,7 +102,6 @@ fn mix_vec2() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
 fn reflect_float() {
     mali_ref::assert_matches("deqp_mixprec6_reflect_float");
 }

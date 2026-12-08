@@ -36,21 +36,55 @@ Plan #402 item `ref-mixprec6`. Test: `tests/mali_deqp_mixprec6.rs`.
 
 | reference | case (`dEQP-GLES2.functional.shaders.*`) | also stands for | tip refusal |
 |---|---|---|---|
-| `mat3_mat3` | `matrix.mul.const_highp_mat3_mat3_fragment`: two `const highp mat3` multiplied, column sum into `gl_FragColor` | `matrix.mul.const_highp_mat4_mat4_fragment` | MIX |
-| `mat4_vec4` | `matrix.mul.const_highp_mat4_vec4_fragment`: `const highp mat4 * v_coords` | | MIX |
-| `mix_float` | `operator.common_functions.mix.highp_float_fragment`: `mix` of three highp lanes into `color.x` | | MIX |
+| `mat3_mat3` | `matrix.mul.const_highp_mat3_mat3_fragment`: two `const highp mat3` multiplied, column sum into `gl_FragColor` | `matrix.mul.const_highp_mat4_mat4_fragment` | byte-equal |
+| `mat4_vec4` | `matrix.mul.const_highp_mat4_vec4_fragment`: `const highp mat4 * v_coords` | | byte-equal |
+| `mix_float` | `operator.common_functions.mix.highp_float_fragment`: `mix` of three highp lanes into `color.x` | | byte-equal |
 | `mix_vec2` | `operator.common_functions.mix.highp_vec2_fragment`: `mix(vec2, vec2, vec2)` (per-lane weight) into `color.yz` | | MIX |
-| `reflect_float` | `operator.geometric.reflect.highp_float_fragment`: scalar `reflect` into `color.x` | `reflect.highp_vec2_fragment` (width sibling) | MIX |
+| `reflect_float` | `operator.geometric.reflect.highp_float_fragment`: scalar `reflect` into `color.x` | `reflect.highp_vec2_fragment` (width sibling) | byte-equal |
 | `rnd_cond84` | `random.conditionals.fragment.84` | | MIX |
 | `rnd_tex116` | `random.texture.fragment.116` (`texture2DProj`) | | MIX |
 | `rnd_tex137` | `random.texture.fragment.137` | | MIX |
 
-All eight refuse MIX at 6bcdc3544. `refusals_pinned` holds the text.
+All eight refused MIX at 6bcdc3544. Four are now byte-equal (see
+[Lowering](#lowering)); `refusals_pinned` holds the text of the other four.
 `reflect_float` is not covered by `deqp_arith_op_geometric_reflect_fs_highp`
 (vec3): that reference now stops at "a fragment shader operand of a form or
 in a place no reference draws", and the scalar reflect has no dot product.
 The three random shaders hold no `highp` text. MIX comes from the
 mediump/int mix the front end builds for them, as with `deqp_mixres_rnd_cond1`.
+
+## Lowering
+
+`mat3_mat3` was lowered before this item, by `highp_tree32`'s `ffma` and
+`fdot` arms with `tree_width`. Item `lower-mixprec6` lands
+proto-mixprec6's other rules in `src/shaderc/online/mali/nir_fs.rs`. Its
+own `ffma` arm and its `ir_lane_exists` were dropped because main's
+`tree_width` already covers them.
+
+* **`mat4_vec4`.** `const_col_chain` and `Fs::const_col_product` handle a
+  `const highp` matrix times a vector that is not constant. Each lane is
+  the sum of the column's constant lane times the vector's lane, reduced
+  by `MatSum`'s rules (a term times 0.0 is dropped; a term times 1.0 is the
+  lane itself). The terms are built in Mesa's order, with the late
+  `FMA.f32` fusion. The chain must visit the columns in the order 1, 0, 2,
+  3, which is the only order the reference shows.
+* **`mix_float`.** `mix_ffma` lets the front end's `ffma(t, b + -a, a)`
+  into the highp-varying arm of `walk_nodes`, as an fp32 `ffma`. This
+  holds for one lane only. A vector `mix` reads two lanes of each varying,
+  and Mesa packs those into fewer slots: `mix_vec2` and
+  `deqp_varyres_st_mix_vec2` stay refused.
+* **`reflect_float`.** `float_reflect` and `reflect_inner` handle the front
+  end's scalar `ffma(N * I * -2.0, N, I)`. `Fs::alu32` builds it in the
+  order Mesa's `do_rebalance_tree` leaves: `t = N + N`, `p = I * N`, then
+  `ffma(-t, p, I)`. The two inner products emit nothing of their own.
+
+Still refused (MIX): `mix_vec2` (the vertex shader's varying packing),
+`rnd_cond84`, `rnd_tex116` and `rnd_tex137`. proto-mixprec6 also had a rule
+for `rnd_tex116`, which widens a lone fp16 uniform lane in an fp32 product
+or sum. It was left out because it matches no reference byte for byte.
+`rnd_tex116` then stops at the `texture2DProj` refusal instead, and the
+same rule moves the refusals of `deqp_mixres_rnd_cond1` and
+`deqp_precmix_rnd_cond97`, which belong to other prefixes.
 
 ## Every measured case and its reference
 

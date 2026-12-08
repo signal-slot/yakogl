@@ -1400,6 +1400,29 @@ const fn hp32_op(a: AluOp) -> bool {
     )
 }
 
+/// The front end's `mix(a, b, t)`, `ffma(t, b + -a, a)` (builtin_call.rs),
+/// the one `ffma` of the highp varying's island ([`Fs::hp32`]) besides a
+/// float `reflect`'s ([`float_reflect`]): Mesa's `flrp` lowering gives the
+/// same `ffma` at fp32 (deqp_mixprec6_mix_float: `FMA.f32 r0, r2^, r1^,
+/// r0^` of `in2 * (in1 - in0) + in0`, the difference moved into the
+/// vertex shader). One lane only: a vector `mix` reads two lanes of each
+/// varying, which Mesa's link packs into fewer slots than ours
+/// (deqp_mixprec6_mix_vec2, deqp_varyres_st_mix_vec2/_vec3: the vertex
+/// shader's stores differ). `mod` has its own rule (`is_fmod`);
+/// `smoothstep` and a vector `reflect` stay out: their words differ
+/// (deqp_arith_op_common_smoothstep_fs_highp, _geometric_reflect_fs_highp).
+fn mix_ffma(m: &Module<'_>, a: AluOp, s: &[ir::Src; 3]) -> bool {
+    let Some(ir::Op::Alu(AluOp::Fadd, [_, na, _])) =
+        m.def(s[1].val).filter(|_| a == AluOp::Ffma && width_of(m, s[1].val) == 1)
+    else {
+        return false;
+    };
+    let Some(ir::Op::Alu(AluOp::Fneg, [x, ..])) = m.def(na.val) else { return false };
+    let w = width_of(m, s[2].val).min(4);
+    x.val == s[2].val
+        && (0..w).all(|i| x.swizzle[na.swizzle[s[1].swizzle[i] as usize & 3] as usize & 3] == s[2].swizzle[i])
+}
+
 /// Every -0.0 the walk holds is a folded constant expression's (`float(
 /// false) * -1.5`, folded by the front end or by the walk): the module
 /// has no GLSL `-0.0`, the `fneg` of a 0.0 constant, which Mesa keeps a
@@ -6224,12 +6247,38 @@ impl<'s> Fs<'s> {
         id: usize,
     ) -> Result<[Val; 4], MaliError> {
         let w = width_of(m, ir::ValueId(id as u32));
+        /* a float `reflect(I, N)`: the front end's `ffma(N * I * -2.0, N,
+         * I)` is GLSL's `I - 2.0 * ((N * I) * N)` (builtin_functions.cpp
+         * `_reflect`, ir_builder's `dot` of two floats a product), whose
+         * chain of three products `do_rebalance_tree` makes `(2.0 * N) *
+         * (I * N)` (opt_rebalance_tree.cpp, the leaves in order), `2.0 * N`
+         * then `N + N` (deqp_mixprec6_reflect_float: `FADD.f32 r2, r1, r1`,
+         * `FMA.f32 r1, r0, r1^, 0x0.neg`, `FMA.f32 r0, r2^.neg, r1^, r0^`) */
+        if reflect_inner(m, a, id, vals) {
+            return Ok([Val::Undef; 4]);
+        }
+        if let Some((n, i)) = float_reflect(m, a, srcs, vals) {
+            let u = Val::Undef;
+            let t = self.op32(Alu::Fadd, [n, n, u], id)?;
+            let p = self.op32(Alu::Fmul, [i, n, u], id)?;
+            let nt = self.op32(Alu::Fneg, [t, u, u], id)?;
+            let r = self.op32(Alu::Ffma, [nt, p, i], id)?;
+            return Ok([r, u, u, u]);
+        }
         /* a matrix times a constant vector: Mesa's sums of the scalar
          * terms, as its rules leave them ([`MatSum`]) */
         if matches!(a, AluOp::Fmul | AluOp::Ffma) {
             match const_mat_chain(m, vals, id) {
                 ChainAt::Inner => return Ok([Val::Undef; 4]),
                 ChainAt::Top(terms, n) => return self.const_mat_product(&terms[..n], vals, w, id),
+                ChainAt::None => {}
+            }
+            /* a constant matrix times a vector (deqp_mixprec6_mat4_vec4's
+             * `const highp mat4 in0 * v_coords`): the same sums, each term
+             * the column's constant lane times the vector's lane */
+            match const_col_chain(m, vals, id) {
+                ChainAt::Inner => return Ok([Val::Undef; 4]),
+                ChainAt::Top(terms, n) => return self.const_col_product(&terms[..n], vals, w, id),
                 ChainAt::None => {}
             }
         }
@@ -6306,6 +6355,45 @@ impl<'s> Fs<'s> {
                 acc = Some(match acc {
                     None => t,
                     Some(x) => s.mk(Term::Add(x, t))?,
+                });
+            }
+            let root = acc.ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let root = s.simplify(root)?;
+            *o = self.emit_term(&s, root, id)?;
+        }
+        Ok(out)
+    }
+
+    /// `m * v` by a constant matrix `m` ([`const_col_chain`]'s `terms`,
+    /// column j and the vector's lane j): each lane's sum of the column's
+    /// constant lane times the vector's lane, simplified as NIR's rules leave
+    /// it ([`MatSum`]: a term by 0.0 dropped, by 1.0 the lane itself), then
+    /// built in its instructions' order, lane after lane, for the late
+    /// fusion (deqp_mixprec6_mat4_vec4: `FMA.f32 r0, u2.w0, r3, r0^` of
+    /// `x + 0.2 * w`).
+    fn const_col_product(
+        &mut self,
+        terms: &[(ir::Src, u32)],
+        vals: &[[Val; 4]],
+        w: usize,
+        id: usize,
+    ) -> Result<[Val; 4], MaliError> {
+        let col_lane = |col: ir::Src, i: usize| {
+            vals.get(col.val.0 as usize).map_or(Val::Undef, |v| v[col.swizzle[i] as usize & 3])
+        };
+        let rows = (0..w.min(4)).take_while(|&i| terms.iter().all(|&(c, _)| col_lane(c, i) != Val::Undef)).count();
+        let mut out = [Val::Undef; 4];
+        for (i, o) in out.iter_mut().enumerate().take(rows) {
+            let mut s = MatSum::new();
+            let mut acc: Option<u8> = None;
+            for &(col, x) in terms {
+                let k = s.leaf(col_lane(col, i), false)?;
+                let v = Val::Lane(x as u16, (x >> 16) as u8);
+                let leaf = s.leaf(v, matches!(self.alu_of(v), Some((Alu::Fmul, _))))?;
+                let t = s.mk(Term::Mul(k, leaf))?;
+                acc = Some(match acc {
+                    None => t,
+                    Some(a) => s.mk(Term::Add(a, t))?,
                 });
             }
             let root = acc.ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -9590,8 +9678,12 @@ fn walk_instr(
          * no reference: left to the arms below, which refuse it */
         ir::Op::Alu(a, s)
             if !prec.highp
-                && (hp32_op(a) || (a == AluOp::Ffma && super::nir::is_fmod(m, &s)))
-                && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
+                && (hp32_op(a)
+                    || (a == AluOp::Ffma && super::nir::is_fmod(m, &s))
+                    || mix_ffma(m, a, &s)
+                    || float_reflect(m, a, &s, vals).is_some())
+                && ((0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
+                    || reflect_inner(m, a, id.0 as usize, vals))
                 && (0..ir_arity(a)).all(|k| {
                     (0..4).all(|i| {
                         let v = lane(vals, s[k], i);
@@ -11949,6 +12041,125 @@ fn const_mat_chain(m: &Module<'_>, vals: &[[Val; 4]], id: usize) -> ChainAt {
         (true, false) => ChainAt::Inner,
         (false, false) => ChainAt::None,
     }
+}
+
+/// [`const_mat_chain`] of a constant matrix: every column's lanes are
+/// constants and the scales are lanes of one value that are not; each
+/// term is the column and the scale's lane as a [`Val::Lane`] packed in a
+/// `u32` (node in the low half, lane above).
+fn const_col_chain(m: &Module<'_>, vals: &[[Val; 4]], id: usize) -> ChainAt {
+    let scale_of = |v: usize| match m.def(ir::ValueId(v as u32)) {
+        Some(ir::Op::Alu(AluOp::Fmul | AluOp::Ffma, s)) => Some(s[1]),
+        _ => None,
+    };
+    let link_user = |v: usize| -> Option<usize> {
+        let scale = scale_of(v)?;
+        if ir_uses(m, ir::ValueId(v as u32)) != 1 {
+            return None;
+        }
+        m.instrs.iter().position(|op| {
+            matches!(op, ir::Op::Alu(AluOp::Ffma, s) if s[2].val.0 as usize == v
+                && s[0].val.0 as usize != v && s[1].val == scale.val)
+        })
+    };
+    let mut top = id;
+    while let Some(u) = link_user(top) {
+        top = u;
+    }
+    let mut terms = [(ir::Src::id(ir::ValueId(0)), 0u32); 4];
+    let mut seen = [false; 4];
+    let mut comps = [0u8; 4];
+    let mut n = 0;
+    let mut cur = top;
+    let mut has_id = false;
+    let vec = match scale_of(top) {
+        Some(s) => s.val,
+        None => return ChainAt::None,
+    };
+    let konst = |col: ir::Src| {
+        let w = width_of(m, col.val).min(4);
+        vals.get(col.val.0 as usize)
+            .is_some_and(|v| (0..w).all(|i| matches!(v[col.swizzle[i] as usize & 3], Val::Const(k) if nir::plain(k))))
+    };
+    loop {
+        has_id |= cur == id;
+        let (op, s) = match m.def(ir::ValueId(cur as u32)) {
+            Some(ir::Op::Alu(op @ (AluOp::Fmul | AluOp::Ffma), s)) => (*op, *s),
+            _ => return ChainAt::None,
+        };
+        let c = s[1].swizzle[0];
+        if n == 4 || s[1].val != vec || s[1].swizzle.iter().any(|&x| x != c) || c > 3 || seen[c as usize] {
+            return ChainAt::None;
+        }
+        let x = match vals.get(vec.0 as usize).map(|v| v[c as usize]) {
+            Some(Val::Lane(node, lane)) => u32::from(node) | u32::from(lane) << 16,
+            _ => return ChainAt::None,
+        };
+        if !konst(s[0]) {
+            return ChainAt::None;
+        }
+        seen[c as usize] = true;
+        terms[c as usize] = (s[0], x);
+        comps[n] = c;
+        n += 1;
+        if op == AluOp::Fmul {
+            break;
+        }
+        cur = s[2].val.0 as usize;
+    }
+    const ORDER: [u8; 4] = [1, 0, 2, 3];
+    if n < 2 || !(0..n).all(|k| comps[n - 1 - k] == ORDER[k]) {
+        return ChainAt::None;
+    }
+    match (has_id, top == id) {
+        (_, true) => ChainAt::Top(terms, n),
+        (true, false) => ChainAt::Inner,
+        (false, false) => ChainAt::None,
+    }
+}
+
+/// The front end's float `reflect(I, N)` (builtin_call.rs: `ffma(fmul(
+/// fmul(N, I), -2.0), N, I)`, every value one lane and the products read
+/// once): the lanes of `N` and `I`.
+fn float_reflect(m: &Module<'_>, a: AluOp, srcs: &[ir::Src; 3], vals: &[[Val; 4]]) -> Option<(Val, Val)> {
+    let lane = |s: ir::Src| vals.get(s.val.0 as usize).map(|v| v[s.swizzle[0] as usize & 3]);
+    if a != AluOp::Ffma || width_of(m, srcs[0].val) != 1 || ir_uses(m, srcs[0].val) != 1 {
+        return None;
+    }
+    let Some(ir::Op::Alu(AluOp::Fmul, [d, k, _])) = m.def(srcs[0].val) else { return None };
+    let two = matches!(m.def(k.val), Some(ir::Op::ConstF32(c)) if c.iter().all(|&b| b == F32_MINUS_TWO));
+    if !two || width_of(m, d.val) != 1 || ir_uses(m, d.val) != 1 {
+        return None;
+    }
+    let Some(ir::Op::Alu(AluOp::Fmul, [nd, id, _])) = m.def(d.val) else { return None };
+    let (n, i) = (lane(srcs[1])?, lane(srcs[2])?);
+    let ok = |v: Val| matches!(v, Val::Lane(..));
+    (ok(n) && ok(i) && lane(*nd)? == n && lane(*id)? == i).then_some((n, i))
+}
+
+/// IR value `id` is one of the two products a [`float_reflect`] reads
+/// (`N * I` or its `* -2.0`): made there, in Mesa's order, not here.
+fn reflect_inner(m: &Module<'_>, a: AluOp, id: usize, vals: &[[Val; 4]]) -> bool {
+    let user = |v: usize| {
+        m.instrs.iter().enumerate().find_map(|(u, op)| match op {
+            ir::Op::Alu(b, s) if s[..b.arity()].iter().any(|x| x.val.0 as usize == v) => Some((u, *b, *s)),
+            _ => None,
+        })
+    };
+    if a != AluOp::Fmul {
+        return false;
+    }
+    let mut at = id;
+    for _ in 0..2 {
+        match user(at) {
+            Some((_, AluOp::Ffma, s)) if s[0].val.0 as usize == at => {
+                return float_reflect(m, AluOp::Ffma, &s, vals).is_some();
+            }
+            Some((u, AluOp::Fmul, _)) => at = u,
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// One scalar instruction of [`MatSum`] (indices into its table).
