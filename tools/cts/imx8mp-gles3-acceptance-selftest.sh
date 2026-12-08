@@ -356,6 +356,31 @@ else
 	echo "FAIL --commit with a foreign slice"; BAD=$((BAD + 1))
 fi
 
+# both name forms of one commit: <date>-imx8mp-gles3-<sha8>-rows... and (from
+# 2026-12-07) <date>-x2-gles3-<sha8>-rows...; c1 reads each directory once
+fresh names
+rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*-rows*
+FIXD="$HERE/testdata/imx8mp-gles3-acceptance"
+OLDN="$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13"
+NEWN="$R/tools/cts/log/2026-12-08-x2-gles3-0123abcd-rows14-16"
+mkdir -p "$OLDN" "$NEWN"
+cp "$FIXD/old-form-slice/README.md" "$OLDN/README.md"
+cp "$FIXD/new-form-slice/README.md" "$NEWN/README.md"
+cat >"$R/tools/cts/imx8mp-gles3-merge.py" <<'PYEOF'
+import sys
+print("checked %d inputs: %s" % (len(sys.argv) - 2, " ".join(a.rsplit("/", 1)[1] for a in sys.argv[2:])))
+print("133 entries with a record: OK")
+PYEOF
+out=$(sh "$ACC" --since base --commit 0123abcd "$R" 2>/dev/null)
+if printf '%s\n' "$out" | grep -q '^c1 ok 133 entries with a record: OK (2 slice dirs, 1 measured on the Armadillo-X2)$' &&
+	printf '%s\n' "$out" | grep -q '^slice 2026-12-08-x2-gles3-0123abcd-rows14-16: measured on the Armadillo-X2$' &&
+	printf '%s\n' "$out" | grep -q '^slice 2026-11-12-imx8mp-gles3-0123abcd-rows01-13: measured on the Verdin$' &&
+	printf '%s\n' "$out" | grep -q '^c3 ok report for 2026-11-12'; then
+	echo "ok   old-form and <date>-x2-gles3-<sha8>-rows slices of one commit are both read (c1, c3)"
+else
+	echo "FAIL both name forms"; printf '%s\n' "$out"; BAD=$((BAD + 1))
+fi
+
 if [ $BAD -eq 0 ]; then
 	echo "imx8mp-gles3-acceptance-selftest: all cases passed"
 else

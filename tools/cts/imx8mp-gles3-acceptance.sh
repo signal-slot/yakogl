@@ -16,7 +16,7 @@
 #              tools/cts/log/*-imx8mp-gles3-*-rows01-13 directory, else the
 #              date of the 'Run YYYY-MM-DD, ...' line of its README.md).
 # --commit     the campaign commit (8 hex or more, or x2-<hex> for the X2 slices only): c1-c3 read only the slices (Verdin <hash8> and X2 x2-<hash8> directories both; "slice <dir>: measured on ..." lines say the board)
-#              tools/cts/log/*-imx8mp-gles3-<hash8>*-rows*, as the recipe's
+#              tools/cts/log/*-imx8mp-gles3-<hash8>*-rows* and *-x2-gles3-<hash8>*-rows* (the name form from 2026-12-07), as the recipe's
 #              `ls -d ...-<hash8>-rows*`. Without it every slice directory is
 #              read, so a tree holding two campaigns (9bc82915 and 05769bf2
 #              slices) fails c1 with 'different commits' until one is retired.
@@ -131,9 +131,11 @@ shopt -s nullglob
 rows=()
 [ "$BOARDONLY" = x2 ] || rows+=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows*)
 rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows*)
+# the name form from 2026-12-07 (log/README.md 'Directory name'): <date>-x2-gles3-<sha8>-rowsAA-BB
+rows+=("$LOG"/*-x2-gles3-"$COMMIT"*-rows*)
 es2=("$LOG"/*-imx8mp-es2-*)
-gles3=("$LOG"/*-imx8mp-gles3-*)
-r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13)
+gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
+r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
 shopt -u nullglob
 dirs=()
 for d in "${rows[@]}"; do
@@ -145,7 +147,7 @@ done
 for d in "${dirs[@]}"; do
 	b=$(basename "$d")
 	case $b in
-	*-imx8mp-gles3-x2-*) echo "slice $b: measured on the Armadillo-X2" ;;
+	*-imx8mp-gles3-x2-* | *-x2-gles3-*) echo "slice $b: measured on the Armadillo-X2" ;;
 	*)
 		if [ -f "$d/README.md" ] && grep -q 'board\.sh x2 e[0-9]* rc=' "$d/README.md"; then
 			echo "slice $b: measured on the Armadillo-X2"
@@ -161,14 +163,14 @@ done
 nx2=0 unmarked=
 for d in "${dirs[@]}"; do
 	case $(basename "$d") in
-	*-imx8mp-gles3-x2-*) ;;
+	*-imx8mp-gles3-x2-* | *-x2-gles3-*) ;;
 	*) [ -f "$d/README.md" ] && grep -q 'board\.sh x2 e[0-9]* rc=' "$d/README.md" || continue ;;
 	esac
 	nx2=$((nx2 + 1))
 	[ -f "$d/README.md" ] && grep -q 'measured on the Armadillo-X2' "$d/README.md" || unmarked="$unmarked $(basename "$d")"
 done
 if [ ${#dirs[@]} -eq 0 ]; then
-	res 1 FAIL "no slice directory matches tools/cts/log/*-imx8mp-gles3-*-rows*"
+	res 1 FAIL "no slice directory matches tools/cts/log/*-imx8mp-gles3-*-rows* or *-x2-gles3-*-rows*"
 elif [ -n "$unmarked" ]; then
 	res 1 FAIL "X2 slice README without 'measured on the Armadillo-X2':$unmarked"
 else
