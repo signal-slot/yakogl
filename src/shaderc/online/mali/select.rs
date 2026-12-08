@@ -1038,6 +1038,17 @@ pub fn vs_variant(
         for _ in 1..vs.nblocks {
             p.new_block()?;
         }
+        /* a block nothing refers to after the flattening is dead
+         * (`merge_block` left it empty; nir.rs `VsLadder`'s flattened
+         * `if`s), as the fragment's */
+        for b in 1..vs.nblocks {
+            let referenced = vs
+                .live_ifs()
+                .any(|r| [r.before, r.then_first, r.then_last, r.else_first, r.else_last, r.after].contains(&b))
+                || vs.loops[..vs.nloops].iter().any(|r| [r.pre, r.header, r.latch, r.exit].contains(&b))
+                || vs.order[..vs.len].iter().any(|&id| vs.block[id as usize] == b);
+            p.blocks[b as usize].dead = !referenced;
+        }
         for seq in 0..vs.nseq {
             if let Some(r) = vs.ifs[..vs.nifs].iter().find(|r| r.live && r.seq == seq) {
                 match r.brk {
@@ -1257,6 +1268,15 @@ pub fn vs_variant(
                             || nir::vs_tex16_word(vs, &nd, v);
                         if whole {
                             *x = x.swz(Swz::H01);
+                        } else if op == nir::Alu::Bcsel
+                            && k == 0
+                            && matches!(v, nir::Val::Lane(m, _) if vs.nodes[m as usize].bits == 32)
+                        {
+                            /* a 32-bit compare's mask selecting fp16
+                             * lanes: its low half in both (nir.rs
+                             * `VsLadder`'s flattened passes; `MUX.v2i16 r2,
+                             * r2^, u8.w0, r4^.h00`) */
+                            *x = x.swz(Swz::H00);
                         } else if matches!(v, nir::Val::Const(c) if c > 0xffff) {
                             /* two different halves, one word (nir.rs
                              * `vs_alu16`; gm2_texvert_4's `u6.w0`) */

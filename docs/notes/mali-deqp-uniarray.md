@@ -613,10 +613,12 @@ NotSupported on the board. It has two sub-shapes.
     which is a UBO word past the array, not the local array's undefined
     NaN, so `past_end_lanes` needs a uniform form. The vertex side needs the
     same in the VS kept-loop path (nir.rs).
-  - References still to make: FS vec2 and the four VS loop pairs.
+  - References: `deqp_res_runtime_index_vec2_dyn_fs` (FS vec2),
+    `deqp_res_runtime_index_{vec2,vec3,vec4}_dyn_vs` and
+    `deqp_res_runtime_index_float_loopdyn_vs` (the four VS pairs).
   - This was left as too large for this item (see the handoff of
-    lower-uniarr-dynidx). The fragment float case is lowered now
-    (section 15).
+    lower-uniarr-dynidx). The fragment float case is lowered in section
+    15, the other seven in section 17.
 
 ## 14. Mediump struct members paired by load pieces (lower-vsuniarr2-struct)
 
@@ -708,19 +710,9 @@ Byte-equal now: `deqp_loops2_fs_idx_uni_float`
 69-shader corpus with `MALI_GLMARK2_WRITE=1`, and the fixture stayed
 byte-identical. `--lib shaderc::online::mali` passes.
 
-Still refused, with their pins unchanged (`a uniform read at a run-time
-index other than ...`):
-
-- `vec4_dynamic_loop_read_fragment`: `deqp_loops2_fs_idx_uni_vec4`.
-- `vec3_dynamic_loop_read_fragment`: `deqp_idxloc_fs_uni_vec3`.
-- `vec2_dynamic_loop_read_fragment`: it has no reference yet.
-
-A vector element is not taken by `uniform_read_by_counter`. Its passes need
-the pass-3 select rule (the spike's word), which is not lowered. The four
-vertex cases `{float,vec2,vec3,vec4}_dynamic_loop_read_vertex` are still
-refused (measured by spike-uniarr-dynloop on pair texts rebuilt from the
-existing references; this item did not measure them again). They need the same rule in the vertex walk's kept-loop path
-(nir.rs), and none of them has a reference yet.
+The three vector fragment cases and the four vertex cases stayed refused
+here (`a uniform read at a run-time index other than ...`). Section 17
+lowers them.
 
 ## 16. The fragment chains of `bvec3_part` and `mat2_struct` (lower-vsuniarr2-rest)
 
@@ -768,6 +760,72 @@ Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
 - `ivec3_part` (`DIFFERS`): Mesa loads the varying first
   (`LD_VAR_BUF_IMM`, `FADD.f32 .h0`) and then compares the uniform words.
   Ours compares them before the load.
+
+## 17. `runtime_index` sub-shape B, the vector and vertex loop reads (lower-uniarr-dynloop-vec)
+
+HOST-ONLY: the bytes were compared with the Mesa 26.2.1 drm-shim
+references. No board ran them. All eight `*_dynamic_loop_read_*` cases are
+byte-equal now: `tests/mali_deqp_uniarr_dyn.rs` (all eight),
+`tests/mali_deqp_loops2.rs` `MATCHED` (`fs_idx_uni_float`,
+`fs_idx_uni_vec4`) and `tests/mali_deqp_idxloc.rs` `MATCHED`
+(`fs_uni_vec3`).
+
+- **Which passes flatten.** Mesa unrolls the loop by the array's length,
+  plus one pass past the end, each pass behind an `if` on its test of
+  `ui_four`, each `if` nested in the one before. The GL front end's
+  `nir_opt_peephole_select` (gl_nir_linker.c:94-99: limit 8, uniform reads
+  allowed) then flattens from the inside out. Its count
+  (`block_check_for_allowed_instrs`) is per NIR instruction. The
+  references show that a mediump vector operation counts once per pair
+  of fp16 lanes: a `vec2` add is 1, a `vec3` or `vec4` add is 2. Per pass,
+  the add, the next pass's compare and that pass's select are counted:
+  - `vec2`: the pass past the end counts 1, pass 3 counts 3, pass 2
+    counts 6, pass 1 counts 9. So passes 2, 3 and the one past the end
+    become `MUX.v2i16`, and passes 0 and 1 keep their `BRANCHZ`.
+  - `vec3` and `vec4`: pass 2 counts 10, so only pass 3 and the pass past
+    the end flatten.
+  - `float`: as section 15. The front end's call takes no uniform read,
+    so only bifrost's call flattens the pass past the end, which reads no
+    uniform.
+- **Our count.** `Nir::peephole_select` takes `groups`, each node's IR
+  instruction and pass. In `Nir::allowed`, the nodes of one group and
+  operation count once per two lanes: two one-lane nodes, or one two-lane
+  node, are one `vec2` instruction. Only these ladders pass `groups`
+  (nir_fs.rs `Fs::uni_vec16`, nir.rs `vs_ladder_flatten`). Every other
+  caller keeps the per-lane count, so no other reference moves.
+- **Fragment** (nir_fs.rs). `uniform_read_by_counter` now takes a vector
+  element too. `Fs::uni_read16` (the front end's call without uniform
+  reads) stays for a `float` array only. `pair_phis16` runs after
+  `vectorize16`: two one-lane fp16 phis of one block whose sources are each
+  the halves of one value (a pair of selects, an fp16 uniform's word) or
+  two constants become one two-lane phi. Its copies out of SSA are then
+  one `MOV.i32` of the word (`MOV.i32.reconverge r0, u2.w0`).
+- **Vertex** (nir.rs `VsLadder`). In the walk, a `Step::LoopBegin` whose
+  body is `nir_fs::uniform_read_trips`' shape, with no constant bound and
+  every float local it stores mediump, starts a guarded unroll. At each
+  pass's head test, `if` is opened on the test. Its then side is the rest
+  of the walk, and the locals at entry are kept. At the head of the pass
+  after the one past the end, `vs_ladder_close` closes the `if`s, the
+  innermost first. The pass past the end's stored float lanes become the
+  fp16 NaN. Then come the empty else side and the join. Each changed lane
+  gets a phi there, and an aligned pair of fp16 lanes gets one two-lane
+  phi (`vs_ladder_phi`). After the walk, `vs_ladder_flatten` runs `dce`
+  (the walk's dead `f2f32` of each element), then the front end's peephole
+  with `groups`, then bifrost's.
+- **Vertex support around it.**
+  - `variant_dce`: a variant that needs no node of the ladder's `if`s (the
+    position program) is one block, the `if`s dead.
+  - `select.rs vs_variant`: a block that nothing refers to after the
+    flattening is dead, as the fragment's.
+  - A 16-bit select reads a 32-bit compare's mask `.h00`
+    (`MUX.v2i16 r2, r2^, u8.w0, r4^.h00`).
+  - `Nir::allowed`: a `Val::Pair` source of an fp16 uniform is a uniform
+    read too, so bifrost's call (no uniform reads) keeps pass 1 a branch.
+  - `ladder_join`: a ladder's join phi is convergent (its `if` tests a
+    compare of a uniform). `uniform_sum16` and `widened_sum16` take it, so
+    the varying is stored flat (`.src_flat32` in the fragment shader).
+- No glmark2 verdict moves: `mali_glmark2_corpus` passes with the fixture
+  unchanged.
 
 ## Open
 
