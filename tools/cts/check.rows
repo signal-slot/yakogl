@@ -196,3 +196,10 @@ run: no_board_env bash tools/cts/slices-common-selftest.sh
 # Host only.
 row: tools   pi4-rerun-set-selftest.sh (the Pi 4 dEQP-GLES3 images a set of fixed cases needs rerun)
 run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
+
+# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
+# regression slice, one directory filled by several sessions) on fake session
+# records: write, extend, wrong commit, duplicate entry and a planted address
+# refused, slices.py check on the result. Host only.
+row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
