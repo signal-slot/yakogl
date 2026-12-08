@@ -1009,7 +1009,13 @@ pub const fn tiled_st_comp(c: u16) -> u16 {
 /// for every dword; it is computed once here, into `scratch + 2`, and every
 /// store takes the high dword in `scratch` and the address pair in
 /// `scratch + 3`, `+ 4`, once the `wdf` after the store before has drained
-/// it. Five temporaries from `scratch`.
+/// it. The dword itself is moved to `scratch + 5`, the register after the
+/// address pair: pco's store builds the vector `{lo, hi, data}` and names
+/// its third component as the data (pco_trans_nir.c:664-692), and the
+/// BXS-4-64 takes the stored dword from there whatever `srcseldata` names
+/// (an AM62P probe at d3c73651 read back an unwritten `scratch + 5` in every
+/// spilled attachment until the dword was put there). Six temporaries from
+/// `scratch`.
 struct TileStores {
     /// (shared register of the buffer's address pair, dword index in the
     /// target, the temporary holding the dword), in emit order.
@@ -1019,9 +1025,12 @@ struct TileStores {
 }
 
 impl TileStores {
-    /// Groups of the mask, then four per dword.
+    /// Groups of the mask, then five per dword.
     const MASK_GROUPS: usize = 6;
-    const DWORD_GROUPS: usize = 4;
+    const DWORD_GROUPS: usize = 5;
+    /// Temporaries from `scratch`: the masks, the high dword, and the
+    /// address pair with the dword after it.
+    const TEMPS: u16 = 6;
 
     fn groups(&self) -> usize {
         if self.n == 0 {
@@ -1054,24 +1063,23 @@ impl TileStores {
         }
         let k = k - Self::MASK_GROUPS;
         let (sh, c, data) = self.dwords[k / Self::DWORD_GROUPS];
-        let (hi, addr) = (t(s), t(s + 3));
+        let (hi, addr, value) = (t(s), t(s + 3), s + 5);
         let sh = |i: u16| Operand { bank: SHARED, index: u32::from(sh + i) };
+        let copy = |bank, reg, dst| {
+            use super::sel::{OpType, SelDst, SelGroup, SelOp, SelSrc};
+            build_group(&SelGroup {
+                op: SelOp::Copy,
+                ty: OpType::F32,
+                dst: Some(SelDst::Fixed { bank: super::sel::Bank::Temp, reg: dst }),
+                srcs: [Some(SelSrc::Fixed { bank, reg, mods: Mods::default() }), None, None],
+            })
+        };
         match k % Self::DWORD_GROUPS {
-            0 => {
-                use super::sel::{Bank, OpType, SelDst, SelGroup, SelOp, SelSrc};
-                build_group(&SelGroup {
-                    op: SelOp::Copy,
-                    ty: OpType::F32,
-                    dst: Some(SelDst::Fixed { bank: Bank::Temp, reg: s }),
-                    srcs: [
-                        Some(SelSrc::Fixed { bank: Bank::Shared, reg: sh(1).index as u16, mods: Mods::default() }),
-                        None,
-                        None,
-                    ],
-                })
-            }
+            0 => copy(super::sel::Bank::Shared, sh(1).index as u16, s),
             1 => build_add64_32(addr, sh(0), hi, Operand { bank: SPECIAL, index: u32::from(tiled_st_comp(c)) }),
-            2 => build_st_tiled(t(data), addr, mask),
+            /* pco's `vec {lo, hi, data}`: the dword after the address pair */
+            2 => copy(super::sel::Bank::Temp, data, value),
+            3 => build_st_tiled(t(value), addr, mask),
             _ => super::fragment::wait_data(),
         }
     }
@@ -2490,7 +2498,9 @@ pub fn build_fragment_shader_targets(
     }
     let temps = match tiles.n {
         0 => temps,
-        _ => temps.checked_add(5).ok_or(BuildError::Unsupported("no temporaries left for the tile-buffer stores"))?,
+        _ => temps
+            .checked_add(TileStores::TEMPS)
+            .ok_or(BuildError::Unsupported("no temporaries left for the tile-buffer stores"))?,
     };
     for (j, &(_, out)) in outs.iter().enumerate() {
         if matches!(out, TargetOut::Blended { .. }) {
