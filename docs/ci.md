@@ -320,6 +320,43 @@ parts. `tools/check_scope_selftest.sh` pins each rule. Listing the rows
 takes about 7 s per script. The nightly run on main runs every row: the
 backstop for a program that reads `check.sh` through another one.
 
+**A change of only rows** (`check.rows` files, or row definitions in
+`tools/check.sh`, and nothing of the engine) runs exactly the rows it added
+or changed, the rows whose program reads `tools/check.sh` (the scope
+self-test `check.sh --changed: ...` among them, which checks this rule
+itself) and the rows every change reaches (scope `all`, the licence audit);
+no row by a scope. It is the same comparison as above: the merge base's
+script lists its rows with the merge base's `check.rows` files
+(`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its own, and a
+row whose label, command, scope (a block's default scope is its
+directory's claim), `uses`, `rowkey`, `needs` or environment differs is
+run. A claim that changed reaches the scopes its paths had and have
+(`claim_changes`), as a change of those paths would; a `check.rows` file
+the collector refuses, on either side, is every row. An engine change in
+the same diff wins: every row.
+
+It verifies the same as running every row because a row's verdict depends
+on its definition and on the files it reads, and the diff changed neither
+for any other row: their definitions are byte-equal on both sides, and the
+diff touched no file but the definitions, which only the rows that read
+`tools/check.sh` (they run) read. The parts that are not one row's — the
+set-up, the pool, `step`, `wanted` — are the engine, and a change there
+runs every row. What this does not see (a program that reads `check.sh`
+through another script) the nightly's full run on main catches.
+
+How often it applies, measured on main's history from 2026-12-07 00:19 to
+2026-12-08 07:52 UTC (527 commits, the window after rows moved into
+`check.rows`, issue #25328): 36 commits (6.8 %) touched `tools/check.sh` or
+a `check.rows` file; 4 (0.8 %) touched nothing else (3 only
+`tools/check.sh`, 1 `tools/check.sh` and `tools/check.rows`, none only
+`check.rows` files). The other 32 also changed code or tests, which reach
+their rows by their own scopes. So the rule cuts every-row runs for few
+diffs, but each of those was a full run before (#23638 changed one row's
+feature list and ran every row). `tools/check_scope_selftest.sh` pins the cases: a
+changed row block runs that row and what a change of no row runs, and
+nothing else; an engine change, alone or with a row change, runs every
+row.
+
 ### 3.2 Never redo work whose inputs did not change (new)
 
 **Test binaries.** cargo already rebuilds only what changed. The gate

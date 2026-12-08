@@ -227,6 +227,9 @@ rows_case refused "$claim_file" 's + "\nscope: Refused\n"'
 IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks)
 ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
+# the engine (a statement of the set-up) and that check.rows file in one diff
+script_case machinery_rows 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1)' \
+  "tools/check.sh ${first_block[1]}"
 wait
 for f in "$pl"/*; do [ -f "$f" ] && sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
 # The path sets of the plans below that come from the listing. They are
@@ -719,11 +722,24 @@ printf '%s\n' "$out" | grep -qxF "plan  ${first_block[2]}" ||
   { echo "FAIL rows, a row block changed: the row '${first_block[2]}' is not planned"; fails=$((fails + 1)); }
 expect "rows, a row block changed: no scope is reached" "^check.sh: --changed HEAD: 1 path\(s\), scopes: none\$" "$out"
 expect "rows, a row block changed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
+expect "rows, a row block changed: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
+# exactly that row on top of what a change of no row runs (the comment case
+# above: the rows whose program reads tools/check.sh, the rows every change
+# reaches); no other row of its directory's claim, no row by a scope
+same "rows, a row block changed: that row and what a change of no row runs" \
+  "$( { rows 'plan|gap' "$(cat "$pl/script.comment")"; echo "${first_block[2]}"; } | sort -u)" \
+  "$(rows 'plan|gap' "$out")"
 out=$(cat "$pl/rows.refused")
 # (the reason may be the refusal or what it leaves out of the base's rows:
 # a key function no row of the refused base uses is machinery there)
 expect "rows, a refused base: every row" "^      every row: " "$out"
 expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
+# an engine change with a row change in the same diff: the engine wins,
+# every row (the machinery base above, with the check.rows file of the
+# changed row among the paths)
+out=$(cat "$pl/script.machinery_rows")
+expect "rows and engine: every row" "^      every row: tools/check.sh \(outside the row definitions: " "$out"
+expect "rows and engine: the heavy row runs" "$heavy" "$out"
 check_wants
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
