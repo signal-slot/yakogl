@@ -70,6 +70,13 @@ chk "--notpass keeps only the listed rows" eq "$(echo "${F}texture.shadow.*" | T
 printf '%s\n' "T08.console.txt:Pass ${F}texture.shadow.2d.linear.always_depth24_stencil8" > "$WORK/np2.tsv"
 chk "--notpass: a Pass row is not not-Pass" eq "$(echo "${F}texture.shadow.*" | T --notpass "$WORK/np2.tsv")" ""
 
+# --notpass on rows of a reTerminal (CM4) session dir
+# (<date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/<LABEL>.console.txt:<Status> <case>)
+RT=$HERE/testdata/pi4-rerun-set/reterminal
+chk "--notpass reterminal rows: Fail/NotSupported kept, Pass dropped" eq "$(echo "${F}texture.shadow.*" | T --notpass "$RT/notpass.tsv" | tr '\n' ' ')" "T08${TAB}1 T09${TAB}1 "
+sed 's/^[^:]*://' "$RT/notpass.tsv" > "$WORK/np-bare.tsv"
+chk "--notpass: reterminal record prefix or none, same cases" eq "$(echo "${F}texture.shadow.*" | T --cases --notpass "$RT/notpass.tsv")" "$(echo "${F}texture.shadow.*" | T --cases --notpass "$WORK/np-bare.tsv")"
+
 # --fixed-after
 HEAD=$(git -C "$HERE" rev-parse HEAD 2>/dev/null)
 PREV=$(git -C "$HERE" rev-parse HEAD~1 2>/dev/null)

@@ -170,6 +170,23 @@ m14() { gitc "$1" update-ref refs/remotes/origin/main "$BASE8"; }
 # m15: a second record at a later commit besides the good one (c7 has no one session)
 m15() { m4 "$1"; }
 
+# m16: the session is a reTerminal (CM4) one: <date>-reterminal-pi4-gles3-<sha8>-aborts2,
+# its tallies with the extra first line a reterminal tally's stdout has
+m16() {
+	local d=$1 n=${SD#"$SDP"}
+	mv "$d/$SD" "$d/tools/cts/log/2026-12-reterminal-pi4-gles3-$n" || exit 2
+	SD=tools/cts/log/2026-12-reterminal-pi4-gles3-$n
+	sed -i '1i reterminal (CM4): tally of the session' "$d/$SD/A1.tally.txt" "$d/$SD/B2.tally.txt"
+}
+# m17: a reTerminal session beside a Pi 4 one (c2: not exactly one)
+m17() {
+	local d=$1 n=${SD#"$SDP"}
+	cp -a "$d/$SD" "$d/tools/cts/log/2026-12-reterminal-pi4-gles3-$n" || exit 2
+}
+
+m18() { m16 "$1"; m6 "$1"; }  # reTerminal session, B2 tally gone
+m19() { m16 "$1"; m10 "$1"; } # reTerminal session, TOTAL none 1978
+
 mkdir -p "$W/home" || exit 2
 
 # --- the passing record and its single-defect variants ------------------------
@@ -245,6 +262,27 @@ check two-later-sessions 1 "PASS FAIL FAIL FAIL SKIP" "2 session directories mat
 variant c7-not-on-origin m14
 run_acc c7-not-on-origin
 check c7-not-on-origin 1 "PASS PASS PASS FAIL SKIP" "is not an ancestor of origin/main"
+
+# --- a reTerminal (CM4) session directory is a session like a Pi 4 one -------
+variant rt-session m16
+run_acc rt-session
+check rt-session 0 "PASS PASS PASS PASS SKIP" "is an ancestor of origin/main"
+
+variant rt-session-tally-missing m18
+run_acc rt-session-tally-missing
+check rt-session-tally-missing 1 "PASS FAIL PASS PASS SKIP" "B2.tally.txt missing"
+
+variant rt-session-explicit m16
+run_acc rt-session-explicit --session "$W/rt-session-explicit/$SD"
+check rt-session-explicit 0 "PASS PASS PASS PASS SKIP" "is an ancestor of origin/main"
+
+variant rt-and-pi4-sessions m17
+run_acc rt-and-pi4-sessions
+check rt-and-pi4-sessions 1 "PASS FAIL FAIL FAIL SKIP" "2 session directories match"
+
+variant rt-total-nonzero m19
+run_acc rt-total-nonzero
+check rt-total-nonzero 1 "PASS PASS FAIL FAIL SKIP" "last column (none) is 1978, not 0"
 
 # --- c6 runs the self-tests of its own tools/ directory: stubs ---------------
 # the acceptance script with a stub tools/ of its own (its check-gles3-tree.py

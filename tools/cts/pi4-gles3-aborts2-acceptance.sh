@@ -14,6 +14,9 @@
 #               holding this script). The tools are always this script's
 #               tools/; --root names the data (its pi4-gles3-tree.txt,
 #               gles3-mustpass.txt and tools/cts/log/).
+#               A reTerminal (CM4) session <date>-reterminal-pi4-gles3-<sha8>-
+#               aborts2 is a session too (same files; its tally has one extra
+#               first line, which c2 does not read).
 # --session     check this session directory instead of looking for exactly
 #               one tools/cts/log/2026-11-pi4-gles3-*-aborts2 (c2 then checks
 #               the directory's contents, not the count).
@@ -109,7 +112,8 @@ if [ -n "$SESSION" ]; then
 	sds=("$SESSION")
 else
 	shopt -s nullglob
-	all=("$ROOT"/tools/cts/log/2026-11-pi4-gles3-*-aborts2)
+	all=("$ROOT"/tools/cts/log/2026-11-pi4-gles3-*-aborts2
+		"$ROOT"/tools/cts/log/2026-*-reterminal-pi4-gles3-*-aborts2)
 	shopt -u nullglob
 	sds=()
 	based=()
@@ -303,7 +307,7 @@ if [ -n "$no_session" ]; then
 	line 7 FAIL "no session to check: $no_session"
 else
 	c7_name=${SDIR##*/}
-	c7_sha=${c7_name#2026-11-pi4-gles3-}
+	c7_sha=${c7_name#2026-*pi4-gles3-} # Pi 4 or reTerminal (<date>-reterminal-pi4-gles3-<sha8>-aborts2)
 	c7_sha=${c7_sha%-aborts2}
 	c7_bad=""
 	c7_skip=0
