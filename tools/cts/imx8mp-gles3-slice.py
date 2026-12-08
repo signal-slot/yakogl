@@ -17,8 +17,11 @@ words; by the owner's decision of 2026-11-27 they are rows of this campaign, doc
 so lines of both boards are refused (exit 2). An X2 slice's README says "measured on the Armadillo-X2 (i.MX 8M Plus,
 GC7000UL) with tools/board.sh x2 (crash-route kexec)", names its records under records/x2/ and its image under
 $IMX8MP_OUT/x2/, and names the slice after --out when that is `<YYYY-MM[-DD]>-imx8mp-gles3-[x2-]<hash8>-rowsAA-BB`
-of the commit and rows (the X2 campaign's `2026-11-imx8mp-gles3-x2-<hash8>-rowsAA-BB`); a Verdin slice's README
-is byte for byte what it was before.
+of the commit and rows (the X2 campaign's `2026-11-imx8mp-gles3-x2-<hash8>-rowsAA-BB`), or
+`<YYYY-MM-DD>-x2-gles3-<hash8>-rowsAA-BB` (the name `slices.py check` holds an X2 slice to from 2026-12-07; the date
+is the name's). With that last name --out also gets a slice.txt (board=x2, set=gles3, the commit, the name's date,
+result=cases, listed=notpass); with results.tsv beside it, `slices.py cases` then builds cases.tsv. The older forms
+write no slice.txt. A Verdin slice's README is byte for byte what it was before.
 --run-date is the day the session ran when it is not the slice's --date (the campaign's slice names keep
 2026-11-16, docs/es3/board-recipe-imx8mp.md): it goes into the "Run ..." lines, --date stays in the name. Page lines (`e<NN>-p<k>`) are counted per
 entry, not copied. A line seen twice verbatim counts once; two different lines for one entry (a rerun: pass
@@ -322,12 +325,27 @@ CONSOLE = ['', '## Console', '',
            'reported, not claimed.']
 
 
+def x2_new_name(a, h8, lo, hi):
+    """The basename of --out when it is `<YYYY-MM-DD>-x2-gles3-<hash8>-rowsAA-BB` for this commit and rows (the
+    name slices.py check holds an X2 slice to from 2026-12-07), else None."""
+    b = os.path.basename(os.path.normpath(a.out)) if a.out else ''
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}-x2-gles3-%s-rows%02d-%02d' % (h8, lo, hi), b):
+        return b
+    return None
+
+
+def slice_txt(name, commit):
+    return ('# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
+            '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n'
+            'board=x2\nset=gles3\ncommit=%s\ndate=%s\nresult=cases\nlisted=notpass\n' % (name, commit, name[:10]))
+
+
 def x2_name(a, h8, lo, hi):
     """An X2 slice's directory name: the basename of --out when it is `<YYYY-MM[-DD]>-imx8mp-gles3-[x2-]<hash8>-rowsAA-BB`
     for this commit and these rows (the X2 campaign's `2026-11-imx8mp-gles3-x2-<hash8>-rowsAA-BB`), else the
     `<date>-imx8mp-gles3-<hash8>-rowsAA-BB` form."""
     b = os.path.basename(os.path.normpath(a.out)) if a.out else ''
-    if re.fullmatch(r'\d{4}-\d{2}(?:-\d{2})?-imx8mp-gles3-(?:x2-)?%s-rows%02d-%02d' % (h8, lo, hi), b):
+    if re.fullmatch(r'\d{4}-\d{2}(?:-\d{2})?-imx8mp-gles3-(?:x2-)?%s-rows%02d-%02d' % (h8, lo, hi), b) or x2_new_name(a, h8, lo, hi):
         return b
     return '%s-imx8mp-gles3-%s-rows%02d-%02d' % (a.date, h8, lo, hi)
 
@@ -485,6 +503,13 @@ def main():
         with open(p + '.part', 'w') as f:
             f.write(text)
         os.replace(p + '.part', p)
+        lo, hi = parse_rows(a.rows)
+        nn = x2_new_name(a, a.commit[:8], lo, hi)
+        if nn:
+            q = os.path.join(a.out, 'slice.txt')
+            with open(q + '.part', 'w') as f:
+                f.write(slice_txt(nn, a.commit))
+            os.replace(q + '.part', q)
     else:
         sys.stdout.write(text)
     return 0
