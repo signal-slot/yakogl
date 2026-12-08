@@ -272,6 +272,13 @@ path_scopes() {
   # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
+  #
+  # A document under a testdata/ or fixtures/ directory is a fixture too: it
+  # reaches the rows of its claim as well (a test that reads its directory,
+  # tests/mali_ref/mod.rs reading tools/mali/testdata/, reads what is under
+  # it; tools/check_scope_readers.py, plan #425).
+  testdata/*.md | */testdata/*.md | fixtures/*.md | */fixtures/*.md)
+    case "${OWNED[$1]:-all}" in tools) echo "docs tools" ;; *) echo "docs tools ${OWNED[$1]:-all}" ;; esac ;;
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) echo "docs tools" ;;
   # A claim decides what every path under it reaches, as an edit of this
   # script does.
