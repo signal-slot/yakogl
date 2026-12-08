@@ -224,3 +224,10 @@ run: sh tools/cts/x2-console-split-selftest.sh
 # --check on purpose and are not listed.
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
+
+# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
+# regression slice, one directory filled by several sessions) on fake session
+# records: write, extend, wrong commit, duplicate entry and a planted address
+# refused, slices.py check on the result. Host only.
+row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
