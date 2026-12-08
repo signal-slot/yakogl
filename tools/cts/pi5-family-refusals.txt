@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The refusals the Raspberry Pi 5 dEQP-GLES2 images (tools/cts/pi5-full-tree.txt,
+# a product gpu-v3d71 build, V3D 7.1.10) are expected to show, one line per
+# family: <family> TAB <cause> TAB <source> TAB <text> TAB <scope>.
+# tools/cts/pi5-refusals.py reads it and names each non-pass of a board
+# record as expected, new or missing; pi5-refusals-selftest.sh checks it.
+#
+#   family  a short name.
+#   cause   the name of the cause (the Rust variant or constant, or the
+#           platform answer); the issue and the report quote it.
+#   source  "v3d71": the text occurs in src/v3d/*.rs (checked), or "deqp": the
+#           text is dEQP's own NotSupported reason (a platform answer: no
+#           multisample config, no EXT_clip_control, no compressed formats),
+#           the same on every board; the table does not refuse it.
+#   text    what a case's refusal line contains: the console's
+#           "yakogl/v3d71: draw refused: <text>", an "online shaderc: <text>"
+#           or "0:<line>: <text>" line, or the "<Status> (<text>)" line dEQP
+#           prints under the result. A case belongs to the first family whose
+#           text one of its lines contains.
+#   scope   ";"-separated entries "<IMAGE>[=<N>]:<glob>[,<glob>...]": in image
+#           IMAGE (a label of pi5-full-tree.txt) the cases matching a glob
+#           (fnmatch, "*" is anything) are expected to be refused by this
+#           text. =N is the number of cases a board run showed; without it at
+#           least one is expected. "*" alone is every case of the image.
+#
+# Measured: depth-scale (SMALL, 6 Fail) and multisample (MISC, 16
+# NotSupported) on the Pi 5 itself, origin/main 80351da6 (records 2026-12-05,
+# deqp10). The rest is read from the code at origin/main: a product build
+# carries table71 without the texture modules (src/v3d/mod.rs: texture71,
+# texglue71 and table71tex are host-test only), so REF_NO_TEXTURES refuses
+# every draw that samples a texture, and uniform71 refuses the
+# gl_FragCoord/gl_PointCoord y transform words. A family leaves this file when
+# the table takes its shape (P10's wiring, plan #384); the checker then reports
+# it missing, which is the signal to delete the line.
+#
+# Not listed on purpose: the flush_finish CompatibilityWarning of image FF (a
+# timing verdict, not a refusal) and every refusal a board run has not yet
+# shown; those are "new" until a record names them and a line lands here.
+depth-scale	DepthScaleTooSmall	v3d71	a depth range whose Z scale is under 0.01	SMALL=6:dEQP-GLES2.functional.depth_range.compare.half_to_half,dEQP-GLES2.functional.depth_range.compare.one_to_one,dEQP-GLES2.functional.depth_range.compare.zero_to_zero,dEQP-GLES2.functional.depth_range.write.half_to_half,dEQP-GLES2.functional.depth_range.write.one_to_one,dEQP-GLES2.functional.depth_range.write.zero_to_zero
+no-texture-discard	REF_NO_TEXTURES	v3d71	the table samples no texture in this build	D=5:dEQP-GLES2.functional.shaders.discard.*_texture
+fragcoord-y	uniform71::Refusal::FragCoordY	v3d71	gl_FragCoord/gl_PointCoord y transform	D=2:dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz,dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+no-texture	REF_NO_TEXTURES	v3d71	the table samples no texture in this build	T1:*;TV:*;T2:*;T3:*;T4:*;T5:*;TF:*;RT:*
+multisample	NoMultisampleBuffers	deqp	No multisample buffers	MISC=16:dEQP-GLES2.functional.multisample.*;XT:dEQP-GLES2.functional.multisampled_render_to_texture.*
+clip-control	NoClipControlExtension	deqp	Required extension EXT_clip_control is not supported	XT=8:dEQP-GLES2.functional.clip_control.*
+compressed-formats	NoCompressedFormats	deqp	No suitable compressed formats found	NS=9:dEQP-GLES2.functional.negative_api.texture.compressedtexsubimage2d_*

@@ -1460,6 +1460,32 @@ af17c0c8 ran that way (the mailbox replies were taken by Zephyr's ISR;
 
 A leftover `/boot/firmware/yakogl-*.bin` or a non-empty `tryboot.txt` refuses the next run; `tools/board.sh pi4 status` shows both. `BOARD_HDMI_TIMINGS` must be the lab's 17 fields (never `1920x720`; `board.sh` refuses anything that is not 17 integers, #905). If the cube rows of the GLES2 tree (T3, T4) fail, read `docs/v3d-noseamless-cube.md`.
 
+## 5b. Raspberry Pi 5 (V3D 7.1), Zephyr only: naming the refusals
+
+The Pi 5's dEQP-GLES2 images are the blocks of `pi5-full-tree.txt`
+(`pi5-deqp-images.sh` builds them, `tools/board.sh pi5 tree` runs them). A
+product `gpu-v3d71` build refuses shapes the 7.1 table has not taken, so a
+record's non-passes are named, not counted: `pi5-family-refusals.txt` lists
+the expected ones, one line per family (cause, where its text occurs, and per
+image the case globs and the number of cases a board run showed), and
+
+```
+python3 -I tools/cts/pi5-refusals.py SMALL=<console of the image> [LABEL=<file>]...
+python3 -I tools/cts/pi5-refusals.py --check
+```
+
+prints per image which refusals were expected, which are new (one issue each:
+a refusal no family names, a family's text outside its scope, more cases than
+its `=N`, a non-pass with no refusal line) and which expected ones did not
+appear (the table may have taken the shape: the line then leaves the file).
+A record is the image's console (`yakogl/v3d71: draw refused: ...`,
+`online shaderc: ...`, `0:<line>: ...` and dEQP's `<Status> (<text>)` lines,
+the forms `cts-refusals.py` reads in a .qpa) or a `<case><TAB><refusal>` file.
+`--check` compares the file with the tree table, the mustpass list and the
+refusal texts of `src/v3d/*.rs`. `pi5-refusals-selftest.sh` runs both on
+synthetic records, without a board. The file carries no count of a run
+beyond the measured scope of each family.
+
 ## 6. NanoPC-T6 (Mali-G610 over panthor, Armbian)
 
 The NanoPC-T6 (RK3588) runs dEQP-GLES2 as a Linux process on the board's own
