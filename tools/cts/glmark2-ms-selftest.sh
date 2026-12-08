@@ -13,7 +13,10 @@
 # Cases: a full 33-scene run, a run with a failed and an unsupported scene, a
 # run with GL error lines, a truncated run, and the Armadillo-X2 console form
 # (header line, bare result line), which stands in for the i.MX8MP.
-# The mali case: a scene prefix glued to a Mali library line ("[scene] opts:mali arena ...").
+# The mali case: a scene prefix glued to a Mali library line ("[scene] opts:mali arena ...",
+# from the Verdin iMX95 console), with a several-option scene, a library name
+# the parser has never seen, and a log line shaped like an option that only
+# the scene string of the console's glmark2-frame line resolves.
 #
 #   --update   rewrite the expected files from the script's output (review the diff)
 #
