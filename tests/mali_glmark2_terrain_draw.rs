@@ -24,8 +24,6 @@
 //! Pixels: the host has no Mali OSAL, so `mali_draw` ends at `-ENODEV` and
 //! nothing is written (as in `tests/mali_glmark2_cfl_draw.rs`).
 //!
-//! Not yet a test row of tools/check.sh (a later check-rows item adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_terrain_draw
 //! ```

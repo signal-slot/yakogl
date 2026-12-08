@@ -24,8 +24,6 @@
 //! as refused (`the_forms_still_refused`), so the test moves only forward:
 //! a lowering that takes one fails that test and the form moves to `CASES`.
 //!
-//! Not yet a test row of tools/check.sh (check-rows-367e adds it).
-//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_glmark2_ideas_draw
 //! ```
