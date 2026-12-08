@@ -1,3 +1,4 @@
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! A seamless cube map drawn through the GL core and the V3D 7.1 table

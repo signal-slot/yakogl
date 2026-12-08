@@ -1,3 +1,4 @@
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The V3D 7.1 instanced draw records against what Mesa 26.2.1 emitted on

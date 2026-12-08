@@ -1,3 +1,4 @@
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! gl_test cases 59 (`case_clearmask`, driver/tools/pvrlab/gl_test.c:8178) and

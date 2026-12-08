@@ -1,3 +1,4 @@
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `fill71::fill_each`, the no-allocator core of the 7.1 fill
