@@ -226,6 +226,19 @@ case "$out" in *"x2 gles2 (not-pass cases only"*"NotSupported 1"*) ok "state --b
 out=$(python3 -I "$tool" state --log "$t/x2log" --board x2 --set glmark2 2>&1)
 case "$out" in *"x2 glmark2: "*"Fail 1"*) ok "state --board x2 --set glmark2";; *) bad "x2 state glmark2: $out";; esac
 
+# --- the reTerminal (a CM4 running the Pi 4's V3D 4.2 work): board=reterminal ---
+rn="2026-12-08-reterminal-gles3-${B:0:8}-rows00-15"; mkdir -p "$t/rt/$rn"
+{ echo "$spdx"; echo "# $rn (measured on the reTerminal, CM4)"; echo board=reterminal; echo set=gles3
+  echo "commit=$B"; echo date=2026-12-08; echo result=cases; } > "$t/rt/$rn/slice.txt"
+{ echo "$spdx"; echo "# $rn cases"; printf 'case\tstatus\tvalue\tdetail\n'
+  printf 'dEQP-GLES3.a\tPass\t-\t\ndEQP-GLES3.b\tFail\t-\tImage comparison failed\n'; } > "$t/rt/$rn/cases.tsv"
+if python3 -I "$tool" check "$t/rt/$rn" >/dev/null; then ok "a reterminal gles3 slice passes check"; else bad "reterminal slice: $(python3 -I "$tool" check "$t/rt/$rn" 2>&1)"; fi
+out=$(python3 -I "$tool" state --log "$t/rt" --board reterminal --set gles3 2>&1)
+case "$out" in *"reterminal gles3"*"Fail 1"*) ok "state --board reterminal --set gles3 shows it";; *) bad "reterminal state: $out";; esac
+cn="2026-12-08-cm4-gles3-${B:0:8}-rows00-15"; cp -r "$t/rt/$rn" "$t/rt/$cn"; sed -i 's/^board=reterminal/board=cm4/' "$t/rt/$cn/slice.txt"
+expect_bad "a slice whose board is cm4 (the alias, not a slice board)" "board=cm4" "$t/rt/$cn"
+rm -rf "$t/rt/$cn"
+
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
 else python3 -I "$tool" check tools/cts/log/*/ | grep -v ' 0 with problems'; bad "a slice under tools/cts/log is malformed"; fi
