@@ -64,8 +64,10 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
      * difference lane (5 `vs.varying` words, ours 21) */
     ("hp_distance", Differs, &[]),
     /* compiles since plan #377 lower-mixprec2-4c (M2-4c), Mesa's words in
-     * another order: Mesa's `fract` lanes of `v_in0.zxy` go r0, r2, r1, ours
-     * r2, r0, r1 (the swizzle's order) */
+     * another order: the `fract` and narrowing lanes now go r0, r2, r1 as
+     * Mesa's (lower-hpfract-vec3); words 9-13 still differ: Mesa narrows
+     * the third lane after the first word's `MKVEC` and schedules the
+     * second `FMA.v2f16` before the first */
     ("hp_fract_vec3", Differs, &[]),
     ("hp_inout_param", Lowered, &[]),
     ("hp_log", Refused(MIX), &[]),

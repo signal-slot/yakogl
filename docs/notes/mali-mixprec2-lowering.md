@@ -489,6 +489,14 @@ Results:
   - `deqp_mixres_hp_fract_vec3` (`fract(v_in0.zxy)`): the same 18 words,
     in another order. Mesa takes the lanes r0, r2, r1, ours r2, r0, r1
     (the swizzle's order).
+  - (lower-hpfract-vec3: the `Ffract` arm of `walk_nodes`' highp island now
+    does the three lanes second, first, third, and the mediump store
+    narrows island lanes in the order they were made; words 1-8 of the
+    reference match. Words 9-13 still differ: Mesa narrows lane 3 after
+    the first word's `MKVEC.v2i16` and its two `FMA.v2f16` come second
+    word first. That is an emission-order rule of the fp16 node route
+    (nir.order, `FMA.v2f16` of the pair), not the lane order; still
+    `Differs`, test ignored.)
   - `deqp_mixres_hp_distance` (`distance` of two highp floats): Mesa folds
     `sqrt(d * d)` to `|d|` (`FADD.f32 r0.h0, r0^.abs, 0x0.neg`, 10 words,
     ours 13 with `FMA`, `FRSQ`, `FRCP`). Mesa's vertex shader also

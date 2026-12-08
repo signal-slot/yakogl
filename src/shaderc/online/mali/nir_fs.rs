@@ -9352,7 +9352,16 @@ fn walk_instr(
             /* a local declared highp keeps the fp32 lanes (glmark2's
              * `highp vec2 FragCoord`, [`highp_copy`]) */
             if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
-                for (i, t) in lanes.iter_mut().enumerate() {
+                /* in the order the island's lanes were made (Mesa narrows
+                 * a lane as it comes, [`lower_ffract`]'s second lane first
+                 * for `fract(v.zxy)`), the lane order for any other */
+                let mut order = [0usize, 1, 2, 3];
+                order.sort_by_key(|&i| match lanes[i] {
+                    Val::Lane(n, _) => n as usize,
+                    _ => usize::MAX,
+                });
+                for i in order {
+                    let t = &mut lanes[i];
                     /* and arithmetic of a highp varying's island
                      * ([`Fs::hp32_float`]; dEQP's `color.yz = res` of a
                      * highp `res`, deqp_fclane_op_pair_yz) */
@@ -9626,6 +9635,21 @@ fn walk_instr(
                 }
                 for o in out.iter_mut().take(w) {
                     *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
+                }
+            } else if a == AluOp::Ffract && width_of(m, ir::ValueId(id.0)) == 3 {
+                /* `lower_ffract` on the vector: Mesa's lanes of a vec3
+                 * come out second, first, third (deqp_mixres_hp_fract_vec3
+                 * `fract(v_in0.zxy)`: r0, r2, r1 where the result lanes
+                 * are r2, r0, r1), each lane's `FROUND` and `FADD` in turn */
+                let u = Val::Undef;
+                for i in [1, 0, 2] {
+                    let x = lane(vals, s[0], i);
+                    if matches!(x, Val::Const(_)) || x == u {
+                        return Err(MaliError::ArithConstant);
+                    }
+                    let fl = f.op32(Alu::Ffloor, [x, u, u], at)?;
+                    let n = f.op32(Alu::Fneg, [fl, u, u], at)?;
+                    out[i] = f.op32(Alu::Fadd, [x, n, u], at)?;
                 }
             } else if a == AluOp::Ffma && super::nir::is_fmod(m, &s) {
                 /* GLSL's `mod(x, y)`, the front end's `ffma(y,
