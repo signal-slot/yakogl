@@ -319,7 +319,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | reterminal|cm4 deqp | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -327,6 +327,7 @@ case "$board" in
 am62p) layout=am62p key=AM62P ;;
 imx8mp) layout=imx8mp key=IMX8MP ;;
 pi4) layout=rpi_4b key=RPI4 ;;
+reterminal | cm4) board=reterminal layout=rpi_4b key=RETERMINAL ;;   # a CM4: the pi4 images and tryboot path, tools/board.sh reterminal, records/reterminal
 pi5) layout=rpi_5 key=RPI5 ;;   # V3D 7.1: tryboot like the Pi 4; images tools/cts/pi5-full-tree.txt
 x2) layout=imx8mp key=X2 ;;   # same host dependency layout as the Verdin (imx8mp-env.sh)
 stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (needed_deps); build only, like x2
@@ -334,6 +335,9 @@ stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (neede
 esac
 if [ "$board" = stm32mp257f-dk ]; then
     case "$what" in common | deqp) ;; *) die "$what is not staged for the stm32mp257f-dk: only 'common' (its gl_test image) and 'deqp' (its dEQP-GLES2 tree image), both build only; ms4 and gles3 are not its sets" ;; esac
+fi
+if [ "$board" = reterminal ]; then
+    case "$what" in deqp) ;; *) die "$what is not staged for the reterminal: only 'deqp' (tools/cts/pi4-full-tree.txt, built and run by tools/board.sh reterminal tree)" ;; esac
 fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
@@ -355,6 +359,8 @@ esac
 if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
     if [ "$board" = pi4 ]; then
         echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 4 boots by tryboot, nothing is staged on its eMMC"
+    elif [ "$board" = reterminal ]; then
+        echo "board-stage.sh: dry run: no stale one-shot images to clear: the reTerminal (CM4) boots by tryboot, nothing is staged on its eMMC"
     elif [ "$board" = pi5 ]; then
         echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 5 boots by tryboot, nothing is staged on its eMMC"
     else
@@ -550,6 +556,9 @@ if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     pi4:deqp)
         echo "board-stage.sh\$ tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt build/deqp/pi4-$H8"
         echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/pi4-$H8 tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt records/pi4/deqp-$H8" ;;
+    reterminal:deqp)
+        echo "board-stage.sh\$ tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt build/deqp/reterminal-$H8"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/reterminal-$H8 tools/board.sh reterminal tree tools/cts/pi4-full-tree.txt records/reterminal/deqp-$H8 (measured on the reTerminal, a CM4)" ;;
     esac
     exit 0
 fi
@@ -588,11 +597,11 @@ else
         export BOARD_UART=${BOARD_UART:-}
         [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)"
     fi
-    [ "$board" = pi4 ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
+    [ "$board" = pi4 ] || [ "$board" = reterminal ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
     if [ "$board" = pi4 ] && [ -z "${BOARD_HDMI_TIMINGS:-}" ]; then
         die "set BOARD_HDMI_TIMINGS (the panel's hdmi_timings, tools/board.sh)"
     fi
-    [ "$board" = pi4 ] || [ "$board" = pi5 ] || clear_stale_once   # the Pi 4 and the Pi 5 boot by tryboot: nothing is staged on its eMMC
+    [ "$board" = pi4 ] || [ "$board" = reterminal ] || [ "$board" = pi5 ] || clear_stale_once   # the Pi 4 and the Pi 5 boot by tryboot: nothing is staged on its eMMC
 fi
 # dk_build: west build of driver/samples/zephyr/$DK_SAMPLE for the DK into
 # $DK_BUILD (the common and the deqp stage); running it is
@@ -725,6 +734,13 @@ deqp)
         TREE_IMAGE_DIR=build/deqp/pi4-$H8 \
             run tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt "records/pi4/deqp-$H8" || die "dEQP tree failed" 1
             lossy_check "records/pi4/deqp-$H8"
+        ;;
+    reterminal)
+        # the Pi 4's images and table; BOARD_HDMI_TIMINGS is optional here (docs/notes/reterminal-cm4.md)
+        run tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt "build/deqp/reterminal-$H8" || die "dEQP image build failed" 1
+        TREE_IMAGE_DIR=build/deqp/reterminal-$H8 \
+            run tools/board.sh reterminal tree tools/cts/pi4-full-tree.txt "records/reterminal/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/reterminal/deqp-$H8"
         ;;
     esac
     ;;
