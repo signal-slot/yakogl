@@ -39,16 +39,16 @@ SUMMARY_RE = re.compile(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, 
 # its HWRT on the AM62P, the Mali back end's arena and depth/stencil lines on
 # the i.MX95): "[shadow] <default>:I: render: ..." and, lines later,
 # " FPS: 95 FrameTime: 10.636 ms" on its own. Which library printed the
-# interrupting line does not matter: the scene strings are taken from lines
-# the console prints for every scene that ran (the sample's
-# "glmark2-frame: [scene] opts: N frames", "glmark2-mem: entry N [scene] opts:
-# before setup", complete result lines), and a line that begins (after a
-# console timestamp) with a known scene string and its colon is the prefix.
-# The bare result line, with nothing but a console timestamp before it,
-# completes it. A header-only line "[scene] opts:" (the X2) is a prefix by
-# itself.
-FRAME_RE = re.compile(r"glmark2-frame: (\[[\w-]+\] .*?): \d+ frames")
-HEADER_RE = re.compile(r"(?:^|\s)(\[[\w-]+\] \S+?):\s*$")
+# interrupting line does not matter, and no list of logger names is kept:
+# the prefix is read by glmark2's own scene grammar. A scene string is
+# "[name] <default>" or "[name] key=value:key=value..." (a value has no
+# colon and no space), so the longest such string followed by a colon that
+# does not start one more key=value is the scene; whatever follows is the
+# interrupting line ("I: render: ...", "mali arena ...", "W: ..."). The bare
+# result line, with nothing but a console timestamp before it, completes it.
+# A header-only line "[scene] opts:" (the X2) is a prefix by itself.
+SCENE = r"\[[\w-]+\] (?:<default>|[\w-]+=[^:\s]*(?::[\w-]+=[^:\s]*)*)"
+PREFIX_RE = re.compile(r"(?:^|\s)(%s):(?![\w-]+=)" % SCENE)
 BARE_RE = re.compile(r"^(?:\S+ )?\s*(FPS: .*|Set up failed.*|Unsupported.*)$")
 
 
@@ -58,16 +58,6 @@ def parse(text):
     score = summary = None
     seen = set()
     pending = None  # a started scene whose prefix was seen, its result not yet
-    known = set()
-    for line in text.splitlines():
-        for rx in (START_RE, FRAME_RE, RESULT_RE):
-            m = rx.search(line)
-            if m:
-                known.add(m.group(1))
-    prefix_re = None
-    if known:
-        alt = "|".join(re.escape(k) for k in sorted(known, key=len, reverse=True))
-        prefix_re = re.compile(r"(?:^|\s)(%s):" % alt)
     for line in text.splitlines():
         m = START_RE.search(line)
         if m:
@@ -91,7 +81,7 @@ def parse(text):
             scene, rest = pending, BARE_RE.search(line).group(1)
             pending = None
         else:
-            p = (prefix_re and prefix_re.search(line)) or HEADER_RE.search(line)
+            p = PREFIX_RE.search(line)
             if p and p.group(1) not in seen:
                 pending = p.group(1)
             continue
