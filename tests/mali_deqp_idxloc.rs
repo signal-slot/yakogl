@@ -45,8 +45,6 @@ const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane o
 const UNIFORM_INDEXED: &str = "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,";
 /// Control flow.
 const CTRL: &str = "control flow (if, a loop, a return before the end)";
-/// A loop past Mesa's unroll limits.
-const UNROLL: &str = "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,";
 /// A constant product Mesa's algebraic rules move or fold (the next refusal
 /// of the vertex references once the unrolled counter's integer constants
 /// fold, ConstantFold step A).
@@ -66,7 +64,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_uni_vec3", UNIFORM_INDEXED),
     ("fs_var_float_sd", ARITH),
     ("fs_var_vec3_sd", ARITH),
-    ("fs_vec2_dl_static", UNROLL),
     ("fs_vec3_component_dl", ARITH),
     ("vs_mat2_dl_d", CONST_PRODUCT),
     ("vs_tmp_vec2_dl_sl", CONST_PRODUCT),
@@ -120,8 +117,11 @@ fn compares() {
 /// `lower-vsloop4`, the VL4-D form of `docs/notes/mali-deqp-vsloop4.md`):
 /// Mesa's instructions with the kept-loop cap's (`vs.varying` 36 words
 /// ours, 33 Mesa's), some of them in another order, as
-/// `deqp_vsloop4_idx_vec3_dl_direct`.
-const DIFFERS: &[&str] = &["vs_vec3_dl_component"];
+/// `deqp_vsloop4_idx_vec3_dl_direct`. `fs_vec2_dl_static` keeps its loop
+/// as Mesa does (plan #377 `lower-loopundef`): Mesa's words with the
+/// kept-loop cap's, compared with its `CapEdit`s in
+/// `tests/mali_deqp_loopundef.rs`.
+const DIFFERS: &[&str] = &["fs_vec2_dl_static", "vs_vec3_dl_component"];
 
 #[test]
 fn differences_pinned() {
