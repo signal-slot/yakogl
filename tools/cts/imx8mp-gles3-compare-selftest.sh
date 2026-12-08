@@ -179,10 +179,13 @@ python3 -I "$cmp" "$tmp/board.txt" "$tmp/host.tsv" --verdin "$tmp/verdin.np" >"$
 grep -qi 'armadillo' "$tmp/vv.md" && fail "Verdin board with --verdin names the X2"
 grep -q '| verdin |' "$tmp/vv.md" || fail "Verdin board with --verdin: no column"
 
-# real files: the AM62P not-pass list (made from its slices) against itself
+# real files: the AM62P not-pass list (made from its slices) against itself. The list is the one
+# `slices.py families --board am62p --set gles3 --rules tools/cts/am62p-gles3-families --tsv` printed on
+# 6b82475ed, frozen in tools/cts/testdata/imx8mp-gles3-compare/ (gzipped): the AM62P slices under
+# tools/cts/log grow, and the families run over them is gles3-triage-selftest.sh's and slices-families-selftest.sh's.
 am="$tmp/am62p-notpass.tsv"
-python3 -I "$here/slices.py" families --board am62p --set gles3 --rules "$here/am62p-gles3-families" --tsv >"$am" ||
-  fail "real: slices.py families --tsv"
+gzip -dc "$here/testdata/imx8mp-gles3-compare/am62p-notpass.tsv.gz" >"$am" && [ -s "$am" ] ||
+  fail "real: the frozen AM62P families list"
 n=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$am")
 python3 -I "$cmp" "$am" "$am" --causes "$here/imx8mp-gles3-causes.tsv" \
   --table "$here/imx8mp-gles3-tree.txt" --tsv >"$tmp/real.tsv"

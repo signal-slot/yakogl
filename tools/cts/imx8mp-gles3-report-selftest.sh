@@ -8,6 +8,8 @@
 # slices (exit 0), the record order by first row, and that no ROADMAP.md draft and no --apply are left
 # (no document keeps a copy of the result). --names (per slice and entry verdict counts and the
 # not-Pass names) on a small fixture and on the three real slices, the default output unchanged before it.
+# The three real slices are read from tools/cts/testdata/imx8mp-gles3-report/ (their README.md, results.tsv
+# and crc-resolved.tsv as recorded, the files report.py reads), not from tools/cts/log, which grows.
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-report-selftest.sh
 #
@@ -134,7 +136,7 @@ sed -i 's/e46 rc=0 verdict=done resets=absent/e46 rc=0 verdict=done_with_resets 
 python3 "$REPORT" "${S[0]}" "$rs" "${S[2]}" > "$work/rs.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$work/rs.out" && grep -q 'e46' "$work/rs.out"; }; expect "reset verdict: exit 1, PARTIAL, e46 named" $?
 
-ROOT=$(cd "$HERE/../.." && pwd)
+FIX=$HERE/testdata/imx8mp-gles3-report
 
 cat > "$work/gen1.py" <<'PY'
 # one record rerunning entry <i>: begun and passed k+<add> times (k = its mustpass cases), same commit
@@ -212,8 +214,8 @@ python3 "$REPORT" --date 2026-11-10 "${X2[@]}" > "$work/x2.out" 2>&1; rc=$?
 expect "extra NotSupported cases too: exit 0, no PARTIAL, the row sums to $MP" $?
 
 echo "== the three real 9bc82915 slices"
-# the three Verdin slices only (later X2 slices of the campaign sit beside them in tools/cts/log)
-mapfile -t REAL < <(ls -d "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows01-13/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows17-34/ "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows35-51/ 2>/dev/null)
+# the three Verdin slices only (later X2 slices of the campaign sit beside them in tools/cts/log), frozen in the fixture
+mapfile -t REAL < <(ls -d "$FIX"/*-imx8mp-gles3-9bc82915-rows01-13/ "$FIX"/*-imx8mp-gles3-9bc82915-rows17-34/ "$FIX"/*-imx8mp-gles3-9bc82915-rows35-51/ 2>/dev/null)
 if [ ${#REAL[@]} = 3 ]; then
 	python3 "$REPORT" --date 2026-11-10 "${REAL[@]}" > "$work/real.out" 2>&1; rc=$?
 	{ [ "$rc" = 1 ] && grep -q '^\*\*\* PARTIAL' "$work/real.out" && grep -q 'no record: 85 of 133 entries (13-15, 51-132)' "$work/real.out"; }
@@ -253,7 +255,7 @@ PY
 	REPORT_FMT=$work/real133.out
 	MIXED=1
 else
-	bad "real slices: expected 3 tools/cts/log/*-imx8mp-gles3-9bc82915-rows* directories, found ${#REAL[@]}"
+	bad "real slices: expected 3 $FIX/*-imx8mp-gles3-9bc82915-rows* directories, found ${#REAL[@]}"
 	REPORT_FMT=$work/full.out
 fi
 

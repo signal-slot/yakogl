@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Self-test of imx8mp-gles3-times.py: a synthetic slice, and the Pi 4 log (no matching entries).
+# Self-test of imx8mp-gles3-times.py: a synthetic slice, and the Pi 4 log (no matching entries): its README,
+# frozen in tools/cts/testdata/imx8mp-gles3-times/ (the tool reads only a slice's README and eNN.meta.txt).
 # Needs TMPDIR (the scratch directory is made under it, never under /tmp).
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -63,7 +64,7 @@ python3 -I "$t" --tsv "$s" "$x" > "$w/both.tsv" || fail "both run"
 awk -F'\t' '$1 ~ /test-rows01/ && $2 == "e00" && $3 == 26 { a = 1 } $1 ~ /x2-/ && $2 == "e01" && $3 == 300 { b = 1 } END { exit !(a && b) }' "$w/both.tsv" || fail "both: Verdin 26 and X2 300"
 
 # the Pi 4 log has no board.sh imx8mp lines: no entries, a zero total, exit 0
-python3 -I "$t" --tsv "$here/log/2026-10-31-pi4-gles3-a" > "$w/pi4.tsv" || fail "pi4 run"
+python3 -I "$t" --tsv "$here/testdata/imx8mp-gles3-times/2026-10-31-pi4-gles3-a" > "$w/pi4.tsv" || fail "pi4 run"
 [ "$(wc -l < "$w/pi4.tsv")" -eq 2 ] || fail "pi4: header and total only"
 grep -q '	TOTAL	0	0.0	-$' "$w/pi4.tsv" || fail "pi4 total"
 python3 -I "$t" "$w/nonexistent" > /dev/null || fail "missing dir"
