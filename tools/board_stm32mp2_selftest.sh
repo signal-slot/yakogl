@@ -1148,8 +1148,12 @@ printf '%s\n' "\${opts# }" >> "\$F/ssh.opts"
 [ -e "\$F/state/dead" ] && exit 255
 # state/ddfail: a read of the partition fails as an ssh that drops would
 [ -e "\$F/state/ddfail" ] && case "\$cmd" in *"dd if="*) exit 255 ;; esac
-# state/slowdd: a write of the partition takes 3 s (a signal arrives in it)
-[ -e "\$F/state/slowdd" ] && case "\$cmd" in *"dd of="*) sleep 3 ;; esac
+# state/slowdd: a write of the partition holds until state/dd_go is there
+# (the test sends its signal in it); state/write_held is there from the
+# moment it holds
+[ -e "\$F/state/slowdd" ] && case "\$cmd" in *"dd of="*)
+    echo held > "\$F/state/write_held"
+    while [ ! -e "\$F/state/dd_go" ]; do sleep 0.1; done ;; esac
 # state/holdread: a read of the partition holds 100 s and returns nothing;
 # state/read_held is there from the moment it holds (a signal arrives in it)
 [ -e "\$F/state/holdread" ] && case "\$cmd" in *"dd if="*) echo held > "\$F/state/read_held"; exec sleep 100 ;; esac
@@ -1421,11 +1425,13 @@ check "G11: the undo ran: the pre-arm environment back (no yako_once, yako_file 
 # MP2_RAMLOG=1 and a TERM while the reboot's ssh holds (the one-shot still
 # the runner's): the pre-arm environment goes back, the ring save with it
 : > "$F/ssh.log"
+rm -f "$F/state/hang_from"
 PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART='' MP2_NO_CONSOLE=1 MP2_RAMLOG=1 LOCK=$S/board.lock LOCK_WAIT=0 MP2_BACKUP_DIR=$S/backup RUN_BOUND=1 RETURN_BOUND=1 \
     "$B" run "$S/imgr/zephyr.bin" "$S/live-logs" rlterm > "$S/rlterm.out" 2>&1 &
 pid=$!
-wait_for "$F/ssh.log" "systemctl reboot" 15
-sleep 0.5
+# the signal goes in once the fake board holds the reboot's ssh
+# (state/hang_from), not a fixed time after its line (issue #25624)
+until [ -s "$F/state/hang_from" ] || ! kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 kill -TERM "$pid"
 wait "$pid"
 rc=$?
@@ -1436,16 +1442,19 @@ check "ramlog: a TERM during the reboot's ssh (armed with the ring save): rc 143
 # a SIGKILL runs no trap: the state file written ahead says what is left,
 # the next run refuses and shows it, disarm applies the undo and clears it
 : > "$F/ssh.log"
+rm -f "$F/state/hang_from"
 live_bg run "$S/img/mp2.bin" "$S/live-logs" killed > "$S/killed.out" 2>&1 &
 pid=$!
-wait_for "$F/ssh.log" "systemctl reboot" 30
-sleep 1
+until [ -s "$F/state/hang_from" ] || ! kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 kill -KILL "$pid"
 wait "$pid" 2>/dev/null
 check "G11: SIGKILL after the arm: the state file names the armed one-shot and the staged image (no address in it)" \
     eval '[ -s "$LEFTF" ] && grep -q "^left=rebooting with yako_once=killed-" "$LEFTF" && grep -q "^left=/boot/yakogl/once-killed-.*\.bin on the card" "$LEFTF" && ! leaks "$(cat "$LEFTF")"'
 rm -f "$F/state/mode"
-sleep 2   # the lock's watchdog ends within a second of its run
+# the lock's watchdog (a subshell of the killed run, with its command line)
+# ends within a second of its run: wait until it has (issue #25624; this
+# was a sleep of 2 s)
+while pgrep -f -- "$S/live-logs killed\$" > /dev/null; do sleep 0.1; done
 out=$(live run "$S/img/mp2.bin" "$S/live-logs" after 2>&1)
 rc=$?
 check "the next run after a SIGKILL: rc 3, refuses (a one-shot pending), shows the earlier run's record" \
@@ -1475,15 +1484,19 @@ rm -f "$F/state/ddfail"
 # cut in half), then the script ends
 ENVT set "$PART" "$PART.a" yako_once=cut-1 yako_file=/yakogl/once-cut-1.bin >/dev/null && mv "$PART.a" "$PART"
 touch "$F/state/slowdd"
+rm -f "$F/state/write_held" "$F/state/dd_go"
 : > "$F/ssh.log"
 live_bg disarm > "$S/slowdd.out" 2>&1 &
 pid=$!
-wait_for "$F/ssh.log" "dd of=" 30
-sleep 1
+# the TERM goes in while the fake board holds the write, and the write ends
+# only after it (issue #25624: the write took 3 s and the TERM came 1 s
+# after its ssh line; a test not scheduled for 2 s sent it after the write)
+until [ -e "$F/state/write_held" ] || ! kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 kill -TERM "$pid"
+touch "$F/state/dd_go"
 wait "$pid"
 rc=$?
-rm -f "$F/state/slowdd"
+rm -f "$F/state/slowdd" "$F/state/write_held" "$F/state/dd_go"
 out=$(cat "$S/slowdd.out")
 check "G11: a TERM during an environment write: rc 143 after the write finished (both copies check, the one-shot gone), not cut in half" \
     eval '[ "$rc" = 143 ] && grep -q "waiting for the environment write in flight" <<<"$out" && ENVT check "$PART" >/dev/null && [ "$(vals "$PART" yako_once | head -1)" = - ]'
