@@ -716,8 +716,18 @@ pub(crate) fn sampling_fields(t: &GlTexture) -> (u8, u8, u8, u8) {
      * nobody wrote (Qt declares a light probe's full chain and prefilters
      * six of its ten levels). */
     let mut lv = t.levels as u32;
-    if t.levels_written != 0 && lv > t.levels_written as u32 {
-        lv = t.levels_written as u32;
+    /* glTexStorage* defines every level it names (ES 3.0.6 3.8.4, texels
+     * undefined until written), and its layout leaves `levels_written` at 1:
+     * with GL_TEXTURE_BASE_LEVEL above 0 the bind keeps them all, or it
+     * found one level and the backend sized and sampled level 0 (dEQP-GLES3
+     * texture_functions.texturesize on the PowerVR). At base level 0 the
+     * clamp stays (Qt's light probe). */
+    let mut written = t.levels_written as u32;
+    if t.immutable && t.base_level > 0 && written != 0 {
+        written = written.max(u32::from(t.immutable_levels));
+    }
+    if written != 0 && lv > written {
+        lv = written;
     }
     if lv > t.max_level as u32 + 1 {
         lv = t.max_level as u32 + 1;
