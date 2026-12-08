@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Reader keys of the board.sh x2 meta.txt of this entry (slice rows 76-83 at 05769bf2, measured on the Armadillo-X2), copied by tools/cts/imx8mp-gles3-slice.py.
