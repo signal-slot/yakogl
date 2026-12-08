@@ -1,0 +1,15 @@
+uboot-s3a (plan #357), NanoPC-T6, reads run through the lease console route (driver/tools/uboot-t6/lease-route.md), images at origin/main d4d14d3263f26a83585ac118e1930477b0f10fe3.
+T6_CONSOLE=lease, T6_HAND=none (the farm's power-cycle resource leased), T6_READS_LARGE=skip, T6_READS_BUDGET=3000.
+Step 0: Armbian answered over ssh (up 3 days); /boot/yakogl absent before staging.
+Step 2.0 stream check: token written to the board's console over ssh, seen on the lease at stream offset 20 (fresh connection). Go on.
+Step 2: <start> = stream offset 39; boot_id kept (not recorded); systemctl reboot at 05:34:57 UTC.
+Step 3: one block (expect uclasses, three ctrl-u): uclasses matched at offset 5746; autoboot line 'Hit any key to stop autoboot: 0' then '=> ' at offset 6078 with nothing after it. Autoboot stopped on the first round.
+Saved reads start at the uclasses match (offset 5746); the transcript is made with --from-offset 5746.
+Step 4: typed with the echo check, each echo exact: version, md.l 0xfd8d814c 1, md.l 0xfd8d810c 1, md.l 0xfd8d8118 1, md.l 0xfd8d8120 1, md.l 0xfd8d8290 1 (answers in answers.txt; the last answer came after the first read returned only its echo, on a second read).
+Stall (step 4a): 'md.l 0xfd7c0578 1' was written (newline none) at offset 6657 for its echo check; no echo and no byte came back: reads at 1, 2, 15, 30 and 30 s returned 0 bytes (about 80 s in all). No CR was sent; nothing else was written.
+serial_status during the stall: connected, state connected, rfc2217 at 1500000 8N1, current_offset 6657. The lease's tools have no reattach: step 4a.3, the board needs a person; it sat at U-Boot's prompt (code 5, stall).
+Recovery ("Recovering a stuck board"): power-nanopc-t6 power_cycle once at 05:38:08 UTC (off 5 s). Not a retry. A new boot_id over ssh at 05:38:49 UTC: Linux back. Nothing was written to the line.
+After the power cycle the lease stream carried the new boot from its first DDR line at offset 6657 (so no byte of the typed 'md.l 0xfd7c0578 1' ever came back) through U-Boot's autoboot and bootflow to 'Starting kernel ...' at offset 14343, and then stopped again: no byte for the next 40 s while Linux came up, and a second stream-check token written over ssh at 05:39:21 UTC was not seen within 10 s.
+Run code: 5 (stall, no reattach), recovered by one power cycle, Linux back. prompt-reads.py record on the pre-stall transcript: exit 5 (the plan stopped before reset), 5 of 18 hand-over md.l words read.
+Session stopped here: t6_cold, t6_gpu, t6_fw and t6_submit were staged but not run.
+Step 7: stage.sh undo exit 0, /boot stock, /boot/yakogl absent.
