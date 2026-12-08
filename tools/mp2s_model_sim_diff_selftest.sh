@@ -27,15 +27,15 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 
 out=$(python3 -I "$diff_py") || bad "the real design differs: $out"
 echo "$out"
-echo "$out" | grep -Eq '^diff: N=1\.\.9, [0-9]+ cases, 0 differences$' || bad "no clean verdict"
-echo "$out" | grep -q '^DIFF' && bad "real design printed a DIFF"
+grep -Eq '^diff: N=1\.\.9, [0-9]+ cases, 0 differences$' <<<"$out" || bad "no clean verdict"
+grep -q '^DIFF' <<<"$out" && bad "real design printed a DIFF"
 
 expect_diff() { # label args...
     local label=$1 rc=0 o
     shift
     o=$(python3 -I "$diff_py" "$@") || rc=$?
     [ "$rc" = 1 ] || bad "$label: exit $rc, want 1"
-    echo "$o" | grep -q '^DIFF' || bad "$label: no DIFF line"
+    grep -q '^DIFF' <<<"$o" || bad "$label: no DIFF line"
     echo "$label: ok (found)"
 }
 expect_diff "model load_before_save" --nmax 3 --model-mutant load_before_save

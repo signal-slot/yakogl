@@ -35,10 +35,10 @@ if [ $rc -eq 0 ] && [ "$out" = "redact: 2 files clean" ]; then ok "clean tree, b
 out=$(python3 -I "$tool" --check "$tmp/dirty" 2>&1); rc=$?
 if [ $rc -eq 1 ]; then ok "dirty tree exits 1"; else bad "dirty rc=$rc"; fi
 for want in "t.txt:2: tty" "u.txt:1: tty" "u.txt:2: addr" "l.txt:1: login"; do
-    if printf '%s\n' "$out" | grep -qF -- "$want"; then ok "reports $want"; else bad "missing $want in: $out"; fi
+    if grep -qF -- "$want" <<<"$out"; then ok "reports $want"; else bad "missing $want in: $out"; fi
 done
 for leak in "$tty" "$acm" "$addr" "192.168" "abc@" "host.exa"; do
-    if printf '%s\n' "$out" | grep -qF -- "$leak"; then bad "output leaks matched text"; else ok "no leak"; fi
+    if grep -qF -- "$leak" <<<"$out"; then bad "output leaks matched text"; else ok "no leak"; fi
 done
 
 python3 -I "$tool" --fix "$tmp/dirty" >/dev/null 2>&1; rc=$?
@@ -98,10 +98,10 @@ for want in "login.txt:1: login" "tailnet.txt:1: tailnet" "cgnat.txt:1: addr" "i
             "idserial.txt:1: usbserial" "rfc.txt:1: url" "mxc.txt:1: ttymxc" "undo.txt:1: container" \
             "stop.txt:1: container" "cstop.txt:1: container" "back.txt:1: container" "prompt.txt:1: prompt" \
             "getty.txt:1: prompt" "sn.txt:1: usbserial" "sn2.txt:1: usbserial" "gettyfq.txt:1: prompt" "promptfq.txt:1: prompt"; do
-    if printf '%s\n' "$out" | grep -qF -- "$want"; then ok "X2 reports $want"; else bad "X2 missing $want"; fi
+    if grep -qF -- "$want" <<<"$out"; then ok "X2 reports $want"; else bad "X2 missing $want"; fi
 done
 for leak in armadillo-x2 tail1a2b3c 100.64 fd7a 2001:db8 00:11:22 A50285BI console-host ttymxc1 demo-app demo-a demohost ZQ9X lab.example; do
-    if printf '%s\n' "$out" | grep -qF -- "$leak"; then bad "X2 output leaks $leak"; else ok "X2 no leak of $leak"; fi
+    if grep -qF -- "$leak" <<<"$out"; then bad "X2 output leaks $leak"; else ok "X2 no leak of $leak"; fi
 done
 python3 -I "$tool" --fix "$tmp/x2" >/dev/null 2>&1
 if grep -qxF 'SerialNumber: <serial>' "$tmp/x2/sn.txt" && grep -qxF 'SerialNumber=<serial> next' "$tmp/x2/sn2.txt"; then ok "--fix keeps the SerialNumber keyword, replaces the value"; else bad "SerialNumber --fix result"; fi
