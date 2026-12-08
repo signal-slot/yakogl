@@ -6,6 +6,9 @@
 Usage:
   tools/cts/pi4-session-readme.py --commit <full sha> [--tree FILE]
       [--times TSV] [--causes TSV] [--note TEXT]... [-o README.md] SESSION_DIR
+  tools/cts/pi4-session-readme.py --commit <full sha> --slice RECORDS_DIR
+      --date YYYY-MM-DD --labels "A1 B2 ..." --session NAME [--log-root DIR]
+      [--replaces NAMES] [--variant WORD] [--tree FILE] [--times TSV]
   tools/cts/pi4-session-readme.py --self-test
 
 SESSION_DIR is tools/cts/log/<date>-pi4-gles3-<sha8>-rowsAA-BB/ with a
@@ -31,6 +34,20 @@ skipped. A line whose LABEL is not an image of the tree, or with other than
 four columns, or an empty LABEL, CASE or CAUSE, is refused. The README gets a
 '## Refusing cases' section (table: image, case, cause, issue) after the image
 table. Without --causes the README is unchanged.
+
+--slice (the form a session lands in, tools/cts/log/README.md "The slice
+format"): RECORDS_DIR is the session's records/pi4/<...> directory with a
+<LABEL>.console.txt per label and optionally cycles.txt. The tool creates
+LOG_ROOT/<date>-pi4-gles3-<sha8>-<session>/ (LOG_ROOT defaults to
+tools/cts/log) with the redacted consoles of --labels, cycles.txt, a README.md
+(this tool's table), slice.txt (board=pi4, set=gles3, commit, date,
+result=cases, listed=all, scope = the labels that ran) and cases.tsv (written
+by `slices.py cases`), then runs `slices.py check` on it and fails, removing
+the directory, if the check fails. Every console must carry a 'v3d_deqp:
+build <id>' line naming --commit; a console that names another commit, or
+none, is refused and nothing is written. A directory that already exists is
+refused. The tallies are scratch (the README is built from them) and are not
+kept: the slice's results are cases.tsv.
 
 A cut (docs/es3/board-recipe-pi4.md section 6): an image dEQP aborted whose
 label the tree has since cut after the abort trigger, the cases it never
@@ -271,6 +288,111 @@ def build(sessdir, commit, tree, times, notes, others=(), mustpass=None, causes=
     return text
 
 
+BUILD = re.compile(r"v3d_deqp: build ([0-9a-f]{6,40})\b")
+IPV4 = re.compile(r"(?<![\w.-])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+
+
+def redact(text):
+    """the private details PRIVATE names, replaced; the same words as board.sh"""
+    text = re.sub(r"/(?:home|Users)/[^\s'\"]*", "<home>", text)
+    text = re.sub(r"[\w.-]+\.ts\.net", "<host>", text)
+    text = re.sub(r"/dev/tty\S*", "<serial>", text)
+    return IPV4.sub("<addr>", text)
+
+
+def slice_text(title, sha, date, labels, replaces, variant):
+    lines = [
+        "# SPDX-License-Identifier: Apache-2.0",
+        "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.",
+        "# " + title,
+        "board=pi4", "set=gles3", "commit=" + sha, "date=" + date,
+        "result=cases", "listed=all",
+        "scope=images %s of tools/cts/pi4-gles3-tree.txt" % " ".join(labels),
+    ]
+    if replaces:
+        lines.append("replaces=" + replaces)
+    if variant:
+        lines.append("variant=" + variant)
+    return "\n".join(lines) + "\n"
+
+
+def write_slice(records, sha, date, labels, session, log_root, tree, times=None,
+                notes=(), replaces="", variant="", mustpass=None):
+    """Create LOG_ROOT/<date>-pi4-gles3-<sha8>-<session>/ from a records dir;
+    return its path. Nothing is left behind on a refusal."""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
+        raise SystemExit("--date: YYYY-MM-DD")
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", session or ""):
+        raise SystemExit("--session: lower case words joined by '-'")
+    tree_l = tree_labels(tree)
+    if not labels:
+        raise SystemExit("--labels: no label")
+    for lab in labels:
+        if lab not in tree_l:
+            raise SystemExit("label not in the tree: %s" % lab)
+    if len(set(labels)) != len(labels):
+        raise SystemExit("--labels: a label twice")
+    texts = {}
+    for lab in labels:
+        p = os.path.join(records, lab + ".console.txt")
+        if not os.path.isfile(p):
+            raise SystemExit("%s: no %s.console.txt" % (records, lab))
+        with open(p, encoding="utf-8", errors="replace") as f:
+            t = f.read().replace("\r", "").replace("\0", "")
+        ids = set(BUILD.findall(t))
+        if not ids:
+            raise SystemExit("%s.console.txt names no commit (no 'v3d_deqp: build <id>' line)" % lab)
+        for i in sorted(ids):
+            if not (sha.startswith(i) or i.startswith(sha[:8])):
+                raise SystemExit("%s.console.txt names commit %s, not %s" % (lab, i, sha[:8]))
+        texts[lab] = redact(t)
+        m = PRIVATE.search(texts[lab])
+        if m:
+            raise SystemExit("%s.console.txt holds a private detail %r after redaction" % (lab, m.group(0)))
+    name = "%s-pi4-gles3-%s-%s" % (date, sha[:8], session)
+    d = os.path.join(log_root, name)
+    if os.path.exists(d):
+        raise SystemExit("%s exists" % d)
+    os.makedirs(d)
+    try:
+        for lab, t in texts.items():
+            with open(os.path.join(d, lab + ".console.txt"), "w", encoding="utf-8") as f:
+                f.write(t)
+        cyc = os.path.join(records, "cycles.txt")
+        if os.path.isfile(cyc):
+            with open(cyc, encoding="utf-8", errors="replace") as f:
+                t = redact(f.read())
+            with open(os.path.join(d, "cycles.txt"), "w", encoding="utf-8") as f:
+                f.write(t)
+        env = dict(os.environ, PI4_TREE=os.path.abspath(tree),
+                   PI4_MUSTPASS=os.path.abspath(mustpass or os.path.join(HERE, "gles3-mustpass.txt")))
+        subprocess.run(["bash", os.path.join(HERE, "pi4-session-tally.sh"), d],
+                       stdout=subprocess.DEVNULL, check=False, env=env)
+        talls = [os.path.join(d, lab + ".tally.txt") for lab in labels]
+        if not all(os.path.isfile(t) for t in talls):
+            raise SystemExit("pi4-session-tally.sh wrote no tally for every label")
+        readme = build(d, sha, tree, read_times(times), list(notes) + [
+            "The tallies are not kept in this slice; `cases.tsv` is its result "
+            "(`python3 -I tools/cts/slices.py check` reads `slice.txt` and `cases.tsv`)."],
+            mustpass=mustpass or os.path.join(HERE, "gles3-mustpass.txt"))
+        for t in talls:
+            os.remove(t)
+        with open(os.path.join(d, "README.md"), "w", encoding="utf-8") as f:
+            f.write(readme)
+        with open(os.path.join(d, "slice.txt"), "w", encoding="utf-8") as f:
+            f.write(slice_text("%s: Pi 4 dEQP-GLES3 images %s at %s" % (
+                name, " ".join(labels), sha[:8]), sha, date, labels, replaces, variant))
+        sl = os.path.join(HERE, "slices.py")
+        for sub in ("cases", "check"):
+            r = subprocess.run([sys.executable, "-I", sl, sub, d], capture_output=True, text=True)
+            if r.returncode:
+                raise SystemExit("slices.py %s failed:\n%s%s" % (sub, r.stdout, r.stderr))
+    except BaseException:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    return d
+
+
 def self_test():
     sha = "ab" * 20
     fails = []
@@ -417,16 +539,31 @@ def main():
     ap.add_argument("--board", choices=("pi4", "reterminal", "cm4"),
                     help="board of the session (default: from the dir name; "
                     "reterminal/cm4 name the reTerminal (CM4) in the README)")
+    ap.add_argument("--slice", metavar="RECORDS_DIR",
+                    help="write the session as a slice from this records/pi4 directory")
+    ap.add_argument("--date", help="run day YYYY-MM-DD (with --slice)")
+    ap.add_argument("--labels", help="space-separated image labels that ran (with --slice)")
+    ap.add_argument("--session", help="session suffix of the slice name (with --slice)")
+    ap.add_argument("--log-root", default=os.path.join(HERE, "log"),
+                    help="where the slice directory is created (default tools/cts/log)")
+    ap.add_argument("--replaces", default="", help="slice.txt replaces= (with --slice)")
+    ap.add_argument("--variant", default="", help="slice.txt variant= (with --slice)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("dir", nargs="?")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
-    if not a.dir or not a.commit:
-        ap.error("SESSION_DIR and --commit are required")
+    if not a.commit or not (a.dir or a.slice):
+        ap.error("SESSION_DIR (or --slice RECORDS_DIR) and --commit are required")
     sha = a.commit.lower()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         ap.error("--commit needs a full 40-digit sha")
+    if a.slice:
+        if a.dir or not (a.date and a.labels and a.session):
+            ap.error("--slice needs --date, --labels and --session, and no SESSION_DIR")
+        print(write_slice(a.slice, sha, a.date, a.labels.split(), a.session, a.log_root,
+                          a.tree, a.times, a.note, a.replaces, a.variant, a.mustpass))
+        return 0
     text = build(a.dir, sha, a.tree, read_times(a.times), a.note, a.others, a.mustpass,
                  read_causes(a.causes, tree_labels(a.tree)), board=a.board)
     if a.output == "-":

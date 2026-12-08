@@ -826,6 +826,28 @@ refusals, by step 5 with `--refuse-file`.
    directories are read). `tools/cts/pi4-session-readme-selftest.sh` is its
    test.
 
+   How a session's result lands (from 2026-12-06 a board result is only its
+   slice directory): after the session, from the host that holds
+   `records/pi4/<session>/` (the raw consoles and `cycles.txt`, gitignored):
+
+   ```sh
+   python3 -I tools/cts/pi4-session-readme.py --commit <full 40-hex sha> \
+       --slice records/pi4/<session> --date <YYYY-MM-DD> \
+       --labels "<LABEL> <LABEL> ..." --session <name> [--times <TSV>]
+   ```
+
+   It creates `tools/cts/log/<date>-pi4-gles3-<sha8>-<name>/` (for example
+   `2026-12-08-pi4-gles3-fda6c26f-fixed-a`; the acceptance glob is
+   `*-pi4-gles3-<sha8>-*`) with the redacted `<LABEL>.console.txt` of the
+   labels that ran, `cycles.txt`, a README, `slice.txt` (`board=pi4`,
+   `set=gles3`, `commit`, `date`, `result=cases`, `listed=all`, `scope`)
+   and `cases.tsv` (written by `slices.py cases`), then runs `slices.py
+   check` and fails if it fails. Every console must carry its `v3d_deqp:
+   build <id>` line naming `--commit`; a records directory whose consoles
+   name another commit is refused and nothing is written. **One pull request
+   per session, adding only that slice directory**; no count or score goes
+   into a document.
+
    ```sh
    python3 tools/cts/check-pi4-gles3-log.py --commit <full 40-hex sha> \
        --tree tools/cts/pi4-gles3-tree.txt tools/cts/log/<session> ...
