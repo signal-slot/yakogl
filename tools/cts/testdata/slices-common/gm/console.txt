@@ -1,0 +1,36 @@
+00:00:00 glmark2: upstream 22c527cb (2023.01), size 800x600, args ""
+00:00:00 [build] use-vbo=false: FPS: 333 FrameTime: 3.000 ms
+00:00:01 [build] use-vbo=true: FPS: 213 FrameTime: 4.700 ms
+00:00:02 [texture] texture-filter=nearest: FPS: 156 FrameTime: 6.400 ms
+00:00:03 [texture] texture-filter=linear: FPS: 123 FrameTime: 8.100 ms
+00:00:04 [texture] texture-filter=mipmap: FPS: 102 FrameTime: 9.800 ms
+00:00:05 [shading] shading=gouraud: FPS: 87 FrameTime: 11.500 ms
+00:00:06 [shading] shading=blinn-phong-inf: FPS: 76 FrameTime: 13.200 ms
+00:00:07 [shading] shading=phong: FPS: 67 FrameTime: 14.900 ms
+00:00:08 [shading] shading=cel: FPS: 60 FrameTime: 16.600 ms
+00:00:09 [bump] bump-render=high-poly: FPS: 55 FrameTime: 18.300 ms
+00:00:10 [bump] bump-render=normals: FPS: 50 FrameTime: 20.000 ms
+00:00:11 [bump] bump-render=height: FPS: 46 FrameTime: 21.700 ms
+00:00:12 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: FPS: 43 FrameTime: 23.400 ms
+00:00:13 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: FPS: 40 FrameTime: 25.100 ms
+00:00:14 [pulsar] light=false:quads=5:texture=false: FPS: 37 FrameTime: 26.800 ms
+00:00:15 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: FPS: 35 FrameTime: 28.500 ms
+00:00:16 [desktop] effect=shadow:windows=4: FPS: 33 FrameTime: 30.200 ms
+00:00:17 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 31 FrameTime: 31.900 ms
+00:00:18 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: FPS: 30 FrameTime: 33.600 ms
+00:00:19 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 28 FrameTime: 35.300 ms
+00:00:20 [ideas] speed=duration: FPS: 27 FrameTime: 37.000 ms
+00:00:21 [jellyfish] <default>: FPS: 26 FrameTime: 38.700 ms
+00:00:22 [terrain] <default>: FPS: 25 FrameTime: 40.400 ms
+00:00:23 [shadow] <default>: FPS: 24 FrameTime: 42.100 ms
+00:00:24 [refract] <default>: FPS: 23 FrameTime: 43.800 ms
+00:00:25 [conditionals] fragment-steps=0:vertex-steps=0: FPS: 22 FrameTime: 45.500 ms
+00:00:26 [conditionals] fragment-steps=5:vertex-steps=0: FPS: 21 FrameTime: 47.200 ms
+00:00:27 [conditionals] fragment-steps=0:vertex-steps=5: FPS: 20 FrameTime: 48.900 ms
+00:00:28 [function] fragment-complexity=low:fragment-steps=5: FPS: 20 FrameTime: 50.600 ms
+00:00:29 [function] fragment-complexity=medium:fragment-steps=5: FPS: 19 FrameTime: 52.300 ms
+00:00:30 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 19 FrameTime: 54.000 ms
+00:00:31 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: FPS: 18 FrameTime: 55.700 ms
+00:00:32 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: FPS: 17 FrameTime: 57.400 ms
+00:01:00                                   glmark2 Score: 187
+00:01:00 glmark2: score 187: 33 scenes ran, 0 failed, 0 unsupported (33 list entries)
