@@ -4,68 +4,47 @@
 #
 # Owner rules for the HOST-ONLY not-pass list (tools/cts/host-gles3-tally.py
 # --owners / --apply-owners; tools/cts/README.md 2b). The first rule that
-# matches a row wins: specific rules first. Rows of the part files at 26d1c4a2
-# (docs/es3/host-gles3-part-{v3d,powervr}.tsv); the vivante rules are the
-# tally item's. A note "fixed at <sha>" means a commit after 26d1c4a2 changes
-# the answer; the rows move at the next host run.
+# matches a row wins: specific rules first, a rule with an empty message_re
+# only after the rules it would shadow. Written for the part files at
+# 63e18b57c (docs/es3/host-gles3-part-{powervr,vivante,v3d}.tsv). Owners are
+# open plans (#428 Pi 4 / V3D ES3, #431 GC7000UL host ES3, #325/#350 PowerVR
+# host ES3, #339 RC8 multisample, #368 RC14 draw buffers), 'allowed' (a
+# refusal the ES 3.0 mustpass permits) or 'host-artefact' (a docs/notes/
+# entry says the row is the host's alone). A note "fixed at <sha>" means a
+# commit after 63e18b57c changes the answer; the rows move at the next host
+# run.
 #
-# --- NotSupported rows the ES 3.0 mustpass permits (an extension, or a sample count above GL_MAX_SAMPLES)
+# --- NotSupported rows the ES 3.0 mustpass permits (an extension, a format ES 3.0 does not make renderable, or a sample count above GL_MAX_SAMPLES)
 *		ASTC not supported	allowed	none	ASTC is no ES 3.0 format
 *		GL_EXT_draw_buffers_indexed (is )?not supported	allowed	none	extension (draw_buffers_indexed, state_query.indexed, negative_api.fragment *i)
 *		GL_KHR_blend_equation_advanced not supported	allowed	none	extension
 *		GL_EXT_texture_sRGB_RG?8 is not supported	allowed	none	extension
 *	\.fbo\.multiview\.	Multiview is not supported	allowed	none	GL_OVR_multiview, an extension
-*	\.(multisample\.fbo_8_samples|fbo\.msaa\.8_samples)\.	Maximum sample count|Sample count not supported	allowed	none	8 samples: above GL_MAX_SAMPLES 4 once #339 raises it from 1 (the V3D's one mode is 4x)
-powervr		^Format not supported|requires GL_EXT_color_buffer_float|Unsupported attachment format|Renderbuffer format not supported	allowed	none	32-bit float and R11F_G11F_B10F targets: #360 decided the PowerVR does not claim GL_EXT_color_buffer_float (RC1 Float targets)
+*		^Format not supported|requires GL_EXT_color_buffer_float|Unsupported attachment format|Renderbuffer format not supported	allowed	none	32-bit float, 16-bit float and R11F_G11F_B10F targets need GL_EXT_color_buffer_float, which none of the three exposes
+*	\.fbo\.msaa\.\d_samples\.rgba16f$	Sample count not supported	allowed	none	RGBA16F is not colour-renderable in ES 3.0 (GL_EXT_color_buffer_float)
+*	\.(multisample\.fbo_8_samples|fbo\.msaa\.8_samples)\.	Maximum sample count|Sample count not supported	allowed	none	8 samples: above GL_MAX_SAMPLES 4 (the V3D's one mode is 4x)
+*	\.fbo\.blit\.depth_stencil\..*stencil_index8	Separate depth and stencil buffers not supported	allowed	none	GL_FRAMEBUFFER_UNSUPPORTED for separate depth and stencil images is permitted by ES 3.0 4.4.4.2 (GL_EXT_separate_depth_stencil is no ES 3.0 extension)
 #
-# --- G7 program binaries (this plan)
-*	\.shader_api\.program_binary\.|\.state_query\.shader\.program_binary$		G7	#364	GL_NUM_PROGRAM_BINARY_FORMATS 0 (src/gl/es3.rs)
+# --- host artefacts (docs/notes/)
+v3d	\.texture\.units\.	GL_OUT_OF_MEMORY	new	host-artefact	the host runner's 48 MiB V3D carve-out; the Pi 4 image that runs texture.units lends 112 MiB (docs/notes/v3d-host-oom.md)
 #
-# --- ETC2/EAC (#354): the six decoded names were not in GL_COMPRESSED_TEXTURE_FORMATS, and the V3D refused its two listed ETC2 names at upload
-*	\.texture\.(wrap|format)\.	Compressed texture format not supported	RC2	#354	fixed at 455c3bb5 (docs/notes/etc2-eac.md section 7)
-v3d	\.texture\.(wrap|format\.compressed)\.etc2_	Set texturing state: .*GL_INVALID_OPERATION	RC2	#354	fixed at 455c3bb5 (V3D_SAMPLED_TEXFMTS holds the ETC2 block classes)
+# --- RC14 four draw buffers (#368): DRAW_TARGETS 3 on the V3D and the GC7000UL
+*	\.fragment_out\.random\.	Compile failed	RC14	#368	an output location past GL_MAX_DRAW_BUFFERS 3: the link refuses the four-output program
+powervr	\.fragment_out\.random\.(24|67|94|96)$	glDrawElements: .*GL_INVALID_OPERATION	RC14	#325/#350	integer mix of four draw buffers the three-slot mixed key did not carry; fixed at e8b76d364 and a86d744bb (tests/pvr_multi_key_mix4.rs)
+powervr	\.fragment_out\.random\.	glDrawElements: .*GL_INVALID_FRAMEBUFFER_OPERATION	RC14	#325/#350	four targets past the pixel's output registers refused at the draw (docs/notes/pvr-mrt4-budget.md; a86d744bb spills them to tile buffers)
 #
-# --- float targets (#360)
-v3d		^Format not supported|requires GL_EXT_color_buffer_float|Unsupported attachment format|Renderbuffer format not supported	RC1	#360	32-bit float and R11F_G11F_B10F targets want GL_EXT_color_buffer_float (V3D, feature color-buffer-float)
+# --- multisample (#339): GL_MAX_SAMPLES 1 on the V3D and the GC7000UL; the PowerVR has no multisample window
+*	\.multisample\.default_framebuffer\.	No multisample buffers	RC8	#339	the window config has no sample buffers
+*	\.negative_api\.buffer\.(blit_framebuffer_multisample|read_pixels_fbo_format_mismatch)$	Got invalid error	RC8	#339	the case's 4-sample renderbuffer is refused, so the expected error differs
+*	\.(multisample\.fbo_4_samples|fbo\.msaa\.[24]_samples|fbo\.completeness\.samples|rasterization\.fbo\.rbo_multisample_4)\.		RC8	#339	4 samples (fbo.msaa 'Got GL_INVALID_OPERATION' at es3fFboTestCase.cpp:154 included)
 #
-# --- vivante (GC7000UL) rows: the tally item. Above the generic rules where they must win.
-vivante	\.negative_api\.buffer\.clear_buffer(u?iv)$		RC17	#335/#355	clearBuffer{iv,uiv} on a 128-bit target answers the wrong error
-vivante	\.state_query\.fbo\.framebuffer_attachment_component_type$		RC1	#335/#355	128-bit attachment refused by name, so the component-type query errors
-vivante	\.negative_api\.buffer\.(read_pixels_fbo_format_mismatch|blit_framebuffer_multisample)$		RC8	#339	multisample and read-buffer format pairs (GL_MAX_SAMPLES 1)
-vivante	\.uniform_api\.random\.(21|83)$	Compile failed	RC13	unowned	GC7000UL compiler refuses the program (RC10 limits or RC13 GLSL; reason not in the part file)
-vivante	\.transform_feedback\.random_full_array_capture\.	Compile failed	RC4	unowned	empty info log (RC4); GC7000UL compiler
-vivante	\.texture\.shadow\.	Failed to compile shader	RC5	unowned	shadow-sampler look-up refused by the GC7000UL compiler
-vivante	\.shaders\.(texture_functions|random)\.	Failed to compile shader	RC13	unowned	look-up (grad, offset, proj, texelFetchOffset, textureSize) refused by the GC7000UL compiler
-vivante	\.(fbo|fragment_out|pbo)\..*	(Format not supported|Unsupported attachment format|Renderbuffer format not supported)	RC1	#335/#355	float and 128-bit formats refused by name in src/vivante
-vivante	\.(fragment_out\.(basic|array|random)|fbo\.(blit\.conversion|color|completeness\.renderable|render)|pbo\.renderbuffer|read_pixels\.(skip|rowlength|alignment))\.		RC1	#335/#355	integer 64/128-bit target or draw refused (GL_INVALID_OPERATION; docs/notes/gc-int64-mixed-targets.md, gc-128bit-render-targets.md)
-vivante	\.shaders\.(builtin_functions|derivate)\.	GL_INVALID_OPERATION	RC1	#335/#355	executor/derivate draw into 128-bit or float targets refused
-vivante	\.texture\.format\.sized\.	Texture upload failed	RC2	#354	32-bit integer and float texture upload (rgb32i etc.)
-vivante	\.fbo\.blit\.depth_stencil\.	GL_INVALID_OPERATION	RC8	unowned	depth/stencil blit refused on the GC7000UL (as the V3D, docs/notes/blit-depth-window.md)
-vivante	\.texture\.units\.	Set .* image data: .*GL_INVALID_OPERATION	new	unowned	texture upload answers GL_INVALID_OPERATION in a 2/4/8-unit combination; cause not read
+# --- V3D (#428)
+v3d	\.(uniform_api\.random\.83|shaders\.metamorphic\.synthetic\.variant_3)$	Compile failed	RC13	#428	V3D code generator OutOfScratch; fixed at eba55f88a (v3d: uniform_api.random.83 and metamorphic variant_3 link in the default 4 MiB scratch; tests/es3_scratch_v3d_host.rs)
 #
-# --- multisample (#339): GL_MAX_SAMPLES 1 at 26d1c4a2
-*	\.(multisample|fbo\.msaa|fbo\.completeness\.samples|rasterization\.fbo\.rbo_multisample_4)\.		RC8	#339	4 samples (fbo.msaa 'Got GL_INVALID_OPERATION' at es3fFboTestCase.cpp:154 included)
-*	\.negative_api\.buffer\.blit_framebuffer_multisample$		RC8	#339	multisample blit errors
-#
-# --- separate depth and stencil images (#354, src/gl/framebuffer.rs)
-*	\.fbo\.blit\.depth_stencil\..*stencil_index8	Separate depth and stencil buffers not supported	RC17	#354	GL_FRAMEBUFFER_UNSUPPORTED for separate depth and stencil (RC17 Left)
-#
-# --- this plan: glReadPixels format/type checks (item fix-readpixels)
-*	\.negative_api\.buffer\.read_pixels_fbo_format_mismatch$		new	#364	glReadPixels format/type pair of the read buffer
-#
-# --- PowerVR mixed integer targets (#361)
-powervr	\.fragment_out\.random\.	glDrawElements: .*GL_INVALID_OPERATION	RC1	#361	an integer target beside other targets refused (mrt_layout)
-#
-# --- V3D varyings (#359): MAX_VARYING_VECTORS 8 and 24 fragment input scalars at 26d1c4a2
-v3d	\.transform_feedback\.		RC10	#359	fixed at 6581f22b: draws over 24 inputs no longer refused (render GL_INVALID_OPERATION), programs over 8 vectors link (the 'Capturing arrays' NotSupported is dEQP's answer to a failed link)
-#
-# --- unowned causes (issue texts in the triage report)
-*	\.shaders\.builtin_functions\.	Failed to set up framebuffer object: .*GL_INVALID_ENUM	RC14	unowned	mat4/mat4x2/mat4x3 outputs attach GL_COLOR_ATTACHMENT3; DRAW_TARGETS is 3
-*	\.fragment_out\.random\.	After framebuffer setup: .*GL_INVALID_ENUM	RC14	unowned	a fourth target, GL_COLOR_ATTACHMENT3 (docs/notes/v3d-fragment-out.md G5)
-v3d	\.shaders\.builtin_functions\.precision\.	Error in draw: .*GL_INVALID_OPERATION	RC10	unowned	GL_MAX_RENDERBUFFER_SIZE 4096 (src/gl/state.rs) but the V3D refuses a target over MAX_TARGET 2048 (-ENOTSUP); dEQP's executor draws min(4096, values) wide
-v3d		GL_OUT_OF_MEMORY	new	unowned	V3D host GPU memory runs out (texture.units cube uploads and draws, two builtin_functions renderbuffers)
-v3d	\.fbo\.blit\.depth_stencil\.	GL_INVALID_OPERATION	RC8	unowned	V3D has no ds_write / stencil_resolve entry (docs/notes/v3d-fbo-blit.md G6a)
-*	\.fbo\.invalidate\.(sub|whole)\.unbind_blit_	GL_INVALID_OPERATION	RC8	unowned	depth and stencil blit into the window refused (src/gl/blit.rs, docs/notes/blit-depth-window.md)
-v3d	\.shaders\.texture_functions\.texture(proj)?grad(offset)?\.[iu]?sampler3d_	draw: .*GL_INVALID_OPERATION	RC2	unowned	the V3D refuses the draw of a gradient look-up on a 3D sampler (cause not read to the line)
-v3d	\.(uniform_api\.random\.83|shaders\.metamorphic\.synthetic\.variant_3)$	Compile failed	RC13	unowned	V3D code generator: Program(Select(OutOfScratch)) (tools/cts/log/2026-11-pi4-gles3-c/UA1.console.txt, 2026-11-pi4-gles3-b/S16.console.txt)
-powervr	\.uniform_api\.random\.83$	Compile failed	RC13	unowned	PowerVR code generator refuses the program (reason not in the part file)
+# --- GC7000UL (#431)
+vivante	\.uniform_api\.random\.83$	Compile failed	RC13	#431	constant registers past the 320 the GC7000UL has
+vivante	\.texture\.shadow\.	Failed to compile shader	RC5	#431	shadow-sampler look-up refused by the GC7000UL compiler
+vivante	\.shaders\.(texture_functions|random)\.	Failed to compile shader	RC13	#431	look-up (grad, offset, proj, texelFetchOffset, textureSize) refused by the GC7000UL compiler
+vivante	\.negative_api\.buffer\.blit_framebuffer$	Got invalid error	RC8	#431	glBlitFramebuffer answers another error than the case expects on the GC7000UL
+vivante	\.shaders\.(builtin_functions|derivate)\.	GL_INVALID_OPERATION	RC1	#431	executor/derivate draw into 128-bit or float targets refused
+vivante	\.(fragment_out\.(basic|array|random)|fbo\.(blit\.conversion|color|render)|pbo\.renderbuffer|read_pixels\.(skip|rowlength|alignment))\.	GL_INVALID_OPERATION|Got unexpected error	RC1	#431	64/128-bit integer target or draw refused (docs/notes/gc-int64-mixed-targets.md, gc-128bit-render-targets.md)
