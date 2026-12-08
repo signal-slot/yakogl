@@ -1,0 +1,4 @@
+# synthetic: slices.py-style rows of a reTerminal (CM4) session
+2026-12-01-reterminal-pi4-gles3-1234abcd-rows00-15/T08.console.txt:Fail dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth24_stencil8
+2026-12-01-reterminal-pi4-gles3-1234abcd-rows00-15/T09.console.txt:NotSupported dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8
+2026-12-01-reterminal-pi4-gles3-1234abcd-rows00-15/T08.console.txt:Pass dEQP-GLES3.functional.texture.shadow.2d.linear.less_depth24_stencil8
