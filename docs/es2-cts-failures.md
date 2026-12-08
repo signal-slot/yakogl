@@ -184,7 +184,9 @@ M.1 to M.5 below were written against the whole tree at `8ff01055`
 (`tools/cts/log/2026-11-24-t6-gles2-S<n>-8ff01055/`) with 18 rows rerun at
 `c8fbf34e` (`tools/cts/log/2026-11-26-t6-gles2-R406-c8fbf34e/`, whose
 `replaces=` makes each of its chunks stand in for the chunk of the same label
-in the S1, S3 and S4 slices). Each slice since 2026-11-15 has a
+in the S1, S3 and S4 slices) and a rerun at `ba265ea8`
+(`tools/cts/log/2026-12-04-t6-gles2-R373b-ba265ea8/`, which replaces the
+R406 chunks of the same label; its numbers are in that slice, not here). Each slice since 2026-11-15 has a
 `refusals.tsv`: per case, the first shader or program info log in which the
 library refuses. So a cause `refused, <stage> shader: <why>` is the case's
 own compile or link refusal, the text of its `MaliError`
@@ -224,13 +226,13 @@ cite them); M.3 has the history of the fixed ones. No case that passed at
 | 2 | Missing or wrong pixels and `GL error` in chunks whose exit line counts refused draws | Fail | 0 | 0 | 0 | `fragment_ops.random` (100 Pass) | fixed with row 1 (M.3) |
 | 3 | A depth or stencil object drawn in another framebuffer's pair refused at the draw | Fail | 0 | 0 | 0 | `fbo.render.{recreate_depthbuffer,recreate_stencilbuffer,shared_depthbuffer}.*` (70 Pass) | fixed, `e918e015` (M.3) |
 | 4 | A draw failed with `GL_OUT_OF_MEMORY` (a counting defect in the frame's varying check) | ResourceError | 0 | 0 | 0 | `shaders.matrix`, `shaders.random`, `shaders.conditionals`, `fragment_ops.interaction` | fixed, `b2585cf2` (M.3) |
-| 5 | Wrong pixels from a vertex-shader cube look-up with `GL_REPEAT` and a `LINEAR` filter near a face edge, no refusal; dEQP: `Image comparison failed` | Fail | 3 | 3 | 3 | `texture.vertex.cube.filtering.linear_mipmap_linear_{linear,nearest}_repeat`, `.wrap.repeat_repeat` | open: issue #7489 (the 3 fail at `c8fbf34e` too, after `f4d444a5`) |
+| 5 | Wrong pixels from a vertex-shader cube look-up with `GL_REPEAT` and a `LINEAR` filter near a face edge, no refusal; dEQP: `Image comparison failed` | Fail | 3 | 3 | 3 | `texture.vertex.cube.filtering.linear_mipmap_linear_{linear,nearest}_repeat`, `.wrap.repeat_repeat` | fixed by `e5cae672d` (cube_noseam: a vertex stage reads a cube as six array layers; M.3, the R373b slice); issue #7489 |
 | 6 | An incomplete cube map refused at the draw | Fail | 0 | 0 | 0 | `texture.completeness.cube.*` (21 Pass) | fixed, `c50f2c41` (M.3) |
 | 7 | An error code other than the one the case expects (`Got invalid error`), in cases that build a program from dEQP's smallest shader pair first; the vertex shader `void main (void) { gl_Position = vec4(0.0); }` does not compile and the cases print no info log | Fail | 20 | 8 | 0 | `negative_api.shader.{get_active_attrib,get_active_uniform,get_attrib_location,get_uniform_location}` 4, `negative_api.vertex_array.{draw_arrays,draw_elements}{,_incomplete_primitive}` 4 | fixed: the 8 Pass at `c8fbf34e` (the no-attribute draw `7987ed88`, issue #11328); 12 passed at `8ff01055` already |
 | 8 | `GL_INVALID_OPERATION` at a draw (an unread attribute between read ones, a matrix column beyond column 0) | Fail | 0 | 0 | 0 | `default_vertex_attrib.{mat2,mat3}`, `shaders.random`, `shaders.operator`, `fragment_ops.interaction` | fixed, `24c04082` (M.3) |
 | 9 | Wrong pixels from a mipmapped cube map | Fail | 0 | 0 | 0 | `texture.mipmap.cube.{basic,bias,projected}.linear_*` (28 Pass) | fixed, `0afaf24d`, `0c3a7729` (M.3) |
 | 10 | A query value: `current_program_binding_*` 3 (`expected GL_TRUE`), `state_query.shader.{delete_status,program_active_uniform_types,program_validate_status,shader_compile_status}` 4 (`got invalid value`; the log of `delete_status` reads compile status 0 for the vertex shader of row 7). At `c8fbf34e` only `program_active_uniform_types` fails: its fragment shaders of a float, vec, mat or sampler uniform are compiler refusals (IrIndex, the mediump fragment uniform, the highp sampler, the texture coordinate) that the library prints on stderr, but dEQP reads no info log, so `refusals.tsv` has none | Fail | 7 | 7 | 1 | `state_query` | 6 Pass at `c8fbf34e` (issue #11328); `program_active_uniform_types`: the compiler refusals of issue #11251 |
-| 11 | `shader_api.compile_link.{compile_vertex_shader,link_vertex_fragment}` 2 (`checkCompileStatus` fails on the vertex shader of row 7); `shaders.texture_functions.vertex.texturecubelod` 1 (`Fail`, wrong pixels) | Fail | 3 | 3 | 1 | `shader_api`, `shaders.texture_functions` | `compile_link`: the 2 Pass at `c8fbf34e` (issue #11328); `texturecubelod`: still `Fail` after `f4d444a5`, issue #7489 |
+| 11 | `shader_api.compile_link.{compile_vertex_shader,link_vertex_fragment}` 2 (`checkCompileStatus` fails on the vertex shader of row 7); `shaders.texture_functions.vertex.texturecubelod` 1 (`Fail`, wrong pixels) | Fail | 3 | 3 | 1 | `shader_api`, `shaders.texture_functions` | `compile_link`: the 2 Pass at `c8fbf34e` (issue #11328); `texturecubelod`: fixed by `e5cae672d` (the R373b slice), issue #7489 |
 | 12 | A feature the context does not offer: `EXT_clip_control` 8, no multisample buffers 16, `EXT_multisampled_render_to_texture` 1, no compressed format with sub-image updates 9: the 34 of section C | NotSupported | 34 | 34 | 34 | `clip_control`, `multisample`, `multisampled_render_to_texture`, `negative_api.texture` | accepted (section C) |
 | 13 | `rasterization.interpolation.basic.lines`, `.projected.lines`, `.projected.lines_wide`: the Pi 4's three of section C | QualityWarning | 3 | 3 | 3 | `rasterization` | accepted (section C) |
 | 14 | Wrong pixels after a colour attachment without alpha is rebound next to a stencil buffer (`Image comparison failed`); the four passed at `37305608` and fail since `a2482523` | Fail | 4 | 4 | 0 | `fbo.render.recreate_colorbuffer.rebind_{rbo_rgb565,tex2d_rgb}_{stencil_index8,depth_component16_stencil_index8}` | fixed: the 4 Pass at `c8fbf34e` (`c4df367f`, issue #11329; M.3) |
@@ -458,6 +460,16 @@ Mali mock before the board saw it:
   current-value element as RGBA32F) change descriptor words only; none of
   their cases is in these rows (`default_vertex_attrib` is T6S1R03).
 
+**Rerun R373b (`2026-12-04-t6-gles2-R373b-ba265ea8`, origin/main `ba265ea8`,
+the `texture.vertex` and `shaders.texture_functions` rows of the tree; one
+boot, no kernel line).** The vertex cube cases still `Fail` at `c8fbf34e`
+(M.1 row 5 and `texturecubelod`) are fixed by `e5cae672d` (cube_noseam),
+active in a `report-es2` build; so `texture.vertex` has no Fail left. The
+`texture_functions.fragment.*` cases still fail: the compiler refuses each
+(`a texture look-up other than texture2D(sampler2D, coordinate) ... is not
+lowered yet`), plan #400's. The `recreate_colorbuffer.rebind_*` cases
+(T6S1R06) were not in this run. The numbers are in the slice directory.
+
 **Rerun (`2026-11-26-t6-gles2-R406-c8fbf34e`, origin/main `c8fbf34e`, 18
 rows, 5,053 cases: Pass 3,341, Fail 1,668, NotSupported 41, QualityWarning 3;
 at `8ff01055` the same rows read Pass 2,831, Fail 2,173, NotSupported 46,
@@ -467,7 +479,7 @@ no reset, the same boot id. Per row of M.1:
 
 | M.1 row | Cases | `8ff01055` | `c8fbf34e` | As forecast |
 |---|---:|---|---|---|
-| 5 | 3 | Fail 3 | Fail 3 | yes (#7489 stays open) |
+| 5 | 3 | Fail 3 | Fail 3 | yes (#7489 stays open at R406; fixed by `e5cae672d`, see R373b above) |
 | 7 | 8 | Fail 8 | Pass 8 | yes |
 | 10 | 7 | Fail 7 | Pass 6, Fail 1 | `program_active_uniform_types` stays: compiler refusals that only stderr shows |
 | 11 | 3 | Fail 3 | Pass 2, Fail 1 | `compile_link` Pass; `texturecubelod` still `Fail` |
