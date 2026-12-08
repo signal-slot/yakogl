@@ -1,0 +1,6 @@
+00:00:00 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+00:00:01 gl_test: case 1 uniform: PASS
+00:00:02 gl_test: case 2 mrt: SKIP (no 4x msaa)
+00:00:03 gl_test: case 3 blend: FAIL
+00:00:04 gl_test: case 4 tri: PASS
+00:00:09 gl_test: all: 1 of 4 cases failed (2 passed; 0 timed out; first failure case 3 at index 2; second failure case -1; 1 skipped, first skip case 2); precompiled hits 0
