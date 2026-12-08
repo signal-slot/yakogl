@@ -439,3 +439,23 @@ the one reference with a second text (section 6), is byte-equal.
   reuse FR5's narrowing. Their references (`highp_mat3_dyn_mul`,
   `struct_loop_array`, `struct_sampler_array`, `lk_struct_*`) are refused
   as before.
+
+### FR4, in part: uniform `mat2`/`mat3` columns (plan #402, item `lower-fsunif-old`)
+
+HOST-ONLY, from proto-fsunif-old's diff (two arms in `nir_fs.rs`):
+
+- `column_lanes`: the column path of a mediump `mat2` varying also takes a
+  column of a uniform matrix (an operand `Fs::uniform_dword` reads). Mesa
+  draws the same words for both: `FADD.v2f16 r1, u2.w0, r0.h00` per column,
+  then `MKVEC` and a `.h11` sum.
+- `scalar_pair`: a uniform half is a leaf of the scalar pair (like a
+  constant, not a varying lane). That gives the per-lane `FMA` chains of
+  `vec3 * mat3` and `vec2 * mat2`.
+
+`mat2_add_float` and `vec3_mat3_mul` moved to `LOWERED` (byte-equal); the
+same change makes `deqp_fsunif6_mat2_{add_float_lowp,sub_float}` and
+`deqp_mpunif_{mul_mat2_float,mul_vec2_mat2,sub_lp_mat2_float}` byte-equal.
+Still refused in B1-B4: `mat4_compmult_dyn`, `rsg_cond61` (the `.h10` swap),
+and outside this file `deqp_unifmp_vec4_mat4_mul` (four-lane chains, z
+appended to w), `deqp_fsunif6_mat4_mul_float` (Mesa's factored sum) and
+`deqp_fsunif_mat2_mul_mat2` (FAU slot interleave of two matrices).

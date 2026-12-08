@@ -60,6 +60,12 @@ const LOWERED: &[&str] = &[
      * words, each lane alone and the word packed (nir_fs.rs
      * `matrix_halves`), byte-equal */
     "mat2_div_mat2",
+    /* plan #402 lower-fsunif-old: a matrix column's halves read in place as
+     * leaves, the column sums of a uniform matrix like a varying one's
+     * (nir_fs.rs `column_lanes`), and a uniform half a leaf of a lane's
+     * scalar chain (nir_fs.rs `scalar_pair`) */
+    "mat2_add_float",
+    "vec3_mat3_mul",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -72,7 +78,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("highp_mat3_dyn_mul", TEXT_FSU),
     ("lk_struct_fo_vec4_vec3", TEXT_FSU),
     ("lk_struct_vec4_float", TEXT_FSU),
-    ("mat2_add_float", TEXT_FSU),
     ("mat4_compmult_dyn", TEXT_FSU),
     ("mat4_div_mat4", TEXT_FORM),
     ("rsg_cmp40", TEXT_FSU),
@@ -80,7 +85,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("rsg_tex65", TEXT_FSU),
     ("struct_loop_array", TEXT_FSU),
     ("struct_sampler_array", TEXT_FSU),
-    ("vec3_mat3_mul", TEXT_FSU),
 ];
 
 /// The refusal after plan #377 lower-fsunif-mat: the products of the
@@ -200,9 +204,9 @@ fn lk_struct_vec4_float() {
 /// `shaders.matrix.add.uniform_mediump_mat2_float_fragment`: `u_in0 +
 /// v_coords` of a `mediump mat2`, `res[0][1] + res[1][1]` read across the
 /// two column words (Mesa: `FADD.v2f16` per column, then `FADD.v2f16 r2,
-/// r1.h11, r0.h11`). Shape B2, step FR4 (`nir_fs.rs:12375`).
+/// r1.h11, r0.h11`). Shape B2: the uniform column takes the column path of
+/// a varying `mat2` (plan #402 lower-fsunif-old, nir_fs.rs `column_lanes`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
 fn mat2_add_float() {
     assert_matches("mat2_add_float");
 }
@@ -325,9 +329,9 @@ fn struct_sampler_array() {
 /// `shaders.matrix.mul.uniform_mediump_vec3_mat3_fragment`: a varying times
 /// a `uniform mediump mat3` (each column two words, the last half unused;
 /// nine `FMA.v2f16` reading single halves in place).
-/// Shape B3, step FR4 (`nir_fs.rs:12375`).
+/// Shape B3: the uniform halves are leaves of each lane's `FMA` chain
+/// (plan #402 lower-fsunif-old, nir_fs.rs `scalar_pair`).
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
 fn vec3_mat3_mul() {
     assert_matches("vec3_mat3_mul");
 }

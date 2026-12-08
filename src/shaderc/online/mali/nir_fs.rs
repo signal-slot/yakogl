@@ -14171,7 +14171,10 @@ fn column_lanes(f: &Fs<'_>, a: Val, b: Val) -> bool {
             && (f.pair_lane(v, None).filter(|&(_, i, w)| w <= 2 && i < 2).is_some()
                 || (f.wide(v) && matches!(f.alu_of(v), Some((Alu::Fneg, _)))))
             && f.alu_of(v).is_some_and(|(op, s)| {
-                s[..op.arity()].iter().any(|&x| f.alu_of(x).is_none() && f.input_lane(x).is_some_and(|(l, _)| mat(l)))
+                s[..op.arity()].iter().any(|&x| {
+                    f.alu_of(x).is_none()
+                        && (f.input_lane(x).is_some_and(|(l, _)| mat(l)) || f.uniform_dword(x).is_some())
+                })
             })
     };
     a != b
@@ -14248,6 +14251,7 @@ fn scalar_pair(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
             }
             (Some(_), _) => None,
             (None, Val::Const(_)) => Some(false),
+            (None, _) if f.uniform_dword(v).is_some() => Some(false),
             (None, _) => f.input_lane(v).filter(|&(loc, _)| (loc as usize) < MAX_VARYINGS).map(|_| true),
         }
     }
