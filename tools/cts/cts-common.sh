@@ -10,9 +10,14 @@
 #   tools/cts/cts-common.sh [--dry-run] <board> run <img-dir> <outdir> [<earlier outdir>]
 #   tools/cts/cts-common.sh <board> tally <outdir> [<earlier outdir>]
 #
-# <board>  am62p | pi4 | pi5 | imx8mp, as tools/board.sh names them. The boot is
-#          board.sh's default for the board (am62p uboot-tftp, pi4 tryboot,
-#          imx8mp uboot-tftp); BOARD_BOOT=kexec-dev picks the development
+# <board>  am62p | pi4 | reterminal | cm4 | pi5 | imx8mp, as tools/board.sh names
+#          them. reterminal (alias cm4: the reTerminal, a CM4, the Pi 4's SoC and
+#          GPU) builds the pi4 images and runs them through `board.sh reterminal
+#          tree` (the pi4 tryboot path, records under records/reterminal; env
+#          RETERMINAL_HOST, RETERMINAL_UART or RETERMINAL_CONSOLE_LOG, see
+#          docs/notes/reterminal-cm4.md); the tally reads them as pi4 rows. The
+#          boot is board.sh's default for the board (am62p uboot-tftp, pi4 and
+#          reterminal tryboot, imx8mp uboot-tftp); BOARD_BOOT=kexec-dev picks the development
 #          route (the i.MX8MP's crash route), whose runs are never rows.
 # build    makes the images into <img-dir>/<LABEL>/ with
 #          tools/cts/common-images.sh (its header lists the environment:
@@ -40,13 +45,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 TABLE=$HERE/common-tree.txt
 die() { echo "cts-common: $*" >&2; exit 2; }
-usage="usage: $0 [--dry-run] <am62p|pi4|pi5|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
+usage="usage: $0 [--dry-run] <am62p|pi4|reterminal|cm4|pi5|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
 
 DRY=()
 [ "${1:-}" = --dry-run ] && { DRY=(--dry-run); shift; }
 [ $# -ge 3 ] || die "$usage"
 board=$1 verb=$2
-case "$board" in am62p | pi4 | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, pi5 or imx8mp, not '$board'" ;; esac
+[ "$board" = cm4 ] && board=reterminal
+case "$board" in am62p | pi4 | reterminal | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, reterminal (cm4), pi5 or imx8mp, not '$board'" ;; esac
+# the reTerminal's images and tally rows are the Pi 4's (same SoC, GPU, load window)
+kind=$board
+[ "$board" = reterminal ] && kind=pi4
 [ -f "$TABLE" ] || die "no $TABLE"
 
 in_rows() { # in_rows INDEX SPEC: SPEC like 0,2-3 (empty: every row), tools/board.sh's rule
@@ -63,14 +72,14 @@ in_rows() { # in_rows INDEX SPEC: SPEC like 0,2-3 (empty: every row), tools/boar
 tally() { # tally OUTDIR [PREV]
     local prev=()
     [ -n "${2:-}" ] && prev=(--prev "$2")
-    python3 "$HERE/common-tally.py" "$board" "$1" "${prev[@]}"
+    python3 "$HERE/common-tally.py" "$kind" "$1" "${prev[@]}"
 }
 
 case "$verb" in
 build)
     img=$3
     shift 3
-    exec "$HERE/common-images.sh" "${DRY[@]}" "$board" "$TABLE" "$img" "$@"
+    exec "$HERE/common-images.sh" "${DRY[@]}" "$kind" "$TABLE" "$img" "$@"
     ;;
 run)
     { [ $# -ge 4 ] && [ $# -le 5 ]; } || die "$usage"

@@ -59,7 +59,7 @@ HERE=$(dirname "$0")
 # `_` in its function's name). `--check <id>` runs one: tools/check.sh gives
 # each its own row, so that a change reaches only the checks that read what
 # it changed (issue #25328). `--list` prints the ids and runs nothing.
-CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76 77)
+CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76 77 78)
 if [ "${1-}" = --list ]; then printf '%s\n' "${CHECKS[@]}"; exit 0; fi
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
@@ -1279,6 +1279,29 @@ else
     bad "board-stage-dated-selftest.sh failed"
     printf '%s\n' "$bsd_out" | tail -8 | sed 's/^/        | /'
 fi
+}
+
+# Check 78: cts-common.sh and cts-baseline.sh take reterminal (alias cm4, the
+# reTerminal, a CM4) where they take pi4: --dry-run only, no device. The images
+# listed are the Pi 4's, the run goes through `board.sh reterminal tree`.
+check_78() {
+echo
+echo "== 78. cts-common.sh / cts-baseline.sh: the reterminal (cm4) arms, dry runs"
+local b o
+for b in reterminal cm4; do
+    o=$(bash "$HERE/cts-common.sh" --dry-run "$b" build /nonexistent/img 2>&1)
+    case "$o" in *"rpi_4b"*) ok "cts-common.sh $b build --dry-run lists the pi4 images" ;; *) bad "cts-common.sh $b build --dry-run: $o" ;; esac
+    o=$(bash "$HERE/cts-common.sh" --dry-run "$b" run /nonexistent/img /nonexistent/out 2>&1)
+    case "$o" in *"board.sh reterminal: tree: 2 rows"*) ok "cts-common.sh $b run --dry-run goes through board.sh reterminal tree" ;; *) bad "cts-common.sh $b run --dry-run: $o" ;; esac
+    o=$(bash "$HERE/cts-baseline.sh" --dry-run "$b" build /nonexistent/img 2>&1)
+    case "$o" in *"BI: info"*) ok "cts-baseline.sh $b build --dry-run lists the baseline images" ;; *) bad "cts-baseline.sh $b build --dry-run: $o" ;; esac
+    o=$(bash "$HERE/cts-baseline.sh" --dry-run "$b" run /nonexistent/img /nonexistent/out 2>&1)
+    case "$o" in *"board.sh reterminal: tree: 5 rows"*) ok "cts-baseline.sh $b run --dry-run goes through board.sh reterminal tree" ;; *) bad "cts-baseline.sh $b run --dry-run: $o" ;; esac
+done
+o=$(bash "$HERE/cts-common.sh" nosuch build /x 2>&1)
+case "$o" in *reterminal*) ok "cts-common.sh usage names reterminal" ;; *) bad "cts-common.sh usage: $o" ;; esac
+o=$(bash "$HERE/cts-baseline.sh" nosuch build /x 2>&1)
+case "$o" in *reterminal*) ok "cts-baseline.sh usage names reterminal" ;; *) bad "cts-baseline.sh usage: $o" ;; esac
 }
 
 
