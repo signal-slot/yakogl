@@ -10,6 +10,9 @@
 #   x2     an Armadillo-X2 record: three record words (snvs.txt, the devmem
 #          record; the describe line has no "(pass)" after the status number),
 #          pictures judged against the imx8mp column of glmark2-pictures.txt
+#   pi5    the Raspberry Pi 5: a GT row (the gl_test console, refusals named by
+#          pi5-gltest-verdicts.sh) and a GM row (the GLMARK2 record; counters
+#          absent, not zero; no picture column: it has no screen)
 #   pi4    the Raspberry Pi 4 (tryboot) and am62p (kexec-dev): four words
 # For each case the exit code and output (the "build" line, which names the
 # checkout, left out) are compared with testdata/common-tally/expected/<case>.out.
@@ -48,6 +51,8 @@ check x2-pictures-as-x2 --gm-pictures "$X2" x2
 check x2-picture-lines --gm-picture-lines "$X2" imx8mp
 check pi4-tally pi4 --row "GM=$PI4"
 check am62p-tally am62p --row "GM=$AM"
+check pi5-gt-tally pi5 --row "GT=testdata/common-tally/pi5/20261128-1000-gl_test-53e28ab5"
+check pi5-gm-tally pi5 --row "GM=testdata/common-tally/pi5/20261128-1010-glmark2-53e28ab5"
 
 # the verdict for the imx8mp column, said in so many words
 if [ "$update" != 1 ]; then
@@ -55,6 +60,14 @@ if [ "$update" != 1 ]; then
         echo "  ok    x2 tally prints a verdict for the imx8mp column"
     else
         echo "  FAIL  x2 tally: no verdict for the imx8mp column"; fail=$((fail + 1))
+    fi
+fi
+if [ "$update" != 1 ]; then
+    if grep -q 'counters: absent in 3 of 3 scenes' "$D/expected/pi5-gm-tally.out" && grep -q 'pictures: none for the pi5' "$D/expected/pi5-gm-tally.out" \
+        && grep -q 'case 59 clearmask: REFUSED' "$D/expected/pi5-gt-tally.out"; then
+        echo "  ok    pi5 tally: counters absent (not zero), no picture column, refusals named"
+    else
+        echo "  FAIL  pi5 tally: counters, pictures or refusals not said"; fail=$((fail + 1))
     fi
 fi
 if grep -rEq '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|/home/|/Users/' "$D"; then

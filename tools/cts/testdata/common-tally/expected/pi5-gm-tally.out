@@ -1,0 +1,9 @@
+rc 0
+common-tally: pi5, 1 rows from --row
+GM glmark2 rc=0 verdict=done result=record:GLMARK2 record=594b1201,000000c9,011d0004,03200258; resets (console count) 0; image=0000000000000000 build=build,53e28ab5
+    glmark2 score 201; scenes ran 29, failed 0, unsupported 4; status 1 (pass)
+    glmark2 cell green; scenes in the console 3, clean 3, with known-bad lines 0 (no glmark2-mem lines: a line goes to the next scene's result)
+    glmark2 pictures: none for the pi5 (no screen: no picture column, none mapped)
+    glmark2 counters: absent in 3 of 3 scenes (reported absent, not as zero)
+    run testdata/common-tally/pi5/20261128-1010-glmark2-53e28ab5
+common-tally: rows 1, with a run 1, without 0; verdict done 1, other 0
