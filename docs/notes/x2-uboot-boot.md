@@ -382,9 +382,9 @@ not stop U-Boot), nothing written to the env. The prompt was not reached.
   space every `KEY_PERIOD` for this reason. The farm's serial lease holds the
   bridge, which takes one client, so that tool cannot connect while the lease
   is open.
-- **`/var/tmp` is emptied at every boot** (ABOS's bootmisc, as the
-  `X2_KEEP_KEY` paragraph of `tools/board.sh` says; not checked in this
-  session). U-Boot reads the
+- **`/var/tmp` is emptied at every boot** (ABOS's bootmisc). Seen in this
+  session: the staged `/var/tmp/yakogl` directory was gone after the
+  reboot. U-Boot reads the
   staged file before Linux starts, so the one-shot still works. A file staged
   for a hand session is gone after any boot that did not stop at the prompt,
   so stage it again before the next try.
