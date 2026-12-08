@@ -7447,6 +7447,26 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
 
     w[0..2].copy_from_slice(&iw0);
     w[2..4].copy_from_slice(&iw1);
+    if t.type_ == GLES_TEXTYPE_2D_ARRAY {
+        /* The stacked 2D array handed to a program built for the native
+         * array (`pvr_native_array`): the GL core does so when it makes no
+         * twiddled copy -- at 472630df for every layer rendered in the open
+         * frame (dEQP fbo.color.tex2darray), and still for a framebuffer
+         * that holds the array or a copy it cannot allocate. Such a program
+         * overrides the texture address with base (meta dwords 5 and 6) +
+         * clamp(layer, 0, depth) * layer size (meta dword 4; select.rs
+         * `array_layer_addr`), depth being IMAGE_WORD1 bits 4..14, here
+         * the STRIDE word's stride. Left 0 and the format's whole image
+         * size, those sent the TPU to a small unmapped address: a TCU fault
+         * and a GPU hang recovery per draw on the AM62P (row 1, 102 of them).
+         * The image's own address and a layer size of 0 keep every layer of
+         * such a program on the image these words describe: wrong texels,
+         * which GL leaves undefined for a feedback loop, but never a fault.
+         * The stacked program (`array_uv`) reads none of the three dwords. */
+        w[4] = 0;
+        w[5] = t.base_gpu as u32;
+        w[6] = (t.base_gpu >> 32) as u32;
+    }
     tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
 }
 
@@ -12823,7 +12843,8 @@ mod tests {
     /// one layer's size, the layer count less one in the image word's
     /// `depth`, the chain's level count, one layer's bytes in meta dword 4
     /// and the base address in meta dwords 5 and 6 (low first). The stacked
-    /// array of every other path is untouched: a stride 2D.
+    /// array of every other path is a stride 2D whose meta words keep a
+    /// native-array program's layer address on the image itself.
     #[test]
     fn an_array_descriptor_is_a_twiddled_textype_2d_with_the_layer_count() {
         let base = HEAP_GENERAL_BASE + 0x5000;
@@ -12885,12 +12906,15 @@ mod tests {
         let iw0 = f[0] as u64 | (f[1] as u64) << 32;
         assert_eq!(iw0 & !7 & 0xffff_ffff, TEX_IMAGE_WORD0_R32F & !7 & 0xffff_ffff, "the R32F format bits");
         assert_eq!(f[7], TEX_PCK_INFO_F32);
-        /* the stacked array of every other path is untouched: a stride 2D
-         * of the whole stack's height */
+        /* the stacked array of every other path is a stride 2D of the
+         * whole stack's height; its meta words point a native-array
+         * program's layer address at the image itself (layer size 0, its
+         * own base), never at an unmapped address
+         * (tests/pvr_fbo_tex2darray_layers.rs) */
         let s = desc(&GlesTextureBind { type_: GLES_TEXTYPE_2D_ARRAY, height: 28, ..t });
         assert_eq!(s[0] & 7, 4, "TEXTYPE_STRIDE");
         assert_eq!(((s[0] as u64 | (s[1] as u64) << 32) >> 48) & 0x3fff, 27, "the stack's height");
-        assert_eq!((s[5], s[6]), (0, 0), "no base in the meta words");
+        assert_eq!((s[4], s[5], s[6]), (0, base as u32, 0x80), "layer size 0, the image's own base");
         assert_eq!(texture_descriptor(&t), w, "the host tests' entry point is the same descriptor");
     }
 
@@ -13071,7 +13095,9 @@ mod tests {
     /// INVALID (the `smp` has no `fcnorm`, so the TPU hands back raw bits),
     /// the stack's height less one in word 0, the row pitch less one in word
     /// 1 and the stack's bytes in meta dword 4; no base in the meta words
-    /// (those are the twiddled native targets').
+    /// (those are the twiddled native targets'), except the 2D array's,
+    /// whose meta words keep a native-array program on the image itself
+    /// (layer size 0, its own base).
     #[test]
     fn integer_stacked_cube_3d_and_array_descriptors_are_the_class_over_the_stack() {
         /* (target, texel width, stack height: six 4-texel faces, a 3-slice
@@ -13111,9 +13137,15 @@ mod tests {
                 );
                 assert_eq!((iw1 >> 59) & 1, 1, "{what}: alpha_msb");
                 assert_eq!(iw1 & 0xffff, u64::from(width) - 1, "{what}: the row pitch less one");
-                assert_eq!(w[4], width * height * bytes, "{what}: the stack's bytes");
                 assert_eq!(w[7], PVR_PCK_FORMAT_INVALID, "{what}: PCK_INFO invalid, raw integers");
-                assert_eq!((w[5], w[6]), (0, 0), "{what}: no base in the meta words");
+                if type_ == GLES_TEXTYPE_2D_ARRAY {
+                    /* a native-array program's layer address stays on the
+                     * image (tests/pvr_fbo_tex2darray_layers.rs) */
+                    assert_eq!((w[4], w[5], w[6]), (0, 0x1000, 0x80), "{what}: layer size 0, its own base");
+                } else {
+                    assert_eq!(w[4], width * height * bytes, "{what}: the stack's bytes");
+                    assert_eq!((w[5], w[6]), (0, 0), "{what}: no base in the meta words");
+                }
             }
         }
     }

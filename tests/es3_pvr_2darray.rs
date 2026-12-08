@@ -616,7 +616,7 @@ fn an_array_sample_in_a_loop_agrees_with_the_ir() {
 /// `layers - 1`, the chain's level count and `mipmaps_present`, one layer's
 /// bytes in meta dword 4, the base in meta dwords 5 and 6 (low first, the
 /// heap's high dword 0x80); and the stacked bind of the same array is the
-/// stride image it always was.
+/// stride image it always was, its meta words pointing at itself.
 #[test]
 fn the_descriptor_of_the_copy_is_a_twiddled_2d_with_the_layer_count_and_the_base() {
     let base = 0x80_1234_5000u64;
@@ -659,7 +659,10 @@ fn the_descriptor_of_the_copy_is_a_twiddled_2d_with_the_layer_count_and_the_base
         ..t
     });
     assert_eq!(stacked[0] & 7, 4, "the stacked array: a STRIDE image");
-    assert_eq!((stacked[5], stacked[6]), (0, 0), "no base in its meta");
+    /* its meta words keep a native-array program's layer address on the
+     * image itself, never at an unmapped one
+     * (tests/pvr_fbo_tex2darray_layers.rs) */
+    assert_eq!((stacked[4], stacked[5], stacked[6]), (0, 0x1234_5000, 0x80), "layer size 0, its own base");
 }
 
 /// The sampler names a record lists as uniform rows.
