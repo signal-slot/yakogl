@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image S1 at ea52da12 (V3D 7.1, dEQP-GLES2): only the text relayed from the leased console, see README.md
+DONE!
+
+Test run totals:
+  Passed:        2949/2949 (100.0%)
+  Failed:        0/2949 (0.0%)
+  Not supported: 0/2949 (0.0%)
+  Warnings:      0/2949 (0.0%)
+  Waived:        0/2949 (0.0%)
+deqp: done: 2949 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 2949 cases begun, 2949 with a result, 0 without
+v3d_deqp DONE, all passed: build ea52da129, filter 'dEQP-GLES2.functional.shaders.operator.*'
+  2949 cases in 104450 ms, record at 104 s after boot, reset at ~250 s
+  totals: P 2949  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 2949 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 2949 cases begun, 2949 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 8; slowest #0 377 ms
+  carve-out (KiB, of 48636): after #0 2985, last 3624, high-water 3637
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 2949 submitted, 2949 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 3182848 bytes used now, 3724800 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+v3d_deqp: build ea52da129 DONE, all passed: 2949 cases, P 2949 F 0 R 0 N 0 other 0

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-08-pi5-gles2-ea52da12-S3: one line per case that did not pass (listed=notpass; none: the image reports no failure)
+case	status	value	detail

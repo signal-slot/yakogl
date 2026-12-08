@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image E at ea52da12 (V3D 7.1, dEQP-GLES2): only the text relayed from the leased console, see README.md
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment
+v3d_deqp: case #439 F 45ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex
+v3d_deqp: case #440 F 42ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment
+v3d_deqp: case #441 F 41ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment
+v3d_deqp: case #442 F 44ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex
+v3d_deqp: case #443 F 46ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment
+v3d_deqp: case #444 F 45ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex
+v3d_deqp: case #445 F 44ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment
+v3d_deqp: case #446 F 43ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex
+v3d_deqp: case #447 F 36ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex
+v3d_deqp: case #448 F 34ms k0/12 c3353/3708 r0 dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+  Waived:        0/453 (0.0%)
+deqp: done: 443 passed, 10 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 453 cases begun, 453 with a result, 0 without
+v3d_deqp DONE: build ea52da129, filter 'dEQP-GLES2.functional.shaders.constants.*,dEQP-GLES2.functional.shaders.keywords.*,dEQP-GLES2.functional.shaders.sco...
+  453 cases in 15622 ms, record at 15 s after boot, reset at ~250 s
+  totals: P 443 F 10  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 443 passed, 10 failed, 0 not supported, 0 warnings, complete=1
+  summary: 453 cases begun, 453 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 12, before #439 (first not passed) 0; slowest #353 287 ms
+  carve-out (KiB, of 48636): after #0 2984, last 3353, high-water 3708
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 537 submitted, 537 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2905856 bytes used now, 3796992 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 9 repeats not printed
+driver: yakogl-refusal: form=1
+not passed, by group (count, letters; reasons by count, F/R before N):
+  struct.uniform                                             10 F10                    10x ~rror() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+v3d_deqp: build ea52da129 DONE: 453 cases, P 443 F 10 R 0 N 0 other 0

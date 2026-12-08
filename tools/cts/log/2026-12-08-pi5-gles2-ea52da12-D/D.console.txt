@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image D at ea52da12 (V3D 7.1, dEQP-GLES2): only the text relayed from the leased console, see README.md
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz'..
+yakogl/v3d71: draw refused: uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x10000) is not given on 7.1 yet
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+v3d_deqp: case #7 F 44ms k0/8 c3353/3366 r0 dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:320)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.builtin_variable.pointcoord'..
+yakogl/v3d71: draw refused: uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x10002) is not given on 7.1 yet
+yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawArrays
+deqp: Fail dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+v3d_deqp: case #25 F 45ms k0/8 c3353/3366 r0 dEQP-GLES2.functional.shaders.builtin_variable.pointcoord
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:520)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.discard.basic_texture'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.discard.basic_texture
+v3d_deqp: case #78 F 41ms k0/8 c3353/3708 r0 dEQP-GLES2.functional.shaders.discard.basic_texture
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture
+v3d_deqp: case #83 F 34ms k0/8 c3353/3708 r0 dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.discard.function_static_loop_texture'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.discard.function_static_loop_texture
+v3d_deqp: case #91 F 35ms k0/8 c3353/3708 r0 dEQP-GLES2.functional.shaders.discard.function_static_loop_texture
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.discard.function_texture'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.discard.function_texture
+v3d_deqp: case #93 F 33ms k0/8 c3353/3708 r0 dEQP-GLES2.functional.shaders.discard.function_texture
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+... (the console of every other case was not relayed; see README.md) ...
+Test case 'dEQP-GLES2.functional.shaders.discard.static_loop_texture'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.discard.static_loop_texture
+v3d_deqp: case #98 F 32ms k0/8 c3353/3708 r0 dEQP-GLES2.functional.shaders.discard.static_loop_texture
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+... (the console of every other case was not relayed; see README.md) ...
+DONE!
+
+Test run totals:
+  Passed:        298/305 (97.7%)
+  Failed:        7/305 (2.3%)
+  Not supported: 0/305 (0.0%)
+  Warnings:      0/305 (0.0%)
+  Waived:        0/305 (0.0%)
+deqp: done: 298 passed, 7 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 305 cases begun, 305 with a result, 0 without
+v3d_deqp DONE: build ea52da129, filter 'dEQP-GLES2.functional.shaders.algorithm.*,dEQP-GLES2.functional.shaders.builtin_variable.*,dEQP-GLES2.functional.shaders.conditionals.*,dEQP-GLES2.functional.shaders.declarations.*,dEQP-GLES2.functional.shaders.discard.*,dEQP-GLES2.functional.shaders.fragdata.*,dEQP-GLES2.functional.shaders.function.*,dEQP-GLES2.functional.shaders.misc.*,dEQP-GLES2.functional.shaders.qualification_order.*,dEQP-GLES2.functional.shaders.reserved_operators.*,dEQP-GLES2.functional.shaders.return.*,dEQP-GLES2.functional.shaders.linkage.*,dEQP-GLES2.functional.shaders.invariance.*'
+  305 cases in 10550 ms, record at 10 s after boot, reset at ~250 s
+  totals: P 298 F 7  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 298 passed, 7 failed, 0 not supported, 0 warnings, complete=1
+  summary: 305 cases begun, 305 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 15, before #7 (first not passed) 0; slowest #0 403 ms
+  carve-out (KiB, of 48636): after #0 2985, last 3354, high-water 3708
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 420 submitted, 420 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2906624 bytes used now, 3797248 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 4 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPFPPPPPPPPPPPPPPPPPFPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFPPPPFPPPPPPPFPFPPPPFPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+not passed, by group (count, letters; reasons by count, F/R before N):
+  builtin_variable                                            2 F2                      1x ~ returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:320
+                                                                                        1x ~ returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:520
+  discard                                                     5 F5                      5x ~rror() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+v3d_deqp: build ea52da129 DONE: 305 cases, P 298 F 7 R 0 N 0 other 0

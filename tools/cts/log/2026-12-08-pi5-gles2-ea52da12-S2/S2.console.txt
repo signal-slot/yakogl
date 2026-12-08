@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image S2 at ea52da12 (V3D 7.1, dEQP-GLES2): only the text relayed from the leased console, see README.md
+DONE!
+
+Test run totals:
+  Passed:        1910/1910 (100.0%)
+  Failed:        0/1910 (0.0%)
+  Not supported: 0/1910 (0.0%)
+  Warnings:      0/1910 (0.0%)
+  Waived:        0/1910 (0.0%)
+deqp: done: 1910 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 1910 cases begun, 1910 with a result, 0 without
+v3d_deqp DONE, all passed: build ea52da129, filter 'dEQP-GLES2.functional.shaders.matrix.*,dEQP-GLES2.functional.shaders.swizzles.*,dEQP-GLES2.functional.sh...
+  1910 cases in 58638 ms, record at 58 s after boot, reset at ~250 s
+  totals: P 1910  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 1910 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 1910 cases begun, 1910 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 9; slowest #524 293 ms
+  carve-out (KiB, of 48636): after #0 2985, last 3895, high-water 3908
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 6952 submitted, 6952 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 3460352 bytes used now, 4002560 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+driver: yakogl-refusal: form=1
+v3d_deqp: build ea52da129 DONE, all passed: 1910 cases, P 1910 F 0 R 0 N 0 other 0
