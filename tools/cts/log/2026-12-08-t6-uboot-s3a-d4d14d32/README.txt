@@ -1,0 +1,7 @@
+uboot-s3a (plan #357), NanoPC-T6 from U-Boot through the lease console route (driver/tools/uboot-t6/lease-route.md), images t6_cold, t6_gpu, t6_fw, t6_submit built at origin/main d4d14d32 (west build -p always -b nanopc_t6 ... -DYAKOGL_WERROR=ON, CSF firmware header from mali_csffw.bin sha256 a27847ea...), preflight.sh (T6_CONSOLE=lease, T6_HAND=none) all ok; stage.sh stage exit 0 for each; prompt-go.sh dry runs exit 0, each ends by 143 s after go.
+Image sizes and CRC-32: t6_cold 127184 89fa540b; t6_gpu 86224 09be298f; t6_fw 458848 c93f6e7a; t6_submit 4178016 c4a30e2e (sha256 in SHA256SUMS).
+Step 0: Armbian answered over ssh; /boot/yakogl absent.
+Step 2.0 stream check before the reads run: token seen. Autoboot stopped on the first block.
+Run 20261208-053457-t6-uboot-reads (T6_READS_LARGE=skip, T6_READS_BUDGET=3000): version and 5 PMU md.l words answered (PWR_GATE 0x0000fff9, IDLE_REQ 0, IDLE_ACK 0x00021fff, IDLE_ST 0x00021fff, REPAIR_ST 0xfff70001: the same as the 2026-11-12 reads). The 7th command's echo never came back: the stream stalled (issue #11874) before its CR; the lease cannot reattach, so code 5 (stall); the board was freed by one power cycle (power-nanopc-t6), Linux back by a new boot_id. prompt-reads.py record exit 5, 5 of 18 hand-over words read.
+After the power cycle the stream carried the new boot up to 'Starting kernel ...' and stopped again; a stream-check token written from Armbian was not seen.
+Session stopped: t6_cold, t6_gpu, t6_fw, t6_submit not run. stage.sh undo exit 0, /boot stock.

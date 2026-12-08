@@ -1,0 +1,16 @@
+## version
+U-Boot 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+
+aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0
+GNU ld (GNU Binutils for Debian) 2.44
+## md.l 0xfd8d814c 1
+fd8d814c: 0000fff9                             ....
+## md.l 0xfd8d810c 1
+fd8d810c: 00000000                             ....
+## md.l 0xfd8d8118 1
+fd8d8118: 00021fff                             ....
+## md.l 0xfd8d8120 1
+fd8d8120: 00021fff                             ....
+## md.l 0xfd8d8290 1
+fd8d8290: fff70001                             ....
+# hand-over md.l words: incomplete, 5 of 18 read; not read: md.l 0xfd7c0578 1, md.l 0xfd7c057c 1, md.l 0xfd7c0908 1, md.l 0xfd7c0280 1, md.l 0xfd7c01a0 7, md.l 0xfd7c01c0 7, md.l 0xfd7c083c 1, md.l 0xfd7c0c04 1, md.l 0xfd7c0c10 1, md.l 0xfeb5000c 1, md.l 0xfeb5007c 1, md.l 0xfd7c03ac 3, md.l 0xfd7c0830 2
