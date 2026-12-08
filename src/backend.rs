@@ -2210,7 +2210,8 @@ pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
 /// (`gl::texture::ensure_storage`, docs/notes/v3d-depth-storage.md)? Only
 /// where a draw samples rendered depth from the backend's own buffer
 /// ([`samples_rendered_depth`]): the V3D and the PowerVR, while
-/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`).
+/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`), and
+/// the Mali while it samples in place (`mali_defers_depth_storage`).
 /// Everywhere else a draw samples the texels, resolved into them on the
 /// CPU, and the storage is allocated at once as before. Not an entry of the
 /// table, as [`samples_rendered_depth`] is not.
@@ -2223,7 +2224,11 @@ pub fn defers_depth_storage() -> bool {
     {
         crate::pvr::backend::pvr_defers_depth_storage()
     }
-    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    #[cfg(feature = "gpu-mali")]
+    {
+        crate::mali::backend::mali_defers_depth_storage()
+    }
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-mali")))]
     {
         false
     }

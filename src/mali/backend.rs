@@ -4302,6 +4302,23 @@ pub extern "C" fn mali_depth_sampled(id: u32, w: u32, h: u32) -> bool {
     depth_view(g, id, w, h, g.open.as_ref().map(|o| &o.key)).is_some()
 }
 
+/// May the GL core defer a depth texture's R32F storage
+/// (`crate::backend::defers_depth_storage`, G2 of the glmark2 GL audit)? Yes
+/// while up and sampling in place ([`DEPTH_IN_PLACE`]): a draw that samples a
+/// rendered depth texture reads the pair's D24S8 buffer
+/// ([`mali_depth_sampled`]) and never the texels, so glmark2's shadow and
+/// refract need no 7.68 MB R32F store, cleared on the CPU, for their 1600x1200
+/// shadow map. A draw that falls back to the texels, and every CPU read or
+/// write of them, has the GL core allocate them first
+/// (`gl::texture::ensure_storage`). Panfrost has no such store either: a
+/// depth resource is its own buffer. Off with the switch: the CPU resolve
+/// needs the texels.
+pub extern "C" fn mali_defers_depth_storage() -> bool {
+    // SAFETY: as in `mali_init`; a read of the backend's state.
+    let g = unsafe { STATE.get() };
+    g.up && DEPTH_IN_PLACE.load(Ordering::Relaxed)
+}
+
 /// The depth views of draw `d`, drawn into the frame of `key`: one for each
 /// binding the GL core gave a depth object (`GlesTextureBind::depth_id`,
 /// after [`mali_depth_sampled`] answered yes for it). Refused

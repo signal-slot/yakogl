@@ -28,6 +28,12 @@
 //! With `mali::backend::DEPTH_IN_PLACE` off the same frames take the old
 //! path: one wait before the sampling draw, and the R32F texels.
 //!
+//! G2 (the same audit): a draw that samples the buffer never reads the R32F
+//! texels, so the GL core leaves the depth texture's storage unallocated
+//! (`backend::defers_depth_storage`, as the V3D and the PowerVR do): the
+//! glTexImage2D of the shadow map takes no GPU memory and the frames take
+//! none; with the switch off the texels are allocated at once.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_depth_in_place
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --test mali_depth_in_place
@@ -546,6 +552,41 @@ fn with_depth_in_place_off_the_depth_is_resolved() {
         assert_eq!(s.depth_id, 0, "the texels are the texture");
         let (base, _) = ZS_SEEN.lock().unwrap().expect("the depth pass's ZS target");
         assert!(TEX_SEEN.lock().unwrap().iter().all(|t| t.plane.pointer != base), "no texture reads the buffer");
+    });
+    yakogl::mali::backend::DEPTH_IN_PLACE.store(true, Ordering::Relaxed);
+    if let Err(e) = r {
+        std::panic::resume_unwind(e);
+    }
+}
+
+/// G2: the depth texture's R32F store is not allocated by glTexImage2D, nor
+/// by three frames that sample the depth buffer in place.
+#[test]
+fn the_depth_textures_r32f_store_is_not_allocated() {
+    let _g = context();
+    assert!(backend::defers_depth_storage(), "the Mali defers the R32F store while it samples in place");
+    let before = BUFFERS.lock().unwrap().len();
+    let (tex, fbo) = depth_target();
+    assert_eq!(BUFFERS.lock().unwrap().len(), before, "glTexImage2D of the depth texture allocated its texels");
+    for (i, z) in [0.0f32, 0.5].into_iter().enumerate() {
+        let (waits, s) = frame(tex, fbo, z, &format!("frame {i}"));
+        assert_eq!(waits, 0);
+        assert_ne!(s.depth_id, 0, "frame {i}: sampled in place");
+    }
+    assert_eq!(backend::draws_refused(), 0);
+}
+
+/// With the switch off the texels are the texture: they are allocated at
+/// once, as before G2.
+#[test]
+fn with_depth_in_place_off_the_r32f_store_is_allocated() {
+    let _g = context();
+    yakogl::mali::backend::DEPTH_IN_PLACE.store(false, Ordering::Relaxed);
+    let r = std::panic::catch_unwind(|| {
+        assert!(!backend::defers_depth_storage());
+        let before = BUFFERS.lock().unwrap().len();
+        let _ = depth_target();
+        assert!(BUFFERS.lock().unwrap().len() > before, "the R32F store was not allocated");
     });
     yakogl::mali::backend::DEPTH_IN_PLACE.store(true, Ordering::Relaxed);
     if let Err(e) = r {
