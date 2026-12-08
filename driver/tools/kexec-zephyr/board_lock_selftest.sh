@@ -260,18 +260,29 @@ EOF
 chmod +x "$deep/run-on-board.sh"
 BOARD_LOCK=$tmp/board.lock "$deep/run-on-board.sh" panthor-gltest --set &
 holder_pid=$!
-for _ in $(seq 100); do [ -e "$tmp/held" ] && break; sleep 0.1; done
+# until the holder has the lock, or has ended without it (no time limit:
+# the gate's row has one)
+until [ -e "$tmp/held" ] || ! kill -0 "$holder_pid" 2>/dev/null; do sleep 0.1; done
 check "the holder holds the lock" "$([ -e "$tmp/held" ]; echo $?)"
 
-# The second taker, as nanopc-t6.sh takes it now (LOCK_WAIT 0).
-t0=$(date +%s)
-err=$(BOARD_LOCK=$tmp/board.lock LOCK_WAIT=0 timeout 60 bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
+# The second taker, as nanopc-t6.sh takes it now (LOCK_WAIT 0). Its flock
+# goes through a stand-in on PATH that writes its arguments down and runs
+# the real one: a taker that does not wait is one whose only flock is the
+# non-blocking one. (Until issue #25623 this was the wall time of the
+# refusal, at most 5 s; the gate's loaded runners can take longer than that
+# to start a bash and a flock, and the time said nothing about a wait.)
+real_flock=$(command -v flock)
+mkdir "$tmp/flockbin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$tmp/flock.args" "$real_flock" > "$tmp/flockbin/flock"
+chmod +x "$tmp/flockbin/flock"
+err=$(PATH=$tmp/flockbin:$PATH BOARD_LOCK=$tmp/board.lock LOCK_WAIT=0 timeout 60 bash -c ". '$here/board_lock.sh'; echo went-past" 2>&1)
 rc=$?
-t1=$(date +%s)
 check "the second taker refuses (exit 1, rc $rc)" "$([ "$rc" = 1 ] && ! grep -q went-past <<<"$err"; echo $?)"
-# the record is read, nothing is searched: 5 s (lsof took about 6 s; the
-# wait this replaces was 2700 s)
-check "it refuses within 5 s ($((t1 - t0)) s), not after a wait" "$([ $((t1 - t0)) -le 5 ]; echo $?)"
+# the record is read, nothing is searched (lsof took about 6 s), and the
+# lock is not waited for (the wait this replaces was 2700 s)
+flock_args=$(cat "$tmp/flock.args" 2>/dev/null)
+check "it refuses without a wait: its one flock is 'flock -n 9' ('$(tr '\n' ';' <<<"$flock_args")')" \
+	"$([ "$flock_args" = "-n 9" ] && grep -qF 'busy for 0s' <<<"$err"; echo $?)"
 check "the refusal names the holder's pid $holder_pid" "$(grep -q "pid $holder_pid " <<<"$err"; echo $?)"
 check "the refusal names the holder's script, not its directories" \
 	"$(grep -q "run-on-board.sh panthor-gltest --set" <<<"$err"; echo $?)"
@@ -367,7 +378,7 @@ EOF
 chmod +x "$tmp/killed.sh"
 BOARD_LOCK_SELFTEST_RUN=$tmp/killed BOARD_LOCK=$tmp/killed.lock "$tmp/killed.sh" &
 killed_pid=$!
-for _ in $(seq 100); do [ -s "$tmp/killed.sleep" ] && break; sleep 0.1; done
+until [ -s "$tmp/killed.sleep" ] || ! kill -0 "$killed_pid" 2>/dev/null; do sleep 0.1; done
 kill -KILL "$killed_pid"
 wait "$killed_pid" 2>/dev/null
 kill "$(cat "$tmp/killed.sleep")" 2>/dev/null
@@ -383,13 +394,14 @@ check "a runner killed with SIGKILL leaves no watchdog process after 5 s (left: 
 sleep 30 &
 victim=$!
 vticks=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock bash -c ". '$here/board_lock.sh'; board_lock_start_ticks $victim")
-t0=$(date +%s)
-BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock timeout 30 \
-	bash -c ". '$here/board_lock.sh' && board_lock_watchdog $victim $((vticks + 1)) 1" 2>/dev/null
+# It ends by itself (rc 0, not timeout's 124) without firing: no "held the
+# board past" line. (Until issue #25623 this was its wall time, at most 5 s,
+# which a loaded gate runner can exceed starting the bash alone.)
+err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock timeout 30 \
+	bash -c ". '$here/board_lock.sh' && board_lock_watchdog $victim $((vticks + 1)) 1" 2>&1)
 rc=$?
-t1=$(date +%s)
-check "a watchdog whose pid has other start ticks ends (rc $rc) within 5 s ($((t1 - t0)) s)" \
-	"$([ "$rc" = 0 ] && [ $((t1 - t0)) -le 5 ]; echo $?)"
+check "a watchdog whose pid has other start ticks ends (rc $rc) without firing ('$(head -n 1 <<<"$err")')" \
+	"$([ "$rc" = 0 ] && ! grep -q 'held the board past' <<<"$err"; echo $?)"
 check "... and does not kill that process (pid $victim)" "$(kill -0 "$victim" 2>/dev/null; echo $?)"
 err=$(BOARD_LOCK_NO_ACQUIRE=1 BOARD_LOCK=$tmp/wd.lock timeout 30 \
 	bash -c ". '$here/board_lock.sh' && board_lock_watchdog $victim $vticks 1" 2>&1)
@@ -657,7 +669,7 @@ EOS
 mkfifo "$tmp/wire.fifo"
 python3 -I "$tmp/wire.py" "$tmp/wire.fifo" "$tmp/wire.host" "$tmp/wire.name" &
 wire_pid=$!
-for _ in $(seq 50); do [ -s "$tmp/wire.name" ] && break; sleep 0.1; done
+until [ -s "$tmp/wire.name" ] || ! kill -0 "$wire_pid" 2>/dev/null; do sleep 0.1; done
 wire_tty=$(cat "$tmp/wire.name" 2>/dev/null)
 check "the stand-in UART is a pseudo terminal ($wire_tty, pid $wire_pid)" "$([ -c "$wire_tty" ]; echo $?)"
 # wire_users: the processes of the test, the wire's excepted, that hold the
@@ -833,12 +845,20 @@ uart_refused() {
 		! grep -qF 'mkdir -p /tmp/yakogl-kexec' "$tmp/ssh.log" && ! grep -qF '/kexec_zephyr ' "$tmp/ssh.log" &&
 		[ -z "$users" ] && [ ! -s "$tmp/wire.host" ]
 }
-t0=$(date +%s)
+# What bounds the refusal is the proof's own deadline, UART_PROOF_S after
+# the board's write: the capture's time in the refusal is at least that
+# (the deadline was kept, not cut short), and UART_PROOF_S is 5. Until issue
+# #25623 this also took the wall time of the whole run (at most 15 s) and
+# the capture's time (below 10 s): on a loaded gate runner the fake board's
+# ssh calls alone took longer (23 s in the gate run of pull request #25380, 2026-12-07), and neither time said
+# anything about a wait in the script.
 out=$(T6_FAKE_UART=none t6_go_run "$kernel")
 rc=$?
-t1=$(date +%s)
-check "nanopc-t6.sh: no byte on the UART is refused within $((t1 - t0)) s: 0 bytes, the board's write ok, the wire first (rc $rc)" \
-	"$(uart_refused && grep -qE "REFUSED: UART path not proven: the capture of $wire_tty read 0 bytes in [5-9]\.[0-9] s, and the board wrote one marker line to its console /dev/ttyS2 \(ssh rc 0\)\. Check first the wire between the board's debug header" <<<"$out" && [ $((t1 - t0)) -le 15 ]; echo $?)"
+proof_s=$(sed -n 's/^UART_PROOF_S=\([0-9][0-9]*\)$/\1/p' "$here/nanopc-t6.sh")
+cap_s=$(sed -n "s/.*REFUSED: UART path not proven: the capture of .* read 0 bytes in \([0-9][0-9]*\)\.[0-9] s, and .*/\1/p" <<<"$out" | head -1)
+check "nanopc-t6.sh: no byte on the UART is refused after the proof's ${proof_s:-?} s: 0 bytes in ${cap_s:-?} s, the board's write ok, the wire first (rc $rc)" \
+	"$(uart_refused && [ "$proof_s" = 5 ] && [ -n "$cap_s" ] && [ "$cap_s" -ge "$proof_s" ] &&
+		grep -qE "REFUSED: UART path not proven: the capture of $wire_tty read 0 bytes in [0-9]+\.[0-9] s, and the board wrote one marker line to its console /dev/ttyS2 \(ssh rc 0\)\. Check first the wire between the board's debug header" <<<"$out"; echo $?)"
 out=$(T6_FAKE_UART=fail t6_go_run "$kernel")
 rc=$?
 check "nanopc-t6.sh: a failed write on the board is named in the refusal (rc $rc)" \
@@ -883,39 +903,59 @@ f = os.open(fifo, os.O_RDWR)
 with open(portfile + ".new", "w") as o:
     o.write("%d\n" % srv.port)
 os.rename(portfile + ".new", portfile)
+gen = 0
 while True:
     if select.select([f], [], [], 0.1)[0]:
         srv.board(os.read(f, 4096))
+    gen += 1
     with open(state + ".new", "w") as o:
-        o.write("conns=%d host=%d\n" % (srv.conns, len(srv.got) + len(srv.garbled)))
+        o.write("conns=%d host=%d gen=%d\n" % (srv.conns, len(srv.got) + len(srv.garbled), gen))
     os.rename(state + ".new", state)
 EOS
 mkfifo "$tmp/adapter.fifo"
 python3 -I "$tmp/adapter.py" "$here/t6-uart-rfc2217.py" "$tmp/adapter.fifo" "$tmp/adapter.port" "$tmp/adapter.state" &
 adapter_pid=$!
-for _ in $(seq 50); do [ -s "$tmp/adapter.port" ] && break; sleep 0.1; done
+until [ -s "$tmp/adapter.port" ] || ! kill -0 "$adapter_pid" 2>/dev/null; do sleep 0.1; done
 aport=$(cat "$tmp/adapter.port" 2>/dev/null)
 aurl=rfc2217://127.0.0.1:${aport:-0}
+# adapter_state: the adapter's counts as of now. Its loop reads them, then
+# writes them with a generation number; a generation above the one seen on
+# entry was read after the entry, so it holds every connection and byte that
+# came before. (Until issue #25623 the checks read the file 0.3 s after the
+# run, and an adapter not scheduled in that time showed older counts.)
+adapter_state() {
+	local g0 st
+	g0=$(sed -n 's/.* gen=\([0-9]*\)$/\1/p' "$tmp/adapter.state" 2>/dev/null)
+	while kill -0 "$adapter_pid" 2>/dev/null; do
+		st=$(cat "$tmp/adapter.state" 2>/dev/null)
+		if [[ "$st" =~ ^(conns=[0-9]+\ host=[0-9]+)\ gen=([0-9]+)$ ]] && [ "${BASH_REMATCH[2]}" -gt "${g0:-0}" ]; then
+			echo "${BASH_REMATCH[1]}"
+			return 0
+		fi
+		sleep 0.05
+	done
+	echo "the adapter has ended"
+}
 # no_address <text>: the adapter's address is not in it
 no_address() { ! grep -qF "127.0.0.1" <<<"$1" && ! grep -qF ":$aport" <<<"$1"; }
 out=$(T6_UART=$aurl t6_board_run "$kernel" "$gic_out")
 rc=$?
-sleep 0.3
-check "nanopc-t6.sh: the dry run with an RFC 2217 address says so, prints no address and does not connect ($(cat "$tmp/adapter.state" 2>/dev/null); rc $rc)" \
+ast=$(adapter_state)
+check "nanopc-t6.sh: the dry run with an RFC 2217 address says so, prints no address and does not connect ($ast; rc $rc)" \
 	"$([ "$rc" = 0 ] && [ -n "$aport" ] && grep -qF 'uart: T6_UART is an RFC 2217 address (not opened in a dry run; --go opens it with t6-uart-rfc2217.py' <<<"$out" &&
-		no_address "$out" && grep -qx 'conns=0 host=0' "$tmp/adapter.state"; echo $?)"
+		no_address "$out" && [ "$ast" = 'conns=0 host=0' ]; echo $?)"
 out=$(T6_FAKE_WIRE=$tmp/adapter.fifo t6_uart=$aurl t6_go_run "$kernel")
 rc=$?
 rec=$(cat "$tmp"/rec/*/record.txt 2>/dev/null)
-sleep 0.3
+ast=$(adapter_state)
 check "nanopc-t6.sh --go through t6-uart-rfc2217.py: the line set, the UART proven on its pty and recorded as the debug UART over RFC 2217 (rc $rc)" \
 	"$([ "$rc" = 0 ] && grep -qF 't6-uart-rfc2217: the debug UART over RFC 2217: 1500000 8N1, no flow control' <<<"$out" &&
 		grep -qF 'paths: UART (the debug UART over RFC 2217) (proven before anything was copied' <<<"$rec" &&
 		grep -qE "uart: proven before anything was copied: the marker line 'yakogl-uart-proof [0-9a-f]{16}' the board wrote to /dev/ttyS2 was read back from the debug UART over RFC 2217 \(t6-uart-rfc2217.py's pty /dev/pts/[0-9]+\)" <<<"$rec" &&
 		grep -qF 'back in Armbian' <<<"$rec"; echo $?)"
-check "nanopc-t6.sh --go through t6-uart-rfc2217.py: uart.log holds the image's line and not the marker; one session, no byte to the board ($(cat "$tmp/adapter.state" 2>/dev/null))" \
+check "nanopc-t6.sh --go through t6-uart-rfc2217.py: uart.log holds the image's line and not the marker; one session, no byte to the board ($ast)" \
 	"$(grep -qaF 'T6:A image line' "$tmp"/rec/*/uart.log && ! grep -qaF yakogl-uart-proof "$tmp"/rec/*/uart.log &&
-		grep -qx 'conns=1 host=0' "$tmp/adapter.state"; echo $?)"
+		[ "$ast" = 'conns=1 host=0' ]; echo $?)"
 check "nanopc-t6.sh --go through t6-uart-rfc2217.py: neither its output nor the record names the address" \
 	"$(no_address "$out" && no_address "$rec"; echo $?)"
 kill "$adapter_pid" 2>/dev/null
@@ -1350,6 +1390,7 @@ def stop(*_):
         f.write("t6-kms-mode: stand-in: stop (signal SIGTERM)\n")
     sys.exit(0)
 signal.signal(signal.SIGTERM, stop)
+open(sys.argv[5] + ".ready", "w").close()
 time.sleep(60)
 EOS
 boot=$(cat /proc/sys/kernel/random/boot_id)
@@ -1358,7 +1399,10 @@ set -- $1 $2 $stage
 $mode_stop_sh" 2>&1; }
 python3 -I "$stage/t6-kms-mode.py" hold --max-hold 600 --log "$stage/kms-mode.log" &
 sp=$!
-for _ in $(seq 50); do [[ "$(tr '\0' ' ' <"/proc/$sp/cmdline" 2>/dev/null)" == *t6-kms-mode.py* ]] && break; sleep 0.1; done
+# until its TERM handler is in place: its name in /proc/<pid>/cmdline comes
+# with the exec, before python has run a line of it, and a TERM then ends it
+# without its stop line (issue #25623)
+until [ -e "$stage/kms-mode.log.ready" ] || ! kill -0 "$sp" 2>/dev/null; do sleep 0.1; done
 sleep 60 &
 other=$!
 out=$(run_stop "$other" "$boot")
