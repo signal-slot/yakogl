@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-08-pi5-gles2-ea52da12-D: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz	Fail	-	Draw: glGetError() returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:320
+dEQP-GLES2.functional.shaders.builtin_variable.pointcoord	Fail	-	Draw: glGetError() returned GL_INVALID_OPERATION at es2fShaderBuiltinVarTests.cpp:520
+dEQP-GLES2.functional.shaders.discard.basic_texture	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.discard.dynamic_loop_texture	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.discard.function_static_loop_texture	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.discard.function_texture	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+dEQP-GLES2.functional.shaders.discard.static_loop_texture	Fail	-	draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742

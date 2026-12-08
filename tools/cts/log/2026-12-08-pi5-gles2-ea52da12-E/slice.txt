@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-08-pi5-gles2-ea52da12-E: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gles2
+commit=ea52da1295d19cf6edda814dcc15efccee12a307
+date=2026-12-08
+result=cases
+listed=notpass
+scope=image E of tools/cts/pi5-full-tree.txt (TREE_ROWS=2, 0-based)
