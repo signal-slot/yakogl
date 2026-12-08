@@ -1035,8 +1035,8 @@ fn four_target_mixes_within_the_registers_are_drawn() {
         assert_eq!(f.kicks.len(), 1, "{name}: {:?}", logs());
         let k = &f.kicks[0];
         assert_eq!(k.frag.num_rt, 4, "{name}: one PBE state per target");
-        for rt in 0..4 {
-            assert_ne!(k.frag.pbe_word[rt], [0, 0], "{name}: render target {rt}: its PBE words");
+        for (rt, word) in k.frag.pbe_word.iter().enumerate().take(4) {
+            assert_ne!(*word, [0, 0], "{name}: render target {rt}: its PBE words");
         }
         assert_eq!(k.frag.event_pixel_pds_info, 0x64, "{name}: the plain four-target end-of-tile program");
         assert_eq!(f.eot.len(), 1, "{name}");
