@@ -48,9 +48,7 @@ mkdir -p "$R/docs" "$R/tools/cts/log"
 g init -q
 g symbolic-ref HEAD refs/heads/main
 printf '# fake\n' >"$R/README.md"
-if [ -f "$here/mali-gles2-tree.txt" ]; then
-	grep '^# image' "$here/mali-gles2-tree.txt" >"$R/tools/cts/mali-gles2-tree.txt"
-fi
+grep '^# image' "$here/testdata/imx95-gles2-accept/mali-gles2-tree.txt" >"$R/tools/cts/mali-gles2-tree.txt"
 g add -A
 g commit -q -m base
 BASE=$(g rev-parse HEAD)

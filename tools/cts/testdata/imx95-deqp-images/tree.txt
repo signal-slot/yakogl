@@ -1,0 +1,11 @@
+# Fixture: rows of tools/cts/mali-gles2-tree.txt (labels, sizes), each filter cut to its first pattern.
+# image T6S1R01: 224
+dEQP-GLES2.functional.attribute_location.*
+# image T6S1R02: 264
+dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.*
+# image T6S1R03: 349
+dEQP-GLES2.functional.clipping.triangle_vertex.clip_two.*
+# image T6S1R04: 101
+dEQP-GLES2.functional.draw.*
+# image T6S4R01: 395
+dEQP-GLES2.functional.shaders.algorithm.*

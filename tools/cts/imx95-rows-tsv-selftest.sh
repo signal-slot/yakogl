@@ -8,7 +8,7 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/imx95-rows-tsv.py"
-tree="$here/mali-gles2-tree.txt"
+tree="$here/testdata/imx95-rows-tsv/tree.txt"
 t=$(mktemp -d "${TMPDIR:-.}/imx95-rows-tsv.XXXXXX") || exit 2
 trap 'rm -rf "$t"' EXIT
 log="$t/log"
