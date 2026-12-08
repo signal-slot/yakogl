@@ -79,6 +79,11 @@ const DIFFERS: &[&str] = &[];
 /// refused cases, made before their lowering; the mediump-uniform family
 /// lowers them).
 const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
+/// The operand-form refusal: `other_cond55` meets it past its uniform since
+/// a3fee1841 (a product of two constant vec2s with a uniform's half drawn
+/// past `select`'s `FsUniform` guard, docs/notes/mali-deqp-misc.md).
+const OPERAND: &str =
+    "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
 
 const REFUSED: &[(&str, &str)] = &[
     ("intuni_expr44", MEDIUMP_FS_UNIFORM),
@@ -89,7 +94,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("intuni_swizzle48", MEDIUMP_FS_UNIFORM),
     ("intuni_tex141", MEDIUMP_FS_UNIFORM),
     ("other_cond26", MEDIUMP_FS_UNIFORM),
-    ("other_cond55", MEDIUMP_FS_UNIFORM),
+    ("other_cond55", OPERAND),
     ("other_expr29", MEDIUMP_FS_UNIFORM),
     ("other_sconv13", MEDIUMP_FS_UNIFORM),
     ("other_sconv48", MEDIUMP_FS_UNIFORM),
