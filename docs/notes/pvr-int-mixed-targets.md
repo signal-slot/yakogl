@@ -474,9 +474,7 @@ targets of two integer layouts, RGBA32UI before RGBA8, RGBA16F and R32I),
 `tests/es3_mrt4_budget_pvr.rs` (`lifted_mixes_are_drawn_spilled`,
 `lifted_mixes_clear_only_the_targets_in_the_registers`: the eleven OVER
 mixes) and `tests/es3_pvr_mrt4_mixed.rs` (the program compiled under the
-key stores what the per-target list does). Host dEQP-GLES3
-`fragment_out` on the PowerVR: GL_INVALID_FRAMEBUFFER_OPERATION 22 -> 0
-(HOST-ONLY).
+key stores what the per-target list does).
 
 Left open (not in the lift): the frame's load does not fill a tile
 buffer, so a draw that does not cover every pixel of a spilled target
