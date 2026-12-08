@@ -3998,6 +3998,8 @@ fi
 # needs is a script beside it. A change of a check.rows file runs the rows
 # whose block it changed (rows_changed_by_script). When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
+# A row of the zephyr kind (first field `zephyr`) is not run here: it runs
+# with the zephyr rows, at the end of the ZEPHYR_WS branch below.
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
@@ -5346,6 +5348,20 @@ if [ "$QUICK" -eq 0 ]; then
     # says the carried files build against the pin's arch code and drivers.
     step "zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run" \
       zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
+    # The rows of the zephyr kind the check.rows files declare (`row: zephyr
+    # ...`, tools/check_rows.py --blocks, issue #25328), each with the scope,
+    # lanes, input key and needed file of its block: here, after the zephyr
+    # helpers, so their commands reach zephyr_werror_image and the others,
+    # and without a west workspace they are in the gap below. When the
+    # collector refuses the tree there are none (its own row fails above).
+    while IFS=$'\x1f' read -r -a block; do
+      [ "${block[0]-}" = zephyr ] || continue
+      scope "${block[3]}"
+      [ -z "${block[4]}" ] || uses "${block[4]}"
+      [ -z "${block[5]}" ] || rowkey "${block[5]}"
+      [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
+      step "${block[2]}" "${block[@]:8}"
+    done <<< "${block_rows-}"
   else
     gap "zephyr images: no west workspace at ZEPHYR_WS='${ZEPHYR_WS-}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror"
   fi

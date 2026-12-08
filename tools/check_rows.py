@@ -83,12 +83,13 @@ row of the gate, not a claim; it lives in the directory of what it checks:
     needs: build/x/y.bin (how to make it)
 
 - `row:` is the label: the kind padded to eight columns (tools, run,
-  gen, cc, sha256, host, test, clippy, check, build) and the text, as
-  check.sh labels its rows. A label is declared once in the tree.
+  gen, cc, sha256, host, test, clippy, check, build, zephyr) and the text,
+  as check.sh labels its rows. A label is declared once in the tree.
 - `run:` is the command, split as a POSIX shell splits words (quotes, no
   expansion), run from the top of the checkout. Its first word is a
   program on PATH, a tracked file (a path with a `/`), or one of check.sh's
-  shared functions (no_board_env, selftest_row, cargo_test, cargo).
+  shared functions (no_board_env, selftest_row, cargo_test, cargo; in a
+  zephyr row also zephyr_werror_image and the other zephyr_* helpers).
 - `scope:` the scopes that reach the row (the words of check.sh's `scope`
   line). Without it, the scopes of the directory's claim: those a change of
   a file in the directory has (--scopes of the check.rows file's own path).
@@ -98,12 +99,27 @@ row of the gate, not a claim; it lives in the directory of what it checks:
   row is a gap naming it).
 - A line that starts with a blank continues the line above it.
 
+A row of the `zephyr` kind builds a Zephyr image:
+
+    row: zephyr  rpi_5 x image, -Werror on our C files
+    run: zephyr_werror_image rpi_5 driver/samples/zephyr/x rpi_5-x
+    scope: v3d drivers samples
+
+check.sh runs it with its own zephyr rows, inside its ZEPHYR_WS branch
+(after zephyr_werror_image and the other zephyr_* helpers are defined, in
+full runs only, not --quick): without a west workspace it is in the one gap
+of the zephyr images, never a pass. Every other kind runs where check.sh
+runs the rows of the check.rows files.
+
 Prints one line per row, sorted by the path of the check.rows file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
-    row US <check.rows path> US <label> US <scopes> US <uses> US <rowkey> US
-    <needs file> US <needs how> US <command word> US ...
+    <branch> US <check.rows path> US <label> US <scopes> US <uses> US
+    <rowkey> US <needs file> US <needs how> US <command word> US ...
+
+<branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
+branch) and `row` for any other.
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
 than those, a row without `run:`, a label that is not a kind and a text, a
@@ -141,7 +157,7 @@ DECL = re.compile(r"^\s*//!\s*gate:(.*)$")
 ROOT_TEST = re.compile(r"^tests/([a-z0-9_]+)\.rs$")
 FEATURE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 SCOPE = re.compile(r"[a-z0-9]+")
-LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build) +\S")
+LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build|zephyr) +\S")
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
 CLAIM_KEYS = ("scope", "paths")
@@ -407,7 +423,9 @@ def row_blocks(files, claims, bad):
                 if not needs or not how:
                     bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
                     continue
-            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how]
+            # a zephyr image row runs in check.sh's ZEPHYR_WS branch
+            branch = "zephyr" if m.group(1) == "zephyr" else "row"
+            got.append(US.join([branch, path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how]
                                + words))
     return got
 
