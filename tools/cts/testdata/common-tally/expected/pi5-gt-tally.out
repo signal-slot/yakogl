@@ -1,0 +1,12 @@
+rc 1
+common-tally: pi5, 1 rows from --row
+GT gl_test rc=4 verdict=failed result=legacy:gl_test_record_end record=absent; resets (console count) 0; image=0000000000000000 build=build,53e28ab5
+    gl_test passed 4 of 6 (2 failed, 0 timed out); failing: 59,67
+    pi5 gl_test: case 5 scissor: PASS
+    pi5 gl_test: case 58 clearscis: PASS
+    pi5 gl_test: case 59 clearmask: REFUSED (the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in)
+    pi5 gl_test: case 66 clearvp: PASS
+    pi5 gl_test: case 67 fbods: REFUSED (the draw reads depth an earlier job wrote, and the target has no depth/stencil buffer to keep it in)
+    pi5 gl_test: case 102 maskclear: PASS
+    run testdata/common-tally/pi5/20261128-1000-gl_test-53e28ab5
+common-tally: rows 1, with a run 1, without 0; verdict done 0, other 1
