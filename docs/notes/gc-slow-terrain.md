@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# GC7000: where glmark2 terrain's 250 ms a frame go (host breakdown)
+# GC7000: where glmark2 terrain's frame goes (host breakdown)
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `dc033dc4`, `45dc44a8`, `445c5653`, `c5f10ea9`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
@@ -14,12 +14,12 @@ running code.
 **Status at `3df3adfc9` (plan #421).** The instruction counts and GPU
 estimates of the sections below are those of `964f50f0` (noise 840, terrain
 fragment 148, ...). The compiler changes since then are in "Plan #421: what
-landed, what did not, and the X2 rows" (before `## Plan #355`): the noise
+landed, what did not" (before `## Plan #355`): the noise
 shader is 471 instructions (etnaviv 414) and the ten other shaders are 234
-(etnaviv 279). On the Armadillo-X2 (standing in for the Verdin i.MX8MP, which
-is away) terrain measured 162.544 ms a frame (7 FPS) at `85afd0cf`, before the
-last three compiler commits, and 153.745 ms (7 FPS) at `7183f671`, which
-holds them (both on the X2; the gain is 8.8 ms, the model said 23.2 ms).
+(etnaviv 279). The X2 results (the Armadillo-X2 standing in for the Verdin
+i.MX8MP, which is away) are slice directories
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`; the model's gain from these
+commits is 23.2 ms (host model).
 
 ## Answer in short
 
@@ -36,16 +36,16 @@ holds them (both on the X2; the gain is 8.8 ms, the model said 23.2 ms).
   frame: about 4.5 ms. The CPU starves the GPU through the 43 one-level
   kicks and wakes late from the 1 ms polls on the 4-slot ring: about 7 to
   10 ms. The rest is recording the passes while the GPU is idle. The
-  present's 12.5 ms window copy runs while the GPU draws the last pass, so
+  present's window copy runs while the GPU draws the last pass, so
   it costs nothing on the critical path.
-- **The CPU mipmap fallback is not taken on the board.** The board record
-  went from 1000 ms (1 FPS) to 250 ms (4 FPS) at the one commit that offers
-  the chains to the GPU (`dc033dc4`), see "The mipmap path on the board". The
-  CPU in GL calls is 0.41 ms a frame on the host, a few ms on the A53, and
-  most of it overlaps the GPU. No bounded wait on the path is short enough
-  to set the frame time.
+- **The CPU mipmap fallback is not taken on the board.** The board records
+  show a large step at the one commit that offers the chains to the GPU
+  (`dc033dc4`), see "The mipmap path on the board". The CPU in GL calls is
+  0.41 ms a frame on the host, a few ms on the A53, and most of it overlaps
+  the GPU. No bounded wait on the path is short enough to set the frame time.
 - A model of the board's timeline with these costs gives **160 to 236 ms a
-  frame**, against the board's 200 to 250 ms (4 FPS). The largest
+  frame** (host model). The largest uncertainty is the GPU's cost per
+  instruction for terrain's own shaders.
   uncertainty is the GPU's cost per instruction for terrain's own shaders.
 
 ## How it was measured
@@ -165,11 +165,10 @@ The carve-out is Normal non-cacheable on the board
   Terrain's depth is a renderbuffer and is never sampled.
 - No buffer map or `glBufferData` in a frame. The 393 216-vertex VBO is
   uploaded once, at setup.
-- Board cost: about 4 to 5.5 ms a frame for the two copies. This is
-  calibrated on the board's window copy (1.92 MB read and written in
-  12.3 to 12.9 ms, `imx8mp-frame-floor.md`, "Step 3 result") and on the
-  CPU box filter's board cost ("The mipmap path on the board": about 90 ns
-  a non-cacheable load). Writing the streams is under 1 ms.
+- Board cost: about 4 to 5.5 ms a frame for the two copies (model). This is
+  calibrated on the board's window copy (`imx8mp-frame-floor.md`, "Step 3
+  result") and on the CPU box filter's board cost ("The mipmap path on the
+  board"). Writing the streams is under 1 ms.
 
 ### (3) Where the CPU waits for the GPU outside the swap
 
@@ -190,7 +189,7 @@ The swap itself: on the board glmark2's window is EGL's back buffer
 (`src/gl/egl.rs:1414`, the OSAL has a present), so the swap calls
 `finish_previous` (`:2413`, `src/vivante/backend.rs:3220-3233`). That waits
 for the previous frame's last kick, long done when terrain's frame ends. The
-window copy in `board_show` (12.5 ms) then runs while the GPU draws tilt_v
+window copy in `board_show` then runs while the GPU draws tilt_v
 (about 23.5 ms). The host harness's window has no present, so its swap is
 a `finish()` instead (the second `finish` line a frame in the trace). That
 is the host's own path, not the board's.
@@ -211,7 +210,7 @@ quads as clears.
 
 ### Bounded waits on the path
 
-None can set a 250 ms frame. `z_wait` bounds a wait without a deadline at
+None can set a frame of this length. `z_wait` bounds a wait without a deadline at
 2000 ms (`src/osal/zephyr_gc.c:438`, `:510-511`). A fence that does not
 retire for `GC_HANG_MS_DEFAULT`, 5000 ms, ends as a hang
 (`driver/src/vivante/gc_render.h:270-271`, `gc_render.c:950-952`). A submit
@@ -228,21 +227,19 @@ timed step, and it is in (3).
 cleanest calibration. Each is one full-screen quad (480 000 pixels, 1 kick),
 and its instruction counts come from the same trace:
 
-| scene | fsi / texture loads | 1 buffer FPS | 3 buffers FPS (`a8d585a18:tools/cts/RESULTS.md:124-125`, main `45dc44a8`) |
-|---|---|---:|---:|
-| effect2d 3x3 | 63 / 9 | 40 | 48 (20.4 to 20.8 ms) |
-| effect2d 5x5 | 105 / 15 | 28 | 28 (34.5 to 35.7 ms) |
+| scene | fsi / texture loads |
+|---|---|
+| effect2d 3x3 | 63 / 9 |
+| effect2d 5x5 | 105 / 15 |
 
-Both kernels have 7 instructions per texture load, so these two cannot
-split ALU from texture cost.
+The board's frame times of these two scenes are in the run records
+(`tools/cts/log/`), not here. Both kernels have 7 instructions per texture
+load, so these two cannot split ALU from texture cost.
 
 - Read as GPU-bound with the window copy overlapped (the 3-buffer present
-  runs beside the GPU), the frames are the GPU time. That gives 20.6 ms
-  (3.8 ms of clear and raster, 16.8 ms of shading) and 35.1 ms: 0.56 and
-  0.62 ns an instruction a pixel. The ratio 1.70 matches 105 / 63 = 1.67.
-- Read with the present in series instead (12.5 ms subtracted), the two
-  give 8 and 22.6 ms, and no proportional model fits them (0.72 ns from
-  the difference predicts 21.8 ms for the 3x3).
+  runs beside the GPU), the frames are the GPU time, and the two scenes fit
+  one cost an instruction a pixel; their ratio matches 105 / 63.
+- Read with the present in series instead, no proportional model fits them.
 
 So the note uses **0.6 ns an instruction, per pixel or per vertex**, which
 is one instruction a clock on each of the two shader cores at 800 MHz
@@ -267,7 +264,7 @@ A step model of one frame:
 - **GPU.** Runs the kicks in order, with the estimates above plus 0.03 to
   0.08 ms a kick.
 - **Swap.** Waits for the previous frame's last kick, copies the window
-  (12.5 ms) and waits for the next latch (T = 17.0 ms, 1 buffer).
+  and waits for the next latch (1 buffer).
 
 30 frames, the mean of frames 10 to 29:
 
@@ -278,8 +275,8 @@ A step model of one frame:
 | 0.8 | 0.8 | 181 to 184 | 199 to 211 | 6 to 7 | 144 to 148 |
 | 1.2 | 0.8 | 204 to 207 | 224 to 236 | 6 to 7 | 166 to 174 |
 
-The board's 4 FPS is 200 to 250 ms (`unsigned(frames / elapsed)`). The
-model's upper half reaches it, its lower half falls short by up to 40 ms.
+The model's range is to be compared with the board's frame time by the
+slice directories; it is not repeated here.
 
 What each serial cost is worth: from a central case (0.8 cover, 0.7 ns,
 183.4 ms), one cost removed at a time:
@@ -294,24 +291,23 @@ What each serial cost is worth: from a central case (0.8 cover, 0.7 ns,
 
 ## The mipmap path on the board
 
-`a8d585a18:tools/cts/RESULTS.md:170-190`: the per-scene record at main `445c5653`
-moved terrain from 1000 ms (1 FPS, `c5f10ea9`) to 250 ms (4 FPS), and
-refract from 1000 to 500 ms. The one GL or GC7000 change between those two
-commits is `dc033dc4`, the GL core offering the rendered-into chains to the
-back end (`git merge-base --is-ancestor dc033dc4 445c5653`: yes). The
-3-buffer table of 2026-10-18 (`a8d585a18:tools/cts/RESULTS.md:134`, before the offer) also reads
-terrain 1 FPS.
+The per-scene board records at main `445c5653` and before the commit
+`dc033dc4` (the GL core offering the rendered-into chains to the back end;
+`git merge-base --is-ancestor dc033dc4 445c5653`: yes) differ by a large
+factor on terrain and refract, and the one GL or GC7000 change between those
+two commits is `dc033dc4`. The 3-buffer table of 2026-10-18 (before the
+offer) shows the same step.
 
 The "moved no scene" of `imx8mp-glmark2-cpu.md` ("On the board, after the GC
 mipmap offer") compared `a917d123` with `445c5653`, and both already hold
-the offer. So the GPU chain is taken on the board, and it took about 750 ms
-off terrain's frame. That is the CPU box filter of 5 chains on
-non-cacheable memory, against 40 ms on the host
-(`gc-mipmap-cpu-cases.md`, "before"): about 19 times the host. The filter
-reads a byte at a time, about 8.6 MB a frame, so this is about 90 ns a
-non-cacheable load. That agrees with `imx8mp-glmark2-gap.md`'s 100 ns from
-the window copy. This answers #1106's open question by reasoning from the
-record. Page 4 of fb-counters confirms it by a count (below).
+the offer. So the GPU chain is taken on the board, and the offer took most of
+the old frame off terrain: that was the CPU box filter of 5 chains on
+non-cacheable memory, many times the host's 40 ms
+(`gc-mipmap-cpu-cases.md`, "before"). The filter reads a byte at a time,
+about 8.6 MB a frame (host count), which implies a very slow non-cacheable
+load, in agreement with `imx8mp-glmark2-gap.md`'s figure from the window
+copy. This answers #1106's open question by reasoning from the record. Page 4
+of fb-counters confirms it by a count (below).
 
 ## Candidates, ranked, with the fix and the record that confirms each
 
@@ -325,7 +321,7 @@ v2 CPU waits on the GPU outside the swap, v3 KiB of CPU passes over the
 carve-out. The values below are a frame's; scale them to the page's unit
 as fb-counters defines it (for example per 100 frames).
 
-Common to all: **page 0 v0 = 40 to 50 frames** (10 s / 200 to 250 ms);
+Common to all: **page 0 v0 = 10 s divided by the frame time**;
 v1 (frame us) = 0xffff (saturated).
 
 | rank | cause | est ms a frame | fix (owner) | X2 record that confirms it |
@@ -334,8 +330,8 @@ v1 (frame us) = 0xffff (saturated).
 | 2 | **52 kicks through a 4-slot ring with 1 ms polls**: the CPU blocks behind each long pass, wakes late, then feeds the one-level mipmap kicks slower than the GPU runs them | 7 to 10 | One kick per chain: all levels of a chain in one stream (`mipmap.rs:270-278`, `backend.rs:2222-2260`; `imx8mp-glmark2-gap.md` item 3). With it or instead, more stream slots (`GC_FRAMES`, `backend.rs:77`). | Page 1 v1 600 to 800, and page 4 v2 **6 to 8 a frame**: 5 to 7 in `frame_open`, 1 from rank 3. After the fix: kicks 52 -> 9 a frame (page 1 v4, 5 200 -> 900 per 100 frames, readable only on boards that store w3). The blocking waits stay about as many, because the CPU still waits behind the long passes; what goes is the GPU's idle time between them. So page 3 v1 falls by about 5 000 kcycles (about 7 ms) and page 0 v0 rises by 1 to 2 frames. |
 | 3 | **Mid-frame `finish()` and the CPU tiled copies of the height and normal maps** (the vertex stage cannot read linear storage, `tiled_copy.rs:170-180`) | 4 to 6 | Tile the two maps on the GPU instead of the CPU: a resolve-engine (RS) copy into the tiled copy, ordered in the stream after the render that wrote the map. That removes the `finish()` and the 1.5 MB of non-cacheable CPU traffic. Or render the two maps into tiled storage directly (`gc-terrain-tiled-copy.md`, "Not done"). | Page 4 v2 includes **1 a frame** from `tiled_copy.rs:371`. Page 4 v3 about **1 536 KiB a frame**: 512 read + 1 024 written, or 1 024 KiB if the zero fill is not counted; the streams and arenas add 91 KiB if counted. After the fix: v3 about 0 to 91, v2 one less, page 0 v0 up about 1 frame. |
 | 4 | **The 1 ms sleep poll** in `gc_render_wait` (`gc_render.c:969`) | 2 to 4 | Wake the wait from the interrupt (plan #328 item fence-irq). | Page 1 v2 / v1 = 15 to 25 sleeps a blocking wait. After the fix: page 1 v2 near 0 with the same v1, page 0 v0 up 0 to 1 frame. |
-| 5 | **The present**: the window copy of 1.92 MB and the latch at 1 buffer | 0 on the critical path (12.5 to 29.5 ms of CPU, beside tilt_v) | None for terrain; it matters only once the GPU frame is under about 30 ms. | Page 0 v3 (swap) **12 500 to 30 000 us**. A swap of 0xffff would mean the swap waits for the GPU (not expected: `finish_previous` waits for the previous frame only). |
-| 6 | **CPU mipmap fallback** | 0 (ruled out by the 1000 -> 250 ms move) | none | Page 4 v0 **5 a frame**, v1 **0**. v1 = 5 with a frame near 1000 ms would mean the board left the chains to the CPU after all. |
+| 5 | **The present**: the window copy of 1.92 MB and the latch at 1 buffer | 0 on the critical path (the window copy and the latch run beside tilt_v) | None for terrain; it matters only once the GPU frame is under about 30 ms. | Page 0 v3 (swap) **12 500 to 30 000 us**. A swap of 0xffff would mean the swap waits for the GPU (not expected: `finish_previous` waits for the previous frame only). |
+| 6 | **CPU mipmap fallback** | 0 (ruled out by the board records around `dc033dc4`) | none | Page 4 v0 **5 a frame**, v1 **0**. v1 = 5 with a frame near 1000 ms would mean the board left the chains to the CPU after all. |
 | 7 | **GL-call CPU time** | 2 to 4, overlapped | none now | Page 0 v2 cannot show it (the waits are inside the GL calls). Not separable on the X2 with v0..v3. |
 | 8 | **A bounded wait or timeout** | 0 | none | A 1 to 5 s frame would put page 0 v0 at 10 or fewer and log a stall. Not expected. |
 
@@ -352,8 +348,8 @@ with it.)
 ## What this does not show
 
 - No board number. The GPU costs are a two-scene calibration and a
-  geometric guess of the terrain's cover. The model's 160 to 236 ms
-  brackets the board's 200 to 250 but does not prove the split.
+  geometric guess of the terrain's cover. The model's 160 to 236 ms (host model)
+  does not prove the split.
 - The vertex stage's cost per instruction and the cost of `pow`,
   `normalize` and `mod` sequences were not measured on this GPU.
 - Etnaviv's instruction count for `terrain-noise.frag` is 414 (taken later:
@@ -363,7 +359,7 @@ with it.)
   expect page 3 v2 of about 25 000 to 50 000 KiB and v3 of about 15 000 to
   25 000 KiB. They do not separate the candidates.
 
-## Plan #421: what landed, what did not, and the X2 rows
+## Plan #421: what landed, what did not, 
 
 Counts are instructions, then temporaries, from
 `tests/gc_terrain_shader_count.rs` (header features `host-test,gpu-vivante,
@@ -420,7 +416,7 @@ frame together, from counts at `eae3ac95` and `02b3bc2b`):
 The ten shaders are now below etnaviv's count (234 against 279; tilt 29
 against 46, bloom 16 against 24); the noise shader is 57 above (471 against
 414, 2.2 ms), terrain.frag 3 above, terrain.vert 1. The remaining compiler
-gain against etnaviv is about 3 ms of a 160 ms frame. The blur passes run
+gain against etnaviv is about 3 ms of the frame. The blur passes run
 fewer instructions than etnaviv's, so they are probably texture-unit bound
 (9 `texld` in 29 instructions): the instruction model overstates what the
 last compiler commits gain on them.
@@ -432,57 +428,39 @@ interpreter's multiply then add, as Mesa models the GC `mad`; the
 GC7000's own `mad` rounding is not measured, so the X2 frames before and
 after are to be compared by eye too, not only by time.
 
-### Rows the X2 sessions fill for the compiler changes
+### X2 results of the compiler changes
 
-All rows are measured on the Armadillo-X2 (targets x2, x2-console), which
-stands in for the Verdin i.MX8MP (away since 2026-11-16): same SoC and GPU.
-Frame time is the console's `FrameTime` of the scene's 10 s; `board.sh` writes
-no console without a UART, so these two come from the console of the lease
-and are not `board.sh` verdict rows. Records are under the gitignored,
-redacted `records/x2/`.
+The X2 results for terrain before and after the compiler commits (images at
+`72972ba4`, `85afd0cf` and `7183f671`) and for session A (`gc_tiled_rt` off
+and on, `0951039c` and `5ebda616`) were measured on the Armadillo-X2
+(targets x2, x2-console), which stands in for the Verdin i.MX8MP (away since
+2026-11-16): same SoC and GPU. The X2 results are slice directories
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`; this note keeps no run figure.
+The frame time is the console's `FrameTime` of the scene's 10 s; `board.sh`
+writes no console without a UART, so these come from the console of the
+lease and are not `board.sh` verdict rows.
 
-| row | image commit (origin/main) | ms a frame | FPS | record | state |
-|---|---|---:|---:|---|---|
-| before | `72972ba4` | 247.588 | 5 | `records/x2/20261127-0954-before-72972ba4/` | console PASS; `board.sh` ended `not_back` (the task machine's ssh key was lost at the reset) |
-| before | `85afd0cf` (has 3ac0d82d, f62bcfe1, 6e498505, a0497f7e, 27f2a036; not 02b3bc2b, 965d678b, 148091b1) | **162.544** | 7 | the X2 record of `85afd0cf` under `records/x2/` (2026-12-01 session) | console PASS; measured on the X2 |
-| after | `7183f671` (holds the cc-mad, cc-tapmad and cc-copies commits; noise 471, ten draw shaders 234) | **153.745** | 7 | `records/x2/20261202-0018-terrain-7183f671/` | console PASS, picture mean 119 129 45; `gc frame` 122.0 ms of the frame; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2. An earlier after run of the same image, `records/x2/20261128-2106-terrain-7183f671/`, read 153.265 ms |
-| D (after minus before `85afd0cf`) | | **-8.8** | 0 | | model: about -23 ms (to about 139 ms, still 7 FPS); measured gain is 8.8 ms, about 38 % of the model |
-| `gc_tiled_rt` on (session A) | `0951039c`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.017** | 7 | `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` | console PASS, picture mean 119 129 45 as off; `gc frame` 121.1 ms; `board.sh` `not_back` (key lost at the reset). Against off at `7183f671` in a three-scene image, 153.233: -0.2 ms. The prediction was 0.75 to 1.6 ms (`gc-terrain-overdraw.md`), and the result is not judged (`x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29") |
-| `gc_tiled_rt` off at the tip (session A) | `5ebda616` (contains `25fa1a96`), three-scene image, no knob | **153.335** | 7 | `records/x2/20261130-2358-srt-off-1ced3f69/` | console PASS, picture mean 120 130 45; `gc frame` 122.3 ms, `gc tiled copy` 98 us with the knob off; `board.sh` `not_back` (key lost at the reset). Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
-| `gc_tiled_rt` on at the tip (session A) | `5ebda616`, three-scene image with `CONFIG_GLMARK2_GC_TILED_RT=y` | **153.261** | 7 | `records/x2/20261202-0127-srt-on-98912efd/` | console PASS, picture mean 119 129 45, right on HDMI; `gc frame` 121.5 ms, `gc tiled copy` 99 us; `board.sh` `not_back` (key lost at the reset). On minus off at this commit: -0.07 ms. Measured on the Armadillo-X2 standing in for the Verdin iMX8MP |
+What the runs showed, in words:
 
-The 85.6 ms between the two before rows is more than the model's 42.5 ms
-for the compiler commits between them; the runs differ by many other
-commits and the first is a console figure, so no per-instruction cost is
-drawn from it. Both rows are console readings of the X2, not `board.sh`
-rows, and the PERF pages of neither image were read. The before image was
-not rerun back to back with the after one; the before figure is the
-x2-after record's. Both figures are one run each, so the 8.8 ms carries the
-run-to-run spread of a single run; the gain is real in sign but its size
-is not tight. The instruction model overstates it, as the section above
-expected for the texture-bound blurs (the noise pass and the `gc frame`
-split were not timed per step). The ms, not the integer FPS, is the
-measure (162.5, 153.7 and 139 ms are all 7 FPS).
-
-**Session A's measured cause and gain for terrain (2026-12-02, measured on
-the Armadillo-X2 standing in for the Verdin iMX8MP).** At one commit,
-`5ebda616` (contains `25fa1a96`), `gc_tiled_rt` on minus off is -0.07 ms:
-153.261 against 153.335 ms a frame. The on run of 2026-11-29 at `0951039c`
-read 153.017 and the off run at `7183f671` 153.233, so two runs of one arm
-differ by 0.1 to 0.25 ms and the knob's effect is inside that.
-`gc-slow-host-counts.md` ("Predicted effect of gc_tiled_rt") gave a net of
--0.9 to +2.3 ms and calls -3 < D < +0.7 "does nothing": the measurement is
-in that band, no net effect. By parts: the `gc frame` wait fell by 0.78 ms
-(121.5 against 122.3 ms), the low end of the early-depth model's -0.75 to
--1.6 ms; the swap rose by 0.52 ms (23.3 against 22.8 ms) and program
-setup, `gc rest` and emit by 0.18 ms. Whether the swap's rise is the RS
-copy-backs cannot be told from these runs: the PERF pages were not read.
-The cause of terrain's 153 ms is unchanged: about 122 ms of each frame is
-the wait for the GPU's fragment shading (rank 1), not the target layout.
-The on picture's mean equals off's within one level and looks right on
-HDMI. No run has `verdict=done` and gl_test 3, 44 and 169 were not run, so
-session A is not green (`x2-glmark2-slow-scenes.md`, "Session A, knob on
-at the tip, 2026-12-02"); the figure is not judged.
+- The compiler commits gained less than the instruction model above says. The
+  model overstates it, as expected for the texture-bound blurs, and the
+  noise pass and the `gc frame` split were not timed per step. The ms, not the
+  integer FPS, is the measure. The first before image differs from the later
+  ones by many other commits and its figure is a console reading, so no
+  per-instruction cost is drawn from it.
+- **Session A's cause and gain for terrain (2026-12-02).** With one commit
+  and `gc_tiled_rt` on against off, the difference lies inside the spread of
+  two runs of one arm: no net effect. `gc-slow-host-counts.md` ("Predicted
+  effect of gc_tiled_rt") calls -3 < D < +0.7 ms "does nothing", and the
+  measurement is in that band. By parts, the `gc frame` wait fell slightly,
+  within the early-depth model's range, while the swap and the program setup
+  rose slightly. Whether the swap's rise is the RS copy-backs cannot be told
+  from these runs: the PERF pages were not read. The cause of terrain's frame
+  is unchanged: most of each frame is the wait for the GPU's fragment shading
+  (rank 1), not the target layout. The on picture's mean equals off's within
+  one level and looks right on HDMI. No run had `verdict=done` and gl_test 3,
+  44 and 169 were not run, so session A was not green
+  (`x2-glmark2-slow-scenes.md`); the figure is not judged.
 
 The X2 runner: the autostarting `slint-launcher` container made `board.sh x2
 run` refuse in the stops of 2026-11-24 and 25; at the jump of 2026-11-27
@@ -498,8 +476,8 @@ the PASS and the timing, and `INDEX.txt`'s "runner: tools/board.sh build
 ## Plan #355: host state and what the X2 must measure
 
 Written at `a54d9357`. Every figure below is a host count or a figure cited
-from a note; **no X2 millisecond exists** (`x2-glmark2-slow-scenes.md` holds
-none yet). Issue #1204 and #1106's scene rows are filled by X2 sessions only.
+from a note. X2 results are slice directories under `tools/cts/log/`. Issue
+#1204 and #1106's scene rows are filled by X2 sessions only.
 
 ### What landed
 
@@ -542,59 +520,27 @@ none yet). Issue #1204 and #1106's scene rows are filled by X2 sessions only.
 `gc-slow-host-counts.md:477-540` ("Terrain" of the gc_tiled_rt section):
 cost +0.7 to +3 ms (3 RS jobs of 1.92 MB at an unmeasured 2 to 8 GB/s),
 gain 0 to -14 ms on the earlier range, -0.75 to -1.6 ms by the order model;
-net about -14 to +3 ms of about 250 (about -0.9 to +2.3 ms with the model).
+net about -14 to +3 ms (about -0.9 to +2.3 ms with the model); all host model.
 Reading rule: D <= -3 ms helps; D >= +0.7 ms hurts; between, no net effect.
 The kicks, waits and CPU tiled copies must not move.
 
-### Rows the X2 sessions fill
+### X2 results
 
-Frame time is the mean of the scene's 10 s; D is knob on minus knob off, same
-image otherwise. Empty until a session runs.
+The X2 results (before and after at `72972ba4` and at the tip, `gc_tiled_rt`
+off and on) are slice directories `tools/cts/log/<date>-x2-glmark2-<sha8>/`.
+Their board.sh verdict lines and record words are in those slices, and the
+stops of 2026-11-24, 25 and 27 (a `slint-launcher` container refusing
+`board.sh x2 run`; the task machine's ssh key lost at the reset) are told in
+`x2-glmark2-slow-scenes.md`. D is knob on minus knob off, same image
+otherwise. Reading rule: D <= -3 ms helps; D >= +0.7 ms hurts; between, no
+net effect.
 
-| row | commit | gc_tiled_rt | ms a frame | board.sh verdict line | record words |
-|---|---|---|---:|---|---|
-| before | 72972ba4 | n/a (not built) | - (console only, not a row: FrameTime 247.588) | verdict= `board.sh x2 terrain-nosel rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | record=absent (console: `594b120e fc3f0004 6104003f 00258320`) |
-| tip | b947cc22 (stop 2026-11-27, not run) | off | - | verdict= stop: not run (the command stopped after terrain's not_back) | - |
-| tip | | on | | | |
-| D (on minus off) | | | | | |
+## Session A for terrain: cause and gain at a glance (plan #355)
 
-Stop, 2026-11-24 (item x2-before-now): still empty. The board answered
-from the leased worker, but no jump was made: an autostarting podman
-container (`slint-launcher`) makes `board.sh x2 run` refuse
-(`something is running (containers 1)`); the 72972ba4 terrain run stopped with
-`no verdict line, rc=3`. Details: `x2-glmark2-slow-scenes.md`, "Stop,
-2026-11-24".
-
-Stop, 2026-11-25 (item x2-session-a, commit `3c3fe33b`, knob off and on):
-still empty, so no gain or loss is measured and no cause is confirmed on the
-board. The board answered from the leased worker and `tools/board.sh x2
-status` read `containers 1`: `slint-launcher` still runs, so `board.sh x2 run`
-would refuse the jump and none was made. Details: `x2-glmark2-slow-scenes.md`,
-"Session A: stop, 2026-11-25".
-
-Stop, 2026-11-27 (item x2-before-rerun; measured on the Armadillo-X2
-standing in for the Verdin iMX8MP, record
-`records/x2/20261127-0954-before-72972ba4/`): the first jump with
-`fa8dcf85`'s loader. The loader printed `crash: i.MX 8M Plus (fsl,imx8mp):
-gpio-mxc and irqsteer rows are let through` and jumped, with no container
-running. The 72972ba4 terrain image ran to `glmark2: PASS`, and the console
-showed `FPS: 5 FrameTime: 247.588 ms` (`gc frame 213117` us of `frame 246797`).
-After the reset the board refused the task machine's ssh key, which lives on
-the board's tmpfs only. The run therefore ended `verdict=not_back` (rc 5) and
-was not retried. The console figure is not a board.sh row. Shadow, refract
-and the tip `b947cc22` were not run. Details: `x2-glmark2-slow-scenes.md`,
-"Stop, 2026-11-27 (plan #355, item x2-before-rerun)".
-
-## Session A for terrain: cause and gain at a glance (plan #355, measured on the Armadillo-X2)
-
-All ms are console `FrameTime` readings measured on the Armadillo-X2, which
-stands in for the Verdin i.MX8MP; rows, records and board.sh lines are in the
-table above and in `x2-glmark2-slow-scenes.md`. Pointers, not copies.
-
-| comparison | ms a frame | gain or loss |
-|---|---:|---:|
-| before `72972ba4` (console) to `7183f671` | 247.588 to 153.265 | -94.3 ms (not a clean pair: `x2-glmark2-slow-scenes.md`) |
-| `gc_tiled_rt` off to on, one commit `5ebda616` | 153.335 to 153.261 | **-0.07 ms** (noise 0.1 to 0.25 ms: no net effect) |
+The X2 results of session A (before and after, `gc_tiled_rt` off and on) are
+slice directories `tools/cts/log/<date>-x2-glmark2-<sha8>/`; this note holds
+no run figure. They were measured on the Armadillo-X2 standing in for the
+Verdin i.MX8MP.
 
 - **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
   table): with `gc_tiled_rt` on, terrain's kicks stay 11, RS tile-in goes 2 to
@@ -608,10 +554,9 @@ table above and in `x2-glmark2-slow-scenes.md`. Pointers, not copies.
   0 is read linear, so the copy-backs wait for W11b's tiled chain, knob
   `gc_tiled_chain`, not landed). Treat that as the host reading, not a board
   result.
-- **Verdict.** No session-A run ended `verdict=done` (`board.sh` `not_back`,
-  the lent key is lost at the reset) and gl_test 3, 44 and 169 were not run,
-  so session A is not green. The terrain frame is the GPU's fragment shading
-  (about 122 ms of 153); the knob does not move it.
+- **Verdict.** The knob's effect on the board frame lies inside the run-to-run
+  spread: no net effect. The terrain frame is the GPU's fragment shading
+  (rank 1 below); the knob does not move it.
 
 ## gc_tiled_chain on the host
 
