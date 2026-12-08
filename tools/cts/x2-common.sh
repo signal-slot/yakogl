@@ -24,8 +24,10 @@
 #      common-tree.txt <outdir>`, TREE_IMAGE_DIR). That is the kexec-dev route:
 #      board.sh stages the image and the record tools only under /tmp on the
 #      board (a tmpfs, gone with the reset that ends the run), reads the record
-#      through /dev/mem and the console (UART2). This script itself never
-#      reaches the board: it writes nothing to /boot, U-Boot variables,
+#      through /dev/mem and the console (UART2). This script itself reaches
+#      the board only with X2C_REKEY=1 (below: one ssh read of authorized_keys,
+#      and the key put back into the tmpfs through the console); it writes
+#      nothing to /boot, U-Boot variables,
 #      fsbla/metadata/fip partitions or the eMMC, never repartitions, never
 #      loads or unloads a kernel module and never touches Tailscale or sshd.
 #      Whatever stops containers (X2_STOP_CONTAINERS=1, with its UNDO line
@@ -62,7 +64,7 @@
 #     finished as usual (exit 0, the console-only rows named).
 #   - GM console-only and no GT run (the GT row needs ssh before its jump): the
 #     record is kept without a dated copy, exit 5. Once ssh answers the board
-#     again (connected's lease; this script never installs a key), run again
+#     again (connected's lease, or X2C_REKEY=1 below), run again
 #     with --continue: the same commit, the same images (not rebuilt, so
 #     board.sh's tree skips the finished GM run by its image hash), the GT row
 #     into the same record, then the dated copy.
@@ -84,6 +86,33 @@
 #   X2C_RECORDS   where records/ is (default <checkout>/records)
 #   X2C_WEST, X2C_MODULES_SH, X2C_BOARD_SH  stubs for the self-test
 #                 (X2C_BOARD_SH default: tools/board.sh of the worktree)
+#   X2C_REKEY     1: ssh comes back after every reset without a person (below)
+#   X2C_CONSOLE_USER, X2C_CONSOLE_PASSWORD  the console login of X2C_REKEY=1
+#                 (default user: BOARD_HOST's; the password only when the login
+#                 asks for one; environment only, never typed into a record)
+#   X2C_CONSOLE_CMD  a command that relays the console on stdin/stdout
+#                 (default: a relay of BOARD_UART, rfc2217://host:port, host:port
+#                 or a device); X2C_CONSOLE_WAIT_S (20) bounds each console step,
+#                 X2C_REKEY_TRIES (3) the failed dialogs in a row after a reset
+#
+# X2C_REKEY=1: the lease key across the reset, with nothing persisted. On a lent
+# machine the key connected wrote into the board's /root/.ssh/authorized_keys
+# lives in the overlay's tmpfs and the reset that ends each row erases it
+# (driver/docs/x2-ssh-key.md). Before board.sh, the script saves the live
+# authorized_keys (one ssh cat; kept under X2C_WORK, mode 600, removed at the
+# end), holds the console itself (board.sh reads it as X2_CONSOLE_LOG, with
+# BOARD_UART unset, so there is one client) and logs in on it once to show the
+# login and the key command work (else exit 2, nothing run on the board).
+# board.sh's return check then pings through a shim that answers as one ssh
+# login does; when sshd refuses the key ("Permission denied": Linux is up, the
+# key is gone) the shim logs in on the console, appends the saved lines the live
+# file lacks (echo off, base64), logs out and asks ssh again, so the row ends
+# done and the tree goes on. Every console step has its bound; after
+# X2C_REKEY_TRIES failed dialogs the shim gives up, board.sh's own bounded wait
+# ends the row not_back (the console-only path above) and the script names the
+# cause ("the console gave nothing in 20 s", "the console login asks for a
+# password: set X2C_CONSOLE_PASSWORD", ...). Nothing goes to the eMMC, sshd,
+# Tailscale or a kernel module; no service is started anywhere.
 #
 # --boot FORM   kexec-dev (default: the behaviour above) or uboot-mmc (Atmark's
 #               U-Boot loads the image from the eMMC; board.sh's backend of that
@@ -309,6 +338,221 @@ ping_shim() {
     echo "x2-common: the board host answers no ping: the return check asks ssh instead ($1/ping)"
 }
 
+# ---- X2C_REKEY=1: the lease key put back through the console after each reset ----
+# The X2's /root is an overlay over a tmpfs (driver/docs/x2-ssh-key.md): a key
+# the lease wrote into /root/.ssh/authorized_keys is gone after the reset that
+# ends every row, and board.sh's return check then sees "Permission denied"
+# until its 1500 s end (rc 5). Nothing is persisted here. Instead:
+#   - before board.sh, the live authorized_keys is read over ssh (one cat) into
+#     KD/keys (mode 600, host only, removed at the end), and x2-common holds the
+#     console itself (X2C_CONSOLE_CMD, else a relay of BOARD_UART); board.sh
+#     gets that capture as X2_CONSOLE_LOG and no BOARD_UART (one client);
+#   - one dialog on the console proves the login and the key command work
+#     before anything runs (else exit 2, nothing run on the board);
+#   - board.sh's return check pings through KD/ping (always, in this mode): it
+#     answers as one ssh login does; when sshd answers "Permission denied" the
+#     board is up without the key, and the shim logs in on the console
+#     (X2C_CONSOLE_USER, default BOARD_HOST's user; X2C_CONSOLE_PASSWORD when
+#     the login asks for one), appends the saved lines the live file lacks
+#     (typed with echo off, base64 in chunks, into the tmpfs only), logs out and
+#     asks ssh again. Every console step waits at most X2C_CONSOLE_WAIT_S (20 s);
+#     after X2C_REKEY_TRIES (3) failed dialogs in a row it gives up and says why
+#     in KD/rekey.gaveup, and board.sh's own bounded wait ends the row.
+REKEY_W=${X2C_CONSOLE_WAIT_S:-20}
+REKEY_TRIES=${X2C_REKEY_TRIES:-3}
+REKEY_WHY=
+REKEY_FD=
+# rk_log KD TEXT: one line of KD/rekey.log (never a key, a password or an address)
+rk_log() { echo "$(date -u '+%F %T') $2" >> "$1/rekey.log"; }
+con_size() { stat -c %s "$1/console.log" 2> /dev/null || echo 0; }
+# con_send TEXT: to the console relay's input (a builtin write: no argv, no
+# blocking open; the FIFO is open read-write here)
+con_send() { { printf '%s' "$1" >&"$REKEY_FD"; } 2> /dev/null; }
+# con_expect KD OFF SECS POKE REGEX...: the index of the first REGEX that a
+# console line after byte OFF matches; POKE=1 sends a bare Enter every 4 s.
+# Returns 1 after SECS.
+con_expect() {
+    local d=$1 off=$2 secs=$3 poke=$4 i txt end next
+    shift 4
+    end=$((SECONDS + secs)); next=$((SECONDS + 4))
+    while [ "$SECONDS" -lt "$end" ]; do
+        txt=$(tail -c +"$((off + 1))" "$d/console.log" 2> /dev/null | tr -d '\r\000')
+        for ((i = 1; i <= $#; i++)); do
+            if grep -aqE -- "${!i}" <<< "$txt"; then echo $((i - 1)); return 0; fi
+        done
+        if [ "$poke" = 1 ] && [ "$SECONDS" -ge "$next" ]; then con_send $'\r'; next=$((SECONDS + 4)); fi
+        sleep 0.2
+    done
+    return 1
+}
+# con_cmd KD CMD: CMD typed at the shell prompt, then the next prompt
+con_cmd() {
+    local off; off=$(con_size "$1")
+    con_send "$2"$'\r' && con_expect "$1" "$off" "$REKEY_W" 0 '[#$] *$' > /dev/null
+}
+SH_PROMPT='[#$] *$'
+# rekey KD: one console dialog; 0 when the saved key lines are in the live file
+# again, else 1 with REKEY_WHY
+rekey() {
+    local d=$1 off i n b64 k user=${X2C_CONSOLE_USER:-root}
+    REKEY_WHY=
+    [ -s "$d/keys" ] || { REKEY_WHY="no saved key lines ($d/keys)"; return 1; }
+    { [ -f "$d/holder.pid" ] && kill -0 "$(cat "$d/holder.pid")" 2> /dev/null; } ||
+        { REKEY_WHY="the console relay is not running (X2C_CONSOLE_CMD or BOARD_UART; its stderr is $d/console.err)"; return 1; }
+    exec {REKEY_FD}<> "$d/in" || { REKEY_WHY="cannot open the console relay's input"; return 1; }
+    off=$(con_size "$d")
+    con_send $'\r'
+    if ! i=$(con_expect "$d" "$off" "$REKEY_W" 1 'login: *$' "$SH_PROMPT"); then
+        if [ "$(con_size "$d")" -gt "$off" ]; then REKEY_WHY="the console printed no login or shell prompt in ${REKEY_W} s"
+        else REKEY_WHY="the console gave nothing in ${REKEY_W} s (X2C_CONSOLE_CMD or BOARD_UART)"; fi
+        exec {REKEY_FD}>&-; return 1
+    fi
+    if [ "$i" = 0 ]; then
+        off=$(con_size "$d"); con_send "$user"$'\r'
+        if ! i=$(con_expect "$d" "$off" "$REKEY_W" 0 '[Pp]assword: *$' "$SH_PROMPT" 'incorrect'); then
+            REKEY_WHY="no password or shell prompt after the login name in ${REKEY_W} s"; exec {REKEY_FD}>&-; return 1
+        fi
+        if [ "$i" = 0 ]; then
+            if [ -z "${X2C_CONSOLE_PASSWORD+set}" ]; then
+                con_send $'\r'
+                REKEY_WHY="the console login asks for a password: set X2C_CONSOLE_PASSWORD (environment only)"; exec {REKEY_FD}>&-; return 1
+            fi
+            off=$(con_size "$d"); con_send "$X2C_CONSOLE_PASSWORD"$'\r'
+            # 0 refused, 1 a shell; no answer counts as refused
+            i=$(con_expect "$d" "$off" "$REKEY_W" 0 'incorrect' "$SH_PROMPT") || i=0
+        fi
+        # here i=1 means a shell (after the password, or with none asked)
+        [ "$i" = 1 ] || { REKEY_WHY="the console login was refused or did not answer (X2C_CONSOLE_USER, X2C_CONSOLE_PASSWORD)"; exec {REKEY_FD}>&-; return 1; }
+    fi
+    # a shell: echo off, the lines as base64 in chunks of 256 (no flow control
+    # on the UART) under /tmp (the tmpfs), appended where the live file lacks
+    # them; a computed end marker; then the shell is left (never left open)
+    b64=$(base64 -w0 < "$d/keys")
+    n=$((RANDOM + 1000))
+    if con_cmd "$d" "stty -echo" && con_cmd "$d" "rm -f /tmp/.yk-ak.b64"; then
+        for ((k = 0; k < ${#b64}; k += 256)); do
+            con_cmd "$d" "printf %s ${b64:k:256} >> /tmp/.yk-ak.b64" || { REKEY_WHY="no shell prompt after a key chunk in ${REKEY_W} s"; break; }
+        done
+    else
+        REKEY_WHY="no shell prompt after 'stty -echo' in ${REKEY_W} s"
+    fi
+    if [ -z "$REKEY_WHY" ]; then
+        off=$(con_size "$d")
+        con_send "umask 077; r=fail; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && base64 -d /tmp/.yk-ak.b64 > /tmp/.yk-ak.add && { while IFS= read -r l; do grep -qxF -- \"\$l\" ~/.ssh/authorized_keys || printf '%s\\n' \"\$l\" >> ~/.ssh/authorized_keys; done < /tmp/.yk-ak.add; r=ok; }; rm -f /tmp/.yk-ak.b64 /tmp/.yk-ak.add; echo YKRK-\$r-\$(($n + 1))"$'\r'
+        i=$(con_expect "$d" "$off" "$REKEY_W" 0 "YKRK-ok-$((n + 1))" "YKRK-fail-$((n + 1))") || i=x
+        case $i in
+        0) ;;
+        1) REKEY_WHY="the key command failed on the board (mkdir, base64 or the append)" ;;
+        *) REKEY_WHY="no end marker of the key command in ${REKEY_W} s" ;;
+        esac
+    fi
+    con_send "stty echo"$'\r'
+    con_send "exit"$'\r'
+    exec {REKEY_FD}>&-
+    [ -z "$REKEY_WHY" ]
+}
+# ssh_probe: one bounded login (BatchMode); its stderr in PROBE_ERR
+ssh_probe() {
+    PROBE_ERR=$(timeout -k 5 15 ssh -o BatchMode=yes -o ConnectTimeout=5 "$X2C_PING_SSH" true < /dev/null 2>&1 > /dev/null)
+}
+# ping_shim_main KD [ping args]: the ping board.sh's return check calls in this
+# mode. 0: ssh logs in, or sshd answers "Permission denied" (Linux is up; the
+# key is put back first when it can be). 1: no answer.
+ping_shim_main() {
+    local d=$1 f
+    if ssh_probe; then rm -f "$d/rekey.fails"; exit 0; fi
+    case $PROBE_ERR in *"Permission denied"*) ;; *) exit 1 ;; esac
+    [ ! -e "$d/rekey.gaveup" ] || exit 0
+    if rekey "$d"; then
+        if ssh_probe; then
+            rm -f "$d/rekey.fails"
+            echo $(($(cat "$d/rekey.done" 2> /dev/null || echo 0) + 1)) > "$d/rekey.done"
+            rk_log "$d" "after a reset: ssh refused the key; the saved key lines are back through the console and ssh logs in"
+            exit 0
+        fi
+        REKEY_WHY="the key lines are back but ssh still refuses (the saved authorized_keys did not hold this machine's key?)"
+    fi
+    f=$(($(cat "$d/rekey.fails" 2> /dev/null || echo 0) + 1))
+    echo "$f" > "$d/rekey.fails"
+    rk_log "$d" "after a reset: ssh refused the key; console dialog $f of $REKEY_TRIES failed: $REKEY_WHY"
+    if [ "$f" -ge "$REKEY_TRIES" ]; then
+        echo "$REKEY_WHY" > "$d/rekey.gaveup"
+        rk_log "$d" "gave up after $f dialogs: board.sh's bounded wait ends the row"
+    fi
+    exit 0
+}
+# console_relay: the console on stdin/stdout, from BOARD_UART (X2C_CONSOLE_CMD's default)
+console_relay() {
+    local t pty p c i
+    case ${BOARD_UART:-} in
+    rfc2217://*)
+        t=$(mktemp "${TMPDIR:-/tmp}/x2c-pty.XXXXXX") || exit 3
+        python3 -I "$HERE/../uart_rfc2217.py" pty "$BOARD_UART" --baud 115200 > "$t" & p=$!
+        for ((i = 0; i < 75; i++)); do pty=$(head -1 "$t"); [ -n "$pty" ] && break; kill -0 $p 2> /dev/null || break; sleep 0.2; done
+        rm -f "$t"
+        [ -n "$pty" ] || { kill $p 2> /dev/null; echo "x2-common: the console bridge gave no pty in 15 s" >&2; exit 3; }
+        cat "$pty" & c=$!
+        cat > "$pty"; kill $c $p 2> /dev/null ;;
+    /dev/*)
+        stty -F "$BOARD_UART" 115200 raw -echo || exit 3
+        cat "$BOARD_UART" & c=$!
+        cat > "$BOARD_UART"; kill $c 2> /dev/null ;;
+    *:*)
+        exec python3 -I -c '
+import os, select, socket, sys
+h, _, p = sys.argv[1].rpartition(":")
+s = socket.create_connection((h, int(p)), 10)
+while True:
+    r, _, _ = select.select([s, 0], [], [])
+    if s in r:
+        d = s.recv(4096)
+        if not d:
+            break
+        os.write(1, d)
+    if 0 in r:
+        d = os.read(0, 4096)
+        if not d:
+            break
+        s.sendall(d)' "$BOARD_UART" ;;
+    *) echo "x2-common: BOARD_UART is not rfc2217://host:port, host:port or a device: no console to type on" >&2; exit 2 ;;
+    esac
+}
+# rekey_start KD: keys saved, the console held, the shim on PATH, one dialog;
+# exit 2 (nothing run on the board) when any of it fails
+REKEY_KD=
+rekey_start() {
+    local d=$1 cmd
+    rm -rf "$d" && mkdir -p "$d" && chmod 700 "$d" || die "cannot create $d"
+    REKEY_KD=$d
+    timeout -k 5 30 ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" 'cat ~/.ssh/authorized_keys' < /dev/null 2> /dev/null |
+        grep -avE '^[[:space:]]*(#|$)' > "$d/keys"
+    [ -s "$d/keys" ] || die "X2C_REKEY: cannot read the board's authorized_keys over ssh (BOARD_HOST) before the run: the key to put back after the reset is unknown; nothing was run on the board"
+    chmod 600 "$d/keys"
+    mkfifo "$d/in" && : > "$d/console.log" || die "cannot create the console files in $d"
+    cmd=${X2C_CONSOLE_CMD:-$(printf 'bash %q --console-relay' "$HERE/x2-common.sh")}
+    setsid bash -c 'exec 3<> "$1"; exec bash -c "$2" <&3 >> "$3" 2>> "$4"' _ "$d/in" "$cmd" "$d/console.log" "$d/console.err" &
+    echo $! > "$d/holder.pid"
+    printf '#!/bin/bash\n# x2-common ping shim: ssh stands in for ping; a refused key is put back through the console\nexec bash %q --ping-shim %q "$@"\n' "$HERE/x2-common.sh" "$d" > "$d/ping"
+    chmod +x "$d/ping"
+    export X2C_PING_SSH=$BOARD_HOST X2C_CONSOLE_USER=${X2C_CONSOLE_USER:-root} X2C_CONSOLE_WAIT_S=$REKEY_W X2C_REKEY_TRIES=$REKEY_TRIES PATH=$d:$PATH
+    rekey "$d" || die "X2C_REKEY: the console key dialog does not work before the run: $REKEY_WHY; nothing was run on the board"
+    rk_log "$d" "before the run: $(wc -l < "$d/keys") key line(s) saved; the console login and the key command work"
+    echo "x2-common: X2C_REKEY: $(wc -l < "$d/keys") key line(s) saved; after each reset a refused key is put back through the console"
+}
+# rekey_stop: the console relay ended, the saved keys removed (EXIT)
+rekey_stop() {
+    [ -n "$REKEY_KD" ] || return 0
+    [ -f "$REKEY_KD/holder.pid" ] && kill -TERM -- -"$(cat "$REKEY_KD/holder.pid")" 2> /dev/null
+    rm -f "$REKEY_KD/keys"
+}
+# rekey_report: what the dialogs did, for the log and the caller
+rekey_report() {
+    [ -n "$REKEY_KD" ] || return 0
+    local n; n=$(cat "$REKEY_KD/rekey.done" 2> /dev/null || echo 0)
+    echo "x2-common: X2C_REKEY: the key was put back through the console after $n reset(s)"
+    [ ! -f "$REKEY_KD/rekey.gaveup" ] || echo "x2-common: X2C_REKEY: ssh did not return after a reset: the console key dialog gave up: $(cat "$REKEY_KD/rekey.gaveup")"
+}
+
 # ---- the self-test ---------------------------------------------------------------
 self_test() {
     local fail=0 T S R out rc sha
@@ -509,6 +753,8 @@ COMMIT= DRY=0 CONT=0 BOOT=kexec-dev OWN=0 ROWS=gm,gt
 while [ $# -gt 0 ]; do
     case $1 in
     --self-test) [ $# -eq 1 ] || usage; self_test ;;
+    --ping-shim) [ $# -ge 2 ] || usage; shift; ping_shim_main "$@" ;;
+    --console-relay) [ $# -eq 1 ] || usage; console_relay; exit $? ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
     --rows)
         [ $# -ge 2 ] || die "--rows needs gm, gt or gm,gt"
@@ -532,8 +778,15 @@ done
 case $ROWS in gm) LABELS=GM ROW=gm ;; gt) LABELS=GT ROW=gt ;; *) LABELS="GM GT" ROW= ;; esac
 [ "$CONT" = 0 ] || [ -z "$ROW" ] ||
     die "--continue needs --rows gm,gt: a one-row run has no second row to continue (move its record away and run the row again)"
-NEED="ZEPHYR_WS BOARD_HOST BOARD_UART"
-[ "$ROW" = gt ] || NEED="ZEPHYR_WS GLMARK2_SRC BOARD_HOST BOARD_UART"
+case ${X2C_REKEY:-0} in 0 | '') REKEY=0 ;; 1) REKEY=1 ;; *) die "X2C_REKEY='$X2C_REKEY': 1 (the key put back through the console after each reset) or 0" ;; esac
+for v in X2C_CONSOLE_WAIT_S X2C_REKEY_TRIES; do
+    case ${!v:-1} in '' | *[!0-9]* | 0) die "$v='${!v}': whole seconds or tries, not 0" ;; esac
+done
+# the console: BOARD_UART (board.sh's, or x2-common's relay of it with X2C_REKEY=1), or X2C_CONSOLE_CMD
+CON=BOARD_UART
+[ "$REKEY" = 1 ] && [ -n "${X2C_CONSOLE_CMD:-}" ] && CON=
+NEED="ZEPHYR_WS BOARD_HOST $CON"
+[ "$ROW" = gt ] || NEED="ZEPHYR_WS GLMARK2_SRC BOARD_HOST $CON"
 MISSING=
 for v in $NEED; do
     [ -n "${!v:-}" ] && continue
@@ -574,6 +827,12 @@ if [ "$DRY" = 1 ]; then
     done
     [ -z "$ROW" ] || echo "  table $TABLE: the $LABELS row of tools/cts/common-tree.txt only"
     echo "  BOARD_BOOT=$BOOT TREE_IMAGE_DIR=$IMGS board.sh x2 tree ${TABLE#"$WT"/} $REC"
+    if [ "$REKEY" = 1 ]; then
+        echo "  X2C_REKEY=1: ssh $BOARD_HOST 'cat ~/.ssh/authorized_keys' (saved under $WORK/rekey-$S8${ROW:+-$ROW}, removed at the end);"
+        echo "    the console held by x2-common (${X2C_CONSOLE_CMD:+X2C_CONSOLE_CMD}${X2C_CONSOLE_CMD:-a relay of BOARD_UART}), board.sh reads it as X2_CONSOLE_LOG (no BOARD_UART);"
+        echo "    one console login and key dialog before the run; after each reset a refused key is put back the same way"
+        echo "    (each console step <= $REKEY_W s, <= $REKEY_TRIES dialogs in a row)"
+    fi
     [ -z "$MISSING" ] || echo "  not set (a real run needs them):$MISSING"
     [ "$CONT" = 0 ] || echo "  --continue: the images and the record of the earlier run are reused, its finished rows skipped"
     exit 0
@@ -640,11 +899,20 @@ if [ "$TOOLS" != "$WT/driver/tools/kexec-zephyr" ]; then
         die "cannot copy kexec_zephyr and snvs_lpgpr from X2_TOOLS into $WT"
 fi
 mkdir -p "$RD" || die "cannot create $RD"
-ping_shim "$WORK/ping-shim"
+# X2C_REKEY=1: x2-common holds the console; board.sh reads it as a file
+CONENV=()
+if [ "$REKEY" = 1 ]; then
+    trap rekey_stop EXIT
+    rekey_start "$WORK/rekey-$S8${ROW:+-$ROW}"
+    CONENV=(-u BOARD_UART X2_CONSOLE_LOG="$REKEY_KD/console.log")
+else
+    ping_shim "$WORK/ping-shim"
+fi
 echo "x2-common: board.sh x2 tree ${TABLE##*/} $REC (rows $LABELS, BOARD_BOOT=$BOOT)"
-env -u TREE_PREV -u TREE_IMAGE -u TREE_ROWS -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
+env -u TREE_PREV -u TREE_IMAGE -u TREE_ROWS -u SEL -u NETBOOT_NO_WATCHDOG "${CONENV[@]}" BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
     "$BOARD_SH" x2 tree "$TABLE" "$REC" < /dev/null 2>&1 | tee "$RD/.x2-common-$S8${ROW:+-$ROW}.log"
 rc=${PIPESTATUS[0]}
+rekey_report | tee -a "$RD/.x2-common-$S8${ROW:+-$ROW}.log"
 if [ -d "$REC" ]; then
     if [ "$CONT" = 1 ] && [ -f "$REC/x2-common.log" ]; then
         { echo "=== x2-common --continue $(date '+%F %T')"; cat "$RD/.x2-common-$S8${ROW:+-$ROW}.log"; } >> "$REC/x2-common.log" &&
