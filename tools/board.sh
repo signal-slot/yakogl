@@ -418,8 +418,9 @@
 #                      (or unset): what it gains from the run's start is console.txt
 #   X2_CONSOLE_WAIT    x2: seconds a held bridge is retried (default 30)
 #   X2_KEEP_KEY        x2: 1 persists the lease's ssh key for the reset that ends
-#                      the run and puts the persisted authorized_keys back byte for
-#                      byte once ssh is back (x2_key_keep; driver/docs/x2-ssh-key.md)
+#                      the run (kexec-dev's jump, uboot-mmc's reboot) and puts the
+#                      persisted authorized_keys back byte for byte once ssh is
+#                      back (x2_key_keep; driver/docs/x2-ssh-key.md)
 #   X2_SCP_TIMEOUT     x2: seconds each scp to the board may take (default 300)
 #   X2_STOP_APPS       x2: 1 stops the running containers for the run (above)
 #   X2_STOP_CONTAINERS x2: the same as X2_STOP_APPS (above)
@@ -2410,7 +2411,8 @@ mmc_where() {
     if [ "$tgt" = / ]; then rel=$STAGE_DIR; else rel=${STAGE_DIR#"$tgt"}; fi
     UB_DIR=${root%/}$rel
     meta mmc_where "$STAGE_DIR = mmc $NB_MMC $UB_DIR ($src)"
-    bget MMC_FREE "df -B1 --output=avail $at | tail -1" 999999999999 || die "df on the board failed"
+    # POSIX df (-P): busybox's df (the X2's Armadillo Base OS) has no --output
+    bget MMC_FREE "df -P -B1 $at | awk 'NR == 2 { print \$4 }'" 999999999999 || die "df on the board failed"
     MMC_FREE=${MMC_FREE// /}
     [[ $MMC_FREE =~ ^[0-9]+$ ]] || die "cannot read the free space of $STAGE_DIR ('$MMC_FREE')"
     [ "$MMC_FREE" -ge $((2 * IMG_SIZE)) ] || die "$STAGE_DIR has $MMC_FREE bytes free, less than twice the image ($IMG_SIZE)"
@@ -2682,6 +2684,9 @@ run_uboot() {
         fi
     fi
 
+    # x2, X2_KEEP_KEY=1: the lease key persisted for the reboot (its UNDO
+    # first); an exit before the reboot puts the persisted copy back
+    [ "$BOARD" = x2 ] && x2_key_keep
     # 6. arm: one env write, read back. Until the reboot is issued, any exit
     #    disarms, so an armed env never outlives this script.
     if [ "$route" = env ]; then
@@ -2760,6 +2765,7 @@ run_uboot() {
     # 9. the one-shot must be gone; then what the server and the record say
     if [ "$rcc" != 5 ]; then
         meta back 1
+        [ "$BOARD" = x2 ] && { x2_key_restore "the return" || true; }
         left=$(b 'sudo -n fw_printenv -n yako_once 2>/dev/null')
         if [ -n "$left" ]; then
             note "yako_once is still '$left' after the cycle: disarming" >&2
@@ -4487,6 +4493,38 @@ if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
     done
     unset x2_f x2_body
 
+    # ABOS's fw_printenv (libubootenv) prints "Environment OK, copy N" on
+    # stdout before the variables, -n included (seen on the board 2026-12-08:
+    # install's UNDO line carried it, and uninstall would have written it as
+    # bootcmd's first line). Every board command that names fw_printenv runs
+    # with a board-side fw_printenv that drops that first line and keeps the
+    # exit status (busybox ash's pipefail); a dry run prints the commands as
+    # they are.
+    X2_FWP_DEF='fw_printenv() ( set -o pipefail; command fw_printenv "$@" | sed "1{/^Environment OK, copy [01]\$/d;}" ); '
+    eval "x2_b_shared() $(declare -f b | sed 1d)"
+    b() {
+        if [ "$DRY" = 0 ] && [[ $1 == *fw_printenv* ]]; then
+            x2_b_shared "$X2_FWP_DEF$1" "${@:2}"
+        else
+            x2_b_shared "$@"
+        fi
+    }
+
+    # X2_KEEP_KEY=1: the lease key across the reboot, as kexec-dev keeps it
+    # (x2_key_keep before the arm, x2_key_restore once ssh is back; a lent
+    # task machine's key is otherwise gone at the reboot and the run would
+    # end NEEDS-PERSON with the board fine at its login). An exit before the
+    # reboot puts the persisted copy back.
+    case ${X2_KEEP_KEY:-0} in
+    0 | 1) ;;
+    *) echo "board.sh x2: X2_KEEP_KEY='$X2_KEEP_KEY': 1 (the lease key persisted for the reboot, the persisted copy put back after the return) or 0 (nothing persisted)" >&2; exit 2 ;;
+    esac
+    eval "x2_uboot_on_exit_shared() $(declare -f uboot_on_exit | sed 1d)"
+    uboot_on_exit() {
+        [ "${REBOOTED:-0}" = 1 ] || x2_key_restore "the refusal" || true
+        x2_uboot_on_exit_shared
+    }
+
     # x2_derive VAR OLD NEW: OLD, which must be in the library's string VAR, becomes NEW
     x2_derive() {
         local v=${!1}
@@ -4587,6 +4625,8 @@ if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
     # x2_needs_person: no remote power control, so no retry
     x2_needs_person() {
         meta needs_person "Linux did not come back within RUN_BOUND=$RUN_BOUND s; the X2 has no remote power control"
+        [ "$X2_AK_KEPT" != 1 ] ||
+            meta key_restore "not run: Linux did not come back; the lease key stays persisted, the UNDO line above restores the copy"
         note "NEEDS-PERSON: Linux did not come back within $RUN_BOUND s and the X2 has no remote power control: a person must power-cycle it. Do not retry." >&2
     }
 
