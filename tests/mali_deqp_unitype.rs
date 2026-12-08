@@ -67,6 +67,14 @@ const MATCHED: &[&str] = &[
     "vsapi_struct",
     /* a random-shader reference the compiler already matches */
     "other_expr46",
+    /* a uniform's half and a constant as one `vec2` operand in three more
+     * places (lower-unitype-other-int, nir_fs.rs `select`'s `drawn`): first
+     * in a sum no operation reads, the constant first; first in a product
+     * an `ffma` takes, the half first; second in a product with a
+     * varying's pair */
+    "other_sconv99",
+    "other_expr29",
+    "intuni_swizzle30",
 ];
 
 /// The references that compile with other words than Mesa's (none now).
@@ -85,20 +93,25 @@ const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a
 /// lanes) and stops at a lane's place in a sum.
 const FS_OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
 
+/// Why each still refuses (lower-unitype-other-int, docs/notes/mali-deqp-unitype.md):
+/// `intuni_expr44` Mesa folds `(x + a) + b` into one `FADD_IMM`;
+/// `other_sconv13` Mesa adds the constant pair before the varying's;
+/// `intuni_sconv45` and `intuni_sconv62` stop at the operand form behind
+/// the uniform guard; `intuni_tex141` is another program (no varying load);
+/// `intuni_sconv26` and `other_cond26` need the vector negation of the half
+/// and its constant and a vector sum beside a constant lane;
+/// `intuni_swizzle48` and `other_sconv48` stop at `hp_at_fp16`.
 const REFUSED: &[(&str, &str)] = &[
     ("intuni_expr44", MEDIUMP_FS_UNIFORM),
     ("intuni_sconv26", MEDIUMP_FS_UNIFORM),
     ("intuni_sconv45", MEDIUMP_FS_UNIFORM),
     ("intuni_sconv62", MEDIUMP_FS_UNIFORM),
-    ("intuni_swizzle30", MEDIUMP_FS_UNIFORM),
     ("intuni_swizzle48", MEDIUMP_FS_UNIFORM),
     ("intuni_tex141", MEDIUMP_FS_UNIFORM),
     ("other_cond26", MEDIUMP_FS_UNIFORM),
     ("other_cond55", FS_OPERAND_FORM),
-    ("other_expr29", MEDIUMP_FS_UNIFORM),
     ("other_sconv13", MEDIUMP_FS_UNIFORM),
     ("other_sconv48", MEDIUMP_FS_UNIFORM),
-    ("other_sconv99", MEDIUMP_FS_UNIFORM),
 ];
 
 #[test]
@@ -234,6 +247,21 @@ fn fsmat4_mediump() {
 #[test]
 fn other_expr46() {
     mali_ref::assert_matches("deqp_unitype_other_expr46");
+}
+
+#[test]
+fn other_sconv99() {
+    mali_ref::assert_matches("deqp_unitype_other_sconv99");
+}
+
+#[test]
+fn other_expr29() {
+    mali_ref::assert_matches("deqp_unitype_other_expr29");
+}
+
+#[test]
+fn intuni_swizzle30() {
+    mali_ref::assert_matches("deqp_unitype_intuni_swizzle30");
 }
 
 #[test]
