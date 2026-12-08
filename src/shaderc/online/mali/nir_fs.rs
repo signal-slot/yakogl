@@ -17734,20 +17734,45 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         .any(|(i, n)| matches!(*n, P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x))) && !pr.scalar[i]);
     let konst = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Const(_)));
     let const_first = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Lane { first: true, .. }));
+    /* a product of two `vec2`s each beside a constant, one or both of a
+     * uniform's half, the second factor's made first ([`op`]):
+     * deqp_fsunif7_mul_lane_sconv76's `vec2(d, 0.5) * vec2(d, 1.0)`
+     * (`MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, `MKVEC.v2i16 r1, u2.w0.h0,
+     * r1^.h0`, `FMA.v2f16 r0, r1^, r0^, 0x0.neg`), deqp_fsunif7_mul_mk_bexpr80's
+     * `vec2(0.75, a) * vec2(i, -0.25)` */
+    let mk_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. } | Leaf::Lane { .. }));
+    let mk_product = |op: Alu, s: [u8; 3]| op == Alu::Fmul && mk_leaf(s[0]) && mk_leaf(s[1]);
     let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
         P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x)) => {
             let k = usize::from(uni_lane(s[1]));
             !pr.scalar[i]
-                && konst(s[1 - k])
-                && match (op, k) {
-                    (Alu::Fadd, 1) => true,
-                    (Alu::Fadd, _) => !const_first(s[k]),
-                    (Alu::Fmul, _) => const_first(s[k]),
-                    _ => false,
-                }
+                && (mk_product(op, s)
+                    || konst(s[1 - k])
+                        && match (op, k) {
+                            (Alu::Fadd, 1) => true,
+                            (Alu::Fadd, _) => !const_first(s[k]),
+                            (Alu::Fmul, _) => const_first(s[k]),
+                            _ => false,
+                        })
         }
         _ => true,
     });
+    /* and there a `vec2` of a lane and a constant second in a product of
+     * two such `vec2`s is drawn too (deqp_fsunif7_mul_mk_bexpr80's
+     * `vec2(b, -1.25) * vec2(b, -0.0)`: `MKVEC.v2i16 r1, r0.h0, u2.w1.h0`,
+     * `MKVEC.v2i16 r2, r0.h0, u3.w0.h0`, `FMA.v2f16 r1, r2^, r1^`); a
+     * `vec2` second in another product keeps `Mk` at `MulB` out */
+    let mk_second = |n: &P| matches!(*n, P::Op(Alu::Fmul, [_, y, _]) if pr.form(y) == Form::Mk);
+    let mk_products = fr1
+        && drawn
+        && pr.nodes[..pr.n].iter().enumerate().any(|(i, n)| match *n {
+            P::Op(op, s) => !pr.scalar[i] && mk_product(op, s) && s[..2].iter().any(|&x| uni_lane(x)),
+            P::Leaf(_) => false,
+        })
+        && pr.nodes[..pr.n].iter().enumerate().filter(|(_, n)| mk_second(n)).all(|(i, n)| match *n {
+            P::Op(op, s) => !pr.scalar[i] && mk_product(op, s) && !pr.packed_apart[s[1] as usize],
+            P::Leaf(_) => false,
+        });
     if fr1 && !drawn {
         return Err(MaliError::FsUniform);
     }
@@ -17774,6 +17799,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
     }
     let admitted = if only_uni(Alu::Fadd, 0) { admitted | prod(Form::Mk, Place::AddA) } else { admitted };
     let admitted = if only_uni(Alu::Fmul, 1) { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
+    let admitted = if mk_products { admitted | prod(Form::Mk, Place::MulB) } else { admitted };
     if f.prods & !admitted != 0 {
         return Err(MaliError::FsOperandForm);
     }
@@ -23413,9 +23439,49 @@ fn op(
             val[srcs[1] as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::U2u32, bits: 32, width: 1 }, &s)?));
         }
     }
+    /* a product of two `vec2`s, each a lane or a uniform's half beside a
+     * constant: Mesa's pre-RA scheduler (bi_pressure_schedule.c, bottom
+     * up: of the heads of equal pressure the first, the first factor's
+     * `MKVEC`, is taken first and so stands last) makes the second
+     * factor's `vec2` first (deqp_fsunif7_mul_mk_bexpr80: `MKVEC.v2i16 r1,
+     * r0.h0, u2.w1.h0` of `vec2(b, -0.0)`, `MKVEC.v2i16 r2, r0.h0,
+     * u3.w0.h0` of `vec2(b, -1.25)`, then `FMA.v2f16 r1, r2^, r1^`;
+     * deqp_fsunif7_mul_lane_sconv76's `vec2(d, 0.5) * vec2(d, 1.0)`). The
+     * pressure ties only when both read a register or neither does: one
+     * of a uniform's half alone beside one of a varying's lane is taken
+     * first and stands last, the factors' order (the same reference's
+     * `vec2(0.75, a) * vec2(i, -0.25)`). Not modelled: deqp_fsunif6_rsg_basic_expr14's
+     * `vec2(i, -0.125) * vec2(-1.75, i)`, both reading one register, keeps
+     * the factors' order in Mesa (`MKVEC.v2i16 r1, r0.h0, u2.w1.h0`, then
+     * `MKVEC.v2i16 r2, u3.w0.h0, r0.h0`); select refuses it */
+    let reg = |y: u8| match pr.nodes[y as usize] {
+        P::Leaf(Leaf::Mk { .. }) => Some(true),
+        P::Leaf(Leaf::Lane { x: z, .. }) => Some(!matches!(pr.nodes[z as usize], P::Leaf(Leaf::Uniform { .. }))),
+        _ => None,
+    };
+    let mk_leaf = |y: u8| reg(y).is_some() && val[y as usize].is_none();
+    let second_first = a == Alu::Fmul
+        && !pr.scalar[x as usize]
+        && srcs[0] != srcs[1]
+        && mk_leaf(srcs[0])
+        && mk_leaf(srcs[1])
+        && reg(srcs[0]) == reg(srcs[1]);
+    if second_first {
+        let y = srcs[1];
+        let v = match pr.nodes[y as usize] {
+            P::Leaf(Leaf::Mk { k: v, c, half, first }) => mkvec(p, lv, v, c, half, first, rows)?,
+            P::Leaf(Leaf::Lane { x: z, half, first }) => {
+                let s = lane_srcs(pr, z, half, first, lv, val)?;
+                row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?
+            }
+            _ => return Err(MaliError::Defect(Defect::IrIndex)),
+        };
+        val[y as usize] = Some(Src::ssa(v));
+    }
     let mut s = [Src::NULL; 3];
     for (k, y) in srcs.iter().enumerate().take(a.arity()) {
         match pr.nodes[*y as usize] {
+            P::Leaf(Leaf::Mk { .. }) if second_first && k == 1 => {}
             P::Leaf(Leaf::Mk { k: v, c, half, first }) => {
                 val[*y as usize] = Some(Src::ssa(mkvec(p, lv, v, c, half, first, rows)?))
             }
