@@ -1,9 +1,0 @@
-glmark2: upstream 22c527cb (2023.01), size 800x600, args ""
-12:00:01 [build] use-vbo=false:mali: depth/stencil buffers: high-water 1 of 32
-12:00:11  FPS: 39 FrameTime: 25.751 ms
-12:00:11 glmark2-frame: [build] use-vbo=false: 390 frames
-12:00:12 [texture] texture-filter=nearest:mali arena 'desc': high-water 1392 of 1048576 bytes
-12:00:22  FPS: 51 FrameTime: 19.793 ms
-12:00:22 [shading] shading=phong:mali arena 'code': high-water 1024 of 131072 bytes
-12:00:23 Set up failed
-12:00:24 glmark2: score 30: 2 scenes ran, 1 failed, 0 unsupported
