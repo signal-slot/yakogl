@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Pi 5 probes' host self-tests (tools/check_rows.py --blocks). The zephyr
+# rpi_5 probe image row builds every probe directory; these rows run what
+# needs no board. A row's scopes are those of tools/probes' claim.
+
+# rpi5_gl_scanout: the verdict script on synthetic logs, and the host build
+# of the frame-layout test (no board, no Mesa build). No input key: both run
+# on synthetic input every time.
+row: tools   rpi5_gl_scanout verdicts_selftest.sh: verdicts on synthetic logs
+run: bash tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
+
+row: tools   rpi5_gl_scanout layout_selftest.sh: frame layout on the host
+run: sh tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
