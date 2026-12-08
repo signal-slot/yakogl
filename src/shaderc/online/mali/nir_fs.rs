@@ -1372,13 +1372,18 @@ const F16X2_TWO: u32 = 0x4000_4000;
 /// `min`, `max` and `clamp`, `floor` and `ceil` (deqp_arith_op_common_*
 /// _fs_highp), a dot product and `inversesqrt` (deqp_mixprec3_hp_dot,
 /// _hp_vec3_fn). The front end's `ffma` (`mod`, `smoothstep`, `reflect`,
-/// `mix`), `sqrt`, `sign` and the transcendentals are other families':
+/// `mix`), `sqrt`, `sign`, `exp2` alone and the other transcendentals are
+/// other families':
 /// Mesa's words differ from the highp path's there
 /// (deqp_arith_op_common_mod_fs_highp's `FMA.f32 r0, r1^.neg, r2^, r0^`,
 /// deqp_irindex_sqrt_op_value's three `FRSQ.f32` before the three
 /// `FRCP.f32`), so they stay out of the island and are refused; but
 /// `mod`'s `ffma` is taken where the walk meets it, with Mesa's negation
 /// on the first factor (deqp_mixprec5_mod_vec2_float, nir.rs `is_fmod`).
+/// `sin`, `cos`, `log2` and `pow` (`exp2` of `log2(a) * b`, both highp
+/// lanes) are the island's fp32 kernels, narrowed where a mediump variable
+/// takes them (deqp_highpfs_hp_sin_vec3, _hp_tan_vec3, _hp_log_vec3,
+/// _hp_pow_vec3; deqp_arith_op_*_fs_highp and deqp_mixres_hp_* of the same).
 const fn hp32_op(a: AluOp) -> bool {
     matches!(
         a,
@@ -1397,6 +1402,10 @@ const fn hp32_op(a: AluOp) -> bool {
             | AluOp::Fdot2
             | AluOp::Fdot3
             | AluOp::Fdot4
+            | AluOp::Fsin
+            | AluOp::Fcos
+            | AluOp::Flog2
+            | AluOp::Fexp2
     )
 }
 
@@ -1471,6 +1480,10 @@ const fn float32_op(op: Alu) -> bool {
             | Alu::Fmin
             | Alu::Fmax
             | Alu::Fclamp(_)
+            | Alu::Fsin
+            | Alu::Fcos
+            | Alu::Flog2
+            | Alu::Fpow
     )
 }
 
@@ -6200,6 +6213,14 @@ impl<'s> Fs<'s> {
              * r2^`): the `log2` a node the `pow` reads, left to the dead
              * code; `log2` and `exp2` alone have no highp reference */
             AluOp::Flog2 => self.op32(Alu::Flog2, [x, u, u], at),
+            /* `sin`, `cos` of a highp varying's island in a mediump shader
+             * ([`Fs::hp32`]): the fp32 kernel on the load's word, narrowed
+             * where a mediump variable takes it (deqp_highpfs_hp_sin_vec3:
+             * the three kernels, then three `FADD.f32 rN.h0`). A highp
+             * shader's has no reference (deqp_arith_constexpr_fsin_fs_highp
+             * keeps its refusal) */
+            AluOp::Fsin if !self.prec.highp => self.op32(Alu::Fsin, [x, u, u], at),
+            AluOp::Fcos if !self.prec.highp => self.op32(Alu::Fcos, [x, u, u], at),
             AluOp::Fexp2 => match self.pow32_of(x) {
                 Some((a, b)) if !matches!(f32::from_bits(b), 1.0 | 2.0 | 3.0 | 4.0) => {
                     self.op32(Alu::Fpow, [a, Val::Const(b), u], at)
@@ -6209,9 +6230,39 @@ impl<'s> Fs<'s> {
                  * with the sum it is read by, byte-equal to gm2_fclane_3's
                  * `vd.r * vd.r`); 1.0, 3.0 and 4.0 have no reference */
                 Some((a, b)) if f32::from_bits(b) == 2.0 => self.op32(Alu::Fmul, [a, a, u], at),
+                /* `pow` of two highp varyings' lanes in a mediump shader
+                 * (the island, [`Fs::hp32`]): `fpow(a, y)` on the loads'
+                 * fp32 words, the mediump shape's words
+                 * (deqp_arith_op_exponential_pow_fs_highp) */
+                None => match self.hp_pow32_of(x) {
+                    Some((a, y)) => self.op32(Alu::Fpow, [a, y, u], at),
+                    None => Err(MaliError::Arithmetic),
+                },
                 _ => Err(MaliError::Arithmetic),
             },
             _ => Err(MaliError::Arithmetic),
+        }
+    }
+
+    /// `v` is the fp32 `fmul(flog2(a), y)` (either order) of two highp
+    /// varyings' lanes in a mediump shader ([`Fs::hp_lane`]): Some((a, y)),
+    /// the operands of the fp32 `fpow` an `exp2` of it is
+    /// ([`Fs::pow_lanes`]'s in the highp varying's island).
+    fn hp_pow32_of(&self, v: Val) -> Option<(Val, Val)> {
+        let Val::Lane(n, _) = v else { return None };
+        let nd = self.nir.nodes[n as usize];
+        let (Kind::Alu(Alu::Fmul), 32) = (nd.kind, nd.bits) else { return None };
+        let log_of = |l: Val| match l {
+            Val::Lane(m, _) => match self.nir.nodes[m as usize] {
+                NirNode { kind: Kind::Alu(Alu::Flog2), bits: 32, src: [a, ..], .. } if self.hp_lane(a) => Some(a),
+                _ => None,
+            },
+            _ => None,
+        };
+        match (log_of(nd.src[0]), log_of(nd.src[1])) {
+            (Some(a), None) if self.hp_lane(nd.src[1]) => Some((a, nd.src[1])),
+            (None, Some(a)) if self.hp_lane(nd.src[0]) => Some((a, nd.src[0])),
+            _ => None,
         }
     }
 
@@ -7453,6 +7504,9 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
     let lone_log = (0..f.nir.n).any(|k| {
         f.live[k / 64] >> (k % 64) & 1 != 0
             && matches!(f.nir.nodes[k], NirNode { kind: Kind::Alu(Alu::Flog2), bits: 32, .. })
+            /* the island's `log2` is narrowed where a mediump variable
+             * takes it (deqp_highpfs_hp_log2_vec3) */
+            && !f.hp32(Val::Lane(k as u16, 0), 0)
     });
     if lone_log {
         return Err(MaliError::Arithmetic);
@@ -9682,6 +9736,10 @@ fn walk_instr(
                     || (a == AluOp::Ffma && super::nir::is_fmod(m, &s))
                     || mix_ffma(m, a, &s)
                     || float_reflect(m, a, &s, vals).is_some())
+                /* `exp2` only as `pow`'s ([`Fs::hp_pow32_of`]): alone
+                 * it has no reference (deqp_highpfs_hp_exp2_float keeps
+                 * its refusal) */
+                && (a != AluOp::Fexp2 || (0..4).any(|i| f.hp_pow32_of(lane(vals, s[0], i)).is_some()))
                 && ((0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
                     || reflect_inner(m, a, id.0 as usize, vals))
                 && (0..ir_arity(a)).all(|k| {

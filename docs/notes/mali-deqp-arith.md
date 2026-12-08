@@ -346,3 +346,16 @@ its `ffma` into the highp island (nir_fs.rs `walk_nodes`, nir.rs `is_fmod`),
 with Mesa's negation on the first factor: `FMA.f32 r0, r1^.neg, r2^, r0^`.
 `op_common_smoothstep_fs_highp` and the refract and reflect references keep
 their pins: only `mod`'s `ffma` enters the island. HOST-ONLY.
+
+## 8. Lowered since this study: the highp transcendentals in a fragment shader (plan #402 `lower-mixprec-old`)
+
+`deqp_arith_op_angle_{cos,sin,tan}_fs_highp` and
+`deqp_arith_op_exponential_{log,log2,pow}_fs_highp` are byte-equal (`LOWERED`
+in `tests/mali_deqp_arith.rs`). `sin`, `cos` and `log2` of a highp varying's
+lanes in a mediump shader are operations of the highp island (nir_fs.rs
+`hp32_op`): the fp32 kernel on the load's word, narrowed where the mediump
+variable takes it. `pow` is the island's `exp2` of `log2(a) * y` with both
+operands highp lanes (`Fs::hp_pow32_of`), drawn as the fp32 `fpow`. `exp2`
+alone has no reference of this shape and keeps its refusal
+(`op_exponential_exp2_fs_highp`), as do the `constexpr_fsin` and
+`constexpr_fcos` references of a highp shader. HOST-ONLY.

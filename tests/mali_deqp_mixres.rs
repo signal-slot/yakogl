@@ -56,7 +56,8 @@ use Outcome::{Differs, Lowered, Refused};
 /// any of them passes.
 const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_bin_eq_vec3", Refused(MIX), &[Lowered]),
-    ("hp_cos", Refused(MIX), &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_cos", Lowered, &[]),
     /* compiles since plan #377 lower-mixprec2-4c (M2-4c), other words:
      * Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
      * `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
@@ -68,8 +69,10 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
      * r2, r0, r1 (the swizzle's order) */
     ("hp_fract_vec3", Differs, &[]),
     ("hp_inout_param", Lowered, &[]),
-    ("hp_log", Refused(MIX), &[]),
-    ("hp_log2", Refused(MIX), &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_log", Lowered, &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_log2", Lowered, &[]),
     ("hp_loop_do_while_uniform", Refused(MIX), &[]),
     ("hp_loop_for_uniform", Refused(MIX), &[]),
     ("hp_loop_while_dynamic", Refused(MIX), &[]),
@@ -80,20 +83,23 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_mat3_add", Lowered, &[]),
     ("hp_mat4_div", Lowered, &[]),
     ("hp_mat4_sub", Lowered, &[]),
-    ("hp_pow", Refused(MIX), &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_pow", Lowered, &[]),
     /* byte-equal since plan #387 mali-train-3c (mixprec2 M2-3: a store that
      * is not live holds no value, and a read nothing uses is no read for
      * the grafting, nir_fs.rs `grafted_locals`) */
     ("hp_seq_bvec4", Lowered, &[]),
     ("hp_seq_vec4", Lowered, &[]),
-    ("hp_sin", Refused(MIX), &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_sin", Lowered, &[]),
     /* byte-equal since plan #377 lower-mixprec2-4c (M2-4c: `sqrt` of a
      * highp varying stays fp32, every lane's `FRSQ.f32` then `FRCP.f32`) */
     ("hp_sqrt_float", Lowered, &[]),
     ("hp_sqrt_vec4", Lowered, &[]),
     /* plan #377 item lower-intval-fs-rest */
     ("hp_step", Lowered, &[]),
-    ("hp_tan", Refused(MIX), &[]),
+    /* byte-equal since plan #402 lower-mixprec-old (the highp island's fp32 kernel) */
+    ("hp_tan", Lowered, &[]),
     /* byte-equal since plan #387 mali-train-fsunires, step FR1: cfdead.rs
      * folds its `if (c > c)` (`flt a, a` is false, nir_opt_algebraic.py:1710),
      * the side that read the mediump uniform */
@@ -145,7 +151,6 @@ fn hp_bin_eq_vec3() {
 /// `cos(in0)` of a highp float (`operator.angle_and_trigonometry.cos.highp_float_fragment`,
 /// step MR2): the fp32 `FSIN_TABLE`/`FCOS_TABLE` kernel, narrowed once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_cos() {
     mali_ref::assert_matches("deqp_mixres_hp_cos");
 }
@@ -177,14 +182,12 @@ fn hp_inout_param() {
 /// `log(in0)` of a highp float (`operator.exponential.log.highp_float_fragment`,
 /// step MR2): `FREXPE`, `FLOGD.f32` and two `FMA.f32`, narrowed once.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_log() {
     mali_ref::assert_matches("deqp_mixres_hp_log");
 }
 
 /// `log2(in0)` of a highp float (`operator.exponential.log2.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_log2() {
     mali_ref::assert_matches("deqp_mixres_hp_log2");
 }
@@ -257,7 +260,6 @@ fn hp_mat4_sub() {
 
 /// `pow(in0, in1)` of highp floats (`operator.exponential.pow.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_pow() {
     mali_ref::assert_matches("deqp_mixres_hp_pow");
 }
@@ -278,7 +280,6 @@ fn hp_seq_vec4() {
 
 /// `sin(in0)` of a highp float (`operator.angle_and_trigonometry.sin.highp_float_fragment`, step MR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin() {
     mali_ref::assert_matches("deqp_mixres_hp_sin");
 }
@@ -307,7 +308,6 @@ fn hp_step() {
 /// `tan(in0)` of a highp float (`operator.angle_and_trigonometry.tan.highp_float_fragment`,
 /// step MR2): the sine and cosine tables, `FRCP.f32` and the product.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_tan() {
     mali_ref::assert_matches("deqp_mixres_hp_tan");
 }

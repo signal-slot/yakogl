@@ -59,6 +59,17 @@ const LOWERED: &[&str] = &[
     "pt_mul_vec4",
     "pt_mul_assign_vec3_float",
     "pt_mul_vec3_float",
+    /* plan #402 lower-mixprec-old: the transcendentals of highp lanes, the
+     * highp island's fp32 kernels narrowed where the mediump variable takes
+     * them (nir_fs.rs `hp32_op`, `hp_pow32_of`) */
+    "hp_cos_vec3",
+    "hp_log2_vec3",
+    "hp_log_vec3",
+    "hp_pow_vec3",
+    "hp_sin_vec2",
+    "hp_sin_vec3",
+    "hp_sin_vec4",
+    "hp_tan_vec3",
     /* plan #402 lower-fraglane: `mod` of highp lanes, its `ffma` taken into
      * the highp island with the negation on the first factor (nir_fs.rs
      * `walk_nodes`) */
@@ -85,22 +96,14 @@ const DIFFERS: &[&str] = &[
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("hp_cos_vec3", MIXED),
     ("hp_exp2_float", FORM),
     ("hp_exp2_vec2", FORM),
     ("hp_exp_float", ARITH),
     ("hp_exp_vec3", ARITH),
-    ("hp_log2_vec3", MIXED),
-    ("hp_log_vec3", MIXED),
-    ("hp_pow_vec3", ARITH),
     ("hp_sign_vec3", ARITH),
-    ("hp_sin_vec2", MIXED),
-    ("hp_sin_vec3", MIXED),
-    ("hp_sin_vec4", MIXED),
     /* past its varying load since plan #402's lower-mixprec5 */
     ("hp_smoothstep_float_float_vec3", FORM),
     ("hp_smoothstep_vec3", FORM),
-    ("hp_tan_vec3", ARITH),
     ("m4_add_lowp_float", OPERAND),
     ("m4_mul_float", OPERAND),
     ("m4_postdec", OPERAND),
@@ -113,10 +116,6 @@ const REFUSED: &[(&str, &str)] = &[
 /// `MaliError::Arithmetic`.
 const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 /// `MaliError::ColourForm`.
-/// The highp vector kernels past the kernels' check since plan #387
-/// mali-train-5a (step AR-AR1, nir_fs.rs `vector_mates`): their fp32 lanes
-/// beside the fp16 colour are step HF1's.
-const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 /// `MaliError::FsOperandForm`.
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
@@ -178,7 +177,6 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.cos.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_cos_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_cos_vec3");
 }
@@ -213,14 +211,12 @@ fn hp_exp_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_log2_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_log2_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_log_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_log_vec3");
 }
@@ -239,7 +235,6 @@ fn hp_mod_vec3_float() {
 
 /// `dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_pow_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_pow_vec3");
 }
@@ -253,21 +248,18 @@ fn hp_sign_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec2_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec2() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec2");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.sin.highp_vec4_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sin_vec4() {
     mali_ref::assert_matches("deqp_highpfs_hp_sin_vec4");
 }
@@ -288,7 +280,6 @@ fn hp_smoothstep_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.angle_and_trigonometry.tan.highp_vec3_fragment` (step HF1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_tan_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_tan_vec3");
 }
