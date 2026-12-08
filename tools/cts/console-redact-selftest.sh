@@ -41,12 +41,12 @@ half='version 1.4.6 and 42.24'
 # --- stdin to stdout
 out=$(printf '%s\n' "$version_line" | python3 -I "$tool"); rc=$?
 if [ $rc -eq 0 ] && [ "$out" = "$want_version" ]; then ok "stdin->stdout brackets the version token"; else bad "stdin->stdout: rc=$rc out=$out"; fi
-if printf '%s\n' "$out" | grep -Eq -- "$acc"; then bad "stdout output still trips the acceptance grep"; else ok "stdout output clean"; fi
+if grep -Eq -- "$acc" <<<"$out"; then bad "stdout output still trips the acceptance grep"; else ok "stdout output clean"; fi
 
 out=$(printf '%s and %s and %s and %s\n' "$testnet" "$uart" "$homepath" "$bare_addr" | python3 -I "$tool")
 want="$want_testnet and <uart> and <home> and <addr>"
 if [ "$out" = "$want" ]; then ok "stdin->stdout applies all rules"; else bad "stream mix: got $out"; fi
-if printf '%s\n' "$out" | grep -Eq -- "$acc"; then bad "stream mix output trips the grep"; else ok "stream mix output clean"; fi
+if grep -Eq -- "$acc" <<<"$out"; then bad "stream mix output trips the grep"; else ok "stream mix output clean"; fi
 
 # --- in place, idempotence, clean and binary left alone
 mkdir -p "$tmp/in/sub" "$tmp/eq"
@@ -65,9 +65,9 @@ if grep -qxF -- "<uart>" "$tmp/in/sub/misc.txt" && grep -qxF -- "<home>" "$tmp/i
 if grep -qF -- "BVNC <addr>" "$tmp/in/dirty.tsv" && grep -qxF -- "<addr>" "$tmp/in/dirty.tsv"; then
     ok "BVNC-style quad replaced per rule b"; else bad "dirty.tsv: $(cat "$tmp/in/dirty.tsv")"; fi
 out=$(python3 -I "$tool" "$tmp/in" 2>&1)
-if printf '%s\n' "$out" | grep -qF -- "0 rewritten"; then ok "idempotent (second run rewrites nothing)"; else bad "not idempotent: $out"; fi
+if grep -qF -- "0 rewritten" <<<"$out"; then ok "idempotent (second run rewrites nothing)"; else bad "not idempotent: $out"; fi
 if ! cmp -s "$tmp/in/clean.txt" <(printf '%s\n' "$clean1"); then bad "clean file changed"; else ok "clean file untouched"; fi
-if printf '%s\n' "$out1" | grep -qF -- "rewrote $tmp/in/TF2a.console.txt (version=1)"; then
+if grep -qF -- "rewrote $tmp/in/TF2a.console.txt (version=1)" <<<"$out1"; then
     ok "report names the rule and count"; else bad "report line missing: $out1"; fi
 
 # binary: a file with a NUL byte is skipped, like grep -I
@@ -90,7 +90,7 @@ for s in "${samples[@]}"; do
     else bad "grep/tool differ (grep=$g changed=$c) on a sample"; fi
 done
 for want in "$want_version" "$want_testnet" "BVNC <addr> <addr>" "<uart> <home>" "<addr>"; do
-    if printf '%s\n' "$want" | grep -Eq -- "$acc"; then bad "a redacted form still trips the grep"; else ok "redacted form clean: <...>"; fi
+    if grep -Eq -- "$acc" <<<"$want"; then bad "a redacted form still trips the grep"; else ok "redacted form clean: <...>"; fi
 done
 
 # --- user@host and the login user name (rules f and g; fake names only)
@@ -121,7 +121,7 @@ printf '%s\n%s\n' "$un@host ran" "by $un" > "$tmp/user.txt"
 python3 -I "$tool" --user "$un" "$tmp/user.txt" >/dev/null 2>&1
 if [ "$(cat "$tmp/user.txt")" = "$(printf '<userhost> ran\nby <user>')" ]; then ok "in place rewrites both rules"; else bad "in place: $(cat "$tmp/user.txt")"; fi
 out=$(python3 -I "$tool" --user "$un" "$tmp/user.txt" 2>&1)
-if printf '%s\n' "$out" | grep -qF -- "0 rewritten"; then ok "user rules idempotent in place"; else bad "user in place not idempotent: $out"; fi
+if grep -qF -- "0 rewritten" <<<"$out"; then ok "user rules idempotent in place"; else bad "user in place not idempotent: $out"; fi
 
 # --- --check-readme
 sha='b1b5b8456ec69247c64d1bd07e42461266dc5136'
@@ -140,15 +140,15 @@ mkreadme "$tmp/r/short" '# Title\ncommit: b1b5b8456ec69247c64d1bd07e42461266dc51
 mkreadme "$tmp/r/notsha" '# Title\ncommit: origin/main\ncommit: '"$sha"'\n'
 mkdir -p "$tmp/r/noreadme"
 out=$(python3 -I "$tool" --check-readme "$tmp/r/good" 2>&1); rc=$?
-if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -qF -- "1 README ok"; then ok "README with commit after the SPDX header passes"; else bad "good README: rc=$rc out=$out"; fi
+if [ $rc -eq 0 ] && grep -qF -- "1 README ok" <<<"$out"; then ok "README with commit after the SPDX header passes"; else bad "good README: rc=$rc out=$out"; fi
 out=$(python3 -I "$tool" --check-readme "$tmp/r/first" "$tmp/r/crlf" 2>&1); rc=$?
-if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -qF -- "2 README ok"; then ok "commit first line and CRLF accepted"; else bad "first/crlf: rc=$rc out=$out"; fi
+if [ $rc -eq 0 ] && grep -qF -- "2 README ok" <<<"$out"; then ok "commit first line and CRLF accepted"; else bad "first/crlf: rc=$rc out=$out"; fi
 for bad_case in nocommit short notsha noreadme; do
     python3 -I "$tool" --check-readme "$tmp/r/$bad_case" >/dev/null 2>&1; rc=$?
     if [ $rc -eq 1 ]; then ok "--check-readme fails on $bad_case"; else bad "$bad_case: rc=$rc, expected 1"; fi
 done
 out=$(python3 -I "$tool" --check-readme "$tmp/r/good" "$tmp/r/short" 2>&1); rc=$?
-if [ $rc -eq 1 ] && printf '%s\n' "$out" | grep -qF -- "1 failed, 1 ok"; then ok "mixed dirs: failed counted"; else bad "mixed: rc=$rc out=$out"; fi
+if [ $rc -eq 1 ] && grep -qF -- "1 failed, 1 ok" <<<"$out"; then ok "mixed dirs: failed counted"; else bad "mixed: rc=$rc out=$out"; fi
 out=$(python3 -I "$tool" --check-readme "$tmp/r/does-not-exist" 2>&1); rc=$?
 if [ $rc -eq 2 ]; then ok "missing DIR exits 2"; else bad "missing DIR rc=$rc"; fi
 python3 -I "$tool" --check-readme >/dev/null 2>&1; rc=$?
