@@ -17,7 +17,7 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/mali-sweep-record-check.py"
-real_record="$here/log/2026-11-t6-sweep-1a22bd38"
+real_record="$here/testdata/mali-sweep-record-check/log/2026-11-t6-sweep-1a22bd38"
 T=$(mktemp -d 2> /dev/null) || { echo "FAIL selftest: mktemp -d failed" >&2; exit 2; }
 trap 'rm -rf "$T"' EXIT
 fail=0

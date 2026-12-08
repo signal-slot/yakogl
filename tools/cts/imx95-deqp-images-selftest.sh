@@ -20,7 +20,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/imx95-images-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$tmp"' EXIT
-table=$here/mali-gles2-tree.txt
+table=$here/testdata/imx95-deqp-images/tree.txt
 pass=0
 fail=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
@@ -30,8 +30,8 @@ labels() { awk '{ print $1 }'; }
 
 want=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$table")
 n=$(echo "$want" | wc -l)
-[ "$n" -eq 76 ]
-check $? "the table has 76 image labels (found $n)"
+[ "$n" -eq 5 ]
+check $? "the fixture table has 5 image labels (found $n)"
 
 # (a)
 out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" 2>&1)
@@ -53,7 +53,7 @@ check $? "(b) board verdin_imx95/mimx9596/a55 is the builder's first argument"
 
 # (c)
 l1=$(echo "$want" | sed -n 1p)
-l2=$(echo "$want" | sed -n 40p)
+l2=$(echo "$want" | sed -n 3p)
 out=$(bash "$here/imx95-deqp-images.sh" --dry-run "$table" "$tmp/img" "$l2" 2>&1)
 [ "$(echo "$out" | labels)" = "$l2" ]
 check $? "(c) one LABEL ($l2) selects only that row"

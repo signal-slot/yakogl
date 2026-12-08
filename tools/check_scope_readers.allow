@@ -1664,7 +1664,6 @@ tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/README.md	plan #4
 tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/RESULTS.md	plan #425, item scope-readers-fix
 tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/STATUS.md	plan #425, item scope-readers-fix
 tools tools/cts/imx95-uart-slice-selftest.sh reads tools/cts/testdata/mali-fail-triage/	plan #425, item scope-readers-fix
-tools tools/cts/imx95-uboot-row-selftest.sh reads driver/samples/zephyr/deqp/verdin_imx95.conf	plan #425, item scope-readers-fix
 tools tools/cts/mali-deqp-run-selftest.sh reads tools/cts/testdata/mali-deqp-run/	plan #425, item scope-readers-fix
 tools tools/cts/mali-sweep-record-check-selftest.sh reads README.md	plan #425, item scope-readers-fix
 tools tools/cts/mp2_deqp_sweep_selftest.sh reads driver/samples/zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf	plan #425, item scope-readers-fix

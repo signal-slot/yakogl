@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Self-test of tools/cts/t6-deqp-images.sh --plan: every row of the
-# repository's own mali-gles2-tree.txt resolves, the environment is checked
+# fixture table (testdata/t6-deqp-images/tree.txt, rows of mali-gles2-tree.txt) resolves, the environment is checked
 # by name (a set value must never be printed), unknown rows, missing names,
 # a bad DEQP_MODULE and a bad table are refused, the commands and the output
 # paths of the coming build are printed, and nothing is built; and of the
@@ -14,7 +14,7 @@
 # tools/check_selftests.py gives this file its row in the gate.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-T=$HERE/mali-gles2-tree.txt
+T=$HERE/testdata/t6-deqp-images/tree.txt
 S=$HERE/t6-deqp-images.sh
 W=$(mktemp -d "${TMPDIR:-/tmp}/t6plan.XXXXXX") || exit 1
 trap 'rm -rf "$W"' EXIT
