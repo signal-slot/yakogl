@@ -162,7 +162,7 @@ def parse_tally(path):
     text = open(path).read()
     if 'STOPPED' not in text:
         return None
-    m = re.search(r'^# Pi 4 dEQP-GLES3 image ([A-Za-z0-9]+):', text, re.M)
+    m = re.search(r'^# Pi 4 dEQP-GLES3 image ([A-Za-z0-9]+)(?: \(measured on the reTerminal \(CM4\)\))?:', text, re.M)
     label = m.group(1) if m else os.path.basename(path).split('.')[0]
     cases = re.findall(r'^[A-Za-z]+ (dEQP-\S+)$', text, re.M)
     if not cases:

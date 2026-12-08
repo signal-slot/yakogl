@@ -160,6 +160,15 @@ chk 'round 2: the same, the second-round refusals (A2a, B3a) included' \
 chk 'round 3: the same, the re-refused one-case images (A1a, A3a) included' \
     logcheck "$WORK/r3.txt" r3
 
+echo '-- a reTerminal (CM4) tally (header names the board)'
+resplit "$FIX/tree.txt" --size 2 --at abc12345 --tally "$FIX/reterminal/A.tally.txt" --tally "$FIX/B.tally.txt" \
+    --tally "$FIX/D.tally.txt" -o "$WORK/rt.txt"
+chk 'a reTerminal tally header gives the same tree as the Pi 4 one' cmp -s "$WORK/rt.txt" "$WORK/r1.txt"
+mkdir -p "$WORK/2026-12-reterminal-pi4-gles3-abc12345-rows00-01"
+cp "$FIX/reterminal/A.tally.txt" "$WORK/2026-12-reterminal-pi4-gles3-abc12345-rows00-01/Z.tally.txt"
+resplit "$FIX/tree.txt" --size 2 --at abc12345 --tally "$WORK/2026-12-reterminal-pi4-gles3-abc12345-rows00-01/Z.tally.txt" -o "$WORK/rt2.txt"
+chk 'the label is read from the header, not the file name' grep -q '^# image A1: 1 ' "$WORK/rt2.txt"
+
 echo '-- errors'
 for t in "X ${P}g1.a.3" "A ${P}g2.c.1" "A ${P}g1.a.3 extra"; do
     resplit "$FIX/tree.txt" --refuse "$t" -o "$WORK/e.txt" 2>"$WORK/err.txt"; rc=$?
