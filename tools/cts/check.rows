@@ -27,6 +27,11 @@ run: python3 tools/cts/fault-record.py --check-writer
 row: tools   deqp-uart-tally log verdicts
 run: python3 tools/cts/deqp-uart-tally.py --self-test
 
+# pi4-session-readme.py writes a Pi 4 GLES3 session as a slice (slice.txt,
+# cases.tsv, checked by slices.py) and refuses consoles of another commit.
+row: tools   pi4-session-readme-selftest.sh (a Pi 4 session as a slice)
+run: no_board_env bash tools/cts/pi4-session-readme-selftest.sh
+
 # deqp-precision-values.py: out-of-bound got/expected values of precision cases.
 row: tools   deqp-precision-values on synthetic logs
 run: bash tools/cts/deqp-precision-values-selftest.sh

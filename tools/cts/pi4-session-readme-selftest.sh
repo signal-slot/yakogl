@@ -91,6 +91,57 @@ printf '%s\n' "$rout" | grep -vxF -- "$RL" | sed 's/2026-12-reterminal-/2026-11-
     && ok "reterminal README is the Pi 4 one plus the line (and the dir name)" || bad "reterminal README differs beyond the line and dir name"
 bout=$(python3 -I "$PY" --board reterminal --commit "$SHA" --tree "$D/tree.txt" -o - "$S" 2>&1)
 printf '%s\n' "$bout" | grep -qxF -- "$RL" && ok "--board reterminal on a Pi 4 named dir" || bad "--board reterminal"
+# --slice: a session lands as a slice (tools/cts/log/README.md, "The slice
+# format"): synthetic consoles of S1b and S1c built at $SHA
+R=$T/records
+LOG=$T/log
+mkdir "$R" "$LOG"
+mk() {   # mk LABEL BUILD-ID CASE...: a console with one Pass per case
+    local lab=$1 id=$2; shift 2
+    {
+        echo "*** Booting Zephyr OS build 0123456789ab ***"
+        echo "v3d_deqp: build $id"
+        echo "connected to 192.0.2.77 as /home/someone/x via board.ts.net on /dev/ttyUSB3"
+        for c in "$@"; do
+            printf "\nTest case '%s'..\ndeqp: Pass %s\n  Pass (Pass)\n" "$c" "$c"
+        done
+        echo "deqp: done: $# passed, 0 failed, 0 not supported, 0 warnings, complete=1 | deqp: summary: $# cases begun, $# with a result, 0 without"
+        echo "v3d_deqp: build $id DONE: $# cases, P $# F 0 R 0 N 0 other 0"
+    } > "$R/$lab.console.txt"
+}
+mk S1b 01234567 dEQP-GLES3.s.rest1.a dEQP-GLES3.s.rest1.b
+mk S1c 01234567 dEQP-GLES3.s.rest2.a
+printf 'S1b\t1\t2\n' > "$R/cycles.txt"
+SL=("$PY" --commit "$SHA" --tree "$D/tree.txt" --slice "$R" --date 2026-12-08 --labels "S1b S1c" --session fixed-a --log-root "$LOG")
+python3 -I "${SL[@]}" >"$T/o" 2>&1 && ok "--slice writes a slice" || bad "--slice failed: $(cat "$T/o")"
+SD=$LOG/2026-12-08-pi4-gles3-01234567-fixed-a
+case $SD in *-pi4-gles3-01234567-fixed-a) ok "name is <date>-pi4-gles3-<sha8>-<session>" ;; *) bad "slice name" ;; esac
+[ -f "$SD/slice.txt" ] && [ -f "$SD/cases.tsv" ] && [ -f "$SD/README.md" ] && [ -f "$SD/cycles.txt" ] \
+    && [ -f "$SD/S1b.console.txt" ] && [ -f "$SD/S1c.console.txt" ] && ok "slice files" || bad "slice files missing"
+python3 -I "$HERE/slices.py" check "$SD" >"$T/o" 2>&1 && ok "slices.py check accepts the slice" || bad "slices.py check: $(cat "$T/o")"
+grep -qx "commit=$SHA" "$SD/slice.txt" && grep -qx 'board=pi4' "$SD/slice.txt" && grep -qx 'set=gles3' "$SD/slice.txt" \
+    && grep -qx 'result=cases' "$SD/slice.txt" && grep -qx 'listed=all' "$SD/slice.txt" \
+    && grep -q '^scope=.*S1b S1c' "$SD/slice.txt" && ok "slice.txt keys" || bad "slice.txt keys"
+grep -q $'^dEQP-GLES3.s.rest1.a\tPass' "$SD/cases.tsv" && grep -q $'^dEQP-GLES3.s.rest2.a\tPass' "$SD/cases.tsv" \
+    && ok "cases.tsv has the consoles' cases" || bad "cases.tsv content"
+grep -qx "commit: $SHA" "$SD/README.md" && ok "README names the commit" || bad "README commit line"
+ls "$SD" | grep -q tally && bad "tallies are not kept" || ok "no tally kept"
+grep -rEq '/home/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' "$SD" \
+    && bad "slice holds a private detail" || ok "slice redacted (home path, address, tty, ts.net)"
+python3 -I "${SL[@]}" >"$T/o" 2>&1 && bad "an existing slice directory is refused" \
+    || { grep -q exists "$T/o" && ok "existing slice refused" || bad "existing-dir refusal text"; }
+# a console that names another commit: refused, nothing written
+mk S1c 89abcdef dEQP-GLES3.s.rest2.a
+python3 -I "${SL[@]/fixed-a/fixed-b}" >"$T/o" 2>&1 && bad "a console of another commit is refused" \
+    || { grep -q 'S1c.console.txt names commit 89abcdef' "$T/o" && ok "other commit refused by name" || bad "other-commit refusal text: $(cat "$T/o")"; }
+[ ! -e "$LOG/2026-12-08-pi4-gles3-01234567-fixed-b" ] && ok "refusal writes nothing" || bad "refusal left a directory"
+# a console that names no commit: refused
+mk S1c 01234567 dEQP-GLES3.s.rest2.a
+sed -i '/^v3d_deqp: build 01234567$/d;/build 01234567 DONE/d' "$R/S1c.console.txt"
+python3 -I "${SL[@]/fixed-a/fixed-b}" >"$T/o" 2>&1 && bad "a console without a build line is refused" || ok "console naming no commit refused"
+# a slice that slices.py check refuses is not left behind (bad session word)
+mk S1c 01234567 dEQP-GLES3.s.rest2.a
+python3 -I "${SL[@]/fixed-a/Fixed_B}" >"$T/o" 2>&1 && bad "bad session word refused" || ok "bad session word refused"
 python3 -I "$PY" --self-test >/dev/null 2>&1 && ok "python --self-test" || bad "python --self-test"
 
 printf '%s\n' "$out" | grep -Eq '/home/|/Users/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' \
