@@ -56,10 +56,12 @@ const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet
 const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
 const FRAGCOLOR: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint) and its
-/// `atan`, in a replaced `gl_FragColor` store.
-const CONSTANT_FOLD: &str =
-    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
+/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint), its
+/// replaced `gl_FragColor` store and the fp16 reciprocal of its constant 0.0
+/// (plan #377 lower-rcp16-zero: `fold_rcp16` of a zero half is its
+/// infinity): the last store's fragment `atan`.
+const ARITH: &str =
+    "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 /// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
 /// lower-fsint): the fragment program compiles, and the link refuses the
 /// two stages' offsets of `c`.
@@ -83,8 +85,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("dead_cond_fs", FS_OPERAND),
     ("int_uniform_lanes_fs", INT_VALUE),
     /* its `atan` is in a `gl_FragColor` store a later one replaces (the
-     * same step, `replaced_stores`): the last store's constant */
-    ("trunc_atan_fs", CONSTANT_FOLD),
+     * same step, `replaced_stores`); the last store's constant `atan(0.0)`
+     * folds since lower-rcp16-zero, and its `atan` is next */
+    ("trunc_atan_fs", ARITH),
     ("trunc_lane_fs", FRAGCOLOR),
 ];
 
@@ -165,7 +168,7 @@ fn int_uniform_lanes_fs() {
 /// `atan` of the lanes at fp32 (`FRCP`, the polynomial `FMA.f32` chain,
 /// `CSEL.u32.eq`, the sign put back with `LSHIFT_AND/OR.i32`).
 #[test]
-#[ignore = "refused: a constant operation on a value that is not a finite normal float; pinned by refusals_pinned"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan); pinned by refusals_pinned"]
 fn trunc_atan_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_atan_fs");
 }
