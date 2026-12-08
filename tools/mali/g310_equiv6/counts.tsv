@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+prefix	compared	identical	differ	skipped
+fsopform	31	31	0	0
+fmares2	12	12	0	0
+fsarx	25	25	0	0
+intval_uniapi mixm16, mixm16odd	2	2	0	0
