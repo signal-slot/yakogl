@@ -62,10 +62,23 @@ fn three_target_mix_is_a_mix() {
 
 #[test]
 fn refuse_gl_none() {
-    let mut d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32UI, GLES_SURF_R32UI]);
+    /* a GL_NONE slot the layout would spill (RGBA32UI takes the four
+     * registers before it) */
+    let mut d = draw(&[GLES_SURF_RGBA32UI, GLES_SURF_R32UI, GLES_SURF_R32UI]);
     d.targets[1].gpu = 0;
     assert_eq!(draw_target_keys(&d), Err(REFUSE_GL_NONE));
     assert_eq!(draw_mixed_key(&d), Err(REFUSE_GL_NONE));
+}
+
+/// A GL_NONE slot that stays in the registers is a slot of the key
+/// (`GAP_SLOT_KEY`, tests/pvr_output_budget.rs).
+#[test]
+fn a_gl_none_slot_in_the_registers_is_keyed() {
+    let mut d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32UI, GLES_SURF_R32UI]);
+    d.targets[1].gpu = 0;
+    let (k, n) = draw_target_keys(&d).expect("keys");
+    assert_eq!((n, k[1]), (3, GAP_SLOT_KEY));
+    assert!(draw_mixed_key(&d).is_ok());
 }
 
 #[test]

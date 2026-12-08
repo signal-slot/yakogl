@@ -5204,7 +5204,9 @@ fn frame_int_beside_another(b: &Backend) -> u8 {
 /// ([`frame_int_beside_another`]), or a dense list of two or more whose
 /// per-target keys differ (RGBA8 beside RGBA16F, a float-class mix of four
 /// targets past the registers) or are RGB10_A2's
-/// (`target_key::shc_blend_key_mixed`'s rule). The end-of-tile emit reads
+/// (`target_key::shc_blend_key_mixed`'s rule), or such a mix around a
+/// GL_NONE draw buffer that `target_keys::slot_target_keys` lists. The
+/// end-of-tile emit reads
 /// several spilled attachments back only for such a frame
 /// ([`spill_emit_program`]).
 fn frame_spills_per_target(b: &Backend) -> bool {
@@ -5214,8 +5216,19 @@ fn frame_spills_per_target(b: &Backend) -> bool {
     let n = (b.num_targets as usize).min(b.targets.len());
     let slot =
         |i: usize| if i == 0 { (b.target_gpu, b.target_format) } else { (b.targets[i].gpu, b.targets[i].format) };
-    if n < 2 || (0..n).any(|i| slot(i).0 == 0) {
+    if n < 2 {
         return false;
+    }
+    if (0..n).any(|i| slot(i).0 == 0) {
+        /* a GL_NONE draw buffer among them: per target where the list has
+         * keys and they are a mix's (`target_keys::slot_target_keys`: the
+         * slot is one register stored nowhere, and no spilled slot is it) */
+        let mut slots = [None; PVR_BACKEND_MAX_RT as usize];
+        for (i, s) in slots.iter_mut().enumerate().take(n) {
+            *s = (slot(i).0 != 0).then_some(slot(i).1);
+        }
+        return super::target_keys::slot_target_keys(&slots[..n])
+            .is_ok_and(|(k, m)| crate::target_key::shc_blend_key_mixed(&k[..m]).is_some());
     }
     let Some(k0) = crate::target_key::gles_surf_mixed_target_key(slot(0).1) else { return false };
     let mut differ = false;
@@ -7731,7 +7744,14 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   four targets: `eot4_tb`, `eot4_tb2`, `eot4_tb3`, whose lists have a key
 ///   since the budget lift, inv-mrt4-budget step 4; a clear of a spilled
 ///   one is refused, [`spilled_clear_refused`]). Four targets within the
-///   registers (dEQP `fragment_out.random.24`, `.94`) are `eot4`'s.
+///   registers (dEQP `fragment_out.random.24`, `.94`) are `eot4`'s. A
+///   GL_NONE draw buffer between two of them is a slot of the key too, one
+///   register that is stored nowhere, where
+///   [`super::target_keys::slot_target_keys`] lists it (slot 0 present, the
+///   slot kept in the registers): the attachments past the registers spill
+///   as in the dense list, and the end-of-tile program is the one of the
+///   attachments that are emitted (ATT0, NONE, ATT2 and a spilled ATT3:
+///   `eot3_tb`).
 pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'static str> {
     use super::target_keys::*;
     let n = (d.num_targets as usize).min(d.targets.len());
@@ -11100,19 +11120,27 @@ fn flush(p: &mut Pvr) -> i32 {
                  * attachment alone, or, in a frame drawn per target
                  * ([`frame_spills_per_target`]), the last several
                  * ([`spill_emit_program`]).
-                 * Those are all present (no GL_NONE slot,
-                 * [`int_targets_drawn`]), and the program stored each. */
+                 * Those are all present (no GL_NONE slot among the spilled
+                 * ones, `target_keys::slot_target_keys`), and the program
+                 * stored each. */
                 let rest = nrt_want - i;
+                /* the emits of the frame: the attachments emitted so far
+                 * and the spilled ones. A GL_NONE slot before them took its
+                 * register and has no emit, so the program is the one of
+                 * the attachments that are emitted (`eot3_tb` for ATT0,
+                 * NONE, ATT2 and a spilled ATT3), the one the DOUTU below
+                 * is taken from. */
+                let emits = nrt + rest;
                 /* (two attachments or more: slot [1] of the table is the
                  * three-attachment program of two spilled, not a
                  * one-attachment one) */
-                let last = rest == 1 && nrt_want >= 2 && b.st.eot_doutu_src0_tb_n[nrt_want as usize] != 0;
+                let last = rest == 1 && emits >= 2 && b.st.eot_doutu_src0_tb_n[emits as usize] != 0;
                 let several = rest >= 2
                     && frame_spills_per_target(b)
                     && b.frame_tile_buffers >= rest
                     && a != 0
                     && (i + 1..nrt_want).all(|k| b.targets[k as usize].gpu != 0)
-                    && spill_emit_program(nrt_want as u8, rest as u8).is_some_and(|p| p.doutu(&b.st) != 0);
+                    && spill_emit_program(emits as u8, rest as u8).is_some_and(|p| p.doutu(&b.st) != 0);
                 if b.frame_tile_buffers != 0 && (last || several) {
                     spos = 0;
                     tb_emit = true;
