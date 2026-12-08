@@ -10,7 +10,7 @@
 # Per case the script runs in both modes (table, --cells) and its exit code,
 # stdout and stderr are compared byte for byte with st-<case>.expected
 # (the format: "rc <n>", "-- stdout", the stdout, "-- stderr", the stderr).
-# Cases: a full 33-scene run, a run with a failed and an unsupported scene, a
+# Cases: a scene line cut by a "mali ..." log line (split-mali), a full 33-scene run, a run with a failed and an unsupported scene, a
 # run with GL error lines, a truncated run, and the Armadillo-X2 console form
 # (header line, bare result line), which stands in for the i.MX8MP.
 #
@@ -38,7 +38,7 @@ run() {  # run <mode flag or ""> <file> -> $T/out in the expected-file format
     { echo "rc $rc"; echo "-- stdout"; cat "$T/so"; echo "-- stderr"; cat "$T/se"; } > "$T/out"
 }
 
-for c in full33 failed-scene glerror truncated x2; do
+for c in full33 failed-scene glerror truncated x2 split-mali; do
     for mode in table cells; do
         flag=""; [ "$mode" = cells ] && flag="--cells"
         exp=$D/st-$c.$mode.expected
