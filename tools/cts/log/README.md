@@ -251,6 +251,17 @@ redaction rules below by the runner itself; read it again before committing.
 (`docs/es2/board-recipe-mali.md` section 7); this section describes the
 slice, not them.
 
+## Superseded slices
+
+When a later campaign of the same board and set covers the same tree, the
+earlier campaign's slices are removed from the tree in one commit, so that
+the merge check and `slices.py state` see one campaign commit. The
+commit's message names the last commit that still holds them: git history
+keeps them, and `git show <that commit>:tools/cts/log/<dir>` (or
+`git checkout <that commit> -- tools/cts/log/<dir>`) reads them back. No
+slice is renamed, and no copy, table or count of the removed slices is kept
+in any document.
+
 ## Redaction: what must never appear
 
 Board addresses are environment (CLAUDE.md): nothing under `tools/cts/log/`
