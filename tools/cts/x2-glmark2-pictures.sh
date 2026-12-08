@@ -82,6 +82,17 @@
 #            the picture lines); <img-dir>/commit must be an ancestor of
 #            origin/main (exit 3) and every selected image must match its
 #            sha256 file (exit 3).
+#            Before the first scene, step hdmi-check: one ssh to the board
+#            (BOARD_HOST, or X2P_SSH_HOST) reads every
+#            /sys/class/drm/card*-HDMI-A-* connector's status and the size of
+#            its edid ("NAME STATUS EDID-BYTES" a line, the glob and not a
+#            fixed card number, so a card that is not card1 is found). The
+#            record's screenshots come from the KVM on that connector, so when
+#            no connector there is 'connected' with a non-empty edid, every
+#            scene would wait for a picture that cannot come: the run stops at
+#            once (exit 2) naming the connectors, and says a person has to
+#            reconnect the KVM. The check is not a step of the board's own
+#            session: it runs once, before the first board.sh.
 #            The record: <record-dir> itself when its name is
 #            <YYYYMMDD-HHMM>-eye-<sha8> (a session resumed: its meta.txt must
 #            name the same commit and images, else exit 3), otherwise a new
@@ -104,7 +115,7 @@
 #            GLMARK2_SRC is shown as <ZEPHYR_WS>, <GLMARK2_SRC>). run: create
 #            no record, print the board.sh line of each scene, run board.sh
 #            with --dry-run (it touches no board), print the shot hook call
-#            it would make, and read no console.
+#            it would make, read no console, and skip the hdmi-check.
 # --wall-minutes N   the whole build or run ends after N minutes (default
 #            X2_RUN_WALL, else 80); checked before every step, so between scenes:
 #            every step's timeout is cut to the time left, and a step that
@@ -114,6 +125,7 @@
 # Every blocking step is bounded (seconds; each X2P_T_* variable overrides):
 #   deps-env, modules, worktree-add, worktree-remove   X2P_T_TOOL    300
 #   build-<label>     one west build                   X2P_T_BUILD   1800
+#   hdmi-check        one ssh that reads the board's HDMI connectors   X2P_T_HDMI  30
 #   board-<label>     one board.sh x2 run (its own waits: ssh 60 s a
 #                     call, scp X2_SCP_TIMEOUT, return <= 1500 s, the
 #                     lease LOCK_WAIT, passed as X2P_LOCK_WAIT, 120)  X2P_T_SCENE  2100
@@ -140,24 +152,32 @@
 #                    ZEPHYR_SDK_INSTALL_DIR: build; each one unset is taken
 #                    from `tools/cts/deps-env.sh --present imx8mp` (the
 #                    project's dependency layout)
-#   BOARD_HOST, BOARD_UART   run: read by board.sh (BOARD_UART also required here)
+#   BOARD_HOST, BOARD_UART   run: read by board.sh (BOARD_UART also required
+#                    here; BOARD_HOST also names the board the hdmi-check
+#                    reads its HDMI connectors over, unless X2P_SSH_HOST)
 #   X2_SHOT_CMD, X2_SHOT_WAIT   run: the screenshot hook, the manual wait (above)
+#   X2P_SSH, X2P_SSH_HOST   run: the ssh command (default ssh) and the host of
+#                    the hdmi-check (default BOARD_HOST; for a run whose KVM
+#                    watches another machine than the board board.sh runs)
 #   X2P_REPO         the checkout (default: this script's)
 #   X2P_MAIN_REF     the ref commits must be on (default origin/main)
 #   X2P_PICTURES     the scene list (default tools/cts/glmark2-pictures.txt)
 #   X2P_BOARD_SH, X2P_WEST, X2P_MODULES_SH, X2P_DEPS_ENV, X2P_RECORD_CHECK
-#                    board.sh, west, zephyr-modules.sh, deps-env.sh and the
-#                    record check (defaults: the checkout's; the self-test,
-#                    tools/cts/x2-glmark2-pictures-selftest.sh, puts stubs here)
+#                    board.sh, west, zephyr-modules.sh, deps-env.sh, the
+#                    record check and ssh (X2P_SSH; defaults: the checkout's,
+#                    ssh; the self-test, tools/cts/x2-glmark2-pictures-
+#                    selftest.sh, puts stubs here)
 #   X2P_POLL         run: seconds between reads of the capture (default 1)
 #   X2P_T_TOOL, X2P_T_BUILD, X2P_T_SCENE, X2P_T_DRY, X2P_T_SHOT, X2P_T_DRAIN,
-#   X2P_T_CHECK, X2P_LOCK_WAIT   the step bounds (above), whole seconds
+#   X2P_T_CHECK, X2P_T_HDMI, X2P_LOCK_WAIT   the step bounds (above), whole
+#                    seconds
 #   X2_RUN_WALL      the wall in minutes when --wall-minutes is not given (80)
 #   X2P_WALL_S       the wall in seconds, over --wall-minutes (self-test)
 #
-# Exit: 0 done; 2 usage or environment; 3 refused; 4 a build failed or a scene
-# has no picture line; 5 the board did not come back; 6 a step timed out;
-# 7 the --wall-minutes limit ran out.
+# Exit: 0 done; 2 usage, environment (BOARD_UART, BOARD_HOST) or the board's
+# HDMI connector is not connected (hdmi-check: a person has to reconnect the
+# KVM); 3 refused; 4 a build failed or a scene has no picture line; 5 the board
+# did not come back; 6 a step timed out; 7 the --wall-minutes limit ran out.
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -188,6 +208,8 @@ T_DRY=${X2P_T_DRY:-60}; secs X2P_T_DRY "$T_DRY"
 T_SHOT=${X2P_T_SHOT:-60}; secs X2P_T_SHOT "$T_SHOT"
 T_DRAIN=${X2P_T_DRAIN:-30}; secs X2P_T_DRAIN "$T_DRAIN"
 T_CHECK=${X2P_T_CHECK:-120}; secs X2P_T_CHECK "$T_CHECK"
+T_HDMI=${X2P_T_HDMI:-30}; secs X2P_T_HDMI "$T_HDMI"
+SSH=${X2P_SSH:-ssh}
 LOCK_WAIT_X2=${X2P_LOCK_WAIT:-120}; secs X2P_LOCK_WAIT "$LOCK_WAIT_X2"
 case ${X2_SHOT_WAIT:-15} in '' | *[!0-9]*) die "X2_SHOT_WAIT='${X2_SHOT_WAIT:-}': whole seconds" ;; esac
 
@@ -200,7 +222,7 @@ while [ $# -gt 0 ]; do
         [ $# -ge 2 ] || die "--wall-minutes needs a number of minutes"
         secs --wall-minutes "$2"; WALL_MIN=$2; shift 2 ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
-    -h | --help) sed -n '5,160p' "$0"; exit 0 ;;
+    -h | --help) sed -n '5,180p' "$0"; exit 0 ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
@@ -547,6 +569,66 @@ picture_line() {
         grep -aF "glmark2-picture: $2: " | tail -1
 }
 
+# ---- the HDMI connector the record's screenshots come from -------------------------
+# The board's command of the hdmi-check: every HDMI-A connector it has, one line
+# each "NAME STATUS EDID-BYTES". The connector is found by glob, not by a fixed
+# card number (the X2's HDMI is not always the same card). Its status says how
+# the check ended: 0 when one of them is 'connected' with an edid of some
+# bytes, 1 when the board has connectors but none of them is, 2 when it has no
+# HDMI-A connector at all.
+HDMI_PROBE='
+n=0; ok=0
+for c in /sys/class/drm/card*-HDMI-A-*; do
+    [ -f "$c/status" ] || continue
+    s=$(cat "$c/status" 2> /dev/null); s=${s:-unreadable}
+    e=$(wc -c < "$c/edid" 2> /dev/null || echo 0)
+    case $e in "" | *[!0-9]*) e=0 ;; esac
+    printf "%s %s %s\n" "${c##*/}" "$s" "$e"
+    n=$((n + 1))
+    [ "$s" = connected ] && [ "$e" -gt 0 ] && ok=1
+done
+[ "$n" -gt 0 ] || exit 2
+[ "$ok" = 1 ] || exit 1
+'
+# hdmi_check: step hdmi-check, before the first scene and its first screenshot.
+# The KVM takes the record's pictures from the board's HDMI, and a connector
+# that is not connected (an empty edid with it) means no picture can come for
+# any of the scenes: the session would wait for a shot that never happens. So
+# the run stops here, names the connectors and asks for a person.
+hdmi_check() {
+    local host=${X2P_SSH_HOST:-${BOARD_HOST:-}} out rc=0 name st ed desc='' found=0 good=0
+    [ -n "$host" ] ||
+        die "set BOARD_HOST (the board's Linux over ssh; X2P_SSH_HOST for another host): the hdmi-check reads the HDMI connector the KVM watches over it"
+    out=$(tmo hdmi-check "$T_HDMI" "$SSH" -o BatchMode=yes -o ConnectTimeout=10 "$host" "$HDMI_PROBE" 2>&1) || rc=$?
+    # 7: the wall ran out before the step, inside the command's subshell, which
+    # has logged "step wall timeout" and said so already
+    [ "$rc" = 7 ] && exit 7
+    [ "$rc" = 124 ] && timed_out hdmi-check
+    # what the board answered: one line per connector, and its own status (it
+    # exits 0 only when one of them is connected with an edid). The lines are
+    # read here too, so that an answer whose status and lines disagree cannot
+    # start the session either.
+    while read -r name st ed; do
+        [[ $name =~ HDMI-A-[0-9-]+ ]] || continue
+        found=$((found + 1))
+        desc="${desc:+$desc, }$name $st, edid $ed B"
+        if [ "$st" = connected ] && [ "$ed" -gt 0 ] 2> /dev/null; then good=1; fi
+    done <<< "$out"
+    if [ "$good" = 1 ] && [ "$rc" = 0 ]; then return 0; fi
+    local why
+    if [ "$found" = 0 ]; then
+        case $rc in
+        255) why="the board did not answer the hdmi-check (rc $rc${out:+, it said: $out})" ;;
+        0 | 2) why="the board has no /sys/class/drm/card*-HDMI-A-* connector" ;;
+        *) why="the hdmi-check failed on the board (rc $rc) and named no connector${out:+, it said: $out}" ;;
+        esac
+    else
+        why="no HDMI connector of the board is connected with a non-empty edid: $desc"
+    fi
+    step run fail "(hdmi-check: $why)"
+    die "$why. The pictures of this record come from the KVM on the board's HDMI, and no scene can be pictured while that is not so, so a person has to reconnect the KVM (and its cable) before the session starts. Stopped before the first scene, nothing was run" 2
+}
+
 cmd_run() {
     [ $# -ge 2 ] || die "usage: x2-glmark2-pictures.sh [--dry-run] run <img-dir> <record-dir> [SCENE...]"
     IMGD=$1
@@ -601,6 +683,11 @@ cmd_run() {
         REC=$(cd "$REC" && pwd)
         steplog_set "$REC/steps.log"
         say "record $REC"
+    fi
+    if [ "$DRY" = 1 ]; then
+        say "hdmi-check skipped (a dry run reads no board)"
+    else
+        hdmi_check
     fi
     step run start "($(grep -c . <<< "$SEL_ROWS") scene(s), wall $WALL_DESC)"
     while IFS=$'\t' read -r l a i; do

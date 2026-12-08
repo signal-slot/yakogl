@@ -5,13 +5,16 @@
 #   tools/cts/x2-glmark2-pictures-selftest.sh
 #
 # Host-only checks of tools/cts/x2-glmark2-pictures.sh with a stub west,
-# zephyr-modules.sh, board.sh and screenshot command, in a scratch git
+# zephyr-modules.sh, board.sh, ssh and screenshot command, in a scratch git
 # repository under $TMPDIR. The stub board.sh writes a run directory whose
 # console.txt is the fixture tools/cts/testdata/x2-glmark2-pictures/console.txt
 # with the scene's line of pictures.txt and the 'board: holding' line; the
 # records it leads to are judged by tools/cts/imx8mp-glmark2-record-check.py.
-# No board, no network, no real build; nothing outside the scratch directory
-# is written.
+# The stub ssh answers the script's hdmi-check with the board's HDMI connectors
+# the test asks for (STUB_HDMI_*): a connected one with an edid, a connector
+# that is not connected, an empty edid, no connector, and a board that does not
+# answer. No board, no network, no real build; nothing outside the scratch
+# directory is written.
 #
 # Row to add to tools/check.sh later (not added here: another plan owns it):
 #   tools/cts/x2-glmark2-pictures-selftest.sh, with the other
@@ -37,7 +40,8 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/x2gp-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 # nothing of the operator's environment reaches the script
 unset BOARD_HOST BOARD_UART BOARD_BOOT SEL NETBOOT_NO_WATCHDOG X2_SHOT_CMD X2_SHOT_WAIT \
-    X2_STOP_CONTAINERS X2_STOP_APPS ZEPHYR_WORKSPACE WEST_VENV ZEPHYR_VENV ZEPHYR_SDK_INSTALL_DIR
+    X2_STOP_CONTAINERS X2_STOP_APPS ZEPHYR_WORKSPACE WEST_VENV ZEPHYR_VENV ZEPHYR_SDK_INSTALL_DIR \
+    X2P_SSH X2P_SSH_HOST X2P_T_HDMI
 export STUB_LOG=$T/stub.log FIX
 : > "$STUB_LOG"
 
@@ -122,6 +126,35 @@ cat > "$S/shot" <<EOF
 echo "shot \$1" >> "\$STUB_LOG"
 cp "$T/stub.png" "\$1"
 EOF
+# stub ssh: the answer of the script's hdmi-check. STUB_HDMI lists the board's
+# connectors "NAME STATUS EDID-BYTES" separated by ';' (none: the board has no
+# HDMI-A connector at all); STUB_HDMI_RC is the status ssh itself exits with
+# (255: the board did not answer at all).
+cat > "$S/ssh" <<'EOF'
+#!/bin/bash
+{ echo "ssh-argv-begin"; printf '%s\n' "$@"; echo "ssh-argv-end"; } >> "$STUB_LOG"
+[ -n "${STUB_HDMI-}" ] || STUB_HDMI='card1-HDMI-A-1 connected 256'
+# the rows, then the status the script's HDMI_PROBE gives the board: 0 when one
+# of them is 'connected' with an edid of some bytes, 1 when there are none, 2
+# when the board has no HDMI-A connector at all; STUB_HDMI_RC (255: the board
+# did not answer) is the status ssh itself exits with
+ok=0 n=0
+# STUB_HDMI_RC: ssh itself did not get an answer, so the board said nothing
+[ -n "${STUB_HDMI_RC-}" ] && exit "$STUB_HDMI_RC"
+if [ "$STUB_HDMI" != none ]; then
+    while IFS=' ' read -r name st ed; do
+        [ -n "$name" ] || continue
+        n=$((n + 1))
+        printf '%s\n' "$name $st $ed"
+        [ "$st" = connected ] && [ "${ed:-0}" -gt 0 ] && ok=1
+    done <<< "$(tr ';' '\n' <<< "$STUB_HDMI")"
+    [ "$n" -gt 0 ] || exit 2
+    [ "$ok" = 1 ] || exit 1
+    exit 0
+fi
+# no row at all: the board has no HDMI-A connector
+exit 2
+EOF
 chmod +x "$S"/*
 
 # ---- a scratch repository: main, and a commit off it -------------------------------
@@ -146,6 +179,7 @@ mkdir -p "$T/ws/zephyr" "$T/glmark2/src"
 touch "$T/glmark2/src/default-benchmarks.h"
 export X2P_REPO=$R X2P_MAIN_REF=main X2P_PICTURES=$REAL/tools/cts/glmark2-pictures.txt \
     X2P_WEST=$S/west X2P_MODULES_SH=$S/modules.sh X2P_DEPS_ENV=$S/deps-env.sh X2P_BOARD_SH=$S/board.sh \
+    X2P_SSH=$S/ssh X2P_SSH_HOST=x2-stub \
     X2P_POLL=0.1
 x2p() { bash "$SCRIPT" "$@"; }
 
@@ -268,6 +302,8 @@ is "dry-run run: board.sh env: X2_STOP_CONTAINERS=1 BOARD_BOOT=kexec-dev, no SEL
 is "dry-run run: 33 shot hook calls" 33 "$(grep -c "^on 'board: holding': $S/shot $T/rec/.*-eye-[0-9a-f]\{8\}/photos/[0-9][0-9]-[a-z0-9-]*\.png$" <<< "$out")"
 check "dry-run run: shot hook of gm13" "/photos/13-effect2d-kernel-0-1-0-1-4-1-0-1-0.png" "$out"
 is "dry-run run: no record created" "" "$(ls "$T/rec")"
+is "dry-run run: the hdmi-check is skipped, no ssh" 0 "$(grep -c '^ssh-argv-begin' "$STUB_LOG")"
+check "dry-run run: and it says so" "hdmi-check skipped" "$out"
 out=$(x2p --dry-run run "$T/img" "$T/rec" 7 2>&1)
 check "dry-run run: without X2_SHOT_CMD, shot-now and the wait" "shot-now 07 shading-shading-blinn-phong-inf, then a wait of 15 s" "$out"
 echo "$SIDE" > "$T/img4/commit"
@@ -340,10 +376,85 @@ out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_RC_SCENE=2 STUB_RC=5 x2p run "$T/img" 
 rc_is "run: board.sh rc 5 stops the session (exit 5)" 5 $rc
 is "run: no scene after it" 2 "$(grep -c . "$(ls -d "$T"/rec3/*-eye-*)/scenes.txt")"
 
-# ---- 7. the bounds: every blocking step times out, is named, and leaves nothing --
+# ---- 7. the hdmi-check: the connector the record's pictures come from ----------------
+# The X2's HDMI output was not connected (an empty edid with it) while three
+# sessions waited for a KVM screenshot that could not come. The check runs once,
+# before the first scene, and stops the run when no connector can show a picture.
 leftovers() { ps -eo args= | grep -cE '^x2p-selftest-(hang|orphan|ssh|shot|west)' ; }
 steplines() { cat "$(ls -d "$1"/*-eye-* | head -1)/steps.log"; }
 STEPRE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z step=[a-z0-9-]+ (start rc=-|ok rc=0|fail rc=[0-9]+) elapsed=[0-9]+( .*)?$'
+hdmi_run() { # hdmi_run DIR NAME=VALUE...: one scene, with the stub's answer set
+    local dir=$1
+    shift
+    rm -rf "$T/$dir"; mkdir -p "$T/$dir"; : > "$STUB_LOG"
+    (
+        export BOARD_UART=stub X2_SHOT_CMD="$S/shot" STUB_WAIT_PHOTO=1 "$@"
+        x2p run "$T/img" "$T/$dir" 1 2>&1
+    )
+}
+
+# a connector that is connected with an edid: the session goes on
+out=$(hdmi_run recH 'STUB_HDMI=card0-HDMI-A-1 connected 256'); rc=$?
+rc_is "hdmi-check: a connected connector with an edid runs the scene" 0 $rc
+RECH=$(ls -d "$T"/recH/*-eye-* | head -1)
+check "hdmi-check: the step is logged" "step=hdmi-check ok rc=0" "$(steplines "$T/recH")"
+is "hdmi-check: it is the first step of the run" "step=hdmi-check start" \
+    "$(grep -oE 'step=[a-z0-9-]+ (ok|start)' "$RECH/steps.log" | head -1)"
+is "hdmi-check: one ssh" 1 "$(grep -c '^ssh-argv-begin' "$STUB_LOG")"
+is "hdmi-check: to the host the run names" 1 "$(grep -cx 'x2-stub' "$STUB_LOG")"
+# the connector is found by glob, and both of its files are read: a fixed card
+# number, or a check that reads no edid, would let the stall through
+check "hdmi-check: the probe globs every HDMI-A connector" "/sys/class/drm/card*-HDMI-A-*" "$(cat "$STUB_LOG")"
+check "hdmi-check: and reads the connector's status" '$c/status' "$(cat "$STUB_LOG")"
+check "hdmi-check: and the size of its edid" 'wc -c < "$c/edid"' "$(cat "$STUB_LOG")"
+is "hdmi-check: the scene ran" "01 gm01-build-use-vbo-false rc=0 holding=yes shot=ok picture=yes" "$(cat "$RECH/scenes.txt")"
+is "hdmi-check: the check itself passed, no step failed" 0 "$(steplines "$T/recH" | grep -c 'step=hdmi-check fail')"
+
+# not connected: the run stops before the first scene, and says who must act
+out=$(hdmi_run recH1 'STUB_HDMI=card1-HDMI-A-1 disconnected 0'); rc=$?
+rc_is "hdmi-check: a connector that is not connected stops the run (exit 2)" 2 $rc
+check "hdmi-check: it stopped at the connector" "card1-HDMI-A-1 disconnected, edid 0 B" "$out"
+check "hdmi-check: and says a person has to reconnect the KVM" "a person has to reconnect the KVM" "$out"
+check "hdmi-check: the step log names it" "step=hdmi-check fail rc=1" "$(steplines "$T/recH1")"
+check "hdmi-check: and the run" "step=run fail" "$(steplines "$T/recH1")"
+is "hdmi-check: no scene step was started" 0 "$(steplines "$T/recH1" | grep -cE 'step=(board|shot|drain)-')"
+is "hdmi-check: board.sh was not called" 0 "$(grep -c '^board args=' "$STUB_LOG")"
+is "hdmi-check: no screenshot was taken" 0 "$(grep -c '^shot ' "$STUB_LOG")"
+is "hdmi-check: no scene line" "no" "$([ -e "$(ls -d "$T"/recH1/*-eye-*)/scenes.txt" ] && echo yes || echo no)"
+is "hdmi-check: every step-log line is '<UTC time> step=<name> <state> rc=<n> elapsed=<s>'" 0 \
+    "$(steplines "$T/recH1" | grep -cvE "$STEPRE")"
+
+# connected, but no edid: the same
+out=$(hdmi_run recH2 'STUB_HDMI=card2-HDMI-A-1 connected 0'); rc=$?
+rc_is "hdmi-check: an empty edid stops the run (exit 2)" 2 $rc
+check "hdmi-check: it names the connector and its edid" "card2-HDMI-A-1 connected, edid 0 B" "$out"
+is "hdmi-check: no scene step" 0 "$(steplines "$T/recH2" | grep -cE 'step=(board|shot|drain)-')"
+
+# no HDMI-A connector at all, and a board that does not answer
+out=$(hdmi_run recH3 'STUB_HDMI=none'); rc=$?
+rc_is "hdmi-check: a board with no HDMI-A connector stops the run (exit 2)" 2 $rc
+check "hdmi-check: and says so" "the board has no /sys/class/drm/card*-HDMI-A-* connector" "$out"
+out=$(hdmi_run recH4 'STUB_HDMI=none' 'STUB_HDMI_RC=255'); rc=$?
+rc_is "hdmi-check: a board that does not answer stops the run (exit 2)" 2 $rc
+check "hdmi-check: and says so" "the board did not answer the hdmi-check (rc 255)" "$out"
+
+# a second connector: one that is connected is enough
+out=$(hdmi_run recH5 'STUB_HDMI=card0-HDMI-A-1 disconnected 0;card1-HDMI-A-1 connected 256'); rc=$?
+rc_is "hdmi-check: one connected connector of several lets the run go on" 0 $rc
+
+# the check is bounded like every other step
+printf '#!/bin/bash\nexec -a x2p-selftest-ssh sleep 600\n' > "$S/ssh-hang"
+chmod +x "$S/ssh-hang"
+rm -rf "$T/recH6"; mkdir -p "$T/recH6"
+out=$(X2P_SSH=$S/ssh-hang BOARD_UART=stub X2P_T_HDMI=2 x2p run "$T/img" "$T/recH6" 1 2>&1); rc=$?
+rc_is "hdmi-check: an ssh that never returns ends the run with exit 6" 6 $rc
+has "hdmi-check: the step log names its timeout" 'step=hdmi-check fail rc=124 elapsed=[0-9]+ timeout after 2 s$' "$(steplines "$T/recH6")"
+check "hdmi-check: the message names the step" "step hdmi-check timed out" "$out"
+is "hdmi-check: no scene step" 0 "$(steplines "$T/recH6" | grep -cE 'step=(board|shot|drain)-')"
+sleep 1
+is "hdmi-check: nothing left" 0 "$(leftovers)"
+
+# ---- 8. the bounds: every blocking step times out, is named, and leaves nothing --
 
 # the real board.sh with an ssh that never returns: its first board call blocks
 FK=$T/fake
@@ -440,7 +551,7 @@ absent "hanging west: no second build" "build-gm02" "$(cat "$T/img5/steps.log")"
 sleep 1
 is "hanging west: nothing left" 0 "$(leftovers)"
 
-# ---- 8. the script itself -----------------------------------------------------------
+# ---- 9. the script itself -----------------------------------------------------------
 bash -n "$SCRIPT" && ok "bash -n" || bad "bash -n"
 if command -v shellcheck > /dev/null; then
     shellcheck -S warning "$SCRIPT" > "$T/sc.txt" 2>&1 && ok "shellcheck -S warning" || bad "shellcheck: $(head -5 "$T/sc.txt")"
