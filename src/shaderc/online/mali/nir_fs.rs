@@ -18076,6 +18076,30 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
      * `vec2(0.75, a) * vec2(i, -0.25)` */
     let mk_leaf = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Mk { .. } | Leaf::Lane { .. }));
     let mk_product = |op: Alu, s: [u8; 3]| op == Alu::Fmul && mk_leaf(s[0]) && mk_leaf(s[1]);
+    /* (lower-unitype-other-int) the same `vec2` of a uniform's half and a
+     * constant drawn in three more places, each where a reference draws it:
+     * - first in a sum whose result no operation reads, the constant first
+     *   (deqp_unitype_other_sconv99's `vec4(-8, e, ..) - ..` folded:
+     *   `MKVEC.v2i16 r0, u2.w1.h0, u2.w0.h0`, `FADD_IMM.v2f16 r0, r0^,
+     *   #0x48404824`). A sum another operation reads is not drawn so: Mesa
+     *   reassociates its constants (deqp_unitype_intuni_expr44's `(x + a) +
+     *   b` is one `FADD_IMM` of `a + b`) or orders the words otherwise
+     *   (deqp_fsunif7_add_const_sconv34);
+     * - first in a product with a constant pair, the half first, where an
+     *   `ffma` of the same two operands and a constant addend takes the
+     *   product (deqp_unitype_other_expr29's `vec4(h, -10.0, ..) * vec4(..,
+     *   f, ..) + d * ..`: `MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, `FMA.v2f16 r0,
+     *   r0^, u3.w0, u3.w1`), and that `ffma`;
+     * - second in a product with a varying's pair, the constant first
+     *   (deqp_unitype_intuni_swizzle30's `c * vec4(b, int(b), 0, a)`:
+     *   `MKVEC.v2i16 r1, 0x0.h0, u2.w0.h0`, `FMA.v2f16 r0, r0^, r1^,
+     *   0x0.neg`) */
+    let read =
+        |i: usize| pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(op, s) if s[..op.arity()].contains(&(i as u8))));
+    let fused = |a: u8, b: u8| {
+        pr.nodes[..pr.n].iter().any(|n| matches!(*n, P::Op(Alu::Ffma, [x, y, z]) if x == a && y == b && konst(z)))
+    };
+    let varying_pair = |x: u8| matches!(pr.nodes[x as usize], P::Leaf(Leaf::Half { swz: Swz::H01, .. }));
     let drawn = pr.nodes[..pr.n].iter().enumerate().all(|(i, n)| match *n {
         P::Op(op, s) if s[..op.arity()].iter().any(|&x| uni_lane(x)) => {
             let k = usize::from(uni_lane(s[1]));
@@ -18084,10 +18108,13 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                     || konst(s[1 - k])
                         && match (op, k) {
                             (Alu::Fadd, 1) => true,
-                            (Alu::Fadd, _) => !const_first(s[k]),
+                            (Alu::Fadd, _) => !const_first(s[k]) || !read(i),
+                            (Alu::Fmul, 0) if !const_first(s[0]) => fused(s[0], s[1]),
                             (Alu::Fmul, _) => const_first(s[k]),
+                            (Alu::Ffma, 0) => !const_first(s[0]) && konst(s[2]),
                             _ => false,
-                        })
+                        }
+                    || op == Alu::Fmul && k == 1 && varying_pair(s[0]) && const_first(s[1]))
         }
         _ => true,
     });

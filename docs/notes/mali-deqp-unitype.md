@@ -1173,3 +1173,75 @@ item ran. The rest stopped at `word_not_order`'s guard, which refuses an
 are byte-equal (`LOWERED` and `MATCHED`). The details are in
 `mali-deqp-fsunif5.md` 4.2. No `tests/mali_deqp_unitype.rs` pin moved, and
 no glmark2 verdict moved.
+
+## lower-unitype-other-int (fs_other, fs_int_uniform, at 6b82475ed)
+
+spike-unitype-other-int split the `fs_other` and `fs_int_uniform` cases
+by refusal site and pair node. At this tip, the 13 `deqp_unitype_intuni_*`
+and `other_*` references that ref-unitype-other-int made refuse at four
+places:
+
+| Site at 6b82475ed | References |
+|---|---|
+| `select`'s `fr1 && !drawn` (nir_fs.rs, the `Pairs::half_const` guard) | expr29, sconv99, swizzle30, expr44, sconv13, sconv62, swizzle48, sconv48 |
+| `select`'s `half_lane` guard | sconv45, tex141 |
+| `vectorise`'s lone negation of a uniform's half beside a constant | sconv26, cond26 |
+| `FsOperandForm` | cond55 |
+
+**Lowered.** `select`'s `drawn` takes the `vec2` of a uniform's half and a
+constant in three more places, each one drawn by a reference:
+
+- First in a sum whose result no operation reads, with the constant
+  first. In `deqp_unitype_other_sconv99` this is `MKVEC.v2i16 r0,
+  u2.w1.h0, u2.w0.h0`, then `FADD_IMM.v2f16 r0, r0^, #0x48404824`.
+- First in a product with a constant pair, with the half first, where an
+  `ffma` with the same two operands and a constant addend takes the
+  product. It also covers that `ffma`. In `deqp_unitype_other_expr29`
+  this is `MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`, then `FMA.v2f16 r0, r0^,
+  u3.w0, u3.w1`.
+- Second in a product with a varying's `H01` pair, with the constant
+  first. In `deqp_unitype_intuni_swizzle30` this is `MKVEC.v2i16 r1,
+  0x0.h0, u2.w0.h0`, then `FMA.v2f16 r0, r0^, r1^, 0x0.neg`.
+
+All three are byte-equal, and they are in `MATCHED`. A host run of every
+`tools/mali/testdata/*.expect.json` pair (2,725 references) before and
+after the change moved only these three. No other refusal text or
+difference count changed, and the glmark2 corpus verdicts are unchanged.
+
+**What is left, by reference.** Each one below was probed with its guard
+switched off.
+
+- `intuni_expr44`: with the sum guard off, it differs in one word. Mesa
+  reassociates `(x + a) + b` into one `FADD_IMM` of `a + b`; we emit two.
+  This is why the rule above takes only a sum that no operation reads.
+  The same rule, opened to sums that another operation reads, moves
+  `deqp_fsunif7_add_const_sconv34` to `FsOperandForm`.
+- `other_sconv13`: one difference. Mesa adds the constant pair to
+  `vec2(-1.0, q)` first, and adds the varying's swapped pair (`Half
+  H10`) after; we add them the other way round. Mesa's constant
+  reassociation applies here too.
+- `intuni_sconv45` (half_lane `Pack + Mk`) and `intuni_sconv62` (the half
+  plus an `fneg`): with the guard off, both stop at `FsOperandForm`.
+- `intuni_tex141` (half_lane `Pack × Const`): Mesa's program has no
+  varying load at all (`int(l)` reaches only a lane it drops). Ours loads
+  and converts the varying.
+- `intuni_swizzle48` and `other_sconv48` (`Zext(half) × Const`): next
+  they stop at `fr1 && f.hp_at_fp16`. They need the fp32 island, not a
+  `select` rule.
+- `intuni_sconv26` and `other_cond26` (spike's V1, `X - vec4(a, k, ..)`):
+  a vector negation of the half's `vec2`, as
+  `deqp_texmiscres_fcm_rnd_cmp_ops` draws it (`FADD.v2f16 r0, u3.w0,
+  r0^.neg` of `MKVEC.v2i16 r0, u2.w0.h0, u2.w1.h0`). A probe made those two
+  words byte-equal. In `vectorise`'s lone-negation arm, it made
+  `vectorise(x, -k)` and then `P::Op(Fneg, [v])`. In `drawn`, it allowed
+  that `Fneg` when only the second operand of an `fadd` reads it. It also
+  admitted `prod(Mk, NegSrc)`. The other colour word then still differs.
+  The source's `vec4(0, b, a, -8.0) - vec4(.., -2, -9)` keeps its `zw` sum
+  as one vector op in Mesa (`MOV.i32 r1, u3.w1`, `MKVEC.v2i16 r1,
+  u2.w0.h0, r1^.h0`, `FADD_IMM.v2f16 r1, r1^, #0x48804000`). We fold the
+  constant lane and add the half alone. `cond26` also needs `Mk` at
+  `AddA`. Landing the negation alone would turn three refusals (with
+  `cmp_ops`) into programs that differ from Mesa, so it is not landed.
+- `other_cond55`: `FsOperandForm`, as before.
+
+No glmark2 verdict moves, so the fixtures are unchanged.
