@@ -209,18 +209,25 @@ reference is `tools/v3d/pi5/gl_mipgen.clif` (64x64 RGBA8, 7 levels, `IOC`
   (`407f5906e:tools/cts/RESULTS.md:1068`). `rpi5_cube_ours` PASS: level 1 of six faces
   by six TFU jobs with `IOC` through `v3d_tfu71`, 0 of 24 px wrong
   (`407f5906e:tools/cts/RESULTS.md:1070`).
-* **Cube mipmaps: in progress.** `mip71::plan` already plans six jobs for a
-  cube (`mip71.rs:128-131`, `tfuplan71`'s `layer_count`, faces at
-  `texture71`'s `layer_stride`); Mesa itself does not send a cube to the TFU
-  (`mip71.rs:36-40`: its state tracker blits), so that path is predicted. But
-  `try_generate` builds a 2D binding (`table71tex.rs:563`,
-  `GlTexBind71::tex2d`) and one-layer copy keys (`:583`), so on the tip
-  `glGenerateMipmap` of a cube map submits no TFU job and the GL core
-  filters the chain on the CPU. The test of the intended behaviour is
-  `tests/v3d71_gl_cube_mip.rs:211-213`
-  (`a_mipmapped_cube_draw_runs_a_tfu_job_per_face`, `#[ignore]` with that
-  cause), and `:205-206` pins today's behaviour. The fix is the open item
-  `cubemipfix71`; this section is to be updated when it lands.
+* **Cube mipmaps: TFU jobs for all six faces.** `glGenerateMipmap` of a
+  seamless cube map (RGBA8, `type_` cube, six square layers) is made by the
+  TFU. `try_generate` (`table71tex.rs:570`) builds a cube binding
+  (`GlTexBind71::cube`, `:581-582`) and declines by name anything that is
+  not six square faces (`:575-579`). `mip71::plan` (`table71tex.rs:590`,
+  `:623`; `mip71.rs:128-131`, `Target::Cube => 6`, `layer_count` `:143`)
+  returns one job per face, each at the face's `texture71` `layer_stride`
+  offset; level 0 of every face is tiled into one chain-sized copy
+  (`:620`), and the jobs run in turn (`:624-642`, `osal_v3d71_tfu`), so the
+  chain is one copy with `chain` set (`:641`). `chain_back`
+  (`table71tex.rs:330-346`) writes levels 1.. of every layer back when the
+  GL core reads them. Mesa itself does not send a cube to the TFU
+  (`mip71.rs:36-40`: its state tracker blits), so this path is predicted,
+  not Mesa's. Host test: `tests/v3d71_gl_cube_mip.rs:205`
+  (`a_mipmapped_cube_draw_runs_a_tfu_job_per_face`: six jobs, `IOC` set, one
+  copy) and `:213` (`each_face_job_makes_the_levels_of_its_own_face`:
+  `IIA` = `IOA`, faces one `layer_stride` apart). Board: only the
+  `rpi5_cube_ours` probe (above) has run cube TFU jobs; a mipmapped cube
+  through the GL core has not been on the board.
 
 ## 7. The seamless cube map (U8)
 
@@ -279,7 +286,7 @@ core by `tests/v3d71_refusal_names.rs`.
 
 ## 9. What is still open
 
-* Cube `glGenerateMipmap` through the TFU (`cubemipfix71`, section 6).
+* A mipmapped cube through the GL core on the board (the TFU path is host-tested, section 6).
 * The per-revision host test (`texrev71`) and the parameter-2 test against
   Mesa's 7.1 CLIF (`tmucfg71`), sections 3 and 4.
 * The board: the six gl_test cases through the table (`board71`) and the
