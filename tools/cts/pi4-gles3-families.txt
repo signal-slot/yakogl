@@ -32,6 +32,7 @@ ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_f
 #
 # ---- RC14 / plan #368: MRT, draw-buffer count ----
 RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*
+RC14-constexpr-max-draw-buffers	dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment,dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex	failed to compile
 #
 # ---- NotSupported that ES 3.0 allows ----
 ns-allowed-ext-draw-buffers-indexed	dEQP-GLES3.*	GL_EXT_draw_buffers_indexed|GL_KHR_blend_equation_advanced
@@ -44,6 +45,10 @@ ns-allowed-separate-depth-stencil	dEQP-GLES3.functional.fbo.blit.depth_stencil.*
 # (rgba16f etc. too); ES 3.0 core does not make them colour-renderable. Every such row
 # of the list names one of those formats.
 ns-allowed-float-render-target	dEQP-GLES3.*	Format not supported|Unsupported attachment format|Renderbuffer format not supported
+#
+# ---- fbo completeness: R32F / RG32F reported complete without GL_EXT_color_buffer_float ----
+# (docs/notes/es3-float-targets.md, docs/es3-cts-failures.md 'Float targets': plan #360 / #325)
+RC2-fbo-completeness-float-renderable	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float,dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float	checked as complete, expected incomplete
 #
 # ---- QualityWarning ----
 qw-line-interp-projected	dEQP-GLES3.functional.rasterization.*	projected coordinat
