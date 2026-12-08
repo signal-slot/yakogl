@@ -282,7 +282,6 @@ rc1-int-color-rt	dEQP-GLES3.functional.shaders.builtin_functions.precision.norma
 # reciprocal is a denormal the GC7000UL most likely flushes to 0 (inferred, not measured), and dEQP draws 87.955 (scalar) and 87.853 (vec2). Goes before the rc13 precision line.
 gc-tanh-rcp-denormal	dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_*	tanh lowering divides by 2cosh: rcp of a sum >= 2^126 flushes to 0, tanh reads 0 for 87.34<|x|<88.03 (src/shaderc/online/builtin_call.rs:262-264; fix: clamp x to [-10,10]; e27 4 Fail at 9bc82915: highp_{fragment,vertex}.{scalar,vec2}; n-tanh)
 gc-srgb-target	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*	sRGB8_ALPHA8 colour target, blend (RC7, board, entries 12-15): PE_LOGIC_OP's SRGB bit written with its mask bit set, RT0 never encoded (src/vivante/backend.rs:587 pe_logic_op_srgb at 9bc82915; fixed on main by d08faebcc; e12 max/min Fail, e13-15 1,104 Fail by image compare, 46 Pass; entries 13-15 measured on the Armadillo-X2, counts only, no case names)
-rc7-srgb	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*	RC7 sRGB
 rc5-shadow	dEQP-GLES3.functional.texture.shadow.*	RC5 shadow samplers (duplicate of the predicted texture.shadow line above: same glob, first match wins; it holds all 432 host shadow compile rows at 05769bf2, hgc4 texture.tsv, so first match never reaches this line)
 # The srgb_r8 / srgb_rg8 names are refused by dEQP's own extension check, not by a format or a wrap R defect, so this
 # line goes before the RC18 and RC2 lines that hold the rest of texture.filtering.3d and texture.format.
@@ -327,9 +326,9 @@ gc-teximage3d-mip-untested	dEQP-GLES3.functional.texture.specification.basic_tex
 # Hang, abort and WDOG1-reset ids for entries 13-15, 57-66, 95 and 122-127 of tools/cts/imx8mp-gles3-tree.txt (0-based rows). All are
 # predicted from docs/es3/board-recipe-imx8mp.md, none measured: a case that Passes or Fails normally never reaches them; they hold the
 # cases a slice ends without a result on (console scan 'NO FINISH', GPU recovery, WDOG1 reset). No issue is cited: none exists yet.
-gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*	GPU hang on entries 13-15 (predicted, 05769bf2, not measured): a blend.fbo_srgb case that gets no result, the console scan names the last case; the recipe expects Fail by image compare, not a hang
-gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.depth.*	GPU hang on entries 13-15 (predicted, 05769bf2, not measured): a fragment_ops.depth case that gets no result (entry 15 shares its slice with blend.fbo_srgb)
-gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.depth_stencil.random.*	GPU hang on entries 13-15 (predicted, 05769bf2, not measured): a depth_stencil.random case that gets no result (entry 15)
+gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*	blend.fbo_srgb on entries 13-15: Fail by image compare, no GPU hang (measured on the Armadillo-X2 at 9bc82915: the entries ended with the image's own reset, no watchdog end); a case that still gets no result here is a hang the X2 run did not show
+gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.depth.*	fragment_ops.depth on entries 13-15: no GPU hang measured on the Armadillo-X2 at 9bc82915 (entry 15 shares its slice with blend.fbo_srgb); a case that still gets no result here is a hang the X2 run did not show
+gc-gpu-hang-fbo-srgb-blend	dEQP-GLES3.functional.fragment_ops.depth_stencil.random.*	fragment_ops.depth_stencil.random on entry 15: no GPU hang measured on the Armadillo-X2 at 9bc82915; a case that still gets no result here is a hang the X2 run did not show
 gc-gpu-hang-filtering-2d-array	dEQP-GLES3.functional.texture.filtering.2d_array.*	GPU hang on entry 57 (predicted, 05769bf2, not measured): the first board sampling of a 2D array, the per-level layer step is unmeasured (src/vivante/texture.rs:399-406); the case named last by the console scan goes into the issue
 gc-wdog1-filtering-3d	dEQP-GLES3.functional.texture.filtering.3d.*	WDOG1 reset (600 s) on entries 58-66 (predicted, 05769bf2, not measured): texture.filtering.3d by run time alone, entry 59 the worst case at about 500 s; a reset with the last case at a mip level >= 1 is a GPU hang, see gc-gpu-hang-teximage3d
 gc-gpu-hang-teximage3d	dEQP-GLES3.functional.texture.specification.basic_teximage3d.*	GPU hang on entry 95 (predicted, 05769bf2, not measured): native 3D mip addressing, the case named last by the console scan at a _3d level >= 1 goes into the issue (src/vivante/texture.rs:397-407)
@@ -379,7 +378,6 @@ rc1-int-color-rt	dEQP-GLES3.functional.fbo.*[._]r*[0-9]ui_*	RC1 integer colour r
 rc1-int-color-rt	dEQP-GLES3.functional.read_pixels.*rgba_int*	RC1 integer colour render targets
 rc1-int-color-rt	dEQP-GLES3.functional.read_pixels.*rgba_uint*	RC1 integer colour render targets
 rc1-int-color-rt	dEQP-GLES3.functional.pbo.renderbuffer.rgba32*i*	RC1 integer colour render targets
-rc7-srgb	dEQP-GLES3.functional.fbo.*srgb8_alpha8*	RC7 sRGB
 rc1-float-targets	dEQP-GLES3.functional.fbo.*[._]r32f*	RC1 float targets: no 32-bit float render target on the GC7000UL (docs/es3-cts-failures.md RC1 'Float targets')
 rc1-float-targets	dEQP-GLES3.functional.fbo.*[._]rg32f*	RC1 float targets: no 32-bit float render target on the GC7000UL (docs/es3-cts-failures.md RC1 'Float targets')
 rc1-float-targets	dEQP-GLES3.functional.fbo.*[._]rgba32f*	RC1 float targets: no 32-bit float render target on the GC7000UL (docs/es3-cts-failures.md RC1 'Float targets')
