@@ -1171,3 +1171,94 @@ What session A still needs: a worker that has the Zephyr workspace and SDK
 key that the board keeps across the reset (a farm node), so that a run can
 end `verdict=done`. Then shadow and refract at `72972ba4` and gl_test 3, 44
 and 169 with the knob on can run.
+
+## Before at `72972ba4`, 2026-12-08 (plan #355, item x2-baseline): measured on the Armadillo-X2, from the console
+
+**All three scenes measured at `72972ba4` in one jump, from the console;
+the tip side of the before/after pair is the knob-off reading at
+`5ebda616` (origin/main's tip on 2026-12-01, above). The run ended
+`verdict=not_back` for the known cause (the lent machine's key is lost at
+the reset); the board came back to `armadillo login:` and needs no person.**
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP. This is a kexec-dev development run, never a row of
+`tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
+Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
+`records/x2/20261208-0937-before3s-29bdfb53/` (gitignored, redacted; the
+stamp is the worker's UTC clock and the `<sha8>` is the image's).
+
+- Leases: `target:x2` and `target:x2-console`. The console was only read:
+  no character, break or line pulse was sent. `target:x2-display` was not
+  taken. Reachability first, from the leased worker: ssh with
+  `BatchMode=yes` answered `up 1:02`, runlevel `default`,
+  `kexec_crash_loaded 0`, crash window `268435456`, no container.
+- Image: a `git worktree add --detach` of `72972ba4`, built with that
+  commit's own `tools/cts/zephyr-modules.sh` (`armadillo_x2/mimx8ml8/a53`,
+  Zephyr `af17c0c8aa2a`, `CONFIG_GLMARK2_ARGS="-b terrain -b shadow -b
+  refract"`, no knob): sha256 `29bdfb5319d3e470...`, footprint 157057024,
+  marker `gc_wdog_arm: armed` present, `image build: YAKOGL_SAMPLE_TREE=72972ba4f`.
+  The loader (`kexec_zephyr`, `snvs_lpgpr`) was built from origin/main
+  `93f53b58` with `clang --target=aarch64-none-elf` and the Zephyr SDK's
+  `ld.bfd`; board.sh is that commit's.
+- Command: `env -u NETBOOT_NO_WATCHDOG -u BOARD_UART X2_STOP_APPS=1
+  X2_CONSOLE_LOG=<file> tools/board.sh x2 run <image> records/x2 before3s`,
+  `BOARD_HOST` from the lease, after its dry run. No container was running,
+  so nothing was stopped. The jump was made at 09:37:52 UTC; the ssh that
+  started the loader ended at the panic (`kexec-jump fail rc=255`, as in
+  every crash-route jump).
+- Console: `sample: build tree=72972ba4f`, `glmark2: score 1: 3 scenes ran,
+  0 failed, 0 unsupported`, `GPU resets 0`, `GL errors raised 0`, `yakogl:
+  draws refused 0`, `glmark2: PASS`, `board: holding 20 s, then the reset`,
+  then U-Boot and Linux to `armadillo login:`. Record words:
+  `yk-record: 594b120e fc3f0001 610c003f 00258320` (GLMARK2 seq 14, score 1,
+  status 1 (pass), scenes ran 3, failed 0, unsupported 0, 800x600; the same
+  words as the tip's runs but for the score, 1 against 19).
+- Display: this time the image printed `E: the LCDIF is not scanning:
+  nothing to adopt` on every swap and `eglSwapBuffers: the display refused
+  the window's buffer: -19`: HDMI was not scanning when the jump was made
+  (on 2026-11-27 the same commit adopted the LCDIF at 1920x1080). The frame
+  is still rendered and copied (`show 146` us for terrain), so the swap
+  column does not change much, but this run is not a picture-on-HDMI run.
+- board.sh, after the runner's 1500 s wait:
+  `board.sh x2 before3s rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)`
+
+### Before and after (console readings, `gc_tiled_rt` absent at `72972ba4`, off at `5ebda616`)
+
+| scene | commit | ms a frame (FrameTime) | FPS | frames | us a frame: gl / swap / frame | the largest GL steps | picture (crc16, mean, black) | verdict line | record words |
+|---|---|---:|---:|---:|---|---|---|---|---|
+| terrain | 72972ba4 | **267.829** | 4 | 38 | 244819 / 22007 / 266973 | gc frame 232552, program 11145, gc emit 540, gc tiled copy 192 | 0541, 119 129 45, no | verdict= `board.sh x2 before3s rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | `594b120e fc3f0001 610c003f 00258320` |
+| shadow | 72972ba4 | **855.858** | 2 | 12 | 833898 / 21090 / 854989 | textures 833643, gc ds 84, gc emit 48 | daec, 34 34 34, no | verdict= the same run's line (one image, one jump) | the same words |
+| refract | 72972ba4 | **891.025** | 2 | 12 | 861064 / 27523 / 888588 | textures 823793, gc frame 28921, gc emit 136 | 3a49, 23 19 31, no | verdict= the same run's line | the same words |
+| terrain | 5ebda616 (tip of 2026-12-01) | **153.335** | 7 | 66 | 129907 / 22762 / 152755 | gc frame 122278, program 6469, gc emit 529 | 5451, 120 130 45, no | verdict= `board.sh x2 srt-off rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s` | `594b120e fc3f0013 610c003f 00258320` |
+| shadow | 5ebda616 | **33.328** | 31 | 302 | 177 / 33115 / 33293 | sum 124 (gc emit 67) | a444, 34 34 34, no | verdict= the srt-off line | the same words |
+| refract | 5ebda616 | **46.586** | 22 | 217 | 797 / 45496 / 46294 | sum 308 (gc frame 103, gc emit 127) | a1d3, 24 20 32, no | verdict= the srt-off line | the same words |
+
+Gain, before over after: terrain 267.8 to 153.3 ms (1.75x, -114.5 ms),
+shadow 855.9 to 33.3 ms (25.7x, -822.5 ms), refract 891.0 to 46.6 ms
+(19.1x, -844.4 ms). The picture means agree within one level a channel for
+each scene; the crc16 differ, as they do between any two runs.
+
+What it shows:
+
+- **Shadow and refract, cause and gain:** at `72972ba4` both spend about
+  0.83 s a frame in glmark2's `textures` step (833.6 and 823.8 ms), the
+  rest of the frame being under 30 ms of GL plus the swap. At `5ebda616`
+  the whole GL side is 0.2 and 0.8 ms, and the frame is the swap (33.1 and
+  45.5 ms, the display's pace). So the gain is plan #328's depth-texture
+  path (the depth resolve with wide loads, waiting on its own kick, and no
+  cache maintenance on the carve-out), measured on the board for the
+  first time at the before commit; it is the 0.83 s, nothing else moved.
+- **Terrain, cause and gain:** `gc frame` (the wait for the GPU's kicks)
+  falls from 232.6 to 122.3 ms and program setup from 11.1 to 6.5 ms;
+  swap stays at 22 ms. That is plan #328's fence IRQ wait, one kick a mip
+  chain and the RS copies; terrain's frame is still the GPU's.
+- **Terrain at `72972ba4` read 247.588 ms on 2026-11-27** (41 frames,
+  `gc frame 213117`, with the LCDIF adopted) and 267.829 ms here: two runs
+  of one image differ by 20 ms, all of it in `gc frame`. Whether the
+  display not scanning is the cause is not known; the before figure is
+  248 to 268 ms, and the gain stands either way.
+- **Not measured:** the current origin/main tip `93f53b58` (one jump a
+  turn: the key is lost at the reset). Its image is built and ready
+  (sha256 `7d7fb19df5bd3c61...`, marker present, the same command); no PERF
+  page was read and no run ends `verdict=done`, for the reason "Why no turn
+  from a lent machine can make session A green" gives.
