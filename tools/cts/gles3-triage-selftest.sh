@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Selftest of gles3-triage.py: the AM62P not-pass list made from the slices
-# (tools/cts/slices.py families --tsv) and synthetic lists.
+# Selftest of gles3-triage.py on fixtures (testdata/gles3-triage: a sample of
+# the AM62P not-pass list, a host tip list and a tree table) and synthetic
+# lists. It reads no live file, so a change to docs/ or the slices cannot
+# break it from outside its own scope.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/../.." && pwd)
+fx="$here/testdata/gles3-triage"
 tri="$here/gles3-triage.py"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gles3-triage.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -14,13 +16,12 @@ fail() { echo "gles3-triage-selftest: FAIL: $*" >&2; exit 1; }
 sum_cases() { awk '/^- cases: /{s+=$3}END{print s+0}'; }
 nsec() { grep -c '^## ' || true; }
 
-# 1. real list: group counts sum to the non-header rows, at several depths.
-np="$tmp/am62p-notpass.tsv"
-python3 -I "$here/slices.py" families --board am62p --set gles3 --rules "$here/am62p-gles3-families" --tsv >"$np"
+# 1. the fixture list: group counts sum to the non-header rows, at several depths.
+np="$fx/am62p-gles3-notpass.tsv"
 rows=$(grep -vc -e '^#' -e '^[[:space:]]*$' "$np")
 for d in 2 4 6; do
-  python3 -I "$tri" "$np" --host "$root/docs/es3/host-gles3-tip.tsv" \
-    --table "$root/tools/cts/imx8mp-gles3-tree.txt" --depth "$d" >"$tmp/real$d.md"
+  python3 -I "$tri" "$np" --host "$fx/host-gles3-tip.tsv" \
+    --table "$fx/imx8mp-gles3-tree.txt" --depth "$d" >"$tmp/real$d.md"
   [ "$(sum_cases <"$tmp/real$d.md")" = "$rows" ] || fail "depth $d: sum != $rows"
 done
 [ "$(nsec <"$tmp/real2.md")" -le "$(nsec <"$tmp/real4.md")" ] || fail "depth 2 has more groups than depth 4"
