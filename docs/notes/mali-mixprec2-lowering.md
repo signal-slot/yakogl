@@ -486,9 +486,15 @@ Results:
   `hp_sqrt_vec4`; `deqp_irindex_sqrt_op_value`.
 - Compile with other words than Mesa's (pinned `Differs` in
   `tests/mali_deqp_mixres.rs`):
-  - `deqp_mixres_hp_fract_vec3` (`fract(v_in0.zxy)`): the same 18 words,
-    in another order. Mesa takes the lanes r0, r2, r1, ours r2, r0, r1
-    (the swizzle's order).
+  - (`deqp_mixres_hp_fract_vec3` (`fract(v_in0.zxy)`) was here: the same 18
+    words in another order. Mesa's NIR has `ffloor` of all three lanes,
+    then the three `fadd`s, then the three `f2f16`s, in lane order
+    (`BIFROST_MESA_DEBUG=shaders`); that input has more pressure than one
+    lane after another, so `bi_pressure_schedule` reorders it (r0, r2, r1,
+    `MKVEC`, the second `MKVEC`, the two `FMA.v2f16` second word first).
+    The `Ffract` arm of `walk_nodes`' highp island now emits the vector
+    that way, as `lower_fsqrt`'s two phases, and our `sched::pressure_schedule`
+    gives Mesa's order: byte-equal, test un-ignored, no pin.)
   - `deqp_mixres_hp_distance` (`distance` of two highp floats): Mesa folds
     `sqrt(d * d)` to `|d|` (`FADD.f32 r0.h0, r0^.abs, 0x0.neg`, 10 words,
     ours 13 with `FMA`, `FRSQ`, `FRCP`). Mesa's vertex shader also
