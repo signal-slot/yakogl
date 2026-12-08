@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-08-x2-gles3-05769bf2-rows62-66: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78

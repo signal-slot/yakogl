@@ -1,0 +1,6 @@
+# every distinct verdict line tools/board.sh x2 printed for this slice on the Armadillo-X2 (rows 62-66 = entries 61-65): the first pass (NAMES=0) and a second pass of the same five entries gave the same five lines, shown once; recomputed by board.sh x2 tally from the records, see the README
+board.sh x2 e61 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0912,55555555,00000005 back_after=39s (kexec-dev: a development run, never a row)
+board.sh x2 e62 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0912,55555555,00000005 back_after=39s (kexec-dev: a development run, never a row)
+board.sh x2 e63 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0912,55555555,00000005 back_after=40s (kexec-dev: a development run, never a row)
+board.sh x2 e64 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0912,fffff555,0000000f back_after=30s (kexec-dev: a development run, never a row)
+board.sh x2 e65 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_CASES resets=absent record=594b0912,55555555,00000005 back_after=34s (kexec-dev: a development run, never a row)
