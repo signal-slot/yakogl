@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-literal-unused-lanes: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL literal packing left the unused lanes of every written constant register empty (board; src/shaderc/online/select.rs try_place at 9bc82915 treated the UNUSED padding as an occupied lane, so each scalar literal took a register: 43 uniform + 140 literal registers per stage, 156 literal dwords and 404 empty lanes, link 'vertex 183, fragment 183 ... exceed the 320'); fixed on main by dfce5988 (82 + 82 registers; host at 758a4bb0 links it); not an RC13 refusal (cause id gc-literal-unused-lanes of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.uniform_api.random.21

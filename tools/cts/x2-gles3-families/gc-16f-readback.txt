@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-16f-readback: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RG16F/RGB16F read back through a float surface that keeps the lanes the format lacks (board; src/gl/framebuffer.rs read_pixels:2969 at 9bc82915 hands the RGBA16F surface lanes as stored, a missing channel is not 0 (alpha 1); fixed on main by 8428875e; read from the code, the record names no message) (cause id gc-16f-readback of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg16f
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg16f
+dEQP-GLES3.functional.fragment_out.basic.float.*

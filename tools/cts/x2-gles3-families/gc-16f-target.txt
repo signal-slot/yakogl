@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-16f-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: 16F colour target, unexplained remainder (board): fragment_out.array.float.rgba16f_* draws three RGBA16F targets, attachment 1.. maps correctly at 9bc82915 (fb_target_n:1235), so none of the fixes named for the other gc-16f ids explains it; f3409705 is PowerVR only (cause id gc-16f-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_float
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec2
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec3
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec4
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_float
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec2
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec3
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec4
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_float
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec2
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec3
+dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec4

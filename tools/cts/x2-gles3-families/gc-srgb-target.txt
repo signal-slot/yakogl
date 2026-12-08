@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-srgb-target: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: sRGB8_ALPHA8 blit conversion (RC7, board) (cause id gc-srgb-target of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r16f
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r8
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg16f
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg8
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb10_a2
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb565
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb5_a1
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb8
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba16f
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba4
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba8
+dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over
+dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8
+dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8
+dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.resize.rbo_srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.resize.tex2d_srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_srgb8_alpha8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_srgb8_alpha8
+dEQP-GLES3.functional.fragment_ops.*
+dEQP-GLES3.functional.fragment_out.array.fixed.*
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_float
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec2
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec3
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_highp_vec4
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_float
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec2
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec3
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_lowp_vec4
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_float
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec2
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec3
+dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4

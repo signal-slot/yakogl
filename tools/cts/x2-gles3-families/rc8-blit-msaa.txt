@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rc8-blit-msaa: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RC8 multisample (predicted, 05769bf2): GL_MAX_SAMPLES reads 1, dEQP wants 4 (es3fIntegerStateQueryTests.cpp:2974): no back end keeps samples, backend_max_samples() is 0 and the query answers max(0, 1) (src/gl/msaa.rs:29-36, src/gl/state.rs:1289 at 05769bf2; host hgc6 state_query.tsv) (cause id rc8-blit-msaa of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.blit.depth_stencil.*
+dEQP-GLES3.functional.fbo.invalidate.sub.*
+dEQP-GLES3.functional.fbo.invalidate.whole.*
+dEQP-GLES3.functional.fbo.msaa.*
+dEQP-GLES3.functional.multisample.*
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample
+dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64
