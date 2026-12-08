@@ -8,18 +8,17 @@ entries of `tools/cts/imx8mp-gles3-tree.txt` (42,810 cases) are recorded at that
 `HEAD8=9bc82915`), built from its image and run with the integration tip's scripts. The campaign was finished, not
 restarted at a current main; the reason is in "Why the 9bc82915 campaign is finished and not restarted" below.
 
-**Two boards, one commit.** The Verdin i.MX8M Plus left the farm on 2026-11-16 (no return date). Three slices were
-recorded on it before that (plan #316 items s01, s03, s04): `2026-11-imx8mp-gles3-9bc82915-rows01-13`, `-rows17-34`
-and `-rows35-51`, table entries 0-12, 16-33 and 34-50 (48 of 133, 28,459 mustpass cases). Entries 13-15 and 51-132
-(14,351 cases) were measured on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL), from an image of `9bc82915`
-built with `IMX8MP_BOARD=x2`: the slice directories `2026-11-imx8mp-gles3-9bc82915-rows14-16` (entries 13-15) and
-`2026-11-imx8mp-gles3-9bc82915-rows52-57` ... `-rows129-133` (entries 51-132; one directory per slice, listed by
-`imx8mp-gles3-sessions.py --x2`, "Running on the Armadillo-X2: the 9bc82915 slices"). Every X2 slice says in
-its README that it was measured on the Armadillo-X2. Per-slice board times are in the slice READMEs, not here.
+**Two boards, one commit.** The Verdin i.MX8M Plus left the farm on 2026-11-16 (no return date). The entries it
+recorded before that (tree entries 0-12, 16-33 and 34-50) stay as recorded. The remaining entries (13-15 and 51-132) are
+run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL) as slices of the same campaign, from an image of `9bc82915`
+built with `IMX8MP_BOARD=x2` ("Running on the Armadillo-X2: the 9bc82915 slices"; `imx8mp-gles3-sessions.py --x2`
+plans them). All slices are directories `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rowsAA-BB`, and every X2 slice
+says in its README that it was measured on the Armadillo-X2. This recipe carries no counts, scores or per-slice
+times; they are in the slice directories.
 
-A restart at `05769bf2` was built on the host only (its image and footprint are in section 2) and is **not part of
-the campaign**: the slice directories named `...-05769bf2-...` (and `2026-11-imx8mp-gles3-x2-05769bf2-...`) are
-not inputs of the `9bc82915` merge, and `imx8mp-gles3-merge.py --check` refuses them beside `9bc82915` slices.
+A restart at `05769bf2` was built on the host only and is **not part of the campaign**: slice directories named
+`...-05769bf2-...` are not inputs of the `9bc82915` merge, and `imx8mp-gles3-merge.py --check` refuses them beside
+`9bc82915` slices.
 
 Every verdict line, record word and tally line this file expected has been seen; what the sessions measured
 instead of what was unverified is stated in the sections below. Board results are recorded under
@@ -81,7 +80,7 @@ the watchdog and none was re-split: 44 of them ran in 45-105 s from reboot to ss
 21-38 s inside that), and the four `shaders.arrays` / `shaders.builtin_functions.precision` /
 `shaders.conversions.vector_to_vector` entries took 91-338 s (e27 194 s, e29 91 s, e25 273 s, e26 338 s).
 `fbo.blit.conversion` (e4, e5: 69 s and 64 s) and `fragment_ops.blend` (e10-e12) needed no split; the
-texture groups (the reason for the 20-150 case budgets) are entries 51-132, recorded on the Armadillo-X2 (`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows52-57` to `-rows129-133`). If an entry
+texture groups (the reason for the 20-150 case budgets) are entries 51-132, recorded on the Armadillo-X2 (slices under `tools/cts/log/`). If an entry
 ends at the watchdog, split it: lower that group's budget in `imx8mp-gles3-gen.py`, regenerate the table
 and run the checker again. You can tell a watchdog end because the record's `begun` is less than the
 entry's mustpass count and `back_after` is near 600 s plus the boot. e26 is the one recorded entry with
@@ -222,14 +221,6 @@ Rebuilt at `e6e68ff7` (2026-11-16, to recheck these figures against current main
 (sha256 `76fe4a4f…5b28`), `zephyr.elf` 44,557,320 bytes, the table fragment byte-identical to the campaign's,
 linker `RAM: 233912 KB 256 MB 89.23%`, dry run `footprint 239525888`.
 
-Built at the campaign commit `05769bf2` (2026-11-17, `IMX8MP_CONSOLE=1`, the stage 1 of section 1's fifth
-build): image `rc=0` in 103 s, `imx8mp: 133 table rows -> es3-05769bf2.table.conf`, `check-deqp-images: the dEQP
-image recipes build what conformance needs`, the three console lines in `.config`, both `REPORT_ES2` switches
-`is not set`, configure stamp `pvr sample build: tree 05769bf2 table 6c5b8a70`. `zephyr.bin` 16,589,464 bytes
-(sha256 `48c45b52…58f0`, path-dependent: section 1), `zephyr.elf` 43,918,584 bytes, the table fragment
-`38164 5b7a6123…b82f` (byte-identical to the `9bc82915` campaign's: the table has not changed), linker
-`RAM: 233860 KB 256 MB 89.21%`, dry run `footprint 239472640` (28,962,816 bytes below `board.sh`'s refusal).
-
 Built at `140791b1` (2026-11-17, 4 cores, `IMX8MP_CONSOLE=1`, a stage 1 in `$IMX8MP_OUT/deqp-stage1-gles3`: 453
 steps, `rc=0`, 2.0 GB, its two libraries `132944 2fff5184…b2e8` and `12732236 7b842c95…85cc`, the shas of the first
 three builds): image `rc=0`, `imx8mp: 133 table rows -> es3-140791b1.table.conf`, `check-deqp-images: the dEQP
@@ -237,7 +228,7 @@ image recipes build what conformance needs`, the three console lines and `CONFIG
 `.config`, both `REPORT_ES2` switches `is not set`. `zephyr.bin` 16,667,288 bytes (sha256 `67719f5f…eecd`),
 `zephyr.elf` 44,820,880 bytes, the table fragment `38164 5b7a6123…b82f`, linker `RAM: 233952 KB 256 MB 89.25%`,
 AArch64 header `image_size` 239,566,848 (28,868,608 bytes below the refusal). This is not a campaign image: the
-slices stay on `05769bf2`.
+campaign image is the `9bc82915` one.
 
 **The footprint grows with `main`.** Same table, same stage 1, same board conf: 222,568 KB at `9bc82915`,
 233,912 KB at `e6e68ff7` — 11,344 KB more in the days between those commits, 84.90 % → 89.23 % of the region.
@@ -441,8 +432,7 @@ Verdin i.MX8MP, `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13` (commit 
 board.sh imx8mp e00 rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:DEQP resets=absent record=594b0814,0000012a,00000000,ffff012a back_after=51s uptime=25s
 ```
 
-Armadillo-X2, `tools/cts/log/2026-11-imx8mp-gles3-x2-05769bf2-rows01-13` (commit `05769bf2`, measured on the Armadillo-X2,
-boot `kexec-dev`, so the line says `DEV` and never `row`, and the record has three words):
+Armadillo-X2 (measured on the Armadillo-X2, boot `kexec-dev`, so the line says `DEV` and never `row`, and the record has three words):
 
 ```
 board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
@@ -553,55 +543,33 @@ delivered no text in all three sessions, nor in the probe of 2026-11-15), not th
 
 ### Why the 9bc82915 campaign is finished and not restarted
 
-Decision (plan #410, item 1; it reverses the earlier plan to run all 133 entries again at `05769bf2`): finish
+Decision (plan #410, item 1; it reverses the earlier plan to run all 133 entries again at a later commit): finish
 the campaign at `9bc82915`. Only entries 13-15 and 51-132 run (on the Armadillo-X2); entries 0-12, 16-33 and 34-50
 stay as the Verdin recorded them. The reasons:
 
 - Acceptance requires every slice to name one commit that is on `origin/main`, and
   `imx8mp-gles3-merge.py --check` exits 1 when the inputs name different commits (`different commits: ...`).
-  A restart at another commit therefore cannot reuse a recorded slice: it would throw away the 28,459 cases
-  (entries 0-12, 16-33 and 34-50) recorded on the Verdin, which cannot be measured again there (the board is off
-  the farm). Finishing at `9bc82915` keeps them and costs the 14,351 cases that never ran.
+  A restart at another commit therefore cannot reuse a recorded slice: it would throw away the entries
+  (0-12, 16-33 and 34-50) recorded on the Verdin, which cannot be measured again there (the board is off the
+  farm). Finishing at `9bc82915` keeps them and runs only the entries that had no record.
 - The board image comes from an `origin/main` commit, and `9bc82915` is one (the three Verdin slices were built
   from it).
 - The Verdin and the X2 are the same SoC and GPU, and `merge.py --check` accepts one commit recorded on both
   boards (it names each slice's board). The merged tree says which entries each board measured.
-- The `05769bf2` restart was built on the host only (section 2); it ran nothing on a board in this campaign. It
-  is not part of it and its figures stay labelled `05769bf2`.
+- A restart at `05769bf2` was built on the host only; it ran nothing on a board and is not part of the campaign.
 
 The cost: a current main has more ES 3.0 work than `9bc82915`, so the campaign's figures describe `9bc82915`, not
 the tip. A second campaign at a current main is a separate piece of work (an issue), not a reason to hold this one.
 
-### The eleven slices
+### The slices
 
 One session each (only one session holds the board at a time), each
 `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-<rows>`; `rowsN-M` is tree entries N-1 to M-1, and
 `imx8mp-gles3-slice.py` takes it as `--rows N-M` (with `--commit HASH40 --date YYYY-MM-DD --lines FILE`).
-Case counts are the mustpass cases of `tools/cts/imx8mp-gles3-tree.txt`'s entries (the sum is 42,810).
-
-| Run | Slice directory suffix | Entries | Mustpass cases | Largest entry (planner) |
-| --- | --- | --- | --- | --- |
-| 1 | `rows01-13` | 0-12 | 5,291 | 104 s |
-| 2 | `rows14-16` | 13-15 | 1,183 | 80 s |
-| 3 | `rows58-67` | 57-66 | 287 | 440 s (entry 59) |
-| 4 | `rows52-57` | 51-56 | 2,019 | 280 s |
-| 5 | `rows96-107` | 95-106 | 1,461 | 296 s |
-| 6 | `rows123-133` | 122-132 | 5,557 | 298 s |
-| 7 | `rows68-83` | 67-82 | 670 | 300 s |
-| 8 | `rows84-95` | 83-94 | 852 | 300 s |
-| 9 | `rows108-122` | 107-121 | 2,322 | 288 s |
-| 10 | `rows17-34` | 16-33 | 10,873 | 139 s |
-| 11 | `rows35-51` | 34-50 | 12,295 | 138 s |
-| | all eleven | 133 | 42,810 | |
-
-The run column is the order below (the slices are named by rows, not by run). Largest-entry figures come from
-`imx8mp-gles3-sessions.py`, whose rates for the entries 0-50 are now the `9bc82915` board rates and for the rest
-Pi 4 or assumed rates; they are estimates, not measurements at `9bc82915`. No entry is above the
-planner's 480 s risk flag (0.8 x the 600 s window); the largest is entry 59 at 440 s.
+`imx8mp-gles3-sessions.py` lists the slices and estimates their times from the table; the estimates are not
+limits, and no counts or times are kept here. The orders below name slices by their `rows` suffix.
 
 Order and reasons:
-- **Run 1, `rows01-13`, first:** the entries the `9bc82915` campaign already knows best; it proves the image,
-  the slice commit and the route, and shows what the 145+ commits changed.
 - **Run 2, `rows14-16`:** the shortest slice (blend `fbo_srgb`). Expected (host prediction at `9bc82915`): no
   hang, abort or refusal; nearly all cases Fail by image compare (the sRGB bit written with its mask bit set).
 - **Run 3, `rows58-67`** (3d and 2d_array filtering): their per-case rate (22-25 s) is assumed from the AM62P,
@@ -614,12 +582,12 @@ Order and reasons:
 - **Runs 5 and 6, `rows96-107` and `rows123-133`, in small ranges:** the longest and the ubo slices. Run entries
   95 and 122-127 as normal entries: no hang is expected (host prediction at `9bc82915`; advice lines below). If one hangs, the console
   scan names the last case (ubo: compare with `block_read`; entry 95: mip level >= 1 of a `_3d` case).
-- **Runs 7-11:** the rest, in the order of the table (`rows68-83`, `rows84-95`, `rows108-122`, then the two
-  large shader slices `rows17-34` and `rows35-51`).
+- **The rest:** `rows68-83`, `rows84-95`, `rows108-122`; the shader slices `rows17-34` and `rows35-51` were
+  recorded on the Verdin.
 - One session holds the board at a time; run the slices one after another, each with `RUN_BOUND=800`.
 
-Run advice for the risk slices (host investigations; none of these entries has run on the board, so each is a
-prediction the session confirms or corrects):
+Run advice for the risk slices (host investigations; each is a prediction the session confirms or corrects, and
+the slice records under `tools/cts/log/` say what happened):
 - **s58 (entries 57-60, `rows58-61`):** entry 57 (`texture.filtering.2d_array`) is not expected to hang; the
   hang label came from commit `2ac54a26` and nothing in the sources supports it. Run it unchanged and
   exclude no case from s58. Watch entry 59 by its run time (the slowest, about 440-500 s of the 600 s window),
@@ -828,8 +796,7 @@ Rules that hold for every step:
    `block_read`, for entry 95 with mip level >= 1 of a `_3d` case. Run entry 54 (an unmeasured texture entry)
    early in its slice: its measured time rescales the run-time guesses for the other texture entries. Measured, none of the 48 recorded entries hung or ran out its window,
    and the estimates were high rather than low for them (`rows35-51` ran 45-105 s an entry where the planner
-   said 106-298 s). None of the RISK-flagged entries has run, so those expectations are still open (`TREE_ROWS=13-15` is the
-   nearest unrun one: 450 + 250 + 483 = 1,183 mustpass cases, the rest of `fragment_ops.blend.fbo_srgb`).
+   said 106-298 s). Whether the RISK-flagged entries hung is in their slice records, not here.
 
 7. **Preflight** (read-only; no network, no board):
    ```sh
@@ -1028,15 +995,15 @@ Rules that hold for every step:
     absent or 0, and (without `--partial`) entries with no record: `no record: <n> of 133 entries (<span>), <k>
     mustpass cases`. `--table` and `--mustpass` default to the committed files.
 
-    Measured on the three committed slices, rechecked at the time of this edit against merge.py as it is since
+    Measured on the three Verdin slices, rechecked at the time of this edit against merge.py as it is since
     `0dbcf131` (the collision reading of "Failing names") and "cts: merge --check counts only real records":
     `--check --partial` is OK on every slice — `rows01-13` included, printing `checked 1 inputs, 13 entries
     with a record: OK` — and the full `--check` over the three reports only the entries that have not run,
     its summary counting the real rows (13 + 18 + 17 = 48 entries), never the dash placeholders:
 
     ```
-    FAIL: no record: 85 of 133 entries (13-15,51-132), 14351 mustpass cases
-    checked 3 inputs, 48 entries with a record: FAILED
+    FAIL: no record: <n> of 133 entries (<span>), <k> mustpass cases
+    checked 3 inputs, <m> entries with a record: FAILED
     ```
 
     The `no record` line is what a campaign looks like mid-way and is expected until every entry has run. e9's
@@ -1338,29 +1305,14 @@ resource's environment; never write their values):
    line. Steps 11-16 of "Running a GLES3 slice session" (rerun rule, commit contents, the not-pass and report
    tools, the split of an overrunning entry) apply unchanged.
 
-The eleven slice names of the first plan on the X2 (`TREE_ROWS` for steps 5-6; the run advice is that of "The eleven
-slices"; the slices actually run are the ones `imx8mp-gles3-sessions.py --x2` lists and the directories
-`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows*` hold):
-
-| Slice | `AA`-`BB` | `TREE_ROWS` | Slice | `AA`-`BB` | `TREE_ROWS` |
-| --- | --- | --- | --- | --- | --- |
-| s01 | `01`-`13` | `0-12` | s07 | `68`-`83` | `67-82` |
-| s02 | `14`-`16` | `13-15` | s08 | `84`-`95` | `83-94` |
-| s03 | `17`-`34` | `16-33` | s09 | `96`-`107` | `95-106` |
-| s04 | `35`-`51` | `34-50` | s10 | `108`-`122` | `107-121` |
-| s05 | `52`-`57` | `51-56` | s11 | `123`-`133` | `122-132` |
-| s06 | `58`-`67` | `57-66` | | | |
-
 ### Running on the Armadillo-X2: the 9bc82915 slices (plan #410)
 
 Plan #410 finishes the `9bc82915` campaign on the X2: the three Verdin slices (`2026-11-imx8mp-gles3-9bc82915-rows01-13`,
-`-rows17-34`, `-rows35-51`) stay, and the missing entries (13-15, 51-132) run on the X2 from an image of
+`-rows17-34`, `-rows35-51`) stay, and the entries without a record (13-15, 51-132) run on the X2 from an image of
 `9bc82915` itself, named `2026-11-imx8mp-gles3-9bc82915-rowsAA-BB` like the Verdin slices. This is not the
 `c29a5ffe` campaign of the next section. `imx8mp-gles3-merge.py --check` takes one commit per tree, so a
-`9bc82915` X2 slice merges with the `9bc82915` Verdin slices and never with `c29a5ffe` slices. The first such
-slice is `2026-11-imx8mp-gles3-9bc82915-rows14-16`, run 2026-11-27, 14:11-14:16 UTC. Its three rows were
-`rc=0 verdict=done boot_verdict=complete resets=absent`, with `back_after` of 61, 41 and 65 s. It began
-1,183 cases: 79 Pass, 1,104 Fail, 0 other, 0 without a result.
+`9bc82915` X2 slice merges with the `9bc82915` Verdin slices and never with `c29a5ffe` slices. 
+The X2 slices are under `tools/cts/log/`; their READMEs hold what each session measured.
 
 `9bc82915` runs on the X2 as it is. Its tree already has the X2 board (`armadillo_x2/mimx8ml8/a53`, its
 devicetree identical to the tip's), the three-word record with DEQP_FAILS pages of four names
@@ -1583,7 +1535,7 @@ entry **one entry per invocation** (`TREE_ROWS=13`, then `14`, ...; one slice di
 
 One jump, from a lent task machine (ssh forward only, console through the console MCP, HDMI through the KVM),
 with stage 1, the table image and the loader built from the tip `7a8dd474` (image sha256 `806f0a83`, footprint
-239,796,224 of the 268,435,456-byte crash window). Not a campaign row (the campaign commit is `05769bf2`); it
+239,796,224 of the 268,435,456-byte crash window). Not a campaign row (the campaign commit is `9bc82915`); it
 shows that the route works end to end and what a session must set.
 
 - **Run**: `TREE_ROWS=0 NAMES=0 X2_PING=ssh X2_KEEP_KEY=1 tools/cts/imx8mp-gles3-board.sh tree "$REC"`, `BOARD_UART`
@@ -1713,7 +1665,7 @@ Armadillo-X2 ...`. `imx8mp-gles3-sessions.py --gles2 --pages` estimates the 29 r
 not the board).
 
 **Commit and image.** The commit is `c29a5ffe84f7d891fc84fe8b151b9eefedbb351d` (`c29a5ffe`). It is the ES 2.0
-rows' commit only, not the GLES3 campaign commit (`05769bf2`). es2x2build built the image, and es2a rebuilt it
+rows' commit only, not the GLES3 campaign commit (`9bc82915`). es2x2build built the image, and es2a rebuilt it
 byte-identical, from a clean worktree of `c29a5ffe` under `$TMPDIR` (never `/tmp`):
 
 ```sh
