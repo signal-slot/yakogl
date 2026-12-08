@@ -24,12 +24,12 @@
 //!   it writes, for the resolved colour, what the board's PBE `downscale`
 //!   gives for the 4x pattern of the ms4 image (two of four samples on a
 //!   mid-pixel vertical edge: half of every channel), and for depth the
-//!   samples of that edge in the ISP's 2-by-2 scaled image. What is checked
+//!   samples of that edge in the board's 4x layout (a pixel's 4 samples as
+//!   4 words side by side, plan #337 item probe-msaa-ds). What is checked
 //!   is the PowerVR's and the GL core's part: the kick, where it stores, the
 //!   blit's wait and copy (orientation and row pitch kept), and the depth
-//!   resolve reading one sample a pixel. HOST-ONLY; the average itself and
-//!   which sample is sample 0 on the BXS-4-64 are BOARD-UNVERIFIED (note (e)
-//!   open point 6).
+//!   resolve reading one sample a pixel. HOST-ONLY; the average itself is
+//!   BOARD-UNVERIFIED.
 //!
 //! No test is `#[ignore]`d: the PowerVR's sample store (`MsStores`, keyed by
 //! the GL core's `GlesDraw::target_id`/`target_gen`, tests/es3_msaa_pvr_store_keys.rs)
@@ -351,11 +351,11 @@ mod rig {
     unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
     /// The "GPU". A kick that stores depth leaves, in its depth buffer (rows
-    /// the ZLS-aligned width apart, twice that and twice the rows at 4x),
-    /// [`DEPTH_CLEAR`] everywhere at one sample; at 4x, [`DEPTH_COVERED`] in
-    /// the samples the [`super::EDGE`] quad covers: every sample of pixel
-    /// columns 0..=2 and the left sample column (even X of the 2-by-2 scaled
-    /// image) of pixel column 3. A 4x kick writes `paint` over its first
+    /// the ZLS-aligned width apart, 4 words a pixel at 4x: its samples side
+    /// by side, the board's layout), [`DEPTH_CLEAR`] everywhere at one
+    /// sample; at 4x, [`DEPTH_COVERED`] in the samples the [`super::EDGE`]
+    /// quad covers: every sample of pixel columns 0..=2 and the even samples
+    /// (0 and 2, the left half of the stand-in's pattern) of pixel column 3. A 4x kick writes `paint` over its first
     /// emit's surface. Every kick completes at once.
     unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
         if len != size_of::<PvrRenderKick>() {
@@ -367,14 +367,15 @@ mod rig {
             p.fence += 1;
             p.kicks.push(k);
             let ms = k.samples == 4;
-            let scale = if ms { 2 } else { 1 };
+            let scale = if ms { 4 } else { 1 };
             let row = (k.width.div_ceil(ZLS_TILE) * ZLS_TILE * scale) as usize;
             let zs = k.frag.isp_zload_store_base;
             if zs != 0 && k.frag.isp_zlsctl & ZLSCTL_FORCEZSTORE != 0 {
                 if let Some(words) = words_at(p, zs) {
                     for (i, w) in words.iter_mut().enumerate() {
+                        /* sample x % 4 of pixel column x / 4 at 4x */
                         let x = (i % row) as u32;
-                        let covered = ms && (x / 2 < 3 || (x / 2 == 3 && x.is_multiple_of(2)));
+                        let covered = ms && (x / 4 < 3 || (x / 4 == 3 && x.is_multiple_of(2)));
                         *w = if covered { DEPTH_COVERED } else { DEPTH_CLEAR };
                     }
                 }

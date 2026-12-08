@@ -38,9 +38,9 @@
 //! * `sub.*` and `whole.unbind_blit_msaa_color` pass here. What the board
 //!   still gets wrong for them is BOARD-UNVERIFIED: the depth these cases
 //!   blit varies per pixel (stencil and colour do not), and the 4x depth is
-//!   read as sample 0 of each pixel (`ds_sample0`, the word at (2x, 2y) of
-//!   the ISP's 2-by-2 scaled image), whose layout on the BXS-4-64 is open
-//!   (docs/notes/es3-msaa-renderbuffers.md (e) open point 6).
+//!   read as sample 0 of each pixel (`ds_sample0`: word `(y * aw + x) * 4`,
+//!   a pixel's 4 samples side by side, the layout measured on the AM62P by
+//!   plan #337 item probe-msaa-ds; tests/pvr_msaa_ds_layout.rs).
 //!
 //! HOST-ONLY: the GPU is a stand-in that paints memory; no board was used.
 //! The rig is the one of tests/pvr_msaa_ds_blit.rs. The PowerVR table is
@@ -142,11 +142,12 @@ fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
 }
 
 /// The ZLS tile (`ZLS_TILE` in src/pvr/backend.rs): a depth/stencil
-/// buffer's rows are its width aligned to it, doubled at 4x.
+/// buffer's rows are its width aligned to it, 4 words a pixel at 4x.
 const ZLS_TILE: u32 = 32;
 
 /// The D24S8 word the "GPU" stores at (X, Y) of a depth/stencil buffer, in
-/// the buffer's own coordinates (the ISP's 2-by-2 scaled image at 4x): a
+/// the buffer's own coordinates (at 4x X is 4 * x + sample, a pixel's
+/// samples side by side as the BXS-4-64 stores them): a
 /// depth that differs per word in bits 23..0 and a stencil byte (31..24)
 /// that differs too, never 0.
 fn ds_word(x: u32, y: u32) -> u32 {
@@ -203,9 +204,10 @@ unsafe extern "C" fn p_gpu_write(mem: *mut OsalGpuMem, off: usize, src: *const c
 unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 /// The "GPU": a kick that stores depth leaves `ds_word` in every word of
-/// its depth/stencil buffer, rows the target's ZLS-aligned width (twice that
-/// at 4x) apart; a 4x kick writes `paint` over the surface of its first
-/// emit, as the PBE's `downscale` store resolves into it.
+/// its depth/stencil buffer, rows the target's ZLS-aligned width (4 words a
+/// pixel at 4x, its samples side by side) apart; a 4x kick writes `paint`
+/// over the surface of its first emit, as the PBE's `downscale` store
+/// resolves into it.
 unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     if len != size_of::<PvrRenderKick>() {
         return -22;
@@ -215,7 +217,10 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     with_platform(|p| {
         p.fence += 1;
         p.kicks.push(k);
-        let scale = if k.samples == 4 { 2 } else { 1 };
+        /* 4x: a pixel's 4 samples are 4 words side by side (the board's
+         * layout, plan #337 probe-msaa-ds), so word X of a row is sample
+         * X % 4 of pixel X / 4 */
+        let scale = if k.samples == 4 { 4 } else { 1 };
         let row = (k.width.div_ceil(ZLS_TILE) * ZLS_TILE * scale) as usize;
         let zs = k.frag.isp_zload_store_base;
         let found = p.allocs.range(..=zs).next_back().filter(|_| zs != 0).map(|(&base, a)| {
@@ -794,9 +799,9 @@ fn window_colour() -> Vec<u32> {
 }
 
 /// Sample 0 of pixel (x, y) of the 4x source as the fake GPU stored it: the
-/// word at (2x, 2y) of the 2-by-2 scaled image.
+/// first of the pixel's 4 words, X = 4x of its row.
 fn sample0(x: u32, y: u32) -> u32 {
-    ds_word(2 * x, 2 * y)
+    ds_word(4 * x, y)
 }
 
 /// CR_ISP_ZLSCTL with only `zloaden` or `sloaden` set, by Mesa's packer.

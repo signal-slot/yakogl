@@ -296,13 +296,13 @@ mod rig {
     unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
     /// The "GPU" (the file header says what it executes). A kick that stores
-    /// depth leaves in its depth buffer (rows the ZLS-aligned width apart,
-    /// twice that and twice the rows at 4x) the kick's clear depth word
-    /// (`isp_bgobjdepth`, 1.0 = 2^24, clamped to the D24 maximum), and at 4x
-    /// with a draw handed [`DEPTH_COVERED`] in the samples the
-    /// [`super::EDGE`] quad covers: every sample of pixel columns 0..=2 and
-    /// the left sample column (even X of the 2-by-2 scaled image) of pixel
-    /// column 3. A 4x kick writes its ops over its first emit's surface (rows
+    /// depth leaves in its depth buffer (rows the ZLS-aligned width apart, 4
+    /// words a pixel at 4x: its samples side by side, the board's layout)
+    /// the kick's clear depth word (`isp_bgobjdepth`, 1.0 = 2^24, clamped to
+    /// the D24 maximum), and at 4x with a draw handed [`DEPTH_COVERED`] in
+    /// the samples the [`super::EDGE`] quad covers: every sample of pixel
+    /// columns 0..=2 and the even samples (0 and 2, the left half of the
+    /// stand-in's pattern) of pixel column 3. A 4x kick writes its ops over its first emit's surface (rows
     /// at the target's even width). Every kick completes at once.
     unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
         if len != size_of::<PvrRenderKick>() {
@@ -316,15 +316,16 @@ mod rig {
             let ops = core::mem::take(&mut p.pending);
             let ms = k.samples == 4;
             let drew = ops.iter().any(|o| matches!(o, Op::Draw));
-            let scale = if ms { 2 } else { 1 };
+            let scale = if ms { 4 } else { 1 };
             let row = (k.width.div_ceil(ZLS_TILE) * ZLS_TILE * scale) as usize;
             let zs = k.frag.isp_zload_store_base;
             let bg_depth = k.frag.isp_bgobjdepth.min(DEPTH_CLEAR);
             if zs != 0 && k.frag.isp_zlsctl & ZLSCTL_FORCEZSTORE != 0 {
                 if let Some(words) = words_at(p, zs) {
                     for (i, w) in words.iter_mut().enumerate() {
+                        /* sample x % 4 of pixel column x / 4 at 4x */
                         let x = (i % row) as u32;
-                        let covered = ms && drew && (x / 2 < 3 || (x / 2 == 3 && x.is_multiple_of(2)));
+                        let covered = ms && drew && (x / 4 < 3 || (x / 4 == 3 && x.is_multiple_of(2)));
                         *w = if covered { DEPTH_COVERED } else { bg_depth };
                     }
                 }

@@ -5602,7 +5602,7 @@ fn record_clear_quad0(p: &mut Pvr, d: &GlesDraw, slot0: bool) -> i32 {
 /// `ds_resolve` marks the attachment's contents lost.
 fn ds_get(b: &mut Backend, id: DsKey, w: u32, h: u32, samples: u32) -> Option<usize> {
     let mut free_slot: Option<usize> = None;
-    /* per-sample storage: 4 samples spread 2x2 (Mesa rogue_get_isp_scale_xy_from_samples);
+    /* per-sample storage: 4 words a pixel at 4x ([`ds_bytes`], [`ds_sample0`]);
      * a size whose buffer bytes do not fit a usize gets no buffer (the C
      * code wrapped and allocated a buffer smaller than the ISP writes) */
     let bytes = ds_bytes(w, h, samples);
@@ -6051,22 +6051,26 @@ fn ds_seed_staged_into(b: &mut Backend, i: usize, ids: [u32; 2]) {
 
 /// The packed D24S8 words of buffer `s` the resolves read, and where pixel
 /// (x, y)'s first sample is among them: `(words, at)` with `at(x, y)` the
-/// word index. One sample a pixel: row-linear at the ZLS-tile-aligned width.
-/// Two or four samples: the buffer [`ds_bytes`] sizes, the ISP's scaled
-/// image (Mesa `rogue_get_isp_scale_xy_from_samples`: 4x is 2 by 2, 2x is 1
-/// by 2), row-linear at its own aligned width, and pixel (x, y) reads the
-/// word at (2x, 2y) (4x) or (x, 2y) (2x), the top-left of its spread.
-/// ES 3.0 4.3.3 leaves which sample a depth or stencil resolve takes to the
-/// implementation (note docs/notes/es3-msaa-renderbuffers.md (b)8); which
-/// sample the BXS-4-64 stores there is BOARD-UNVERIFIED ((e) open point 6).
-/// `None` when the buffer is smaller than that layout.
+/// word index. One sample a pixel: row-linear at the ZLS-tile-aligned width
+/// `aw`. Four samples: the buffer [`ds_bytes`] sizes (4 words a pixel), the
+/// four samples of a pixel side by side, pixels row-linear at `aw`: sample
+/// k of pixel (x, y) is word `(y * aw + x) * 4 + k`, and the resolves read
+/// k = 0. That is the layout the BXS-4-64 stores (AM62P probe of a 4x
+/// D24S8 renderbuffer, plan #337 item probe-msaa-ds, measured on the board:
+/// a full-buffer dump of a depth plane drawn per pixel), not the 2-by-2
+/// scaled image of Mesa `rogue_get_isp_scale_xy_from_samples` the model
+/// took before. Two samples (stored as four by the GL core, so not reached
+/// from GL) keep the 1-by-2 model, BOARD-UNVERIFIED. ES 3.0 4.3.3 leaves
+/// which sample a depth or stencil resolve takes to the implementation
+/// (note docs/notes/es3-msaa-renderbuffers.md (b)8). `None` when the buffer
+/// is smaller than that layout.
 fn ds_sample0(s: &DsBuf) -> Option<DsSample0> {
-    let (sx, sy) = match s.samples {
-        4 => (2usize, 2usize),
-        2 => (1, 2),
-        _ => (1, 1),
+    let aw = s.w.div_ceil(ZLS_TILE) as usize * ZLS_TILE as usize;
+    let (row, sx, sy) = match s.samples {
+        4 => (aw * 4, 4usize, 1usize),
+        2 => (aw, 1, 2),
+        _ => (aw, 1, 1),
     };
-    let row = s.w.div_ceil(ZLS_TILE) as usize * ZLS_TILE as usize * sx;
     let bytes = ds_bytes(s.w, s.h, s.samples)?;
     (bytes <= s.mem.size).then_some(DsSample0 { n: bytes / 4, row, sx, sy })
 }
@@ -6078,11 +6082,11 @@ fn ds_sample0(s: &DsBuf) -> Option<DsSample0> {
 struct DsSample0 {
     /// Words of the layout, all inside the allocation.
     n: usize,
-    /// Words a source row (the aligned width, times 2 at 4x).
+    /// Words a pixel row: the aligned width, times 4 at 4x (4 words a pixel).
     row: usize,
-    /// Word step a pixel along a row: 2 at 4x, else 1.
+    /// Word step a pixel along a row: 4 at 4x (its samples), else 1.
     sx: usize,
-    /// Source rows a pixel row: 2 at 2x and 4x, else 1.
+    /// Source rows a pixel row: 2 at 2x, else 1.
     sy: usize,
 }
 
