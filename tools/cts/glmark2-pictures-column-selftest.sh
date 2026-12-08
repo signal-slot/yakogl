@@ -101,6 +101,55 @@ else bad "c3 and c4 on the scratch copy"; fi
 # a table whose column has a /dev/tty line fails --check
 awk -F' [|] ' 'BEGIN{OFS=" | "} $1=="imx8mp" && !d {$3=$3 " /dev/ttyS0"; d=1} {print}' "$table" > "$work/leak.txt"
 refused "--check on a leaking table" "$work/leak.txt" imx8mp --check
+# --- frame-dump records (imx8mp-glmark2-dumps.sh): rows from the PNGs, partial runs, header step ---
+mkpng() { # file w h r g b: a solid-colour PNG, written with glmark2-fb.py's writer
+    python3 -I -c 'import importlib.util as u, sys
+s = u.spec_from_file_location("fb", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
+w, h, r, g, b = map(int, sys.argv[3:8])
+m.write_png(sys.argv[2], w, h, [bytes((r, g, b)) * w] * h)' "$here/glmark2-fb.py" "$@"
+}
+mkrec() { # records-dir NN stamp r g b [w h]
+    local d=$1/$3-gm$2-x-0123abcd
+    mkdir -p "$d"; mkpng "$d/gm$2-x.png" "${7:-800}" "${8:-600}" "$4" "$5" "$6"
+}
+dumps=$work/dumps; mkdir -p "$dumps"
+mkrec "$dumps" 03 20261208-1000 10 20 30
+mkrec "$dumps" 07 20261208-1001 0 0 0
+mkrec "$dumps" 03 20261208-0900 99 99 99   # older record of scene 3: loses
+mkdir -p "$dumps/20261208-1002-gm09-x-0123abcd"
+mkpng "$dumps/20261208-1002-gm09-x-0123abcd/gm09-x.damaged.png" 800 600 1 2 3   # ignored
+py "$work/t.txt" imx8mp --dumps "$dumps" --out "$work/part.txt" 2> "$work/err" && ok "partial dump run" || { bad "partial dump run"; cat "$work/err"; }
+sc3=$(awk -F' [|] ' '$1=="imx8mp"{n++; if(n==3) print $2}' "$work/t.txt")
+sc7=$(awk -F' [|] ' '$1=="imx8mp"{n++; if(n==7) print $2}' "$work/t.txt")
+row3=$(grep -F "imx8mp | $sc3 | " "$work/part.txt")
+if [[ $row3 == "imx8mp | $sc3 | 800x600; probes c 0a141eff, tl 0a141eff, tr 0a141eff, bl 0a141eff, br 0a141eff; crc16 "* ]] \
+   && [[ $row3 == *"; mean 10 20 30; black no" ]]; then ok "a solid dump gives its probes and mean"
+else bad "a solid dump gives its probes and mean"; fi
+if grep -qF "imx8mp | $sc7 | 800x600; probes c 000000ff" "$work/part.txt" && grep -F "imx8mp | $sc7 | " "$work/part.txt" | grep -q "mean 0 0 0; black yes"; then ok "a black dump reads black yes"
+else bad "a black dump reads black yes"; fi
+if [ "$(grep '^# imx8mp:' "$work/part.txt")" = "$(grep '^# imx8mp:' "$work/t.txt")" ] && grep '^# imx8mp:' "$work/part.txt" | grep -q 'NOT looked at by eye'
+then ok "partial run keeps the NOT looked at by eye header"; else bad "partial run keeps the header"; fi
+cp "$work/t.txt" "$work/ip2.txt"; py "$work/ip2.txt" imx8mp --dumps "$dumps" --in-place 2> /dev/null
+if cmp -s "$work/ip2.txt" "$work/part.txt"; then ok "partial run --in-place equals --out"; else bad "partial run --in-place differs"; fi
+# the header step refuses while scenes are missing, and writes nothing
+cp "$work/t.txt" "$work/h.txt"
+refused "the header step with 2 of 33 dumps" "$work/h.txt" imx8mp --dumps "$dumps" "${common[@]}" --header-text "$hdr" --in-place
+if cmp -s "$work/h.txt" "$work/t.txt"; then ok "a refused header step writes nothing"; else bad "a refused header step wrote"; fi
+mkrec "$work/wrongsize" 01 20261208-1000 1 2 3 64 48
+refused "a dump of the wrong size (64x48)" "$work/t.txt" imx8mp --dumps "$work/wrongsize"
+refused "no dump records" "$work/t.txt" imx8mp --dumps "$work"/nothing
+# all 33: the header step sets the looked-at header
+full=$work/full; mkdir -p "$full"
+for i in $(seq 1 33); do mkrec "$full" "$(printf %02d "$i")" 20261208-1100 "$i" 5 6; done
+py "$work/t.txt" imx8mp --dumps "$full" "${common[@]}" --header-text "$hdr" --out "$work/hdr.txt" 2> "$work/err" \
+  && ok "the header step with 33 dumps" || { bad "the header step with 33 dumps"; cat "$work/err"; }
+if py "$work/hdr.txt" imx8mp --check > /dev/null 2>&1 && grep -q "^# imx8mp: $hdr\$" "$work/hdr.txt" \
+   && ! grep -q 'NOT looked at by eye' "$work/hdr.txt"; then ok "the 33-dump table has the looked-at header and passes --check"
+else bad "the 33-dump table"; fi
+# the same 33 scenes in two partial runs end with the header step's rows
+py "$work/t.txt" imx8mp --dumps "$full" --out "$work/p33.txt" 2> /dev/null
+if diff <(grep -v '^# imx8mp:' "$work/p33.txt") <(grep -v '^# imx8mp:' "$work/hdr.txt") > /dev/null; then ok "partial rows equal the header step's rows"; else bad "partial rows differ"; fi
+
 if cmp -s "$table" "$work/t.txt"; then ok "fixture table untouched"; else bad "fixture table changed"; fi
 
 if [ "$fail" = 0 ]; then echo "glmark2-pictures-column-selftest: all ok"; else echo "glmark2-pictures-column-selftest: FAILED"; fi
