@@ -790,7 +790,11 @@ class FakeAdapter(threading.Thread):
     mute() stops it, the connection open: no byte of the board passes and
     no command is answered; on_question = ("answer", value) answers the
     next question with value instead, ("reset",) resets the connection
-    (TCP RST) when the next question comes."""
+    (TCP RST) when the next question comes. board(data, then) runs
+    then() in the same hold of the lock as the send and sets mark, the
+    length of the client's wire at that moment: a question is handled
+    wholly before or wholly after it, never between a sleep of the test
+    and the next call (issue #25583)."""
 
     def __init__(self, wrong=None):
         super().__init__(daemon=True)
@@ -800,22 +804,26 @@ class FakeAdapter(threading.Thread):
         self.port = self.lsock.getsockname()[1]
         self.wrong = wrong
         self.deaf_baud = False                # never answers SET-BAUDRATE (nor takes it)
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()         # then() of board() may take it again
         self.conn, self.conns, self.wire, self.cmds = None, 0, [], []
         self.got, self.garbled, self.dropped = bytearray(), bytearray(), 0
         self.line = {}
         self.stop = False
         self.muted, self.on_question, self.rst = None, None, None
+        self.mark = None
 
     def line_ok(self):
         return [self.line.get(c) for c, _ in LINE] == [v for _, v in LINE]
 
-    def board(self, data):
+    def board(self, data, then=None):
         with self.lock:
             if self.conn is None or self.conn is self.muted or not self.line_ok():
                 self.dropped += len(data)
-                return
-            self.conn.sendall(escape(data))
+            else:
+                self.conn.sendall(escape(data))
+            if then:
+                self.mark = len(self.wire[-1])
+                then()
 
     def drop(self):
         with self.lock:
@@ -868,37 +876,38 @@ class FakeAdapter(threading.Thread):
                 chunk = conn.recv(4096)
                 if not chunk:
                     break
-                wire.extend(chunk)
-                for part in tn.feed(chunk):
-                    if part[0] == "data":
-                        with self.lock:
-                            (self.got if self.line_ok() else self.garbled).extend(part[1])
-                    elif part[0] == "opt":
-                        cmds.append(part)
-                        self.answer(conn, opts, part[1], part[2])
-                    elif part[1][:1] == bytes((COM_PORT,)) and len(part[1]) >= 2:
-                        code, value = part[1][1], part[1][2:]
-                        cmds.append(("sb", code, value))
-                        with self.lock:
-                            asks = code in self.line and not value.strip(b"\x00")
-                            if asks and self.on_question:
-                                what, self.on_question = self.on_question, None
-                                if what[0] == "reset":
-                                    self.rst = conn
-                                    break
-                                value = what[1]
-                            elif conn is self.muted:
-                                continue
-                            elif self.deaf_baud and code == SET_BAUDRATE:
-                                continue
-                            elif asks:
-                                value = self.line[code]
-                            elif self.wrong and self.wrong[0] == code:
-                                value, self.wrong = self.wrong[1], None
-                            elif code in self.line:
-                                self.line[code] = value
-                        self.send(conn, bytes((IAC, SB, COM_PORT, code + SERVER)) + escape(value)
-                                  + bytes((IAC, SE)))
+                with self.lock:
+                    wire.extend(chunk)
+                    for part in tn.feed(chunk):
+                        if part[0] == "data":
+                            with self.lock:
+                                (self.got if self.line_ok() else self.garbled).extend(part[1])
+                        elif part[0] == "opt":
+                            cmds.append(part)
+                            self.answer(conn, opts, part[1], part[2])
+                        elif part[1][:1] == bytes((COM_PORT,)) and len(part[1]) >= 2:
+                            code, value = part[1][1], part[1][2:]
+                            cmds.append(("sb", code, value))
+                            with self.lock:
+                                asks = code in self.line and not value.strip(b"\x00")
+                                if asks and self.on_question:
+                                    what, self.on_question = self.on_question, None
+                                    if what[0] == "reset":
+                                        self.rst = conn
+                                        break
+                                    value = what[1]
+                                elif conn is self.muted:
+                                    continue
+                                elif self.deaf_baud and code == SET_BAUDRATE:
+                                    continue
+                                elif asks:
+                                    value = self.line[code]
+                                elif self.wrong and self.wrong[0] == code:
+                                    value, self.wrong = self.wrong[1], None
+                                elif code in self.line:
+                                    self.line[code] = value
+                            self.send(conn, bytes((IAC, SB, COM_PORT, code + SERVER)) + escape(value)
+                                      + bytes((IAC, SE)))
                 if self.rst is conn:
                     break
         except OSError:
@@ -1316,13 +1325,15 @@ while args:
         steps = ["open", "mark", "opened", "read", "AFTER", "out", "sleep", "0.3", "exit", "0"]
 
         def silent_run(srv, before, stop, silence=0.0):
-            """BEFORE, stop() on the fake, AFTER once the second session is
-            set (or after silence s when no second one is wanted)."""
+            """BEFORE and stop() on the fake in one hold of its lock, AFTER
+            once the second session is set (or after silence s when no
+            second one is wanted). The tool's watch runs from its own
+            start: a question it asks before BEFORE (a slow host) is
+            answered as the line is and does not count; stop() takes
+            effect at BEFORE, not after a sleep of this test."""
             p, d = start(srv, steps, extra=watch)
             wait_file(d, "opened")
-            srv.board(before)
-            time.sleep(0.1)
-            stop()
+            srv.board(before, then=stop)
             end = time.monotonic() + (silence or 10)
             while not (srv.conns == 2 and srv.conn and ("sb", PURGE_DATA, b"\x01") in srv.cmds[1]) \
                     and time.monotonic() < end:
@@ -1331,6 +1342,12 @@ while args:
             srv.board(b"AFTER")
             rc, err = finish(p)
             return rc, err, read(d, "out") or b""
+
+        def asked_after(srv):
+            """The number of questions the first session sent after BEFORE,
+            None when it sent anything else there."""
+            rest = bytes(srv.wire[0][srv.mark:])
+            return len(rest) // len(ASK) if rest == ASK * (len(rest) // len(ASK)) else None
 
         def same_session(srv):
             """The second session sent the first one's negotiation, byte for byte."""
@@ -1341,7 +1358,7 @@ while args:
         srv = FakeAdapter()
         srv.start()
         rc, err, out = silent_run(srv, b"BEFORE", srv.mute)
-        n = asked_only(srv.wire[0])
+        n = asked_after(srv)
         check(rc == 0 and srv.conns == 2 and re.fullmatch(
             rb"BEFORE\r\n" + STAMP + rb"no byte of the board since " + T + rb" and no answer to the question "
             rb"for its baud rate \(RFC 2217 SET-BAUDRATE 0\) in 0\.5 s: the connection carried nothing for "
@@ -1352,7 +1369,7 @@ while args:
         check(err.count("no answer to the question") == 1 and err.count("the line set again") == 1
               and "connection was lost" not in err and quiet(err, srv),
               "(a) stderr has the same two lines, no address (%r)" % err.strip())
-        check(n == 1 and asked_only(srv.wire[1]) is not None and not srv.got and not srv.garbled and same_session(srv),
+        check(n == 1 and asked_only(srv.wire[0]) is not None and asked_only(srv.wire[1]) is not None and not srv.got and not srv.garbled and same_session(srv),
               "(a) after the negotiation only the question went out (%r times), no byte reached the board, the new "
               "session sent the first one's bytes" % n)
         srv.close()
@@ -1378,28 +1395,28 @@ while args:
 
         srv = FakeAdapter()
         srv.start()
-        srv.on_question = ("answer", struct.pack("!I", 115200))
-        rc, err, out = silent_run(srv, b"BEFORE", lambda: None)
+        rc, err, out = silent_run(srv, b"BEFORE",
+                                  lambda: setattr(srv, "on_question", ("answer", struct.pack("!I", 115200))))
         check(rc == 0 and srv.conns == 2 and re.fullmatch(
             rb"BEFORE\r\n" + STAMP + rb"the adapter answers that its baud rate is 115200, not 1500000: the line is "
             rb"not as this session set it, and what was read since " + T + rb" \(the line last known as set\) may be "
             rb"garbled" + DROPPED
             + rb"\r\n" + AGAIN + rb"\r\nAFTER", out),
               "(c) the answer 115200: dropped and opened again, both said in the stream (rc %d, %r)" % (rc, out))
-        check(asked_only(srv.wire[0]) == 1 and not srv.got and not srv.garbled and same_session(srv)
-              and quiet(err, srv),
+        check(asked_after(srv) == 1 and asked_only(srv.wire[0]) is not None and not srv.got and not srv.garbled
+              and same_session(srv) and quiet(err, srv),
               "(c) one question, no byte to the board, the new session sent the first one's bytes (%r)" % err.strip())
         srv.close()
 
         srv = FakeAdapter()
         srv.start()
-        srv.on_question = ("reset",)
-        rc, err, out = silent_run(srv, b"BEFORE", srv.mute)
+        rc, err, out = silent_run(srv, b"BEFORE", lambda: (srv.mute(), setattr(srv, "on_question", ("reset",))))
         check(rc == 0 and srv.conns == 2 and re.fullmatch(rb"BEFORE\r\n" + LOST + rb"\r\nAFTER", out)
               and "dropped" not in err and quiet(err, srv),
               "(d) a reset instead of the answer: a lost connection, opened again, said in the stream (rc %d, %r)"
               % (rc, out))
-        check(asked_only(srv.wire[0]) == 1 and not srv.got and not srv.garbled and same_session(srv),
+        check(asked_after(srv) == 1 and asked_only(srv.wire[0]) is not None and not srv.got and not srv.garbled
+              and same_session(srv),
               "(d) one question, no byte to the board, the new session sent the first one's bytes")
         srv.close()
 
