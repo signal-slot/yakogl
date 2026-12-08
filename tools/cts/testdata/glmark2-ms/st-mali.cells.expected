@@ -1,0 +1,6 @@
+rc 1
+-- stdout
+-- stderr
+FAIL: no ms a frame for terrain
+FAIL: no ms a frame for shadow
+FAIL: no ms a frame for refract
