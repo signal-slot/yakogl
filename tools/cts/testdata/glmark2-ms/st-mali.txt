@@ -6,4 +6,12 @@ glmark2: upstream 22c527cb (2023.01), size 800x600, args ""
 12:00:22  FPS: 51 FrameTime: 19.793 ms
 12:00:22 [shading] shading=phong:mali arena 'code': high-water 1024 of 131072 bytes
 12:00:23 Set up failed
-12:00:24 glmark2: score 30: 2 scenes ran, 1 failed, 0 unsupported
+12:00:23 [pulsar] light=false:quads=5:texture=false:mali arena 'desc': high-water 4528 of 1048576 bytes
+12:00:24 mali arena 'cs': high-water 1448 of 393216 bytes
+12:00:33  FPS: 51 FrameTime: 19.935 ms
+12:00:33 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;:gpulib: a log line from a library glmark2-ms.py has never seen
+12:00:43  FPS: 51 FrameTime: 19.671 ms
+12:00:43 [desktop] effect=shadow:windows=4:arena=desc high-water 4528 (a log line shaped like an option)
+12:00:53  FPS: 45 FrameTime: 22.207 ms
+12:00:53 glmark2-frame: [desktop] effect=shadow:windows=4: 452 frames
+12:00:54 glmark2: score 47: 5 scenes ran, 1 failed, 0 unsupported

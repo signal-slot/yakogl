@@ -34,20 +34,45 @@ GOOD_RE = re.compile(r"FPS: (\d+) FrameTime: (\d+(?:\.\d+)?) ms\s*$")
 START_RE = re.compile(r"glmark2-mem: entry \d+ (\[[\w-]+\] .*?): before setup")
 SCORE_RE = re.compile(r"glmark2 Score: (\d+)")
 SUMMARY_RE = re.compile(r"glmark2: score (\d+): (\d+) scenes ran, (\d+) failed, (\d+) unsupported")
-# A scene's line cut in two by a library log line printed between glmark2's
-# scene prefix and its result (the first kick of a new render target logs
-# its HWRT on the AM62P): "[shadow] <default>:I: render: ..." and, lines
-# later, " FPS: 95 FrameTime: 10.636 ms" on its own. The prefix is the scene
-# string (its options have no space) with the log line's own prefix right
-# after its colon (a Zephyr level "I: ", the library's "glmark2:", ...); the
-# bare result line, with nothing but a console timestamp before it,
+# A scene's line cut in two by a log line printed between glmark2's scene
+# prefix and its result: "[shadow] <default>:I: render: ..." (the AM62P's
+# first kick of a render target), "[build] use-vbo=false:mali: depth/stencil
+# ..." (the Mali back end), and, lines later, " FPS: 95 FrameTime: 10.636 ms"
+# on its own. Which library printed the interrupting text does not matter:
+# the prefix is a line that starts (behind a console timestamp) with a scene
+# string and its colon, and the scene string is read from glmark2's own
+# grammar or from the console itself, never from a list of logger names:
+#  - KNOWN_RE: the scene strings the sample prints whole on its own lines
+#    ("glmark2-frame: [scene] opts: 390 frames", "glmark2: entry 7 [scene]
+#    opts: failed", "glmark2-mem: entry N [scene] opts: before setup"); the
+#    longest one the prefix line starts with is the scene;
+#  - SCENE_RE otherwise: "<default>" or key=value pairs joined by ':' (a
+#    value holds no ':' and no space), so the first ':' not followed by a
+#    key=value pair ends the scene string.
+# The bare result line, with nothing but a console timestamp before it,
 # completes it.
-PREFIX_RE = re.compile(r"(?:^|\s)(\[[\w-]+\] \S+?):(?=[IWED]: |glmark2|osal|mali|yakogl|shaderc|\s*$)")
+KNOWN_RE = re.compile(r"glmark2[\w-]*: (?:entry \d+ )?(\[[\w-]+\] \S+):(?:\s|$)")
+LINE_START_RE = re.compile(r"^(?:\S+ )?\s*(?=\[[\w-]+\] )")
+SCENE_RE = re.compile(r"\[[\w-]+\] (?:<default>|[\w-]+=[^:\s]*(?::[\w-]+=[^:\s]*)*)(?=:)")
 BARE_RE = re.compile(r"^(?:\S+ )?\s*(FPS: .*|Set up failed.*|Unsupported.*)$")
+
+
+def split_prefix(line, known):
+    """the scene string a line starts with (behind a timestamp) and its ':', or None"""
+    m = LINE_START_RE.match(line)
+    if not m:
+        return None
+    rest = line[m.end():]
+    hits = [k for k in known if rest.startswith(k + ":")]
+    if hits:
+        return max(hits, key=len)
+    s = SCENE_RE.match(rest)
+    return s.group(0) if s else None
 
 
 def parse(text):
     """-> (rows [(scene, ms, fps, note)], started scenes, score, summary, problems)"""
+    known = {m.group(1) for m in KNOWN_RE.finditer(text)}
     rows, started, problems = [], [], []
     score = summary = None
     seen = set()
@@ -75,9 +100,9 @@ def parse(text):
             scene, rest = pending, BARE_RE.search(line).group(1)
             pending = None
         else:
-            p = PREFIX_RE.search(line)
-            if p and p.group(1) not in seen:
-                pending = p.group(1)
+            p = split_prefix(line, known)
+            if p and p not in seen:
+                pending = p
             continue
         if scene in seen:
             problems.append("scene listed twice: %s" % scene)
