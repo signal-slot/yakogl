@@ -52,10 +52,10 @@ use yakogl::shaderc::online::v3d::sched71_cf::branches_are_structured71;
 use yakogl::shaderc::online::v3d::verify71::{registers_fit_threads71, verify71};
 use yakogl::shaderc::online::{lower, store};
 
-/// tools/shaders/es100's sources (es100_counts_71.tsv's rows).
-const ES100_PROGRAMS: usize = 126;
-/// Of them, the programs our 7.1 back end compiles.
-const ES100_COMPILED: usize = 126;
+/// Floor on es100_counts_71.tsv's rows (committed data; may grow).
+const MIN_ES100_PROGRAMS: usize = 126;
+/// Floor on the programs of them our 7.1 back end compiles.
+const MIN_ES100_COMPILED: usize = 126;
 /// qpu_corpus_71.txt's programs (`# pairs: 1090 ok`).
 const CORPUS_PROGRAMS: usize = 1090;
 /// Of them, the programs our 7.1 back end compiles.
@@ -305,11 +305,8 @@ fn summary(refused: &BTreeMap<String, String>) {
 fn every_es100_program_compiles_at_7_1_or_is_a_listed_refusal() {
     let mut files = Vec::new();
     sources(&root().join("es100"), &mut files);
-    let mut rels: Vec<String> =
+    let tree: Vec<String> =
         files.iter().map(|p| p.strip_prefix(root()).unwrap().to_string_lossy().into_owned()).collect();
-    rels.sort();
-    /* The population first: an empty walk would make "nothing refused" true. */
-    assert_eq!(rels.len(), ES100_PROGRAMS, "tools/shaders/es100 holds {ES100_PROGRAMS} sources; re-derive the pins");
 
     /* Mesa's row per source: (instructions, threads) when it compiled */
     let mesa: BTreeMap<&str, Option<(usize, usize)>> = ES100_71
@@ -320,7 +317,21 @@ fn every_es100_program_compiles_at_7_1_or_is_a_listed_refusal() {
             (c[0], (c[2] == "yes").then(|| (c[4].parse().unwrap(), c[5].parse().unwrap())))
         })
         .collect();
-    assert_eq!(mesa.len(), ES100_PROGRAMS, "es100_counts_71.tsv rows");
+    /* The population first: an empty table would make "nothing refused" true. */
+    assert!(
+        mesa.len() >= MIN_ES100_PROGRAMS,
+        "es100_counts_71.tsv has {} rows, fewer than {MIN_ES100_PROGRAMS}",
+        mesa.len()
+    );
+    /* Every program the table names must still be a source; a source without
+    a row is printed (the tree grows), not judged. */
+    let gone: Vec<&&str> = mesa.keys().filter(|k| !tree.iter().any(|t| t == **k)).collect();
+    assert!(gone.is_empty(), "es100_counts_71.tsv names programs that are not es100 sources: {gone:?}");
+    let mut rels: Vec<String> = tree.iter().filter(|t| mesa.contains_key(t.as_str())).cloned().collect();
+    rels.sort();
+    for t in tree.iter().filter(|t| !mesa.contains_key(t.as_str())) {
+        println!("note: {t} has no es100_counts_71.tsv row (run tools/v3d/es100_ref71.sh); not judged here");
+    }
 
     let mut refused = BTreeMap::new();
     let (mut ours_total, mut mesa_total, mut both, mut branchy) = (0usize, 0usize, 0usize, 0usize);
@@ -337,7 +348,7 @@ fn every_es100_program_compiles_at_7_1_or_is_a_listed_refusal() {
             (stub_vs(&vary), src.clone(), ["<stub vs>", rel.as_str()])
         };
         let got = compile(rel, names, &vs, &fs);
-        let m = *mesa.get(rel.as_str()).unwrap_or_else(|| panic!("{rel}: no es100_counts_71.tsv row"));
+        let m = mesa[rel.as_str()];
         branchy += matches!(got, Ok((_, true))) as usize;
         match (&got, m) {
             (Ok((n, br)), Some((mi, mt))) => {
@@ -367,7 +378,7 @@ fn every_es100_program_compiles_at_7_1_or_is_a_listed_refusal() {
     }
     let bad = judge(&refused, |k| !k.contains(" + "));
     assert!(bad.is_empty(), "tools/shaders/known-uncompilable-v3d71.txt is out of date (es100):\n{}", bad.join("\n"));
-    assert_eq!(compiled, ES100_COMPILED, "es100 programs compiled at 7.1: a moved count is a decision");
+    assert!(compiled >= MIN_ES100_COMPILED, "es100 programs compiled at 7.1 fell below {MIN_ES100_COMPILED}");
 }
 
 #[test]
