@@ -256,6 +256,25 @@ run --commit $full --rows 58 --date 2026-11-15 --lines "$tmp/one.txt" --out "$tm
 grep -qF '`2026-11-15-imx8mp-gles3-'$h8'-rows58-58`' "$tmp/n/2026-11-imx8mp-gles3-x2-$h8-rows58-58/README.md" \
 	&& ok "Verdin: the slice name never comes from --out" || bad "Verdin: slice name taken from --out"
 cmp -s "$tmp/plain.md" "$tmp/a/slice/README.md" && ok "Verdin README unchanged by the X2 support" || bad "Verdin README changed"
+# the name slices.py check holds an X2 slice to from 2026-12-07, <date>-x2-gles3-<hash8>-rowsAA-BB, is taken from --out
+# like the older form, --out also gets a slice.txt (board=x2), and with results.tsv beside it `slices.py cases` and
+# `slices.py check` accept the directory; the older forms write no slice.txt
+nn=2026-12-08-x2-gles3-$h8-rows53-54
+run --commit $full --rows 53-54 --date 2026-12-08 --lines "$slice/x2-lines.txt" --results "$slice/x2-results.tsv" \
+	--out "$tmp/n/$nn" > "$tmp/n.log" 2>&1 && ok "x2: --out $nn written" || bad "x2: --out $nn refused: $(cat "$tmp/n.log")"
+grep -qF "\`$nn\`" "$tmp/n/$nn/README.md" && grep -q "^commit $full\$" "$tmp/n/$nn/README.md" \
+	&& ok "x2: --out $nn names the slice and the README keeps the commit" || bad "x2: slice name $nn"
+grep -qx 'board=x2' "$tmp/n/$nn/slice.txt" && grep -qx "date=2026-12-08" "$tmp/n/$nn/slice.txt" \
+	&& ok "x2: slice.txt board=x2 and the name's date" || bad "x2: slice.txt of $nn"
+cp "$slice/x2-results.tsv" "$tmp/n/$nn/results.tsv"
+python3 -I "$here/slices.py" cases "$tmp/n/$nn" > "$tmp/sc.txt" 2>&1 && python3 -I "$here/slices.py" check "$tmp/n/$nn" > "$tmp/sc.txt" 2>&1 \
+	&& ok "x2: slices.py check accepts $nn" || bad "x2: slices.py check $nn: $(cat "$tmp/sc.txt")"
+[ ! -e "$tmp/n/2026-11-imx8mp-gles3-x2-$h8-rows53-54/slice.txt" ] && ok "x2: the older name writes no slice.txt" || bad "x2: slice.txt beside the older name"
+for bad_nm in 2026-12-08-x2-gles3-$h8-rows53-55 2026-12-08-x2-gles3-0123abcd-rows53-54; do
+	run --commit $full --rows 53-54 --date 2026-12-08 --lines "$slice/x2-lines.txt" --results "$slice/x2-results.tsv" \
+		--out "$tmp/n/$bad_nm" > "$tmp/n.log" 2>&1
+	[ ! -e "$tmp/n/$bad_nm/slice.txt" ] && ok "x2: --out $bad_nm (other rows or commit) writes no slice.txt" || bad "x2: slice.txt for $bad_nm"
+done
 
 # 6. one reset row and one hang row (x2-faults-lines.txt: e52 ends on a WDOG1 window (back_after 612s, the scan's
 # NO FINISH kind "watchdog end", with its last case), e53 is verdict=no_record): the README carries a marker-led line
