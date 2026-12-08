@@ -17,6 +17,8 @@
 //! ```
 //!
 //! Linux only (the init entry); elsewhere the file runs zero tests.
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 
 #![cfg(all(
     feature = "shaderc-online",
