@@ -184,7 +184,7 @@ expect_rc usage 2
 rc=0
 out=$(env -i HOME="$work" PATH="$all:$base" "$bash_bin" "$helper" --help 2>&1) || rc=$?
 expect_rc help 0
-printf '%s\n' "$out" | grep -q 'mp2_qemu_check.sh -- report the inputs'
+grep -q 'mp2_qemu_check.sh -- report the inputs' <<<"$out"
 check "help: prints the header" $?
 
 # 8. The helper's host-tool list is run.sh's ("for t in ...; do" line).
