@@ -6,10 +6,16 @@
 # the same slices' cases.tsv give (tools/cts/slices.py state over those slices alone), that compare.tsv has one row
 # per such case, and that no committed file changed.
 #
+# finish.sh runs in a scratch root under $TMPDIR: the live tool scripts and their tools/cts tables, and the data it
+# reads as frozen in tools/cts/testdata/imx8mp-gles3-finish/ (the five 9bc82915 slices as recorded, with the files
+# merge.py, report.py and slices.py read, and the HOST-ONLY not-pass list of 5454be1b, gzipped). Neither the
+# slices under tools/cts/log, which grow, nor the list under docs/ is read.
+#
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-finish-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+FIX=$HERE/testdata/imx8mp-gles3-finish
 : "${TMPDIR:?set TMPDIR to a directory (never /tmp)}"
 [ -d "$TMPDIR" ] || { echo "TMPDIR is not a directory" >&2; exit 2; }
 case $(cd "$TMPDIR" && pwd -P) in /tmp|/tmp/*|/var/tmp|/var/tmp/*) echo "TMPDIR must not be under /tmp" >&2; exit 2 ;; esac
@@ -17,12 +23,25 @@ O=$(mktemp -d "$TMPDIR/finish-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$O"' EXIT
 fail=0
 ck() { if cmp -s "$2" "$3"; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+# the scratch root: the tools under test are the live scripts, every datum of the campaign the fixture's copy
+R=$O/root
+H=docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv
+mkdir -p "$R/tools/cts" "$R/${H%/*}" || exit 2
+for f in "$HERE"/imx8mp-*.py "$HERE"/imx8mp-*.sh "$HERE/slices.py" "$HERE/gles3-mustpass.txt" \
+    "$HERE/imx8mp-gles3-tree.txt" "$HERE/imx8mp-gles3-causes.tsv"; do
+  cp "$f" "$R/tools/cts/" || exit 2
+done
+cp -r "$FIX/tools/cts/log" "$R/tools/cts/" || exit 2
+gzip -dc "$FIX/$H.gz" >"$R/$H" || exit 2
+# every file of the scratch root but Python's bytecode cache, which importing a tool may write
+snap() { (cd "$R" && find . -name __pycache__ -prune -o -type f -print | LC_ALL=C sort | xargs md5sum); }
 B=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
-sh "$HERE/imx8mp-gles3-finish.sh" --partial "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
+BR=$(snap | md5sum)
+sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
 cat "$O/summary.txt"
 [ "$(grep -c '^[1-6] ' "$O/summary.txt")" -eq 6 ] && echo "ok   six summary lines" || { echo "FAIL summary lines"; fail=1; }
 mkdir "$O/log"
-for d in "$ROOT"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
+for d in "$R"/tools/cts/log/*-imx8mp-gles3-9bc82915-rows*; do ln -s "$d" "$O/log/"; done
 python3 -I "$HERE/slices.py" state --log "$O/log" --board imx8mp,x2 --set gles3 --mustpass "$HERE/gles3-mustpass.txt" --cases |
   awk -F'\t' '/^  [A-Za-z]+\t/ { sub(/^  /, "", $1); print $2 "\t" $1 }' | sort >"$O/slices.txt"
 grep -v '^#' "$O/out/notpass.tsv" | grep -v ':NoResult ' | sed 's/^e[0-9]*:\([A-Za-z]*\) \(.*\)$/\2	\1/' | sort >"$O/finish.txt"
@@ -32,8 +51,9 @@ grep -v '^#' "$O/out/compare.tsv" | cut -f5 | sort >"$O/compare-cases.txt"
 cut -f1 "$O/slices.txt" >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
-if sh "$HERE/imx8mp-gles3-finish.sh" "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
+if sh "$R/tools/cts/imx8mp-gles3-finish.sh" "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
-[ "$A" = "$B" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }
+AR=$(snap | md5sum)
+[ "$A" = "$B" ] && [ "$AR" = "$BR" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }
 [ $fail -eq 0 ] && echo "imx8mp-gles3-finish-selftest: ok" || echo "imx8mp-gles3-finish-selftest: FAILED"
 exit $fail

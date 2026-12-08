@@ -310,7 +310,12 @@ run2 --sessions 2 | grep -v '^#' | check_ranges 2 || fail "--gles2 --sessions co
 printf '# index\tfilter\tbegun\tseconds\n0\tx\t3\t30\n' > "$tmp/res2.tsv"
 run2 --gles2-results "$tmp/res2.tsv" | awk -F'\t' '$1 == 0 {print $3, $4}' | grep -qx '30.0 imx8mp-gles2:res2.tsv' || fail "--gles2 times not used"
 # the real 29-row table and the GLES2 mustpass plan 29 entries; --rows 0..28 is the same plan
-pyr() { python3 "$py" --gles2 "$@"; }
+# (the Pi 4 record's cycles.txt and the GLES2 record's results.tsv, the tool's default records, are read from
+# their frozen copies in tools/cts/testdata/imx8mp-gles3-sessions/, as everywhere below)
+fix="$here/testdata/imx8mp-gles3-sessions"
+rec="$fix/2026-10-31-pi4-gles3-a"
+g2res="$fix/2026-10-03-imx8mp-gles2-29460f96/results.tsv"
+pyr() { python3 "$py" --gles2 --record "$rec" --gles2-results "$g2res" "$@"; }
 pyr > "$tmp/full2.tsv" 2> "$tmp/fe.txt" || fail "real --gles2 run: $(cat "$tmp/fe.txt")"
 [ "$(grep -v '^#' "$tmp/full2.tsv" | awk -F'\t' '$1 ~ /^[0-9]+$/' | wc -l)" = 29 ] || fail "--gles2 did not list 29 rows"
 pyr --rows 0..28 | grep -v '^# rows' | cmp -s - "$tmp/full2.tsv" || fail "--gles2 --rows 0..28 differs from --gles2"
@@ -318,9 +323,11 @@ pyr --sessions 1 | grep -v '^#' | awk -F'\t' 'NR == 2 {exit !($2 == 0 && $3 == 2
 # --x2: the eleven remaining X2 slices (and rows14-16) over the real table, the board name x2 in every command line.
 # The committed slices name two campaign commits since the first 05769bf2 X2 slice
 # (2026-11-imx8mp-gles3-x2-05769bf2-rows01-13), which the default --board-slices glob refuses; these runs read the
-# 9bc82915 slices, the campaign --x2-commit defaults to.
-x2slices="$here/log/*-imx8mp-gles3-9bc82915-rows*"
-python3 "$py" --x2 --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
+# 9bc82915 slices, the campaign --x2-commit defaults to, as recorded on the day the X2 listing was written: their
+# verdicts.txt and results.tsv (what the measured rates come from) frozen in tools/cts/testdata/imx8mp-gles3-sessions/,
+# so a slice landing in tools/cts/log does not move the budgets checked here.
+x2slices="$fix/*-imx8mp-gles3-9bc82915-rows*"
+python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
 for d in rows52-57 rows58-61 rows62-67 rows68-75 rows76-83 rows84-94 rows95-107 rows108-117 rows118-122 rows123-128 rows129-133 rows14-16; do
   grep -q "^2026-11-imx8mp-gles3-x2-9bc82915-$d	" "$tmp/x2.tsv" || fail "--x2 lacks slice $d"
 done
@@ -328,8 +335,10 @@ done
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 && $9 !~ /tools\/board\.sh x2 tree / {bad = 1} END {exit bad}' || fail "--x2 command line lacks 'board.sh x2'"
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 {c += $4; if ($7 % 300 || $7 <= $5) bad = 1} END {exit bad || c != 14351}' || fail "--x2 cases do not add to 14351 or a budget is off"
 grep -q 'rows58-61' "$tmp/x2.tsv" && grep -q 'RISK' "$tmp/x2.tsv" || fail "--x2 lacks the risk advice"
-python3 "$py" --x2 --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
-python3 "$py" --x2 --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
-# the existing default output is unchanged by the option
-python3 "$py" | grep -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
+python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
+python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
+# the existing default output is unchanged by the option (over the same frozen slices: the default glob of the live
+# tools/cts/log names two campaign commits, which the tool refuses, so that run would test nothing)
+out=$(python3 "$py" --record "$rec" --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"
+printf '%s\n' "$out" | grep -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
 echo "imx8mp-gles3-sessions-selftest: ok"
