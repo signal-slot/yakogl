@@ -687,6 +687,8 @@ Data: `tools/mali/g310_equiv5a/` and `tools/mali/g310_equiv5/` (`run.sh` and
 `verdicts.txt` each; needs `CONNECTED_DEPS_DIR`; `g310_equiv5` takes about 3
 minutes with the shim built).
 
+Sixth extension (`tools/mali/g310_equiv6/`, explicit globs, run on the same drm-shim check): `70 of 70` equal (fsopform 31, fmares2 12, fsarx 25, and `mixm16` and `mixm16odd` 2, both drawn by `g310_check.sh` itself, no scratch `gl_ref.py` needed).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
