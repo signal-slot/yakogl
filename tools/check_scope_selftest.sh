@@ -322,6 +322,17 @@ expect "v3d: its image" '^plan  zephyr  rpi4 ' "$out"
 expect "v3d: the Mesa reference" '^plan  run     v3d job_check' "$out"
 expect "v3d: no PowerVR row" '^skip  clippy  host-test,gpu-powervr$' "$out"
 expect "v3d: no AM62P image" '^skip  zephyr  am62p gl_test image, -Werror' "$out"
+# the gl_test images with the multisample overlay (rows of tools/check.rows):
+# a change of gl_test.c, of the overlay or of src/gl reaches the three; a V3D
+# change only the Pi 4's
+for msaa_path in driver/tools/pvrlab/gl_test.c driver/samples/zephyr/gl_test/msaa-fbo.conf src/gl/blit.rs; do
+  msaa_out=$(plan "$msaa_path")
+  for msaa_board in am62p imx8mp rpi4; do
+    expect "$msaa_path: the $msaa_board gl_test image with msaa-fbo.conf" "^(plan|gap)  zephyr  $msaa_board gl_test image with msaa-fbo.conf, -Werror" "$msaa_out"
+  done
+done
+expect "v3d: the Pi 4's gl_test image with msaa-fbo.conf" '^(plan|gap)  zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror' "$out"
+expect "v3d: no AM62P gl_test image with msaa-fbo.conf" '^skip  zephyr  am62p gl_test image with msaa-fbo.conf, -Werror' "$out"
 expect "v3d: no precompiled tables" '^skip  gen     precompiled table gpu-powervr:' "$out"
 expect "v3d: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 # --no-clippy (a pull request's run): the same change plans no clippy row; each

@@ -176,6 +176,9 @@ if deps_lines=$(tools/cts/deps-env.sh --present 2>/dev/null); then
   done <<<"$deps_lines"
 fi
 unset deps_lines deps_line deps_name
+# ZEPHYR_WS as an absolute path: the declared image rows (tools/check.rows)
+# name it in `needs:` and build from inside it.
+if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 
 CONFIGS=(
   "host-test,gpu-powervr"
@@ -1204,9 +1207,16 @@ step() {
     fi
     return 0
   fi
-  if [ -n "$row_needs" ] && [ ! -f "$row_needs" ]; then
-    gap "$label: $row_needs is missing ($row_needs_how): not built"
-    return 0
+  # `needs:` is one file or several separated by commas; `$ZEPHYR_WS` in it is
+  # the west workspace (empty when unset, so the file is missing: a gap).
+  if [ -n "$row_needs" ]; then
+    local nf
+    row_needs=${row_needs//\$ZEPHYR_WS/${ZEPHYR_WS-}}
+    while IFS= read -r nf; do
+      [ -f "$nf" ] && continue
+      gap "$label: $nf is missing ($row_needs_how): not built"
+      return 0
+    done <<<"${row_needs//,/$'\n'}"
   fi
   entries=$((entries + 1))
   n=$entries

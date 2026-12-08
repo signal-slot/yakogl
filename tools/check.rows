@@ -174,3 +174,26 @@ scope: tools local
 row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
 run: python3 -I tools/source_rules.py
 scope: tools treekey mali pvr v3d v3d71 vivante
+
+# The gl_test image with the multisample overlay (driver/samples/zephyr/gl_test/
+# msaa-fbo.conf, CONFIG_YAKOGL_MSAA_FBO=y: the crate's msaa-fbo feature,
+# docs/notes/es3-msaa-renderbuffers.md), for the three boards whose back ends
+# gate 4x framebuffer objects. Built, never run on a board. Without ZEPHYR_WS
+# (the west workspace) each is a gap, like the plain gl_test image rows in
+# tools/check.sh; the AM62P's also needs the PowerVR firmware blob.
+row: zephyr  am62p gl_test image with msaa-fbo.conf, -Werror on our C files
+run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p-msaa
+  -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n -DEXTRA_CONF_FILE=msaa-fbo.conf
+scope: pvr gltest drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION,driver/src/fw/pvr_fw_blob.h set ZEPHYR_WS; make the blob with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp gl_test image with msaa-fbo.conf, -Werror on our C files
+run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp-msaa
+  -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y -DEXTRA_CONF_FILE=msaa-fbo.conf
+scope: vivante gltest drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+row: zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files
+run: zephyr_werror_image rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
+scope: v3d gltest drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

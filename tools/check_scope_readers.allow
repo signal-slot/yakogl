@@ -1724,14 +1724,17 @@ tools tools/website_check_selftest.sh reads README.md	plan #425, item scope-read
 tools uboot-mp2 selftest.sh: one-shot scripts and mkimage step reads README.md	plan #425, item scope-readers-fix
 zephyr am62p examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr am62p gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
+zephyr am62p gl_test image with msaa-fbo.conf, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr imx8mp examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr imx8mp gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
+zephyr imx8mp gl_test image with msaa-fbo.conf, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr nanopc_t6 t6_cold image (D8, the cold display bring-up), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr nanopc_t6 t6_display image (D2, the display adopt), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr nanopc_t6 t6_gpu image (Z1, GPU power-on), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr nanopc_t6 t6_mmu image (Z2, AS0 and a cache flush), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr rpi4 examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr rpi4 gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
+zephyr rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr stm32mp257f-dk gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
