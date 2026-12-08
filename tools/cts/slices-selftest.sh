@@ -5,7 +5,8 @@
 # malformed ones), cases (a dEQP console, a gl_test console, the Mali
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart) and families (first rule wins, the
-# message regex, unclassified, --mustpass). Host only, a second or two.
+# message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
+# (uboot-mmc: count table, stamped gl_test and glmark2 consoles). Host only, a second or two.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/slices.py"
@@ -151,6 +152,79 @@ printf 'dEQP-GLES3.c\n' > "$t/mustpass-c.txt"
 out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/rules.txt" --mustpass "$t/mustpass-c.txt" --cases)
 case "$out" in *"1 not-pass cases in 1 families"*"unclassified"*"dEQP-GLES3.c"*) ok "families --mustpass leaves out the cases outside the list";;
   *) bad "families --mustpass: $out";; esac
+
+# --- the Armadillo-X2's records (BOARD_BOOT=uboot-mmc, tools/board.sh x2) ------
+# The slices a sign-off session builds: board=x2 and the verdict lines say
+# boot=uboot-mmc. The X2's console.txt lines carry an `HH:MM:SS ` stamp, its
+# gl_test image prints gc_gl_test: lines beside the runner's, and a tree half
+# with no failing case has a count table and no name to list.
+x2dir() {  # x2dir <name> <set> [extra key=value]: a slice directory with its slice.txt
+  local d="$t/x2/$1"; mkdir -p "$d"
+  { echo "$spdx"; echo "# $1"; echo board=x2; echo "set=$2"; echo "commit=$B"; echo date=2026-12-09
+    echo result=cases; [ -n "${3:-}" ] && echo "$3"; true; } > "$d/slice.txt"
+}
+cnt='# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names (%s-separated)\n'
+xa="2026-12-09-x2-gles2-${B:0:8}-a"; x2dir "$xa" gles2 listed=notpass
+printf "$cnt" "';'" > "$t/x2/$xa/results.tsv"
+printf '1\tdEQP-GLES2.functional.color_clear.*\t19\t19\t0\t0\t0\t0\t-\n' >> "$t/x2/$xa/results.tsv"
+printf 'board.sh x2 e01 rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:DEQP resets=absent\n' > "$t/x2/$xa/README.md"
+if python3 -I "$tool" cases "$t/x2/$xa" >/dev/null && python3 -I "$tool" check "$t/x2/$xa" >/dev/null &&
+   [ "$(tail -n +5 "$t/x2/$xa/cases.tsv" | wc -l)" = 0 ]; then
+  ok "x2 gles2 half with no failing name: an empty cases.tsv of a listed=notpass slice, cases and check accept it"
+else bad "x2 gles2 half with no failing name: $(python3 -I "$tool" cases "$t/x2/$xa" 2>&1) $(python3 -I "$tool" check "$t/x2/$xa" 2>&1)"; fi
+xn="2026-12-09-x2-gles2-${B:0:8}-b"; x2dir "$xn" gles2
+cp "$t/x2/$xa/results.tsv" "$t/x2/$xn/results.tsv"
+: > "$t/x2/$xn/cases.tsv"; { echo "$spdx"; echo "# $xn"; printf 'case\tstatus\tvalue\tdetail\n'; } > "$t/x2/$xn/cases.tsv"
+expect_bad "x2 count table in a slice not marked listed=notpass" "needs listed=notpass" "$t/x2/$xn"
+xz="2026-12-09-x2-gles2-${B:0:8}-c"; x2dir "$xz" gles2 listed=notpass
+printf "$cnt" "';'" > "$t/x2/$xz/results.tsv"
+printf '1\tdEQP-GLES2.functional.color_clear.*\t-\t-\t-\t-\t-\t-\t-\n' >> "$t/x2/$xz/results.tsv"
+if python3 -I "$tool" cases "$t/x2/$xz" >/dev/null 2>&1; then bad "x2 count table with no usable row: cases wrote a result"
+else ok "x2 count table whose rows are all '-' (nothing ran) is not an all-pass result"; fi
+# the tree record's console behind the table: a stamped NotSupported line is listed
+printf '12:00:01 deqp: NotSupported dEQP-GLES2.functional.color_clear.complex_rgb\n' > "$t/x2/$xa/e01.console.txt"
+printf "$cnt" "';'" > "$t/x2/$xa/results.tsv"
+printf '1\tdEQP-GLES2.functional.color_clear.*\t19\t18\t0\t1\t0\t0\t-\n' >> "$t/x2/$xa/results.tsv"
+python3 -I "$tool" cases "$t/x2/$xa" >/dev/null
+if diff <(tail -n +5 "$t/x2/$xa/cases.tsv") <(printf 'dEQP-GLES2.functional.color_clear.complex_rgb\tNotSupported\t-\t\n') >/dev/null; then
+  ok "x2 gles2 half: a stamped NotSupported console line of the table's entry is listed"
+else bad "x2 gles2 half with a NotSupported: $(cat "$t/x2/$xa/cases.tsv")"; fi
+
+xg="2026-12-09-x2-gltest-${B:0:8}"; x2dir "$xg" gltest
+{ printf '%s\n' "$spdx" '# an X2 gl_test console (synthetic)'
+  printf '%s\n' '12:00:00 gc_gl_test: case 7 on the GC7000UL' \
+    '12:00:01 gl_test: case 1 uniform: PASS' '12:00:02 gl_test: case 2 mrt: SKIP (no 4x msaa)' \
+    '12:00:03 gl_test: case 3 blend: FAIL' \
+    '12:00:04 gl_test: all: 1 of 3 cases failed (1 passed; 0 timed out; first failure case 3 at index 2; second failure case -1; 1 skipped, first skip case 2); precompiled hits 0' \
+    '12:00:04 gc_gl_test: 1 of 3 cases passed; failures: first case 3, second case -1; 1 skipped, the first case 2'
+} > "$t/x2/$xg/console.txt"
+if python3 -I "$tool" cases "$t/x2/$xg" >/dev/null && python3 -I "$tool" check "$t/x2/$xg" >/dev/null &&
+   diff <(tail -n +5 "$t/x2/$xg/cases.tsv") <(printf 'gl_test.1.uniform\tPass\t-\t\ngl_test.2.mrt\tNotSupported\t-\tno 4x msaa\ngl_test.3.blend\tFail\t-\t\n') >/dev/null; then
+  ok "x2 gltest slice: cases from the stamped gl_test console (gc_gl_test: lines add no case), then check"
+else bad "x2 gltest slice: $(cat "$t/x2/$xg/cases.tsv" 2>&1)"; fi
+
+xm="2026-12-09-x2-glmark2-${B:0:8}"; x2dir "$xm" glmark2 value=ms
+{ printf '%s\n' "$spdx" '# an X2 glmark2 console (synthetic)'
+  printf '%s\n' '12:00:00 glmark2: window 800x600, stride 3200, 4 bytes a pixel' \
+    '12:00:01 glmark2-mem: entry 0 before setup: [build] use-vbo=false: osal mem' \
+    '12:00:11 [build] use-vbo=false:' \
+    '12:00:11  FPS: 39 FrameTime: 25.751 ms' \
+    '12:00:21 [build] use-vbo=true: FPS: 51 FrameTime: 19.656 ms' \
+    '12:00:22 glmark2-mem: entry 2 before setup: [bump] bump-render=height: osal mem' \
+    '12:00:23 [bump] bump-render=height: Set up failed' \
+    '12:00:30                                   glmark2 Score: 46' \
+    '12:00:30 glmark2: score 46: 2 scenes ran, 1 failed, 0 unsupported (3 list entries)'
+} > "$t/x2/$xm/console.txt"
+if python3 -I "$tool" cases "$t/x2/$xm" >/dev/null && python3 -I "$tool" check "$t/x2/$xm" >/dev/null &&
+   diff <(tail -n +5 "$t/x2/$xm/cases.tsv") <(printf 'glmark2 [build] use-vbo=false\tPass\t25.751\t\nglmark2 [build] use-vbo=true\tPass\t19.656\t\nglmark2 [bump] bump-render=height\tFail\t-\tset up failed\nglmark2 score\tPass\t46\tglmark2 Score\n') >/dev/null; then
+  ok "x2 glmark2 slice: stamped scene lines (one cut in two), the score, value=ms, then check"
+else bad "x2 glmark2 slice: $(cat "$t/x2/$xm/cases.tsv" 2>&1)"; fi
+mkdir -p "$t/x2log"; cp -r "$t/x2/$xn" "$t/x2/$xm" "$t/x2/$xg" "$t/x2/$xz" "$t/x2log/" 2>/dev/null; rm -rf "$t/x2log"/*-c "$t/x2log"/*-b
+cp -r "$t/x2/$xa" "$t/x2log/"
+out=$(python3 -I "$tool" state --log "$t/x2log" --board x2 --set gles2 2>&1)
+case "$out" in *"x2 gles2 (not-pass cases only"*"NotSupported 1"*) ok "state --board x2 --set gles2 reads a listed=notpass X2 slice";; *) bad "x2 state gles2: $out";; esac
+out=$(python3 -I "$tool" state --log "$t/x2log" --board x2 --set glmark2 2>&1)
+case "$out" in *"x2 glmark2: "*"Fail 1"*) ok "state --board x2 --set glmark2";; *) bad "x2 state glmark2: $out";; esac
 
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
