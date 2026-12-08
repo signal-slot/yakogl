@@ -1,0 +1,8 @@
+10:10:30 *** Booting Zephyr OS build 0123456789ab ***
+10:10:30 v3d_gl_test: build 01234567 (the record at the end or at 75 s)
+10:10:31 gl_test: case 199 fixturepass: PASS
+10:10:31 gl_test: case 206 fixtureskip: SKIP (the fixture does not sample 3D textures)
+10:10:32 gl_test: case 228 fixturefail: FAIL (pixel 3,4 is 0x00ff0000, wanted 0x0000ff00)
+10:10:33 gl_test: all: 1 of 3 cases failed (1 passed; 0 timed out; first failure case 228 at index 2)
+10:10:33 v3d_gl_test RECORD, build 01234567, 3 s after boot: DONE
+10:10:33 v3d_gl_test RECORD end, build 01234567
