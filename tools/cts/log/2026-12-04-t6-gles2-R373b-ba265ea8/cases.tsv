@@ -1,0 +1,213 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-04-t6-gles2-R373b-ba265ea8: one line per case, read from results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.array_member_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.array_member_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.basic_equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.basic_equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.basic_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.basic_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_fragment	NotSupported	-	Dynamic loops not supported
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_fragment	NotSupported	-	Dynamic loops not supported
+dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.loop_assignment_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.loop_assignment_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.nested_equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.nested_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_nested_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_nested_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.parameter_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.return_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.return_nested_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.return_nested_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.return_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.local.struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.local.struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.array_member_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.basic_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.basic_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment	NotSupported	-	Dynamic loops not supported
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_fragment	NotSupported	-	Dynamic loops not supported
+dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.nested_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.nested_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.not_equal_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.not_equal_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment	NotSupported	-	Dynamic indexing not supported
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.struct.uniform.struct_array_vertex	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
+dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube	Pass	-	
+dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror	Pass	-	
+dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat	Pass	-	
