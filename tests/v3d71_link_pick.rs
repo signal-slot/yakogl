@@ -10,6 +10,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_link_pick
 //! ```
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d71"))]
 
 use core::ffi::c_char;

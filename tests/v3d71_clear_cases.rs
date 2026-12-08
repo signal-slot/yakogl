@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The 7.1 clear plans (src/v3d/clearplan71.rs) of the gl_test cases the
 //! Raspberry Pi 5's first board run clears with: 58, 59, 66 and 102

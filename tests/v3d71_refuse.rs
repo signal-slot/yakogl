@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The V3D 7.1 read-lost refusals (src/v3d/zskeep71.rs `ZsRefusal71::ReadLost`)
 //! are the 4.2 back end's strings (src/v3d/backend.rs, `record`) word for

@@ -31,6 +31,8 @@
 //!
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_sched_thrsw`.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test"))]
 

@@ -44,6 +44,8 @@
 //! comparison) are copied from tests/v3d71_backend71_shapes.rs, the texture
 //! dump reader from tests/v3d71_compose3.rs (the existing tests are not
 //! edited).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]

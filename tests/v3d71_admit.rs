@@ -20,6 +20,8 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_admit
 //! ```
 //! (the modules and this test use no crate feature.)
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #[path = "../src/v3d/admit71.rs"]
 #[allow(dead_code)]
 mod admit71;

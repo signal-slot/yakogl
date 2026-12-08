@@ -21,6 +21,8 @@
 //!    layout's last flag (bit 20) and not in the dump; and the plain decode
 //!    shows nothing at bits 10 and 11 (read as 0);
 //!  - each rule of `docs/notes/v3d71-record-u11.md` section 4.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/record71.rs"]

@@ -31,6 +31,8 @@
 //! (`table71::refused_draws()` does not grow). 8-bit and 32-bit indices are
 //! `backend71::REF_INDEX_TYPE`'s refusal (tests/v3d71_table_draw.rs): the
 //! GL core widens them to u16 before the back end.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(feature = "gpu-v3d71")]
 #![allow(dead_code)]
 

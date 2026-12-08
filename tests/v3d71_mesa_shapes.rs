@@ -26,6 +26,8 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_mesa_shapes
 //! -- --nocapture`.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 // The V3D compiler and sim exist only in a gpu-v3d build.
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]

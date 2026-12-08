@@ -36,6 +36,8 @@
 //! (the gap `PROGRAM`, checked against uniform71 instead). Every other
 //! difference must match one named entry of [`ALLOW`] with its reason, and
 //! every entry must still match one: a gap that stops matching fails.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]

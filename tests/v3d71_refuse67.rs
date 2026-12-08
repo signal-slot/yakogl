@@ -33,6 +33,8 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_refuse67
 //! ```
 //! (the module and this test use no crate feature.)
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #[path = "../src/v3d/rt71.rs"]
 #[allow(dead_code)]
 mod rt71;

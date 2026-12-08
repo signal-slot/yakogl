@@ -12,6 +12,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_rpi5_markers
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 const BOARD_SH: &str = include_str!("../tools/board.sh");
 const GL_TEST_C: &str = include_str!("../driver/samples/zephyr/gl_test/src/main_rpi4.c");

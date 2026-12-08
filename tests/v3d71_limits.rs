@@ -20,6 +20,8 @@
 //! ```
 //! (the module and this test use no crate feature; the set only has to
 //! build the library, which `host-test` alone does not.)
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #[path = "../src/v3d/limits71.rs"]
 mod limits71;
 

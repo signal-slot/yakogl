@@ -47,6 +47,8 @@
 //!   Mesa only when dirty): the packets are the state in effect at the draw,
 //!   never counted.
 //!   harness.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]

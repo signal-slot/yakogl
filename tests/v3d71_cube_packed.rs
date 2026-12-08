@@ -13,6 +13,8 @@
 //! words of tools/v3d/pi5/gl_cube.clif. A field that differs is pinned in
 //! `GAPS` by word, mask and both values. Without a C compiler the test prints
 //! a skip line and passes.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![allow(dead_code)]
 

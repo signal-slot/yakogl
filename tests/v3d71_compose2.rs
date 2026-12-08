@@ -43,6 +43,8 @@
 // includes by path (it is not in the lib, so no other row lints it); the code
 // is deliberate (NaN test in a const fn, packet-field layout) and src/ is not
 // this file's to edit.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #[path = "../src/v3d/attr71.rs"]
 #[allow(dead_code, clippy::if_same_then_else)]
 mod attr71;

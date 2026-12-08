@@ -14,6 +14,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_reason71
 //! ```
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![allow(dead_code)]
 
 mod backend {

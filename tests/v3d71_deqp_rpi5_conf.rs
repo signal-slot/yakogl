@@ -17,6 +17,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_deqp_rpi5_conf
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 const CONF: &str = include_str!("../driver/samples/zephyr/deqp/boards/rpi_5.conf");
 const OVERLAY: &str = include_str!("../driver/samples/zephyr/deqp/boards/rpi_5.overlay");

@@ -55,6 +55,8 @@
 //!   program writing gl_PointSize sets `Point size in shaded vertex data`
 //!   on the lines and the strip too, where Mesa compiles a variant without
 //!   it for non-point primitives. Consistent with our shader's VPM layout.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 /// The GL core's back-end types, as every test reaches them: glue71 reads

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The 7.1 cube-map texture state (src/v3d/texture71.rs, texstate71.rs,
 //! sampler71.rs, tfuplan71.rs) against Mesa's 7.1 reference

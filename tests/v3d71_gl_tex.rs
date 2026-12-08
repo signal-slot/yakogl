@@ -18,6 +18,8 @@
 //! words are also compared with the README's record table, and the
 //! `v3d_tex71_state` field names with driver/src/v3d/v3d_tex71.h. Nothing
 //! expected is a hand-copied word. The last tests check the named refusals.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]

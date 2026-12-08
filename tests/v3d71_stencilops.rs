@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The V3D 7.1 stencil-op state (src/v3d/draw71.rs) against Mesa's 7.1
 //! reference tools/v3d/pi5/gl_stencilops.clif, read as text:

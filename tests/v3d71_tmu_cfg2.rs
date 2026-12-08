@@ -23,6 +23,8 @@
 //! Mode/Component, Coefficient Mode, Sample Number, Disable AutoLOD, Offset
 //! Format 8. The 7.1 list adds Write conversion and DIM query to 4.2's;
 //! the table must leave them zero (the decode compares the whole word).
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_table_rig;

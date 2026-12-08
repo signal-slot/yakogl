@@ -64,6 +64,8 @@
 //! tests/v3d71_gl_table.rs (P9's acceptance c3) includes this file as its
 //! module `cases` and calls the `pub(crate)` items (the cases' GL calls,
 //! `recorded`, the rig).
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 pub(crate) mod v3d71_table_rig;

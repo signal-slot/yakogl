@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The 7.1 texture uniform words (src/v3d/texuni71.rs) against the fragment
 //! uniform streams of Mesa's 7.1 references tools/v3d/pi5/gl_tex2d.clif,

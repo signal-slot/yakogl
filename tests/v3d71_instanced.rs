@@ -31,6 +31,8 @@
 //! `Draw71` and the C builder v3d_job71.c) submits for the shape's draw: one
 //! `VERTEX_ARRAY_INSTANCED_PRIMS` with Mesa's fields and Mesa's attribute
 //! records, divisors included (module `table`).
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![allow(dead_code)]
 
 /// The GL core's back-end types, as every test reaches them: glue71 reads

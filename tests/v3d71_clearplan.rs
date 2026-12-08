@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The 7.1 glClear plan (src/v3d/clearplan71.rs) against Mesa's 7.1
 //! references under tools/v3d/pi5/ (read as text), and every refusal with

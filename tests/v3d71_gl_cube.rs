@@ -21,6 +21,8 @@
 //! v3d_tex71.c writes them. The record has no seamless bit on 7.1 (the cube
 //! type is the whole of it); the sampler's wraps are CLAMP_TO_EDGE as Mesa's
 //! state tracker forces. The copy holds six 64-byte faces.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_clif;

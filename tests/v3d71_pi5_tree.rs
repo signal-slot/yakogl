@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! tools/cts/pi5-full-tree.txt lists the same dEQP-GLES2 groups as the Pi 4's
 //! tools/cts/pi4-full-tree.txt (the table tools/cts/pi4-deqp-images.sh and

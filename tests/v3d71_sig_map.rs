@@ -23,6 +23,8 @@
 //! Mesa's ALU pack (`v3d_qpu_sig_pack`, reached at qpu_pack.c:2523-2524),
 //! which is what `encode71` reports as `MesaRefuses`. Nothing here changes
 //! `codec71.rs`: a defect is a failure to fix, not a pin.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 

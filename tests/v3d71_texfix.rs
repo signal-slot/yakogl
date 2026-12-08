@@ -25,6 +25,8 @@
 //! ```
 //! (the modules and this test use no crate feature; any set that builds the
 //! tests runs it.)
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]
