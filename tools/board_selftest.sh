@@ -3140,6 +3140,18 @@ check "x2 uboot-mmc tree (one image, selector): rc 0, each row a U-Boot one-shot
 out=$(x2u status 2>&1)
 check "x2 uboot-mmc status: the hook's variables and the staging directory's mount" \
     eval 'hs "$out" | grep -q "fw_printenv bootcmd bootdelay yako_hook" && hs "$out" | grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp"'
+out=$(X2_KEEP_KEY=1 x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc probe, X2_KEEP_KEY=1: rc 0, the lease key compared and persisted, its UNDO first, all before the arm's write and the reboot" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "grep -cvxF -f /live/rootfs/root/.ssh/authorized_keys /root/.ssh/authorized_keys" "^UNDO \(board, as root\): " &&
+          x2u_before "$out" "^UNDO \(board, as root\): " "persist_file /root/.ssh/authorized_keys && cmp" &&
+          x2u_before "$out" "persist_file /root/.ssh/authorized_keys && cmp" "fw_setenv -s" &&
+          x2u_before "$out" "persist_file /root/.ssh/authorized_keys && cmp" "^DRY board. sync; reboot$"'
+out=$(x2u probe "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc probe without X2_KEEP_KEY: nothing persisted" eval '! hs "$out" | grep -q "persist_file"'
+out=$(X2_KEEP_KEY=yes x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc X2_KEEP_KEY=yes: rc 2, nothing done" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "X2_KEEP_KEY=" && ! hs "$out" | grep -q "^DRY"'
 check "x2 uboot-mmc dry runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/x2u/logs" ] && [ ! -e "$S/x2u/tree" ] && [ ! -s "$S/x2u/touched" ]'
 
 echo "$n $fails" > "$YK_ST_DIR/result.$MODE"

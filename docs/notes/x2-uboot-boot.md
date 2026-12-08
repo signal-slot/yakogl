@@ -357,3 +357,37 @@ These are open until the board answers them, in the order of item C:
    watchdog reset brings ABOS back, `fw_printenv` shows no `yako_once` and
    no `bootcount`, and `upgrade_available` is still 0.
 4. LPGPR0 reads `dead0002` after the run, and LPGPR1..3 hold the record.
+
+### Before the first session (learned on the board, 2026-12-08)
+
+Plan #424 item x2-uboot-first-boot. Measured on the Armadillo-X2: one reboot
+of ABOS from Linux, one space typed on the console while U-Boot ran (it did
+not stop U-Boot), nothing written to the env. The prompt was not reached.
+
+- **A lent task machine loses its ssh key at the first reboot.** connected
+  writes that key only into the live `/root/.ssh/authorized_keys`, which is on
+  the tmpfs overlay. After the reboot ssh answers `Permission denied
+  (publickey)`, and the board sits at `armadillo login:`. So a `probe` or
+  `run` from such a machine needs `X2_KEEP_KEY=1`: `board.sh` persists the key
+  before the arm and puts the persisted copy back once ssh returns, the same
+  way kexec-dev does (`driver/docs/x2-ssh-key.md`). Without it, the runner
+  waits out `RUN_BOUND` and reports NEEDS-PERSON. The board is fine, but the
+  run's record is lost. A hand session from such a machine needs the same
+  thing before its reboot.
+- **Stopping the autoboot.** U-Boot prints `Hold key pressed for tests: t
+  (fast) / T (slow)` at the `DRAM:` line. This is POST's memory test, so never
+  send `t` or `T`. A space sent at the `MMC:` line did not stop the 2 s
+  countdown: the countdown ran and the kernel started. The key has to arrive
+  after `Hit any key to stop autoboot`. `tools/x2_uboot_console.py` sends a
+  space every `KEY_PERIOD` for this reason. The farm's serial lease holds the
+  bridge, which takes one client, so that tool cannot connect while the lease
+  is open.
+- **`/var/tmp` is emptied at every boot** (ABOS's bootmisc, as the
+  `X2_KEEP_KEY` paragraph of `tools/board.sh` says; not checked in this
+  session). U-Boot reads the
+  staged file before Linux starts, so the one-shot still works. A file staged
+  for a hand session is gone after any boot that did not stop at the prompt,
+  so stage it again before the next try.
+- **`chattr +m` does not work:** busybox `chattr` has no `m`. `chattr +C` on
+  the empty file does work (`lsattr` shows `C`). On btrfs, no-COW also turns
+  off compression.
