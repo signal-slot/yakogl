@@ -26,15 +26,12 @@
 //!   below pin it for both window states, both invalidate forms and the
 //!   four 4x cases ([`the_preserved_buffers_reach_the_window`],
 //!   [`the_next_window_draw_loads_the_blitted_planes`]).
-//! * One host defect is left, outside src/pvr: a WHOLE invalidate of one
-//!   plane of the D24S8 renderbuffer drops the other plane too
-//!   ([`today_a_whole_invalidate_of_one_plane_drops_the_other`]), so
-//!   `whole.unbind_blit_msaa_stencil` copies no depth. The change is in
-//!   src/gl/framebuffer.rs `multisample_contents_gone`: name an object to
-//!   `backend::attachment_gone` only when every point it is attached at was
-//!   invalidated (the backend entry carries no plane). Its expected
-//!   behaviour is [`a_whole_invalidate_of_one_plane_keeps_the_other`],
-//!   ignored until that change lands.
+//! * A WHOLE invalidate of one plane of the D24S8 renderbuffer used to drop
+//!   the other plane too; src/gl/framebuffer.rs `multisample_contents_gone`
+//!   now names an object to `backend::attachment_gone` only when no depth or
+//!   stencil point it is attached at was left un-named (the backend entry
+//!   carries no plane). Pinned by [`one_plane_or_colour_invalidates_keep_both_planes`]
+//!   and [`a_whole_invalidate_of_one_plane_keeps_the_other`].
 //! * `sub.*` and `whole.unbind_blit_msaa_color` pass here. What the board
 //!   still gets wrong for them is BOARD-UNVERIFIED: the depth these cases
 //!   blit varies per pixel (stencil and colour do not), and the 4x depth is
@@ -841,9 +838,9 @@ const CASES: [(&str, &[GLenum], GLbitfield); 4] = [
     ("msaa_depth_stencil", &[GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT], GL_COLOR_BUFFER_BIT),
 ];
 
-/// The cases a whole invalidate gets wrong today: it names one plane of the
-/// D24S8 renderbuffer, and the other plane goes with it
-/// ([`today_a_whole_invalidate_of_one_plane_drops_the_other`]).
+/// The whole cases that name one plane of the D24S8 renderbuffer (they were
+/// wrong until `multisample_contents_gone` kept the plane not named; they
+/// have their own test, [`a_whole_invalidate_of_one_plane_keeps_the_other`]).
 fn drops_the_other_plane(how: How, name: &str) -> bool {
     how == How::Whole && matches!(name, "msaa_stencil" | "msaa_depth")
 }
@@ -1103,26 +1100,23 @@ fn source_planes_after(how: How, invalidate: &[GLenum]) -> (i32, u32, i32) {
 /// the board only because the case before it left stencil 1 in the window).
 /// The sub-rectangle form and a colour invalidate keep both planes.
 #[test]
-fn today_a_whole_invalidate_of_one_plane_drops_the_other() {
-    for (att, what) in [(GL_STENCIL_ATTACHMENT, "stencil only"), (GL_DEPTH_ATTACHMENT, "depth only")] {
-        let _g = rig();
-        assert_eq!(source_planes_after(How::Whole, &[att]), (1, 0, 1), "{what}: both gone");
-    }
+fn one_plane_or_colour_invalidates_keep_both_planes() {
     let _g = rig();
-    for (how, att) in
-        [(How::Sub, GL_STENCIL_ATTACHMENT), (How::Sub, GL_DEPTH_ATTACHMENT), (How::Whole, GL_COLOR_ATTACHMENT0)]
-    {
+    for (how, att) in [
+        (How::Sub, GL_STENCIL_ATTACHMENT),
+        (How::Sub, GL_DEPTH_ATTACHMENT),
+        (How::Whole, GL_COLOR_ATTACHMENT0),
+        (How::Whole, GL_STENCIL_ATTACHMENT),
+        (How::Whole, GL_DEPTH_ATTACHMENT),
+    ] {
         let (rd, d0, rs) = source_planes_after(how, &[att]);
         assert_eq!((rd, rs), (0, 0), "{how:?} {att:#x}: both kept");
         assert_eq!(d0, sample0(0, 0) & 0xff_ffff, "{how:?} {att:#x}: depth kept");
     }
 }
 
-/// EXPECTED, ignored until the src/gl change named in
-/// [`today_a_whole_invalidate_of_one_plane_drops_the_other`] lands: the two
-/// whole cases keep the plane they did not name and blit it into the window.
+/// The two whole cases that name one plane of the D24S8 renderbuffer keep the plane they did not name and blit it into the window.
 #[test]
-#[ignore = "needs src/gl multisample_contents_gone to keep a plane that was not named"]
 fn a_whole_invalidate_of_one_plane_keeps_the_other() {
     for window in [Window::Unheld, Window::Held] {
         for (name, invalidate, mask) in CASES.into_iter().filter(|c| drops_the_other_plane(How::Whole, c.0)) {

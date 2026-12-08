@@ -1142,8 +1142,11 @@ fn ds_invalidate_then_partial_draw_and_resolve(att: GLenum) {
     assert_eq!(draw(&FULL, 3).samples, 4);
     GONE.lock().unwrap().clear();
     assert_eq!(invalidate(GL_FRAMEBUFFER, &[att]), GL_NO_ERROR);
-    assert!(GONE.lock().unwrap().contains(&ds_id(fbo.rbs[1])), "attachment_gone: {:?}", GONE.lock().unwrap());
-    assert!(!GONE.lock().unwrap().contains(&rb_id(fbo.rbs[0])), "colour kept: {:?}", GONE.lock().unwrap());
+    let gone = GONE.lock().unwrap().clone();
+    /* the back end's entry carries no plane: it is told only when both
+     * planes of the renderbuffer were named, one plane keeps the other */
+    assert_eq!(gone.contains(&ds_id(fbo.rbs[1])), att == GL_DEPTH_STENCIL_ATTACHMENT, "attachment_gone: {gone:?}");
+    assert!(!gone.contains(&rb_id(fbo.rbs[0])), "colour kept: {gone:?}");
     rig::with_platform(|p| p.paint = Some(edge_image()));
     program(COLOUR, 0.0);
     let s = draw(&EDGE, 6);
