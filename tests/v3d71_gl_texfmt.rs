@@ -22,6 +22,8 @@
 //! (v3dx_state.c:1023-1029); R/B swap is never written by gallium (only
 //! Vulkan, v3dvx_image.c:144-145), so it is 0 for every format, and the
 //! B-first channel order is carried by the type and swizzle.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 mod v3d71_clif;

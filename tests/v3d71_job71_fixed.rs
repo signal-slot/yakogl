@@ -55,6 +55,8 @@
 //! (`emit_state` "with every dirty bit set"). That emission difference is
 //! not a value difference: [`EMISSIONS`] pins the counts of both sides per
 //! shape and packet.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/ffi71.rs"]

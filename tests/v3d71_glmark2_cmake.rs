@@ -40,6 +40,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_glmark2_cmake
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 use std::collections::{BTreeMap, BTreeSet};
 

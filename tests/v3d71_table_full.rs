@@ -20,6 +20,8 @@
 //! every draw of these writes the same packets (v3d_job71 writes every state
 //! packet for every draw), so a list is a fixed part plus the same bytes a
 //! draw.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(feature = "gpu-v3d71")]
 
 mod v3d71_table_rig;

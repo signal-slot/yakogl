@@ -5,6 +5,8 @@
 //! Run: `cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_tfuplan`
 //! (the features only let the crate build). The constants and the supported
 //! type list are read from the C text, so a change there fails this test.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/tfuplan71.rs"]

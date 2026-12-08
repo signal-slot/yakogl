@@ -33,6 +33,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_compose5
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #[path = "../src/v3d/attr71.rs"]
 #[allow(dead_code)]
 mod attr71;

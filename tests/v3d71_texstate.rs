@@ -7,6 +7,8 @@
 //! Checks every bit position and width the module uses against Mesa's
 //! v3d_packet.xml by text, the struct field names against
 //! driver/src/v3d/v3d_tex71.h by text, and hand-derived anchors.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #[path = "../src/v3d/texstate71.rs"]
 mod texstate71;

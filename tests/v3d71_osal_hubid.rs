@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! OSAL_QUERY_V3D_HUB_IDENT (finding F1 of docs/notes/v3d71-table71.md): the
 //! Rust constant in src/osal/mod.rs, the C define in src/osal/osal_internal.h

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 
 //! The V3D 7.1 no_std scan (docs/notes/v3d71-nostd.md section 4, item N1, rule
 //! P1). Every file of `FILES` must be core-only: none of the P1 tokens

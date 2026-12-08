@@ -38,6 +38,8 @@
 //! interpreter says so by an undefined result lane (`None` here), and
 //! refuses a branch on it. If the interpreter ever differs from the above,
 //! the case is `#[ignore]`d with the reason; none is at present.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
 use yakogl::shaderc::online::v3d::codec71::encode71;

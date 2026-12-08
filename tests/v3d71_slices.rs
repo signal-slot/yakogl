@@ -15,6 +15,8 @@
 //! XOR; the tree is shifted so level 0 starts on 4 KiB. The references:
 //! tools/v3d/pi5/gl_mipgen.{stdout,clif} (64x64 RGBA8, TFU job with IOC
 //! 0x00086061: NUMMM 6, IIA = IOA = level 0) and gl_tex2d.clif.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![allow(dead_code)]
 

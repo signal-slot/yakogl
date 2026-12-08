@@ -48,6 +48,8 @@
 //! The program is linked by the online compiler's 7.1 back end, so the file
 //! builds only with `shaderc-online` and `gpu-v3d` (the gate's other feature
 //! sets compile it to nothing).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 #![allow(dead_code)]
 

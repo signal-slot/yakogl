@@ -42,6 +42,8 @@
 //! the Mesa operation with no variant ([`MESA_WITHOUT_VARIANT`]). Feature
 //! sets: `--no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table`.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
 use yakogl::shaderc::online::v3d::codec71::{decode71, encode71};

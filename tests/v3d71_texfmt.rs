@@ -21,6 +21,8 @@
 //! unsized `GL_RGB`/`GL_UNSIGNED_SHORT_5_6_5` upload is RGB565's; sRGB has no
 //! ES 2.0 form here (GL_EXT_sRGB is not claimed, src/gl/state.rs), and the
 //! last test pins that `GL_SRGB_ALPHA_EXT` stays a named refusal.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]

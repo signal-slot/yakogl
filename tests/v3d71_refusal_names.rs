@@ -42,6 +42,8 @@
 //! | `table71tex::REF_CPP`, `REF_STORAGE` | disagreements between the GL core's storage and format71: defects |
 //! | `table71tex::REF_DEPTH_ID` | `depth_id` is set only when the back end answers `samples_rendered_depth`; the 7.1 table never does |
 //! | `backend71tex::REF_ARENA_FULL`, `REF_BINDINGS`, `REF_UNIT_TWICE`, `REF_LISTS`, `REF_UNREAD`, `REF_RECORD_OUTSIDE` | defects of the table if they fire; the records arena is sized by the dry run |
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 #[path = "v3d71_table_cases.rs"]

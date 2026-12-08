@@ -38,6 +38,8 @@
 //! gl_shapes.py's has none), the BO addresses and the program fields.
 //! `gap_psiz_all_prims` (tests/v3d71_glue_prims.rs) is untouched: one
 //! linked program flags gl_PointSize for every primitive it draws.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(feature = "gpu-v3d71")]
 #![allow(dead_code)]
 

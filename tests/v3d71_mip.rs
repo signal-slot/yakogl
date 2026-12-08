@@ -20,6 +20,8 @@
 //!    that half prints a skip line and passes.
 //!
 //! Only the buffer address comes from the dump (its `@createbuf` name).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #[path = "../src/v3d/ffi71.rs"]
 #[allow(dead_code)]

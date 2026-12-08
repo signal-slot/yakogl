@@ -12,6 +12,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_deqp_rpi5_formats
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 const BOARD71: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d71_board.c");
 const BOARD: &str = include_str!("../driver/samples/zephyr/deqp/src/v3d_board.c");

@@ -17,6 +17,8 @@
 //! 3. two small-immediate signals in one word are refused (Mesa's
 //!    `v3d71_sig_map` has no entry for one), and the 32 packed signals never
 //!    decode to more than one.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
 use yakogl::shaderc::online::v3d::codec71::{decode71, encode71};

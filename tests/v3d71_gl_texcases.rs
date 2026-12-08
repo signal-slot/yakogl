@@ -41,6 +41,8 @@
 //! refused draw. The cases' rig is tests/v3d71_table_cases.rs's, included
 //! as the module `cases` as tests/v3d71_gl_5967.rs does, so its own tests
 //! run in this binary as well.
+//!
+//! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
 #[path = "v3d71_table_cases.rs"]

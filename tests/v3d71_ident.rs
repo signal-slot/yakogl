@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! The 7.1 table's identity check (src/v3d/ident71.rs): field positions
 //! against driver sources by text, the board's recorded identity, and every

@@ -16,6 +16,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_deqp_cmake
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 const CMAKE: &str = include_str!("../driver/samples/zephyr/deqp/CMakeLists.txt");
 

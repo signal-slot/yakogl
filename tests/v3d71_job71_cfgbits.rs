@@ -16,6 +16,8 @@
 //! mask off gives 0. The state is what the builder reads; the packet bytes
 //! themselves are compared with Mesa's clifs by tests/v3d71_job71_fixed.rs's
 //! harness.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]

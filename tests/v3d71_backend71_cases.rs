@@ -59,6 +59,8 @@
 //! The tile allocation size (the submit's `ADD_BIN` qms) is not a packet: it
 //! is the reference's rounded up to the Pi 5 kernel's 16 KiB page
 //! (`backend71::PAGE_SIZE`, tools/v3d/pi5/README.md "Differences" item 2).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]

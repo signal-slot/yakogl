@@ -13,6 +13,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_gltest_endline
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 const BOARD_SH: &str = include_str!("../tools/board.sh");
 const MAIN_RPI5: &str = include_str!("../driver/samples/zephyr/gl_test/src/main_rpi5.c");
