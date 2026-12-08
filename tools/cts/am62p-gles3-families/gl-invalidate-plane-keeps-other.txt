@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-invalidate-plane-keeps-other: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. gl: invalidating one plane of a depth/stencil renderbuffer drops the
+# other plane too (src/gl, fix-invalidate-plane); seen in the blit-from-msaa
+# cases that invalidate only stencil or only depth. Issue #313.
+dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_stencil
+dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_depth

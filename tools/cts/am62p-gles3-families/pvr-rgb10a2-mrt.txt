@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-rgb10a2-mrt: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: a GL_RGB10_A2 attachment in a multiple-render-target draw.
+# fragment_out.array.fixed.rgb10_a2_* are refused at
+# es3fFragmentOutputTests.cpp:810 (src/pvr/backend.rs REFUSE_RGB10A2_MRT, the
+# RGB10_A2 mix; the sRGB-beside-integer path is srgb_beside_other_as_rgba8 /
+# int_targets_drawn); fragment_out.random 27 and 34 (cluster RC14-mrt) draw an
+# RGB10_A2 target beside others. See docs/notes/pvr-int-mixed-targets.md.
+# Issue #313.
+dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_*	GL_INVALID_OPERATION at es3fFragmentOutputTests\.cpp:810$
+dEQP-GLES3.functional.fragment_out.random.27
+dEQP-GLES3.functional.fragment_out.random.34

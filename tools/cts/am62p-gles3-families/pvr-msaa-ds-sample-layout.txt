@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-msaa-ds-sample-layout: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/backend.rs and src/ds_retention.rs: a 4x D24S8
+# multisample depth/stencil store is read and resolved with the wrong sample
+# layout (fix-msaa-ds-layout; board probe probe-msaa-ds). Covers fbo.msaa
+# depth/stencil and the colour resolve-blit rows of fbo.invalidate; the plane
+# rows (unbind_blit_msaa_stencil, _depth) are gl-invalidate-plane-keeps-other.
+# Issue #313.
+dEQP-GLES3.functional.fbo.msaa.[24]_samples.depth*
+dEQP-GLES3.functional.fbo.msaa.[24]_samples.stencil_index8
+dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_color

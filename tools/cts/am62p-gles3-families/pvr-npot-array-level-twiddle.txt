@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-npot-array-level-twiddle: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: an NPOT 2D-array level is twiddled over its own size, not the
+# base level's (src/pvr/backend.rs, fix-npot-twiddle); the 3x7x5 mipmap_linear
+# sizes of texture.filtering.2d_array still failed after gl-npot-2darray-levels
+# (row 21 of the tree). Issue #313.
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_linear

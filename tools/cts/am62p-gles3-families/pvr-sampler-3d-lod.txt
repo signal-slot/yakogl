@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-sampler-3d-lod: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/backend.rs tex_desc_sampler_lod: a sampler object's
+# MIN_LOD / MAX_LOD do not reach the native 3D texture descriptor (diff_min_lod
+# and diff_max_lod of samplers.single_tex_3d and multi_tex_3d). Issue #313;
+# fix-sampler-3d-lod.
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_min_lod	^Fail$
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_max_lod	^Fail$

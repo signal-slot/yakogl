@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-int-mix-four-targets: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR (shared key): src/target_key.rs shc_mixed_out_layout had a
+# mixed key for three targets only; fragment_out.random 24, 67, 94 and 96 mix
+# four render targets (mixkey4, fix-mixkey4). Issue #313.
+dEQP-GLES3.functional.fragment_out.random.24
+dEQP-GLES3.functional.fragment_out.random.67
+dEQP-GLES3.functional.fragment_out.random.94
+dEQP-GLES3.functional.fragment_out.random.96
