@@ -4,8 +4,8 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `40d05e7d`, `93bca01`, `3c2db3eb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**Status: study** (plan #402, item `ref-fsunif7`; issue #20). Nothing under
-`src/` changed. The references are `tools/mali/testdata/deqp_fsunif7_*`,
+**Status: G4 and G8 lowered, the rest study** (plan #402, items
+`ref-fsunif7`, `proto-fsunif7`, `lower-fsunif7`; issue #20). See section 6. The references are `tools/mali/testdata/deqp_fsunif7_*`,
 pinned by `tests/mali_deqp_fsunif7.rs`. Everything here was measured
 HOST-ONLY at the tip **`6bcdc354`** (2026-12-04). Nothing ran on the
 NanoPC-T6. Earlier work on this refusal: `mali-deqp-fsunif.md`,
@@ -123,3 +123,37 @@ above.
 - `deqp_fsunif6_*` is not on `6bcdc354`; its cases were counted as covered.
   The pending `lower-fsunif5` (`3c2db3eb`) was not on this tip either and
   may change sites and counts.
+
+## 6. Lowering (`proto-fsunif7`, `lower-fsunif7`)
+
+`proto-fsunif7` wrote three rules in `nir_fs.rs`:
+
+- `op()` makes the second factor's `vec2` first in an `FMUL` of two
+  same-lane `Lane`/`Lane` or `Mk`/`Mk` leaves.
+- `select` admits `Mk` second in a product.
+- `select` draws a uniform's half beside a constant in such a product.
+
+These rules are on main as plan #377's `lower-res3-select` (`a3fee1841`;
+see `mali-deqp-misc.md`, "The `FsUniform` guards in `select` and
+`vectorise`"). They make G4 (`mul_mk_bexpr80`) and G8 (`mul_lane_sconv76`)
+byte-equal, and `tests/mali_deqp_fsunif7.rs` lists both in `MATCHED`. On
+that tip, `lower-fsunif7` found nothing more to land. The prototype covers
+no other reference.
+
+What stays refused, and why (all six are still `#[ignore]`d, each with its
+`FsUniform` pin):
+
+- G1 (`mul_const_bexpr26`) and G6 (`add_pack_bexpr34`): with this guard
+  opened, the next refusal they meet is the `gl_FragColor` lane refusal
+  (according to `proto-fsunif7`).
+- G2 (`add_const_sconv34`), G5 (`add_lane_cond78`) and G7
+  (`mul_tree_bexpr24`): opening the guard compiles them, but the output
+  differs from Mesa. They need Mesa's vectorising and scheduling order.
+  Mesa's NIR follows definition order, and the scalar walk does not record
+  it.
+- G3 (`initial_multi_nested_fs`): the boolean colour path (`mod.rs`). Per
+  `proto-fsunif7-g3`, it needs a De Morgan chain, a four-word cap that is
+  lifted, and 64-bit pairing.
+
+None of these has a written prototype diff. Plan #402 does not plan
+designing one (the owner's rule of 2026-12-06, issue #11251).
