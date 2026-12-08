@@ -146,5 +146,38 @@ want "tally: the stage-1 block is printed with the cases seen (Pass 4 of the two
 echo "== 3. no address, host name or console path in the output or the records"
 want "path, host and user appear nowhere" \
     '! grep -rqF "$feed" "$D/tree.out" "$D/rec" && ! grep -rq "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec"' "$(grep -rl "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec")"
+echo "== 4. pi4-console-scan.py reads a reTerminal (file route) transcript"
+SC=$HERE/pi4-console-scan.py
+S=$D/2026-12-08-reterminal-pi4-gles3-a
+mkdir -p "$S"
+{   # two images in one console: Linux login before, Linux boot and login between, CRLF, the tail of image b read twice
+    printf 'reterminal login: \r\nPassword: \r\n'
+    printf 'Read start4.elf  MESS:00:00:01\r\n*** Booting Zephyr OS build x ***\r\nboard: PM watchdog resets the SoC ~50 s after boot\r\n'
+    printf "deqp: case filter 'dEQP-GLES2.a.*'\r\ndeqp: Pass dEQP-GLES2.a.one\r\ndeqp: Pass dEQP-GLES2.a.two\r\n"
+    printf 'deqp: summary: 2 cases begun, 2 with a result, 0 without\r\n'
+    printf 'Read start4.elf  MESS:00:00:09\r\n[    0.000000] Booting Linux on physical CPU 0x0\r\nLinux version 6.6.0 (x)\r\nreterminal login: \r\n'
+    printf 'Read start4.elf  MESS:00:01:30\r\n*** Booting Zephyr OS build x ***\r\nboard: PM watchdog resets the SoC ~50 s after boot\r\n'
+    printf "deqp: case filter 'dEQP-GLES2.b.*'\r\ndeqp: Pass dEQP-GLES2.b.one\r\n"
+    printf 'osal(v3d): job 7: GPU reset (recovery 1)\r\ndeqp: Fail dEQP-GLES2.b.two\r\ndeqp: Pass dEQP-GLES2.b.three\r\n'
+    printf 'osal(v3d): job 7: GPU reset (recovery 1)\r\ndeqp: Fail dEQP-GLES2.b.two\r\ndeqp: Pass dEQP-GLES2.b.three\r\n'
+    printf 'deqp: summary: 3 cases begun, 3 with a result, 0 without\r\n'
+} > "$S/ab.console.txt"
+out=$(python3 "$SC" "$S" 2>&1); rc=$?
+want "scan: a <date>-reterminal-pi4-gles3-* dir reads, exit 0 (both images finished)" '[ "$rc" = 0 ] && grep -q "ab.console.txt (" <<<"$out"' "$out"
+want "scan: image a finishes with no reset counted for the Linux boot after it" \
+    'grep -E "^ab +start .* cases +2 .* resets 1 " <<<"$out" | grep -q "finish   deqp: summary: 2 cases"' "$out"
+want "scan: image b is a second run (#2), its 1 recovery counted once, no stray reset, finished" \
+    'grep -E "^ab#2 .*cases +3 +recoveries 1 .* resets 0 " <<<"$out" | grep -q "finish   deqp: summary: 3 cases"' "$out"
+want "scan: the repeated block is dropped and said so; Linux login/boot noise is no event" \
+    'grep -q "^-- 3 line(s) repeated by an overlapping console read dropped" <<<"$out" && ! grep -q "NO FINISH\|FAULT" <<<"$out"' "$out"
+# the same transcript with HH:MM:SS stamps (board.sh's console.txt) gives the same table
+sed -E 's/^/12:00:00 /' "$S/ab.console.txt" > "$S/stamped.console.txt"
+out2=$(python3 "$SC" -q "$S/stamped.console.txt" 2>&1)
+want "scan: stamped copy: same runs, same drop" \
+    '[ "$(grep -c "^stamped" <<<"$out2")" = 2 ] && grep -q "3 line(s) repeated" <<<"$out2"' "$out2"
+# a console that has no repeat is not changed: a three-line block seen twice with other lines between stays
+printf "deqp: case filter 'x'\ndeqp: Pass dEQP-x.a\ndeqp: Pass dEQP-x.b\ndeqp: Pass dEQP-x.c\ndeqp: Pass dEQP-x.d\ndeqp: Pass dEQP-x.a\ndeqp: Pass dEQP-x.b\ndeqp: Pass dEQP-x.c\ndeqp: summary: 7 cases begun, 7 with a result, 0 without\n" > "$D/keep.console.txt"
+out3=$(python3 "$SC" "$D/keep.console.txt" 2>&1)
+want "scan: a repeat that is not adjacent is kept" '! grep -q "repeated by an overlapping" <<<"$out3" && grep -q "cases     7" <<<"$out3"' "$out3"
 echo "pi4-console-file-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]

@@ -61,6 +61,15 @@ then the PM watchdog), watchdog reset (a firmware boot after the run began,
 the PM watchdog announced), reset (the same, no watchdog announced) or hang
 (the console stops with the run open). The last case with a result is named.
 
+A console copied from the reTerminal's file route (BOARD_UART=file:, the CM4 with
+the same rpi4 board code) may hold several images in one file, with Linux's
+boot and login lines between them, CRLF line ends, and a block of lines read
+twice where two reads overlapped: the second copy of a block of 3 or more
+different lines is dropped (and said so), and a firmware boot after Linux
+booted is the next image's, not a reset of the finished run. Each run in such a
+file is labelled <name>, <name>#2, ... A session directory of any name
+(<date>-reterminal-pi4-gles3-*) is read the same way.
+
 Exit status: 0 every image finished; 1 an image ended without a finish line;
 2 bad input. --self-test scans tools/cts/testdata/pi4-console-scan/.
 
@@ -131,6 +140,10 @@ REC_DIAG = re.compile(r'^slow jobs: (\d+) .*; MMU faults: (\d+); recoveries: (\d
 REC_IN_PROGRESS = re.compile(r'^  in progress: (.*)')
 REC_END = re.compile(r'^v3d_deqp: build (\S+) (.+?): (\d+) cases, ')
 
+# Linux's login prompt on a console that did not capture the kernel's own boot
+# lines (the reTerminal's console file, copied from the farm's console)
+LINUX_LOGIN = re.compile(r'\S+ login: ?$')
+
 STAMP_HMS = re.compile(r'^(\d\d):(\d\d):(\d\d) (.*)$')
 STAMP_UNIX = re.compile(r'^(\d{9,}(?:\.\d+)?) (.*)$')
 
@@ -180,9 +193,47 @@ def read_lines(raw_lines):
     return out
 
 
+DUP_MIN = 3   # lines: a shorter repeat is taken as the console's own text
+
+
+class Lines(list):
+    dropped = 0
+
+
+def drop_overlap(lines):
+    """A console copied from a file by offsets (BOARD_UART=file:, the
+    reTerminal's console) can carry the tail of one read again at the start of
+    the next: a block of DUP_MIN or more lines, at least DUP_MIN of them
+    different, that repeats right after itself. The second copy is dropped
+    (stamps ignored); returns the lines and how many were dropped."""
+    out, seen, dropped, i, n = Lines(), {}, 0, 0, len(lines)
+    texts = [t for _, t in lines]
+    while i < n:
+        text = texts[i]
+        k_found = 0
+        if text.strip():
+            for j in reversed(seen.get(text, ())):
+                k = i - j
+                if k >= DUP_MIN and i + k <= n and texts[j:i] == texts[i:i + k] and \
+                        len(set(texts[i:i + k])) >= DUP_MIN:
+                    k_found = k
+                    break
+        if k_found:
+            dropped += k_found
+            i += k_found
+            continue
+        seen.setdefault(text, []).append(i)
+        if len(seen[text]) > 8:
+            del seen[text][0]
+        out.append(lines[i])
+        i += 1
+    out.dropped = dropped
+    return out
+
+
 def read_log(path):
     with open(path, 'rb') as f:
-        return read_lines(f.readlines())
+        return drop_overlap(read_lines(f.readlines()))
 
 
 def fmt_t(t):
@@ -261,6 +312,7 @@ def scan(label, lines, out):
     t_boot = None
     wdog = False
     in_record = False
+    linux = False   # Linux booted after the last run: a later firmware boot is the next image's
 
     def stop(how, t):
         nonlocal cur
@@ -276,7 +328,7 @@ def scan(label, lines, out):
             fw_boots += 1
             in_record = False
             tag = 'BOOT '
-            if last is not None and fw_boots > 1:
+            if last is not None and fw_boots > 1 and not linux:
                 last.resets += 1
                 if last.how is None:
                     if last.ending.startswith('FATAL') or last.faults:
@@ -293,7 +345,10 @@ def scan(label, lines, out):
             t_boot = t
             tag = 'BOOT '
         elif LINUX_BOOT.search(text):
+            linux = last is not None and last.how is not None
             tag = 'BOOT '
+        elif LINUX_LOGIN.search(text) and not in_record:
+            linux = last is not None and last.how is not None   # not printed: it repeats
         elif in_record:
             # the record repeats the run's lines: its own figures only
             r = last
@@ -324,6 +379,7 @@ def scan(label, lines, out):
             m = RUN_START.match(text)
             if m:
                 stop('next run', t)
+                linux = False
                 n = sum(1 for r in runs if r.label.split('#')[0] == label)
                 cur = Run(label if n == 0 else '%s#%d' % (label, n + 1), t, t_boot, wdog)
                 runs.append(cur)
@@ -460,6 +516,8 @@ def report(paths_lines, quiet, print_fn=print):
         runs, fw, zb = scan(label_of(path), lines, events)
         print_fn('== %s (%d lines, %d firmware boot(s), %d Zephyr boot(s), %d run(s))' % (
             path, len(lines), fw, zb, len(runs)))
+        if getattr(lines, 'dropped', 0):
+            print_fn('-- %d line(s) repeated by an overlapping console read dropped' % lines.dropped)
         if not quiet:
             for e in events:
                 print_fn(e)
