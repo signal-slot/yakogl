@@ -25,7 +25,8 @@ else it is an error (exit 1, nothing printed).
   --notpass TSV     limit the cases to the rows of TSV that are not Pass
                     ("[<record>:]<Status> <case>", or "<Status>\\t<case>[\\t...]",
                     leading blanks allowed: the output of tools/cts/slices.py
-                    state --board pi4 --set gles3 --cases; '#' lines and
+                    state --board pi4 --set gles3 --cases
+                    Fail,NotSupported,QualityWarning,ResourceError; '#' lines and
                     lines without a dEQP case are skipped)
   --tree FILE       default tools/cts/pi4-gles3-tree.txt
   --mustpass FILE   default tools/cts/gles3-mustpass.txt
