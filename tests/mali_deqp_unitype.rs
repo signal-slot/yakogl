@@ -80,6 +80,11 @@ const DIFFERS: &[&str] = &[];
 /// lowers them).
 const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
+/// The operand-form refusal: `other_cond55` passes the uniform guard since
+/// plan #377's lower-mixprec2-g1 (d66735bf0, the fp32 int sum beside fp16
+/// lanes) and stops at a lane's place in a sum.
+const FS_OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
+
 const REFUSED: &[(&str, &str)] = &[
     ("intuni_expr44", MEDIUMP_FS_UNIFORM),
     ("intuni_sconv26", MEDIUMP_FS_UNIFORM),
@@ -89,7 +94,7 @@ const REFUSED: &[(&str, &str)] = &[
     ("intuni_swizzle48", MEDIUMP_FS_UNIFORM),
     ("intuni_tex141", MEDIUMP_FS_UNIFORM),
     ("other_cond26", MEDIUMP_FS_UNIFORM),
-    ("other_cond55", MEDIUMP_FS_UNIFORM),
+    ("other_cond55", FS_OPERAND_FORM),
     ("other_expr29", MEDIUMP_FS_UNIFORM),
     ("other_sconv13", MEDIUMP_FS_UNIFORM),
     ("other_sconv48", MEDIUMP_FS_UNIFORM),
