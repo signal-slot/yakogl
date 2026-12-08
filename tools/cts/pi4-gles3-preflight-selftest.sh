@@ -4,7 +4,7 @@
 # pi4-gles3-preflight-selftest.sh - selftest of pi4-gles3-preflight.sh on a fake layout of empty stub files under
 # $TMPDIR (removed at the end): all good, an image missing, an image with rc=1, an image from another commit,
 # a dirty build, a row range past the table end, BOARD_UART unset, DEQP_MODULE=gles2, no stage 1; that BOARD_UART's
-# value never appears and that the script writes nothing. The worker's own env is replaced (env -i).
+# value never appears; the reterminal board (--board reterminal|cm4: console and host env, session dir name) and that the script writes nothing. The worker's own env is replaced (env -i).
 #   TMPDIR=<dir> tools/cts/pi4-gles3-preflight-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +18,7 @@ SHA=0123456789abcdef0123456789abcdef01234567
 SHORT=012345678
 SUM=0000000000000000000000000000000000000000000000000000000000000007
 rc=0
+XENV=()
 L=(A1 B1 C1) # the first three labels of the real table
 for l in "${L[@]}"; do grep -q "^# image $l:" "$HERE/pi4-gles3-tree.txt" || { echo "table has no image $l" >&2; exit 2; }; done
 
@@ -32,6 +33,7 @@ run() { # run <dir> <uart> <module> args...: output in $W/log, status in $rc
 	local d=$1 uart=$2 mod=$3; shift 3
 	local e=(PATH="$PATH" HOME="$W" DEQP_WORK="$d/work" ZEPHYR_WS="$d/ws" DEQP_MODULE="$mod")
 	if [ -n "$uart" ]; then e+=(BOARD_UART="$uart"); fi
+	e+=("${XENV[@]}")
 	env -i "${e[@]}" bash "$HERE/pi4-gles3-preflight.sh" --img-dir "$d/img" "$@" > "$W/log" 2>&1
 	rc=$?
 }
@@ -101,6 +103,30 @@ expect "backwards rows is a usage error" 2 "usage:"
 env -i PATH="$PATH" bash "$HERE/pi4-gles3-preflight.sh" > "$W/log" 2>&1; rc=$?
 expect "no environment fails with FAIL lines" 1 "FAIL DEQP_WORK is not set"
 if grep -qi 'traceback' "$W/log"; then echo "  FAIL traceback with no environment"; fails=$((fails + 1)); fi
+
+# the reterminal board: console from RETERMINAL_UART / RETERMINAL_CONSOLE_LOG / BOARD_UART, host, session name
+XENV=(RETERMINAL_HOST="$UARTVAL-host" RETERMINAL_CONSOLE_LOG="$UARTVAL-log")
+run "$W/a" "" gles3 --commit "$SHA" --rows 0-2 --board reterminal
+expect "reterminal, console log + host" 0 "preflight: all ok"
+grep -q "ok   reterminal console is set" "$W/log" || { echo "  FAIL reterminal console set line"; fails=$((fails + 1)); }
+grep -q "reterminal-pi4-gles3-01234567-rows00-02; measured on the reTerminal (CM4)" "$W/log" \
+	|| { echo "  FAIL reterminal session dir note"; fails=$((fails + 1)); }
+grep -q "records/reterminal/" "$W/log" || { echo "  FAIL records/reterminal note"; fails=$((fails + 1)); }
+XENV=(RETERMINAL_HOST=h RETERMINAL_UART="$UARTVAL")
+run "$W/a" "" gles3 --commit "$SHA" --rows 0-2 --board cm4
+expect "cm4 alias, RETERMINAL_UART" 0 "preflight: all ok"
+XENV=(RETERMINAL_HOST=h)
+run "$W/a" "" gles3 --commit "$SHA" --rows 0-2 --board reterminal
+expect "reterminal without console" 1 "FAIL reterminal console is unset"
+XENV=(RETERMINAL_UART="$UARTVAL")
+run "$W/a" "" gles3 --commit "$SHA" --rows 0-2 --board reterminal
+expect "reterminal without host" 1 "FAIL reterminal host is unset"
+XENV=()
+run "$W/a" "$UARTVAL" gles3 --commit "$SHA" --rows 0-2 --board nope
+expect "unknown board is a usage error" 2 "bad --board"
+run "$W/a" "$UARTVAL" gles3 --commit "$SHA" --rows 0-2 --board pi4
+expect "pi4 board named explicitly" 0 "preflight: all ok"
+if grep -q reTerminal "$W/log"; then echo "  FAIL pi4 run mentions the reTerminal"; fails=$((fails + 1)); fi
 
 find "$W/a" | sort > "$W/after"
 if cmp -s "$W/before" "$W/after"; then echo "  ok   read-only (file listing unchanged)"
