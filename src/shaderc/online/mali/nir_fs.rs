@@ -1804,11 +1804,21 @@ pub struct Fs<'s> {
     /// The mediump shader holds a loop unrolled by the array it reads
     /// ([`read_trips`]): [`read16`]'s route.
     pub(super) read16: bool,
-    /// [`read16`]'s loop reads a uniform array by its counter
+    /// [`read16`]'s loop reads a `float` uniform array by its counter
     /// ([`uniform_read_by_counter`]): the front end's `peephole_select`
     /// speculates no uniform read, so each pass's guard stays a branch
-    /// for bifrost's call, as Mesa's ladder of deqp_loops2_fs_idx_uni_float.
+    /// for bifrost's call, as Mesa's ladder of deqp_loops2_fs_idx_uni_float
+    /// (a vector array's is [`Fs::uni_vec16`]).
     uni_read16: bool,
+    /// [`read16`]'s loop reads a vector of a uniform array by its counter
+    /// (`shaders.indexing.uniform_array.vec{2,3,4}_dynamic_loop_read_*`):
+    /// the front end's `peephole_select` speculates the reads and counts
+    /// each vector operation once, as NIR's vector instructions are, not
+    /// each of its lanes ([`nir::Nir::peephole_select`]'s `groups`, the
+    /// nodes' [`Fs::origin`]). With [`nir::PEEPHOLE_LIMIT_GL`] that flattens the
+    /// last two passes and the one past the end, and the second pass, which
+    /// would count 9, stays a branch (deqp_res_runtime_index_vec2_dyn_fs).
+    uni_vec16: bool,
     /// Each node's IR instruction (its place in NIR's order, [`keys`]).
     origin: &'s mut [u16],
     /// Each node's pass of the unrolled loop that made it (0 outside a
@@ -7191,7 +7201,14 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
                 matches!(*n, Node::Loop { body, .. } if read_trips(m, m.nodes_of(body)).is_some()
                 && !constant_bound(m, m.nodes_of(body))
                 && m.nodes_of(body).iter().any(|b| matches!(*b, Node::Instr(id)
-                    if matches!(m.instr(id), Some(ir::Op::LoadUniformIdx { .. })))))
+                    if matches!(m.instr(id), Some(ir::Op::LoadUniformIdx { comps: 1, .. })))))
+            }),
+        uni_vec16: !prec.highp
+            && m.nodes.iter().any(|n| {
+                matches!(*n, Node::Loop { body, .. } if read_trips(m, m.nodes_of(body)).is_some()
+                && !constant_bound(m, m.nodes_of(body))
+                && m.nodes_of(body).iter().any(|b| matches!(*b, Node::Instr(id)
+                    if matches!(m.instr(id), Some(&ir::Op::LoadUniformIdx { comps, .. }) if comps > 1))))
             }),
         cap_nodes: [0; 3 * nir::MAX_LOOPS],
         ncap: 0,
@@ -19579,19 +19596,38 @@ fn array_trips(m: &Module<'_>, nodes: &[Node], read: bool) -> Option<u32> {
 /// `find_array_access_via_induction` takes the uniform's deref as it takes
 /// a local array's (nir_loop_analyze.c:400-427), so Mesa unrolls it by the
 /// array's length, each pass behind its test on the bound, and one more
-/// past the end (deqp_loops2_fs_idx_uni_float). A vector element is not
-/// taken: its passes' selects are not lowered (docs/notes/
-/// mali-deqp-uniarray.md section 15).
+/// past the end (deqp_loops2_fs_idx_uni_float). A vector element is taken
+/// too: its passes' guards flatten by Mesa's count of vector operations
+/// ([`Fs::uni_vec16`]; deqp_res_runtime_index_vec2_dyn_fs,
+/// docs/notes/mali-deqp-uniarray.md section 17).
 fn uniform_read_by_counter(m: &Module<'_>, nodes: &[Node], counter: &impl Fn(ir::Src) -> bool) -> Option<u32> {
     nodes.iter().find_map(|n| match *n {
         Node::Instr(id) => match m.instr(id) {
-            Some(&ir::Op::LoadUniformIdx { len, index, comps: 1, .. }) if len > 0 && counter(index) => {
-                Some(u32::from(len))
-            }
+            Some(&ir::Op::LoadUniformIdx { len, index, .. }) if len > 0 && counter(index) => Some(u32::from(len)),
             _ => None,
         },
         _ => None,
     })
+}
+
+/// [`read_trips`] of a loop body `nodes` that reads a uniform array by its
+/// counter ([`uniform_read_by_counter`]), not a local one: the vertex
+/// walk's guarded unroll (nir.rs [`super::nir::VsLadder`]).
+pub(super) fn uniform_read_trips(m: &Module<'_>, nodes: &[Node]) -> Option<u32> {
+    let Some(&Node::If { cond, then_, else_ }) = nodes.iter().find(|n| !matches!(n, Node::Instr(_))) else {
+        return None;
+    };
+    if then_.len != 0 || m.nodes_of(else_) != [Node::Break] {
+        return None;
+    }
+    let Some(&ir::Op::Alu(AluOp::Ilt, [a, b, _])) = m.def(cond.val) else { return None };
+    let Some(&ir::Op::LoadLocal { local: ctr, index: None, .. }) = m.def(a.val) else { return None };
+    if matches!(m.def(b.val), Some(ir::Op::ConstI32(_))) {
+        return None;
+    }
+    let counter =
+        |s: ir::Src| matches!(m.def(s.val), Some(&ir::Op::LoadLocal { local, index: None, .. }) if local == ctr);
+    uniform_read_by_counter(m, nodes, &counter).filter(|&l| l as usize <= MAX_UNROLL_ITERATIONS)
 }
 
 /// The body `nodes` of a loop reads an element of a local array (the
@@ -20822,6 +20858,66 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
     Ok(())
 }
 
+/// The phis of [`Fs::uni_vec16`]'s kept passes, paired as [`vectorize16`]
+/// pairs operations: NIR's phi of a mediump `vec2` is one vector, which
+/// `nir_lower_phis_to_scalar` leaves whole and `bi_vectorize_filter` keeps
+/// at two fp16 lanes. Two one-lane fp16 phis of one block whose sources
+/// are, each, the low and the high half of one value (a pair of selects,
+/// an fp16 uniform's word) or two constants become one phi of two lanes
+/// where the first stood, its readers reading lane 0 and the second's
+/// lane 1. Its copies out of SSA are then one `MOV.i32` of the word a join
+/// (deqp_res_runtime_index_vec2_dyn_fs: `MOV.i32.reconverge r0, u2.w0`,
+/// the pair's `IADD_IMM.i32.reconverge r0, 0x0, #0x0`).
+fn pair_phis16(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    let half = |b: u32| super::select::f16_rtne(b).map(u32::from).ok_or(MaliError::Fp16Inexact);
+    let one = |f: &Fs<'_>, id: usize| matches!(f.nir.nodes[id], NirNode { kind: Kind::Phi, bits: 16, width: 1, .. });
+    /* the sources of a pair, or None: lane 0 of a value's low half and its
+     * high half, or two constants */
+    let joined = |f: &Fs<'_>, p: Val, q: Val| -> Result<Option<Val>, MaliError> {
+        Ok(match (p, q) {
+            (Val::Const(a), Val::Const(b)) => Some(Val::Const(half(a)? | half(b)? << 16)),
+            (Val::Lane(n, _), Val::Lane(..)) => {
+                let same = lane_key(f, p).is_some() && lane_key(f, p) == lane_key(f, q);
+                (same && lane_half(f, p) == Some(0) && lane_half(f, q) == Some(1)).then_some(Val::Lane(n, 0))
+            }
+            _ => None,
+        })
+    };
+    let mut k = 0;
+    while k < f.nir.len {
+        let a = f.nir.order[k] as usize;
+        k += 1;
+        if !one(f, a) {
+            continue;
+        }
+        let x = f.nir.nodes[a];
+        let mut found = None;
+        for j in k..f.nir.len {
+            let b = f.nir.order[j] as usize;
+            if !one(f, b) || f.nir.block[b] != f.nir.block[a] {
+                continue;
+            }
+            let y = f.nir.nodes[b];
+            if let (Some(s0), Some(s1)) = (joined(f, x.src[0], y.src[0])?, joined(f, x.src[1], y.src[1])?) {
+                found = Some((j, b, [s0, s1, Val::Undef]));
+                break;
+            }
+        }
+        let Some((j, b, src)) = found else { continue };
+        f.nir.nodes[a] = NirNode { kind: Kind::Phi, src, bits: 16, width: 2 };
+        for id in 0..f.nir.n {
+            for s in f.nir.nodes[id].src.iter_mut() {
+                if *s == Val::Lane(b as u16, 0) {
+                    *s = Val::Lane(a as u16, 1);
+                }
+            }
+        }
+        f.nir.order.copy_within(j + 1..f.nir.len, j);
+        f.nir.len -= 1;
+    }
+    Ok(())
+}
+
 /// `fmul(a, 2.0)` -> `fadd(a, a)` (bifrost_nir_algebraic.py:31, the late
 /// rules, [`nir::late_rules`]) on the fp16 nodes [`vectorize16`] left, whose
 /// constants are fp16 halves by then: a pair whose constant is 2.0 in both
@@ -21580,9 +21676,10 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
     }
     let mut inots = f.nir.inverted_guards();
     f.nir.invert_ladder(&mut inots, read16(f))?;
-    f.nir.peephole_select(nir::PEEPHOLE_LIMIT_GL, !f.uni_read16, &inots);
+    let groups = f.uni_vec16.then_some((&*f.origin, &*f.pass));
+    f.nir.peephole_select(nir::PEEPHOLE_LIMIT_GL, !f.uni_read16, &inots, groups);
     f.nir.invert_guards(&inots)?;
-    f.nir.peephole_select(nir::PEEPHOLE_LIMIT, false, &[false; nir::MAX_IFS]);
+    f.nir.peephole_select(nir::PEEPHOLE_LIMIT, false, &[false; nir::MAX_IFS], None);
     /* a `textureSize`'s null test kept as a branch (its side loads the
      * depth or the layer count, [`Fs::tex_size`]) in a mediump shader: no
      * reference (texmore_46 and texmore_48 are highp) */
@@ -21619,6 +21716,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             linked = true;
         }
         vectorize16(f)?;
+        if f.uni_vec16 {
+            pair_phis16(f)?;
+        }
         /* a colour lane the pairing moved to its pair's high half, as the
          * stores' sources moved (`vec3(not(bvec3))`'s `float(b)` lanes, one
          * two-lane `B2f.16`; deqp_irindex4_u2_*: `FCMP_OR.v2f16.ge.f1 r0,
