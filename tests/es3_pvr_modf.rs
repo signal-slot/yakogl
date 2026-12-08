@@ -37,6 +37,8 @@
 //!
 //! gate: test host-test,gpu-powervr,shaderc-online
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 use yakogl::backend::{GlesDraw, GlesDrawTarget, GLES_SURF_R32UI, GLES_SURF_RG32UI, GLES_SURF_RGBA32UI};
 use yakogl::pvr::backend::int_targets_drawn;
