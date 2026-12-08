@@ -15009,13 +15009,23 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * r1^.h00, 0x0.neg`, then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`;
          * deqp_fsunires_mat2_div_mat2). Beside a varying's lane
          * (deqp_fsunires_mat4_compmult_dyn) Mesa draws other words, so the
-         * uniform's refusal stays */
-        (Some((Alu::Fmul, sa)), Some((Alu::Fmul, sb)))
-            if (0..2).any(|k| {
-                matrix_halves(f, ubo, sa[k], sb[k])
-                    && f.input_lane(sa[1 - k]).is_none()
-                    && f.input_lane(sb[1 - k]).is_none()
-            }) =>
+         * uniform's refusal stays, unless both products read the same
+         * varying lane (deqp_misc_res3_mul_lowp_vec2_mat2's `v * m`: per
+         * column `FMA.v2f16 r1, r0.h11, u2.w0.h11, 0x0.neg` then
+         * `FMA.v2f16 r1, r0.h00, u2.w0.h00, r1^.h00`, the columns' lanes
+         * then `MKVEC.v2i16 r0, r1.h0, r0^.h0`). Two `ffma`s of the same
+         * are the same lanes alone (deqp_misc_res3_mul_lowp_vec3_mat3) */
+        (Some((op @ (Alu::Fmul | Alu::Ffma), sa)), Some((o2, sb)))
+            if o2 == op
+                && (0..2).any(|k| {
+                    matrix_halves(f, ubo, sa[k], sb[k])
+                        && (sa[1 - k] == sb[1 - k]
+                            && f.input_lane(sa[1 - k])
+                                .is_some_and(|(l, _)| f.mat_col.checked_shr(u32::from(l)).is_none_or(|m| m & 3 == 0))
+                            || op == Alu::Fmul
+                                && f.input_lane(sa[1 - k]).is_none()
+                                && f.input_lane(sb[1 - k]).is_none())
+                }) =>
         {
             let x = lane_tree(f, pr, a, pair, ubo)?;
             let y = lane_tree(f, pr, b, pair, ubo)?;
@@ -16497,6 +16507,64 @@ fn pair_node(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
     Ok(x)
 }
 
+/// `fadd(v, i)` of `v` a chain of one to three `ffma`s down to an `fmul`,
+/// each used once, the product's factors and `i` no constants: the
+/// chain's (factor, factor) terms from the outermost, and their count.
+/// `reassoc_fma_optimizations` (nir_opt_algebraic.py, the `~fadd` rules
+/// of three, two and one `ffma`) makes it `ffma(a, b, ffma(c, d, ..
+/// ffma(g, h, i)))`, `i` the last product's addend
+/// (deqp_misc_res3_mul_lowp_vec4_mat4's `res.z + res.w`: the chain of
+/// `res.w` first, then `FMA.v2f16 r4, r1.h11, u4.w1.h11, r4^.h00` and the
+/// three `FMA`s of `res.z` onto it). The other order of the sum is the
+/// rules' commuted match, not taken here. Two chains whose last products
+/// read adjacent components of one uniform row by the same value were one
+/// vector `ffma` in Mesa (a matrix times a vector, its columns' lanes:
+/// deqp_unitype_fsmat4_mediump's `res.z + res.w` is `FADD.v2f16 r0,
+/// r0^.h00, r0^.h11` of one word), which the rules do not match.
+fn fma_chain(f: &Fs<'_>, v: Val, i: Val) -> Option<([(Val, Val); 4], usize)> {
+    if matches!(i, Val::Const(_) | Val::Undef) {
+        return None;
+    }
+    let last = |mut v: Val| loop {
+        match f.alu_of(v) {
+            Some((Alu::Ffma, [_, _, r])) => v = r,
+            Some((Alu::Fmul, [p, q, _])) => break Some((p, q)),
+            _ => break None,
+        }
+    };
+    if let (Some((p, q)), Some((r, s))) = (last(v), last(i)) {
+        let adjacent =
+            |x: Val, y: Val| matches!((f.uniform_dword(x), f.uniform_dword(y)), (Some(d), Some(e)) if e == d + 1);
+        if (p == r && adjacent(q, s))
+            || (q == s && adjacent(p, r))
+            || (p == s && adjacent(q, r))
+            || (q == r && adjacent(p, s))
+        {
+            return None;
+        }
+    }
+    let mut terms = [(Val::Undef, Val::Undef); 4];
+    let mut n = 0;
+    let mut v = v;
+    loop {
+        if !f.used_once(v) {
+            return None;
+        }
+        match f.alu_of(v)? {
+            (Alu::Ffma, [p, q, r]) if n < 3 => {
+                terms[n] = (p, q);
+                n += 1;
+                v = r;
+            }
+            (Alu::Fmul, [p, q, _]) if n > 0 && !matches!(p, Val::Const(_)) && !matches!(q, Val::Const(_)) => {
+                terms[n] = (p, q);
+                return Some((terms, n + 1));
+            }
+            _ => return None,
+        }
+    }
+}
+
 /// Lane `v` of the colour alone ([`lane_word`]) as nodes of one lane: the
 /// fmuls and fadds of texels and constants, an fadd of a product fused as
 /// [`vectorise`] fuses it (texmore_2.stderr: `%9 = fmul %6.z, 0.25`,
@@ -16777,6 +16845,19 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * scaled for Y ([`deriv_operand`]): the rows `(Fddx, 16, 1)`,
          * `(Fddy, 16, 1)` */
         (Some((op, s)), ..) if is_deriv(op) => P::Op(op, [deriv_operand(f, pr, s[0], pair, ubo, true)?, 0, 0]),
+        /* the sum of a chain of `ffma`s down to an `fmul` and another
+         * value: reassociated, the value the last product's addend
+         * ([`fma_chain`]) */
+        (Some((Alu::Fadd, s)), ..) if fma_chain(f, s[0], s[1]).is_some() => {
+            let (terms, n) = fma_chain(f, s[0], s[1]).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let mut acc = lane_tree(f, pr, s[1], pair, ubo)?;
+            for &(p, q) in terms[..n].iter().rev() {
+                let x = lane_tree(f, pr, p, pair, ubo)?;
+                let y = lane_tree(f, pr, q, pair, ubo)?;
+                acc = lone_node(pr, P::Op(Alu::Ffma, [x, y, acc]), place)?;
+            }
+            return Ok(acc);
+        }
         (Some((Alu::Fadd, s)), ..) => {
             let x = lane_tree(f, pr, s[0], pair, ubo)?;
             let y = lane_tree(f, pr, s[1], pair, ubo)?;

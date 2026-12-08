@@ -60,6 +60,10 @@ const LOWERED: &[&str] = &[
      * words, each lane alone and the word packed (nir_fs.rs
      * `matrix_halves`), byte-equal */
     "mat2_div_mat2",
+    /* plan #326 lower-res3-select-2: two products of a matrix's halves by
+     * one varying lane, and two `ffma`s of the same, each lane alone
+     * (nir_fs.rs `vectorise`, `matrix_halves`) */
+    "vec3_mat3_mul",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -80,7 +84,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("rsg_tex65", TEXT_FSU),
     ("struct_loop_array", TEXT_FSU),
     ("struct_sampler_array", TEXT_FSU),
-    ("vec3_mat3_mul", TEXT_FSU),
 ];
 
 /// The refusal after plan #377 lower-fsunif-mat: the products of the
@@ -325,9 +328,8 @@ fn struct_sampler_array() {
 /// `shaders.matrix.mul.uniform_mediump_vec3_mat3_fragment`: a varying times
 /// a `uniform mediump mat3` (each column two words, the last half unused;
 /// nine `FMA.v2f16` reading single halves in place).
-/// Shape B3, step FR4 (`nir_fs.rs:12375`).
+/// Shape B3, lowered by plan #326 lower-res3-select-2.
 #[test]
-#[ignore = "refused (FsUniform: fp16 halves of two words of one matrix); pinned by refusals_pinned"]
 fn vec3_mat3_mul() {
     assert_matches("vec3_mat3_mul");
 }
