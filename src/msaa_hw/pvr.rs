@@ -28,10 +28,10 @@
 //! 3. Load the store in the next kick as a TPU image of [`smpcnt`] samples
 //!    ([`tex_image_word0_smpcnt_bits`]) at the full sample rate
 //!    ([`load_sample_rate`]).
-//! 4. Depth/stencil stays in the ISP's 2x2-scaled plane of [`ds_bytes`];
-//!    its resolve takes the word [`ds_sample0_word`] names, not the PBE
-//!    ((f2): Mesa resolves Z/S with a transfer pass; which sample that word
-//!    holds is **board only**, (e)6).
+//! 4. Depth/stencil stays in the ISP's plane of [`ds_bytes`] (4 words a
+//!    pixel at 4x, a pixel's samples side by side, measured on the AM62P);
+//!    its resolve takes the word [`ds_sample0_word`] names (sample 0), not
+//!    the PBE ((f2): Mesa resolves Z/S with a transfer pass).
 //!
 //! **Unmeasured on the board** (#1289, (e)8): that the PBE's unresolved
 //! layout is the TPU's `smpcnt` layout over the same stride, and the order
@@ -265,9 +265,10 @@ pub const ZLS_TILE: u32 = 32;
 /// Bytes a depth/stencil sample: packed D24S8, 4 bytes a pixel (`src/pvr/backend.rs:721-722`).
 pub const DS_BYTES_PER_SAMPLE: u64 = 4;
 
-/// The ISP's scale of a frame of `samples`: `(x, y)` samples a pixel spans,
-/// 2 by 2 at 4x, 1 by 2 at 2x (`ds_sample0`, `src/pvr/backend.rs:5331-5336`;
-/// `ds_bytes` `:5344-5349`).
+/// The ISP's scale of a frame of `samples`, as a plane size: `(x, y)`
+/// factors on the aligned width and height, 2 by 2 at 4x, 1 by 2 at 2x
+/// (`ds_bytes`, `src/pvr/backend.rs`). Only the byte count: at 4x the words
+/// are 4 a pixel side by side ([`ds_sample0_word`]), not a 2-by-2 image.
 pub const fn isp_scale(samples: u32) -> (u32, u32) {
     match samples {
         4 => (2, 2),
@@ -290,13 +291,18 @@ pub const fn ds_bytes(w: u32, h: u32, samples: u32) -> Option<u64> {
 }
 
 /// The D24S8 word a resolve reads for pixel (x, y) of a `w`-wide target at
-/// `samples`: the top-left of its spread, the row the ZLS-aligned width
-/// times the x scale (`ds_sample0`, `src/pvr/backend.rs:5331-5340`). Which
-/// sample the hardware stores there is **board only** (note (e)6).
+/// `samples`: sample 0 of the pixel (`ds_sample0`, `src/pvr/backend.rs`).
+/// At 4x a pixel's four samples are four consecutive words, pixels
+/// row-linear at the ZLS-aligned width: word `(y * aw + x) * 4`, measured on
+/// the AM62P (plan #337 item probe-msaa-ds). 2x keeps the 1-by-2 model
+/// (BOARD-UNVERIFIED; the GL core stores 2 samples as 4).
 pub const fn ds_sample0_word(w: u32, samples: u32, x: u32, y: u32) -> u64 {
-    let (sx, sy) = isp_scale(samples);
-    let row = (w.div_ceil(ZLS_TILE) as u64) * (ZLS_TILE as u64) * (sx as u64);
-    (y as u64) * (sy as u64) * row + (x as u64) * (sx as u64)
+    let aw = (w.div_ceil(ZLS_TILE) as u64) * (ZLS_TILE as u64);
+    match samples {
+        4 => ((y as u64) * aw + (x as u64)) * 4,
+        2 => (y as u64) * 2 * aw + (x as u64),
+        _ => (y as u64) * aw + (x as u64),
+    }
 }
 
 #[cfg(test)]
@@ -409,9 +415,9 @@ mod tests {
         assert_eq!(ds_bytes(64, 64, 2), Some(64 * 128 * 4));
         assert_eq!(ds_bytes(33, 1, 1), Some(64 * 32 * 4));
         assert_eq!(ds_bytes(33, 1, 4), Some(128 * 64 * 4));
-        // sample 0's word: (2x, 2y) of the 4x plane, (x, y) of the 1x one.
+        // sample 0's word: 4 words a pixel at 4x (board layout), (x, y) at 1x.
         assert_eq!(ds_sample0_word(64, 1, 3, 5), 5 * 64 + 3);
-        assert_eq!(ds_sample0_word(64, 4, 3, 5), 10 * 128 + 6);
+        assert_eq!(ds_sample0_word(64, 4, 3, 5), (5 * 64 + 3) * 4);
         assert_eq!(ds_sample0_word(64, 2, 3, 5), 10 * 64 + 3);
         // the last pixel's word lies inside the plane.
         for s in [1, 2, 4] {

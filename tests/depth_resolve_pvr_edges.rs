@@ -13,8 +13,8 @@
 //!   beside it still converting by the rule;
 //! * the multisampled layout, with `msaa-fbo`: a request of 2 or 3 samples is
 //!   stored as 4x (`msaa::stored_samples`), and its depth and stencil are
-//!   sample 0 (the word at (2x, 2y) of rows twice the ZLS-tile-aligned
-//!   width), bit for bit against `ds_retention::unorm24_depth` and
+//!   sample 0 (word `(y * aw + x) * 4`, a pixel's 4 samples side by side at
+//!   the ZLS-tile-aligned width `aw`, as the AM62P stores them), bit for bit against `ds_retention::unorm24_depth` and
 //!   `word >> 24`; without it (the PowerVR's `max_samples` 0), 2 to 4 samples
 //!   are GL_INVALID_OPERATION and 1 sample resolves by the one-sample rule.
 //!
@@ -854,12 +854,14 @@ mod backend {
 
     /* ---- the rule ---------------------------------------------------------------- */
 
-    /// The word pixel (x, y) of a one-sample or 4x (2 by 2) buffer reads, as
-    /// the rows are written: linear at the ZLS-tile-aligned width.
+    /// The word pixel (x, y) of a one-sample or 4x buffer reads, as the rows
+    /// are written: pixels linear at the ZLS-tile-aligned width, 4 words a
+    /// pixel at 4x (its samples side by side, the board's layout) of which
+    /// sample 0 is the first.
     fn word_at(t: &Target, fence: i64, x: u32, y: u32) -> u32 {
-        let s = if t.samples == 4 { 2 } else { 1 };
-        let row = t.w.div_ceil(32) as usize * 32 * s;
-        zls_word(fence, y as usize * s * row + x as usize * s)
+        let s = if t.samples == 4 { 4 } else { 1 };
+        let aw = t.w.div_ceil(32) as usize * 32;
+        zls_word(fence, (y as usize * aw + x as usize) * s)
     }
 
     fn resolve_depth(id: u32, w: u32, h: u32, pitch: u32) -> (i32, Vec<u32>) {
@@ -987,8 +989,8 @@ mod backend {
         release(t);
     }
 
-    /// A request of 2 or 3 samples is a 4x buffer: sample 0, the word at
-    /// (2x, 2y) of rows twice the aligned width, for widths on and off the tile.
+    /// A request of 2 or 3 samples is a 4x buffer: sample 0, word `(y * aw +
+    /// x) * 4` (4 words a pixel), for widths on and off the tile.
     /// The PowerVR keeps 4x framebuffer objects only with `msaa-fbo`.
     #[cfg(feature = "msaa-fbo")]
     fn multisample_requests() {

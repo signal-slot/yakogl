@@ -22,9 +22,9 @@
 //! * glBlitFramebuffer from it waits for that kick and copies the resolved
 //!   colour (the fake GPU below writes it where the first emit points).
 //! * The depth/stencil blit reads one sample a pixel of the 4x plane (the
-//!   word at (2x, 2y) of the ISP's 2-by-2 scaled image, row-linear at its
-//!   aligned width): which sample that is on the BXS-4-64 is BOARD-UNVERIFIED
-//!   (note (e) open point 6), ES 3.0 4.3.3 leaves it to the implementation.
+//!   first of the pixel's 4 words side by side, word `(y * aw + x) * 4`,
+//!   the layout measured on the AM62P by plan #337 item probe-msaa-ds);
+//!   ES 3.0 4.3.3 leaves the sample to the implementation.
 //! * Two colour attachments at 4x are refused by name (GL_INVALID_OPERATION).
 //!
 //! Without `msaa-fbo` (opt-in: a hardware-facing change, BOARD-UNVERIFIED)
@@ -45,6 +45,7 @@
 //! Not built with `report-es2`.
 //!
 //! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-powervr,shaderc-online,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",
@@ -127,11 +128,12 @@ fn with_platform<R>(f: impl FnOnce(&mut Platform) -> R) -> R {
 }
 
 /// The ZLS tile (`ZLS_TILE` in src/pvr/backend.rs): a depth/stencil
-/// buffer's rows are its width aligned to it, doubled at 4x.
+/// buffer's rows are its width aligned to it, 4 words a pixel at 4x.
 const ZLS_TILE: u32 = 32;
 
 /// The D24S8 word the "GPU" stores at (X, Y) of a depth/stencil buffer, in
-/// the buffer's own coordinates (the ISP's 2-by-2 scaled image at 4x): a
+/// the buffer's own coordinates (at 4x X is 4 * x + sample, a pixel's
+/// samples side by side as the BXS-4-64 stores them): a
 /// depth that differs per word in bits 23..0 and a stencil byte (31..24)
 /// that differs too, never 0.
 fn ds_word(x: u32, y: u32) -> u32 {
@@ -188,9 +190,10 @@ unsafe extern "C" fn p_gpu_write(mem: *mut OsalGpuMem, off: usize, src: *const c
 unsafe extern "C" fn p_cache(_cpu: *mut c_void, _n: usize) {}
 
 /// The "GPU": a kick that stores depth leaves `ds_word` in every word of
-/// its depth/stencil buffer, rows the target's ZLS-aligned width (twice that
-/// at 4x) apart; a 4x kick writes `paint` over the surface of its first
-/// emit, as the PBE's `downscale` store resolves into it.
+/// its depth/stencil buffer, rows the target's ZLS-aligned width (4 words a
+/// pixel at 4x, its samples side by side) apart; a 4x kick writes `paint`
+/// over the surface of its first emit, as the PBE's `downscale` store
+/// resolves into it.
 unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     if len != size_of::<PvrRenderKick>() {
         return -22;
@@ -200,7 +203,10 @@ unsafe extern "C" fn p_submit(kick: *const c_void, len: usize) -> i64 {
     with_platform(|p| {
         p.fence += 1;
         p.kicks.push(k);
-        let scale = if k.samples == 4 { 2 } else { 1 };
+        /* 4x: a pixel's 4 samples are 4 words side by side (the board's
+         * layout, plan #337 probe-msaa-ds), so word X of a row is sample
+         * X % 4 of pixel X / 4 */
+        let scale = if k.samples == 4 { 4 } else { 1 };
         let row = (k.width.div_ceil(ZLS_TILE) * ZLS_TILE * scale) as usize;
         let zs = k.frag.isp_zload_store_base;
         let stores = zs != 0 && k.frag.isp_zlsctl & ZLSCTL_FORCEZSTORE != 0;
@@ -951,9 +957,8 @@ fn blit_resolve_copies_the_resolved_colour() {
 }
 
 /// The depth/stencil blit from a 4x D24S8 reads one sample a pixel: the
-/// word at (2x, 2y) of the 4x buffer (the ISP's 2-by-2 scaled image,
-/// row-linear at twice the aligned width). BOARD-UNVERIFIED: which sample the
-/// BXS-4-64 stores there.
+/// first of the pixel's 4 words of the 4x buffer (its samples side by side,
+/// pixels row-linear at the aligned width: the board's layout).
 #[cfg(feature = "msaa-fbo")]
 #[test]
 fn depth_stencil_blit_reads_one_sample_a_pixel() {
@@ -985,7 +990,7 @@ fn depth_stencil_blit_reads_one_sample_a_pixel() {
     for y in 0..h {
         for x in 0..w {
             let i = (y * w + x) as usize;
-            let want = ds_word(2 * x, 2 * y);
+            let want = ds_word(4 * x, y);
             assert_eq!((depth[i] * MAXD).round() as u32, want & 0xff_ffff, "depth at ({x}, {y})");
             assert_eq!(u32::from(stencil[i]), want >> 24, "stencil at ({x}, {y})");
         }

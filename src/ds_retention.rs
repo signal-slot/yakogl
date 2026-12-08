@@ -231,7 +231,8 @@ pub fn fill_stencil_rows(dst: &mut [u8], w: u32, h: u32, pitch: u32, v: u8) {
 /// Convert destination row `y` of `n` texels from its source words (`sy`
 /// source rows of `stride` words a row, every `sx`-th word): pixel (x, y)
 /// is the word at `y * sy * stride + x * sx`, as the PowerVR's `ds_sample0`
-/// has it. A source shorter than `n` words converts what it has. One word
+/// has it (at 4x `stride` is 4 words a pixel, `sx` 4, `sy` 1: a pixel's
+/// samples side by side). A source shorter than `n` words converts what it has. One word
 /// a pixel (`sx` 1) walks plain slices, which the compiler vectorises; a
 /// `step_by` there costs more than the conversion.
 #[inline(always)]

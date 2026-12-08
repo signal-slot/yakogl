@@ -8,9 +8,10 @@
 //! The rule, written out here ([`want_depth`], [`want_stencil`]) rather than
 //! taken from the code under test: the back end's packed D24S8 ZLS buffer
 //! holds depth in bits 23..0 and stencil in 31..24, rows linear at the width
-//! aligned to the 32-pixel ZLS tile. A 4x buffer is the ISP's scaled image
-//! (2 by 2) and pixel (x, y) reads sample 0, the word at (2x, 2y) of rows
-//! twice the aligned width. Depth texel (x, y) is
+//! aligned to the 32-pixel ZLS tile. A 4x buffer holds a pixel's 4 samples
+//! as 4 words side by side, pixels linear at the aligned width `aw` (the
+//! layout the AM62P stores, plan #337 item probe-msaa-ds), and pixel (x, y)
+//! reads sample 0, word `(y * aw + x) * 4`. Depth texel (x, y) is
 //! `ds_retention::unorm24_depth(word)` and stencil texel `word >> 24`, for
 //! x < min(w, buffer width) and y < min(h, buffer height); every other texel,
 //! the pitch padding included, is left as it was. A plane that holds only a
@@ -891,16 +892,18 @@ mod backend {
 
     /* ---- the rule ---------------------------------------------------------------- */
 
-    /// Index of the word pixel (x, y) of `t`'s buffer reads: rows linear at the
-    /// ZLS-tile-aligned width, sample 0 of a 4x (2 by 2) or 2x (1 by 2) buffer.
+    /// Index of the word pixel (x, y) of `t`'s buffer reads: pixels linear at
+    /// the ZLS-tile-aligned width `aw`; at 4x a pixel's 4 samples are 4 words
+    /// side by side (the board's layout) and it reads sample 0, word
+    /// `(y * aw + x) * 4`; at 2x (1 by 2, BOARD-UNVERIFIED) word `2y * aw + x`.
     fn word_index(t: &Target, x: u32, y: u32) -> usize {
-        let (sx, sy) = match t.samples {
-            4 => (2, 2),
-            2 => (1, 2),
-            _ => (1, 1),
-        };
-        let row = t.w.div_ceil(32) as usize * 32 * sx;
-        y as usize * sy * row + x as usize * sx
+        let aw = t.w.div_ceil(32) as usize * 32;
+        let (x, y) = (x as usize, y as usize);
+        match t.samples {
+            4 => (y * aw + x) * 4,
+            2 => y * 2 * aw + x,
+            _ => y * aw + x,
+        }
     }
 
     /// The word (x, y) of `t` was resolved from, or `None` outside the buffer.
@@ -1055,8 +1058,8 @@ mod backend {
         }
     }
 
-    /// A 4x packed renderbuffer: each texel is sample 0, the word at (2x, 2y)
-    /// of rows twice the aligned width. The PowerVR keeps 4x framebuffer
+    /// A 4x packed renderbuffer: each texel is sample 0, word `(y * aw + x) *
+    /// 4` (4 words a pixel). The PowerVR keeps 4x framebuffer
     /// objects only with `msaa-fbo`.
     #[cfg(feature = "msaa-fbo")]
     #[test]

@@ -8201,13 +8201,14 @@ fn spm_load_variant_blobs_match_their_generator() {
 }
 
 /// `ds_sample0`'s layout as the row resolves take it: the row stride (the
-/// ZLS-tile-aligned width, doubled at 4x), the 4x / 2x / 1x steps, the word
+/// ZLS-tile-aligned width, times 4 at 4x: 4 words a pixel, the board's
+/// layout), the 4x / 2x / 1x steps, the word
 /// count, and `None` (-EINVAL in the resolves) one byte short of it. With
 /// `crate::msaa_hw::pvr::ds_sample0_word` naming the same word for the last
 /// pixel, the rows read what the per-texel `at(x, y)` read.
 #[test]
 fn ds_sample0_gives_the_row_layout_the_resolves_read() {
-    for (samples, sx, sy) in [(1, 1, 1), (2, 1, 2), (4, 2, 2)] {
+    for (samples, sx, sy) in [(1, 1, 1), (2, 1, 2), (4, 4, 1)] {
         let (w, h) = (33u32, 5u32);
         let bytes = ds_bytes(w, h, samples).unwrap();
         let s = DsBuf { w, h, samples, mem: OsalGpuMem { size: bytes, ..OsalGpuMem::ZERO }, ..DsBuf::ZERO };
