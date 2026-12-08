@@ -4811,7 +4811,10 @@ zephyr_werror_image() {
   if ! (cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zephyr" \
     west build -p always -b "$board" -d "$root/$dir" "$src" -- \
     "-DZEPHYR_MODULES=$mods" "-DYAKOGL_DIR=$root" -DYAKOGL_WERROR=ON "$@") >"$log" 2>&1 </dev/null; then
-    grep -E 'error:|Error ' "$log" | head -20
+    # The whole log is the row's output: build/check-fail/ keeps it in the
+    # CI's artifact, and its end (the lines check.sh prints) is the linker's
+    # or ninja's own message, which a grep for 'error:' dropped (issue #25613).
+    cat "$log"
     echo "(the whole log: $log)"
     return 1
   fi
