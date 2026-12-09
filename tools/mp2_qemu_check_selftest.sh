@@ -87,7 +87,7 @@ expect_lines() { # CASE: one line per input, in order, ok/missing only
   got=$(printf '%s\n' "$out" | while read -r s n _; do echo "$n"; done | paste -sd' ')
   [ "$got" = "${names[*]}" ]
   check "$1: one line per input in order" $? "got '$got'"
-  ! printf '%s\n' "$out" | grep -Ev '^(ok|missing) +[^ ]+ +[^ ]' > /dev/null
+  ! grep -Ev '^(ok|missing) +[^ ]+ +[^ ]' <<<"$out" > /dev/null
   check "$1: every line is 'ok|missing NAME DETAIL'" $? "$out"
 }
 
@@ -101,7 +101,7 @@ for n in qemu-system-aarch64 python3 mke2fs sfdisk truncate sha256sum dd make; d
 done
 expect all aarch64-cross ok "aarch64-linux-gnu-"
 expect all u-boot-v2023.10 ok "$work/uboot"
-[ "$(printf '%s\n' "$out" | grep -c '^ok ')" -eq "${#names[@]}" ]
+[ "$(grep -c '^ok ' <<<"$out")" -eq "${#names[@]}" ]
 check "all: ${#names[@]} ok lines" $?
 
 # 2. Nothing present.
@@ -122,7 +122,7 @@ for t in python3 mke2fs sfdisk truncate sha256sum dd make; do
   run "$one:$base"
   expect_rc "no-$t" 1
   expect "no-$t" "$t" missing
-  [ "$(printf '%s\n' "$out" | grep -c '^missing ')" -eq 1 ]
+  [ "$(grep -c '^missing ' <<<"$out")" -eq 1 ]
   check "no-$t: exactly one missing line" $? "$out"
 done
 
