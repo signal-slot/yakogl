@@ -22,7 +22,8 @@
 #              slices) fails c1 with 'different commits' until one is retired.
 #
 #   c1  imx8mp-gles3-merge.py --check over the slice directories
-#       tools/cts/log/*-imx8mp-gles3-*-rows* exits 0 and prints
+#       tools/cts/log/*-imx8mp-gles3-*-rows* and *-x2-gles3-*-rows* (the
+#       name form from 2026-12-07) exits 0 and prints
 #       '133 entries with a record: OK'. A slice may be the Verdin's
 #       (board.sh imx8mp lines) or the Armadillo-X2's (board.sh x2 lines,
 #       kexec-dev: rows of this campaign by the owner's decision of
@@ -41,7 +42,7 @@
 #   c7  check-imx8mp-gles3-tree.py -q prints 'matched exactly once 42810'
 #       and OK.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
-#       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-* and
+#       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-*, *-x2-gles3-* and
 #       *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
 #       directories exits 0 (its rules are the stronger ones).
 #   p1  (not a c-check) git diff --stat of the protected paths since
@@ -130,10 +131,11 @@ shopt -s nullglob
 # both shapes: Verdin '<sha8>' and Armadillo-X2 'x2-<sha8>' ('--commit x2-<sha8>': X2 only)
 rows=()
 [ "$BOARDONLY" = x2 ] || rows+=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows*)
-rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows*)
+rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows* "$LOG"/*-x2-gles3-"$COMMIT"*-rows*)
 es2=("$LOG"/*-imx8mp-es2-*)
-gles3=("$LOG"/*-imx8mp-gles3-*)
-r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13)
+# a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, from 2026-12-07, <date>-x2-gles3-<sha8>-rows..
+gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
+r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
 shopt -u nullglob
 dirs=()
 for d in "${rows[@]}"; do
@@ -145,7 +147,7 @@ done
 for d in "${dirs[@]}"; do
 	b=$(basename "$d")
 	case $b in
-	*-imx8mp-gles3-x2-*) echo "slice $b: measured on the Armadillo-X2" ;;
+	*-imx8mp-gles3-x2-* | *-x2-gles3-*) echo "slice $b: measured on the Armadillo-X2" ;;
 	*)
 		if [ -f "$d/README.md" ] && grep -q 'board\.sh x2 e[0-9]* rc=' "$d/README.md"; then
 			echo "slice $b: measured on the Armadillo-X2"
@@ -161,14 +163,14 @@ done
 nx2=0 unmarked=
 for d in "${dirs[@]}"; do
 	case $(basename "$d") in
-	*-imx8mp-gles3-x2-*) ;;
+	*-imx8mp-gles3-x2-* | *-x2-gles3-*) ;;
 	*) [ -f "$d/README.md" ] && grep -q 'board\.sh x2 e[0-9]* rc=' "$d/README.md" || continue ;;
 	esac
 	nx2=$((nx2 + 1))
 	[ -f "$d/README.md" ] && grep -q 'measured on the Armadillo-X2' "$d/README.md" || unmarked="$unmarked $(basename "$d")"
 done
 if [ ${#dirs[@]} -eq 0 ]; then
-	res 1 FAIL "no slice directory matches tools/cts/log/*-imx8mp-gles3-*-rows*"
+	res 1 FAIL "no slice directory matches tools/cts/log/*-imx8mp-gles3-*-rows* or *-x2-gles3-*-rows*"
 elif [ -n "$unmarked" ]; then
 	res 1 FAIL "X2 slice README without 'measured on the Armadillo-X2':$unmarked"
 else
@@ -205,7 +207,7 @@ fi
 if [ ${#dirs[@]} -eq 0 ]; then
 	res 3 FAIL "no slice directories to report"
 elif [ -z "$DATE" ]; then
-	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
+	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-... or <YYYY-MM-DD>-x2-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
 else
 	out=$(tool imx8mp-gles3-report.py --date "$DATE" "${dirs[@]}" 2>&1)
 	rc=$?
