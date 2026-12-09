@@ -1,6 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
+#
 # imx8mp-gles3-finish-selftest.sh - runs imx8mp-gles3-finish.sh (--partial: the recorded slices are 56 of 133
 # entries) into $TMPDIR and checks that the rows of its notpass.tsv other than NoResult are the cases and statuses
 # the same slices' cases.tsv give (tools/cts/slices.py state over those slices alone), that compare.tsv has one row

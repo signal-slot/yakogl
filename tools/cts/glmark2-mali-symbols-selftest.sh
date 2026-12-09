@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# On its own fixtures. Host only; a part that needs GLMARK2_SRC or a C
+# compiler prints skip without it, never a gap.
+# gate-row: row: tools   glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair)
+# gate-row: run: no_board_env bash tools/cts/glmark2-mali-symbols-selftest.sh
+#
 # The self-test of tools/cts/glmark2-mali-symbols.sh: --from-dumps on the
 # fixtures of tools/cts/testdata/glmark2-mali-symbols/ (README.md there) and
 # mutations of the good set (a system libGL or Mesa NEEDed, a missing export, a
