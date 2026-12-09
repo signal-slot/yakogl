@@ -169,6 +169,13 @@ echo "ok: WDOG1 id draft (gc-wdog1-filtering-3d) and abort id via --events, X2 r
 # The committed map and table: every event id gets a draft; the srgb hang and the 3d WDOG1 ids name their entries.
 python3 -I "$tool" "$tmp/empty.tsv" --events > "$tmp/real.md"
 block "$tmp/real.md" gc-gpu-hang-fbo-srgb-blend | grep -q '^- Table entries: .*e13, e14, e15$' || fail "committed srgb hang entries"
+# The Cause line is the X2 measurement of entries 13-15 (rows14-16: no hang, every case has a result),
+# not a predicted hang; a case without a result there is still a hang candidate, which is why the id stays.
+block "$tmp/real.md" gc-gpu-hang-fbo-srgb-blend | grep -q '^- Cause: .*measured on the Armadillo-X2 at 9bc82915' ||
+  fail "committed srgb hang draft: the Cause line is not the X2 rows14-16 measurement"
+if block "$tmp/real.md" gc-gpu-hang-fbo-srgb-blend | sed -n 's/^- Cause: //p' | grep -qE 'predicted|not measured'; then
+  fail "committed srgb hang draft still predicts a hang"
+fi
 block "$tmp/real.md" gc-wdog1-filtering-3d | grep -qx -- '- Table entries: e58, e59, e60, e61, e62, e63, e64, e65, e66' || fail "committed wdog1 entries"
 for id in $(awk -F'\t' '!/^#/ && NF>=3 {print $1}' "$here/imx8mp-gles3-causes.tsv" | sort -u | grep -E '(^|-)(hang|wdog1|abort)(-|$)'); do
   grep -qx -- "- Cause id: $id" "$tmp/real.md" || fail "committed event id $id not drafted"
