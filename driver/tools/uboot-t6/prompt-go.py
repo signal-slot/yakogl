@@ -418,7 +418,7 @@ def run(fd, rec, name, size, crc, probe, image_wait, boot_wait=240, login_wait=1
     with open(os.path.join(rec, "uart.log"), "wb") as raw, \
             open(os.path.join(rec, "typed.log"), "w") as typed, \
             open(os.path.join(rec, "answers.txt"), "w") as ans:
-        con = P.Console(fd, raw, typed, gap, tool="prompt-go", back=back, quiet=30 * scale)
+        con = P.Console(fd, raw, typed, gap, tool="prompt-go", back=back, quiet=30 * scale, prompt_quiet=0.15 * scale)
 
         def say(msg):
             con.log(msg)
@@ -824,17 +824,13 @@ class FakeGo(P.FakeBoard):
         if not cmd.startswith("go "):
             return False
         if self.how == "silent":
-            end = time.monotonic() + 1.0
-            while time.monotonic() < end:
-                self.shell += self.key(0.1)  # anything typed now is a fault
+            self.until_tool_done()          # anything typed now is a fault
             return True
         self.out("## Starting application at 0x%08X ...\r\n" % LOAD)
         for l in self.lines:
             self.out(l + "\r\n")
         if self.how == "nologin":
-            end = time.monotonic() + 1.0
-            while time.monotonic() < end:
-                self.shell += self.key(0.1)
+            self.until_tool_done()
             return True
         # The image's PSCI reset: U-Boot again, its autoboot not answered.
         self.out("\r\nU-Boot SPL 2026.07\r\n\x1b[2KHit any key to stop autoboot:  1 ")
@@ -871,6 +867,7 @@ def self_test():
                 rc = run(slave, d, name, size, crc, probe, 1, boot_wait=3, login_wait=2, gap=0, scale=0.03,
                          back=flag if back else None)
             finally:
+                fake.tool_done.set()
                 sys.stdout.close()
                 sys.stdout = out
             fake.done.wait(5)
