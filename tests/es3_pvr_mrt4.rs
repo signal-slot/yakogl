@@ -153,7 +153,8 @@ fn pixout_writes(image: &[u8]) -> Vec<(u32, u32)> {
         .collect()
 }
 
-/// One tile-buffer store: the stored temp, the buffer's shared pair and the
+/// One tile-buffer store: the temp whose dword is moved after the address
+/// pair and stored, the buffer's shared pair and the
 /// `tiled_st_comp` offset its address was made from.
 #[derive(Debug, PartialEq, Eq)]
 struct Store {
@@ -192,6 +193,13 @@ fn tile_stores(image: &[u8]) -> Vec<Store> {
             .find(|g| names(g) == ["mbyp"] && group_dsts(g)[0] == Some(hi))
             .expect("the high dword's move");
         assert_eq!(group_srcs(mov)[0], Some(op(SHARED, lo.index + 1)), "the buffer's high dword");
+        /* the dword is in the register after the address pair (pco's
+         * `vec {lo, hi, data}`, what the BXS-4-64 stores), moved there from
+         * the temporary the output's code left it in */
+        assert_eq!(data, op(addr.bank, addr.index + 2), "the data after the address pair");
+        let put = gs[..i].iter().rev().find(|g| group_dsts(g)[0] == Some(data)).expect("the move of the stored dword");
+        assert_eq!(names(put), ["mbyp"], "the stored dword is moved, not computed");
+        let data = group_srcs(put)[0].expect("the moved temporary");
         assert_eq!(data.bank, TEMP);
         out.push(Store { data: data.index, sh: lo.index, comp: off.index });
     }

@@ -95,7 +95,7 @@ es300/layers2.frag: rows=6 code_bytes=6576
 es300/layersunused.frag: rows=6 code_bytes=1848
 es300/mrt2.frag: rows=4 code_bytes=680
 es300/mrt2.vert: rows=1 code_bytes=64
-es300/mrt3.frag: rows=4 code_bytes=720
+es300/mrt3.frag: rows=4 code_bytes=736
 es300/mrt3.vert: rows=1 code_bytes=24
 es300/texfetch.frag: rows=6 code_bytes=3616
 es300/texoffset.frag: rows=6 code_bytes=4480
