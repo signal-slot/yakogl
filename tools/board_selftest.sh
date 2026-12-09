@@ -2996,6 +2996,7 @@ case $cmd in
 *reboot*) echo rebooted >> "$st/log"; echo fake-boot-id-2 > "$st/bootid"; exit 0 ;;
 *shutdown* | *poweroff*) exit 99 ;;
 *boot_id*) cat "$st/bootid" ;;
+*lsblk*) echo 0 ;;
 "uname -n") echo pi5-fake-host ;;
 who | *SSH_CONNECTION*) ;;
 *vcgencmd*) echo throttled=0x0 ;;
@@ -3045,6 +3046,35 @@ check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), n
     eval '[ -z "$(ls -A "$S/p5b/fw")" ] && ! grep -q "^unknown" "$S/p5b/log" && ! grep -q "am62p_netboot_uart\|stty" "$S/p5.out"'
 check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
     eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
+
+# the same against a fake reTerminal (alias cm4): its console is the file the
+# agent's tool layer appends to while board.sh runs. The file holds an old
+# end line and an old verdict before the capture; a background writer appends
+# the run's lines after the reboot (CRLF, a line split across two appends, one
+# chunk appended twice). Only what follows the capture's start counts.
+mkdir -p "$S/rtb/fw" "$S/rtb/tmp" "$S/rtcon-live"
+echo fake-boot-id-1 > "$S/rtb/bootid"
+rtfeed="$S/rtcon-live/feed.console"
+printf 'rt: end old\r\nyk-record: 594b0401 ff403f80 35706c4e 04000258\r\nyk-record: 594b0202 00000602 00000001 00000000\r\nrt-fake login: \r\n' > "$rtfeed"
+env RETERMINAL_HOST=tester@rt-fake.example RETERMINAL_CONSOLE_LOG="$rtfeed" RETERMINAL_END_RE='^rt: end new' \
+    LOCK="$S/rt.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 RUN_BOUND=60 RETURN_BOUND=30 FAKE_P5="$S/rtb" PATH="$S/p5stub:$PATH" \
+    "$B" cm4 run "$S/img/reterminal.bin" "$S/rtlogs" rtlive > "$S/rt.out" 2>&1 &
+rtpid=$!
+for _ in $(seq 1 300); do grep -qx rebooted "$S/rtb/log" 2>/dev/null && break; kill -0 "$rtpid" 2>/dev/null || break; sleep 0.1; done
+sleep 3
+# nothing of the old text may have ended the run
+check "reterminal file-mode run: the old end line in the file does not end the run (still running after the reboot)" kill -0 "$rtpid"
+printf 'rt: boot\r\nrt: hal' >> "$rtfeed"; sleep 2.5
+printf 'f line\r\nrt: chunk\r\n' >> "$rtfeed"; sleep 2.5
+printf 'rt: chunk\r\nyk-record: 594b0401 ff403f80 35706c4e 04000258\r\nyk-record: 594b0202 00000001 00000001 00000000\r\nrt: end new\r\n' >> "$rtfeed"
+wait "$rtpid"; rtrc=$?
+RT_RD=$(ls -d "$S/rtlogs"/*/ 2>/dev/null | head -1); RT_RD=${RT_RD%/}
+check "reterminal file-mode run: ended by the new end line (end_seen=1), the new record's verdict=done (the old record's failed is not taken), rc 0, measured on the reTerminal, the board returned" \
+    eval '[ "$rtrc" = 0 ] && grep -qx rebooted "$S/rtb/log" && grep -qx "end_seen=1" "$RT_RD/meta.txt" && grep -q "^board.sh reterminal rtlive rc=0 verdict=done .*result=record:APP .*measured_on=reTerminal(CM4)" "$S/rt.out"'
+check "reterminal file-mode run: console.txt holds the new lines (CR dropped, the split line whole, the repeated chunk twice) and none of the old text" \
+    eval '[ "$(sed -E "s/^[0-9]{2}:[0-9]{2}:[0-9]{2} //" "$RT_RD/console.txt" | tr "\n" "|")" = "rt: boot|rt: half line|rt: chunk|rt: chunk|yk-record: 594b0401 ff403f80 35706c4e 04000258|yk-record: 594b0202 00000001 00000001 00000000|rt: end new|" ] && ! grep -aq "old\|00000602" "$RT_RD/console.txt"'
+check "reterminal file-mode run: the old verdict line is not this run's text (the capture started at the old end)" \
+    eval '! grep -q "verdict=failed" "$S/rt.out" && grep -qE "^console_file_start=.* offset 126$" "$RT_RD/meta.txt"'
 
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
 # its own stubs: any of them running is a failure of --dry-run
