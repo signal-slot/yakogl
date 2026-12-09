@@ -146,5 +146,34 @@ want "tally: the stage-1 block is printed with the cases seen (Pass 4 of the two
 echo "== 3. no address, host name or console path in the output or the records"
 want "path, host and user appear nowhere" \
     '! grep -rqF "$feed" "$D/tree.out" "$D/rec" && ! grep -rq "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec"' "$(grep -rl "board.invalid\|board-fake-host\|tester@" "$D/tree.out" "$D/rec")"
+echo "== 4. pi4-console-scan.py on a reTerminal (CM4) transcript copied from a console file"
+S=$HERE/pi4-console-scan.py
+sd=$D/2026-12-09-reterminal-pi4-gles3-a
+mkdir -p "$sd"
+{ # Linux login and boot noise, CRLF, a run that finishes (its last four lines read twice), a run the watchdog
+  # resets (no firmware lines on a CM4: Linux boots next)
+    printf 'board-fake-host login: \r\nLast login: Tue Dec  9 10:00:00\r\n'
+    printf '*** Booting Zephyr OS build selftest ***\r\nboard: PM watchdog resets the SoC ~50 s after boot\r\n'
+    printf "deqp: case filter 'dEQP-GLES2.a.*'\r\n"
+    tail4() {
+        printf 'deqp: Pass dEQP-GLES2.a.two\r\ndeqp: Pass dEQP-GLES2.a.three\r\n'
+        printf 'deqp: done: 3 passed, 0 failed, 0 not supported, 0 warnings, complete=1\r\n'
+        printf 'deqp: summary: 3 cases begun, 3 with a result, 0 without\r\n'
+    }
+    printf 'deqp: Pass dEQP-GLES2.a.one\r\n'
+    tail4
+    tail4
+    printf '[    0.000000] Booting Linux on physical CPU 0x0\r\nLinux version 6.6.0 (selftest)\r\nboard-fake-host login: \r\n'
+    printf '*** Booting Zephyr OS build selftest ***\r\nboard: PM watchdog resets the SoC ~50 s after boot\r\n'
+    printf "deqp: case filter 'dEQP-GLES2.b.*'\r\ndeqp: Pass dEQP-GLES2.b.one\r\n"
+    printf '[    0.000000] Booting Linux on physical CPU 0x0\r\nboard-fake-host login: \r\n'
+} > "$sd/RTA.console.txt"
+out=$(python3 "$S" "$sd" 2>&1); rc=$?
+want "reterminal dir: rc 1 (an image without a finish), both runs found" \
+    '[ "$rc" = 1 ] && grep -q "^RTA .*cases     3 .*finish   deqp: summary" <<<"$out" && grep -q "^RTA#2 .*NO FINISH (watchdog reset)" <<<"$out"' "$out"
+want "reterminal: the repeated tail counted once, the Linux boot ended the open run (resets 1)" \
+    'grep -q "4 line(s) of a block repeated" <<<"$out" && grep -q "^RTA#2 .*resets 1 " <<<"$out" && ! grep -q "no run open" <<<"$out"' "$out"
+python3 "$S" --self-test > "$D/scan.self" 2>&1
+want "the scanner's own self-test (the pi4 fixtures) still passes" 'grep -q "^self-test: ok" "$D/scan.self"' "$(cat "$D/scan.self")"
 echo "pi4-console-file-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]
