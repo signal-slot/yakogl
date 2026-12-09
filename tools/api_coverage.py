@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The tool on its own fixtures (--self-test): the parsers, the three name
+# sets and the exit status, without the repository or a build.
+# gate-row: row: tools   api_coverage.py self-test
+# gate-row: run: python3 tools/api_coverage.py --self-test
+# gate-row: scope: tools pvr
 """api_coverage.py - the public headers vs what the library exports vs what
 eglGetProcAddress answers (adversarial review R-23: "nothing checks the
 public headers against what the library exports and what eglGetProcAddress
