@@ -339,14 +339,21 @@ or changed, the rows whose program reads `tools/check.sh` (the scope
 self-test `check.sh --changed: ...` among them, which checks this rule
 itself) and the rows every change reaches (scope `all`, the licence audit);
 no row by a scope. It is the same comparison as above: the merge base's
-script lists its rows with the merge base's `check.rows` files
-(`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its own, and a
+script lists its rows with the merge base's `check.rows` files and script
+headers (`YAKOGL_CHECK_ROWS_AT`), the pull request's script with its own, and a
 row whose label, command, scope (a block's default scope is its
 directory's claim), `uses`, `rowkey`, `needs` or environment differs is
 run. A claim that changed reaches the scopes its paths had and have
 (`claim_changes`), as a change of those paths would; a `check.rows` file
 the collector refuses, on either side, is every row. An engine change in
 the same diff wins: every row.
+
+A row that runs one tracked script is declared in that script's header
+(`# gate-row: <key>: <value>` lines, the keys of a `check.rows` block), not
+in a `check.rows` file, so two pull requests that add two tools do not edit
+one shared file. A change of the script, its header included, reaches the
+scopes of the script's path, and the collector refuses a header row whose
+scope shares none of them, so a changed header row always runs.
 
 It verifies the same as running every row because a row's verdict depends
 on its definition and on the files it reads, and the diff changed neither

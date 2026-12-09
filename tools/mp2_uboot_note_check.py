@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the DK U-Boot one-shot's tools, on its own synthetic cases. Not
+# named *selftest.*, so it has no automatic row.
+# gate-row: row: tools   mp2_uboot_note_check.py --self-test (the note's Board run section)
+# gate-row: run: python3 -I tools/mp2_uboot_note_check.py --self-test
+# gate-row: scope: tools
 """Check the DK note's "## Board run" section for acceptance c5's evidence.
 
     python3 -I tools/mp2_uboot_note_check.py [NOTE.md]
