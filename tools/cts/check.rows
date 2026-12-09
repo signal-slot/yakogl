@@ -208,3 +208,14 @@ run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
 # prefixed and tagged verdict lines. Host only.
 row: tools   tree-summary-selftest.sh (tree-summary.sh verdict line forms)
 run: no_board_env bash tools/cts/tree-summary-selftest.sh
+
+# The live pictures table (tools/cts/glmark2-pictures.txt) through its own
+# checker: 33 lines in the host column's order, one header with an 8-hex
+# commit and a records/ path, nothing matching the redaction regex. The
+# self-test runs on a frozen fixture, so this row is what reads the live
+# table. The columns that --check supports are the three whole-board ones;
+# host has no commit in its header (it is the order reference) and mali has
+# 16 scenes by design (the other 17 drew nothing), so both are refused by
+# --check on purpose and are not listed.
+row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
+run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
