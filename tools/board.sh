@@ -1147,7 +1147,20 @@ meta() {
     printf '%s=%s\n' "$1" "$2" >> "$RD/meta.txt"
 }
 # mget KEY [DIR]: a fact of a run, empty when absent
-mget() { sed -n "s/^$1=//p" "${2:-$RD}/meta.txt" 2>/dev/null | tail -1; }
+# (read by the shell, as sed -n "s/^KEY=//p" | tail -1 read it: the verdict
+# and the tally read a dozen keys of each run, and that pipe was three
+# processes a key)
+mget() {
+    local l v hit=0 nl=1
+    [ -f "${2:-$RD}/meta.txt" ] && [ -r "${2:-$RD}/meta.txt" ] || return 0
+    while [ "$nl" = 1 ]; do
+        IFS= read -r l || { [ -n "$l" ] || break; nl=0; }
+        # (a last line without its newline and with an empty value printed
+        # nothing in sed's output, and tail -1 kept the line before)
+        case $l in "$1="*) [ "$nl" = 0 ] && [ -z "${l#"$1="}" ] || { v=${l#"$1="} hit=1; } ;; esac
+    done < "${2:-$RD}/meta.txt"
+    [ "$hit" = 0 ] || printf '%s\n' "$v"
+}
 
 # run_refused MESSAGE RC: die's hook. A run that die ends with exit code 2 or 3
 # before its reboot is a refusal: meta.txt keeps the code and the message, and
