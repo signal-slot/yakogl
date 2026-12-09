@@ -5,6 +5,9 @@
 # Self-test of tools/check.sh's order runs (cargo_test, order_runs; issue
 # #25448): a target of tests/ that a change edits runs again in shuffled
 # orders, in one thread and on threads, and with each test alone.
+# gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
+# gate-row: run: tools/check_order_selftest.sh
+# gate-row: scope: tools local
 #
 # A probe crate with three test files, each run as a row that passes in its
 # own order (one thread, names sorted):
