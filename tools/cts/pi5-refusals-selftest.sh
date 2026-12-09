@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# pi5-refusals.py on synthetic Pi 5 dEQP consoles, and --check of
+# pi5-family-refusals.txt against pi5-full-tree.txt, the mustpass list and
+# the refusal texts of src/v3d/*.rs. Host only.
+# gate-row: row: tools   pi5-refusals-selftest.sh (the Pi 5 dEQP expected refusals: records named, the families file checked)
+# gate-row: run: no_board_env bash tools/cts/pi5-refusals-selftest.sh
+#
 # The self-test of tools/cts/pi5-refusals.py, without a board: synthetic
 # consoles and a refusals file are read against a synthetic families file
 # (expected, new and missing refusals, a kind logged once, a timing verdict),

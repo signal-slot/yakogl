@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# tools/cts/mali-kmsg.py, the panthor kernel message classifier the runner
+# logs per chunk (resets, job timeouts, MMU and CS faults), on its fixtures.
+# gate-row: row: tools   mali-kmsg-selftest.sh (panthor kernel message classifier)
+# gate-row: run: bash tools/cts/mali-kmsg-selftest.sh
+#
 #   tools/cts/mali-kmsg-selftest.sh
 #
 # Host-only check of tools/cts/mali-kmsg.py on the synthetic kernel message

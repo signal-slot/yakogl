@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
+# fake board (ssh, scp and deqp-gles2 stubs: a clean run, a crash with
+# resume, a hang, a panthor reset, lost ssh, --dry-run without ssh, the hold
+# deadline, a slice with no host name). Host only.
+# gate-row: row: tools   mali-deqp-selftest.sh (NanoPC-T6 dEQP-GLES2 runner, fake board)
+# gate-row: run: tools/cts/mali-deqp-selftest.sh
+#
 # The self-test of tools/cts/mali-deqp-run.sh, the NanoPC-T6 dEQP-GLES2
 # runner, without a board: a fake ssh and scp on PATH run the board's side in
 # a directory of this host, and a fake deqp-gles2 writes its .qpa from the
