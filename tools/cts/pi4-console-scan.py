@@ -14,6 +14,13 @@ copies of the leased serial console, 2026-10-31-pi4-gles3-a) or with the
 line"). A directory names every *.console.txt in it, by name. The label is
 the file name before ".console.txt". Paths print as given.
 
+The reTerminal (a CM4, the same Zephyr board code) gives a console that the
+agent copies from the farm's reterminal-console to a file (BOARD_UART=file:):
+session dirs <date>-reterminal-pi4-gles3-* read the same way. Such a
+transcript has the Linux login and boot between images (a Linux boot ends a
+run still open like a firmware boot does), CRLF, and a block repeated where two
+reads overlapped (kept once, said in the "==" line).
+
 It prints, with the time stamp of each line ("--:--:--" without stamps):
 
   BOOT  boot     the firmware's "Read start4.elf" (a boot of the SoC: one
@@ -180,9 +187,34 @@ def read_lines(raw_lines):
     return out
 
 
+# Lines dropped by drop_repeated_tail(), by the path as read (reported only when > 0).
+DROPPED = {}
+REPEAT_MIN, REPEAT_MAX = 4, 64
+
+
+def drop_repeated_tail(lines):
+    """A console copied from a file route (the farm's reterminal-console, read
+    with BOARD_UART=file:<path>) can carry a block twice in a row where two
+    reads of the serial console overlapped. A block of REPEAT_MIN..REPEAT_MAX
+    lines (not all blank) equal to the block just before it, stamps ignored, is
+    kept once. Returns (lines, number dropped)."""
+    out, texts, dropped = [], [], 0
+    for t, text in lines:
+        out.append((t, text))
+        texts.append(text)
+        n = len(texts)
+        for k in range(REPEAT_MIN, min(REPEAT_MAX, n // 2) + 1):
+            if texts[n - k:] == texts[n - 2 * k:n - k] and any(x.strip() for x in texts[n - k:]):
+                del out[n - k:], texts[n - k:]
+                dropped += k
+                break
+    return out, dropped
+
+
 def read_log(path):
     with open(path, 'rb') as f:
-        return read_lines(f.readlines())
+        lines, DROPPED[path] = drop_repeated_tail(read_lines(f.readlines()))
+    return lines
 
 
 def fmt_t(t):
@@ -294,6 +326,18 @@ def scan(label, lines, out):
             tag = 'BOOT '
         elif LINUX_BOOT.search(text):
             tag = 'BOOT '
+            in_record = False
+            if cur is not None:
+                # a console without the firmware's lines (the reTerminal's CM4
+                # prints none): Linux booting is the reset of a run still open
+                last.resets += 1
+                if last.ending.startswith('FATAL') or last.faults:
+                    how = 'fatal, then reset'
+                elif last.ending.startswith('INCOMPLETE'):
+                    how = 'photo deadline'
+                else:
+                    how = 'watchdog reset' if last.wdog else 'reset'
+                stop(how, t)
         elif in_record:
             # the record repeats the run's lines: its own figures only
             r = last
@@ -460,6 +504,9 @@ def report(paths_lines, quiet, print_fn=print):
         runs, fw, zb = scan(label_of(path), lines, events)
         print_fn('== %s (%d lines, %d firmware boot(s), %d Zephyr boot(s), %d run(s))' % (
             path, len(lines), fw, zb, len(runs)))
+        if DROPPED.get(path):
+            print_fn('   %d line(s) of a block repeated where two reads of the console overlapped, '
+                     'counted once' % DROPPED[path])
         if not quiet:
             for e in events:
                 print_fn(e)
