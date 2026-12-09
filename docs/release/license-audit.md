@@ -21,7 +21,7 @@ kept in the sections that describe that pass.
 
 ## Gate (the licence audit row)
 
-The `tools   licence audit` row of `tools/check.sh` runs
+The `tools   licence audit` row (`tools/gate/rows/licence-audit.sh`) runs
 `python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided`
 over the repository (check 25 of `tools/cts/cts-selftest.sh` ran the same
 command until 2026-12-07; check 57 there requires `undecided` in the row's
