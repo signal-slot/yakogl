@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-3d-bind-lod-default: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: src/pvr/texture.rs bind_lod returns TexLod::DEFAULT for a 3D
+# bind, so a sampler's GL_TEXTURE_MIN_LOD / MAX_LOD never reach the texture
+# state (tex_desc_sampler_lod in src/pvr/backend.rs): diff_min_lod and
+# diff_max_lod of samplers.single_tex_3d and multi_tex_3d. Issue #313; open.
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_min_lod	^Fail$
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_max_lod	^Fail$

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-mixkey4-four-targets: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR (shared key): the bit-25 mixed key carried three draw buffers, so
+# a four-target mix ended in GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810.
+# Fixed by e8b76d364 (slot 3 at [26:30], SHC_MIXED_MAX_TARGETS 4) and a86d744bb
+# (spill past the registers), pinned by tests/pvr_multi_key_mix4.rs; these seeds
+# ran before. Issue #313.
+dEQP-GLES3.functional.fragment_out.random.24
+dEQP-GLES3.functional.fragment_out.random.67
+dEQP-GLES3.functional.fragment_out.random.94
+dEQP-GLES3.functional.fragment_out.random.96
