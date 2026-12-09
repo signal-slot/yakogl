@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+scope: tools
+
+# The Pi 5 boot partition built from the repository (docs/standalone-boot.md,
+# "Raspberry Pi 5"): config.txt lines, the file list, the sha256 pin and the
+# refusals, on a stub firmware set, offline.
+# the same function (boot-config.sh): its tryboot lines are compared too.
+row: tools   rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)
+run: bash tools/rpi5/boot-partition-selftest.sh

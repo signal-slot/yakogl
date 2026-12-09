@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The Pi 5 firmware files tools/rpi5/boot-partition.sh puts on a boot
+# partition, pinned. The Pi 5 has no start4.elf or fixup4.dat: its EEPROM
+# loads the VideoCore firmware itself, so the partition needs only the DTB
+# (docs/notes/pre-study-rpi5.md section 4, docs/standalone-boot.md).
+# Source: https://github.com/raspberrypi/firmware, directory boot/, at the
+# commit below (2026-12-02, "kernel: Bump to 6.18.66").
+# Lines: commit <sha> | file <sha256> <name>
+commit c9b4ab934a9057605176e4cd059ba64d20876c5f
+file 5dc2627ac581eb9f82366bc28011e1e70a7da41a63a10ecca908ab2719766945 bcm2712-rpi-5-b.dtb

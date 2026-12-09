@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Selftest of tools/rpi5/boot-partition.sh on a stub firmware set, offline:
+# the config.txt lines, the file list, the sha256 pin, the refusals.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/../selftest_checks.sh"
+checks_sites check eq
+p="$here/boot-partition.sh"
+t=$(mktemp -d "${TMPDIR:-/var/tmp}/rpi5-bp.XXXXXX") || exit 1
+trap 'rm -rf "$t"' EXIT
+fail=0
+check() { # name expected-rc command...
+    checks_ran
+    local name=$1 want=$2
+    shift 2
+    if out=$("$@" 2>&1); then got=0; else got=$?; fi
+    if [ "$got" = "$want" ]; then echo "ok: $name"; else
+        echo "FAIL: $name (rc $got, want $want)"; echo "$out"; fail=1
+    fi
+}
+eq() { # name got want
+    checks_ran
+    if [ "$2" = "$3" ]; then echo "ok: $1"; else
+        echo "FAIL: $1"; printf 'got:\n%s\nwant:\n%s\n' "$2" "$3"; fail=1
+    fi
+}
+
+# a stub firmware set and its pin
+mkdir "$t/fw"
+printf 'stub dtb\n' >"$t/fw/bcm2712-rpi-5-b.dtb"
+sum=$(sha256sum "$t/fw/bcm2712-rpi-5-b.dtb" | cut -d' ' -f1)
+printf 'commit 0123456789abcdef0123456789abcdef01234567\nfile %s bcm2712-rpi-5-b.dtb\n' "$sum" >"$t/pin"
+# an arm64 Image: 56 bytes, then ARM\x64
+{ head -c 56 /dev/zero; printf 'ARM\x64'; head -c 64 /dev/zero; } >"$t/zephyr.bin"
+head -c 200 /dev/zero >"$t/notimage.bin"
+
+check build 0 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/out" "$t/zephyr.bin"
+eq "config.txt lines" "$(cat "$t/out/config.txt")" "[all]
+kernel=zephyr.bin
+enable_uart=1
+uart_2ndstage=1"
+eq "file list" "$(cd "$t/out" && ls | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb config.txt zephyr.bin "
+eq "image copied" "$(cmp "$t/zephyr.bin" "$t/out/zephyr.bin" && echo same)" same
+eq "no Pi 4 files" "$(ls "$t/out" | grep -c 'start4\|fixup4\|kernel8\|kernel_2712' || true)" 0
+eq "no arm_64bit" "$(grep -c arm_64bit "$t/out/config.txt" || true)" 0
+
+check kernel-name 0 "$p" --pin "$t/pin" --firmware "$t/fw" --kernel yakogl.bin --out "$t/out2" "$t/zephyr.bin"
+eq "kernel= follows --kernel" "$(sed -n 2p "$t/out2/config.txt")" kernel=yakogl.bin
+eq "renamed file present" "$(ls "$t/out2" | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb config.txt yakogl.bin "
+
+# the same lines board.sh writes for the Pi 4 differ only by arm_64bit
+eq "pi4 lines" "$(. "$here/boot-config.sh"; rpi_boot_config pi4 zephyr.bin | tr '\n' ' ')" "[all] kernel=zephyr.bin arm_64bit=1 enable_uart=1 uart_2ndstage=1 "
+eq "board.sh uses it" "$(grep -c 'rpi_boot_config "\$BOARD"' "$here/../board.sh")" 1
+
+check refuse-stock-kernel 1 "$p" --pin "$t/pin" --firmware "$t/fw" --kernel kernel_2712.img --out "$t/o3" "$t/zephyr.bin"
+check refuse-not-image 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o4" "$t/notimage.bin"
+check refuse-no-image 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o5"
+check refuse-no-firmware 1 "$p" --pin "$t/pin" --out "$t/o6" "$t/zephyr.bin"
+check refuse-device 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out /dev/null/x "$t/zephyr.bin"
+check refuse-device-fat 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o7" --fat /dev/null "$t/zephyr.bin"
+check refuse-full-out 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/out" "$t/zephyr.bin"
+printf 'changed\n' >"$t/fw/bcm2712-rpi-5-b.dtb"
+check refuse-bad-sha 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o8" "$t/zephyr.bin"
+eq "bad sha wrote nothing" "$(ls -d "$t/o8" 2>/dev/null | wc -l | tr -d ' ')" 0
+rm "$t/fw/bcm2712-rpi-5-b.dtb"
+check refuse-missing-file 1 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o9" "$t/zephyr.bin"
+
+# the repository's own pin names a sha256 for each file it lists
+eq "firmware.pin well formed" "$(awk '$1=="file" && $2 !~ /^[0-9a-f]{64}$/' "$here/firmware.pin" | wc -l | tr -d ' ')" 0
+eq "firmware.pin commit" "$(awk '$1=="commit" && $2 ~ /^[0-9a-f]{40}$/' "$here/firmware.pin" | wc -l | tr -d ' ')" 1
+
+# the FAT image, where the host has the tools
+if command -v mkfs.vfat >/dev/null && command -v mcopy >/dev/null; then
+    printf 'stub dtb\n' >"$t/fw/bcm2712-rpi-5-b.dtb"
+    check_if fat 0 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o10" --fat "$t/boot.img" --fat-size-mib 64 "$t/zephyr.bin"
+    eq_if "fat file list" "$(mdir -b -i "$t/boot.img" :: | sed 's|^::/||' | sort | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb config.txt zephyr.bin "
+else
+    echo "note: no mkfs.vfat/mcopy on this host: the FAT image is not tested"
+fi
+
+checks_end || exit 1
+[ $fail = 0 ] && echo "boot-partition-selftest: pass"
+exit $fail
