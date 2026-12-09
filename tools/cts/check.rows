@@ -196,3 +196,8 @@ run: no_board_env bash tools/cts/slices-common-selftest.sh
 # Host only.
 row: tools   pi4-rerun-set-selftest.sh (the Pi 4 dEQP-GLES3 images a set of fixed cases needs rerun)
 run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
+
+# tools/cts/tree-summary-selftest.sh: tree-summary.sh reads plain, "row NN: "
+# prefixed and tagged verdict lines. Host only.
+row: tools   tree-summary-selftest.sh (tree-summary.sh verdict line forms)
+run: no_board_env bash tools/cts/tree-summary-selftest.sh
