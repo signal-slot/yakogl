@@ -158,11 +158,19 @@ def git(*args):
     return out.stdout
 
 
-def tracked():
-    """Every tracked path, of the work tree or of AT."""
+def tracked(*specs):
+    """The tracked paths of the work tree or of AT; with pathspecs, those
+    they match. A run without AT asks git for the matches only: check.sh
+    runs this at each start, and the reads record (tools/check_reads.py,
+    `ls_names`) counts a listing with no pathspec as reading every name, so
+    every added file anywhere reached every row that starts check.sh
+    (issue #25946 item 1)."""
     if AT:
-        return [p for p in git("ls-tree", "-r", "-z", "--name-only", AT).split("\0") if p]
-    return [p for p in git("ls-files", "-z").split("\0") if p]
+        every = [p for p in git("ls-tree", "-r", "-z", "--name-only", AT).split("\0") if p]
+        if not specs:
+            return every
+        return [p for p in every if any(fnmatch.fnmatchcase(p, s) for s in specs)]
+    return [p for p in git("ls-files", "-z", "--", *specs).split("\0") if p]
 
 
 def text_of(path):
@@ -297,7 +305,8 @@ def read_files():
     """{check.rows path: its blocks}, and the reasons the files are refused."""
     bad = []
     files = {}
-    for path in sorted(p for p in tracked() if p == "check.rows" or p.endswith("/check.rows")):
+    for path in sorted(p for p in tracked("check.rows", "*/check.rows")
+                       if p == "check.rows" or p.endswith("/check.rows")):
         # a tracked file the work tree has deleted claims nothing
         if AT or os.path.exists(path):
             files[path] = blocks_of(path, bad)
@@ -348,7 +357,18 @@ def scopes_of(path, claims):
 
 def row_blocks(files, claims, bad):
     """The rows of the blocks with `row:`, as --blocks prints them."""
-    paths = None
+    # the programs named by a path: asked for by name, not by listing the tree
+    named = set()
+    for blocks in files.values():
+        for b in blocks:
+            if "row" in b and "run" in b:
+                try:
+                    words = shlex.split(b["run"][1])
+                except ValueError:
+                    continue
+                if words and "/" in words[0]:
+                    named.add(words[0])
+    paths = set(tracked(*sorted(named))) if named else set()
     got, labels = [], {}
     for path, blocks in files.items():
         for b in blocks:
@@ -380,8 +400,6 @@ def row_blocks(files, claims, bad):
                 bad.append("%s:%d: no command, or a word with a newline or a unit separator" % (path, rn))
                 continue
             if "/" in words[0]:
-                if paths is None:
-                    paths = set(tracked())
                 if words[0] not in paths:
                     bad.append("%s:%d: '%s' is not a tracked file" % (path, rn, words[0]))
                     continue
