@@ -522,15 +522,37 @@ is "hanging shot command: no second scene" 1 "$(grep -c . "$(ls -d "$T"/rec6/*-e
 sleep 1
 is "hanging shot command: nothing left" 0 "$(leftovers)"
 
-# the wall: a step that would outlast it is cut to it, then exit 7
+# the wall cuts a step's bound to the wall's time left: a wall one second
+# under the scene's own bound, which no setup of this run comes near, so the
+# scene starts with the wall running; its bound is what the wall had left
+# when it started, at least the wall less the whole run's time
+rm -rf "$T/rec8"; mkdir -p "$T/rec8"
+t0=$(date +%s)
+out=$(BOARD_UART=stub X2_SHOT_WAIT=0 X2P_T_SCENE=2100 X2P_WALL_S=2099 x2p run "$T/img" "$T/rec8" 1 2>&1); rc=$?
+dt=$(($(date +%s) - t0))
+rc_is "wall cut: the run ends (exit 0)" 0 $rc
+b=$(sed -nE 's/.* step=board-gm01-build-use-vbo-false start rc=- elapsed=0 \(<= ([0-9]+) s\)$/\1/p' "$(ls -d "$T"/rec8/*-eye-* | head -1)/steps.log")
+if [ -n "$b" ] && [ "$b" -le 2099 ] && [ "$b" -ge $((2099 - dt)) ]; then
+    ok "wall cut: the scene's step is cut to the wall's time left (<= $b s, run ${dt} s)"
+else
+    bad "wall cut: the scene's step bound '$b', wanted 2099 - ${dt}..2099 s: $(steplines "$T/rec8")"
+fi
+
+# the wall running out ends the run, exit 7, at the step it stopped: the
+# hanging scene, cut to the wall's time left, or, when the run's setup took the
+# whole wall, an earlier step not started; the step log names that step and
+# the step's own line says the wall stopped it
 rm -rf "$T/rec7"; mkdir -p "$T/rec7"
 t0=$(date +%s)
 out=$(BOARD_UART=stub X2_SHOT_WAIT=0 STUB_HANG=1 X2P_WALL_S=3 x2p run "$T/img" "$T/rec7" 1 2>&1); rc=$?
 dt=$(($(date +%s) - t0))
 rc_is "wall limit: exit 7" 7 $rc
 if [ "$dt" -le 30 ]; then ok "wall limit: ended in ${dt} s"; else bad "wall limit: took ${dt} s"; fi
-has "wall limit: the scene's step is cut to the wall" 'step=board-gm01-build-use-vbo-false start rc=- elapsed=0 \(<= [23] s\)' "$(steplines "$T/rec7")"
-has "wall limit: step wall timeout" 'step=wall fail rc=124 elapsed=[0-9]+ timeout after 3 s \(X2P_WALL_S\), at step board-gm01-build-use-vbo-false$' "$(steplines "$T/rec7")"
+sl=$(steplines "$T/rec7")
+has "wall limit: step wall timeout" 'step=wall fail rc=124 elapsed=[0-9]+ timeout after 3 s \(X2P_WALL_S\), at step [a-z0-9-]+$' "$sl"
+ws=$(sed -nE 's/.* step=wall fail rc=124 elapsed=[0-9]+ timeout after 3 s \(X2P_WALL_S\), at step ([a-z0-9-]+)$/\1/p' <<< "$sl")
+has "wall limit: the step it names ($ws) timed out at the wall, or was not started" \
+    "step=${ws:-none} fail rc=124 elapsed=[0-9]+ timeout (after [0-9]+ s|not started: the wall limit of 3 s \\(X2P_WALL_S\\) ran out)$" "$sl"
 out=$(x2p --wall-minutes 0 list 2>&1); rc=$?
 rc_is "--wall-minutes 0 is refused (exit 2)" 2 $rc
 out=$(X2_RUN_WALL=0 x2p list 2>&1); rc=$?
