@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The claims of tools/gate/rows/: one script per gate row, its row in its
+# `# gate-row:` header (tools/check_rows.py --blocks). A change of a script
+# reaches the scope its name starts with, which its row has, so an edit of
+# a row's script runs that row.
+
+paths: mali-*
+scope: mali
+
+paths: v3d-*
+scope: v3d
+
+paths: pvr-*
+scope: pvr
+
+# the licence audit reads every tracked file; its --fail-on list is also
+# read by tools/cts/cts-selftest.sh check 57, a tools row
+paths: licence-*
+scope: licence tools
+
+paths: host-replay.sh
+scope: samples
