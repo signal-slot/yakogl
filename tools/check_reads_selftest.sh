@@ -82,6 +82,10 @@ printf 'P 1.1\ng %s\x1fls-files\x1f-z\x1f--\x1fdata\ng %s/tools\x1fls-files\x1fc
 printf 'P 1.1\nd %s\ns %s/tools/new.sh\ns %s/build/x.o\n' "$root" "$root" "$root" > "$tr/120.5"
 # row N: ls-files with a magic pathspec: every name
 printf 'P 1.1\ng %s\x1fls-files\x1f:!docs\n' "$root" > "$tr/130.5"
+# row O: git grep with a pathspec (check_rows.py's, at each start of
+# check.sh); row Q: git grep at a revision, which is not the work tree
+printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1f-I\x1f-E\x1f^gate:\x1f--\x1f*.rs\n' "$root" > "$tr/140.5"
+printf 'P 1.1\ng %s\x1fgrep\x1f-n\x1fx\x1fHEAD\x1f--\x1f*.rs\n' "$root" > "$tr/150.5"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -103,6 +107,8 @@ printf 'd %s\n' "$tmp/t.d" > "$tmp/deps/K"
   printf 'L\tok\t110.5\t-\tls_files\n'
   printf 'M\tok\t120.5\t-\tlooks\n'
   printf 'N\tok\t130.5\t-\tls_files\n'
+  printf 'O\tok\t140.5\t-\tgit_grep_spec\n'
+  printf 'Q\tok\t150.5\t-\tgit_grep_rev\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
 check "reduce: the record is made" $?
@@ -140,6 +146,9 @@ has "reduce: ls-files with pathspecs reads no whole tree" "L git " "$rec"
 has "reduce: the top of the tree listed (\"\", printed .)" "M dirs ." "$rec"
 has "reduce: a probe that .gitignore ignores is not kept" "M probes tools/new.sh" "$rec"
 has "reduce: ls-files with a magic pathspec reads every name" "N git names" "$rec"
+has "reduce: git grep -- <pathspec> reads the contents under its pathspec" "O ls_contents *.rs" "$rec"
+has "reduce: git grep -- <pathspec> reads no whole tree" "O git " "$rec"
+has "reduce: git grep at a revision reads every file (not narrowed)" "Q git contents" "$rec"
 
 # plan <stale labels> <base> <paths...>: tools/check_reads.py plan in the stand-in tree
 plan() {
@@ -158,6 +167,9 @@ has "plan: a row that reads every file is reached by any path" "want E" "$out"
 has "plan: an ls-files -s pathspec is reached by a changed content under it" "want L" "$out"
 out=$(plan "" HEAD tools/a.sh)
 hasnt "plan: a row that reads the names is not reached by a changed content" "want F" "$out"
+hasnt "plan: git grep -- '*.rs' is not reached by a changed shell script" "want O" "$out"
+out=$(plan "" HEAD tests/t.rs)
+has "plan: git grep -- '*.rs' is reached by a changed .rs file" "want O" "$out"
 out=$(plan "A" HEAD docs/a.md)
 hasnt "plan: a row whose definition changed since the record answers by its scopes, not its record" "valid A" "$out"
 out=$(plan "ALL" HEAD docs/a.md)
@@ -216,7 +228,7 @@ git -C "$tree" reset -q --hard || exit 1
 echo edited >> "$tree/tools/c.py"
 git -C "$tree" -c user.name=t -c user.email=t@t commit -qam edit || exit 1
 out=$(plan "" HEAD docs/a.md)
-has "plan: the change since the record is counted" "drift 1 2" "$out"
+has "plan: the change since the record is counted (rows E and Q read every file, F its dep-info names it)" "drift 1 3" "$out"
 hasnt "plan: a row that read a file changed since the record does not answer by it" "valid F" "$out"
 has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
 has "plan: and is reached by what it read" "want A" "$out"
@@ -234,6 +246,49 @@ has "shim: a bash builtin's test of a file is seen" "s ROOT/docs/b.md" "$events"
 has "shim: a child's read is seen" "o ROOT/tools/c.py" "$events"
 has "shim: a git command's words are written" "$(printf 'g ROOT\x1frev-parse\x1fHEAD')" "$events"
 hasnt "shim: a path outside the tree is not written" "o /etc/hostname" "$events"
+
+# A row's own trace directory (check.sh's run_row exports ROWTRACE_DIR in
+# the row's shell): that shell's reads from then on, its subshells' and its
+# children's land there, each line once per process; nothing is written
+# while ROWTRACE_DIR is empty (check.sh outside the rows).
+mkdir "$tmp/row" || exit 1
+(cd "$tree" && ROWTRACE_DIR= ROWTRACE_ROOT="$root" LD_PRELOAD="$tmp/rowtrace.so" \
+  bash -c 'x=$(<tools/a.sh); export ROWTRACE_DIR=$1; [ -f docs/b.md ]; [ -f docs/b.md ]; y=$([ -d data ]; echo); cat tools/c.py > /dev/null; git rev-parse HEAD > /dev/null' - "$tmp/row")
+rowfiles=$(ls "$tmp/row")
+events=$(cat "$tmp/row"/* 2>/dev/null | sed "s#$root#ROOT#")
+own=$(grep -lx "s $root/docs/b.md" "$tmp/row"/* 2>/dev/null | head -1)
+has "shim: the row's shell writes into the row's directory once ROWTRACE_DIR names it" "s ROOT/docs/b.md" "$events"
+has "shim: a subshell of the row's shell writes there" "s ROOT/data" "$events"
+has "shim: a child of the row's shell writes there" "o ROOT/tools/c.py" "$events"
+has "shim: a file started on a change of directory names its program" "e $(command -v bash | xargs realpath)" "$(cat "$own" 2>/dev/null)"
+hasnt "shim: nothing is written while ROWTRACE_DIR is empty" "o ROOT/tools/a.sh" "$events"
+[ "$(grep -cx "s $root/docs/b.md" "$own" 2>/dev/null)" = 1 ]
+check "shim: a line a process wrote is not written again" $?
+# reduce-row: every file of the row's directory is the row's; its line names
+# its shell (the file of the shell's own pid and start time)
+shell=${own##*/}
+printf 'R\tok\t%s\t-\tbash\n' "$shell" > "$tmp/row.line"
+(cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.line" "$tmp/rows.d.R.json")
+check "reduce-row: the row's record is made" $?
+printf 'S\tfail\t%s\t-\tbash\n' "$shell" > "$tmp/row.fail"
+(cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce-row "$tmp/row" "$tmp/row.fail" "$tmp/rows.d.S.json")
+mkdir "$tmp/rows.d" && mv "$tmp/rows.d.R.json" "$tmp/rows.d/R.json" && mv "$tmp/rows.d.S.json" "$tmp/rows.d/S.json" || exit 1
+printf '{"T": {"files": ["docs/a.md"], "dirs": [], "probes": [], "git": [], "ls_names": [], "ls_contents": []}}' > "$tmp/rows.d/T.json"
+(cd "$tree" && python3 -I "$top/tools/check_reads.py" merge "$tmp/rows.d" "$commit" "$tmp/merged.json" > /dev/null)
+check "merge: the record is made from the rows' records" $?
+rec=$(python3 -I -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+print("commit " + r["commit"])
+for label, v in sorted(r["rows"].items()):
+    for k in sorted(v):
+        print(label + " " + k + " " + " ".join(x or "." for x in v[k]))' "$tmp/merged.json")
+has "merge: the record names its commit" "commit $commit" "$rec"
+has "reduce-row: the files of the row's processes, its shell's builtins, subshells and children" \
+  "R files docs/b.md tools/c.py" "$rec"
+has "reduce-row: a directory a subshell tested is not a listing" "R dirs " "$rec"
+hasnt "reduce-row: a row that failed has no record" "S files " "$rec"
+has "merge: every row's record, each from its own file" "T files docs/a.md" "$rec"
 
 # check.sh with a record of this tree: a recorded row is reached by what it
 # read, a recorded row that did not read the path is skipped, a row with no

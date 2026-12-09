@@ -232,15 +232,26 @@ next two mechanisms carry it.
 process under `tools/reads/rowtrace.so` (`YAKOGL_CHECK_READS_RECORD`): an
 LD_PRELOAD library that writes the files of the tree each process opens,
 looks at (stat), lists and runs, and the words of each git command, one
-file per process with its parent. The bash builtins of a row's own shell
-are traced too: the whole run, check.sh's shells included, is under the
-library. The test cache skips no binary in that run, so a test row's record
-names what its binaries read while they run (not every file under
-`TEST_TREE_PATHS`); the cache's own keys are made outside the trace. At the
-end `tools/check_reads.py reduce` gives each row that passed the files its
-process tree read, the directories it listed, the paths it looked for and
-did not find, and the pathspecs of its `git ls-files` runs (`record.json`,
-the artifact `gate-reads`, never committed). A pull request's run fetches
+file per process with its parent, each line once. The bash builtins of a
+row's own shell are traced too: the whole run, check.sh's shells included,
+is under the library. Each row writes into a directory of its own (its
+shell sets `ROWTRACE_DIR`; outside the rows nothing is written). The test
+cache skips no binary in that run, so a test row's record names what its
+binaries read while they run (not every file under `TEST_TREE_PATHS`); the
+cache's own keys are made outside the trace. As a row ends,
+`tools/check_reads.py reduce-row` gives it, if it passed, the files its
+processes read, the directories it listed, the paths it looked for and did
+not find, and the pathspecs of its `git ls-files` runs and of its
+`git grep ... -- <pathspec>` runs (the contents under them: check.sh's
+`tools/check_rows.py` greps `*.rs` at each start, which counted as every
+file before), and its trace is removed; at the end `merge` makes `record.json` of the rows' records (the
+artifact `gate-reads`, never committed). A run that did not reach its end
+(a timeout, a cancel) still leaves the record of the rows that ended: the
+workflow merges them. The first design reduced one trace of the whole run
+at its end, and the first two nightlies with it (2026-12-07, timed out at
+5 h; 2026-12-08, its runner lost at 2 h 20 min) left no record: until one
+existed, every pull request reached its rows by their scopes (a document
+or tools change, about 325 rows). A pull request's run fetches
 the newest such record (`tools/ci/fetch_reads_record.py`) and `--changed`
 reaches a row the record answers for by what it read, not by its scopes:
 a document reaches the rows that read it, and a change of `src/gl` reaches
