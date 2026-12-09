@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-imx8mp-gles3-9bc82915-rows65-67: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=9bc82915e06367b46e3a62b644dbf2bb659d72ad
+date=2026-11
+result=none
+scope=rows 65-67 of tools/cts/imx8mp-gles3-tree.txt (entries 64-66), run 2026-12-09
