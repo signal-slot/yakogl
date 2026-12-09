@@ -28,6 +28,14 @@
 // own shell are seen too. Nothing is written when ROWTRACE_DIR is unset;
 // with ROWTRACE_ROOT set (directories, `:` between them), only the paths
 // under them, and every program (`e`) and git command.
+//
+// A process whose ROWTRACE_DIR changes starts a file in the new directory
+// at its next event: tools/check.sh gives each row a directory of its own
+// (its shell exports ROWTRACE_DIR=<trace>/<row> before the row's command),
+// so a row's process tree is the files of its directory, reduced and
+// removed when the row ends. A line a process already wrote to its file is
+// not written again (a shell loop that tests one file, cargo looking at a
+// source once per unit): the record is a set.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
@@ -45,6 +53,36 @@ static int out = -1;
 static pid_t out_pid;
 static dev_t out_dev;
 static ino_t out_ino;
+static char out_dir[PATH_MAX];
+
+// the lines this process wrote to its file, by a 64-bit hash: an entry is
+// this file's when its generation is the file's (a new file, after a fork
+// or a change of ROWTRACE_DIR, needs no clearing). Full, it writes every
+// line: a repeated line costs room, never a read left out.
+#define SEEN_SLOTS (1u << 16)
+static struct { unsigned long long h; unsigned gen; } seen[SEEN_SLOTS];
+static unsigned seen_gen, seen_used;
+
+static unsigned long long fnv(const char *s, size_t n) {
+    unsigned long long h = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211ull;
+    return h ? h : 1;
+}
+
+// 1 when the line is new to this file (and now noted), 0 when it was written
+static int first_time(const char *s, size_t n) {
+    if (seen_used >= SEEN_SLOTS / 4 * 3) return 1;
+    unsigned long long h = fnv(s, n);
+    for (unsigned i = (unsigned)h & (SEEN_SLOTS - 1);; i = (i + 1) & (SEEN_SLOTS - 1)) {
+        if (seen[i].gen != seen_gen) {
+            seen[i].h = h;
+            seen[i].gen = seen_gen;
+            seen_used++;
+            return 1;
+        }
+        if (seen[i].h == h) return 0;
+    }
+}
 
 // starttime <pid>: field 22 of /proc/<pid>/stat, or 0
 static unsigned long long starttime(pid_t pid) {
@@ -80,12 +118,18 @@ static void put(const char *s, size_t n) {
 static int ready(void) {
     pid_t pid = getpid();
     struct stat st;
-    if (out >= 0 && out_pid == pid && syscall(SYS_fstat, out, &st) == 0 && st.st_dev == out_dev && st.st_ino == out_ino)
-        return 1;
     const char *dir = getenv("ROWTRACE_DIR");
     if (!dir || !*dir) return 0;
-    if (out >= 0 && out_pid != pid) close(out);  // inherited from the parent: not ours
+    if (out >= 0 && out_pid == pid && strcmp(dir, out_dir) == 0 && syscall(SYS_fstat, out, &st) == 0 &&
+        st.st_dev == out_dev && st.st_ino == out_ino)
+        return 1;
+    // inherited from the parent (not ours), or the file of another directory
+    if (out >= 0 && syscall(SYS_fstat, out, &st) == 0 && st.st_dev == out_dev && st.st_ino == out_ino) close(out);
     out = -1;
+    seen_gen++;
+    seen_used = 0;
+    if (strlen(dir) >= sizeof out_dir) return 0;
+    strcpy(out_dir, dir);
     char path[PATH_MAX], line[128];
     snprintf(path, sizeof path, "%s/%d.%llu", dir, (int)pid, starttime(pid));
     int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
@@ -99,6 +143,14 @@ static int ready(void) {
     pid_t pp = getppid();
     int n = snprintf(line, sizeof line, "P %d.%llu\n", (int)pp, starttime(pp));
     put(line, (size_t)n);
+    // the program, in each file of the process (`e`, whatever its directory)
+    ssize_t m = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (m > 0) {
+        path[m] = 0;
+        char eline[PATH_MAX + 4];
+        n = snprintf(eline, sizeof eline, "e %s\n", path);
+        if (n > 0 && (size_t)n < sizeof eline) put(eline, (size_t)n);
+    }
     return 1;
 }
 
@@ -132,19 +184,19 @@ static void note(char kind, int dirfd, const char *p) {
         }
         if (!under) return;
     }
-    if (n > 0 && (size_t)n < sizeof line) put(line, (size_t)n);
+    if (n > 0 && (size_t)n < sizeof line && first_time(line, (size_t)n)) put(line, (size_t)n);
 }
 
-// at the start of each program: its file (`e`, whatever its directory), and
-// for git its words, from /proc/self/cmdline (git may be started by any of
-// exec's forms, or by posix_spawn, which skip the execve below)
+// at the start of each program: its file (`e`, which ready() writes in each
+// file it starts: an exec'd program is a fresh image, so ready() opens the
+// file again, appended, and writes the new program), and for git its words,
+// from /proc/self/cmdline (git may be started by any of exec's forms, or by
+// posix_spawn, which skip the execve below)
 __attribute__((constructor)) static void note_program(void) {
     char exe[PATH_MAX], args[8192], line[8192 + PATH_MAX], cwd[PATH_MAX];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (n <= 0 || !ready()) return;
     exe[n] = 0;
-    int m = snprintf(line, sizeof line, "e %s\n", exe);
-    if (m > 0 && (size_t)m < sizeof line) put(line, (size_t)m);
     const char *b = strrchr(exe, '/');
     if (strcmp(b ? b + 1 : exe, "git") != 0) return;
     int fd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
