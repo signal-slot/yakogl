@@ -126,10 +126,6 @@ test host-test,gpu-powervr reads tests/gc_unorm24_exhaustive.rs	plan #425, item 
 test host-test,gpu-powervr reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/shaders/	plan #425, item scope-readers-fix
@@ -248,10 +244,6 @@ test host-test,gpu-powervr,report-es2 reads tests/gc_unorm24_exhaustive.rs	plan 
 test host-test,gpu-powervr,report-es2 reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
@@ -377,12 +369,6 @@ test host-test,gpu-powervr,shaderc-online reads tests/gc_unorm24_exhaustive.rs	p
 test host-test,gpu-powervr,shaderc-online reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/gles2-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
@@ -544,12 +530,6 @@ test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/gc_uno
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/gles2-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
@@ -672,11 +652,6 @@ test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/gc_unorm24_exha
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/gles2-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
@@ -800,11 +775,6 @@ test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) read
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tests/gc_unorm24_exhaustive.rs	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tests/mali_libm_fold.rs	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/mali/testdata/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
@@ -920,10 +890,6 @@ test host-test,gpu-vivante reads tests/mali_libm_fold.rs	plan #425, item scope-r
 test host-test,gpu-vivante reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/shaders/	plan #425, item scope-readers-fix
@@ -1036,22 +1002,8 @@ test host-test,gpu-vivante,shaderc-online reads tests/mali_libm_fold.rs	plan #42
 test host-test,gpu-vivante,shaderc-online reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k20.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k21.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k22.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k23.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k24.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k26.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k28.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/ladder/n4_k30.vert	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/wedge-shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/	plan #425, item scope-readers-fix
@@ -1198,22 +1150,8 @@ test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/mali_l
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k20.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k21.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k22.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k23.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k24.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k26.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k28.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/ladder/n4_k30.vert	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/testdata/wedge-shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/	plan #425, item scope-readers-fix
@@ -1324,21 +1262,8 @@ test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/mali_libm_fold.
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tests/v3d_ds_plane.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/board.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k20.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k21.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k22.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k23.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k24.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k26.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k28.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/ladder/n4_k30.vert	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/wedge-shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
@@ -1506,7 +1431,6 @@ tools tools/cts/t6-deqp-images-selftest.sh reads driver/tools/uboot-t6/preflight
 tools tools/cts/t6-lease-transcript-selftest.sh reads tools/cts/testdata/t6-lease-transcript/	plan #425, item scope-readers-fix
 tools tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/draw-steps/	plan #425, item scope-readers-fix
 tools tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/gc-cost/	plan #425, item scope-readers-fix
-tools tools/mali/panthor/run-on-board-cc-selftest.sh reads tools/cts/deps-env.sh	plan #425, item scope-readers-fix
 tools tools/mp2s_fixture_matrix_selftest.sh reads tools/testdata/mp2s-env/	plan #425, item scope-readers-fix
 tools tools/mp2s_guard_selftest.sh reads tools/testdata/mp2s-env/	plan #425, item scope-readers-fix
 tools tools/mp2s_note_undo_selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md	plan #425, item scope-readers-fix
@@ -1522,20 +1446,5 @@ tools tools/probes/stm32mp257f_dk/env_read/selftest.sh reads README.md	plan #425
 tools tools/probes/stm32mp257f_dk/ramlog/selftest.sh reads tools/board-stm32mp2.sh	plan #425, item scope-readers-fix
 tools tools/setup-gate-host_selftest.sh reads tools/v3d/README.md	plan #425, item scope-readers-fix
 tools tools/vivante/gate_st_tree_selftest.sh reads tools/check_selftests.py	plan #425, item scope-readers-fix
-tools tools/vivante/mesa-etna-build_selftest.sh reads tools/cts/deps-env.sh	plan #425, item scope-readers-fix
 tools tools/website_check_selftest.sh reads README.md	plan #425, item scope-readers-fix
 tools uboot-mp2 selftest.sh: one-shot scripts and mkimage step reads README.md	plan #425, item scope-readers-fix
-zephyr am62p examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr am62p gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr imx8mp examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr imx8mp gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr nanopc_t6 t6_cold image (D8, the cold display bring-up), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr nanopc_t6 t6_display image (D2, the display adopt), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr nanopc_t6 t6_gpu image (Z1, GPU power-on), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr nanopc_t6 t6_mmu image (Z2, AS0 and a cache flush), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr rpi4 examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr rpi4 gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr stm32mp257f-dk gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
-zephyr stm32mp257f_dk mp2_identify image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
