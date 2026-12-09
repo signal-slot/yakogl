@@ -1,0 +1,10 @@
+rc 0
+-- stdout
+| scene | FrameTime ms | FPS |
+|---|---:|---:|
+| [build] use-vbo=false | 25.75 | 39 |
+| [build] use-vbo=true | 19.66 | 51 |
+| [desktop] effect=shadow:windows=4 | 22.22 | 46 |
+
+glmark2 Score: 40
+-- stderr

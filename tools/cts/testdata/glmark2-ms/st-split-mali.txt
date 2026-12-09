@@ -1,0 +1,16 @@
+10:47:00 glmark2: upstream 22c527cb (2023.01), size 800x600, args ""
+10:47:01 glmark2-mem: entry 0 before setup: osal(mali) mem: 3752 KiB in use of 107104 (high-water 3752), 0 frees held
+10:47:01 [build] use-vbo=false:mali: depth/stencil buffers: high-water 1 of 32
+10:47:01 mali arena 'data': high-water 516384 of 524288 bytes
+10:47:11  FPS: 39 FrameTime: 25.751 ms
+10:47:11 glmark2-frame: [build] use-vbo=false: 390 frames; us per frame: gl 5578, swap 20146, frame 25740
+10:47:11 glmark2-mem: entry 1 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+10:47:21 [build] use-vbo=true: FPS: 51 FrameTime: 19.656 ms
+10:47:21 glmark2-frame: [build] use-vbo=true: 510 frames; us per frame: gl 74, swap 19573, frame 19648
+10:47:21 glmark2-mem: entry 2 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+10:47:21 [desktop] effect=shadow:windows=4:mali arena 'desc': high-water 21168 of 1048576 bytes
+10:47:31 mali: another library line
+10:47:31  FPS: 46 FrameTime: 22.221 ms
+10:47:31 glmark2-frame: [desktop] effect=shadow:windows=4: 400 frames; us per frame: gl 74, swap 19573, frame 22200
+10:47:31 glmark2-mem: entry 3 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+10:47:32 glmark2: score 40: 3 scenes ran, 0 failed, 0 unsupported (3 list entries); window 800x600, shown yes, GPU resets 0
