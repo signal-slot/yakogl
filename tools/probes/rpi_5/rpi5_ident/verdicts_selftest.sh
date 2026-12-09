@@ -17,6 +17,18 @@
 # Writes only under $TMPDIR. Prints one line per failed check and a last line
 # "verdicts_selftest: N checks, M failed"; exits 0 when none failed.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 
 here=$(cd "$(dirname "$0")" && pwd)
 V="$here/verdicts.sh"
@@ -76,7 +88,7 @@ run() {
     [ "$rc" -eq "$want" ] || fail "$name: exit $rc, want $want"
     for p in "$@"; do
         checks=$((checks + 1))
-        printf '%s\n' "$out" | grep -q -e "$p" || fail "$name: no line matching '$p'"
+        grep_text "$out" -q -e "$p" || fail "$name: no line matching '$p'"
     done
 }
 

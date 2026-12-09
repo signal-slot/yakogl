@@ -28,10 +28,10 @@ expect() { # label rc-want summary-want [line-want]
   if [ "$rc" != "$2" ]; then
     echo "FAIL $1: exit $rc, expected $2"
     fails=$((fails + 1))
-  elif ! printf '%s\n' "$out" | grep -qxF "check71: $3"; then
+  elif ! grep -qxF "check71: $3" <<<"$out"; then
     echo "FAIL $1: summary not 'check71: $3'"
     fails=$((fails + 1))
-  elif [ -n "${4:-}" ] && ! printf '%s\n' "$out" | grep -qxF "$4"; then
+  elif [ -n "${4:-}" ] && ! grep -qxF "$4" <<<"$out"; then
     echo "FAIL $1: no line '$4'"
     fails=$((fails + 1))
   fi

@@ -271,7 +271,7 @@ check_against() {
   rc=$?
   printf '%s\n' "$out" >"$dir/$where.out"
   last=$(printf '%s\n' "$out" | tail -n 1)
-  if [ "$rc" -ne 0 ] || ! printf '%s\n' "$last" | grep -q ": ok$"; then
+  if [ "$rc" -ne 0 ] || ! grep -q ": ok$" <<<"$last"; then
     fail "($where) frame_check --triangle71 $where: exit $rc"
     printf '%s\n' "$out" | grep -v '^d0 ' | sed 's/^/  /'
     return

@@ -6,6 +6,18 @@
 #
 # Host-only check of tools/cts/mp2-deqp-compare.py on synthetic inputs.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOOL=$HERE/mp2-deqp-compare.py
 D=$(mktemp -d "$TMPDIR/mp2-dc.XXXXXX" 2>/dev/null || mktemp -d) || exit 2
@@ -15,9 +27,9 @@ chk() { l=$1; shift; if "$@"; then echo "  ok    $l"; else echo "  FAIL  $l"; fa
 P=dEQP-GLES2.functional
 H=$(printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names')
 run() { python3 -I "$TOOL" --imx8mp "$D/imx.tsv" "$@" 2>&1; }
-has() { printf '%s\n' "$1" | grep -qx -- "$2"; }
+has() { grep_text "$1" -qx -- "$2"; }
 # the line after the heading matching $2
-first() { printf '%s\n' "$1" | grep -m1 -A1 -- "$2" | tail -1 | grep -qx -- "$3"; }
+first() { grep_text "$1" -m1 -A1 -- "$2" | tail -1 | grep -qx -- "$3"; }
 
 # i.MX8MP: a, b fail
 printf '%s\n0\tf\t9\t7\t2\t0\t0\t0\t%s.a;%s.b\n' "$H" $P $P >"$D/imx.tsv"
@@ -49,8 +61,8 @@ chk "plain list" has "$out" 'mp2-deqp-compare: dk-only 1, imx8mp-only 1, common 
 run "$D/nope" >/dev/null
 chk "missing file exits 2" test $? -eq 2
 h=$(python3 -I "$TOOL" --help)
-chk "--help names the log form" sh -c 'printf "%s" "$1" | grep -q "deqp: <Status>"' _ "$h"
-chk "--help names results.tsv and its source" sh -c 'printf "%s" "$1" | grep -q "results.tsv" && printf "%s" "$1" | grep -q gc_result' _ "$h"
+chk "--help names the log form" grep_text "$h" -q "deqp: <Status>"
+chk "--help names results.tsv and its source" eval 'grep_text "$h" -q "results.tsv" && grep_text "$h" -q gc_result'
 chk "default i.MX8MP baseline loads" python3 -I "$TOOL" --quiet "$D/dk.tsv"
 
 [ $fail -eq 0 ] && echo "mp2-deqp-compare selftest: ok"

@@ -110,8 +110,8 @@ signature() {
 	renderer=$(grep -m1 '^renderer:' "$err" || true)
 	[ -n "$renderer" ] || renderer="renderer: (none)"
 	d=$(diff <(words_of "$a") <(words_of "$b") | grep '^[<>]' || true)
-	if printf '%s\n' "$d" | grep -q "^[<>] W $PE_MEM_CONFIG_ADDR "; then pe=moved; else pe=same; fi
-	if printf '%s\n' "$d" | grep -q "^[<>] W $TS_MEM_CONFIG_ADDR "; then ts=moved; else ts=same; fi
+	if grep -q "^[<>] W $PE_MEM_CONFIG_ADDR " <<<"$d"; then pe=moved; else pe=same; fi
+	if grep -q "^[<>] W $TS_MEM_CONFIG_ADDR " <<<"$d"; then ts=moved; else ts=same; fi
 	other=$(printf '%s\n' "$d" | grep -v "^[<>] W \($PE_MEM_CONFIG_ADDR\|$TS_MEM_CONFIG_ADDR\) " | grep -c '^[<>]' || true)
 	echo "mode $mode $renderer pe_mem_config=$pe ts_mem_config=$ts other=$other"
 }

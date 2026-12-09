@@ -191,7 +191,7 @@ check t6_gpu-uboot-supply-off 0 'VERDICT t6_gpu PASS' "$UG 0 0" t6_gpu "$D/t6_gp
 # the off record on the kexec route: the supply line differs
 runs=$((runs + 1))
 out=$(bash "$V" t6_gpu "$D/t6_gpu-uboot-supply-off-pass.uart" 2>&1) && rc=0 || rc=$?
-if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^differs .*vdd_gpu_s0 off'; then
+if [ "$rc" = 1 ] && grep -q '^differs .*vdd_gpu_s0 off' <<<"$out"; then
 	echo "ok   t6_gpu-uboot-supply-off-as-kexec: FAIL on the supply line"
 else
 	echo "FAIL t6_gpu-uboot-supply-off-as-kexec: rc $rc"
@@ -242,7 +242,7 @@ not_pass() {
 	out=$(bash "$V" t6_gpu "$log" 2>&1) || rc=$?
 	runs=$((runs + 1))
 	if [ "$rc" = 1 ] && [[ $(printf '%s\n' "$out" | tail -n 1) == 'VERDICT t6_gpu FAIL ('* ]] &&
-		printf '%s\n' "$out" | grep -v '^ok ' | grep -Eq "$re"; then
+		grep -Eq "$re" <<<"$(grep -v '^ok ' <<<"$out")"; then
 		echo "ok   $name: rc 1, not ok: $re"
 	else
 		echo "FAIL $name: rc $rc (want 1), no line not ok matching $re"
@@ -996,7 +996,7 @@ fi
 # not 1500 MHz, nothing written; judged FAIL on the FAIL line, with the reason
 runs=$((runs + 1))
 out=$(T6_ROUTE=uboot bash "$V" t6_gpu "$D/t6_gpu-uboot-clock-refused-stop9.uart" 2>&1) && rc=0 || rc=$?
-if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^differs .*t6_gpu: FAIL: stop 9 (the GPU clock is on no OPP rate' &&
+if [ "$rc" = 1 ] && grep -q '^differs .*t6_gpu: FAIL: stop 9 (the GPU clock is on no OPP rate' <<<"$out" &&
 	[[ $(printf '%s\n' "$out" | tail -n 1) == 'VERDICT t6_gpu FAIL ('* ]]; then
 	echo "ok   t6_gpu-uboot-clock-refused-stop9: FAIL on the stop 9 line, $(printf '%s\n' "$out" | tail -n 1)"
 else
@@ -1007,7 +1007,7 @@ fi
 # CNTFRQ_EL0 0 stop: the glue's refusal line is a FAIL naming it
 runs=$((runs + 1))
 out=$(T6_ROUTE=uboot bash "$V" t6_gpu "$D/t6_gpu-uboot-cntfrq-zero-stop.uart" 2>&1) && rc=0 || rc=$?
-if [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^differs .*refused the CNTFRQ_EL0 0 time base' &&
+if [ "$rc" = 1 ] && grep -q '^differs .*refused the CNTFRQ_EL0 0 time base' <<<"$out" &&
 	[[ $(printf '%s\n' "$out" | tail -n 1) == 'VERDICT t6_gpu FAIL ('* ]]; then
 	echo "ok   t6_gpu-uboot-cntfrq-zero-stop: FAIL naming the CNTFRQ_EL0 0 refusal"
 else

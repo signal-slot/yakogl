@@ -71,7 +71,7 @@ out=$(python3 -I "$diff_tool" --report-only "${opts[@]+"${opts[@]}"}" "${logs[@]
 rc=$?
 last=$(printf '%s\n' "$out" | tail -n 1)
 [ "$rc" -eq 0 ] || failed "mp2-p9-diff.py exited $rc: $last"
-printf '%s\n' "$last" | grep -Eqx "$summary" || failed "unexpected last line of mp2-p9-diff.py: $last"
+grep -Eqx "$summary" <<<"$last" || failed "unexpected last line of mp2-p9-diff.py: $last"
 # The longest match on each line, so a quoted ", excluded E" is kept.
 quoted=$(grep -Eo "$summary" "$notes" | tail -n 1)
 echo "diff:   $last"
@@ -91,7 +91,7 @@ if [ "$missing" -ne 0 ]; then
     }')
   if [ -n "$bare" ]; then
     k=$(printf '%s\n' "$bare" | grep -c .)
-    failed "missing $missing: $k case(s) without a notes line naming it and its cause, first $(printf '%s\n' "$bare" | head -n 1)"
+    failed "missing $missing: $k case(s) without a notes line naming it and its cause, first $(head -n 1 <<<"$bare")"
   fi
 fi
 echo "mp2-p9-c3: ok"

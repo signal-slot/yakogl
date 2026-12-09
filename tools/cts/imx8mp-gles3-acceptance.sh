@@ -176,7 +176,7 @@ elif [ -n "$unmarked" ]; then
 else
 	out=$(tool imx8mp-gles3-merge.py --check "${dirs[@]}" 2>&1)
 	rc=$?
-	if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q '133 entries with a record: OK'; then
+	if [ $rc -eq 0 ] && grep -q '133 entries with a record: OK' <<<"$out"; then
 		res 1 ok "133 entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
 	else
 		res 1 FAIL "merge --check exit $rc: $(printf '%s\n' "$out" | tail -1)"
@@ -212,9 +212,9 @@ else
 	out=$(tool imx8mp-gles3-report.py --date "$DATE" "${dirs[@]}" 2>&1)
 	rc=$?
 	if [ $rc -ne 0 ]; then
-		why=$(printf '%s\n' "$out" | sed -n 's/^  problem: //p' | head -1)
+		why=$(sed -n '/^  problem: /{s///p;q;}' <<<"$out")
 		res 3 FAIL "report exit $rc: ${why:-$(printf '%s\n' "$out" | tail -1)}"
-	elif printf '%s\n' "$out" | grep -q PARTIAL; then
+	elif grep -q PARTIAL <<<"$out"; then
 		res 3 FAIL "report says PARTIAL"
 	else
 		res 3 ok "report for $DATE: no PARTIAL"
@@ -264,8 +264,8 @@ fi
 # c7
 out=$(tool check-imx8mp-gles3-tree.py -q 2>&1)
 rc=$?
-if [ $rc -eq 0 ] && printf '%s\n' "$out" | grep -q 'matched exactly once 42810' &&
-	printf '%s\n' "$out" | grep -Eq '(^|[^A-Za-z])OK([^A-Za-z]|$)'; then
+if [ $rc -eq 0 ] && grep -q 'matched exactly once 42810' <<<"$out" &&
+	grep -Eq '(^|[^A-Za-z])OK([^A-Za-z]|$)' <<<"$out"; then
 	res 7 ok "matched exactly once 42810"
 else
 	res 7 FAIL "check-imx8mp-gles3-tree.py -q exit $rc: $(printf '%s\n' "$out" | tail -1)"
@@ -282,10 +282,10 @@ else
 	rout=$(tool imx8mp-gles3-redact.py --check "${gles3[@]}" "${es2[@]}" 2>&1)
 	rrc=$?
 	if [ -n "$hits" ]; then
-		printf '%s\n' "$hits" | head -5 | cut -c1-200 >&2
-		res 8 FAIL "$(printf '%s\n' "$hits" | wc -l) line(s) match (first: $(printf '%s\n' "$hits" | head -1 | cut -d: -f1,2))"
+		head -5 <<<"$hits" | cut -c1-200 >&2
+		res 8 FAIL "$(printf '%s\n' "$hits" | wc -l) line(s) match (first: $(head -1 <<<"$hits" | cut -d: -f1,2))"
 	elif [ $rrc -ne 0 ]; then
-		printf '%s\n' "$rout" | head -5 | cut -c1-200 >&2
+		head -5 <<<"$rout" | cut -c1-200 >&2
 		res 8 FAIL "redact --check exit $rrc: $(printf '%s\n' "$rout" | tail -1)"
 	else
 		res 8 ok "no device path, address or login in the imx8mp logs; redact --check clean"

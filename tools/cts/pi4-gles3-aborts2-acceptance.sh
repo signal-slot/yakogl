@@ -148,8 +148,8 @@ c1_want=$(awk '{ gsub(/^[ \t]+|[ \t]+$/, "") } !/^[ \t]*(#|$)/ { n++ } END { pri
 c1_out=$(python3 -I "$HERE/check-gles3-tree.py" --mustpass "$c1_mustpass" "$TREE" 2>&1)
 c1_rc=$?
 c1_last=$(printf '%s\n' "$c1_out" | tail -1)
-if printf '%s\n' "$c1_last" | grep -Eq \
-	": [0-9]+ images, $c1_want matched once, 0 not matched, 0 matched more than once, 0 empty images$" &&
+if grep -Eq \
+	": [0-9]+ images, $c1_want matched once, 0 not matched, 0 matched more than once, 0 empty images$" <<<"$c1_last" &&
 	[ $c1_rc -eq 0 ]; then
 	c1_n=$(printf '%s\n' "$c1_last" | sed -n 's/.*: \([0-9][0-9]*\) images,.*/\1/p')
 	# the image count of the table header: the first '<N> images' of its '#'

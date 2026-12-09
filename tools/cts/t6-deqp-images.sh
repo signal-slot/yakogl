@@ -622,7 +622,7 @@ esac
 ROWS=$("$HERE/deqp-tree-images.sh" nanopc_t6 --dry-run "$TABLE" "$OUT" "$@") ||
 	die "the rows of $TABLE did not resolve (the builder's message is above)"
 for l in "$@"; do
-	printf '%s\n' "$ROWS" | cut -d' ' -f1 | grep -qxF -- "$l" ||
+	grep -qxF -- "$l" <<<"$(cut -d' ' -f1 <<<"$ROWS")" ||
 		die "unknown row $l in $TABLE"
 done
 [ -n "$ROWS" ] || die "no rows selected in $TABLE"

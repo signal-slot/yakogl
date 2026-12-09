@@ -596,7 +596,7 @@ script_rows_changed() {
   wait $! || { rm -rf "$d"; echo "      every row: tools/check.sh (the merge base's script did not list its row definitions)"; return 1; }
   base_defs=$(cat "$d/base") head_defs=$(cat "$d/head")
   rm -rf "$d"
-  if ! printf '%s\n' "$head_defs" | grep -q $'^machinery\tsetup\t' || ! printf '%s\n' "$base_defs" | grep -q $'^machinery\tsetup\t'; then
+  if ! grep -q $'^machinery\tsetup\t' <<<"$head_defs" || ! grep -q $'^machinery\tsetup\t' <<<"$base_defs"; then
     echo "      every row: tools/check.sh (a script's list of row definitions is incomplete)"
     return 1
   fi
@@ -737,9 +737,9 @@ if [ -n "$CHANGED_BASE" ]; then
   owned_scopes_load $changed_paths
   scope_paths=$changed_paths
   defs_re='tools/check\.sh|(.*/)?check\.rows'
-  if printf '%s\n' "$changed_paths" | grep -qxE "$defs_re" && rows_changed_by_script; then
+  if grep -qxE "$defs_re" <<<"$changed_paths" && rows_changed_by_script; then
     scope_paths=$(printf '%s\n' "$changed_paths" | grep -vxE "$defs_re")
-    printf '%s\n' "$changed_paths" | grep -qxE '(.*/)?check\.rows' && claim_changes
+    grep -qxE '(.*/)?check\.rows' <<<"$changed_paths" && claim_changes
   fi
   # shellcheck disable=SC2086  # the scopes are words
   SCOPES=$( { for cp in $scope_paths; do scope_of_path "$cp"; done; printf '%s\n' $CLAIM_SCOPES; } | grep . | sort -u | tr '\n' ' ')
@@ -1735,7 +1735,7 @@ setup_statements() {
     inf && /^[})]$/ { inf = 0; next }
     !inf { print }
     END { if (inf || bad) { print "setup_statements: a function without its end" > "/dev/stderr"; exit 1 } }') || return 1
-  if printf '%s\n' "$text" | grep -qE '(^|[^<])<<-?[^<]'; then
+  if grep -qE '(^|[^<])<<-?[^<]' <<<"$text"; then
     printf '%s\n' "$text"
   else
     printf '%s\n' "$text" | grep -vE '^[[:space:]]*(#|$)'
@@ -2563,7 +2563,7 @@ nextest_verdict() {
     return 3
   fi
   printf '%s\n' "$lines"
-  if printf '%s\n' "$lines" | grep -qvE '^ *(PASS|SLOW|SKIP|LEAK) '; then return 1; fi
+  if grep -qvE '^ *(PASS|SLOW|SKIP|LEAK) ' <<<"$lines"; then return 1; fi
   return 0
 }
 
@@ -3060,10 +3060,10 @@ knobs_lib_tests() {
   local f="$1" out t
   shift
   out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$f" --lib 2>&1) ||
-    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; return 1; }
+    { grep -m20 -E '^test result|FAILED|panicked' <<<"$out"; return 1; }
   printf '%s\n' "$out" | grep -E '^test result'
   for t in "$@"; do
-    printf '%s\n' "$out" | grep -qxF "test $t ... ok" || { echo "knob test did not run and pass: $t"; return 1; }
+    grep -qxF "test $t ... ok" <<<"$out" || { echo "knob test did not run and pass: $t"; return 1; }
   done
 }
 scope vivante
@@ -3127,7 +3127,7 @@ v3d_lib_tests() {
   local out passed
   out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$V3D_CONFIG" --lib 2>&1)
   local status=$?
-  printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20
+  grep -m20 -E '^test result|FAILED|panicked' <<<"$out"
   mkdir -p "$(dirname "$V3D_IGNORED")" || return 1
   # "test <path> ... ignored, <reason>" (or no reason) -> one TSV row each
   printf '%s\n' "$out" | sed -nE \
@@ -3141,7 +3141,7 @@ v3d_lib_tests() {
     sed 's/^/      /' "$V3D_IGNORED" >&3
   fi
   [ "$status" -eq 0 ] || return 1
-  passed=$(printf '%s\n' "$out" | sed -nE 's/^test result: ok\. ([0-9]+) passed.*/\1/p' | head -1)
+  passed=$(sed -nE '/^test result: ok\. ([0-9]+) passed.*/{s//\1/p;q;}' <<<"$out")
   if [ -z "$passed" ] || [ "$passed" -lt "$V3D_MIN_TESTS" ]; then
     echo "only ${passed:-no} test(s) passed; the row expects at least $V3D_MIN_TESTS"
     return 1
@@ -3149,7 +3149,7 @@ v3d_lib_tests() {
   # The summary's own ignored count must equal the rows written; if not, a
   # line format changed and the list is incomplete.
   local want got
-  want=$(printf '%s\n' "$out" | sed -nE 's/^test result: ok\. .* ([0-9]+) ignored;.*/\1/p' | head -1)
+  want=$(sed -nE '/^test result: ok\. .* ([0-9]+) ignored;.*/{s//\1/p;q;}' <<<"$out")
   got=$(wc -l < "$V3D_IGNORED")
   if [ "$want" != "$got" ]; then
     echo "the summary says ${want:-?} ignored, $V3D_IGNORED lists $got"
@@ -3249,7 +3249,7 @@ scope v3d
 every_declared_test() {
   local out
   out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$2" --test "$1" 2>&1) ||
-    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; return 1; }
+    { grep -m20 -E '^test result|FAILED|panicked' <<<"$out"; return 1; }
   printf '%s\n' "$out" | grep -E '^test result'
   printf '%s\n' "$out" | tests_as_declared "tests/$1.rs"
 }
@@ -3323,7 +3323,7 @@ mali_lib_tests() {
     { echo "no MALI_TEST_SOURCES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
   out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
     mali:: the_triangle_sample_shaders_build_on_the_mali 2>&1) ||
-    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; return 1; }
+    { grep -m20 -E '^test result|FAILED|panicked' <<<"$out"; return 1; }
   printf '%s\n' "$out" | grep -E '^test result'
   printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
     { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
@@ -3350,7 +3350,7 @@ mali_known_failures() {
     $1 != "lib" && $1 != "tests" && $1 != "tests-es2" { print "BAD " FILENAME ":" NR ": no set " $1 ": " $0; next }
     NF != 4 || $4 !~ /^#[0-9]+$/ { print "BAD " FILENAME ":" NR ": not <set> <target> <test> #<issue>: " $0; next }
     $1 == set { print $2 " " $3 }' "$MALI_KNOWN_FAILURES") || return 1
-  if printf '%s\n' "$listed" | grep -q '^BAD '; then
+  if grep -q '^BAD ' <<<"$listed"; then
     printf '%s\n' "$listed" | sed -n 's/^BAD //p'
     return 1
   fi
@@ -3364,7 +3364,7 @@ mali_known_failures() {
     /^test [^ ]+ (- should panic )?\.\.\. (ok|FAILED|ignored)/ && t != "" {
       o = $0; sub(/^test [^ ]+ (- should panic )?\.\.\. /, "", o); sub(/[ ,].*/, "", o); print t " " $2 " " o }
     /^  FAILED binary / { k = $4; sub(/:$/, "", k); if (mine(k)) print $3 " CRASHED" }')
-  if ! printf '%s\n' "$got" | grep -q ' ok$'; then
+  if ! grep -q ' ok$' <<<"$got"; then
     echo "no test passed: the build failed, or cargo_test's lines are not read any more"
     printf '%s\n' "$out" | tail -20
     return 1
@@ -3374,7 +3374,7 @@ mali_known_failures() {
   ran=$(printf '%s\n' "$got" | awk 'NF == 3 { print $1 " " $2 " " $3 }')
   # a binary that failed with no failing test of its own
   for b in $(printf '%s\n' "$got" | awk '$2 == "CRASHED" { print $1 }' | LC_ALL=C sort -u); do
-    printf '%s\n' "$failed" | grep -q "^$b " ||
+    grep -q "^$b " <<<"$failed" ||
       { echo "binary $b failed with no failing test named (see its log above)"; bad=1; }
   done
   local new stale l
@@ -3390,7 +3390,7 @@ mali_known_failures() {
     done <<< "$stale"
     bad=1
   fi
-  [ "$bad" -eq 0 ] || { printf '%s\n' "$out" | grep -E '^test result: F|panicked|^cargo_test:|^  FAILED binary' | head -40; return 1; }
+  [ "$bad" -eq 0 ] || { grep -m40 -E '^test result: F|panicked|^cargo_test:|^  FAILED binary' <<<"$out"; return 1; }
   printf '%s\n' "$got" | awk -v n="$(printf '%s\n' "$listed" | grep -c .)" '
     $3 == "ok" { p++ } $3 == "FAILED" { f++ } $3 == "ignored" { i++ } { b[$1] = 1 }
     END { for (k in b) nb++; print p + 0 " passed, " f + 0 " failed (the " n " listed), " i + 0 " ignored, in " nb + 0 " binaries" }'
@@ -3455,7 +3455,7 @@ mali_corpus_diff_selftest() {
   out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
     { printf '%s\n' "$out" | tail -30; return 1; }
   printf '%s\n' "$out" | tail -4
-  printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; return 1; }
+  grep -q '^Ran 9 tests in ' <<<"$out" || { echo "corpus_diff: not the 9 planned tests"; return 1; }
 }
 step "run     mali corpus_diff self-test (four committed programs, no Mesa)" mali_corpus_diff_selftest
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
@@ -3672,12 +3672,12 @@ if command -v cc >/dev/null 2>&1; then
     local out status
     out=$(tools/v3d/tex_check.sh 2>&1)
     status=$?
-    printf '%s\n' "$out" | grep -E 'FAIL|checks run|boxes stored|no Mesa tree|error' | head -20
+    grep -m20 -E 'FAIL|checks run|boxes stored|no Mesa tree|error' <<<"$out"
     if [ "$status" -ne 0 ]; then
       # No result line: the build stopped (the reference, the shim or the
       # link). The filter above keeps only `collect2: error`, so the end of
       # the whole output goes into the log: it names the file.
-      printf '%s\n' "$out" | grep -q 'checks run' || printf '%s\n' "$out" | tail -n 20
+      grep -q 'checks run' <<<"$out" || printf '%s\n' "$out" | tail -n 20
       return 1
     fi
     printf '%s\n' "$out" |
@@ -3704,7 +3704,7 @@ if command -v cc >/dev/null 2>&1; then
     fi
     out=$(TMPDIR="$PWD/$dir/tmp" "$dir/$name" 2>&1)
     status=$?
-    printf '%s\n' "$out" | grep -E "FAIL|$what run" | head -20
+    grep -m20 -E "FAIL|$what run" <<<"$out"
     [ "$status" -eq 0 ] || return 1
     printf '%s\n' "$out" |
       grep -qE "^$name: ([0-9]+) $what run \(planned \1\), 0 failed\$" || {
@@ -3854,7 +3854,7 @@ if command -v cc >/dev/null 2>&1; then
     local out
     out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 11 tests in ' || { echo "pan_ref_diff: not the 11 planned tests"; return 1; }
+    grep -q '^Ran 11 tests in ' <<<"$out" || { echo "pan_ref_diff: not the 11 planned tests"; return 1; }
   }
   scope mali
   # sweep_passsets.py (sweep PASS sets across board records, corpus
@@ -3863,7 +3863,7 @@ if command -v cc >/dev/null 2>&1; then
     local out
     out=$(python3 -I tools/mali/test_sweep_passsets.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
+    grep -q '^Ran 25 tests in ' <<<"$out" || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
   }
   # sweep-shrink-selftest.py (the --delta records ordered by run date, so
   # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
@@ -3871,7 +3871,7 @@ if command -v cc >/dev/null 2>&1; then
     local out
     out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
+    grep -q '^Ran 13 tests in ' <<<"$out" || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
   }
   # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
   # test compares bir.rs with) on small tables written in the test: it reads
@@ -3880,7 +3880,7 @@ if command -v cc >/dev/null 2>&1; then
     local out
     out=$(python3 -I tools/mali/test_valhall_src_info.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 7 tests in ' || { echo "valhall_src_info: not the 7 planned tests"; return 1; }
+    grep -q '^Ran 7 tests in ' <<<"$out" || { echo "valhall_src_info: not the 7 planned tests"; return 1; }
   }
   # route_cells.py (tools/mali/route.sh compare: the two landing rules of
   # the product route, main -> tip) on synthetic rows; 8 planned tests.
@@ -3889,7 +3889,7 @@ if command -v cc >/dev/null 2>&1; then
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py 2>&1) ||
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 8 tests in ' || { echo "route_cells: not the 8 planned tests"; return 1; }
+    grep -q '^Ran 8 tests in ' <<<"$out" || { echo "route_cells: not the 8 planned tests"; return 1; }
   }
   # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
   # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
@@ -3911,7 +3911,7 @@ if command -v cc >/dev/null 2>&1; then
     out=$(PYTHONDONTWRITEBYTECODE=1 MESA_PAN_TREE=$MESA_PAN_TREE python3 -I tools/mali/test_gen_nir_folds.py 2>&1) ||
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -3
-    printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_folds: not OK, or a test skipped"; return 1; }
+    grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_folds: not OK, or a test skipped"; return 1; }
   }
   # The shader NIR's generated tables (src/shaderc/online/mali/snir/) are
   # what tools/mali/gen_nir_tables.py makes from MESA_PAN_TREE's Python files
@@ -3934,8 +3934,8 @@ if command -v cc >/dev/null 2>&1; then
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_tables.py 2>&1) ||
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -3
-    printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
+    grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
+    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && grep -qx 'OK' <<<"$out" || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
   # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
   # two points, cut from the shim's prints and normalised) on fbload_fbload's
@@ -3947,7 +3947,7 @@ if command -v cc >/dev/null 2>&1; then
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 19 tests in ' || { echo "nir_refs: not the 19 planned tests"; return 1; }
+    grep -q '^Ran 19 tests in ' <<<"$out" || { echo "nir_refs: not the 19 planned tests"; return 1; }
   }
   step "run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)" pan_ref_diff_selftest
   step "run     mali route_cells self-test" route_cells_selftest
@@ -3989,12 +3989,12 @@ if command -v cc >/dev/null 2>&1; then
     local out want=38
     out=$(cargo_test --libtest --no-fail-fast -p yakogl-drivers --all-features gpu::pvr::pool:: 2>&1) ||
       { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" | grep -qE "^test result: ok\. $want passed; 0 failed; 0 ignored;" || {
+    grep -qE "^test result: ok\. $want passed; 0 failed; 0 ignored;" <<<"$out" || {
       echo "pvr pool tests: not exactly $want passed:"
-      printf '%s\n' "$out" | grep -E '^test result' | head -3
+      grep -m3 -E '^test result' <<<"$out"
       return 1
     }
-    printf '%s\n' "$out" | grep -qE 'pool::tests::the_rust_pool_replays_the_c_pools_golden_trace \.\.\. ok$' || {
+    grep -qE 'pool::tests::the_rust_pool_replays_the_c_pools_golden_trace \.\.\. ok$' <<<"$out" || {
       echo "pvr pool tests: the golden-trace replay did not run"
       return 1
     }
@@ -4103,7 +4103,7 @@ if command -v python3 >/dev/null 2>&1; then
     python3 tools/am62p-mkboot.py stage2-vectors "$d" > /dev/null || return 1
     out=$(BS2_VECTORS="$d" cargo test -q -p yakogl-boot-stage2 mkboot_vectors -- --nocapture 2>&1) ||
       { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" | grep -qE '^mkboot_vectors: [0-9]+ images verified' || {
+    grep -qE '^mkboot_vectors: [0-9]+ images verified' <<<"$out" || {
       echo "mkboot_vectors passed without its verified line"
       return 1
     }
@@ -4694,13 +4694,13 @@ mp2_qemu_row() {
   status=$?
   printf '%s\n' "$out"
   [ "$status" -eq 0 ] || return "$status"
-  if printf '%s\n' "$out" | grep -q '^run.sh: skip:'; then
+  if grep -q '^run.sh: skip:' <<<"$out"; then
     # run_row reads the marker only when the row's command fails (as
     # v3d71_checks): with `return 0` the skip was counted ok.
     : > "$ROWS/$ROW_SEQ.gap"
     return 77
   fi
-  printf '%s\n' "$out" | grep -Eq '^run.sh: [0-9]+ ok, 0 failed' || {
+  grep -Eq '^run.sh: [0-9]+ ok, 0 failed' <<<"$out" || {
     echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
     return 1
   }
@@ -4795,10 +4795,10 @@ mali_csffw_check() {
   fi
   out=$(cargo_test --libtest env MALI_CSFFW="$f" --no-fail-fast -p yakogl-drivers --features mali --lib gpu::mali:: \
     -- --ignored 2>&1) ||
-    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked|left|right' | head -20; return 1; }
+    { grep -m20 -E '^test result|FAILED|panicked|left|right' <<<"$out"; return 1; }
   printf '%s\n' "$out" | grep -E '^test result'
   for t in "${MALI_CSFFW_TESTS[@]}"; do
-    printf '%s\n' "$out" | grep -qxF "test $t ... ok" || { echo "firmware test did not run and pass: $t"; return 1; }
+    grep -qxF "test $t ... ok" <<<"$out" || { echo "firmware test did not run and pass: $t"; return 1; }
   done
 }
 mali_csffw=${MALI_CSFFW:-$(tools/cts/deps-env.sh --layout)/mali-csffw/mali_csffw.bin}

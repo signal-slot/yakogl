@@ -50,7 +50,7 @@ run() {
 want() { # label rc verdict
     [ "$rc" = "$2" ] || fail "$1: exit $rc, want $2: $out"
     [ "$(printf '%s\n' "$out" | grep -c '^mp2s-env: ')" = 1 ] || fail "$1: not exactly one verdict line: $out"
-    printf '%s\n' "$out" | grep -qF -- "$3" || fail "$1: no '$3' in: $out"
+    grep -qF -- "$3" <<<"$out" || fail "$1: no '$3' in: $out"
 }
 
 run python3 -I "$tool" "$work/before" "$work/after_ok"
@@ -62,7 +62,7 @@ run python3 -I "$tool" "$work/before" "$work/after_pfx"
 want prefixes 1 "NOT restored: boot_prefixes differs"
 run python3 -I "$tool" "$work/before" "$work/after_cnt"
 want bootcount 1 "NOT restored: bootcount differs"
-printf '%s\n' "$out" | grep -qF "changed bootcount: 1 -> 2" || fail "bootcount: no changed line"
+grep -qF "changed bootcount: 1 -> 2" <<<"$out" || fail "bootcount: no changed line"
 run python3 -I "$tool" "$work/before" "$work/after_mid" --expect-default 2
 want mid 0 "mp2s-env: default set"
 run python3 -I "$tool" "$work/before" "$work/after_mid" --expect-default
@@ -75,10 +75,10 @@ run python3 -I "$tool" "$work/before" "$work/after_mid"
 want mid-as-final 1 "NOT restored"
 run python3 -I "$tool" "$work/before" "$work/after_red"
 for s in SECRET123 NEWSECRET 00:80:e1 11:22:33 192.0.2.7 192.0.2.1; do
-    if printf '%s\n' "$out" | grep -qF "$s"; then fail "redaction: $s printed"; fi
+    if grep -qF "$s" <<<"$out"; then fail "redaction: $s printed"; fi
 done
-printf '%s\n' "$out" | grep -qF "changed ethaddr: <redacted> -> <redacted>" || fail "redaction: ethaddr line: $out"
-printf '%s\n' "$out" | grep -qF "loadaddr: 0xc2000000 -> 0xc3000000" || fail "redaction: loadaddr hidden: $out"
+grep -qF "changed ethaddr: <redacted> -> <redacted>" <<<"$out" || fail "redaction: ethaddr line: $out"
+grep -qF "loadaddr: 0xc2000000 -> 0xc3000000" <<<"$out" || fail "redaction: loadaddr hidden: $out"
 
 # raw images through tools/uboot_env.py
 python3 -I - "$work" <<'PY'

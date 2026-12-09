@@ -35,7 +35,7 @@ chk() {
     0) [ "$rc" -eq 0 ] || ok=0 ;;
     nz) [ "$rc" -ne 0 ] || ok=0 ;;
   esac
-  printf '%s\n' "$out" | grep -Eq -- "$re" || ok=0
+  grep -Eq -- "$re" <<<"$out" || ok=0
   if [ $ok -eq 0 ]; then
     f=$((f + 1))
     printf 'FAIL %s (rc=%s, want %s, pattern /%s/)\n%s\n' "$name" "$rc" "$want" "$re" "$out" | sed 's/^/  /'

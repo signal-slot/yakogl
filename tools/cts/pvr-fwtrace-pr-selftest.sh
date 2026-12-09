@@ -30,6 +30,18 @@
 #   nozs.log      MAIN 47/48 only ('PR: no ZS buffer (store|load)'): exit 0,
 #                 the lines in the timeline, no address to check
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/pvr-fwtrace-pr
@@ -60,7 +72,7 @@ check() {
         return
     fi
     for pat in "$@"; do
-        if ! printf '%s\n' "$out" | grep -q -- "$pat"; then
+        if ! grep_text "$out" -q -- "$pat"; then
             echo "FAIL $name: output lacks '$pat'"
             printf '%s\n' "$out" | sed 's/^/       /'
             fail=1
