@@ -240,7 +240,10 @@ says() {
     hs "$o" | grep -q -- "$3"
 }
 
-echo "board_selftest: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+# one describe for every board.sh call below (board.sh takes it from BOARD_BUILD_ID)
+BOARD_BUILD_ID=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
+export BOARD_BUILD_ID
+echo "board_selftest: build $BOARD_BUILD_ID"
 # yakogl-tools once, for every board.sh call below
 (cd "$REPO" && cargo build -q -p yakogl-tools) || { echo "board_selftest: cannot build yakogl-tools"; exit 1; }
 td=$(cd "$REPO" && cargo metadata --no-deps --format-version 1 | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
