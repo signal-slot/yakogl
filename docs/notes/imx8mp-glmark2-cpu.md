@@ -317,25 +317,19 @@ Host breakdowns: [gc-slow-terrain.md](gc-slow-terrain.md) and
 [gc-slow-shadow-refract.md](gc-slow-shadow-refract.md); their ranked tables
 hold the numbers and the confirming records, estimates until the X2 measures.
 
-- terrain (250 ms): GPU-bound. Ranked: GPU shading of the 9 passes (early depth and tiled targets, noise-shader length), then the 52 kicks, 48 of them `glGenerateMipmap`'s one-level kicks ([gc-slow-host-counts.md](gc-slow-host-counts.md); fix: one kick per mipmap chain), the mid-frame `finish()` with the CPU tiled copies, the 1 ms fence poll (fence-irq). The CPU mipmap fallback is ruled out.
-- shadow (500 to 1000 ms): the CPU D24S8 to R32F depth resolve over the non-cacheable carve-out, three `ldrb` loads a texel (fix: no CPU resolve, the TPU samples the depth surface, `gc-depth-sample.md`), then cache maintenance on the two 7.7 MB ranges, the CPU waits outside the swap, the GPU work.
-- refract (500 to 1000 ms): the same depth resolve first, then as shadow; its mipmap chains are on the GPU. The shared cause comes first for both scenes.
-- "500 ms" is a lower bound of the FPS rounding (2 FPS is 500 to under 1000 ms), not a fixed wait.
+- terrain: GPU-bound. Ranked: GPU shading of the 9 passes (early depth and tiled targets, noise-shader length), then the 52 kicks, 48 of them `glGenerateMipmap`'s one-level kicks ([gc-slow-host-counts.md](gc-slow-host-counts.md); fix: one kick per mipmap chain), the mid-frame `finish()` with the CPU tiled copies, the 1 ms fence poll (fence-irq). The CPU mipmap fallback is ruled out.
+- shadow: the CPU D24S8 to R32F depth resolve over the non-cacheable carve-out, three `ldrb` loads a texel (fix: no CPU resolve, the TPU samples the depth surface, `gc-depth-sample.md`), then cache maintenance on the two 7.7 MB ranges, the CPU waits outside the swap, the GPU work.
+- refract: the same depth resolve first, then as shadow; its mipmap chains are on the GPU. The shared cause comes first for both scenes.
 
 The board measurements of these scenes were made on the Armadillo-X2 (the same
 i.MX8MP / GC7000UL), because the Verdin is away; they are development
-measurements (kexec-dev, console readings), not stage-2 results. They are in
-[x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md): the before at `72972ba4`
-(terrain only: 247.6 ms a frame; shadow and refract were not run there), the
-origin/main tip `5ebda616` with plan #328's fixes, and session A, `gc_tiled_rt`
-off and on at that one commit. They answer the open point below, a per-scene
-board number for terrain, shadow and refract: terrain 153.3 ms, shadow 33.3 ms
-and refract 46.6 ms a frame at the tip, so the ranked estimates above (shadow
-and refract at 500 to 1000 ms) describe the board before plan #328's fixes, not
-the tip. They also show that `gc_tiled_rt` moves no scene by more than 0.1 ms.
-They do not answer which texture `tiled_copy::tile` copies in terrain, nor
-the ranked causes' split of the remaining frame (no PERF page was read, and no
-run ended `verdict=done`).
+measurements, not stage-2 results. Results are slice directories under
+`tools/cts/log/` (`<date>-x2-<set>-<sha8>`); no run figure is quoted here. The
+causes ranked above were estimates made before plan #328's fixes; the slices
+and [x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md) (method and causes)
+say what the board showed. This section does not say which texture
+`tiled_copy::tile` copies in terrain, nor how the remaining frame splits among
+the ranked causes.
 
 ### Further notes
 

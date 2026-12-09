@@ -67,7 +67,7 @@ only the knob, module and test of each part.
   builders exist, in `rs_clear.rs` and `ts.rs`), the TS-aware depth read in
   use (W12b is in `depth_format.rs`, unwired), the tiled window (W13),
   and any default change (W6). The study's figures are predictions; no board
-  figure of the X2 is recorded here (`x2-glmark2-slow-scenes.md`).
+  figure is recorded here; X2 results are slices under `tools/cts/log/`.
 - Test feature sets are in each file's header (`--no-default-features
   --features host-test,gpu-vivante,shaderc-online,test-knobs`).
 
@@ -99,7 +99,7 @@ only the knob, module and test of each part.
     CPU after a `finish()`, every frame (`src/vivante/tiled_copy.rs:357-434`).
 - **What the changes save is a small part of these frames.**
 
-  | change | terrain (250 ms) | shadow (500 ms) | refract (500 ms) |
+  | change (host-model estimates) | terrain | shadow | refract |
   |---|---:|---:|---:|
   | 1. tiled vertex-stage textures | 4-6 ms | 0 | 0 |
   | 3. fast clear of depth | ≈0 | 7.5 ms | ≈0 |
@@ -118,12 +118,11 @@ only the knob, module and test of each part.
     only tiles the depth pass wrote. If the texture unit learns to sample the
     D24S8 surface (item gt-depth-tpu, `docs/notes/gc-depth-sample.md`), the
     resolve goes away and so does that gain.
-  - Terrain's GPU time is about 140 to 205 ms (`gc-slow-terrain.md`). The
-    noise shader (33 to 44 ms) and the terrain pass (49 to 75 ms) are the
-    largest parts. Shadow's and refract's time is mostly the CPU depth
+  - Terrain's GPU time is estimated in `gc-slow-terrain.md`. The noise
+    shader and the terrain pass are the largest parts. Shadow's and refract's time is mostly the CPU depth
     resolve (`docs/notes/imx8mp-glmark2-gap.md`, rank 1).
-  - So these changes are worth doing, but they do not take terrain off 4 FPS
-    or shadow and refract off 2 FPS on their own.
+  - So these changes are worth doing, but they are a small part of these
+    frames and do not fix the slow scenes on their own.
 - **Order.**
   - 0. A board probe of the layouts and of the RS rates.
   - 1. Tile terrain's two vertex-stage maps on the GPU.
@@ -322,7 +321,7 @@ Mesa derives from it:
 | | the back end | file:line |
 |---|---|---|
 | colour layout | linear at the GL core's pitch, SINGLE_BUFFER(1); the exceptions are below | `src/vivante/backend.rs:1646-1682`, `:1733-1744`, `single_buffer` `:556-579` |
-| 64-bit targets | a TILED shadow (no SUPER bit), padded 16x4, SINGLE_BUFFER(2). The CPU tiles it in before the first draw and untiles it when the kick retires. **Proven on the board**: gl_test 44 passes on the i.MX8MP (`a56f463e5:tools/cts/RESULTS.md:379`) | `src/vivante/wide_target.rs:1-52`, `src/vivante/VIVANTE_NOTES.md:1494-1517` |
+| 64-bit targets | a TILED shadow (no SUPER bit), padded 16x4, SINGLE_BUFFER(2). The CPU tiles it in before the first draw and untiles it when the kick retires. **Proven on the board**: gl_test 44 passes on the i.MX8MP (see the `tools/cts/log/` slices) | `src/vivante/wide_target.rs:1-52`, `src/vivante/VIVANTE_NOTES.md:1494-1517` |
 | 4x MSAA scratch | SUPER_TILED and SUPER_TILED_NEW, RS downsample into the linear target (`emit_resolve`). Opt-in; **the board found the scratch empty** after clear and after draw (#8, `docs/notes/gc-msaa-addresses.md:9-13`) | `backend.rs:1653-1660`, `:997-1034` |
 | depth | always D24S8, no SUPER_TILED bit, **written row-linear by the PE under SINGLE_BUFFER(1)** (gl_test 169's dump, 2026-09-30), 64-aligned both ways | `backend.rs:1496-1524`, `src/vivante/ds_cache.rs:231` |
 | CPU readers of depth | `copy_plane` (`ds_cache.rs:435`), `seed_depth` (`:497`), `resolve_depth` (`:562`, called from `backend.rs:3002` for `src/gl/texture.rs:698-738` and `src/gl/blit.rs:874`); all assume row-linear words and no TS (`ds_cache.rs:20-25`) | |
@@ -370,8 +369,7 @@ A clear quad costs 3.9 ns a pixel of its target:
   (`:85-86`, `:106-113`): colour mask off, `glClear(GL_DEPTH_BUFFER_BIT)`
   (`:145-151`), then the horse (`:420-431`). The clear quad is 7.5 ms.
 - The CPU depth resolve of all 1.92 M texels for the ground's sampling
-  (`imx8mp-glmark2-gap.md` rank 1: 60 to 200 ms on the board, from the
-  non-cacheable reads).
+  (`imx8mp-glmark2-gap.md` rank 1, from the non-cacheable reads).
 - The ground, then the horse, at 800x600 (`:434-459`).
 
 **refract** (`scene-refract.cpp`):
@@ -490,8 +488,8 @@ What is needed, and what Mesa would do:
 ## The change list, in order
 
 Sizes are estimated lines of non-test code. Gains are per frame, from the
-model above. The board numbers are 250 ms (terrain) and 500 ms (shadow,
-refract) at main `a917d123`.
+model above. Board results are slice directories under `tools/cts/log/`;
+no run figure is quoted here.
 
 Every board check runs on the Armadillo-X2 (target:x2) only, under plan
 #323's rules:
