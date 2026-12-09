@@ -1185,6 +1185,10 @@ is_run_of() {
 # sed in the C locale passes NULs through), pictures (*.jpg, the NanoPC-T6
 # runner's screen captures) not: their bytes are pixels, a run of them that
 # looks like an address is none, and a rewrite would break the picture.
+# A dotted number that is no IPv4 address (a part above 255) is kept, and so is
+# every dotted number on a line that names the GPU ID (BVNC, GPU ID, any case):
+# PowerVR's BVNC, 36.53.104.796, has an address's shape and the record must
+# keep which GPU it ran on.
 redact_dir() {
     local dir=$1 f n=0 ip mac
     shift
@@ -1194,10 +1198,12 @@ redact_dir() {
     redact_words "$dir" "<board-host>" "$@"
     while read -r ip; do
         n=$((n + 1))
-        LC_ALL=C sed -i -E "s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
-            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g" "${files[@]}"
-    done < <(LC_ALL=C grep -aohE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)' "${files[@]}" |
-        LC_ALL=C grep -aoE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^192\.0\.2\.' | awk '!seen[$0]++')
+        LC_ALL=C sed -i -E "/bvnc|gpu id/I!{s/(^|[^0-9.])${ip//./\\.}([^0-9]|\$)/\\1192.0.2.$n\\2/g;
+            s/(^|[^0-9.])${ip//./\\.}([^0-9]|\$)/\\1192.0.2.$n\\2/g}" "${files[@]}"
+    done < <(LC_ALL=C grep -ahviE 'bvnc|gpu id' "${files[@]}" |
+        LC_ALL=C grep -aoE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)' |
+        LC_ALL=C grep -aoE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^192\.0\.2\.' |
+        awk -F. '$1 <= 255 && $2 <= 255 && $3 <= 255 && $4 <= 255 && !seen[$0]++')
     n=0
     while read -r mac; do
         n=$((n + 1))

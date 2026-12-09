@@ -1520,6 +1520,16 @@ same "IPv4 -> 192.0.2.n per address, MAC, host name (>= 6 characters, whole word
     "$S/red-want.txt" "$S/red/console.txt"
 check "the binary capture is redacted too, NULs kept" eval '[ "$(tr -dc "\\000" < "$S/red/console.raw" | wc -c)" = 2 ] && grep -aq "192.0.2.1" "$S/red/console.raw"'
 
+# the GPU ID (PowerVR BVNC) has an address's shape and is kept; addresses elsewhere are still blanked
+mkdir -p "$S/redgpu"
+printf '%s\n' 'PowerVR BVNC 36.53.104.796 found' 'GPU ID: 33.15.11.3, core 2' 'gpu id 36.53.104.796 and bvnc 33.15.11.3' \
+    'lease from 10.1.2.3 and again 10.1.2.3' 'version 1.2.3.999 of a thing' > "$S/redgpu/console.txt"
+printf '%s\n' 'PowerVR BVNC 36.53.104.796 found' 'GPU ID: 33.15.11.3, core 2' 'gpu id 36.53.104.796 and bvnc 33.15.11.3' \
+    'lease from 192.0.2.1 and again 192.0.2.1' 'version 1.2.3.999 of a thing' > "$S/redgpu-want.txt"
+redact_dir "$S/redgpu" pi4
+same "the GPU ID is kept (a part above 255, or on a BVNC / GPU ID line); another line's 10.1.2.3 is still 192.0.2.1" \
+    "$S/redgpu-want.txt" "$S/redgpu/console.txt"
+
 BO=0
 echo "== 2b1. one gl_test case run alone is a result (board.sh single_case)"
 # gl_test_run's start line names the case: N >= 0 and not 7 is one case, whose
