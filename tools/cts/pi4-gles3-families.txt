@@ -17,8 +17,12 @@
 #                 compile = 'Compile failed' / 'Failed to compile' / 'Shader compilation failed',
 #                 image = 'Image comparison / verification failed'.
 #   qw-*          a QualityWarning (the case passes its tolerance with a warning).
-# No fixing-commit (4th) column is set: no family is known to be fixed on main since
-# its run (a host fix is not a board flip); add one when a commit on main is named.
+# The 4th column is the commit on main whose host fix changes the family's board verdict
+# (tools/cts/pi4-rerun-set.py reads it to list the images the reTerminal reruns). A family
+# with no commit is not fixed on main: texture.shadow (RC5), the builtin_functions
+# precision programs (they wait for four draw targets, plan #368), the RC8, RC14 and
+# fragment_out RC14 rows, the compile rows of fragment_out.random and the depth-stencil
+# fbo.render rows. Where a family's fixes are several commits, the latest is named.
 #
 # ---- RC8 / plan #339: multisample, 4-sample renderbuffers ----
 RC8-derivate-msaa	dEQP-GLES3.functional.shaders.derivate.*
@@ -54,39 +58,40 @@ RC2-fbo-completeness-float-renderable	dEQP-GLES3.functional.fbo.completeness.ren
 qw-line-interp-projected	dEQP-GLES3.functional.rasterization.*	projected coordinat
 #
 # ---- ResourceError (GL_OUT_OF_MEMORY on the board) ----
-v3d-oom-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*	OUT_OF_MEMORY
-v3d-oom-builtin-highp-fragment	dEQP-GLES3.functional.shaders.builtin_functions.*	OUT_OF_MEMORY
-RC3-transform-feedback-oom	dEQP-GLES3.functional.transform_feedback.*	OUT_OF_MEMORY
+v3d-oom-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*	OUT_OF_MEMORY	080240bc7
+v3d-oom-builtin-highp-fragment	dEQP-GLES3.functional.shaders.builtin_functions.*	OUT_OF_MEMORY	6d2e7d0d6
+RC3-transform-feedback-oom	dEQP-GLES3.functional.transform_feedback.*	OUT_OF_MEMORY	6581f22b1
 #
 # ---- shaders: compile failures ----
-v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*
-v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*
+v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*		8ae0a44be
+v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
 v3d-builtin-compile	dEQP-GLES3.functional.shaders.builtin_functions.*
-v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*
-v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*
-v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*,dEQP-GLES3.functional.shaders.uniform_block.*
-v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*
-v3d-compile-small-metamorphic	dEQP-GLES3.functional.shaders.metamorphic.*
+v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
+v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
+v3d-compile-small-ubo	dEQP-GLES3.functional.ubo.*		23edacff4
+v3d-compile-small-uniform-block	dEQP-GLES3.functional.shaders.uniform_block.*		068401437
+v3d-compile-small-uniform-api	dEQP-GLES3.functional.uniform_api.*		eba55f88a
+v3d-compile-small-metamorphic	dEQP-GLES3.functional.shaders.metamorphic.*		eba55f88a
 #
 # ---- fragment_out ----
 v3d-fragout-random-compile	dEQP-GLES3.functional.fragment_out.random.*	ompile
-v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*
+v3d-fragout-random-image	dEQP-GLES3.functional.fragment_out.random.*		f137d383a
 #
 # ---- fbo ----
 v3d-fbo-render-depth-stencil	dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.*,dEQP-GLES3.functional.fbo.render.shared_depth_stencil.*,dEQP-GLES3.functional.fbo.render.stencil_clear.*
-v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*
-v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*
+v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*		d3c73be59
+v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*		f24b0b6ff
 #
 # ---- texture ----
 RC5-shadow	dEQP-GLES3.functional.texture.shadow.*
-RC2-format-rgba32f	dEQP-GLES3.functional.texture.format.*
-v3d-texture-mipmap	dEQP-GLES3.functional.texture.mipmap.*
-v3d-texture-specification	dEQP-GLES3.functional.texture.specification.*
-v3d-texture-units	dEQP-GLES3.functional.texture.units.*
-v3d-texture-size	dEQP-GLES3.functional.texture.size.*
+RC2-format-rgba32f	dEQP-GLES3.functional.texture.format.*		e715a4911
+v3d-texture-mipmap	dEQP-GLES3.functional.texture.mipmap.*		5a06b43dc
+v3d-texture-specification	dEQP-GLES3.functional.texture.specification.*		e715a4911
+v3d-texture-units	dEQP-GLES3.functional.texture.units.*		e715a4911
+v3d-texture-size	dEQP-GLES3.functional.texture.size.*		a50e70535
 #
 # ---- state, API, lifetime ----
-RC10-state-query-integers	dEQP-GLES3.functional.state_query.integers.*,dEQP-GLES3.functional.state_query.integers64.*
-RC10-state-query-misc	dEQP-GLES3.functional.state_query.*
+RC10-state-query-integers	dEQP-GLES3.functional.state_query.integers.*,dEQP-GLES3.functional.state_query.integers64.*		5e94999a2
+RC10-state-query-misc	dEQP-GLES3.functional.state_query.*		5e94999a2
 RC3-transform-feedback-lifetime	dEQP-GLES3.functional.lifetime.*
 G8-negative-api	dEQP-GLES3.functional.negative_api.*
