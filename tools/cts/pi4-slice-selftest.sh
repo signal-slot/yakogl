@@ -4,6 +4,9 @@
 #
 #   bash tools/cts/pi4-slice-selftest.sh
 #
+# gate-row: row: tools   pi4-slice-selftest.sh (a reTerminal session or gl_test record as a slice)
+# gate-row: run: no_board_env bash tools/cts/pi4-slice-selftest.sh
+#
 # Host-only check of tools/cts/pi4-slice.py on the synthetic reTerminal (CM4)
 # runs of tools/cts/testdata/pi4-slice/ (no board data: a two-image GLES3
 # session, a two-image GLES2 session, one gl_test record). Each makes a slice
