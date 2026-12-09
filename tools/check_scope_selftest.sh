@@ -687,6 +687,10 @@ expect "script, comment: no row changed" '^check.sh: tools/check.sh and the chec
 expect "script, comment: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
 expect "script, comment: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
 expect "script, comment: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
+# api_coverage.py names check.sh, so it runs for a script change; it reads the
+# archive the build row makes, so that build is planned before it
+expect "script, comment: the api coverage row runs" '^plan  tools   api coverage: gl2.h \+ egl.h vs exported vs eglGetProcAddress$' "$out"
+expect "script, comment: the archive it reads is built" '^plan  build   yakogl-capi \(no_std\)' "$out"
 expect "script, comment: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
 # a function rows call (knobs_file_tests): those rows, and no other
 out=$(cat "$pl/script.wrapper")
