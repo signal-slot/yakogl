@@ -213,6 +213,29 @@ jobs:
         if: steps.seen.outputs.run == 'true'
         with:
           fetch-depth: 0
+      # A pull request's run tests its head merged onto the base branch as it
+      # is when the job starts, not GitHub's refs/pull/N/merge: that merge is
+      # made when the run is created, and a run that waited in the queue for
+      # hours then judged the change against a main that was gone (issue
+      # #25946 item 3: Land PR #25898's run was created at 02:17Z, ran at
+      # 09:20Z, and failed on two slices that main had fixed at 02:26Z). The
+      # workflow file itself is still the one of the run's creation; only
+      # the tree is current. A head that no longer merges cleanly fails here,
+      # saying so.
+      - name: the pull request merged onto the base branch as it is now
+        if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git checkout -q --detach "origin/$BASE_REF"
+          if ! git -c user.name=gate -c user.email=gate@invalid merge -q --no-ff --no-edit "$HEAD_SHA"; then
+            git merge --abort || true
+            echo "::error title=does not merge::$HEAD_SHA does not merge cleanly onto $BASE_REF as it is now ($(git rev-parse --short HEAD))"
+            exit 1
+          fi
+          echo "testing $HEAD_SHA merged onto $BASE_REF at $(git rev-parse --short HEAD^1) (the run was created against $(git rev-parse --short "$GITHUB_SHA^1"))"
       - name: the distro packages deps.toml names, when the runner lacks one
         if: steps.seen.outputs.run == 'true'
         # A package that joins tools/cts/deps.toml (or the gate's own list in
