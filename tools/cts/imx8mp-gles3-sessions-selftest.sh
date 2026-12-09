@@ -96,7 +96,7 @@ board.sh imx8mp e02-p0 rc=0 verdict=done boot=x back_after=999s uptime=20s
 EOF
 printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t4\t3\t1\t0\t0\t0\t-\n2\tx\t3\t3\t0\t0\t0\t0\t-\n' > "$sl/results.tsv"
 runb() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/slices/*" "$@"; }
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/slices/*" "$@"; }
 runb > "$tmp/outb.tsv" 2> "$tmp/errb.txt" || fail "the measured run exited nonzero: $(cat "$tmp/errb.txt")"
 rowb() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outb.tsv" | cut -f"$2"; }
 [ "$(rowb 0 3)" = 40.0 ] || fail "measured lifetime seconds: $(rowb 0 3)"
@@ -122,7 +122,7 @@ board.sh imx8mp e02 rc=0 verdict=done boot=x back_after=33s uptime=20s
 EOF
 cp "$sl/results.tsv" "$sl2/results.tsv"
 runb2() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-          --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/slices2/*" "$@"; }
+          --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/slices2/*" "$@"; }
 runb2 > "$tmp/outb2.tsv" 2> "$tmp/errb2.txt" || fail "the 05769bf2-style slice run exited nonzero: $(cat "$tmp/errb2.txt")"
 rowb2() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outb2.tsv" | cut -f"$2"; }
 [ "$(rowb2 0 3)" = 44.0 ] || fail "05769bf2-style measured lifetime seconds: $(rowb2 0 3)"
@@ -133,7 +133,7 @@ grep -q '^# rate functional.lifetime = 11.0000 s/case (imx8mp:rows00-02' "$tmp/o
 mkdir -p "$tmp/mixed"
 cp -r "$sl" "$sl2" "$tmp/mixed/"
 rc=0; python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-     --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/mixed/*" \
+     --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/mixed/*" \
      > "$tmp/mixout" 2> "$tmp/mixerr" || rc=$?
 [ "$rc" = 2 ] || fail "mixed commits exited $rc, expected 2"
 grep -q '9bc82915' "$tmp/mixerr" && grep -q '05769bf2' "$tmp/mixerr" || fail "mixed-commit message names no commits: $(cat "$tmp/mixerr")"
@@ -143,7 +143,7 @@ grep -q 'mixed commits\|campaign commits' "$tmp/mixerr" || fail "mixed-commit me
 mkdir -p "$tmp/slices3/2026-11-imx8mp-gles3-rows00-02"
 cp "$sl/verdicts.txt" "$sl/results.tsv" "$tmp/slices3/2026-11-imx8mp-gles3-rows00-02/"
 python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/slices3/*" \
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/slices3/*" \
          > "$tmp/skipout" 2> "$tmp/skiperr" || fail "a run with an unparseable slice name exited nonzero: $(cat "$tmp/skiperr")"
 grep -q '^# note: skipped 2026-11-imx8mp-gles3-rows00-02: ' "$tmp/skipout" || fail "no skip note for the unparseable name"
 [ "$(awk -F'\t' '$1 == 0 {print $3}' "$tmp/skipout")" = 2.0 ] || fail "the skipped slice still gave a measured rate"
@@ -164,7 +164,7 @@ board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 EOF
 printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t-\t3\t1\t0\t0\t-\tdEQP-GLES3.functional.lifetime.c1\n2\tx\t-\t3\t0\t0\t0\t-\t-\n' > "$sxx/results.tsv"
 runx2() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-          --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/x2/*" "$@"; }
+          --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/x2/*" "$@"; }
 runx2 > "$tmp/outx.tsv" 2> "$tmp/errx.txt" || fail "the x2 slice run exited nonzero: $(cat "$tmp/errx.txt")"
 rowx() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outx.tsv" | cut -f"$2"; }
 [ -z "$(grep '^# note: skipped' "$tmp/outx.tsv")" ] || fail "the x2-named slice was skipped: $(grep '^# note: skipped' "$tmp/outx.tsv")"
@@ -183,7 +183,7 @@ runx2 --pages --page-seconds 90 | awk -F'\t' '$1 == 2 {print $3}' | grep -qx 33.
 mkdir -p "$tmp/slices4/2026-11-imx8mp-gles3-x2-rows00-02"
 cp "$sl/verdicts.txt" "$sl/results.tsv" "$tmp/slices4/2026-11-imx8mp-gles3-x2-rows00-02/"
 python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/slices4/*" \
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/slices4/*" \
          > "$tmp/skip4out" 2> "$tmp/skip4err" || fail "a run with an unparseable x2 name exited nonzero: $(cat "$tmp/skip4err")"
 grep -q '^# note: skipped 2026-11-imx8mp-gles3-x2-rows00-02: ' "$tmp/skip4out" || fail "no skip note for the x2 name without a hash"
 [ "$(awk -F'\t' '$1 == 0 {print $3}' "$tmp/skip4out")" = 2.0 ] || fail "the skipped x2-named slice still gave a measured rate"
@@ -199,7 +199,7 @@ EOF
 printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n3\tx\t-\t3\t0\t0\t0\t-\t-\n' \
   > "$tmp/mixb/2026-11-imx8mp-gles3-x2-05769bf2-rows03-04/results.tsv"
 python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/mixb/*" \
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/mixb/*" \
          > "$tmp/mixbout" 2> "$tmp/mixberr" || fail "a Verdin + X2 slice glob exited nonzero: $(cat "$tmp/mixberr")"
 [ "$(awk -F'\t' '$1 == 2 {print $3}' "$tmp/mixbout")" = 22.5 ] || fail "both-board shader seconds: $(awk -F'\t' '$1 == 2 {print $3}' "$tmp/mixbout")"
 [ "$(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")" = imx8mp:rows00-02+x2:rows03-04 ] || fail "the both-board rate source: $(awk -F'\t' '$1 == 2 {print $4}' "$tmp/mixbout")"
@@ -248,7 +248,7 @@ done
 # e01's and e04's rows carry made-up failures: counted, they would give filtering.3d and ubo a fail fraction
 printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tnames\n0\tx\t-\t4\t0\t0\t0\t-\t-\n1\tx\t-\t0\t2\t0\t0\t-\t-\n2\tx\t-\t3\t0\t0\t0\t-\t-\n4\tx\t-\t0\t3\t0\t0\t-\t-\n' > "$srf/results.tsv"
 runr() { python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/x2r/*" "$@"; }
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/x2r/*" "$@"; }
 runr > "$tmp/outr.tsv" 2> "$tmp/errr.txt" || fail "the refused / ping n/a slice run exited nonzero: $(cat "$tmp/errr.txt")"
 ! grep -q 'Traceback\|ValueError' "$tmp/errr.txt" || fail "the refused / ping n/a slice raised: $(cat "$tmp/errr.txt")"
 rowr() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/outr.tsv" | cut -f"$2"; }
@@ -299,7 +299,7 @@ done
   echo 'dEQP-GLES2.functional.fbo.*'
 } > "$tmp/t2.txt"
 run2() { python3 "$py" --gles2 --table "$tmp/t2.txt" --mustpass "$tmp/mp2.txt" --record "$tmp/rec" \
-         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --board-slices "$tmp/slices/*" "$@"; }
+         --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent --group-rates --board-slices "$tmp/slices/*" "$@"; }
 run2 > "$tmp/o2.tsv" 2> "$tmp/e2.txt" || fail "--gles2 run failed: $(cat "$tmp/e2.txt")"
 grep -q '^# i.MX8MP dEQP-GLES2 sessions: 3 entries, 9 mustpass cases' "$tmp/o2.tsv" || fail "--gles2 header"
 [ "$(awk -F'\t' '$1 == 1 {print $2, $3}' "$tmp/o2.tsv")" = "4 1.2" ] || fail "--gles2 shader row: $(awk -F'\t' '$1 == 1' "$tmp/o2.tsv")"
@@ -322,12 +322,12 @@ pyr --rows 0..28 | grep -v '^# rows' | cmp -s - "$tmp/full2.tsv" || fail "--gles
 pyr --sessions 1 | grep -v '^#' | awk -F'\t' 'NR == 2 {exit !($2 == 0 && $3 == 28 && $4 == 29)}' || fail "--gles2 one session over 29 rows"
 # --x2: the eleven remaining X2 slices (and rows14-16) over the real table, the board name x2 in every command line.
 # The committed slices name two campaign commits since the first 05769bf2 X2 slice
-# (2026-11-imx8mp-gles3-x2-05769bf2-rows01-13), which the default --board-slices glob refuses; these runs read the
+# (2026-11-imx8mp-gles3-x2-05769bf2-rows01-13), which the default --group-rates --board-slices glob refuses; these runs read the
 # 9bc82915 slices, the campaign --x2-commit defaults to, as recorded on the day the X2 listing was written: their
 # verdicts.txt and results.tsv (what the measured rates come from) frozen in tools/cts/testdata/imx8mp-gles3-sessions/,
 # so a slice landing in tools/cts/log does not move the budgets checked here.
 x2slices="$fix/*-imx8mp-gles3-9bc82915-rows*"
-python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
+python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" > "$tmp/x2.tsv" 2> "$tmp/x2e.txt" || fail "--x2 run: $(cat "$tmp/x2e.txt")"
 for d in rows52-57 rows58-61 rows62-67 rows68-75 rows76-83 rows84-94 rows95-107 rows108-117 rows118-122 rows123-128 rows129-133 rows14-16; do
   grep -q "^2026-11-imx8mp-gles3-x2-9bc82915-$d	" "$tmp/x2.tsv" || fail "--x2 lacks slice $d"
 done
@@ -335,10 +335,27 @@ done
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 && $9 !~ /tools\/board\.sh x2 tree / {bad = 1} END {exit bad}' || fail "--x2 command line lacks 'board.sh x2'"
 grep -v '^#' "$tmp/x2.tsv" | awk -F'\t' 'NR > 1 {c += $4; if ($7 % 300 || $7 <= $5) bad = 1} END {exit bad || c != 14351}' || fail "--x2 cases do not add to 14351 or a budget is off"
 grep -q 'rows58-61' "$tmp/x2.tsv" && grep -q 'RISK' "$tmp/x2.tsv" || fail "--x2 lacks the risk advice"
-python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
-python3 "$py" --x2 --record "$rec" --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
+python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" --x2-commit 05769bf2 --x2-month 2026-12 | grep -q '^2026-12-imx8mp-gles3-x2-05769bf2-rows52-57	' || fail "--x2-commit/--x2-month"
+python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" --rows 0..3 > /dev/null 2>&1 && fail "--x2 --rows accepted"
 # the existing default output is unchanged by the option (over the same frozen slices: the default glob of the live
 # tools/cts/log names two campaign commits, which the tool refuses, so that run would test nothing)
-out=$(python3 "$py" --record "$rec" --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"
+out=$(python3 "$py" --record "$rec" --group-rates --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"
 printf '%s\n' "$out" | grep -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
+# measured per-entry times: an entry with its own back_after in a committed slice is estimated as exactly that time
+# and says so in rate_source; an entry without one keeps the group/assumed model and its source
+sl="$tmp/log/2026-12-imx8mp-gles3-x2-0123abcd-rows01-01"
+mkdir -p "$sl"
+printf 'board.sh x2 e00 rc=0 verdict=done back_after=37s\n' > "$sl/verdicts.txt"
+python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
+  --gles2-results /nonexistent --board-slices "$tmp/log/*-imx8mp-gles3-*-rows*" > "$tmp/m.tsv" 2> "$tmp/me.txt" || fail "measured run: $(cat "$tmp/me.txt")"
+mrow() { awk -F'\t' -v i="$1" '$1 == i' "$tmp/m.tsv" | cut -f"$2"; }
+[ "$(mrow 0 3)" = 37.0 ] || fail "measured entry seconds: $(mrow 0 3)"
+[ "$(mrow 0 4)" = entry:x2:rows01-01 ] || fail "measured entry source: $(mrow 0 4)"
+[ "$(mrow 1 3)" = 44.0 ] || fail "unmeasured entry seconds moved: $(mrow 1 3)"
+case "$(mrow 1 4)" in entry:*) fail "unmeasured entry claims a measured time";; esac
+[ -n "$(mrow 1 4)" ] && [ "$(mrow 1 4)" != - ] || fail "unmeasured entry has no source"
+# --group-rates: the same slices, the entry takes the pooled group rate (4 cases at 37/4 s) and its source is not 'entry:'
+python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
+  --gles2-results /nonexistent --group-rates --board-slices "$tmp/log/*-imx8mp-gles3-*-rows*" > "$tmp/g.tsv" || fail "--group-rates run"
+[ "$(awk -F'\t' '$1 == 0 {print $4}' "$tmp/g.tsv")" = x2:rows01-01 ] || fail "--group-rates source"
 echo "imx8mp-gles3-sessions-selftest: ok"
