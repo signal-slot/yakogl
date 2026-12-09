@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# gate-row: row: tools   x2-console-split self-test
+# gate-row: run: sh tools/cts/x2-console-split-selftest.sh
+#
 #   sh tools/cts/x2-console-split-selftest.sh
 #
 # Host-only check of tools/cts/x2-console-split.py on a small synthetic

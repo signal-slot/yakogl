@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# gate-row: row: tools   pi4-slice-selftest.sh (a reTerminal session or gl_test record as a slice)
+# gate-row: run: no_board_env bash tools/cts/pi4-slice-selftest.sh
+#
 #   bash tools/cts/pi4-slice-selftest.sh
 #
 # Host-only check of tools/cts/pi4-slice.py on the synthetic reTerminal (CM4)
