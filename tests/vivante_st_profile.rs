@@ -106,7 +106,7 @@ fn with_the_st_part_active_the_limits_are_its_row() {
 /// the same text compiled again under the other mode is compiled again, not
 /// handed back. The only test of this file that compiles (the cache is
 /// single-threaded by contract; the mode is per thread in the host build),
-/// and it never resets the compiler (`forget_compiled`; src/test_rules.rs):
+/// and it never resets the compiler (`forget_compiled`; tools/source_rules.py):
 /// no other test of the binary compiles this text, so its first compile is
 /// not a cache hit.
 #[cfg(feature = "shaderc-online")]
