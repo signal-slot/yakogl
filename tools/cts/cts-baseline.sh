@@ -10,11 +10,13 @@
 #   tools/cts/cts-baseline.sh [--dry-run] <board> build <img-dir>
 #   tools/cts/cts-baseline.sh [--dry-run] <board> run <img-dir> <outdir> [<earlier outdir>]
 #
-# <board>  am62p | pi4 | imx8mp, as tools/board.sh names them.
+# <board>  am62p | pi4 | reterminal | imx8mp, as tools/board.sh names them
+#          (cm4 is the reterminal, a CM4: pi4-deqp-images.sh's images, run by
+#          tools/board.sh reterminal; records under records/reterminal).
 # build    makes the five images into <img-dir> with the board's own builder:
 #            am62p   am62p-deqp-images.sh: <img-dir>/<LABEL>/ (BI BP BN BQ BF),
 #                    the verdicts in <img-dir>/<LABEL>.built and build.out
-#            pi4     pi4-deqp-images.sh: <img-dir>/<LABEL>/ and <LABEL>.built
+#            pi4, reterminal  pi4-deqp-images.sh: <img-dir>/<LABEL>/ and <LABEL>.built
 #            imx8mp  imx8mp-deqp-build.sh --table: one image,
 #                    <img-dir>/baseline/zephyr/zephyr.bin, the rows by selector
 #          Each builder takes its usual environment (ZEPHYR_WS and DEQP_WORK for
@@ -38,13 +40,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 TABLE=$HERE/baseline-tree.txt
 die() { echo "cts-baseline: $*" >&2; exit 2; }
-usage="usage: $0 [--dry-run] <am62p|pi4|imx8mp> build <img-dir> | run <img-dir> <outdir> [<earlier outdir>]"
+usage="usage: $0 [--dry-run] <am62p|pi4|reterminal|imx8mp> build <img-dir> | run <img-dir> <outdir> [<earlier outdir>]"
 
 DRY=()
 [ "${1:-}" = --dry-run ] && { DRY=(--dry-run); shift; }
 [ $# -ge 3 ] || die "$usage"
 board=$1 verb=$2 img=$3
-case "$board" in am62p | pi4 | imx8mp) ;; *) die "board must be am62p, pi4 or imx8mp, not '$board'" ;; esac
+[ "$board" = cm4 ] && board=reterminal
+case "$board" in am62p | pi4 | reterminal | imx8mp) ;; *) die "board must be am62p, pi4, reterminal (cm4) or imx8mp, not '$board'" ;; esac
 [ -f "$TABLE" ] || die "no $TABLE"
 
 case "$verb" in
@@ -52,7 +55,7 @@ build)
     if [ ${#DRY[@]} -gt 0 ]; then
         case "$board" in
         am62p) exec "$HERE/am62p-deqp-images.sh" --dry-run "$TABLE" "$img" ;;
-        pi4) grep -E '^# image [A-Za-z0-9]+:' "$TABLE" | sed 's/^# image //' ;;
+        pi4 | reterminal) grep -E '^# image [A-Za-z0-9]+:' "$TABLE" | sed 's/^# image //' ;;
         imx8mp) echo "IMX8MP_OUT=$img $HERE/imx8mp-deqp-build.sh baseline 'dEQP-GLES2.info.*' --table $TABLE" ;;
         esac
         exit 0
@@ -60,7 +63,7 @@ build)
     mkdir -p "$img"
     case "$board" in
     am62p) "$HERE/am62p-deqp-images.sh" "$TABLE" "$img" | tee "$img/build.out" ;;
-    pi4) "$HERE/pi4-deqp-images.sh" "$TABLE" "$img" ;;
+    pi4 | reterminal) "$HERE/pi4-deqp-images.sh" "$TABLE" "$img" ;;
     imx8mp) IMX8MP_OUT=$img "$HERE/imx8mp-deqp-build.sh" baseline 'dEQP-GLES2.info.*' --table "$TABLE" ;;
     esac
     ;;
