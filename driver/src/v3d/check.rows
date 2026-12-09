@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The first block that claims a path decides.
+#
+# The rpi_5 scanout probe's layout self-test compiles the frame code at
+# V3D_CL_VER 71 with the 7.1 triangle file and runs it on the host; it is a
+# samples row (tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh).
+paths: v3d_frame.c v3d_frame71_tri.c
+scope: v3d v3d71 samples
+
 # The V3D job and packet code, shared by 4.2 and 7.1.
 scope: v3d v3d71
 
