@@ -225,11 +225,18 @@ BUILD_ONLY_CONFIGS=(
 # or a path no check.rows claims selects everything, and a wrong `skip` here is
 # what the full run in CI exists to catch. A path the tree key scan reads
 # reaches its row as well (scope treekey, tree_key_scope below).
+# scopes_of <path> leaves the answer in SCOPES_OF, with no command
+# substitution: the selftest rows ask it once for each self-test, and each
+# process started there is paid at every start of this script.
+scopes_of() {
+  path_scopes "$1"
+  SCOPES_OF=$PATH_SCOPES
+  [ "$SCOPES_OF" != all ] && tree_key_scope "$1" && SCOPES_OF="$SCOPES_OF treekey"
+  return 0
+}
 scope_of_path() {
-  local s
-  s=$(path_scopes "$1")
-  [ "$s" != all ] && tree_key_scope "$1" && s="$s treekey"
-  echo "$s"
+  scopes_of "$1"
+  echo "$SCOPES_OF"
 }
 # The Rust sources the tree key scan reads (tools/check_tree_key_scan.py, the
 # row "tree key: every path a test names is under TEST_TREE_PATHS"). The row
@@ -252,7 +259,7 @@ tree_key_scope() {
 # OWNED[<path>]: the scopes the check.rows files give the path
 # (tools/check_rows.py --scopes; the directory that claims it, or `all`).
 # Loaded for many paths in one run (owned_scopes_load) before path_scopes
-# reads it, as path_scopes runs in a subshell; a path not loaded, or a
+# reads it, as it may run in a subshell ($(scope_of_path)); a path not loaded, or a
 # collector that refuses the tree, is `all`.
 declare -A OWNED=()
 owned_scopes_load() {
@@ -262,7 +269,7 @@ owned_scopes_load() {
     OWNED[${line%% *}]=${line#* }
   done < <(python3 -I tools/check_rows.py --scopes "$@" 2>/dev/null)
 }
-# The scopes of <path>, before the tree key scan's.
+# The scopes of <path>, before the tree key scan's, in PATH_SCOPES.
 path_scopes() {
   case "$1" in
   # A document reaches the tools rows as well as the docs rows. The tools rows
@@ -274,12 +281,12 @@ path_scopes() {
   # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) echo "docs tools" ;;
+  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) PATH_SCOPES="docs tools" ;;
   # A claim decides what every path under it reaches, as an edit of this
   # script does.
-  check.rows | */check.rows) echo all ;;
+  check.rows | */check.rows) PATH_SCOPES=all ;;
   # Any other path: the check.rows file of the directory that claims it.
-  *) echo "${OWNED[$1]:-all}" ;;
+  *) PATH_SCOPES=${OWNED[$1]:-all} ;;
   esac
 }
 # --jobs N, before the other arguments: up to N rows at once (the pool,
@@ -432,6 +439,7 @@ oks=0
 fails=0
 gaps=0
 gap() {
+  local text
   if is_clippy_row "$*"; then
     if wanted; then clippy_left "$*"; else skip "$*"; fi
     return
@@ -439,10 +447,11 @@ gap() {
   if ! wanted; then skip "$*"; return; fi
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
     # what reaches the row, as a plan row says it (step below)
-    queue_line "$(printf '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}")"
+    printf -v text '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}"
   else
-    queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
+    printf -v text '\033[33mgap   %s\033[0m' "$*"
   fi
+  queue_line "$text"
   gaps=$((gaps + 1))
   rc=1
 }
@@ -504,11 +513,13 @@ selftest_row() {
 
 # The scopes a cargo feature set reaches: its GPU (vivante-st turns
 # gpu-vivante on, Cargo.toml), and the precompiled tier.
+# The answer is in CONFIG_SCOPES, not on stdout: a command substitution would
+# start a process for each of the hundreds of rows that name a feature set.
 config_scopes() {
   local out=""
   case "$1" in *gpu-powervr*) out="pvr" ;; *gpu-vivante* | *vivante-st*) out="vivante" ;; *gpu-v3d*) out="v3d" ;; *gpu-mali*) out="mali" ;; esac
   case "$1" in *precompiled-shaders*) out="$out precompile" ;; esac
-  echo "$out"
+  CONFIG_SCOPES=$out
 }
 # What a change of this script reaches (issue #25313: 36 of 53 slow every-row
 # pull request runs had tools/check.sh among their reasons, 27 as the only
@@ -841,11 +852,15 @@ is_clippy_row() {
   [ "$NO_CLIPPY" -eq 1 ] && [[ "$1" == "clippy "* ]]
 }
 clippy_left() {
-  queue_line "$(printf '\033[2mleft  %s (clippy: left to the nightly)\033[0m' "$*")"
+  local text
+  printf -v text '\033[2mleft  %s (clippy: left to the nightly)\033[0m' "$*"
+  queue_line "$text"
   clippy_left_n=$((clippy_left_n + 1))
 }
 skip() {
-  queue_line "$(printf '\033[2mskip  %s\033[0m' "$*")"
+  local text
+  printf -v text '\033[2mskip  %s\033[0m' "$*"
+  queue_line "$text"
   skips=$((skips + 1))
 }
 
@@ -1244,7 +1259,9 @@ step() {
   # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
   # its scopes and its test targets (tools/check_scope_selftest.sh).
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
-    queue_line "$(printf 'plan  %s\treach %s; tests%s; uses%s' "$label" "$ROW_SCOPES" "$row_tests" "${row_uses:+ $row_uses}")"
+    local text
+    printf -v text 'plan  %s\treach %s; tests%s; uses%s' "$label" "$ROW_SCOPES" "$row_tests" "${row_uses:+ $row_uses}"
+    queue_line "$text"
     oks=$((oks + 1))
     return 0
   fi
@@ -1473,9 +1490,16 @@ report_row() {
 
 # Print the complete entries in order, up to the first that is not.
 flush_entries() {
+  local line_text
   while [ "$shown" -lt "$entries" ] && [ -e "$ROWS/$((shown + 1)).done" ]; do
     shown=$((shown + 1))
-    if [ -e "$ROWS/$shown.line" ]; then cat "$ROWS/$shown.line"; else report_row "$shown"; fi
+    # read, not cat: no process for each of the thousand lines of a plan
+    if [ -e "$ROWS/$shown.line" ]; then
+      IFS= read -r -d '' line_text < "$ROWS/$shown.line"
+      printf '%s' "$line_text"
+    else
+      report_row "$shown"
+    fi
   done
 }
 
@@ -2952,7 +2976,8 @@ CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
 unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
 for f in "${CONFIGS[@]}"; do
   tier=()
-  scope "$(config_scopes "$f") tests"
+  config_scopes "$f"
+  scope "$CONFIG_SCOPES tests"
   case "$f" in host-test,gpu-powervr,shaderc-online | host-test,gpu-vivante,shaderc-online) scope "$ROW_SCOPES local" ;; esac
   case "$f" in
   *precompiled-shaders*gpu-vivante* | *gpu-vivante*precompiled-shaders*)
@@ -2988,7 +3013,8 @@ if [ "$QUICK" -eq 0 ]; then
     [ "$gpu" = gc7000 ] && feature=gpu-vivante
     c="host-test,$feature,precompiled-shaders,no-shader-table"
     alone=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-$gpu.rs")
-    scope "$(config_scopes "$c")"
+    config_scopes "$c"
+    scope "$CONFIG_SCOPES"
     uses_tier_tables
     step "clippy  $c (no compiler; lib and its tests)" "${alone[@]}" \
       cargo clippy --no-default-features --features "$c" --lib --profile test
@@ -2999,7 +3025,8 @@ if [ "$QUICK" -eq 0 ]; then
 fi
 
 for f in "${BUILD_ONLY_CONFIGS[@]}"; do
-  scope "$(config_scopes "$f")"
+  config_scopes "$f"
+  scope "$CONFIG_SCOPES"
   step "clippy  $f (no tests: see BUILD_ONLY_CONFIGS)" \
     cargo clippy --no-default-features --features "$f" --lib
 done
@@ -3258,7 +3285,8 @@ every_declared_test() {
 if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
   while IFS=$'\t' read -r kind features target form also; do
     [ "$kind" = test ] || continue
-    scope "$(config_scopes "$features")${also:+ $also}"
+    config_scopes "$features"
+    scope "$CONFIG_SCOPES${also:+ $also}"
     if [ "$form" = every-declared ]; then
       tests_row "$target"
       step "test    $features (tests/$target.rs, every declared test)" every_declared_test "$target" "$features"
@@ -4045,7 +4073,8 @@ target_precompiled() {
 }
 if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none; then
   for f in "${TARGET_CONFIGS[@]}"; do
-    scope "$(config_scopes "$f")"
+    config_scopes "$f"
+    scope "$CONFIG_SCOPES"
     step "clippy  $f (aarch64-unknown-none, no host-test)" \
       cargo clippy -p yakogl --no-default-features --features "$f" \
         --target aarch64-unknown-none --lib
@@ -4175,7 +4204,8 @@ if command -v python3 >/dev/null 2>&1; then
     owned_scopes_load $selftests
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue
-      selftest_scopes=$(scope_of_path "$selftest")
+      scopes_of "$selftest"
+      selftest_scopes=$SCOPES_OF
       [ "$selftest_scopes" = all ] && selftest_scopes=tools
       # shellcheck disable=SC2086  # a path may have two scopes, one word each
       scope $selftest_scopes
@@ -5531,7 +5561,8 @@ mesa_table_repro() {
 }
 if [ "$QUICK" -eq 0 ]; then
   for f in gpu-powervr gpu-vivante gpu-powervr,report-es2 gpu-vivante,report-es2; do
-    scope "$(config_scopes "$f")" precompile
+    config_scopes "$f"
+    scope "$CONFIG_SCOPES" precompile
     uses w:precompile-bin
     rowkey key_prove "$f"
     step "gen     precompiled table $f: deterministic, rows == fresh compiles, counts pinned, compiles" \
