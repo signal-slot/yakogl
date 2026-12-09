@@ -53,8 +53,33 @@ optional file imx8mp-gles3-times.py reads when a verdict line has no numeric bac
 ping-less return). Only the lines whose key a reader uses are copied (META_KEYS: jump, refused_rc, refused, lost,
 back, back_after, t_reboot, t_back, rc_cycle, timeline; the last value of a key, as board.sh's mget reads it),
 through imx8mp-gles3-redact.py --fix; a copy that still fails --check refuses the slice (exit 1, nothing written).
+
+--campaign writes a slice of the one-commit Armadillo-X2 campaign in the slice format of tools/cts/slices.py
+(tools/cts/log/README.md, "The slice format"), so that the campaign's slices alone give `slices.py state --board
+imx8mp,x2 --set gles3` one commit. It needs board.sh x2 verdict lines, --records, --results and --out, and --out's
+last component must be the slice's name, `<date>-imx8mp-gles3-x2-<hash8>-rows<AA>-<BB>` (`-rows<AA>` for one row):
+board=imx8mp in the name and in slice.txt (c1's glob needs `-imx8mp-gles3-`, and slices.py builds the name from
+board= since 2026-12-07), `x2` the session word, and slice.txt's scope= and the README say the Armadillo-X2.
+Besides the README (and the eNN.meta.txt copies) it writes:
+  slice.txt          board=imx8mp, set=gles3, commit=<40 hex>, date=--date, result=cases, listed=all, scope=...
+  cases.tsv          every case of the slice's entries: the status of its `deqp: <Status> <case>` line in the entry's
+                     console (the console.txt of its run directory under --records, the last by name), with the
+                     message of its `  <Status> (<message>)` line, and NoResult for each mustpass case of the entry
+                     with no such line (not begun, or begun without a result). listed=all, so a Pass here replaces
+                     an older listed=notpass slice's Fail of the case.
+  tally-results.tsv  --results verbatim (board.sh tally's count table; slices.py check refuses a count table named
+                     results.tsv in a listed=all slice, and imx8mp-gles3-merge.py reads the one *results.tsv),
+                     and rows.md when it stands beside --results; each with a .license sidecar.
+The console is the per-case source, the record (results.tsv) the authority: before anything is written each
+entry's console is checked against its row, and an incomplete or foreign console refuses the slice (exit 2,
+nothing written): no row or no usable record, no console, a Pass/Fail/NotSupported/other count that differs from
+the record's, a failing name the record holds that the console has as Pass or NotSupported or not at all, a
+`deqp: summary` whose "with a result" differs from the console's result lines, a result line for a case outside
+the entry's filter, a damaged `deqp: ... dEQP-` line, or one case with two statuses. The messages are scrubbed
+with imx8mp-gles3-redact.py --fix, every written file must pass its --check, and the slice must pass slices.py
+check before it leaves the scratch directory under --out.
 """
-import argparse, os, re, subprocess, sys, tempfile
+import argparse, os, re, shutil, subprocess, sys, tempfile, importlib.util
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LINE = re.compile(r'^\s*(board\.sh\s+(imx8mp|x2)\s+e(\d+)(?:-p(\d+))?\s+rc=\S+\s+verdict=\S+.*?)\s*$')
@@ -214,6 +239,184 @@ def redacted_metas(metas, parent):
     return out, None
 
 
+def load(fname, modname):
+    spec = importlib.util.spec_from_file_location(modname, os.path.join(HERE, fname))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# ---- --campaign: slice.txt and cases.tsv of a one-commit Armadillo-X2 campaign slice ----------------------------
+
+CAMPAIGN_RESULTS = 'tally-results.tsv'
+NORESULT_DETAIL = "no result line in the entry's console (not begun, or begun without a result)"
+STATUSES = ('Pass', 'Fail', 'NotSupported', 'QualityWarning', 'CompatibilityWarning', 'ResourceError',
+            'InternalError', 'Crash', 'Timeout')
+# board.sh's 'HH:MM:SS ' (or an epoch) stamp: one space, so a message line's own indent stays
+C_STAMP = re.compile(r'^(?:\d{2}:\d{2}:\d{2}|\d{9,11}\.\d+) ')
+C_RESULT = re.compile(r'^deqp: (\w+) (dEQP-\S+)\s*$')
+C_SUMMARY = re.compile(r'^deqp: summary: (\d+) cases begun, (\d+) with a result, (\d+) without')
+
+
+def campaign_name(date, h8, lo, hi):
+    rows = 'rows%02d' % lo if lo == hi else 'rows%02d-%02d' % (lo, hi)
+    return '%s-imx8mp-gles3-x2-%s-%s' % (date, h8, rows)
+
+
+def read_console(path):
+    """({case: status}, {case: message}, summary (begun, with result, without) or None, [problems])"""
+    sl = load('slices.py', 'slices_for_slice')
+    with open(path, errors='replace') as f:
+        text = f.read().replace('\0', '').replace('\r', '')
+    lines = text.split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
+    elif lines:
+        lines.pop()          # the capture stopped mid-line: that line is no result (its case name may be cut)
+    got, probs, summary = {}, [], None
+    for n, l in enumerate(lines, 1):
+        l = C_STAMP.sub('', l, count=1)
+        m = C_RESULT.match(l)
+        if m:
+            st, case = m.groups()
+            if st not in STATUSES:
+                probs.append('line %d: unknown status %r for %s' % (n, st, case))
+            elif case in got and got[case] != st:
+                probs.append('%s is %s at line %d, %s before' % (case, st, n, got[case]))
+            else:
+                got[case] = st
+            continue
+        m = C_SUMMARY.match(l)
+        if m:
+            summary = tuple(int(x) for x in m.groups())
+            continue
+        if l.startswith('deqp: ') and ' dEQP-' in l:
+            probs.append('line %d: a damaged result line' % n)
+    msgs = {c: sl.one_line(msg) for c, (st, msg) in sl.deqp_messages(text, C_STAMP).items() if got.get(c) == st}
+    return got, {c: m for c, m in msgs.items() if m and m != got[c]}, summary, probs
+
+
+def console_of(records, e):
+    """the console.txt of entry e's run directory (the last by name), or None"""
+    found = None
+    for r in records:
+        for root, dirs, files in os.walk(os.path.normpath(r)):
+            dirs.sort()
+            b = os.path.basename(root)
+            m = RUN_DIR.search(b)
+            if m and int(m.group(1)) == e and 'console.txt' in files and (found is None or b >= found[0]):
+                found = (b, os.path.join(root, 'console.txt'))
+    return found[1] if found else None
+
+
+def campaign_cases(want, records, results_path):
+    """-> ({case: (status, '-', message)}, [problems]): each entry's console checked against its record."""
+    merge = load('imx8mp-gles3-merge.py', 'merge_for_slice')
+    table = merge.load_table(os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
+    ents = [e for e in want if e < len(table)]
+    per = dict(zip(ents, merge.entry_cases([table[e] for e in ents], os.path.join(HERE, 'gles3-mustpass.txt'))))
+    rows = {r[0]: r for r in merge.read_rows(results_path)}
+    out, probs = {}, []
+
+    def put(case, v, e):
+        old = out.get(case)
+        if old is None or old[0] == 'NoResult':
+            out[case] = v
+        elif v[0] != 'NoResult' and v[0] != old[0]:
+            probs.append('e%02d: %s is %s, %s in another entry of the slice' % (e, case, v[0], old[0]))
+
+    for e in want:
+        p = lambda s: probs.append('e%02d: %s' % (e, s))
+        r = rows.get(e)
+        if e >= len(table) or r is None or r[1] != table[e]:
+            p('no row in %s, or its filter is not the table\'s' % os.path.basename(results_path))
+            continue
+        tally, names, groups = r[2], r[3], r[5]
+        if tally is None:
+            p('no usable record (a dash row): the console cannot be checked against it')
+            continue
+        con = console_of(records, e)
+        if con is None:
+            p('no console.txt in its run directory: the session ran without the console')
+            continue
+        got, msgs, summary, cprobs = read_console(con)
+        for x in cprobs:
+            p('console ' + x)
+        rx = merge.pattern_regexes(table[e])
+        foreign = sorted(c for c in got if not any(x.match(c) for x in rx))
+        if foreign:
+            p('%d result line(s) for cases outside the entry\'s filter (another entry\'s console?), first %s'
+              % (len(foreign), foreign[0]))
+        n = {'Pass': 0, 'Fail': 0, 'NotSupported': 0, 'other': 0}
+        for st in got.values():
+            n[st if st in n else 'other'] += 1
+        rec = dict(zip(('Pass', 'Fail', 'NotSupported', 'other'), tally[1:5]))
+        diff = ['%s %d (record %d)' % (k, n[k], rec[k]) for k in n if n[k] != rec[k]]
+        if diff:
+            p('the console is not complete: its counts differ from the record: ' + ', '.join(diff))
+        if summary is not None and summary[1] != len(got):
+            p('the console has %d result lines, its deqp: summary says %d with a result' % (len(got), summary[1]))
+        for g in groups:
+            cand = [c for c in g if not c.startswith(('crc:', 'PAGE'))]
+            if cand and not any(got.get(c) not in (None, 'Pass', 'NotSupported') for c in cand):
+                p('the record names %s failing, the console has it %s' % (
+                    ','.join(cand), ' / '.join(sorted({got.get(c) or 'without a result line' for c in cand}))))
+        for c in sorted(got):
+            put(c, (got[c], '-', msgs.get(c, '')), e)
+        for c in per.get(e, []):
+            if c not in got:
+                put(c, ('NoResult', '-', NORESULT_DETAIL), e)
+    return out, probs
+
+
+def campaign_files(a, name, lo, hi, cases, h8):
+    """{file name: text} of slice.txt, cases.tsv, the count table and rows.md with their sidecars"""
+    lic = ('# SPDX-License-Identifier: Apache-2.0', '# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.')
+    span = 'rows %d' % lo if lo == hi else 'rows %d-%d' % (lo, hi)
+    ent = 'entry %d' % (lo - 1) if lo == hi else 'entries %d-%d' % (lo - 1, hi - 1)
+    st = list(lic) + [
+        '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")' % name,
+        'board=imx8mp', 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
+        'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
+        % (span, ent)]
+    ct = list(lic) + ['# %s: one line per case, from each entry\'s console (deqp: <Status> <case>) checked against '
+                      'its record, NoResult for a mustpass case without a result line; measured on the Armadillo-X2'
+                      % name, 'case\tstatus\tvalue\tdetail']
+    for c in sorted(cases):
+        s, v, d = cases[c]
+        ct.append('%s\t%s\t%s\t%s' % (c, s, v, d.replace('\t', ' ')))
+    side = ('SPDX-License-Identifier: Apache-2.0\nSPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
+            'Results of our i.MX8MP dEQP-GLES3 slice (%s at %s, measured on the Armadillo-X2), written by tools/board.sh '
+            'x2 tally.\n' % (span, h8))
+    with open(a.results, errors='replace') as f:
+        files = {'slice.txt': '\n'.join(st) + '\n', 'cases.tsv': '\n'.join(ct) + '\n',
+                 CAMPAIGN_RESULTS: f.read(), CAMPAIGN_RESULTS + '.license': side}
+    rmd = os.path.join(os.path.dirname(os.path.abspath(a.results)), 'rows.md')
+    if os.path.isfile(rmd):
+        with open(rmd, errors='replace') as f:
+            files['rows.md'] = f.read()
+        files['rows.md.license'] = side
+    return files
+
+
+def scrub_details(cases, parent):
+    """the messages through imx8mp-gles3-redact.py --fix (only the message column: a case name is never rewritten)"""
+    keys = [c for c in sorted(cases) if cases[c][2]]
+    if not keys:
+        return cases
+    with tempfile.TemporaryDirectory(prefix='.slice-redact.', dir=parent) as t:
+        p = os.path.join(t, 'details.txt')
+        with open(p, 'w') as f:
+            f.write(''.join(cases[c][2].replace('\n', ' ') + '\n' for c in keys))
+        redact('--fix', p)
+        with open(p, errors='replace') as f:
+            fixed = f.read().split('\n')
+    out = dict(cases)
+    for c, d in zip(keys, fixed):
+        out[c] = (cases[c][0], cases[c][1], d)
+    return out
+
+
 def read_results(path):
     out = {}
     with open(path, errors='replace') as f:
@@ -369,7 +572,7 @@ def build(a):
         o += [X2_NOT_VERDIN, '',
               'Run %s, %s: the slice' % (a.run_date or a.date, X2_MEASURED),
               '`%s`, %s of `tools/cts/imx8mp-gles3-tree.txt` (%s, counted from 0 as the'
-              % (x2_name(a, h8, lo, hi), span, ent),
+              % (campaign_name(a.date, h8, lo, hi) if a.campaign else x2_name(a, h8, lo, hi), span, ent),
               'selector does), one crash-route kexec per entry, from the campaign commit above. The Toradex Verdin iMX8M',
               'Plus is off the farm; by the owner\'s decision of 2026-11-27 these kexec-dev runs (board.sh\'s `DEV`, "never',
               'a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3',
@@ -406,7 +609,8 @@ def build(a):
         o.append('| ' + ' | '.join(cells) + ' |')
     if res is not None:
         o += ['', '## Not-pass list', '',
-              'The failing names `results.tsv` holds per entry (`imx8mp-gles3-merge.py --notpass` reads them from',
+              'The failing names `%s` holds per entry (`imx8mp-gles3-merge.py --notpass` reads them from'
+              % (CAMPAIGN_RESULTS if a.campaign else 'results.tsv'),
               'there; the other statuses come from the per-case sources beside it):', '']
         for e in want:
             names = [n for n in res[e][8].split(';') if n and n != '-']
@@ -416,9 +620,72 @@ def build(a):
         o += ['', '## Resets and hangs', ''] + ['- ' + x for x in ev]
     if new:
         o += CONSOLE
-    o += ['', '`imx8mp-gles3-merge.py --check` reads the verdict lines above; `results.tsv` and `rows.md` of the',
-          'same tally stand beside this README.', '']
+    if a.campaign:
+        o += ['', '## Slice', '',
+              '`slice.txt` and `cases.tsv` are what `tools/cts/slices.py` reads: listed=all, every case of these',
+              'entries with the status of its `deqp:` line in the entry\'s console, which was checked against the',
+              'record before this slice was written, and NoResult for a mustpass case without such a line.',
+              '`%s` is `board.sh x2 tally`\'s `results.tsv` (renamed: a listed=all slice holds no count table' % CAMPAIGN_RESULTS,
+              'named `results.tsv`).',
+              '', '`imx8mp-gles3-merge.py --check` reads the verdict lines above and `%s`.' % CAMPAIGN_RESULTS, '']
+    else:
+        o += ['', '`imx8mp-gles3-merge.py --check` reads the verdict lines above; `results.tsv` and `rows.md` of the',
+              'same tally stand beside this README.', '']
     return '\n'.join(o)
+
+
+def campaign_prepare(a):
+    """-> (name, lo, hi, cases) of a --campaign slice, or Refuse (nothing written)"""
+    _, _, board = read_lines(a.lines)
+    if board != 'x2':
+        raise Refuse('--campaign is the Armadillo-X2 campaign: the verdict lines are board.sh %s lines' % board)
+    miss = [k for k, v in (('--out', a.out), ('--records', a.records), ('--results', a.results)) if not v]
+    if miss:
+        raise Refuse('--campaign needs %s' % ' and '.join(miss))
+    lo, hi = parse_rows(a.rows)
+    name = campaign_name(a.date, a.commit[:8], lo, hi)
+    if os.path.basename(os.path.normpath(a.out)) != name:
+        raise Refuse('--campaign: --out must end in the slice name %s' % name)
+    if os.path.exists(os.path.join(a.out, 'results.tsv')):
+        raise Refuse('--campaign: %s holds a results.tsv; a listed=all slice keeps the count table as %s only'
+                     % (name, CAMPAIGN_RESULTS))
+    cases, probs = campaign_cases(range(lo - 1, hi), a.records, a.results)
+    if probs:
+        raise Refuse('--campaign: the consoles do not make a complete slice (rerun the entry with the console, or '
+                     'leave it to a later slice):\n  ' + '\n  '.join(probs))
+    return name, lo, hi, cases
+
+
+def campaign_write(a, camp, readme, metas):
+    """stage every file of the slice under --out, check it (redact, slices.py check), then move it in"""
+    name, lo, hi, cases = camp
+    files = campaign_files(a, name, lo, hi, scrub_details(cases, a.out), a.commit[:8])
+    files['README.md'] = readme
+    for e, t in metas.items():
+        files['e%02d.meta.txt' % e] = t
+    with tempfile.TemporaryDirectory(prefix='.slice-campaign.', dir=a.out) as t:
+        d = os.path.join(t, name)
+        os.makedirs(d)
+        for fn, txt in files.items():
+            with open(os.path.join(d, fn), 'w') as f:
+                f.write(txt)
+        r = redact('--check', d)
+        if r.returncode != 0:
+            print('slice: the campaign slice fails the redact check, nothing written:\n%s'
+                  % (r.stdout + r.stderr).replace(d + '/', ''), file=sys.stderr)
+            return 1
+        _, _, probs = load('slices.py', 'slices_for_slice').check_dir(d)
+        if probs:
+            print('slice: the campaign slice fails tools/cts/slices.py check, nothing written:\n  %s'
+                  % '\n  '.join(probs), file=sys.stderr)
+            return 1
+        for fn in sorted(files):
+            os.replace(os.path.join(d, fn), os.path.join(a.out, fn))
+    n = {}
+    for st, _, _ in cases.values():
+        n[st] = n.get(st, 0) + 1
+    print('slice: %s: %d cases (%s), listed=all' % (name, len(cases), ', '.join('%s %d' % (k, n[k]) for k in sorted(n))))
+    return 0
 
 
 def scratch_parent(out):
@@ -456,9 +723,14 @@ def main():
     ap.add_argument('--preflight', metavar='FILE')
     ap.add_argument('--window', metavar='START/END')
     ap.add_argument('--run-date', metavar='YYYY-MM-DD')
+    ap.add_argument('--campaign', action='store_true',
+                    help='also write slice.txt, cases.tsv (listed=all) and tally-results.tsv: a one-commit X2 campaign slice')
     a = ap.parse_args()
+    camp = None
     try:
         text = build(a)
+        if a.campaign:
+            camp = campaign_prepare(a)
         if a.out:
             os.makedirs(a.out, exist_ok=True)
         ok, msg = redact_ok(text, scratch_parent(a.out))
@@ -475,6 +747,8 @@ def main():
     if a.out and a.records and metas is None:
         print('slice: a meta.txt copy fails the redact check, nothing written:\n%s' % mmsg, file=sys.stderr)
         return 1
+    if camp is not None:
+        return campaign_write(a, camp, text, metas or {})
     if a.out:
         for e, t in (metas or {}).items():
             q = os.path.join(a.out, 'e%02d.meta.txt' % e)
