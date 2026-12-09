@@ -1,9 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The gate rows of the CTS tools (tools/check_rows.py --blocks). This file
-# claims no path: tools/check.rows gives tools/cts/* the tools scope, which
-# is each row's scope here.
+# The gate rows of the CTS tools (tools/check_rows.py --blocks), and the
+# claims of the files of tools/cts that rows of other scopes read. A path no
+# block below claims goes to tools/check.rows, which gives tools/cts/* the
+# tools scope: that is each row's scope here.
+
+# The dependency scripts' shared environment, sourced by the self-tests of
+# the Mali and Vivante build recipes (tools/mali, tools/vivante).
+paths: deps-env.sh
+scope: tools mali vivante
+
+# The Zephyr module list every image build passes to west: a change of it
+# changes every image row (the drivers scope reaches all of them).
+paths: zephyr-modules.sh
+scope: tools drivers
+
+# Data the test targets read as the subject of their own test: the
+# tally, the Pi 4 / Pi 5 full trees and their verdict script, the mustpass
+# lists, and the ladder inputs. The tests scope reaches the
+# test rows of the targets that read the path (tools/check_tests_reach.py).
+paths: pi4-full-tree.txt pi5-full-tree.txt pi5-gltest-verdicts.sh gles2-mustpass.txt gles3-mustpass.txt testdata/ladder/*
+scope: tools tests
+
+# The wedge probe's shader sources and their reference copies: tests/
+# temps_survey.rs reads the directories whole at run time, which the tests
+# scope cannot see by name, so the Vivante rows are named.
+paths: wedge_probe wedge_probe/* testdata/wedge-shaders testdata/wedge-shaders/*
+scope: tools vivante
 
 # The fault-record decoder repeats constants and word offsets that live in
 # driver/zephyr/lib/board/imx8mp/gc_sample.c. A decoder that has drifted from
