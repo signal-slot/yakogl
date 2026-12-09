@@ -130,21 +130,23 @@ cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
 # included, runs under tools/reads/rowtrace.so, which writes the paths of
 # this tree (and of the cargo target directory, where cargo's fingerprints
 # name the units it built or found fresh) each process opens, looks at,
-# lists and runs into <dir>/trace;
-# at the end tools/check_reads.py makes <dir>/record.json, the files each
-# row that passed read. A pull request's --changed run reads such a record
+# lists and runs into <dir>/trace/<row>, a directory per row (run_row sets
+# ROWTRACE_DIR; outside the rows it is empty, and nothing is written). As a
+# row ends, tools/check_reads.py reduce-row makes its record, the files it
+# read if it passed, and its trace is removed; at the end the rows' records
+# make <dir>/record.json. A pull request's --changed run reads such a record
 # (YAKOGL_CHECK_READS) to reach the rows that read what it changed. The
 # script starts itself again once, with the preload in its environment, so
 # that the reads of bash builtins in the rows' own shells are seen as well.
 if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ] && [ -z "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
   READS_DIR=$(realpath -m "$YAKOGL_CHECK_READS_RECORD")
-  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/record.json" &&
+  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/record.json" "$READS_DIR/reduce.log" &&
     mkdir -p "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" ||
     { echo "check.sh: cannot make the reads record's directory $READS_DIR"; exit 2; }
   cc -O2 -shared -fPIC -o "$READS_DIR/rowtrace.so" tools/reads/rowtrace.c -ldl ||
     { echo "check.sh: cannot build tools/reads/rowtrace.c for the reads record"; exit 2; }
   # ASan refuses a library loaded before its own unless told not to check.
-  exec env LD_PRELOAD="$READS_DIR/rowtrace.so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR="$READS_DIR/trace" \
+  exec env LD_PRELOAD="$READS_DIR/rowtrace.so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR= \
     ROWTRACE_ROOT="$(pwd -P):$(realpath -m "${CARGO_TARGET_DIR:-$PWD/target}")" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
     YAKOGL_CHECK_READS_PRELOADED="$READS_DIR" YAKOGL_CHECK_READS_OWNER=$$ bash "$SELF" "$@"
 fi
@@ -1275,6 +1277,12 @@ run_row() (
       shift $((i - 1))
     fi
   fi
+  # a recording run: the row's processes, this shell from here on included,
+  # write their trace into a directory of the row's own (the shim starts a
+  # file there when ROWTRACE_DIR changes), reduced when the row ends
+  if [ -n "$READS_DIR" ]; then
+    mkdir -p "$READS_DIR/trace/$n" && export ROWTRACE_DIR="$READS_DIR/trace/$n"
+  fi
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
     echo $((SECONDS - t0)) > "$ROWS/$n.time"
     : > "$ROWS/$n.done"
@@ -1310,6 +1318,14 @@ run_row() (
     { printf '%s\t%s\t%s.%s\t%s' "$(cat "$ROWS/$n.label")" "$(cat "$ROWS/$n.verdict")" "$BASHPID" "${st[21]}" \
         "$READS_DIR/deps/$n"
       printf '\t%s' "$@"; echo; } > "$READS_DIR/rows/$n"
+    # its record now, and its trace removed: the trace on disk is the
+    # running rows', and a run cut short keeps the records of the rows that
+    # ended (reads_reduce, tools/check_reads.py reduce-row). A record that
+    # cannot be made fails no row: the row then has none.
+    env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py reduce-row "$READS_DIR/trace/$n" \
+      "$READS_DIR/rows/$n" "$READS_DIR/rows/$n.json" 2>> "$READS_DIR/reduce.log" ||
+      echo "$(cat "$ROWS/$n.label"): reduce-row failed" >> "$READS_DIR/reduce.log"
+    env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n"
   fi
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
@@ -2553,18 +2569,20 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
   return 0
 }
 
-# reads_reduce: a recording run's record.json, from its trace and the rows'
-# lines. A record that cannot be made is said and fails no row: a pull
-# request without a record reaches its rows by their scopes, as before.
+# reads_reduce: a recording run's record.json, the rows' records merged
+# (each row's was made as it ended, run_row). A record that cannot be made
+# is said and fails no row: a pull request without a record reaches its
+# rows by their scopes, as before. The workflow merges them the same way
+# when the run did not get here (gate.yml, "the reads record (main)").
 reads_reduce() {
-  cat "$READS_DIR"/rows/* > "$READS_DIR/rows.tsv" 2>/dev/null
-  if env -u LD_PRELOAD python3 -I tools/check_reads.py reduce "$READS_DIR/trace" "$READS_DIR/rows.tsv" \
+  [ -s "$READS_DIR/reduce.log" ] && sed 's/^/check.sh: reads record: /' "$READS_DIR/reduce.log"
+  if env -u LD_PRELOAD -u ROWTRACE_DIR python3 -I tools/check_reads.py merge "$READS_DIR/rows" \
     "$(git rev-parse HEAD)" "$READS_DIR/record.json"; then
     echo "check.sh: the reads record: $READS_DIR/record.json ($(du -h "$READS_DIR/record.json" | cut -f1))"
-    rm -rf "$READS_DIR/trace"
   else
-    echo "check.sh: the reads record was NOT made (tools/check_reads.py reduce failed); the trace is kept in $READS_DIR/trace"
+    echo "check.sh: the reads record was NOT made (tools/check_reads.py merge failed)"
   fi
+  env -u LD_PRELOAD rm -rf "$READS_DIR/trace"
 }
 
 # lockwait_summary <rows dir> <compiler slots, 0 for an outer run's>: what

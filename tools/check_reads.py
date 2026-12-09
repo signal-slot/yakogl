@@ -4,6 +4,8 @@
 """The files each gate row reads, recorded on main, and the rows a change reaches by them.
 
 usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
+       tools/check_reads.py reduce-row <row trace dir> <row file> <out.json>
+       tools/check_reads.py merge <rows dir> <commit> <out.json>
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
@@ -64,6 +66,21 @@ and writes the record:
   it failed; a gap or a row left out ran nothing), and when a tracked file
   its command names is not among its reads: the trace did not see the row's
   own program, so it cannot be trusted to have seen the rest.
+
+reduce-row: the same for one row, as it ends: <row trace dir> holds the
+files of the row's own processes (check.sh exports ROWTRACE_DIR=<trace>/<n>
+in the row's shell before its command, and the shim starts a file in the
+new directory), <row file> is the row's line. It writes {<label>: {...}}
+or {} (no record), and check.sh removes the row's trace. So the trace on
+disk and in memory is that of one row, never the whole run's, and a run
+cut short leaves the records of the rows that ended. (reduce, of one trace
+of the whole run at its end, is what the first two nightlies with the
+record ran: 2026-12-07 timed out at 5 h, 2026-12-08 lost its runner at
+2 h 20 min, and neither left a record.)
+
+merge: the record of <commit> from the rows' records in <rows dir>
+(*.json, reduce-row's): at the end of the run, and in the workflow when
+the run did not get there.
 
 plan: the rows a change of <path>... (the diff from <base>, the merge base,
 to the work tree) reaches by the record, for `tools/check.sh --changed`
@@ -250,7 +267,46 @@ def git_reads(text, root, dirs):
         if "" in specs:
             return what, None
         return "ls_" + what, specs
+    if sub == "grep":
+        specs = grep_specs(rest, rel)
+        if specs is None or "" in specs:
+            return "contents", None
+        return "ls_contents", specs
     return "contents", None
+
+
+# `git grep` options that take the next word when not joined to it
+GREP_ARG = {"-e", "-A", "-B", "-C", "-m", "--max-depth", "--threads", "--max-count", "--after-context",
+            "--before-context", "--context"}
+
+
+def grep_specs(rest, rel):
+    """The pathspecs of `git grep <rest>` run in <rel>: it reads the contents
+    of the tracked files they match (check.sh's tools/check_rows.py runs
+    `git grep ... -- '*.rs'` at each start). None when it may read more or
+    other than that: no `--`, a revision or a pattern file before it, or
+    untracked files (--untracked, --no-index, --no-exclude-standard)."""
+    if "--" not in rest:
+        return None
+    opts, words, has_e = rest[:rest.index("--")], rest[rest.index("--") + 1:], False
+    positional, i = [], 0
+    while i < len(opts):
+        a = opts[i]
+        i += 1
+        if a in ("-f", "--untracked", "--no-index", "--no-exclude-standard", "--recurse-submodules") or \
+                a.startswith("--file") or a.startswith("-O") or a.startswith("--open-files-in-pager"):
+            return None
+        if a == "-e" or a.startswith("--regexp"):
+            has_e = True
+        if a in GREP_ARG:
+            i += 1
+            continue
+        if not a.startswith("-") or a == "-":
+            positional.append(a)
+    # the pattern is the first word unless -e gave it; any other is a revision
+    if len(positional) > (0 if has_e else 1):
+        return None
+    return pathspecs(rel, words)
 
 
 def depinfo(deps_file, root):
@@ -309,7 +365,103 @@ def within(paths, d):
     return {f for f in paths if d == "" or f.startswith(d + "/")}
 
 
+def read_rows(rows_file):
+    rows = []
+    with open(rows_file, errors="surrogateescape") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if line and not line.startswith("#"):
+                rows.append(line.split("\t"))
+    return rows
+
+
+def rel_of(path, root):
+    path = os.path.normpath(path)
+    if path == root:
+        return ""
+    return path[len(root) + 1:] if path.startswith(root + "/") else None
+
+
+def row_reads(fields, procs, tree, root, files, dirs):
+    """The record of one row (a dict of sets), or None when it has none.
+    <procs> holds the row's process files, <tree> those of its process tree."""
+    label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
+    if verdict != "ok":
+        return None
+    r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
+    ran_cargo, units = False, set()
+    for p in tree:
+        events = procs.get(p, (None, []))[1]
+        exe = {os.path.basename(t) for k, t in events if k == "e"}
+        is_cargo, is_git = "cargo" in exe, "git" in exe
+        ran_cargo = ran_cargo or is_cargo
+        for kind, text in events:
+            if is_cargo and kind == "o" and "/.fingerprint/" in text:
+                units.add(text)
+            # all of git's opens and looks: its reads are its words
+            if kind == "e" or (is_git and kind in ("o", "s", "d")):
+                continue
+            if kind == "g":
+                what, named = git_reads(text, root, dirs)
+                if what == "files":
+                    r["files"] |= named & files
+                elif what in ("ls_names", "ls_contents"):
+                    r[what] |= set(named)
+                elif what:
+                    r["git"].add(what)
+                continue
+            rel = rel_of(text, root)
+            if rel is None or rel == ".git" or rel.startswith(".git/"):
+                continue
+            if rel in files or rel in dirs:
+                # cargo's own looks and listings: its reads are its units'
+                if is_cargo and kind in ("s", "d"):
+                    continue
+                if rel in files:
+                    r["files"].add(rel)
+                elif kind in ("d", "o"):
+                    r["dirs"].add(rel)
+            else:
+                r["probes"].add(rel)
+    if proc not in procs:
+        return None  # the trace saw nothing of the row: no record
+    if any(w in files and w not in r["files"] for w in program):
+        return None  # the row's own program is not among its reads: not trusted
+    if ran_cargo:
+        tested = depinfo(deps, root)
+        built = unit_sources(units, root)
+        sources = (tested[0] if tested else set()) | built[0]
+        inputs = (tested[1] if tested else set()) | built[1]
+        if not sources:
+            return None  # cargo ran and no dep-info names its sources: not trusted
+        for path in sources | inputs:
+            rel = rel_of(path, root)
+            if rel is None:
+                continue
+            if rel in files:
+                r["files"].add(rel)
+            elif rel in dirs:
+                # cargo reruns a build script when anything under a
+                # directory it names changes: the files and the listings
+                r["files"] |= within(files, rel)
+                r["dirs"] |= within(dirs, rel) | {rel}
+            else:
+                r["probes"].add(rel)
+    # the probes .gitignore ignores are build output and scratch, not kept
+    r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
+    return {k: sorted(v) for k, v in r.items()}
+
+
+def write_record(commit, rows_out, out):
+    tmp = out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"commit": commit, "rows": rows_out}, f, separators=(",", ":"), sort_keys=True)
+    os.replace(tmp, out)
+
+
 def reduce(tdir, rows_file, commit, out):
+    """The record of every row of <rows file> from one trace directory of
+    every process: a row's process tree by the parent lines."""
     root = os.path.realpath(os.getcwd())
     files = set(git_lines("ls-files"))
     dirs = dirs_of(files)
@@ -317,98 +469,53 @@ def reduce(tdir, rows_file, commit, out):
     children = {}
     for p, (parent, _) in procs.items():
         children.setdefault(parent, []).append(p)
-    rows = []
-    with open(rows_file, errors="surrogateescape") as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if line and not line.startswith("#"):
-                rows.append(line.split("\t"))
-
-    def rel_of(path):
-        path = os.path.normpath(path)
-        if path == root:
-            return ""
-        return path[len(root) + 1:] if path.startswith(root + "/") else None
-
-    record = {}
-    for fields in rows:
-        label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
-        if verdict != "ok":
-            continue
-        r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
-        ran_cargo, units = False, set()
-        todo, seen = [proc], set()
+    rows_out = {}
+    for fields in read_rows(rows_file):
+        tree, todo = set(), [fields[2]]
         while todo:
             p = todo.pop()
-            if p in seen:
-                continue
-            seen.add(p)
-            todo += children.get(p, [])
-            events = procs.get(p, (None, []))[1]
-            exe = {os.path.basename(t) for k, t in events if k == "e"}
-            is_cargo, is_git = "cargo" in exe, "git" in exe
-            ran_cargo = ran_cargo or is_cargo
-            for kind, text in events:
-                if is_cargo and kind == "o" and "/.fingerprint/" in text:
-                    units.add(text)
-                # all of git's opens and looks: its reads are its words
-                if kind == "e" or (is_git and kind in ("o", "s", "d")):
-                    continue
-                if kind == "g":
-                    what, named = git_reads(text, root, dirs)
-                    if what == "files":
-                        r["files"] |= named & files
-                    elif what in ("ls_names", "ls_contents"):
-                        r[what] |= set(named)
-                    elif what:
-                        r["git"].add(what)
-                    continue
-                rel = rel_of(text)
-                if rel is None or rel == ".git" or rel.startswith(".git/"):
-                    continue
-                if rel in files or rel in dirs:
-                    # cargo's own looks and listings: its reads are its units'
-                    if is_cargo and kind in ("s", "d"):
-                        continue
-                    if rel in files:
-                        r["files"].add(rel)
-                    elif kind in ("d", "o"):
-                        r["dirs"].add(rel)
-                else:
-                    r["probes"].add(rel)
-        if proc not in procs:
-            continue  # the trace saw nothing of the row: no record
-        if any(w in files and w not in r["files"] for w in program):
-            continue  # the row's own program is not among its reads: not trusted
-        if ran_cargo:
-            tested = depinfo(deps, root)
-            built = unit_sources(units, root)
-            sources = (tested[0] if tested else set()) | built[0]
-            inputs = (tested[1] if tested else set()) | built[1]
-            if not sources:
-                continue  # cargo ran and no dep-info names its sources: not trusted
-            for path in sources | inputs:
-                rel = rel_of(path)
-                if rel is None:
-                    continue
-                if rel in files:
-                    r["files"].add(rel)
-                elif rel in dirs:
-                    # cargo reruns a build script when anything under a
-                    # directory it names changes: the files and the listings
-                    r["files"] |= within(files, rel)
-                    r["dirs"] |= within(dirs, rel) | {rel}
-                else:
-                    r["probes"].add(rel)
-        record[label] = r
-    # the probes .gitignore ignores are build output and scratch, not kept
-    drop = ignored(sorted({p for r in record.values() for p in r["probes"] if p}))
+            if p not in tree:
+                tree.add(p)
+                todo += children.get(p, [])
+        r = row_reads(fields, procs, tree, root, files, dirs)
+        if r is not None:
+            rows_out[fields[0]] = r
+    write_record(commit, rows_out, out)
+    return 0
+
+
+def reduce_row(tdir, row_file, out):
+    """One row's record, from the trace directory of its own processes
+    (tools/check.sh gives each row one, ROWTRACE_DIR): every file there is
+    of the row's process tree. Writes {label: record} to <out>, or {} when
+    the row has no record."""
+    root = os.path.realpath(os.getcwd())
+    files = set(git_lines("ls-files"))
+    dirs = dirs_of(files)
+    procs = read_events(tdir) if os.path.isdir(tdir) else {}
     rows_out = {}
-    for label, r in record.items():
-        r["probes"] -= drop
-        rows_out[label] = {k: sorted(v) for k, v in r.items()}
-    with open(out, "w") as f:
-        json.dump({"commit": commit, "rows": rows_out}, f, separators=(",", ":"), sort_keys=True)
+    for fields in read_rows(row_file):
+        r = row_reads(fields, procs, procs.keys(), root, files, dirs)
+        if r is not None:
+            rows_out[fields[0]] = r
+    tmp = out + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(rows_out, f, separators=(",", ":"), sort_keys=True)
+    os.replace(tmp, out)
+    return 0
+
+
+def merge(rows_dir, commit, out):
+    """The record of <commit> from the rows' records reduce-row wrote
+    (<rows dir>/*.json): the rows that ended, so a run cut short (a
+    timeout, a lost runner) still leaves the record of what it ran."""
+    rows_out = {}
+    for name in sorted(os.listdir(rows_dir)):
+        if name.endswith(".json"):
+            with open(os.path.join(rows_dir, name)) as f:
+                rows_out.update(json.load(f))
+    write_record(commit, rows_out, out)
+    print("check_reads.py: the record of %s: %d row(s)" % (commit[:10], len(rows_out)))
     return 0
 
 
@@ -531,6 +638,10 @@ def plan(record_file, stale_file, base, paths):
 def main(argv):
     if len(argv) == 5 and argv[0] == "reduce":
         return reduce(*argv[1:])
+    if len(argv) == 4 and argv[0] == "reduce-row":
+        return reduce_row(*argv[1:])
+    if len(argv) == 4 and argv[0] == "merge":
+        return merge(*argv[1:])
     if len(argv) >= 4 and argv[0] == "plan":
         return plan(argv[1], argv[2], argv[3], argv[4:])
     sys.exit(__doc__)
