@@ -8,6 +8,9 @@
 # capture of three entries: a good split (each console.txt is its segment,
 # stamped, CRs gone; meta.txt untouched), a selector mismatch refused and a
 # missing jump line refused (nothing written either time).
+#
+# gate-row: row: tools   x2-console-split self-test
+# gate-row: run: sh tools/cts/x2-console-split-selftest.sh
 set -u
 HERE=$(dirname "$0")
 TOOL=$HERE/x2-console-split.py

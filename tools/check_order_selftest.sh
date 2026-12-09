@@ -18,6 +18,10 @@
 #                  run passes. It also shows the shuffle option works with
 #                  this toolchain.
 # Then the targets a change edits, from check.sh --changed's plan.
+#
+# gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
+# gate-row: run: tools/check_order_selftest.sh
+# gate-row: scope: tools local
 set -u
 cd "$(dirname "$0")/.." || exit 2
 top=$PWD

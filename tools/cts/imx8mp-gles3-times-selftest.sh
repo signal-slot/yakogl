@@ -1,6 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
+#
 # Self-test of imx8mp-gles3-times.py: a synthetic slice, and the Pi 4 log (no matching entries): its README,
 # frozen in tools/cts/testdata/imx8mp-gles3-times/ (the tool reads only a slice's README and eNN.meta.txt).
 # Needs TMPDIR (the scratch directory is made under it, never under /tmp).
