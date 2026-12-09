@@ -19,8 +19,9 @@
 //!
 //! An ES 2.0-reporting build (`report-es2`) must still refuse the sRGB
 //! names: `es2_build_has_no_srgb_format` is the only test it runs.
-//! tools/check.sh runs this file in the gpu-powervr, gpu-vivante and V3D
-//! rows, with and without report-es2.
+//! The rows that run this file are the `gate:` lines below (planned by
+//! tools/check_rows.py): the V3D row with and without report-es2, and the
+//! PowerVR row.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
