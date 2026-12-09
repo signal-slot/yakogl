@@ -1,0 +1,439 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-09-reterminal-gles3-505dc440: one line per case, read from dEQP consoles (5) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_from_default	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.r8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.blend.rg8_src_over	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.tex3d.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.r8ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg16i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg16ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg32i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg32ui	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg8i	Pass	-	
+dEQP-GLES3.functional.fbo.color.texcube.rg8ui	Pass	-	
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Fail	-	Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg16i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg16ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb10_a2_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb10_a2ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb565_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb5_a1_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba16i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba16ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba4_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb10_a2_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb10_a2ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb565_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb5_a1_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba16i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba16ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba4_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba8i_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba8ui_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_r8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rg8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb10_a2ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_rgba8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.rbo_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_r8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb10_a2ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16f_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba16ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8i	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba8ui	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.resize.tex2d_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb10_a2_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb10_a2_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgb8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb10_a2_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb10_a2_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb565_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb565_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb5_a1_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb5_a1_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba16f_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba16f_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba4_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba4_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb10_a2	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb565	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb5_a1	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba16f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba4	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_srgb8_alpha8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_rbo_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_stencil_tex2d_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component16	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component24	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.shared_depth_stencil.tex2d_rgba8_depth_tex2d_depth_component32f	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_depth24_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_depth32f_stencil8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fbo.render.stencil_clear.tex2d_rgba8_stencil_rbo_stencil_index8	Fail	-	Image comparison failed
+dEQP-GLES3.functional.fragment_out.random.0	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.11	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.17	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.21	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.24	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.25	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.27	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.29	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.31	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.33	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.41	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.43	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.45	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.55	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.56	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.64	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.66	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.67	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.70	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.71	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.72	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.75	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.78	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.79	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.8	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.82	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.86	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.88	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.90	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.94	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.fragment_out.random.96	Fail	-	Compile failed at es3fFragmentOutputTests.cpp:256
+dEQP-GLES3.functional.lifetime.attach.deleted_output.buffer_transform_feedback	Pass	-	
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer	Pass	-	
+dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample	Fail	-	Got invalid error
+dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch	Fail	-	Got invalid error
+dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type	Pass	-	
+dEQP-GLES3.functional.negative_api.shader.uniformuiv_incompatible_type	Pass	-	
+dEQP-GLES3.functional.negative_api.texture.texsubimage2d	Pass	-	
+dEQP-GLES3.functional.negative_api.texture.texsubimage3d	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_filter	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_r	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_s	Pass	-	
+dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_t	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_mag_filter	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_filter	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_r	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_s	Pass	-	
+dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_t	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.const	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.uniform	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.const	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.dynamic	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.uniform	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write	Pass	-	
+dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function	Pass	-	
+dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3	Pass	-	
+dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment	Pass	-	
+dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex	Pass	-	
+dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger	Pass	-	
+dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger64	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat	Fail	-	Got invalid float value
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64	Fail	-	Got invalid integer value
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat	Fail	-	Got invalid float value
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64	Fail	-	Got invalid integer value
+dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getinteger64	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat	Fail	-	Got invalid float value
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64	Fail	-	Got invalid integer value
+dEQP-GLES3.functional.state_query.integers.max_varying_components_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_varying_components_getinteger64	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getinteger64	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat	Pass	-	
+dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger	Pass	-	
+dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color	Pass	-	
+dEQP-GLES3.functional.state_query.shader.program_active_uniform_types	Pass	-	
+dEQP-GLES3.functional.state_query.shader.program_binary	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.highp_mat4	Pass	-	

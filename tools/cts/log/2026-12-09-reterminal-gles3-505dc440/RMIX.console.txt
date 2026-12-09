@@ -1,0 +1,1194 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES3 rerun at 505dc440, 2026-12-09, image RMIX: UART console of the run, from the firmware's first line to the image's end line (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
+ 27.96 [sdcard] pieeprom.upd not found
+ 27.97 [sdcard] recover4.elf not found
+ 27.01 [sdcard] recovery.elf not found
+ 27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.48 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.51 0x00c03140 0x00000000 0x00001fff
+ 27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.10 Starting start4.elf @ 0xfec00200 partition 0
+ 27.33 PCI0 reset
+ 27.83 +
+
+MESS:00:00:28.083935:0: arasan: arasan_emmc_open
+MESS:00:00:28.085597:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.205834:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.218705:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.269533:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.270946:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.275324:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.441778:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.444618:0: brfs: File read: 166 bytes
+MESS:00:00:28.529481:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.533997:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.539946:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.544704:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.551665:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.021221:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.026862:0: *** Restart logging
+MESS:00:00:29.029506:0: brfs: File read: 166 bytes
+MESS:00:00:29.099838:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.104862:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.119543:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.127014:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.130826:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.139583:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.145074:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.162089:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.177374:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.180671:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.221914:0: brfs: File read: 56810 bytes
+MESS:00:00:29.239514:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.304897:0: brfs: File read: 5887 bytes
+MESS:00:00:29.307475:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.357140:0: brfs: File read: 166 bytes
+MESS:00:00:29.360862:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.364315:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.370150:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.519525:0: brfs: File read: 195 bytes
+MESS:00:00:32.330622:0: brfs: File read: /mfs/sd/yakogl-RMIX.bin
+MESS:00:00:32.333522:0: Loaded 'yakogl-RMIX.bin' to 0x200000 size 0x101d290
+MESS:00:00:32.340221:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.348997:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.355524:0: uart: Baud rate change done...
+MESS:00:00:32.357547:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 505dc4406
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.fragment_out.random.0,dEQP-GLES3.functional.fragment_out.random.11,dEQP-GLES3.functional.fragment_out.random.17,dEQP-GLES3.functional.fragment_out.random.21,dEQP-GLES3.functional.fragment_out.random.24,dEQP-GLES3.functional.fragment_out.random.25,dEQP-GLES3.functional.fragment_out.random.27,dEQP-GLES3.functional.fragment_out.random.29,dEQP-GLES3.functional.fragment_out.random.31,dEQP-GLES3.functional.fragment_out.random.33,dEQP-GLES3.functional.fragment_out.random.41,dEQP-GLES3.functional.fragment_out.random.43,dEQP-GLES3.functional.fragment_out.random.45,dEQP-GLES3.functional.fragment_out.random.55,dEQP-GLES3.functional.fragment_out.random.56,dEQP-GLES3.functional.fragment_out.random.64,dEQP-GLES3.functional.fragment_out.random.66,dEQP-GLES3.functional.fragment_out.random.67,dEQP-GLES3.functional.fragment_out.random.70,dEQP-GLES3.functional.fragment_out.random.71,dEQP-GLES3.functional.fragment_out.random.72,dEQP-GLES3.functional.fragment_out.random.75,dEQP-GLES3.functional.fragment_out.random.78,dEQP-GLES3.functional.fragment_out.random.79,dEQP-GLES3.functional.fragment_out.random.8,dEQP-GLES3.functional.fragment_out.random.82,dEQP-GLES3.functional.fragment_out.random.86,dEQP-GLES3.functional.fragment_out.random.88,dEQP-GLES3.functional.fragment_out.random.90,dEQP-GLES3.functional.fragment_out.random.94,dEQP-GLES3.functional.fragment_out.random.96,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer,dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample,dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch,dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type,dEQP-GLES3.functional.negative_api.shader.uniformuiv_incompatible_type,dEQP-GLES3.functional.negative_api.texture.texsubimage2d,dEQP-GLES3.functional.negative_api.texture.texsubimage3d,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_filter,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_r,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_s,dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_t,dEQP-GLES3.functional.samplers.single_tex_3d.diff_mag_filter,dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod,dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_filter,dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod,dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_r,dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_s,dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_t,dEQP-GLES3.functional.shaders.fragdepth.compare.const,dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic,dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write,dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z,dEQP-GLES3.functional.shaders.fragdepth.compare.uniform,dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write,dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write,dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function,dEQP-GLES3.functional.shaders.fragdepth.write.const,dEQP-GLES3.functional.shaders.fragdepth.write.dynamic,dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write,dEQP-GLES3.functional.shaders.fragdepth.write.uniform,dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write,dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write,dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function,dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3,dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment,dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex,dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat,dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger,dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat,dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger,dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat,dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger,dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat,dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger,dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger64,dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat,dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64,dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getfloat,dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getinteger64,dEQP-GLES3.functional.state_query.integers.max_samples_getfloat,dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64,dEQP-GLES3.functional.state_query.integers.max_varying_components_getfloat,dEQP-GLES3.functional.state_query.integers.max_varying_components_getinteger64,dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getfloat,dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getinteger64,dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat,dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64,dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color,dEQP-GLES3.functional.state_query.shader.program_active_uniform_types,dEQP-GLES3.functional.state_query.shader.program_binary'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33ad000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.0'..
+yakogl-refusal: form=1
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.0
+v3d_deqp: case #0 F 645ms k2/6 c19880/19880 r0 dEQP-GLES3.functional.fragment_out.random.0
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.11'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201089 ca 0x201089 ra 0x0 qba 0x201000 qea 0x201089 ct1 ca 0x2230bb ra 0x2230ba qba 0x223000 qea 0x2230bb
+deqp: Pass dEQP-GLES3.functional.fragment_out.random.11
+v3d_deqp: case #1 P 72ms k2/8 c20147/20352 r0 dEQP-GLES3.functional.fragment_out.random.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.17'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.17
+v3d_deqp: case #2 F 28ms k2/8 c20147/20352 r0 dEQP-GLES3.functional.fragment_out.random.17
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.21'..
+glLinkProgram(2): link error: fragment output at location 2 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.21
+v3d_deqp: case #3 F 33ms k2/8 c20147/20352 r0 dEQP-GLES3.functional.fragment_out.random.21
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.24'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.24
+v3d_deqp: case #4 F 32ms k2/8 c20147/20352 r0 dEQP-GLES3.functional.fragment_out.random.24
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.25'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.25
+v3d_deqp: case #5 F 33ms k2/8 c20147/20352 r0 dEQP-GLES3.functional.fragment_out.random.25
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.27'..
+deqp: Pass dEQP-GLES3.functional.fragment_out.random.27
+v3d_deqp: case #6 P 46ms k2/9 c20151/20352 r0 dEQP-GLES3.functional.fragment_out.random.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.29'..
+glLinkProgram(2): link error: fragment output at location 0 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.29
+v3d_deqp: case #7 F 28ms k2/9 c20151/20352 r0 dEQP-GLES3.functional.fragment_out.random.29
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.31'..
+deqp: Pass dEQP-GLES3.functional.fragment_out.random.31
+v3d_deqp: case #8 P 46ms k2/9 c20151/20372 r0 dEQP-GLES3.functional.fragment_out.random.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.33'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.33
+v3d_deqp: case #9 F 28ms k2/9 c20151/20372 r0 dEQP-GLES3.functional.fragment_out.random.33
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.41'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.41
+v3d_deqp: case #10 F 33ms k2/9 c20151/20372 r0 dEQP-GLES3.functional.fragment_out.random.41
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.43'..
+deqp: Pass dEQP-GLES3.functional.fragment_out.random.43
+v3d_deqp: case #11 P 45ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.45'..
+glLinkProgram(2): link error: fragment output at location 2 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.45
+v3d_deqp: case #12 F 28ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.45
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.55'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.55
+v3d_deqp: case #13 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.55
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.56'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.56
+v3d_deqp: case #14 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.56
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.64'..
+deqp: Pass dEQP-GLES3.functional.fragment_out.random.64
+v3d_deqp: case #15 P 46ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.66'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.66
+v3d_deqp: case #16 F 29ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.66
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.67'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.67
+v3d_deqp: case #17 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.67
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.70'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.70
+v3d_deqp: case #18 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.70
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.71'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.71
+v3d_deqp: case #19 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.71
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.72'..
+glLinkProgram(2): link error: fragment output at location 1 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.72
+v3d_deqp: case #20 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.72
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.75'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.75
+v3d_deqp: case #21 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.75
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.78'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.78
+v3d_deqp: case #22 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.78
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.79'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.79
+v3d_deqp: case #23 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.79
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.8'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.8
+v3d_deqp: case #24 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.8
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.82'..
+glLinkProgram(2): link error: fragment output at location 1 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.82
+v3d_deqp: case #25 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.82
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.86'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.86
+v3d_deqp: case #26 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.86
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.88'..
+glLinkProgram(2): link error: fragment output at location 1 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.88
+v3d_deqp: case #27 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.88
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.90'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.90
+v3d_deqp: case #28 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.90
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.94'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.94
+v3d_deqp: case #29 F 33ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.94
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.fragment_out.random.96'..
+glLinkProgram(2): link error: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+deqp: Fail dEQP-GLES3.functional.fragment_out.random.96
+v3d_deqp: case #30 F 32ms k2/9 c20152/20372 r0 dEQP-GLES3.functional.fragment_out.random.96
+  Fail (Compile failed at es3fFragmentOutputTests.cpp:256)
+
+Test case 'dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer'..
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+GL error 0x502 in glBlitFramebuffer
+deqp: Pass dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer
+v3d_deqp: case #31 P 56ms k2/9 c20276/20372 r0 dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample'..
+GL error 0x502 in glRenderbufferStorageMultisample
+GL error 0x502 in glRenderbufferStorageMultisample
+GL error 0x506 in glBlitFramebuffer
+GL error 0x506 in glBlitFramebuffer
+GL error 0x506 in glBlitFramebuffer
+deqp: Fail dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample
+v3d_deqp: case #32 F 45ms k2/9 c20160/20372 r0 dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample
+  Fail (Got invalid error)
+
+Test case 'dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch'..
+GL error 0x502 in glReadPixels
+GL error 0x502 in glReadPixels
+deqp: Fail dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+v3d_deqp: case #33 F 34ms k2/9 c20200/20372 r0 dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch
+  Fail (Got invalid error)
+
+Test case 'dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type'..
+deqp: Pass dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type
+v3d_deqp: case #34 P 43ms k2/10 c20152/20372 r0 dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.shader.uniformuiv_incompatible_type'..
+deqp: Pass dEQP-GLES3.functional.negative_api.shader.uniformuiv_incompatible_type
+v3d_deqp: case #35 P 41ms k2/10 c20152/20372 r0 dEQP-GLES3.functional.negative_api.shader.uniformuiv_incompatible_type
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.texture.texsubimage2d'..
+deqp: Pass dEQP-GLES3.functional.negative_api.texture.texsubimage2d
+v3d_deqp: case #36 P 25ms k2/10 c20152/20372 r0 dEQP-GLES3.functional.negative_api.texture.texsubimage2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.negative_api.texture.texsubimage3d'..
+deqp: Pass dEQP-GLES3.functional.negative_api.texture.texsubimage3d
+v3d_deqp: case #37 P 23ms k2/10 c20152/20372 r0 dEQP-GLES3.functional.negative_api.texture.texsubimage3d
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter'..
+  cube-bind: 0x1562000 unit 0 kick 18 (draw)
+  cube(draw) @0x1562000 32x32 x32: fmt 0, cpu 0x1e661000 - not dumped
+  cube-bind: 0x158d000 unit 1 kick 18 (draw)
+  cube(draw) @0x158d000 32x32 x32: fmt 0, cpu 0x1e68c000 - not dumped
+yakogl/v3d: tiled copies high-water 135168 of 16777216 bytes
+yakogl/v3d: tiled copies high-water 270336 of 16777216 bytes
+  cube-bind: 0x1562000 unit 0 kick 18 (draw)
+  cube(draw) @0x1562000 32x32 x32: fmt 0, cpu 0x1e661000 - not dumped
+  cube-bind: 0x158d000 unit 1 kick 18 (draw)
+  cube(draw) @0x158d000 32x32 x32: fmt 0, cpu 0x1e68c000 - not dumped
+  cube-bind: 0x1562000 unit 0 kick 19 (draw)
+  cube(draw) @0x1562000 32x32 x32: fmt 0, cpu 0x1e661000 - not dumped
+  cube-bind: 0x158d000 unit 1 kick 19 (draw)
+  cube(draw) @0x158d000 32x32 x32: fmt 0, cpu 0x1e68c000 - not dumped
+  cube-bind: 0x1562000 unit 0 kick 19 (draw)
+  cube(draw) @0x1562000 32x32 x32: fmt 0, cpu 0x1e661000 - not dumped
+  cube-bind: 0x158d000 unit 1 kick 19 (draw)
+  cube(draw) @0x158d000 32x32 x32: fmt 0, cpu 0x1e68c000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 20 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 20 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+yakogl/v3d: tiled copies high-water 540672 of 16777216 bytes
+  cube-bind: 0x15fa000 unit 0 kick 20 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 20 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 21 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 21 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 21 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 21 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter
+v3d_deqp: case #38 P 242ms k2/10 c20757/21376 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_mag_filter
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod'..
+  cube-bind: 0x15fa000 unit 0 kick 22 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 22 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 22 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 22 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 23 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 23 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x15fa000 unit 0 kick 23 (draw)
+  cube(draw) @0x15fa000 32x32 x32: fmt 0, cpu 0x1e6f9000 - not dumped
+  cube-bind: 0x1625000 unit 1 kick 23 (draw)
+  cube(draw) @0x1625000 32x32 x32: fmt 0, cpu 0x1e724000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 24 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 24 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 24 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 24 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 25 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 25 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 25 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 25 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod
+v3d_deqp: case #39 P 227ms k2/10 c21403/22061 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_filter'..
+  cube-bind: 0x169c000 unit 0 kick 26 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 26 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 26 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 26 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 27 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 27 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x169c000 unit 0 kick 27 (draw)
+  cube(draw) @0x169c000 32x32 x32: fmt 0, cpu 0x1e79b000 - not dumped
+  cube-bind: 0x16c7000 unit 1 kick 27 (draw)
+  cube(draw) @0x16c7000 32x32 x32: fmt 0, cpu 0x1e7c6000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 28 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 28 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+yakogl/v3d: tiled copies high-water 1122304 of 16777216 bytes
+  cube-bind: 0x1734000 unit 0 kick 28 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 28 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 29 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 29 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 29 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 29 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_filter
+v3d_deqp: case #40 P 231ms k2/10 c22008/22627 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_filter
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod'..
+  cube-bind: 0x1734000 unit 0 kick 30 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 30 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 30 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 30 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 31 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 31 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x1734000 unit 0 kick 31 (draw)
+  cube(draw) @0x1734000 32x32 x32: fmt 0, cpu 0x1e833000 - not dumped
+  cube-bind: 0x175f000 unit 1 kick 31 (draw)
+  cube(draw) @0x175f000 32x32 x32: fmt 0, cpu 0x1e85e000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 32 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 32 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 32 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 32 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 33 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 33 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 33 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 33 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod
+v3d_deqp: case #41 P 226ms k2/10 c22654/23312 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_r'..
+  cube-bind: 0x17d6000 unit 0 kick 34 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 34 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 34 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 34 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 35 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 35 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x17d6000 unit 0 kick 35 (draw)
+  cube(draw) @0x17d6000 32x32 x32: fmt 0, cpu 0x1e8d5000 - not dumped
+  cube-bind: 0x1801000 unit 1 kick 35 (draw)
+  cube(draw) @0x1801000 32x32 x32: fmt 0, cpu 0x1e900000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 36 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 36 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 36 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 36 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 37 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 37 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 37 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 37 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_r
+v3d_deqp: case #42 P 226ms k2/10 c23259/23878 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_r
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_s'..
+  cube-bind: 0x186e000 unit 0 kick 38 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 38 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 38 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 38 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 39 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 39 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x186e000 unit 0 kick 39 (draw)
+  cube(draw) @0x186e000 32x32 x32: fmt 0, cpu 0x1e96d000 - not dumped
+  cube-bind: 0x1899000 unit 1 kick 39 (draw)
+  cube(draw) @0x1899000 32x32 x32: fmt 0, cpu 0x1e998000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 40 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 40 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 40 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 40 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 41 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 41 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 41 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 41 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_s
+v3d_deqp: case #43 P 225ms k2/10 c23865/24483 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_s
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_t'..
+  cube-bind: 0x1906000 unit 0 kick 42 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 42 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 42 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 42 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 43 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 43 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x1906000 unit 0 kick 43 (draw)
+  cube(draw) @0x1906000 32x32 x32: fmt 0, cpu 0x1ea05000 - not dumped
+  cube-bind: 0x1931000 unit 1 kick 43 (draw)
+  cube(draw) @0x1931000 32x32 x32: fmt 0, cpu 0x1ea30000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 44 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x19c9000 unit 1 kick 44 (draw)
+  cube(draw) @0x19c9000 32x32 x32: fmt 0, cpu 0x1eac8000 - not dumped
+yakogl/v3d: tiled copies high-water 2244608 of 16777216 bytes
+  cube-bind: 0x199e000 unit 0 kick 44 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x19c9000 unit 1 kick 44 (draw)
+  cube(draw) @0x19c9000 32x32 x32: fmt 0, cpu 0x1eac8000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 45 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x19c9000 unit 1 kick 45 (draw)
+  cube(draw) @0x19c9000 32x32 x32: fmt 0, cpu 0x1eac8000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 45 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x19c9000 unit 1 kick 45 (draw)
+  cube(draw) @0x19c9000 32x32 x32: fmt 0, cpu 0x1eac8000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_t
+v3d_deqp: case #44 P 231ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.multi_tex_3d.diff_wrap_t
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_mag_filter'..
+  cube-bind: 0x199e000 unit 0 kick 46 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 46 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 47 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 47 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 48 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 48 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 49 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 49 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_mag_filter
+v3d_deqp: case #45 P 130ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_mag_filter
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod'..
+  cube-bind: 0x199e000 unit 0 kick 50 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 50 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 51 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 51 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 52 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 52 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 53 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 53 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod
+v3d_deqp: case #46 P 129ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_filter'..
+  cube-bind: 0x199e000 unit 0 kick 54 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 54 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 55 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 55 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 56 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 56 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 57 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 57 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_filter
+v3d_deqp: case #47 P 130ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_filter
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod'..
+  cube-bind: 0x199e000 unit 0 kick 58 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 58 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 59 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 59 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 60 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 60 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 61 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 61 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod
+v3d_deqp: case #48 P 129ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_r'..
+  cube-bind: 0x199e000 unit 0 kick 62 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 62 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 63 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 63 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 64 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 64 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 65 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 65 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_r
+v3d_deqp: case #49 P 129ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_r
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_s'..
+  cube-bind: 0x199e000 unit 0 kick 66 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 66 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 67 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 67 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 68 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 68 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 69 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 69 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_s
+v3d_deqp: case #50 P 129ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_s
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_t'..
+  cube-bind: 0x199e000 unit 0 kick 70 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 70 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 71 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 71 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 72 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 72 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 73 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+  cube-bind: 0x199e000 unit 0 kick 73 (draw)
+  cube(draw) @0x199e000 32x32 x32: fmt 0, cpu 0x1ea9d000 - not dumped
+deqp: Pass dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_t
+v3d_deqp: case #51 P 129ms k2/10 c24470/25089 r0 dEQP-GLES3.functional.samplers.single_tex_3d.diff_wrap_t
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.const'..
+yakogl: program 4 has no uniform 'ub_true'
+yakogl: program 4 has no uniform 'ub_false'
+yakogl: program 4 has no uniform 'ub4_true'
+yakogl: program 4 has no uniform 'ub4_false'
+yakogl: program 4 has no uniform 'ui_minusOne'
+yakogl: program 4 has no uniform 'ui_zero'
+yakogl: program 4 has no uniform 'ui_one'
+yakogl: program 4 has no uniform 'ui_two'
+yakogl: program 4 has no uniform 'ui_three'
+yakogl: program 4 has no uniform 'ui_four'
+yakogl: program 4 has no uniform 'ui_five'
+yakogl: program 4 has no uniform 'ui_six'
+yakogl: program 4 has no uniform 'ui_seven'
+yakogl: program 4 has no uniform 'ui_eight'
+yakogl: program 4 has no uniform 'ui_oneHundredOne'
+yakogl: program 4 has no uniform 'ui2_minusOne'
+yakogl: program 4 has no uniform 'ui2_zero'
+yakogl: program 4 has no uniform 'ui2_one'
+yakogl: program 4 has no uniform 'ui2_two'
+yakogl: program 4 has no uniform 'ui2_four'
+yakogl: program 4 has no uniform 'ui2_five'
+yakogl: program 4 has no uniform 'ui3_minusOne'
+yakogl: program 4 has no uniform 'ui3_zero'
+yakogl: program 4 has no uniform 'ui3_one'
+yakogl: program 4 has no uniform 'ui3_two'
+yakogl: program 4 has no uniform 'ui3_four'
+yakogl: program 4 has no uniform 'ui3_five'
+yakogl: program 4 has no uniform 'ui4_minusOne'
+yakogl: program 4 has no uniform 'ui4_zero'
+yakogl: program 4 has no uniform 'ui4_one'
+yakogl: program 4 has no uniform 'ui4_two'
+yakogl: program 4 has no uniform 'ui4_four'
+yakogl: program 4 has no uniform 'ui4_five'
+yakogl: program 4 has no uniform 'uf_zero'
+yakogl: program 4 has no uniform 'uf_one'
+yakogl: program 4 has no uniform 'uf_two'
+yakogl: program 4 has no uniform 'uf_three'
+yakogl: program 4 has no uniform 'uf_four'
+yakogl: program 4 has no uniform 'uf_five'
+yakogl: program 4 has no uniform 'uf_six'
+yakogl: program 4 has no uniform 'uf_seven'
+yakogl: program 4 has no uniform 'uf_eight'
+yakogl: program 4 has no uniform 'uf_half'
+yakogl: program 4 has no uniform 'uf_third'
+yakogl: program 4 has no uniform 'uf_fourth'
+yakogl: program 4 has no uniform 'uf_fifth'
+yakogl: program 4 has no uniform 'uf_sixth'
+yakogl: program 4 has no uniform 'uf_seventh'
+yakogl: program 4 has no uniform 'uf_eighth'
+yakogl: program 4 has no uniform 'uv2_minusOne'
+yakogl: program 4 has no uniform 'uv2_zero'
+yakogl: program 4 has no uniform 'uv2_half'
+yakogl: program 4 has no uniform 'uv2_one'
+yakogl: program 4 has no uniform 'uv2_two'
+yakogl: program 4 has no uniform 'uv3_minusOne'
+yakogl: program 4 has no uniform 'uv3_zero'
+yakogl: program 4 has no uniform 'uv3_half'
+yakogl: program 4 has no uniform 'uv3_one'
+yakogl: program 4 has no uniform 'uv3_two'
+yakogl: program 4 has no uniform 'uv4_minusOne'
+yakogl: program 4 has no uniform 'uv4_zero'
+yakogl: program 4 has no uniform 'uv4_half'
+yakogl: program 4 has no uniform 'uv4_one'
+yakogl: program 4 has no uniform 'uv4_two'
+yakogl: program 4 has no uniform 'uv4_black'
+yakogl: program 4 has no uniform 'uv4_gray'
+yakogl: program 4 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.const
+v3d_deqp: case #52 P 305ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.const
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic'..
+yakogl: program 4 has no uniform 'ub_true'
+yakogl: program 4 has no uniform 'ub_false'
+yakogl: program 4 has no uniform 'ub4_true'
+yakogl: program 4 has no uniform 'ub4_false'
+yakogl: program 4 has no uniform 'ui_minusOne'
+yakogl: program 4 has no uniform 'ui_zero'
+yakogl: program 4 has no uniform 'ui_one'
+yakogl: program 4 has no uniform 'ui_two'
+yakogl: program 4 has no uniform 'ui_three'
+yakogl: program 4 has no uniform 'ui_four'
+yakogl: program 4 has no uniform 'ui_five'
+yakogl: program 4 has no uniform 'ui_six'
+yakogl: program 4 has no uniform 'ui_seven'
+yakogl: program 4 has no uniform 'ui_eight'
+yakogl: program 4 has no uniform 'ui_oneHundredOne'
+yakogl: program 4 has no uniform 'ui2_minusOne'
+yakogl: program 4 has no uniform 'ui2_zero'
+yakogl: program 4 has no uniform 'ui2_one'
+yakogl: program 4 has no uniform 'ui2_two'
+yakogl: program 4 has no uniform 'ui2_four'
+yakogl: program 4 has no uniform 'ui2_five'
+yakogl: program 4 has no uniform 'ui3_minusOne'
+yakogl: program 4 has no uniform 'ui3_zero'
+yakogl: program 4 has no uniform 'ui3_one'
+yakogl: program 4 has no uniform 'ui3_two'
+yakogl: program 4 has no uniform 'ui3_four'
+yakogl: program 4 has no uniform 'ui3_five'
+yakogl: program 4 has no uniform 'ui4_minusOne'
+yakogl: program 4 has no uniform 'ui4_zero'
+yakogl: program 4 has no uniform 'ui4_one'
+yakogl: program 4 has no uniform 'ui4_two'
+yakogl: program 4 has no uniform 'ui4_four'
+yakogl: program 4 has no uniform 'ui4_five'
+yakogl: program 4 has no uniform 'uf_zero'
+yakogl: program 4 has no uniform 'uf_one'
+yakogl: program 4 has no uniform 'uf_two'
+yakogl: program 4 has no uniform 'uf_three'
+yakogl: program 4 has no uniform 'uf_four'
+yakogl: program 4 has no uniform 'uf_five'
+yakogl: program 4 has no uniform 'uf_six'
+yakogl: program 4 has no uniform 'uf_seven'
+yakogl: program 4 has no uniform 'uf_eight'
+yakogl: program 4 has no uniform 'uf_half'
+yakogl: program 4 has no uniform 'uf_third'
+yakogl: program 4 has no uniform 'uf_fourth'
+yakogl: program 4 has no uniform 'uf_fifth'
+yakogl: program 4 has no uniform 'uf_sixth'
+yakogl: program 4 has no uniform 'uf_seventh'
+yakogl: program 4 has no uniform 'uf_eighth'
+yakogl: program 4 has no uniform 'uv2_minusOne'
+yakogl: program 4 has no uniform 'uv2_zero'
+yakogl: program 4 has no uniform 'uv2_half'
+yakogl: program 4 has no uniform 'uv2_one'
+yakogl: program 4 has no uniform 'uv2_two'
+yakogl: program 4 has no uniform 'uv3_minusOne'
+yakogl: program 4 has no uniform 'uv3_zero'
+yakogl: program 4 has no uniform 'uv3_half'
+yakogl: program 4 has no uniform 'uv3_one'
+yakogl: program 4 has no uniform 'uv3_two'
+yakogl: program 4 has no uniform 'uv4_minusOne'
+yakogl: program 4 has no uniform 'uv4_zero'
+yakogl: program 4 has no uniform 'uv4_half'
+yakogl: program 4 has no uniform 'uv4_one'
+yakogl: program 4 has no uniform 'uv4_two'
+yakogl: program 4 has no uniform 'uv4_black'
+yakogl: program 4 has no uniform 'uv4_gray'
+yakogl: program 4 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
+v3d_deqp: case #53 P 306ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write'..
+yakogl: program 4 has no uniform 'ub_false'
+yakogl: program 4 has no uniform 'ub4_true'
+yakogl: program 4 has no uniform 'ub4_false'
+yakogl: program 4 has no uniform 'ui_minusOne'
+yakogl: program 4 has no uniform 'ui_zero'
+yakogl: program 4 has no uniform 'ui_one'
+yakogl: program 4 has no uniform 'ui_two'
+yakogl: program 4 has no uniform 'ui_three'
+yakogl: program 4 has no uniform 'ui_four'
+yakogl: program 4 has no uniform 'ui_five'
+yakogl: program 4 has no uniform 'ui_six'
+yakogl: program 4 has no uniform 'ui_seven'
+yakogl: program 4 has no uniform 'ui_eight'
+yakogl: program 4 has no uniform 'ui_oneHundredOne'
+yakogl: program 4 has no uniform 'ui2_minusOne'
+yakogl: program 4 has no uniform 'ui2_zero'
+yakogl: program 4 has no uniform 'ui2_one'
+yakogl: program 4 has no uniform 'ui2_two'
+yakogl: program 4 has no uniform 'ui2_four'
+yakogl: program 4 has no uniform 'ui2_five'
+yakogl: program 4 has no uniform 'ui3_minusOne'
+yakogl: program 4 has no uniform 'ui3_zero'
+yakogl: program 4 has no uniform 'ui3_one'
+yakogl: program 4 has no uniform 'ui3_two'
+yakogl: program 4 has no uniform 'ui3_four'
+yakogl: program 4 has no uniform 'ui3_five'
+yakogl: program 4 has no uniform 'ui4_minusOne'
+yakogl: program 4 has no uniform 'ui4_zero'
+yakogl: program 4 has no uniform 'ui4_one'
+yakogl: program 4 has no uniform 'ui4_two'
+yakogl: program 4 has no uniform 'ui4_four'
+yakogl: program 4 has no uniform 'ui4_five'
+yakogl: program 4 has no uniform 'uf_zero'
+yakogl: program 4 has no uniform 'uf_one'
+yakogl: program 4 has no uniform 'uf_two'
+yakogl: program 4 has no uniform 'uf_three'
+yakogl: program 4 has no uniform 'uf_four'
+yakogl: program 4 has no uniform 'uf_five'
+yakogl: program 4 has no uniform 'uf_six'
+yakogl: program 4 has no uniform 'uf_seven'
+yakogl: program 4 has no uniform 'uf_eight'
+yakogl: program 4 has no uniform 'uf_half'
+yakogl: program 4 has no uniform 'uf_third'
+yakogl: program 4 has no uniform 'uf_fourth'
+yakogl: program 4 has no uniform 'uf_fifth'
+yakogl: program 4 has no uniform 'uf_sixth'
+yakogl: program 4 has no uniform 'uf_seventh'
+yakogl: program 4 has no uniform 'uf_eighth'
+yakogl: program 4 has no uniform 'uv2_minusOne'
+yakogl: program 4 has no uniform 'uv2_zero'
+yakogl: program 4 has no uniform 'uv2_half'
+yakogl: program 4 has no uniform 'uv2_one'
+yakogl: program 4 has no uniform 'uv2_two'
+yakogl: program 4 has no uniform 'uv3_minusOne'
+yakogl: program 4 has no uniform 'uv3_zero'
+yakogl: program 4 has no uniform 'uv3_half'
+yakogl: program 4 has no uniform 'uv3_one'
+yakogl: program 4 has no uniform 'uv3_two'
+yakogl: program 4 has no uniform 'uv4_minusOne'
+yakogl: program 4 has no uniform 'uv4_zero'
+yakogl: program 4 has no uniform 'uv4_half'
+yakogl: program 4 has no uniform 'uv4_one'
+yakogl: program 4 has no uniform 'uv4_two'
+yakogl: program 4 has no uniform 'uv4_black'
+yakogl: program 4 has no uniform 'uv4_gray'
+yakogl: program 4 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
+v3d_deqp: case #54 P 307ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
+v3d_deqp: case #55 P 42ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform
+v3d_deqp: case #56 P 41ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write
+v3d_deqp: case #57 P 44ms k2/13 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_conditional_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write
+v3d_deqp: case #58 P 46ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.uniform_loop_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function
+v3d_deqp: case #59 P 44ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.compare.write_in_function
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.const'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.const
+v3d_deqp: case #60 P 41ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.const
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.dynamic'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.dynamic
+v3d_deqp: case #61 P 42ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.dynamic
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
+v3d_deqp: case #62 P 45ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.dynamic_conditional_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform
+v3d_deqp: case #63 P 42ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
+v3d_deqp: case #64 P 45ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_conditional_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
+v3d_deqp: case #65 P 45ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.uniform_loop_write
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function'..
+deqp: Pass dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function
+v3d_deqp: case #66 P 44ms k2/14 c24470/25089 r0 dEQP-GLES3.functional.shaders.fragdepth.write.write_in_function
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3'..
+deqp: Pass dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3
+v3d_deqp: case #67 P 766ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment
+v3d_deqp: case #68 P 42ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex
+v3d_deqp: case #69 P 34ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat
+v3d_deqp: case #70 P 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger
+v3d_deqp: case #71 P 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger64
+v3d_deqp: case #72 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat
+v3d_deqp: case #73 F 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat
+  Fail (Got invalid float value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64
+v3d_deqp: case #74 F 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64
+  Fail (Got invalid integer value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat
+v3d_deqp: case #75 F 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat
+  Fail (Got invalid float value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64
+v3d_deqp: case #76 F 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64
+  Fail (Got invalid integer value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getfloat
+v3d_deqp: case #77 P 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getinteger64
+v3d_deqp: case #78 P 31ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_fragment_input_components_getinteger64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getfloat'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_samples_getfloat
+v3d_deqp: case #79 F 27ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_samples_getfloat
+  Fail (Got invalid float value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64'..
+deqp: Fail dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64
+v3d_deqp: case #80 F 27ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64
+  Fail (Got invalid integer value)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_varying_components_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_varying_components_getfloat
+v3d_deqp: case #81 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_varying_components_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_varying_components_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_varying_components_getinteger64
+v3d_deqp: case #82 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_varying_components_getinteger64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getfloat
+v3d_deqp: case #83 P 28ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getinteger64
+v3d_deqp: case #84 P 28ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_varying_vectors_getinteger64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat
+v3d_deqp: case #85 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64
+v3d_deqp: case #86 P 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat
+v3d_deqp: case #87 P 36ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger
+v3d_deqp: case #88 P 33ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat
+v3d_deqp: case #89 P 33ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger
+v3d_deqp: case #90 P 33ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat
+v3d_deqp: case #91 P 30ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger'..
+deqp: Pass dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger
+v3d_deqp: case #92 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color'..
+deqp: Pass dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color
+v3d_deqp: case #93 P 29ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.shader.program_active_uniform_types'..
+deqp: Pass dEQP-GLES3.functional.state_query.shader.program_active_uniform_types
+v3d_deqp: case #94 P 227ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.shader.program_active_uniform_types
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.state_query.shader.program_binary'..
+deqp: Pass dEQP-GLES3.functional.state_query.shader.program_binary
+v3d_deqp: case #95 P 33ms k2/40 c24470/25089 r0 dEQP-GLES3.functional.state_query.shader.program_binary
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        62/96 (64.6%)
+  Failed:        34/96 (35.4%)
+  Not supported: 0/96 (0.0%)
+  Warnings:      0/96 (0.0%)
+  Waived:        0/96 (0.0%)
+deqp: done: 62 passed, 34 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 96 cases begun, 96 with a result, 0 without
+v3d_deqp DONE: build 505dc4406, filter 'dEQP-GLES3.functional.fragment_out.random.0,dEQP-GLES3.functional.fragment_out.random.11,dEQP-GLES3.functional.fragm...
+  96 cases in 7729 ms, record at 7 s after boot, reset at ~250 s
+  totals: P 62 F 34  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 62 passed, 34 failed, 0 not supported, 0 warnings, complete=1
+  summary: 96 cases begun, 96 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 40, before #0 (first not passed) 0; slowest #67 766 ms
+  carve-out (KiB, of 48636): after #0 19880, last 24470, high-water 25089
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201089 ca 0x201089 ra 0x0 qba 0x201000 qea 0x201089 ct1 ca 0x2230bb ra 0x2230ba qba 0x223000 qea 0x2230bb
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 120 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20107264 bytes used now, 25691136 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 8/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 271 calls, 57676 map reads (212 a call, at most 1153 in one); free runs 4, longest 29227776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 120 jobs ended; emitted 2503, skipped 2929; groups compared 1656, mismatches 15
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FPFFFFPFPFFPFFFPFFFFFFFFFFFFFFFPFFPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPFFFFPPFFPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33ad000, GPU VA 0x181000..0x3100000
+driver: ... 212 more lines (UART)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  fragment_out.random                                        26 F26                    20x ~ fragment output at location 3 ends at 4, beyond the 3 draw buffers
+                                                                                        3x ~ fragment output at location 1 ends at 4, beyond the 3 draw buffers
+                                                                                        2x ~ fragment output at location 2 ends at 4, beyond the 3 draw buffers
+                                                                                        1 more: other reasons, or none printed
+  negative_api.buffer                                         2 F2                      2x Got invalid error
+  state_query.integers                                        6 F6                      3x Got invalid float value
+                                                                                        3x Got invalid integer value
+    0 F fragment_out.random.0                            645ms k2/6 c19880/19880         ~r: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+    2 F fragment_out.random.17                           28ms k2/8 c20147/20352          ~r: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+    3 F fragment_out.random.21                           33ms k2/8 c20147/20352          ~r: fragment output at location 2 ends at 4, beyond the 3 draw buffers
+    4 F fragment_out.random.24                           32ms k2/8 c20147/20352          ~r: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+    5 F fragment_out.random.25                           33ms k2/8 c20147/20352          ~r: fragment output at location 3 ends at 4, beyond the 3 draw buffers
+    7 F fragment_out.random.29                           28ms k2/9 c20151/20352          ~r: fragment output at location 0 ends at 4, beyond the 3 draw buffers
+  ... 28 more not passed (the UART has every line)
+v3d_deqp: build 505dc4406 DONE: 96 cases, P 62 F 34 R 0 N 0 other 0

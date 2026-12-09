@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-09-reterminal-gles3-505dc440: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=reterminal
+set=gles3
+commit=505dc4406d6fc22b96e40cf4fa1e25b4c6655894
+date=2026-12-09
+result=cases
+scope=reruns of the pi4 not-Pass (Fail, ResourceError) cases of tree images FB2 FB3 FB4 FR2 M1 R1 S10 S16 S32d SQ LT TF1 TF2 of tools/cts/pi4-gles3-tree.txt, as five filtered images RFB4 RFB23 RMIX RLT RTF (README.md); measured on the reTerminal (CM4), not on the Raspberry Pi 4
