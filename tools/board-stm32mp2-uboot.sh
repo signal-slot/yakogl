@@ -173,6 +173,9 @@
 #   MP2_NO_WATCHDOG    1: accept an image without the watchdog marker
 #   RUN_BOUND, RETURN_BOUND, MP2_REBOOT_GRACE  seconds (120, 180, 90)
 #   MP2U_POLL          seconds between the return polls (5)
+#   MP2U_SETTLE        seconds the console helper is given before the reboot,
+#                      to show it did not end at once (2; the self-test's fake
+#                      helper starts at once and runs 0)
 #   MP2U_CONSOLE       the console helper's command (default python3 -I
 #                      tools/mp2_uboot_console.py; the self-test's fake)
 #   LOCK_WAIT, HOLD_MAX  see driver/tools/kexec-zephyr/board_lock.sh
@@ -231,7 +234,8 @@ RUN_BOUND=${RUN_BOUND:-120}
 RETURN_BOUND=${RETURN_BOUND:-180}
 REBOOT_GRACE=${MP2_REBOOT_GRACE:-90}
 POLL=${MP2U_POLL:-5}
-for v in RUN_BOUND RETURN_BOUND REBOOT_GRACE POLL; do
+SETTLE=${MP2U_SETTLE:-2}
+for v in RUN_BOUND RETURN_BOUND REBOOT_GRACE POLL SETTLE; do
     case "${!v}" in '' | *[!0-9]*) echo "$NAME_TOOL: $v must be whole seconds, got '${!v}'" >&2; exit 2 ;; esac
 done
 WAIT_BOUND=$((RUN_BOUND + RETURN_BOUND))
@@ -958,7 +962,7 @@ cmd_run() {
     else
         "${CONSOLE[@]}" typed "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" "$line" 2> >(scrub > "$RD/typed.log") 9>&- &
         TYPER=$!
-        fgw sleep 2
+        fgw sleep "$SETTLE"
         kill -0 "$TYPER" 2>/dev/null || { TYPER=; die "the console helper ended at once (console busy or unreachable); the staged files are removed, nothing was rebooted"; }
     fi
     left_write "rebooting into the typed one-shot; staged: ${BOARD_FILES[*]}${TFTP_FILES[*]}"
