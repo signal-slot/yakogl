@@ -2228,6 +2228,21 @@ unsafe fn link_reset(c: &mut GlContext, program: GLuint) {
     draw::invalidate_program(c, program);
 }
 
+/// A link that is refused before it starts (a program binary that does not
+/// load): everything a starting link resets is reset, link status is FALSE
+/// and the info log holds `why`. No shader is read and no transform feedback
+/// varying is resolved; the program's attribute bindings and pending
+/// transform feedback request are left as they are.
+///
+/// # Safety
+/// `c` is the current context and `program` a program object of it.
+pub(super) unsafe fn link_refused(c: &mut GlContext, program: GLuint, why: &str) {
+    link_reset(c, program);
+    // SAFETY: single-threaded by contract; no other reference to STATE is live.
+    let st = STATE.get();
+    write_log(&mut st.log[c.group as usize][obj_index(program)], format_args!("link error: {why}"));
+}
+
 /// Link `program` from `inputs`: the link of ES 3.0 2.12.3 after the entry
 /// point's checks. Ok when the program is linked; on a failure the info log
 /// says why and the error whether it was refused.

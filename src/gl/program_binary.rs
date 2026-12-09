@@ -311,27 +311,12 @@ fn compile(stage: u32, src: &CSrc) -> Option<Compiled> {
 /// and everything a link resets is reset (2.12.4: "Any information about a
 /// previous link or load of that program object is lost").
 ///
-/// `program.rs` keeps the info log private, so until g7-state adds a log
-/// setter there, the reason goes in through the one link error that quotes
-/// its input: a transform feedback varying (named `why`) that the vertex
-/// shader does not declare. The log then reads "link error: Transform
-/// feedback varying program binary rejected: ... undeclared.".
+/// The program object does it directly ([`program::link_refused`]): it runs
+/// the reset a starting link runs and writes `why` into its info log. No
+/// link runs, so the log holds only the reason. The program's bindings and
+/// its pending transform feedback request are not touched.
 unsafe fn reject(c: &mut GlContext, program: GLuint, why: &'static str) -> Result<(), LoadError> {
-    const VS: &core::ffi::CStr = c"#version 300 es\nvoid main() { gl_Position = vec4(0.0); }\n";
-    let mut name = [0u8; 128];
-    let n = why.len().min(name.len() - 1);
-    name[..n].copy_from_slice(&why.as_bytes()[..n]);
-    let inputs = LinkInputs {
-        vs_src: VS.as_ptr(),
-        fs_src: core::ptr::null(),
-        // SAFETY: every field of ShcShader is valid when all-zero; the link
-        // fails at the varyings, before it reads either stage.
-        rvs: core::mem::zeroed(),
-        rfs: core::mem::zeroed(),
-        tf: TfRequest { names: &name[..n + 1], count: 1, mode: GL_INTERLEAVED_ATTRIBS },
-    };
-    let linked = program::link_with(c, program, &inputs);
-    debug_assert!(linked.is_err());
+    program::link_refused(c, program, why);
     Err(LoadError::Rejected(why))
 }
 
@@ -753,6 +738,7 @@ mod tests {
             assert_eq!(gl.error(), GL_NO_ERROR, "{why}");
             assert_eq!(progi(dst, GL_LINK_STATUS), 0, "{why}");
             assert!(log(dst).contains(why), "{why}: {}", log(dst));
+            assert!(!log(dst).contains("Transform feedback") && !log(dst).contains("varying"), "{why}: {}", log(dst));
             assert_eq!(length(gl.ctx(), dst), 0, "{why}");
             unsafe { glUseProgram(dst) };
             assert_eq!(gl.error(), GL_INVALID_OPERATION, "{why}: not usable");

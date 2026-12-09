@@ -330,7 +330,10 @@ fn rehash(b: &mut [u8]) {
 fn assert_rejected(p: GLuint, what: &str) {
     assert_eq!(err(), GL_NO_ERROR, "{what}: no GL error");
     assert_eq!(progi(p, GL_LINK_STATUS), 0, "{what}: link status");
-    assert!(!log(p).is_empty(), "{what}: the info log names the reason");
+    let text = log(p);
+    assert!(!text.is_empty(), "{what}: the info log names the reason");
+    assert!(text.contains("program binary rejected"), "{what}: the reason: {text}");
+    assert!(!text.contains("Transform feedback") && !text.contains("varying"), "{what}: no link ran: {text}");
     assert_eq!(progi(p, GL_PROGRAM_BINARY_LENGTH), 0, "{what}: length");
     // SAFETY: plain GL call.
     unsafe { glUseProgram(p) };
