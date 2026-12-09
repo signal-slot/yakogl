@@ -576,6 +576,56 @@ run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y --conf CONFIG_GLMARK2_GC_TI
 rc_is "ab with the single-arm knob: refused (exit 2)" 2 "$rc"
 check "ab with the single-arm knob: the message" "exclude each other" "$out"
 [ ! -s "$STUB_LOG" ] && ok "ab refused: no build, no board call" || bad "ab refused: a stub was called"
+# ---- --ab-slice: the console as a slice directory ----------------------------------------
+FULL=$(printf '%s' "${MAIN2:0:8}" | cut -c1-8)$(printf 'a%.0s' $(seq 32))
+F8=${FULL:0:8}
+SL=$T/slices; mkdir -p "$SL"
+abc --ab-slice "$AB" --commit "$FULL" --date 2026-12-09 --out "$SL/2026-12-09-x2-glmark2-$F8" \
+    --verdict "board.sh x2 ab rc=0 verdict=done boot=kexec-dev"
+rc_is "ab-slice: exit 0" 0 "$rc"
+D=$SL/2026-12-09-x2-glmark2-$F8
+check "ab-slice: slice.txt board" "board=x2" "$(cat "$D/slice.txt")"
+check "ab-slice: slice.txt set" "set=glmark2" "$(cat "$D/slice.txt")"
+check "ab-slice: terrain off row" "glmark2 terrain gc_tiled_rt=off	Pass	111.100" "$(cat "$D/cases.tsv")"
+check "ab-slice: shadow on row" "glmark2 shadow gc_tiled_rt=on	Pass	23.810" "$(cat "$D/cases.tsv")"
+[ "$(grep -c '^glmark2 ' "$D/cases.tsv")" = 6 ] && ok "ab-slice: a row a scene and arm" || bad "ab-slice: rows"
+check "ab-slice: README names the X2" "Armadillo-X2" "$(cat "$D/README.md")"
+check "ab-slice: README holds the verdict line" "board.sh x2 ab rc=0 verdict=done" "$(cat "$D/README.md")"
+if python3 -I "$HERE/slices.py" check "$D" > "$T/sl.out" 2>&1; then ok "ab-slice: slices.py check passes"; else bad "ab-slice: slices.py check: $(cat "$T/sl.out")"; fi
+# single arm: a plain console
+PL=$T/plain-console.txt
+cat > "$PL" <<'EOF'
+10:00:13 [terrain] <default>: FPS: 9 FrameTime: 111.111 ms
+10:00:23 [shadow] <default>: FPS: 40 FrameTime: 25.000 ms
+10:00:33 [refract] <default>: FPS: 20 FrameTime: 50.000 ms
+EOF
+abc --ab-slice "$PL" --commit "$FULL" --date 2026-12-09 --suffix plain --out "$SL/2026-12-09-x2-glmark2-$F8-plain"
+rc_is "ab-slice single arm: exit 0" 0 "$rc"
+P=$SL/2026-12-09-x2-glmark2-$F8-plain
+check "ab-slice single arm: refract row" "glmark2 refract	Pass	50.000	arm=none" "$(cat "$P/cases.tsv")"
+[ "$(grep -c '^glmark2 ' "$P/cases.tsv")" = 3 ] && ok "ab-slice single arm: a row a scene" || bad "ab-slice single arm: rows"
+absent "ab-slice single arm: no variant" "variant=" "$(cat "$P/slice.txt")"
+if python3 -I "$HERE/slices.py" check "$P" > "$T/sl.out" 2>&1; then ok "ab-slice single arm: slices.py check passes"; else bad "ab-slice single arm: check: $(cat "$T/sl.out")"; fi
+# bad input
+abc --ab-slice "$AB" --commit "$F8" --date 2026-12-09 --out "$SL/x"
+rc_is "ab-slice: short commit refused" 2 "$rc"
+abc --ab-slice "$AB" --commit "$FULL" --date 09.12.2026 --out "$SL/x"
+rc_is "ab-slice: bad date refused" 2 "$rc"
+abc --ab-slice "$AB" --commit "$FULL" --date 2026-12-09 --out "$SL/wrongname"
+check "ab-slice: wrong directory name refused" "the directory must be named" "$out"
+abc --ab-slice "$AB" --commit "$FULL" --date 2026-12-09 --out "$D"
+check "ab-slice: existing directory refused" "exists and is not empty" "$out"
+printf '10:00:13 [terrain] <default>: FPS: 9 FrameTime: 111.111 ms\n10:00:14 ssh root@192.168.7.9 on /dev/ttyUSB0\n' > "$T/leaky.txt"
+abc --ab-slice "$T/leaky.txt" --commit "$FULL" --date 2026-12-10 --out "$SL/2026-12-10-x2-glmark2-$F8"
+rc_is "ab-slice: a console with an address is refused" 2 "$rc"
+check "ab-slice: the redaction message" "check-redaction.py flags" "$out"
+[ ! -e "$SL/2026-12-10-x2-glmark2-$F8" ] && ok "ab-slice: a refused console writes nothing" || bad "ab-slice: wrote a directory"
+printf '10:00:13 nothing here\n' > "$T/empty.txt"
+abc --ab-slice "$T/empty.txt" --commit "$FULL" --date 2026-12-11 --out "$SL/2026-12-11-x2-glmark2-$F8"
+rc_is "ab-slice: a console with no scene is refused (exit 1)" 1 "$rc"
+abc --ab-slice "$AB" --commit "$FULL" --date 2026-12-12 --out "$SL/2026-12-12-x2-glmark2-$F8" --bogus
+rc_is "ab-slice: unknown argument refused" 2 "$rc"
+
 run --help
 check "--help: the A/B mode's text" "--ab-console <log>" "$out"
 

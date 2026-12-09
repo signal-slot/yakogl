@@ -52,6 +52,17 @@
 # line'). Exit 0 with at least one row, 1 when the log has no arm-tagged
 # glmark2-frame line, 2 usage.
 #
+#   tools/cts/x2-glmark2-scenes.sh --ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir> [--suffix <word>] [--verdict <line>]...
+#
+# The console as a slice directory (tools/cts/log/README.md): slice.txt
+# (board=x2, set=glmark2), cases.tsv (a scene and arm a row: 'glmark2 <scene>
+# gc_tiled_rt=off|on', ms a frame; a plain single-arm console gives 'glmark2
+# <scene>' with arm=none in the detail), console.txt and a README.md that says
+# the run was measured on the Armadillo-X2 and lists the --verdict lines. <dir>
+# must be named <date>-x2-glmark2-<sha8>[-<suffix>]. A console that
+# check-redaction.py flags is refused (exit 2), nothing is redacted by hand;
+# the result must pass slices.py check.
+#
 # ms/frame is page 0's v1 (the frame, t2 - t0, in us) / 1000; '-' elsewhere.
 # These are X2 development numbers: they go into commit messages, docs/notes/
 # and issue comments, never into a document.
@@ -225,6 +236,95 @@ ab_console_main() {
     printf 'scene\tcommit\tselector\tverdict line\trecord words\tdecoded\tms/frame\n'
     printf '%s\n' "${ROWS[@]}" | sed 's/\t$//'
     printf '%s\n' "${PICS[@]}"
+    exit 0
+}
+
+# ---- --ab-slice: a console as a slice directory (tools/cts/log/README.md)
+# ab_slice_main: --ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir>
+#   [--suffix <word>] [--verdict <line>]...
+ab_slice_main() {
+    local log='' commit='' date='' out='' suffix='' name sha8 here=${BASH_SOURCE[0]%/*}
+    local -a verdicts=() rows=()
+    local usage="--ab-slice <console> --commit <40 hex> --date YYYY-MM-DD --out <dir> [--suffix <word>] [--verdict <line>]..."
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --ab-slice) [ $# -ge 2 ] || die "--ab-slice needs a console log"; log=$2; shift 2 ;;
+        --commit) [ $# -ge 2 ] || die "--commit needs a commit"; commit=$2; shift 2 ;;
+        --date) [ $# -ge 2 ] || die "--date needs a day"; date=$2; shift 2 ;;
+        --out) [ $# -ge 2 ] || die "--out needs a directory"; out=$2; shift 2 ;;
+        --suffix) [ $# -ge 2 ] || die "--suffix needs a word"; suffix=$2; shift 2 ;;
+        --verdict) [ $# -ge 2 ] || die "--verdict needs a line"; verdicts+=("$2"); shift 2 ;;
+        *) die "--ab-slice: unknown argument '$1' ($usage)" ;;
+        esac
+    done
+    [ -f "$log" ] || die "--ab-slice: $log is not a file"
+    [[ $commit =~ ^[0-9a-f]{40}$ ]] || die "--ab-slice --commit: the full 40 lowercase hex digits (slice.txt's commit=)"
+    [[ $date =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]$ ]] || die "--ab-slice --date: YYYY-MM-DD"
+    [ -n "$out" ] || die "--ab-slice needs --out ($usage)"
+    [ -z "$suffix" ] || [[ $suffix =~ ^[a-z0-9]+$ ]] || die "--ab-slice --suffix: lower case letters and digits"
+    sha8=${commit:0:8}
+    name=$(basename "$out")
+    [ "$name" = "$date-x2-glmark2-$sha8${suffix:+-$suffix}" ] ||
+        die "--ab-slice: the directory must be named $date-x2-glmark2-$sha8${suffix:+-$suffix} (is '$name')"
+    if [ -e "$out" ]; then
+        { [ -d "$out" ] && [ -z "$(ls -A "$out")" ]; } || die "--ab-slice: $out exists and is not empty"
+    fi
+    # a console holding an address or a UART path is refused, never edited by hand
+    python3 -I "$here/check-redaction.py" --files "$log" > /dev/null 2>&1 ||
+        die "--ab-slice: $log holds something check-redaction.py flags (address, UART path, ...); redact it (tools/cts/console-redact.py) first"
+    ROWS=() PICS=()
+    local chk mode=ab l ms f arm sc dec r st
+    if ab_rows "$log" x x none x; then
+        for r in "${ROWS[@]}"; do
+            IFS=$'\t' read -r sc f _ _ _ dec ms <<< "$r"
+            arm=${f#*tiled_rt=}
+            st=Pass; [ "$ms" != - ] || st=NoResult
+            rows+=("$(printf 'glmark2 %s gc_tiled_rt=%s\t%s\t%s\t%s' "$sc" "$arm" "$st" "$ms" "arm=$arm; $dec")")
+        done
+    else
+        mode=single
+        local re='^(\[[^]]*\] ?.*): FPS: ([0-9]+) FrameTime: ([0-9]+\.[0-9]+) ms *$'
+        while IFS= read -r l; do
+            l=$(sed -E 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} //' <<< "${l%$'\r'}")
+            [[ $l =~ $re ]] || continue
+            rows+=("$(printf 'glmark2 %s\tPass\t%s\tarm=none; FPS %s' "$(ab_scene "${BASH_REMATCH[1]}")" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}")")
+        done < <(grep -a -v -e 'arm=' "$log")
+        [ "${#rows[@]}" -gt 0 ] || die "--ab-slice: no 'FPS: n FrameTime: x ms' scene line in $log" 1
+    fi
+    mkdir -p "$out"
+    hdr() { printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# %s\n' "$1"; }
+    {
+        hdr "$name: what ran, against which commit, when (tools/cts/log/README.md, \"The slice format\")"
+        printf 'board=x2\nset=glmark2\ncommit=%s\ndate=%s\nresult=cases\nvalue=ms\n' "$commit" "$date"
+        if [ "$mode" = ab ]; then printf 'variant=tiledrtab\n'; fi
+    } > "$out/slice.txt"
+    {
+        hdr "$name: one line per scene and arm, ms a frame, read from the console by tools/cts/x2-glmark2-scenes.sh --ab-slice"
+        printf 'case\tstatus\tvalue\tdetail\n'
+        printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t "$(printf '\t')" -k1,1
+    } > "$out/cases.tsv"
+    { hdr "$name: the console of the run (check-redaction.py found nothing in it)"; cat "$log"; } > "$out/console.txt"
+    {
+        printf '<!-- SPDX-License-Identifier: Apache-2.0 -->\n<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->\n'
+        printf '# %s\n\n' "$name"
+        printf 'Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.\n\n'
+        printf -- '- commit: %s (%s), an origin/main commit; the board images were built from it.\n' "$sha8" "$commit"
+        if [ "$mode" = ab ]; then
+            printf -- '- A one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB): each scene ran with gc_tiled_rt off, then on. cases.tsv has one row per scene and arm, `glmark2 <scene> gc_tiled_rt=off|on`; value = ms a frame (the glmark2-frame line, frame us / 1000); slice.txt has `variant=tiledrtab`.\n'
+        else
+            printf -- '- A plain single-arm console: no arm. cases.tsv has one row per scene, `glmark2 <scene>`; value = glmark2'"'"'s FrameTime in ms; the detail says arm=none.\n'
+        fi
+        printf -- '- console.txt is the console as given, whole (not split by position), after check-redaction.py found nothing in it.\n'
+        printf -- '- Written by `tools/cts/x2-glmark2-scenes.sh --ab-slice`; a development measurement, no score.\n\n'
+        printf '## Verdict lines (tools/board.sh, verbatim)\n\n'
+        if [ "${#verdicts[@]}" -gt 0 ]; then printf -- '- `%s`\n' "${verdicts[@]}"; else printf 'None given (console only, no verdict line).\n'; fi
+    } > "$out/README.md"
+    if ! chk=$(python3 -I "$here/slices.py" check "$out" 2>&1); then
+        printf '%s\n' "$chk" >&2
+        rm -rf "$out"
+        die "--ab-slice: the slice does not pass slices.py check" 1
+    fi
+    echo "x2-glmark2-scenes: wrote $out ($mode, ${#rows[@]} case(s))"
     exit 0
 }
 
@@ -422,6 +522,7 @@ for a in "$@"; do
     [ "$a" = -- ] && break
     [ "$a" != --collect ] || collect_main "$@"
     [ "$a" != --ab-console ] || ab_console_main "$@"
+    [ "$a" != --ab-slice ] || ab_slice_main "$@"
 done
 unset a
 
