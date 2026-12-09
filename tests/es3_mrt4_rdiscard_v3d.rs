@@ -35,6 +35,8 @@
 //! `rgba8_rt[2]`, `clear_rt[3]`) the back end hands the frame builder are
 //! what "RT 3 configured, cleared and stored" means (compare
 //! tests/v3d_frame_rt4.rs and tests/v3d_sim_mesa.rs).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",

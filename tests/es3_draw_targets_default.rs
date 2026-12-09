@@ -32,6 +32,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es3_draw_targets_default
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test es3_draw_targets_default
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(feature = "host-test")]
 

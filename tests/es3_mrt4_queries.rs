@@ -26,6 +26,9 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_queries
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_queries
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 #![cfg(all(
     feature = "host-test",

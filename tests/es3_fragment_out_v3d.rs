@@ -33,6 +33,9 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_fragment_out_v3d
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs,color-buffer-float --test es3_fragment_out_v3d
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs,color-buffer-float
 
 #![cfg(all(
     feature = "host-test",
