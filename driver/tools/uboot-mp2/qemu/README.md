@@ -157,7 +157,7 @@ After the cases above, four more boots type the one-shot line and kill QEMU
 
 | case | cut |
 | --- | --- |
-| `cut-mmc-after-undo`, `cut-net-after-undo` | as soon as `mp2z: undo: ...` is printed, before the load and before `go` |
+| `cut-mmc-after-undo`, `cut-net-after-undo` | as soon as `mp2z: undo: ...` is printed, before the load and before `go` (the script loads `long.bin`, below) |
 | `cut-mmc-during-load` | 0.1 s after `mp2z: mmc 0:2 /yakogl/long.bin -> ...`, while `ext4load` reads `long.bin` (a valid header, `image_size` 0xff00000; 32 MiB of data on the card) |
 | `cut-net-during-load` | 0.2 s after `tftpboot`'s first progress hashes, while the same image (255 MiB, sparse) arrives over TFTP |
 
@@ -174,7 +174,11 @@ Checks for each cut (one output line each):
 5. The env pflash file still has the setup sha256 after that reboot.
 
 The cuts trigger on console output; the during-load cuts add a short wait.
-How the cut window is guaranteed, on any host speed:
+Every cut boot loads `long.bin`, so its load window lies between the line the
+cut triggers on and `mp2z: loaded`: the kill comes before `go` however late
+`drive.py` reads the line. (With the 1000-byte `mp2z.bin` the script goes
+from the undo line to `go` in milliseconds, a race the reader can lose on a
+loaded host.) How the cut window is guaranteed, on any host speed:
 
 - `long.bin` is made by `run.sh` at run time (in the run directory under the
   cache, never in the tree), with a header `image_size` of 255 MiB, the most
