@@ -340,5 +340,190 @@ run --commit $full --rows 53-54 --date 2026-11-16 --lines "$tmp/g-lines.txt" --r
 [ -z "$(find "$tmp/a/slice" "$tmp/x/slice" -name '*.meta.txt')" ] && ok "meta: records without a meta.txt give no copy" \
 	|| bad "meta: a copy from records without meta.txt"
 
+# 8. --campaign: a one-commit Armadillo-X2 campaign slice, rows53-54 (entries 52-53), from synthetic consoles (one
+# per run directory, `HH:MM:SS deqp: <Status> <case>` lines over the entries' mustpass cases, as board.sh keeps them)
+# checked against the fixture's x2-results.tsv. The slice is named <date>-imx8mp-gles3-x2-<hash8>-rows53-54, passes
+# slices.py check and merge --check --partial, matches the globs of the acceptance checks c1 (*-imx8mp-gles3-*-rows*)
+# and c2 (--board imx8mp,x2 --set gles3), and makes the state one commit over an older listed=notpass slice whose
+# Fail it passed. An incomplete or foreign console refuses the slice (exit 2, nothing written). No count is pinned:
+# the expected numbers come from the table and the mustpass list.
+cg=$tmp/camp
+cfull=$(git -C "$here" rev-parse HEAD 2>/dev/null) || cfull=
+[[ $cfull =~ ^[0-9a-f]{40}$ ]] || cfull=$full
+c8=${cfull:0:8}
+cname=2026-12-10-imx8mp-gles3-x2-$c8-rows53-54
+mkdir -p "$cg/runs/20261210-0100-e52-$c8" "$cg/runs/20261210-0110-e53-$c8" "$cg/tally" "$cg/log"
+cp "$slice/x2-results.tsv" "$cg/tally/results.tsv"
+printf '| entry | begun |\n|---|---|\n' > "$cg/tally/rows.md"
+cat > "$cg/con.py" <<'PYEOF'
+# con.py HERE OUT ENTRY [fail=CASE] [drop=N] [pass=CASE] [foreign] [cut=N] [summary=+K] [twice=N]: a synthetic
+# console of one entry; with ENTRY 'count:<e,e>' prints the mustpass cases of those entries instead
+import importlib.util, os, sys
+here, out, what = sys.argv[1:4]
+sp = importlib.util.spec_from_file_location('m', os.path.join(here, 'imx8mp-gles3-merge.py'))
+m = importlib.util.module_from_spec(sp)
+sp.loader.exec_module(m)
+table = m.load_table(os.path.join(here, 'imx8mp-gles3-tree.txt'))
+ents = [int(e) for e in (what[6:] if what.startswith('count:') else what).split(',')]
+per = dict(zip(ents, m.entry_cases([table[e] for e in ents], os.path.join(here, 'gles3-mustpass.txt'))))
+if what.startswith('count:'):
+    print(sum(len(per[e]) for e in ents))
+    sys.exit(0)
+opt = [(a.split('=', 1) + [''])[:2] for a in sys.argv[4:]]
+fails = {v for k, v in opt if k == 'fail'}
+passes = {v for k, v in opt if k == 'pass'}
+o = {k: v for k, v in opt if k not in ('fail', 'pass')}
+cases = per[int(what)]
+if 'cut' in o:
+    cases = cases[:int(o['cut'])]
+lines, n = ['01:00:00 *** Booting Zephyr OS ***'], 0
+for k, c in enumerate(cases):
+    if 'drop' in o and k == int(o['drop']):
+        continue
+    st = 'Fail' if c in fails and c not in passes else 'Pass'
+    lines += ["01:00:01 Test case '%s'.." % c, '01:00:01   %s (%s)' % (st, 'Got 10.20.30.40, expected 7' if st == 'Fail' else 'Pass'),
+              '01:00:01 deqp: %s %s' % (st, c)]
+    if 'twice' in o and k == int(o['twice']):
+        lines.append('01:00:01 deqp: %s %s' % ('Fail' if st == 'Pass' else 'Pass', c))
+    n += 1
+if 'foreign' in o:
+    lines.append('01:00:01 deqp: Pass dEQP-GLES3.functional.not_this_entry.x')
+    n += 1
+if 'cut' in o:
+    lines.append('01:00:02 deqp: Pass dEQP-GLES3.functional.sta')     # the capture stopped mid-line
+    open(out, 'w').write('\n'.join(lines))
+else:
+    lines.append('01:00:02 deqp: summary: %d cases begun, %d with a result, 0 without' % (n, n + int(o.get('summary', 0))))
+    open(out, 'w').write('\n'.join(lines) + '\n')
+PYEOF
+con() { python3 -I "$cg/con.py" "$here" "$@"; }
+f1=dEQP-GLES3.functional.state_query.texture.texture_2d_array_is_texture
+f2=dEQP-GLES3.functional.state_query.texture.texture_2d_array_texture_base_level_gettexparameterf
+e52c=$cg/runs/20261210-0100-e52-$c8/console.txt
+e53c=$cg/runs/20261210-0110-e53-$c8/console.txt
+good() { con "$e52c" 52; con "$e53c" 53 fail=$f1 fail=$f2; }
+good
+crun() { # out-dir args...: the tool in campaign form on the rows53-54 inputs
+	local out=$1
+	shift
+	run --campaign --commit "$cfull" --rows 53-54 --date 2026-12-10 --lines "$slice/x2-lines.txt" --records "$cg/runs" \
+		--results "$cg/tally/results.tsv" --out "$out" "$@"
+}
+cs=$cg/log/$cname
+crun "$cs" > "$tmp/c8.log" 2>&1 && ok "campaign: rows53-54 written" || bad "campaign: refused: $(cat "$tmp/c8.log")"
+[ "$(LC_ALL=C ls "$cs" | tr '\n' ' ')" = "README.md cases.tsv rows.md rows.md.license slice.txt tally-results.tsv tally-results.tsv.license " ] \
+	&& ok "campaign: README, slice.txt, cases.tsv, the count table as tally-results.tsv, rows.md; no results.tsv, no scratch" \
+	|| bad "campaign: the slice holds: $(ls -A "$cs" | tr '\n' ' ')"
+cmp -s "$cs/tally-results.tsv" "$cg/tally/results.tsv" && ok "campaign: tally-results.tsv is the tally's results.tsv verbatim" \
+	|| bad "campaign: tally-results.tsv differs"
+python3 -I "$here/slices.py" check "$cs" > "$tmp/sc.txt" 2>&1 && ok "campaign: slices.py check passes" \
+	|| bad "campaign: slices.py check: $(cat "$tmp/sc.txt")"
+case "$cs" in */log/*-imx8mp-gles3-*-rows*) ok "campaign: the name matches c1's glob *-imx8mp-gles3-*-rows*" ;;
+*) bad "campaign: the name misses c1's glob" ;; esac
+for kv in board=imx8mp set=gles3 commit=$cfull date=2026-12-10 result=cases listed=all; do
+	grep -qx "$kv" "$cs/slice.txt" || bad "campaign: slice.txt has no $kv"
+done
+grep -q '^scope=rows 53-54 of tools/cts/imx8mp-gles3-tree.txt (entries 52-53), measured on the Armadillo-X2' "$cs/slice.txt" \
+	&& ok "campaign: slice.txt board=imx8mp listed=all, scope= says the Armadillo-X2" || bad "campaign: slice.txt scope"
+grep -qF "measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)" "$cs/README.md" && grep -qF "\`$cname\`, rows 53-54 of" "$cs/README.md" \
+	&& grep -q 'tally-results.tsv' "$cs/README.md" && ok "campaign: the README says the Armadillo-X2, names the slice and tally-results.tsv" \
+	|| bad "campaign: README"
+want=$(con - count:52,53)
+[ "$(tail -n +5 "$cs/cases.tsv" | wc -l)" = "$want" ] && [ "$(tail -n +5 "$cs/cases.tsv" | cut -f1 | sort -u | wc -l)" = "$want" ] \
+	&& ok "campaign: cases.tsv lists every mustpass case of entries 52-53 once" || bad "campaign: cases.tsv case count"
+grep -qP "^$f1\tFail\t-\tGot <addr>, expected 7\$" "$cs/cases.tsv" \
+	&& ok "campaign: a failing case keeps its message, the address scrubbed" || bad "campaign: Fail row of $f1"
+[ "$(cut -f2 "$cs/cases.tsv" | grep -c '^Fail$')" = "$(grep -P '^53\t' "$cg/tally/results.tsv" | cut -f5)" ] \
+	&& ok "campaign: as many Fail rows as the record counts" || bad "campaign: Fail rows"
+python3 -I "$merge" --check --partial "$cs" > "$tmp/m.txt" 2>&1 && grep -q 'measured on the Armadillo-X2' "$tmp/m.txt" \
+	&& ok "campaign: merge --check --partial passes and names the Armadillo-X2" || bad "campaign: merge --check: $(cat "$tmp/m.txt")"
+python3 -I "$redact" --check "$cs" > "$tmp/r.txt" 2>&1 && ok "campaign: redact --check passes on the slice" \
+	|| bad "campaign: redact: $(cat "$tmp/r.txt")"
+# an older listed=notpass slice (an unknown commit, an older date) with a Fail the campaign passed and one it failed
+old=$cg/log/2026-11-16-imx8mp-gles3-aaaaaaaa-rows53-54
+mkdir -p "$old"
+{
+	printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# old\n'
+	printf 'board=x2\nset=gles3\ncommit=%s\ndate=2026-11-16\nresult=cases\nlisted=notpass\n' "$(printf 'a%.0s' $(seq 40))"
+} > "$old/slice.txt"
+{
+	printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n# old\ncase\tstatus\tvalue\tdetail\n'
+	printf 'dEQP-GLES3.functional.state_query.floats.depth_range_getboolean\tFail\t-\t\n%s\tFail\t-\t\n' "$f1"
+} > "$old/cases.tsv"
+python3 -I "$here/slices.py" check "$old" > /dev/null 2>&1 || bad "campaign: the synthetic old slice is malformed"
+python3 -I "$here/slices.py" state --log "$cg/log" --board imx8mp,x2 --set gles3 --cases Fail > "$tmp/st.txt" 2>&1
+if grep -qx "  commits: $c8 ([0-9,]* cases)" "$tmp/st.txt" && ! grep -q 'aaaaaaaa' "$tmp/st.txt" && grep -qP "^  Fail\t$f1\t$c8\t" "$tmp/st.txt" \
+	&& ! grep -q 'depth_range_getboolean' "$tmp/st.txt"; then
+	ok "campaign: state over it and an older listed=notpass slice prints one commit; the old Fail it passed is gone"
+else
+	bad "campaign: state: $(cat "$tmp/st.txt")"
+fi
+# a hung entry: e53's console stops mid-line after some cases, and its record counts those: written, the rest NoResult
+hc=$cg/hung
+mkdir -p "$hc/runs/20261210-0100-e52-$c8" "$hc/runs/20261210-0110-e53-$c8" "$hc/tally"
+cp "$e52c" "$hc/runs/20261210-0100-e52-$c8/"
+k=40
+con "$hc/runs/20261210-0110-e53-$c8/console.txt" 53 cut=$k
+awk -F'\t' -v k=$k 'BEGIN { OFS = "\t" } $1 == 53 { $4 = k; $5 = 0; $9 = "-" } { print }' "$cg/tally/results.tsv" > "$hc/tally/results.tsv"
+hs=$hc/$cname
+run --campaign --commit "$cfull" --rows 53-54 --date 2026-12-10 --lines "$slice/x2-lines.txt" --records "$hc/runs" \
+	--results "$hc/tally/results.tsv" --out "$hs" > "$tmp/h.log" 2>&1 && ok "campaign: a console cut short by a hang, record agreeing, written" \
+	|| bad "campaign: hung entry refused: $(cat "$tmp/h.log")"
+[ "$(grep -cP '\tNoResult\t-\tno result line in the entry' "$hs/cases.tsv")" = "$(( $(con - count:53) - k ))" ] \
+	&& python3 -I "$here/slices.py" check "$hs" > /dev/null 2>&1 \
+	&& ok "campaign: every mustpass case of the hung entry after the cut is NoResult, the slice passes check" \
+	|| bad "campaign: hung entry NoResult rows"
+# refusals: exit 2, the reason on stderr, nothing written
+crefuse() { # name stderr-regex args...
+	local n=$1 rx=$2 rc
+	shift 2
+	rm -rf "$cg/r"
+	crun "$cg/r/$cname" "$@" > "$tmp/o.txt" 2> "$tmp/e.txt"
+	rc=$?
+	if [ "$rc" = 2 ] && grep -qE "$rx" "$tmp/e.txt" && [ ! -e "$cg/r/$cname/slice.txt" ] && [ ! -e "$cg/r/$cname/cases.tsv" ] \
+		&& [ ! -e "$cg/r/$cname/README.md" ]; then
+		ok "campaign: $n refused, nothing written"
+	else
+		bad "campaign: $n: rc $rc, $(cat "$tmp/e.txt")"
+	fi
+}
+con "$e52c" 52 drop=3
+crefuse "a console that lost a Pass line" 'e52: the console is not complete: its counts differ from the record: Pass'
+con "$e52c" 52 summary=1
+crefuse "a console whose deqp: summary disagrees" 'e52: the console has [0-9]+ result lines, its deqp: summary says'
+con "$e52c" 52 foreign
+crefuse "a result line outside the entry's filter" "e52: 1 result line\(s\) for cases outside the entry's filter"
+con "$e52c" 52 twice=5
+crefuse "one case with two statuses" 'e52: console .* is (Pass|Fail) at line'
+good
+con "$e53c" 53 fail=$f1
+crefuse "a failing name the console has as Pass" "e53: the record names $f2 failing, the console has it Pass"
+rm -f "$e53c"
+crefuse "an entry without a console" 'e53: no console.txt in its run directory'
+good
+awk -F'\t' 'BEGIN { OFS = "\t" } $1 == 52 { for (i = 3; i <= 9; i++) $i = "-" } { print }' "$cg/tally/results.tsv" > "$tmp/dash.tsv"
+rm -rf "$cg/r"
+crun "$cg/r/$cname" --results "$tmp/dash.tsv" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'e52: no usable record' "$tmp/e.txt" && [ ! -e "$cg/r/$cname/slice.txt" ] \
+	&& ok "campaign: an entry without a usable record refused" || bad "campaign: dash row: $(cat "$tmp/e.txt")"
+rm -rf "$cg/r"
+crun "$cg/r/2026-12-10-x2-gles3-$c8-rows53-54" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -qF "must end in the slice name $cname" "$tmp/e.txt" && [ ! -e "$cg/r/2026-12-10-x2-gles3-$c8-rows53-54/README.md" ] \
+	&& ok "campaign: another --out name refused" || bad "campaign: --out name: $(cat "$tmp/e.txt")"
+rm -rf "$cg/r"
+mkdir -p "$cg/r/$cname"
+cp "$cg/tally/results.tsv" "$cg/r/$cname/"
+crun "$cg/r/$cname" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'holds a results.tsv' "$tmp/e.txt" && [ ! -e "$cg/r/$cname/slice.txt" ] \
+	&& ok "campaign: a results.tsv already in --out refused" || bad "campaign: results.tsv in --out: $(cat "$tmp/e.txt")"
+rm -rf "$cg/r"
+run --campaign --commit "$cfull" --rows 58 --date 2026-12-10 --lines "$tmp/one.txt" \
+	--results "$cg/tally/results.tsv" --out "$cg/r/2026-12-10-imx8mp-gles3-x2-$c8-rows58" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'board.sh imx8mp lines' "$tmp/e.txt" && ok "campaign: Verdin verdict lines refused" \
+	|| bad "campaign: Verdin lines: $(cat "$tmp/e.txt")"
+run --campaign --commit "$cfull" --rows 53-54 --date 2026-12-10 --lines "$slice/x2-lines.txt" \
+	--results "$cg/tally/results.tsv" --out "$cg/r/$cname" > /dev/null 2> "$tmp/e.txt"
+[ $? = 2 ] && grep -q 'needs --records' "$tmp/e.txt" && ok "campaign: no --records refused" || bad "campaign: no records: $(cat "$tmp/e.txt")"
+
 echo "slice-selftest: $nok ok, $nfail failed"
 [ "$nfail" = 0 ]
