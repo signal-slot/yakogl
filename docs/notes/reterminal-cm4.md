@@ -200,3 +200,82 @@ table is not in the repository).
   is the authority.
 - The CM4 has 4 GB of RAM and the window lies inside System RAM: no change to
   the window (see the facts table).
+
+## Recording a run: the slice
+
+2026-12-09. Item `rt-note-slices`, from `tools/cts/pi4-slice.py` and its
+selftest `tools/cts/pi4-slice-selftest.sh` (synthetic fixtures, no board
+data), and from `tools/cts/log/README.md` ("The slice format"). One
+reTerminal (CM4) run becomes one slice: `tools/cts/pi4-slice.py` writes it,
+a pull request with a result adds that slice directory and nothing else, and
+no document copies a slice's numbers. The raw run stays under
+`records/reterminal/` (gitignored). This section names no count, score or
+run commit (owner rule): the slice is the record.
+
+### The slice
+
+`--out` defaults to `tools/cts/log`; the tool prints the path of the slice it
+made:
+
+    tools/cts/log/<YYYY-MM-DD>-reterminal-<set>-<sha8>[-rowsAA-BB]/
+
+`set` is `gles3`, `gles2` or `gltest`. The suffix is the session's `rowsAA-BB`
+word; for gltest `--suffix` is any word that tells slices of one commit
+apart. The directory holds:
+
+- `slice.txt` with `board=reterminal` (never the alias `cm4`), `set`, the
+  full 40-hex `commit`, the run `date`, `result=cases`, `listed=all`, and a
+  `scope` naming the rows and the tree file;
+- `README.md`, whose title line says it was measured on the reTerminal (CM4)
+  and which carries the `commit:` line and the session README's body (a
+  gltest slice instead gets one section per record, with its `verdict:`
+  line);
+- one `<LABEL>.console.txt` per image (gltest: `<name>.console.txt`), plus
+  the session's tallies and `cycles.txt` where they exist; every `.txt`
+  starts with the two SPDX lines and a title;
+- `cases.tsv`, read from the consoles by `tools/cts/slices.py cases`.
+
+### Writing it
+
+A dEQP session is `<YYYY-MM-DD>-reterminal-pi4-<set>-<sha8>[-rowsAA-BB]`
+(`tools/cts/pi4-gles3-preflight.sh --board reterminal` names it so; the slice
+writer wants the full date, not `YYYY-MM`), with a `README.md` that
+`tools/cts/pi4-session-readme.py` wrote and that has a `commit:` line whose
+sha8 is the directory's; a GLES2 session's consoles are labelled by
+`tools/cts/pi4-full-tree.txt`:
+
+```sh
+python3 -I tools/cts/pi4-slice.py --set gles3 <session dir>
+python3 -I tools/cts/pi4-slice.py --set gles2 <session dir>
+```
+
+A gl_test run is its `tools/board.sh reterminal run` records under
+`records/reterminal/`; a record names no full commit, so `--commit` gives it
+(`--date` and `--suffix` tell runs of one commit apart):
+
+```sh
+python3 -I tools/cts/pi4-slice.py --set gltest --commit <sha40> records/reterminal/<run>...
+```
+
+The tool refuses, exit 2 and nothing written: a directory that is not a
+reTerminal session of `--set` (a Pi 4 session, or a `gles2` session given
+`--set gles3`), a README with no `commit:` line or a sha8 that is not the
+directory's, a console that names no build (`v3d_deqp: build <id>` /
+`v3d_gl_test: build <id>`) or a build of another commit, a gltest record
+whose `meta.txt` names another board, gltest without `--commit`, and a slice
+directory that already exists: a slice is never overwritten.
+
+### Checks before the commit
+
+`pi4-slice.py` runs both checks on the directory it wrote and removes the
+slice when either fails; run them again before the commit:
+
+```sh
+python3 -I tools/cts/slices.py check tools/cts/log/<slice>
+python3 -I tools/cts/check-redaction.py --files tools/cts/log/<slice>/*
+```
+
+`slices.py check` holds the directory name to `slice.txt`. A redaction hit
+(an address, a serial-device path, a board serial) is in a console, never in
+a finished slice: redact the session source with
+`tools/cts/console-redact.py` and write the slice again.
