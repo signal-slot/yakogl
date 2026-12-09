@@ -93,6 +93,12 @@ pull request (step 1 above).
   file required to run and pass; `also <scope>...` adds scopes (`local`,
   `v3d71`). So a new test row edits only the test file. The rows not moved
   yet are still written in `tools/check.sh` (issue #25328).
+- Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
+  that script's header: consecutive `# gate-row: <key>: <value>` lines with
+  the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,
+  `rowkey`, `needs`; `tools/check_rows.py --blocks`). A row whose command is
+  not one script is a block of the `check.rows` file of the directory of
+  what it checks. So a new tool's row edits only the tool's own files.
 - It is green only at "N ok, 0 failed, 0 gap(s)". A step that could not run
   is a **gap**, and a gap makes the gate red. These need setup: `ZEPHYR_WS`,
   `HAL_NXP_DIR`, `PCO_SHC` (with `GLSLANG`, `GLSL2USC_CACHE`), the PowerVR

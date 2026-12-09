@@ -15,6 +15,8 @@
 # Pi 4, a gl_test record without --commit or of another board, a private
 # detail in a console, and a slice directory that exists. Exit 0 when every
 # check holds; nothing here counts the cases.
+# gate-row: row: tools   pi4-slice-selftest.sh (a reTerminal session or gl_test record as a slice)
+# gate-row: run: no_board_env bash tools/cts/pi4-slice-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=$HERE/pi4-slice.py

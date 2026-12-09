@@ -3,6 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Self-test of tree-summary.sh: which verdict-line forms it reads (plain,
 # "row NN: " prefixed, tagged labels). Checks the rows it reads, no counts.
+# gate-row: row: tools   tree-summary-selftest.sh (tree-summary.sh verdict line forms)
+# gate-row: run: no_board_env bash tools/cts/tree-summary-selftest.sh
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/tsumst.XXXXXX") || exit 2
