@@ -23,6 +23,7 @@ a second run of those; it never leaves one out.
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 GATE = "tools/check.sh"
@@ -35,22 +36,50 @@ SELFTEST = re.compile(r"selftest\.(sh|py)$")
 # the gate's function that names paths without running them, to its closing brace
 SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
 # what may stand next to a name without being part of a longer one
-WORD = r"[A-Za-z0-9_.-]"
+WORD = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
 
 
 def selftests():
-    out = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True, text=True).stdout
+    # Only the names that can be self-tests are asked for (a pathspec's `*`
+    # matches across `/`), not the whole tree's; SELFTEST still decides.
+    out = subprocess.run(["git", "ls-files", "-z", "--", "*selftest.sh", "*selftest.py"],
+                         check=True, capture_output=True, text=True).stdout
     return sorted(p for p in out.split("\0") if SELFTEST.search(p) and not p.startswith("third_party/"))
 
 
-def name_of(path, paths):
-    """The shortest end of `path`, in whole components, that only `path` has."""
+def ends(paths):
+    """How many of `paths` end with each run of whole components (a path is
+    one of its own ends)."""
+    count = Counter()
+    for p in paths:
+        parts = p.split("/")
+        count.update("/".join(parts[-n:]) for n in range(1, len(parts) + 1))
+    return count
+
+
+def name_of(path, count):
+    """The shortest end of `path`, in whole components, that only `path` has
+    (`count`: ends() of every self-test)."""
     parts = path.split("/")
     for n in range(1, len(parts)):
         end = "/".join(parts[-n:])
-        if sum(p == end or p.endswith("/" + end) for p in paths) == 1:
+        if count[end] == 1:
             return end
     return path
+
+
+def named(name, text):
+    """Whether `name` stands in `text` with no WORD character next to it.
+    str.find, not a regular expression: a pattern that starts with a
+    lookbehind is tried at every position of the text, once per self-test,
+    and took seconds at each start of the gate."""
+    i = text.find(name)
+    while i >= 0:
+        j = i + len(name)
+        if (i == 0 or text[i - 1] not in WORD) and (j == len(text) or text[j] not in WORD):
+            return True
+        i = text.find(name, i + 1)
+    return False
 
 
 def code(path):
@@ -86,7 +115,8 @@ def row_blocks():
 def unnamed():
     paths = selftests()
     runners = "\n".join([code(r) for r in RUNNERS] + [row_blocks()])
-    return [p for p in paths if not re.search(f"(?<!{WORD}){re.escape(name_of(p, paths))}(?!{WORD})", runners)]
+    count = ends(paths)
+    return [p for p in paths if not named(name_of(p, count), runners)]
 
 
 if __name__ == "__main__":
