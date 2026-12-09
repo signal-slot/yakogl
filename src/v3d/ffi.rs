@@ -482,6 +482,9 @@ pub const V3D_TEXTURE_DATA_FORMAT_RG8: u32 = 2;
 pub const V3D_TEXTURE_DATA_FORMAT_RGBA8: u32 = 4;
 /// A D24S8 buffer read as its depth ("X low, D high": bits 31..8 of each word).
 pub const V3D_TEXTURE_DATA_FORMAT_DEPTH24_X8: u32 = 24;
+/// The R32F texels of a depth texture read by a shadow look-up: the TMU
+/// compares only on a depth type (`texture::depth_type`).
+pub const V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F: u32 = 23;
 pub const V3D_TEXTURE_DATA_FORMAT_R32F: u32 = 29;
 /* the ES 3.0 storage classes' types (Mesa v3d_packet.xml "Texture Data
  * Formats", V3D 4.x; the rows of v3dx_format_table.c that name them) */

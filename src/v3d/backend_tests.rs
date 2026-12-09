@@ -2402,7 +2402,7 @@ fn a_2d_arrays_layers_are_uploaded_at_the_layouts_offsets() {
         }
     }
     assert_layers_at_their_offsets(&rig, &b, &layout, image_gpu, |_| 3);
-    let kept = g().tiled.iter().find(|t| t.live() && t.key == TexKey::of(&b)).expect("kept under its key");
+    let kept = g().tiled.iter().find(|t| t.live() && t.key == TexKey::of(&b).image()).expect("kept under its key");
     assert_eq!((kept.key.layers, kept.key.type_, kept.image_gpu), (3, GLES_TEXTYPE_2D_ARRAY, image_gpu));
     assert_eq!(kept.src_bytes, texture::gl_bytes(&b) as u64);
     assert_eq!(g().overruns, 0, "{:?}", rig.gl.logs());
@@ -2443,7 +2443,7 @@ fn a_3d_textures_slices_are_uploaded_at_the_layouts_offsets() {
         }
     }
     assert_layers_at_their_offsets(&rig, &b, &layout, image_gpu, |level| (4 >> level).max(1));
-    let kept = g().tiled.iter().find(|t| t.live() && t.key == TexKey::of(&b)).expect("kept under its key");
+    let kept = g().tiled.iter().find(|t| t.live() && t.key == TexKey::of(&b).image()).expect("kept under its key");
     assert_eq!((kept.key.layers, kept.key.type_, kept.key.levels), (4, GLES_TEXTYPE_3D, 3));
     assert_eq!(g().overruns, 0, "{:?}", rig.gl.logs());
     let arena = layered_texture(GLES_TEXTYPE_3D, 4, 4, 4, 3, 0);
@@ -9132,6 +9132,7 @@ fn a_tiling_that_writes_past_its_image_is_named() {
         type_: GLES_TEXTYPE_2D,
         depth_id: 0,
         base_level: 0,
+        tmu_type: 0,
     };
     let inside = tiled_copy(g(), key, 1000, 1024, TILE_KEPT_AT_DRAW, |p, _| {
         // SAFETY: the image's 1000 bytes.
@@ -9175,6 +9176,7 @@ fn a_tiled_copy_without_a_cpu_view_is_refused_and_freed() {
         type_: GLES_TEXTYPE_2D,
         depth_id: 0,
         base_level: 0,
+        tmu_type: 0,
     };
     let r = tiled_copy(g(), key, 1000, 1024, TILE_KEPT_AT_DRAW, |_, _| panic!("filled a copy with no CPU view"));
     assert_eq!(r, Err(KeptMiss::NoMemory));
@@ -10040,7 +10042,9 @@ fn a_depth_textures_look_up_must_take_the_32_bit_output() {
         (p.v3d.fs.uniforms, p.v3d.fs.num_uniforms) = (uniforms.as_ptr(), 2);
         with_code(&mut p);
         let mut t = if format == GLES_TEXFMT_R32F { narrow_texture(4, 4, 1, format) } else { texture(0, 4, 4, 1) };
-        (t.unit, t.content_gen) = (0, 7);
+        /* the compare off, as the GL core binds it (a compared depth binding
+         * is DEPTH_COMP32F, texture::depth_type) */
+        (t.unit, t.content_gen, t.compare_op) = (0, 7, texture::COMPARE_OFF as u8);
         let mut d = sampling(&rig, t);
         d.do_clear = true;
         d.fs = &p;
