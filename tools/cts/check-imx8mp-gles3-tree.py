@@ -10,7 +10,7 @@ run of characters, the match is on the whole case name); an entry is at most 203
 driver/samples/zephyr/deqp/src/main.cpp) and there are at most 256 entries (the selector is 8 bits).
 Prints one line per entry (index, length, mustpass cases) and the verdict; exit 0 only if all hold.
 """
-import argparse, os, re, sys
+import argparse, bisect, os, re, sys
 
 MAX_LEN, MAX_ENTRIES = 2035, 256
 
@@ -24,7 +24,7 @@ def main():
     cases = [l.strip() for l in open(a.mustpass) if l.strip() and not l.startswith('#')]
     entries = [l.rstrip('\n') for l in open(a.table) if l.strip() and not l.lstrip().startswith('#')]
     bad = []
-    pats = []  # (entry index, regex)
+    pats = []  # (entry index, text before the first '*', regex)
     for i, e in enumerate(entries):
         if len(e) > MAX_LEN:
             bad.append('entry %d is %d characters (max %d)' % (i, len(e), MAX_LEN))
@@ -32,13 +32,24 @@ def main():
             if not p:
                 bad.append('entry %d has an empty pattern' % i)
                 continue
-            pats.append((i, re.compile('^' + '.*'.join(re.escape(x) for x in p.split('*')) + '$')))
+            pats.append((i, p.split('*')[0], re.compile('^' + '.*'.join(re.escape(x) for x in p.split('*')) + '$')))
     if len(entries) > MAX_ENTRIES:
         bad.append('%d entries (max %d)' % (len(entries), MAX_ENTRIES))
     per = [0] * len(entries)
     unmatched, multi = [], []
-    for c in cases:
-        hit = {i for i, r in pats if r.match(c)}
+    # A pattern is tried only on the cases that begin with its text before the
+    # first '*', found by bisection in the sorted list (each pattern on each
+    # case cost 9 s for the 133 entries and 42,810 cases).
+    order = sorted(range(len(cases)), key=cases.__getitem__)
+    keys = [cases[k] for k in order]
+    hits = [set() for _ in cases]
+    for i, lit, r in pats:
+        j = bisect.bisect_left(keys, lit)
+        while j < len(keys) and keys[j].startswith(lit):
+            if r.match(keys[j]):
+                hits[order[j]].add(i)
+            j += 1
+    for c, hit in zip(cases, hits):
         if not hit:
             unmatched.append(c)
         elif len(hit) > 1:
