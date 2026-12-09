@@ -200,6 +200,14 @@ def selects(filt, name):
     return False
 
 
+def selector(filts):
+    """selects() for several filters at once, compiled: its match(name) is
+    true when a pattern of one of FILTS selects name, as fnmatchcase does
+    (fnmatch.translate gives the regex fnmatchcase itself compiles)."""
+    pats = [fnmatch.translate(pat.strip()) for filt in filts for pat in filt.split(',')]
+    return re.compile('|'.join(pats) if pats else '(?!)')   # no filter selects nothing
+
+
 KNOB = re.compile(r'\b(gc_debug_set_\w+|v3d_debug_\w+|gc_debug_\w+|pvr_debug_\w+)\s*\(')
 
 
@@ -396,7 +404,8 @@ def check_repo():
             bad.append('%s: %d images, the recipes say %d' % (tname, len(rows), nimg))
         if any('DEQP_GL_CONFIG_NAME' in m for _, m, _ in rows):
             bad.append('%s: a sweep row names a render config' % tname)
-        miss = [n for n in must if not any(selects(f, n) for _, _, f in rows)]
+        sel = selector([f for _, _, f in rows])
+        miss = [n for n in must if not sel.match(n)]
         if miss:
             bad.append('%s selects %d of %d mustpass cases less than the tree needs, first: %s'
                        % (tname, len(miss), len(must), miss[0]))
@@ -524,6 +533,9 @@ def self_test():
     ok(rows3 == [('MS4G3', ' multisample.default_framebuffer.* (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)', GLES3_MS4_FILTER)],
        'the gles3 ms4 table is one labelled row with its render config')
     ok(selects('a.b.*,c.d.*', 'c.d.e') and not selects('a.b.*', 'a.c.d'), 'filters select like dEQP patterns')
+    ok(selector(['x.y', 'a.b.*,c.d.*']).match('c.d.e') and not selector(['a.b.*', 'c.d']).match('a.c.d')
+       and not selector(['a.b']).match('a.b.c') and not selector([]).match('a.b'),
+       'a table\'s filters compiled together select as selects() on each')
     src = ('#if defined(CONFIG_A_MRT4)\nint v3d_debug_set_x(int n);\n#endif\n'
            '#ifdef CONFIG_B\n#if 1\npvr_debug_set_y(4);\n#endif\n#else\ngc_debug_set_z(1);\n#endif\n'
            'v3d_debug_set_w(2);\n#ifndef CONFIG_C\npvr_debug_set_v(3);\n#endif\n')
