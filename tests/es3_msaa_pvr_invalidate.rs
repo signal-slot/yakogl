@@ -1008,7 +1008,8 @@ fn depth_invalidate_then_partial_draw_and_resolve() {
     assert_eq!(draw(&FULL, 3).samples, 4);
     GONE.lock().unwrap().clear();
     assert_eq!(invalidate(GL_FRAMEBUFFER, &[GL_DEPTH_ATTACHMENT]), GL_NO_ERROR);
-    assert!(GONE.lock().unwrap().contains(&ds_id(fbo.rbs[1])), "attachment_gone: {:?}", GONE.lock().unwrap());
+    let gone = GONE.lock().unwrap().clone();
+    assert!(gone.contains(&ds_id(fbo.rbs[1])), "attachment_gone: {gone:?}");
     rig::with_platform(|p| p.paint = Some(edge_image()));
     program(COLOUR, 0.0);
     let s = draw(&EDGE, 6);
@@ -1120,7 +1121,7 @@ fn framebuffer_ds() -> Fbo {
 }
 
 /// Depth/stencil invalidation of a 4x DEPTH24_STENCIL8 attachment (`att` is
-/// GL_DEPTH_STENCIL_ATTACHMENT or GL_STENCIL_ATTACHMENT): the back end is told
+/// GL_DEPTH_STENCIL_ATTACHMENT or GL_STENCIL_ATTACHMENT): with both planes named the back end is told
 /// the depth/stencil id is gone, so the PowerVR may skip its load; the
 /// stencil-tested (ALWAYS, REPLACE) and depth-tested partial draw after it is
 /// a 4x kick with depth, and the drawn columns resolve to COLOUR.
@@ -1142,7 +1143,10 @@ fn ds_invalidate_then_partial_draw_and_resolve(att: GLenum) {
     assert_eq!(draw(&FULL, 3).samples, 4);
     GONE.lock().unwrap().clear();
     assert_eq!(invalidate(GL_FRAMEBUFFER, &[att]), GL_NO_ERROR);
-    assert!(GONE.lock().unwrap().contains(&ds_id(fbo.rbs[1])), "attachment_gone: {:?}", GONE.lock().unwrap());
+    /* one plane named: the other plane keeps its contents, so the object is
+     * not told to the back end as gone */
+    let gone = GONE.lock().unwrap().clone();
+    assert_eq!(gone.contains(&ds_id(fbo.rbs[1])), att == GL_DEPTH_STENCIL_ATTACHMENT, "attachment_gone: {gone:?}");
     assert!(!GONE.lock().unwrap().contains(&rb_id(fbo.rbs[0])), "colour kept: {:?}", GONE.lock().unwrap());
     rig::with_platform(|p| p.paint = Some(edge_image()));
     program(COLOUR, 0.0);

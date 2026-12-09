@@ -4201,26 +4201,48 @@ fn multisample_contents_gone(c: &mut GlContext, named: impl Iterator<Item = GLen
         return;
     }
     let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return };
+    /* The back end's entry carries no plane: an object is named to it only
+     * when every point it is attached at was invalidated (one plane of a
+     * combined depth/stencil renderbuffer keeps the other). */
     let mut gone = [0u32; CAP_COLOR_ATTACHMENTS + 2];
     let mut n = 0;
+    let mut hit = [false; CAP_COLOR_ATTACHMENTS + 2];
+    let points_of = |i: usize| -> Option<&GlAttachment> {
+        match i {
+            0 => Some(&fb.color),
+            i if i <= CAP_COLOR_ATTACHMENTS - 1 => fb.color_n.get(i - 1),
+            i if i == CAP_COLOR_ATTACHMENTS => Some(&fb.depth),
+            _ => Some(&fb.stencil),
+        }
+    };
     for a in named {
-        let points: [Option<&GlAttachment>; 2] = match a {
-            GL_COLOR_ATTACHMENT0 => [Some(&fb.color), None],
-            a if a > GL_COLOR_ATTACHMENT0 && a < GL_COLOR_ATTACHMENT0 + CAP_COLOR_ATTACHMENTS as GLenum => {
-                [fb.color_n.get((a - GL_COLOR_ATTACHMENT0) as usize - 1), None]
+        match a {
+            a if (GL_COLOR_ATTACHMENT0..GL_COLOR_ATTACHMENT0 + CAP_COLOR_ATTACHMENTS as GLenum).contains(&a) => {
+                hit[(a - GL_COLOR_ATTACHMENT0) as usize] = true
             }
-            GL_DEPTH_ATTACHMENT => [Some(&fb.depth), None],
-            GL_STENCIL_ATTACHMENT => [Some(&fb.stencil), None],
-            GL_DEPTH_STENCIL_ATTACHMENT => [Some(&fb.depth), Some(&fb.stencil)],
-            _ => [None, None],
-        };
-        for p in points.into_iter().flatten().filter(|p| p.type_ == GL_RENDERBUFFER) {
-            let Some(rb) = c.renderbuffer_ref(p.name).filter(|rb| rb.samples > 1) else { continue };
-            let id = context::ds_object_id(rb.serial, false);
-            if n < gone.len() && !gone[..n].contains(&id) {
-                gone[n] = id;
-                n += 1;
+            GL_DEPTH_ATTACHMENT => hit[CAP_COLOR_ATTACHMENTS] = true,
+            GL_STENCIL_ATTACHMENT => hit[CAP_COLOR_ATTACHMENTS + 1] = true,
+            GL_DEPTH_STENCIL_ATTACHMENT => {
+                hit[CAP_COLOR_ATTACHMENTS] = true;
+                hit[CAP_COLOR_ATTACHMENTS + 1] = true;
             }
+            _ => {}
+        }
+    }
+    for i in 0..hit.len() {
+        let Some(p) = points_of(i).filter(|p| hit[i] && p.type_ == GL_RENDERBUFFER) else { continue };
+        let all = (0..hit.len()).all(|j| match points_of(j) {
+            Some(q) if q.type_ == GL_RENDERBUFFER && q.name == p.name => hit[j],
+            _ => true,
+        });
+        if !all {
+            continue;
+        }
+        let Some(rb) = c.renderbuffer_ref(p.name).filter(|rb| rb.samples > 1) else { continue };
+        let id = context::ds_object_id(rb.serial, false);
+        if n < gone.len() && !gone[..n].contains(&id) {
+            gone[n] = id;
+            n += 1;
         }
     }
     for &id in &gone[..n] {

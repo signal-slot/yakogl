@@ -1009,8 +1009,10 @@ fn ds_invalidate_then_partial_draw_and_resolve(att: GLenum) {
     assert!(gpu::live(store));
     GONE.lock().unwrap().clear();
     assert_eq!(invalidate(&[att]), GL_NO_ERROR);
-    assert!(GONE.lock().unwrap().contains(&rb_ds_id(fbo.rbs[1])), "attachment_gone: {:?}", GONE.lock().unwrap());
-    assert!(!GONE.lock().unwrap().contains(&rb_ds_id(fbo.rbs[0])), "colour kept: {:?}", GONE.lock().unwrap());
+    /* one plane named: the other keeps its contents, the object is not gone */
+    let gone = GONE.lock().unwrap().clone();
+    assert_eq!(gone.contains(&rb_ds_id(fbo.rbs[1])), att == GL_DEPTH_STENCIL_ATTACHMENT, "attachment_gone: {gone:?}");
+    assert!(!gone.contains(&rb_ds_id(fbo.rbs[0])), "colour kept: {gone:?}");
     assert!(gpu::live(store), "a depth/stencil invalidate keeps the colour slot");
     gpu::reset();
     let again = paint(&HALF, COLOUR);
