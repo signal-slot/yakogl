@@ -148,8 +148,8 @@ in `src/gl/context.rs`. "Per GPU" means a `cfg(feature = "gpu-…")` constant.
 
 | Query | Reports (ES 3.0 build) | Cite |
 |---|---|---|
-| MAX_COLOR_ATTACHMENTS | 3, every GPU | `state.rs:1306` ← `context.rs:237` |
-| MAX_DRAW_BUFFERS | 3 | `state.rs:1305` ← `context.rs:227` |
+| MAX_COLOR_ATTACHMENTS | 4 on the PowerVR in the ES 3.0 report, 3 on the V3D and GC7000UL, 3 on the PowerVR under `report-es2` (`backend::draw_targets()`) | `state.rs:1545` ← `context.rs:247` |
+| MAX_DRAW_BUFFERS | as MAX_COLOR_ATTACHMENTS | `state.rs:1544` ← `context.rs:237` |
 | MAX_SAMPLES | 4 on the PowerVR (its table's `max_samples`, `src/pvr/backend.rs` `yakogl_backend_pvr`), 1 on the others | `state.rs:1307` ← `msaa.rs` `backend_max_samples` |
 | MAX_3D_TEXTURE_SIZE, MAX_ARRAY_TEXTURE_LAYERS | 256, 256 | `state.rs:1309-1310` |
 | MAX_TEXTURE_SIZE, MAX_CUBE_MAP_TEXTURE_SIZE, MAX_RENDERBUFFER_SIZE | 4096 each | `state.rs:1190-1192` |
@@ -187,7 +187,7 @@ in `src/gl/context.rs`. "Per GPU" means a `cfg(feature = "gpu-…")` constant.
   never reached: the refusal at `:1080` comes first.) This refusal came
   with 1bad575 (2026-10-11, the ES 2.0 error rules, state/program tranche).
 - GL_MAJOR_VERSION, GL_MINOR_VERSION, GL_NUM_EXTENSIONS (`state.rs:1207-1210`)
-  and GL_MAX_DRAW_BUFFERS (`state.rs:1245-1248`) are `GL_INVALID_ENUM`
+  and GL_MAX_DRAW_BUFFERS (`state.rs:1540-1543`, under `report-es2`) are `GL_INVALID_ENUM`
   through their own arms.
 - The ES 2.0 limits keep the values in the table: MAX_VERTEX_ATTRIBS, the
   UNIFORM_VECTORS pair, MAX_VARYING_VECTORS, the three TEXTURE_IMAGE_UNITS,
@@ -208,7 +208,7 @@ means the minimum is met.
 
 | ES 3.0 minimum (spec value) | PowerVR BXS-4-64 | GC7000UL | V3D 4.2 |
 |---|---|---|---|
-| MAX_DRAW_BUFFERS, MAX_COLOR_ATTACHMENTS ≥ 4 | Hw 8 PBE emit registers, four 32-bit output registers a pixel: four RGBA8-class outputs fit, wider formats take pairs (`rogue_hw_utils.h:189-195`); Mesa Vulkan exposes 4 (`pvr_physical_device.c:739`). **Reports 3** (`DRAW_TARGETS`, `src/backend.rs:901`); the product stays at 3 until a board draws four. Host work: the render layer is at `PVR_RENDER_MAX_RT 4` (`driver/src/pvr_render.h:59`) with the four-register output packing (`OUTPUT_REGS` 4, `src/pvr/mrt_layout.rs:65`; `register_layout`, `:212`, doc `:50-52`), and `tests/es3_mrt4_pvr.rs` (stand-in `HOST_DRAW_TARGETS`, `:22`) plus the other `tests/es3_mrt4_*_pvr.rs` prove four targets under the stand-in (`src/backend.rs:926,933-938`). `pvr_debug_set_draw_targets` is the opt-in setter a board session calls to flip it (design `docs/notes/mrt4-v3d-pvr.md:376-394`; not in the tree yet, the `knob` item). `VIVANTE_NOTES.md:1136-1137` plans to keep the PowerVR at 3, below the minimum, which the hardware does not require for ≤32-bit formats | Hw 4 (`etnaviv_screen.c:299-304,774-782`). **Reports 3**; plan 3 → 4 (`VIVANTE_NOTES.md:1136-1137`) | Hw 4 (`v3d_limits.h:44`; `v3d_screen.c:332`). **Reports 3** (`src/backend.rs:901`). Host work: `tests/es3_mrt4_v3d.rs` (stand-in `HOST_DRAW_TARGETS`, `:7`) and the other `tests/es3_mrt4_*_v3d.rs` draw, clear, store and read back four targets under the stand-in; `v3d_debug_set_draw_targets` is the opt-in setter for a board session (`docs/notes/mrt4-v3d-pvr.md:376-394`; not in the tree yet). Board cases: `docs/notes/mrt4-deqp-cases.md` |
+| MAX_DRAW_BUFFERS, MAX_COLOR_ATTACHMENTS ≥ 4 | Hw 8 PBE emit registers, four 32-bit output registers a pixel: four RGBA8-class outputs fit, wider formats take pairs (`rogue_hw_utils.h:189-195`); Mesa Vulkan exposes 4 (`pvr_physical_device.c:739`). **Reports 4 in the ES 3.0 report and 3 under `report-es2`** (the `gpu-powervr` arm of `DRAW_TARGETS`, `src/backend.rs:917-923`, const at `:908`; `draw_targets()`, `:948-964`); the board confirmation of four is still owed. Host work: the render layer is at `PVR_RENDER_MAX_RT 4` (`driver/src/pvr_render.h:59`) with the four-register output packing (`OUTPUT_REGS` 4, `src/pvr/mrt_layout.rs:72`; `register_layout`, `:236`, doc `:14-19`), and `tests/es3_mrt4_pvr.rs` (`set_draw_targets`, `:529`, through the knob below) plus the other `tests/es3_mrt4_*_pvr.rs` prove four targets (the host stand-in `HOST_DRAW_TARGETS`, `src/backend.rs:937`, wins over the knob when set). `pvr_debug_set_draw_targets` (`src/pvr/debug.rs:17`, writes `KNOB_DRAW_TARGETS`, `src/backend.rs:943`, behind `test-knobs`) is the opt-in setter that lowers or restores the count; the AM62P gl_test image calls it with `CONFIG_PVR_GL_TEST_MRT4` (`driver/samples/zephyr/gl_test/Kconfig:155`, `src/main_am62p.c:64-69`; design `docs/notes/mrt4-v3d-pvr.md:357-405`). `VIVANTE_NOTES.md:1136-1137` planned to keep the PowerVR at 3, below the minimum, which the hardware does not require for ≤32-bit formats; superseded by the 4 above | Hw 4 (`etnaviv_screen.c:299-304,774-782`). **Reports 3**; plan 3 → 4 (`VIVANTE_NOTES.md:1136-1137`) | Hw 4 (`v3d_limits.h:44`; `v3d_screen.c:332`). **Reports 3 in every build** (`gpu-v3d` arm of `DRAW_TARGETS`, `src/backend.rs:913-916`). Host work: `tests/es3_mrt4_v3d.rs` (`set_draw_targets`, `:49`) and the other `tests/es3_mrt4_*_v3d.rs` draw, clear, store and read back four targets once the knob is set; `v3d_debug_set_draw_targets` (`src/v3d/debug.rs:19`, `test-knobs`) is the opt-in setter, called by the Pi 4 gl_test image with `CONFIG_V3D_GL_TEST_MRT4` (`driver/samples/zephyr/gl_test/Kconfig:552`, `src/main_rpi4.c:257-262`; design `docs/notes/mrt4-v3d-pvr.md:357-405`). Board cases: `docs/notes/mrt4-deqp-cases.md` |
 | MAX_3D_TEXTURE_SIZE ≥ 256; MAX_ARRAY_TEXTURE_LAYERS ≥ 256 | Hw 11-bit depth (`texstate.xml:310`), render z 2048 (`rogue_hw_utils.h:265-273`); Mesa Vulkan's device limits are 256 / 256 (`pvr_physical_device.c:622,624`). Reports 256/256 = | Hw layers = max texture size (8192), "TODO: verify" (`etnaviv_screen.c:283-288`). Reports 256/256 = | Hw 2048 layers (`v3d_limits.h:77`). Reports 256/256 = |
 | MAX_SAMPLES ≥ 4 | Hw 4 (`bxs-4-64.h:92`); Vulkan sample counts 1, 4 (`pvr_physical_device.c:735,740`). **Reports 4 =** (one colour attachment at 4x, resolved by the PBE's `downscale` store; `tests/pvr_msaa_rb.rs`) | Hw 4x only (`etnaviv_screen.c:451-468`, `H:19129`); multisample textures debug-only in Mesa (`:296`). **Reports 1** | Hw 4 (`v3d_limits.h:41`; `v3d_screen.c:423-424`). **Reports 1** |
 | MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS ≥ 64, SEPARATE_ATTRIBS ≥ 4, SEPARATE_COMPONENTS ≥ 4 | Hw none (§1.3). **Reports 64 / 4 / 64 =** (the capture runs on the CPU, `gl/tf_capture.rs`) | Hw none (`HWTFB` = 0, `H:19202`); Mesa 26.2.1 offers 0 buffers here (`etnaviv_screen.c:267`). **Reports 64 / 4 / 64 =** (CPU capture) | Hw yes, 4 buffers (packets; `v3d_screen.c:321`). **Reports 64 / 4 / 64 =** (CPU capture) |
@@ -309,7 +309,7 @@ targets; native (block) sampling of the six ETC2/EAC formats the GL core decodes
   colour-renderable either); 4 render targets and 4x MSAA are the caps [M].
 - PowerVR: four 32-bit output registers a pixel (§1.3), so four ≤32-bit
   attachments fit, but three RGBA16F, or one RGBA32F plus others, do not.
-  The host render layer and mrt layout already pack four (`driver/src/pvr_render.h:59`, `src/pvr/mrt_layout.rs:50-52`); the product still reports 3 (`src/backend.rs:901`).
+  The host render layer and mrt layout already pack four (`driver/src/pvr_render.h:59`, `src/pvr/mrt_layout.rs:14-19`); the PowerVR reports 4 in the ES 3.0 report and 3 under `report-es2` (`src/backend.rs:917-923`).
   ES 3.0 only asks for four of the smallest kind.
   `tools/pco_shc/pco_shc.c:555-562` makes the driver drop the attachments
   that do not fit.
@@ -319,12 +319,10 @@ targets; native (block) sampling of the six ETC2/EAC formats the GL core decodes
 
 ## 6. Other findings
 
-- `src/gl/context.rs:141-152` says every draw buffer is written and that
-  the GC7000 and V3D draw four targets, while `CAP_COLOR_ATTACHMENTS` is 3
-  on all three GPUs ([C] `:139`). mrt4 reconciles them.
+- `src/gl/context.rs:229-236`: `CAP_COLOR_ATTACHMENTS` is `GLES_MAX_TARGETS` (4), the array size only; the GL reports `backend::draw_targets()` (`:237`, `:247`), 3 on the V3D and GC7000UL.
   `src/vivante/VIVANTE_NOTES.md:1136-1137` plans "CAP_COLOR_ATTACHMENTS
-  3 -> 4, per GPU (the PowerVR stays 3)", which leaves the PowerVR below
-  ES 3.0's minimum of 4.
+  3 -> 4, per GPU (the PowerVR stays 3)", which would leave the PowerVR below
+  ES 3.0's minimum of 4; the PowerVR has since moved to 4 in the ES 3.0 report (`src/backend.rs:917-923`).
 - The V3D back end already accepts a 4-sample draw (`src/v3d/state.rs:40-42`,
   V3D's one multisample mode), while the GL core reports MAX_SAMPLES 1 on
   it: the V3D table's `max_samples` is 0 ([C] `msaa.rs` `backend_max_samples`).
@@ -524,11 +522,11 @@ Cases: `state_query.integers.max_color_attachments_{getfloat,getinteger64}`,
 family) 6 dEQP cases. Values reread at the origin/main tip `d1b98feb`
 (2026-11-29) and at the plan's pin `472630df`.
 
-- **Value at origin/main (`d1b98feb`): 4.** `src/backend.rs:905-926`
-  `DRAW_TARGETS`; its `gpu-powervr` arm (`:914-921`) is `4`, and `3` under
+- **Value at origin/main (`d1b98feb`): 4.** `src/backend.rs:908-929`
+  `DRAW_TARGETS`; its `gpu-powervr` arm (`:917-923`) is `4`, and `3` under
   `report-es2` (the dEQP-GLES2 image and GL_MAX_COLOR_ATTACHMENTS_NV stay
   at 3). `src/gl/context.rs:237` `max_draw_buffers()` returns
-  `backend::draw_targets()` (`src/backend.rs:945-961`) and
+  `backend::draw_targets()` (`src/backend.rs:948-964`) and
   `src/gl/context.rs:247` `max_color_attachments()` returns
   `max_draw_buffers()`, so both queries and gl_MaxDrawBuffers read 4.
   `tests/es3_caps.rs:272-277` `known_gaps()` no longer lists
