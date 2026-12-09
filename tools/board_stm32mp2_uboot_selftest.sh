@@ -95,7 +95,7 @@ check() { # check DESCRIPTION COMMAND...
     fi
 }
 unset BOARD_HOST BOARD_UART BOARD_BOOT NETBOOT_SERVER NETBOOT_TFTP_ROOT MP2_SUDO MP2_KNOWN_HOSTS MP2_NO_WATCHDOG \
-    RUN_BOUND RETURN_BOUND MP2_REBOOT_GRACE MP2U_POLL MP2U_CONSOLE LOCK BOARD_LOCK LOCK_WAIT HOLD_MAX
+    RUN_BOUND RETURN_BOUND MP2_REBOOT_GRACE MP2U_POLL MP2U_SETTLE MP2U_CONSOLE LOCK BOARD_LOCK LOCK_WAIT HOLD_MAX
 
 # ---- fake images ----------------------------------------------------------------
 mkimg() { # mkimg FILE FOOTPRINT MARKER [NOHEADER]
@@ -447,7 +447,7 @@ STM32MP> @LINE@'
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.fetchreset"
 chmod +x "$F"/bin/* "$S"/fakebin/*
 live() { PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART=$FAKE_UART MP2U_CONSOLE=$S/fakebin/fakecon LOCK=$S/board.lock LOCK_WAIT=0 \
-    MP2U_POLL=1 RUN_BOUND=${RUN_BOUND:-20} RETURN_BOUND=${RETURN_BOUND:-20} "$B" "$@"; }
+    MP2U_POLL=1 MP2U_SETTLE=0 RUN_BOUND=${RUN_BOUND:-20} RETURN_BOUND=${RETURN_BOUND:-20} "$B" "$@"; }
 LEFTF=$S/board.mp2u-left
 staged_on_card() { ls "$F/boot/yakogl/" 2>/dev/null | grep -q '^mp2z-'; }
 log_clean() { # the board commands never write the environment or a device, nor touch modules or services
