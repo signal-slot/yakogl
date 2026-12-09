@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The row pool (--jobs): the same log with one job and four, and a lane
+# that orders a writer before its reader.
+# gate-row: row: tools   check.sh --jobs: the log in order, the counts, a lane
+# gate-row: run: tools/check_pool_selftest.sh
+# gate-row: scope: tools local
+#
 # Pins tools/check.sh's row pool (--jobs). The same rows give the same log,
 # line for line, with one job and with four: the order is the script's, a
 # warning and a failure are red, a gap is counted and is not a pass. And a
