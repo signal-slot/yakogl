@@ -430,11 +430,17 @@
 #                      image's build ids come from its build.ninja (unset: the
 #                      build.ninja two directories above the image, as before)
 #   LOCK_WAIT, HOLD_MAX  see board_lock.sh
+#   BOARD_BUILD_ID     the "build" text of the notes and run records (default: git
+#                      describe of this tree, taken once per process, only when printed)
 #   YAKOGL_TOOLS       the yakogl-tools binary (default: built with cargo here)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 SELF="$HERE/board.sh"
+# The tree's `git describe`, for the "build" lines. Taken at most once per
+# process, when a line prints it (${BOARD_BUILD_ID:=...}); a caller that runs
+# board.sh many times (board_selftest.sh) exports BOARD_BUILD_ID once.
+build_describe() { git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown; }
 
 DRY=0
 args=()
@@ -1664,7 +1670,7 @@ write_index() {
     if [ "$ROW" = DEV ]; then kind="DEV: a development run, never a row"; else kind="a row"; fi
     {
         echo "# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)"
-        echo "runner: tools/board.sh build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+        echo "runner: tools/board.sh build ${BOARD_BUILD_ID:=$(build_describe)}"
         echo "board: $BOARD${BOARD_MEASURED:+ (measured on the $BOARD_MEASURED)}"
         echo "boot: $(mget boot "$dir") ($kind)"
         echo "name: $(mget name "$dir")"
@@ -3730,7 +3736,7 @@ cmd_run() {
             mp2_uboot status
             exit $?
         fi
-        note "$NAME: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown) boot $BOOT ($ROW) image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}: the DK's typed one-shot"
+        note "$NAME: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT ($ROW) image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}: the DK's typed one-shot"
         mp2_lease
         mp2_uboot run "$IMG" "$LOGDIR" "$NAME"
         exit $?
@@ -3766,7 +3772,7 @@ cmd_run() {
     meta image_build "$IMG_BUILD"
     meta image_zephyr "$IMG_ZEPHYR"
     meta started "$(date '+%F %T')"
-    note "$NAME: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown) boot $BOOT ($ROW) image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
+    note "$NAME: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT ($ROW) image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
     note "$NAME: image build: $IMG_BUILD; zephyr: $IMG_ZEPHYR"
     if [ "$PROBE" = 1 ] && [ "${BOOT#uboot-}" = "$BOOT" ]; then
         # No image runs and the board is not rebooted: the pre-checks only.
@@ -4162,7 +4168,7 @@ cmd_tree() {
         mkdir -p "$out" || die "cannot create $out"
         printf '%s\n' "$rows" > "$out/tree.txt"
     fi
-    note "tree: $(grep -c . <<<"$rows") rows from $table, build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+    note "tree: $(grep -c . <<<"$rows") rows from $table, build ${BOARD_BUILD_ID:=$(build_describe)}"
     while IFS=$'\t' read -r name img sel filt; do
         if in_rows "$i" "${TREE_ROWS:-}"; then
             if [ -n "${TREE_IMAGE_DIR:-}" ] && [ "$DRY" = 0 ] && ! builder_ok "$TREE_IMAGE_DIR" "$name" $((i + 1)); then
