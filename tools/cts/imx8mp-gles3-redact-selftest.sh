@@ -1,6 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
+#
 # Selftest of imx8mp-gles3-redact.py: --check reports file:line and pattern name without the matched text and
 # exits 1, a clean tree exits 0 with 'redact: <n> files clean', --fix rewrites to <tty>/<addr>/<login>, the
 # patterns equal the acceptance grep's, and the committed tools/cts/log/*-imx8mp-* directories are clean.

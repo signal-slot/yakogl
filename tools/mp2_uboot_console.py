@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the DK U-Boot one-shot's tools, on its own synthetic cases. Not
+# named *selftest.*, so it has no automatic row.
+# gate-row: row: tools   mp2_uboot_console.py: typed one-shot and phase scan
+# gate-row: run: python3 -I tools/mp2_uboot_console.py --self-test
+# gate-row: scope: tools
 """Console side of the STM32MP257F-DK typed U-Boot one-shot.
 
     mp2_uboot_console.py capture HOST:PORT|DEVICE RAW STAMPED

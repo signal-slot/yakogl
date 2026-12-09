@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# pi4-rerun-set.py (the dEQP-GLES3 images a set of cases needs rerun)
+# against the tree and mustpass list, with its --families / --fixed-after
+# and --notpass (slices.py state output) inputs. Host only.
+# gate-row: row: tools   pi4-rerun-set-selftest.sh (the Pi 4 dEQP-GLES3 images a set of fixed cases needs rerun)
+# gate-row: run: no_board_env bash tools/cts/pi4-rerun-set-selftest.sh
+#
 #   tools/cts/pi4-rerun-set-selftest.sh
 #
 # Host-only check of tools/cts/pi4-rerun-set.py on the real tree and mustpass

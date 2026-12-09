@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# tools/cts/slices.py cases/check read the common set's GM (glmark2-es2, every
+# scene and the score) and GT (gl_test) run directories on synthetic
+# fixtures (tools/cts/testdata/slices-common).
+# gate-row: row: tools   slices-common-selftest.sh (slices.py reads the common set's GM and GT records)
+# gate-row: run: no_board_env bash tools/cts/slices-common-selftest.sh
+#
 # tools/cts/slices.py cases/check on the common set's records: the GM row
 # (glmark2-es2 800x600, every scene and the score) and the GT row (gl_test),
 # as board-stage.sh <board> common and x2-common.sh --rows leave them, a run

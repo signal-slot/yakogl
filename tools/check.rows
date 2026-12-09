@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The tools rows. A path below that no block here claims reaches every row
-# (tools/check.sh itself, a new script); the directories with their own
-# check.rows claim theirs first.
+# The claims of tools/. A path below that no block here claims reaches every
+# row (tools/check.sh itself, a new script); the directories with their own
+# check.rows claim theirs first. The rows of the tools at the top of tools/
+# are declared in the header of the script each runs (`# gate-row:` lines,
+# tools/check_rows.py --blocks).
 
 # NOTICE's per-file provenance (tools/notice.py) is made from the headers of
 # files anywhere in the tree, so its self-test, which ends with the check of
@@ -41,136 +43,3 @@ scope: tools mali
 
 paths: cts/* testdata/* *.py check_selftests_selftest.sh board.sh board_selftest.sh board-stm32mp2.sh board_stm32mp2_selftest.sh board-stm32mp2-uboot.sh board_stm32mp2_uboot_selftest.sh board_rfc2217_selftest.sh uart_rfc2217_selftest.sh uart_rfc2217.py board-stm32mp2-standalone.sh board_stm32mp2_standalone_selftest.sh setup-gate-host.sh env/* uboot-netboot-lib.sh website-check.sh hostharness/* README.md
 scope: tools
-
-# The rows of the tools at the top of tools/ (tools/check_rows.py --blocks).
-# Their scope is written out: a path of tools/ that no line above claims
-# reaches every row, and these rows are the tools scope's.
-
-# The AM62P netboot (docs/standalone-boot.md, "The TFTP runner"): the
-# one-shot TFTP server on loopback (a 16 MiB transfer with windows, lost
-# packets, block number wrap, one-shot rename, paths outside the root),
-# about 5 s; and the UART phase scan, one verdict per missing phase,
-# "empty" never a pass.
-# Keyed by what each reads, measured with strace (2026-10-12): the TFTP
-# server only itself; the UART scan itself, tools/board.sh, the RTI arming
-# source and the 2026-10-03 captures. A change of a file of the key reaches
-# the row: the RTI arming source is a drivers path, so drivers is in the
-# UART scan's scope.
-row: tools   am62p netboot TFTP server
-run: python3 tools/tftp_oneshot.py --self-test
-scope: tools
-rowkey: key_python_row tools/tftp_oneshot.py
-
-row: tools   am62p netboot UART phases
-run: python3 tools/am62p_netboot_uart.py --self-test
-scope: tools drivers
-rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
-  :(glob)tools/testdata/am62p-netboot-*
-
-# The AM62P direct boot (docs/notes/am62p-direct-boot.md): u-boot.img with
-# Zephyr in place of U-Boot proper, on a synthetic FIT in the prebuilt's form
-# (the payload, load/entry, crc32, fdt-0 and its certificate kept, external
-# data, the refusals, the boot-partition layout against U-Boot's environment).
-row: tools   am62p-mkboot u-boot.img and boot partition
-run: python3 tools/am62p-mkboot.py --self-test
-scope: tools
-
-# tools/board.sh, the one runner for the three boards (driver/docs/one-method.md
-# section 4), without a board: every verb on every board and backend under
-# --dry-run with ssh/scp/curl/ping/flock/stty/sudo stubbed (none may run), the
-# refusals, and the 2026-10-03 AM62P captures, i.MX8MP records, Pi 4 records
-# and the i.MX8MP full-tree results replayed through its verdict, tally and
-# diff, each against what the old runner prints for the same input (about
-# 35 s). No input key: what it reads has not been traced (it runs board.sh on
-# every board and backend), so it runs every time.
-row: tools   board.sh dry-run matrix and replays
-run: no_board_env tools/board_selftest.sh
-scope: tools
-
-# tools/board-stm32mp2.sh, the STM32MP257F-DK's one-shot runner (its U-Boot
-# environment edited on the host with tools/uboot_env.py: the board has no
-# fw_setenv, #1281), without a board: every verb under --dry-run with ssh,
-# scp, stty, flock, sudo and fuser stubbed (none may run; no host, address
-# or console path in the output), the refusals, the environment edits on a
-# synthetic redundant image (hook, unhook, arm, disarm, byte for byte, the
-# hook strings pinned), synthetic consoles through the verdict, and the
-# redaction of a run directory (about 10 s). No input key: it runs the
-# runner on fake images every time, as the row above.
-row: tools   board-stm32mp2.sh dry-run matrix, env edits and replays
-run: tools/board_stm32mp2_selftest.sh
-scope: tools
-
-row: tools   board.sh BOARD_UART=rfc2217:// for pi4, am62p and imx8mp (fake RFC 2217 server)
-run: tools/board_rfc2217_selftest.sh
-scope: tools
-
-row: tools   uart_rfc2217.py client (fake RFC 2217 server)
-run: tools/uart_rfc2217_selftest.sh
-scope: tools
-
-# The DK U-Boot one-shot's typed console helper, its run record and note
-# checks (each runs its own synthetic cases; not named *selftest.*, so no
-# automatic row) and the environment editor on the DK's layout.
-row: tools   mp2_uboot_console.py: typed one-shot and phase scan
-run: python3 -I tools/mp2_uboot_console.py --self-test
-scope: tools
-
-row: tools   mp2_uboot_record_check.py --self-test (a DK U-Boot run record's evidence)
-run: python3 -I tools/mp2_uboot_record_check.py --self-test
-scope: tools
-
-row: tools   mp2_uboot_note_check.py --self-test (the note's Board run section)
-run: python3 -I tools/mp2_uboot_note_check.py --self-test
-scope: tools
-
-row: tools   uboot_env.py on the DK's environment layout
-run: python3 -I tools/uboot_env_mp2_selftest.py
-scope: tools
-
-# The gate's own self-tests. The scope self-test: the map --changed selects
-# rows by and the plans of a docs, a V3D, a gl_test and a shared-layer
-# change.
-row: tools   check.sh --changed: the path-to-scope map and four plans
-run: tools/check_scope_selftest.sh
-scope: tools local
-
-# cargo_test's cache: a recorded binary is skipped, a new key runs it again,
-# a failing binary is named and never recorded.
-# It writes probe files into the checkout, so it runs alone (w:tree).
-row: tools   check.sh test cache: record, skip, run again on a new key
-run: tools/check_testcache_selftest.sh
-scope: tools local
-uses: w:tree
-
-# The row pool (--jobs): the same log with one job and four, and a lane
-# that orders a writer before its reader.
-row: tools   check.sh --jobs: the log in order, the counts, a lane
-run: tools/check_pool_selftest.sh
-scope: tools local
-
-# Two runs at once in one checkout: each keeps its own TMPDIR and jobserver
-# FIFO, and the FIFO is never inside the checkout.
-row: tools   check.sh runs: scratch directories and the jobserver FIFO are the run's own
-run: tools/check_run_dirs_selftest.sh
-scope: tools local
-
-# The lines every run prints before its verdict (lockwait_summary): the
-# row-minutes waited on the pool, each `uses` lane and a compiler slot, the
-# minutes a slot was free and no row could start, cargo's file-lock lines;
-# on fixtures with known times. A few awk runs, no build.
-row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
-run: tools/check_lockwait_selftest.sh
-scope: tools local
-
-# The rules about the text of src/, capi/ and tests/ that no compiler checks
-# (tools/source_rules.py: no ES 3.1 multisample entry point, scratch paths
-# named by process id, the global guard, one test per compiler-resetting
-# binary). They were cargo tests that read every file under src/ and tests/
-# from inside the whole-suite test rows, so every change there reached all
-# of those rows (#25328); here they take a few seconds. The scope covers
-# what the rules read: every .rs file under src/ and tests/ (treekey) and
-# the other files under src/ and capi/ (their GPUs' scopes; capi/ is `all`).
-# Its self-test, tools/source_rules_selftest.py, is a row of its own.
-row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
-run: python3 -I tools/source_rules.py
-scope: tools treekey mali pvr v3d v3d71 vivante

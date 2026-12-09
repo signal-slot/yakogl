@@ -540,9 +540,10 @@ config_scopes() {
 # backstop for what this misses (a script a row runs that reads check.sh
 # through another script). tools/check_scope_selftest.sh pins each rule.
 #
-# The rows the check.rows files declare (tools/check_rows.py --blocks) are
-# rows of the script too: a change of a check.rows file is read as a change
-# of this script is. The merge base's script lists its rows with the merge
+# The rows the check.rows files and the scripts' headers declare
+# (tools/check_rows.py --blocks) are rows of the script too: a change of a
+# check.rows file is read as a change of this script is (a script's header
+# rows are reached by the scopes of the script's path, which each has). The merge base's script lists its rows with the merge
 # base's check.rows files (YAKOGL_CHECK_ROWS_AT), so a row block that was
 # added or changed is a row whose definition differs (a row's default scope,
 # its directory's claim, is part of its definition). A claim that changed
@@ -4064,11 +4065,12 @@ else
   rc=1
 fi
 
-# The rows the check.rows files declare, each in the directory of what it
-# checks (`row:`, `run:` and the scope, lanes, input key and needed file of
-# its block; tools/check_rows.py --blocks, issue #25328): so a row is added,
-# changed or removed in its own directory's check.rows, and a helper the row
-# needs is a script beside it. A change of a check.rows file runs the rows
+# The rows the check.rows files and the scripts' headers declare (`row:`,
+# `run:` and the scope, lanes, input key and needed file of its block;
+# tools/check_rows.py --blocks, issue #25328): a row that runs one script in
+# that script's header (`# gate-row:` lines), another in the check.rows of
+# the directory of what it checks. So a row is added, changed or removed
+# beside what it runs, and a helper the row needs is a script beside it. A change of a check.rows file runs the rows
 # whose block it changed (rows_changed_by_script). When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then

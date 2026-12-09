@@ -32,6 +32,13 @@ GATE
 echo 'bash "$HERE/child-selftest.sh"' > "$tree/tools/cts/cts-selftest.sh"
 echo 'sh "$here/lock_child_selftest.sh"' > "$tree/driver/tools/kexec-zephyr/board_lock_selftest.sh"
 echo 'bash tools/grandchild_selftest.sh' > "$tree/tools/other_selftest.sh"
+# a row in a script's header (tools/check_rows.py) names it; a plain comment
+# in a header names nothing (the prefix is not at the start of a line of
+# this file, so this file declares no row)
+hdr='# gate-row:'
+printf '#!/bin/sh\n%s row: tools   header row\n%s run: tools/header_selftest.sh\ntrue\n' "$hdr" "$hdr" \
+  > "$tree/tools/header_selftest.sh"
+printf '#!/bin/sh\n# run: tools/plain_selftest.sh\ntrue\n' > "$tree/tools/plain_selftest.sh"
 for f in tools/map_selftest.sh tools/comment_selftest.sh tools/row_selftest.sh tools/long-short-selftest.sh \
   tools/short-selftest.sh a/selftest.sh b/selftest.sh tools/cts/child-selftest.sh \
   driver/tools/kexec-zephyr/lock_child_selftest.sh tools/grandchild_selftest.sh tools/py_selftest.py \
@@ -41,13 +48,15 @@ done
 git -C "$tree" init -q && git -C "$tree" add -A || exit 1
 : > "$tree/tools/untracked_selftest.sh"
 
-# Named by a row, by a self-test that runs others, vendored, untracked or not
-# a self-test by name: not listed. The rest is.
+# Named by a row (of the gate or of a script's header), by a self-test that
+# runs others, vendored, untracked or not a self-test by name: not listed.
+# The rest is.
 want="b/selftest.sh
 tools/comment_selftest.sh
 tools/grandchild_selftest.sh
 tools/map_selftest.sh
 tools/other_selftest.sh
+tools/plain_selftest.sh
 tools/py_selftest.py
 tools/short-selftest.sh"
 got=$(cd "$tree" && python3 -I "$tool" 2> "$tmp/err")

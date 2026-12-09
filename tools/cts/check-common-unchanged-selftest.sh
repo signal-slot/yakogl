@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# One of the AM62P GLES3 stage's tools' self-tests, on fixtures or a
+# throwaway tree. Host only, no board.
+# gate-row: row: tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)
+# gate-row: run: no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+#
 #   tools/cts/check-common-unchanged-selftest.sh
 #
 # Self-test of check-common-unchanged.py on inline fixtures written to $TMPDIR

@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Against fake ssh/scp and stubs. Host only.
+# gate-row: row: tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end)
+# gate-row: run: no_board_env bash tools/cts/glmark2-mali-e2e-selftest.sh
+#
 # End to end, without a board, GLMARK2_SRC, a cross compiler or the network:
 # the NanoPC-T6 glmark2-es2 chain of plan #332, each script as it is on main.
 #   1. tools/cts/mali-glmark2-build.sh --dry-run in a throwaway repository: the

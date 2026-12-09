@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
+#
+# The AM62P direct boot (docs/notes/am62p-direct-boot.md): u-boot.img with
+# Zephyr in place of U-Boot proper, on a synthetic FIT in the prebuilt's form
+# (the payload, load/entry, crc32, fdt-0 and its certificate kept, external
+# data, the refusals, the boot-partition layout against U-Boot's environment).
+# gate-row: row: tools   am62p-mkboot u-boot.img and boot partition
+# gate-row: run: python3 tools/am62p-mkboot.py --self-test
+# gate-row: scope: tools
 """am62p-mkboot.py -- a Verdin AM62P u-boot.img whose payload is a Zephyr image.
 
 The TI K3 boot chain on the Verdin AM62P (Toradex's prebuilt Torizon

@@ -7,8 +7,8 @@ usage: tools/check_selftests.py
 
 A self-test is a tracked file whose name ends in `selftest.sh` or
 `selftest.py` (third_party/ aside). The gate runs it when a runner names it:
-tools/check.sh, the row of a check.rows file (its `row:` and `run:` lines,
-tools/check_rows.py --blocks), or a self-test that runs others as its checks
+tools/check.sh, a row of a check.rows file or of a script's header (its
+`row:` and `run:` lines, tools/check_rows.py --blocks), or a self-test that runs others as its checks
 (RUNNERS). A comment names nothing, and neither does path_scopes() of
 tools/check.sh (the path-to-scope map that scope_of_path() reads): it maps a
 path to the rows a change of it reaches and runs none. A file is named by
@@ -34,6 +34,10 @@ RUNNERS = (
 SELFTEST = re.compile(r"selftest\.(sh|py)$")
 # the gate's function that names paths without running them, to its closing brace
 SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
+# a row in a script's header: its prefix, and the pathspecs of the scripts
+# that may carry one (tools/check_rows.py)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_rows import HEADER, HEADER_SPECS  # noqa: E402
 # what may stand next to a name without being part of a longer one
 WORD = r"[A-Za-z0-9_.-]"
 
@@ -64,15 +68,25 @@ def code(path):
 
 
 def row_blocks():
-    """What the rows of the check.rows files run: the text of their `row:` and
-    `run:` lines, with the lines that continue them. A claim's `paths:` names
-    the paths it claims and runs none."""
+    """What the rows of the check.rows files and of the scripts' headers run
+    (tools/check_rows.py --blocks): the text of their `row:` and `run:`
+    lines, with the lines that continue them. A claim's `paths:` names the
+    paths it claims and runs none."""
     out = subprocess.run(["git", "ls-files", "-z", "--", "check.rows", "*/check.rows"],
                          check=True, capture_output=True, text=True).stdout
+    texts = [Path(p).read_text(errors="replace").splitlines() for p in sorted(p for p in out.split("\0") if p)]
+    # a script's header: its `# gate-row:` lines, the prefix and a blank off
+    out = subprocess.run(["git", "grep", "-l", "-I", "-F", HEADER, "--"] + list(HEADER_SPECS),
+                         capture_output=True, text=True)
+    if out.returncode not in (0, 1):
+        sys.exit("check_selftests.py: git grep failed: " + out.stderr.strip())
+    for path in sorted(out.stdout.splitlines()):
+        texts.append([line[len(HEADER) + 1:] for line in Path(path).read_text(errors="replace").splitlines()
+                      if line.startswith(HEADER + " ")])
     lines = []
-    for path in sorted(p for p in out.split("\0") if p):
+    for text in texts:
         key = None
-        for line in Path(path).read_text(errors="replace").splitlines():
+        for line in text:
             if line[:1] in (" ", "\t") and line.strip() and not line.strip().startswith("#"):
                 if key in ("row", "run"):
                     lines.append(line)

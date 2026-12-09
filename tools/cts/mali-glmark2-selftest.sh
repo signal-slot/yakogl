@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Against fake ssh/scp and stubs. Host only.
+# gate-row: row: tools   mali-glmark2-selftest.sh (NanoPC-T6 glmark2-es2 runner, fake board)
+# gate-row: run: no_board_env bash tools/cts/mali-glmark2-selftest.sh
+#
 # The self-test of tools/cts/mali-glmark2-run.sh, the NanoPC-T6 glmark2-es2
 # runner, without a board: a fake ssh and scp on PATH run the board's side in
 # a directory of this host, and a fake glmark2-es2-mali does to each scene what

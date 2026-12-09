@@ -1,6 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
+#
 # Selftest of imx8mp-env.sh (refuses with the variable's name, succeeds on stub directories), of
 # imx8mp-deqp-stage1.sh (DEQP_MODULE/gles3 hand-off to cts-build-zephyr.sh; gles2 stays the default) and of
 # imx8mp-gles3-artefacts.sh (one line per artefact with size and sha256, non-zero when one is missing, the

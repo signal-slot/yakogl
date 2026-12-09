@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The common set's tally: board.sh's verdict per row and what it does not
+# say (glmark2 score and scenes, slint probes, gl_test passed of run and the
+# failing cases), on synthetic runs through board.sh's own tally. No input
+# key: it runs tools/board.sh's tally, which runs cargo and git over the
+# whole checkout.
+# gate-row: row: tools   common-tally row verdicts
+# gate-row: run: python3 tools/cts/common-tally.py --self-test
 """The common set's tally: one block per row of a common run.
 
     tools/cts/common-tally.py <board> <outdir> [--prev <earlier outdir>]

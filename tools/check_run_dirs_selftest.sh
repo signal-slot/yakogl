@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Two runs at once in one checkout: each keeps its own TMPDIR and jobserver
+# FIFO, and the FIFO is never inside the checkout.
+# gate-row: row: tools   check.sh runs: scratch directories and the jobserver FIFO are the run's own
+# gate-row: run: tools/check_run_dirs_selftest.sh
+# gate-row: scope: tools local
+#
 # Two tools/check.sh runs in one checkout at once keep out of each other's
 # directories (issue #25435). Each run here is a --pool-demo whose extra
 # self-test row (YAKOGL_DEMO_SELFTEST, run by selftest_row as the gate runs

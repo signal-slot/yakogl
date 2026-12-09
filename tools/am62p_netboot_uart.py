@@ -1,6 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The UART phase scan of the AM62P netboot (docs/standalone-boot.md, "The
+# TFTP runner"): one verdict per missing phase, "empty" never a pass. Keyed
+# by what it reads: itself, tools/board.sh, the RTI arming source and the
+# captures. The RTI arming source is a drivers path, so drivers is in its
+# scope.
+# gate-row: row: tools   am62p netboot UART phases
+# gate-row: run: python3 tools/am62p_netboot_uart.py --self-test
+# gate-row: scope: tools drivers
+# gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c
+# gate-row:   :(glob)tools/testdata/am62p-netboot-*
 """UART capture and phase scan for the AM62P U-Boot one-shot boot (TFTP or eMMC).
 
     am62p_netboot_uart.py capture HOST:PORT RAW STAMPED

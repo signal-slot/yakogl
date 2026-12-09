@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Zephyr dEQP tally's two verdicts on a log: MISSING (no summary) and
+# INCOMPLETE (fewer case lines than the summary's "with a result": the
+# serial capture lost lines, which an exit status of 0 does not show).
+# gate-row: row: tools   deqp-uart-tally log verdicts
+# gate-row: run: python3 tools/cts/deqp-uart-tally.py --self-test
 """Tally dEQP results from Zephyr console logs.
 
 The deqp sample (driver/samples/zephyr/deqp) prints one line per case,

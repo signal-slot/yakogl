@@ -348,6 +348,86 @@ block_refused "paths in a row" 'row: tools   z\nrun: true\npaths: z\n' "t/z/chec
 block_refused "a row key in a claim" 'scope: one\nrun: true\n' "t/z/check.rows:2: 'run:' in a claim"
 block_refused "a continued line first in a block" '  run: true\nrow: tools   z\n' 't/z/check.rows:1: a continued line with no line above it'
 
+# The rows of the scripts' headers (--blocks): `# gate-row: ` and a line of
+# a check.rows file, in the header of the script the row runs; read as the
+# check.rows files are, the script in the path field, in the order of the
+# paths; the default scope is the claim of the script's path. The fixtures
+# are written with `GR:` for the prefix (hdr_write), so that no line of
+# this file starts with it: this file declares no row.
+# hdr_write <file> <text>: <text> with each line's leading GR: made the prefix
+hdr_write() {
+  printf '%b' "$2" | sed 's/^GR:/# gate-row:/' > "$1"
+}
+hdr=$tmp/hdr
+mkdir -p "$hdr/t/y" || exit 1
+printf 'paths: y/*\nscope: two\n\nscope: one\n\nrow: tools   c row\nrun: true\n' > "$hdr/t/check.rows"
+hdr_write "$hdr/t/a.sh" '#!/bin/sh\n# SPDX-License-Identifier: Apache-2.0\n#\n# what the rows check\nGR: row: tools   a self-test\nGR: run: no_board_env bash t/a.sh\nGR:   --self-test\nGR: # a comment inside the block\nGR: uses: w:lane\n#\nGR: row: tools   a second row\nGR: run: t/a.sh --check\nGR: scope: one two\n\n# the header goes on past a blank line\nset -u\n'
+hdr_write "$hdr/t/y/b.py" '#!/usr/bin/env python3\nGR: row: gen     b == its table\nGR: run: python3 -I t/y/b.py --check\n"""b"""\n'
+hdr_write "$hdr/t/y/c.sh" '#!/bin/sh\nGR:row: tools   no blank after the prefix, still a line\nGR:run: t/y/c.sh\n#\n#   # gate-row: row: tools   not at the start of the line, no row\n'
+git -C "$hdr" init -q && git -C "$hdr" add t || exit 1
+want="row${us}t/a.sh${us}tools   a self-test${us}one${us}w:lane${us}${us}${us}${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
+row${us}t/a.sh${us}tools   a second row${us}one two${us}${us}${us}${us}${us}t/a.sh${us}--check
+row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}true
+row${us}t/y/b.py${us}gen     b == its table${us}two${us}${us}${us}${us}${us}python3${us}-I${us}t/y/b.py${us}--check
+row${us}t/y/c.sh${us}tools   no blank after the prefix, still a line${us}two${us}${us}${us}${us}${us}t/y/c.sh"
+got=$(cd "$hdr" && python3 -I "$tool" --blocks 2> "$tmp/err")
+if [ "$got" = "$want" ]; then
+  ok "--blocks: the rows of the scripts' headers, read as check.rows blocks, the script's claim as the default scope"
+else
+  bad "--blocks on the stand-in headers"
+  diff <(echo "$want") <(echo "$got") | tr "$us" '|'
+  cat "$tmp/err"
+fi
+got=$(cd "$hdr" && python3 -I "$tool" --claims 2> "$tmp/err")
+[ "$got" = "t	y/*	two
+t	*	one" ] && ok "--claims: a header's rows claim nothing" || { bad "--claims with header rows: $got"; cat "$tmp/err"; }
+git -C "$hdr" -c user.name=selftest -c user.email=selftest@invalid commit -q -m base || exit 1
+sed -i 's/a second row/a second row, renamed/' "$hdr/t/a.sh"
+at=$(cd "$hdr" && YAKOGL_CHECK_ROWS_AT=HEAD python3 -I "$tool" --blocks 2> "$tmp/err")
+now=$(cd "$hdr" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$at" = "$want" ] && printf '%s\n' "$now" | grep -qF "a second row, renamed${us}" &&
+  ok "YAKOGL_CHECK_ROWS_AT: the headers of the commit; without it, the work tree's" ||
+  { bad "YAKOGL_CHECK_ROWS_AT: the headers of the commit are not read"; cat "$tmp/err"; }
+git -C "$hdr" checkout -q -- t/a.sh
+
+# header_refused <what> <text of t/r.sh, GR: for the prefix> <reason>
+header_refused() {
+  local t=$tmp/hdrref
+  rm -rf "$t" && mkdir -p "$t" && cp -a "$hdr/t" "$t/" || exit 1
+  hdr_write "$t/t/r.sh" "$2"
+  git -C "$t" init -q && git -C "$t" add t || exit 1
+  if (cd "$t" && python3 -I "$tool" --blocks > "$tmp/out" 2> "$tmp/err"); then
+    bad "$1: accepted"
+  elif [ -s "$tmp/out" ]; then
+    bad "$1: refused, but rows were printed"
+  elif grep -qF -- "$3" "$tmp/err"; then
+    ok "$1: refused"
+  else
+    bad "$1: refused without saying '$3'"
+    cat "$tmp/err"
+  fi
+}
+header_refused "a header: a key a row does not have" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: reads: z\n' \
+  "t/r.sh:3: 'reads: z' is not a key"
+header_refused "a header: a row without run" '#!/bin/sh\nGR: row: tools   r\n' 't/r.sh:2: a row without'
+header_refused "a header: a label declared in a check.rows file too" 'GR: row: tools   c row\nGR: run: t/r.sh\n' \
+  "the row 'tools   c row' is declared a second time"
+header_refused "a header: a claim" '#!/bin/sh\nGR: paths: x\nGR: scope: one\n' \
+  "t/r.sh:2: a script's header declares rows"
+header_refused "a header: a command that does not run the script" 'GR: row: tools   r\nGR: run: t/a.sh\n' \
+  't/r.sh:2: the command does not run t/r.sh'
+header_refused "a header: a scope its script's change would not reach" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: scope: two\n' \
+  't/r.sh:3: a change of t/r.sh (scopes: one) would not reach the row'
+header_refused "a header: a line below the header" '#!/bin/sh\nset -u\nGR: row: tools   r\nGR: run: t/r.sh\n' \
+  "t/r.sh:3: a '# gate-row:' line below the file's header declares no row"
+# a script whose path no claim reaches is `all`: every scope reaches it
+rm -rf "$tmp/hdrall" && mkdir -p "$tmp/hdrall/t" && cp -a "$hdr/t/a.sh" "$tmp/hdrall/t/" || exit 1
+git -C "$tmp/hdrall" init -q && git -C "$tmp/hdrall" add t || exit 1
+got=$(cd "$tmp/hdrall" && python3 -I "$tool" --blocks 2> "$tmp/err" | cut -d"$us" -f3,4)
+[ "$got" = "tools   a self-test${us}all
+tools   a second row${us}one two" ] && ok "a header: a script no claim reaches has every scope; a scope of its own is accepted" ||
+  { bad "a header in an unclaimed script: $got"; cat "$tmp/err"; }
+
 # This tree. The plans are made as tools/check_scope_selftest.sh makes them:
 # no dependency layout and no narrowed configuration, so the rows are the
 # script's own.

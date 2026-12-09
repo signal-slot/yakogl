@@ -69,11 +69,13 @@ question to the next one up. A path no block claims reaches every row
 (`all`). Refused (exit 1, the reasons on stderr): a key other than `scope`
 and `paths`, a block without `scope`, a scope that is not a word.
 
---blocks: the rows the check.rows files declare. A block with `row:` is a
-row of the gate, not a claim; it lives in the directory of what it checks:
+--blocks: the rows the check.rows files and the scripts' headers declare.
+A block with `row:` is a row of the gate, not a claim. A row whose command
+runs one tracked script is declared in that script's header; another lives
+in the check.rows file of the directory of what it checks:
 
-    row: tools   fault-record decoder self-test
-    run: python3 tools/cts/fault-record.py --self-test
+    row: tools   am62p-gles3-tree: generator self-test and table check
+    run: sh -c 'python3 tools/cts/gen-am62p-gles3-tree.py --self-test && ...'
 
     row: run     pvr km_check (the Rust kernel side = the C it replaced)
     run: tools/pvr/km/km_check.sh
@@ -91,18 +93,43 @@ row of the gate, not a claim; it lives in the directory of what it checks:
   shared functions (no_board_env, selftest_row, cargo_test, cargo).
 - `scope:` the scopes that reach the row (the words of check.sh's `scope`
   line). Without it, the scopes of the directory's claim: those a change of
-  a file in the directory has (--scopes of the check.rows file's own path).
+  a file in the directory has (--scopes of the check.rows file's own path,
+  or of the declaring script's).
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
   row is a gap naming it).
 - A line that starts with a blank continues the line above it.
 
-Prints one line per row, sorted by the path of the check.rows file and then
+In a tracked script that HEADER_SPECS names (*.sh, *.py; any executable
+whose comments start with `#` can be one), the same keys are lines of its
+header (the lines from the top up to the first that is neither empty nor
+starts with `#`), each after the prefix `# gate-row: `:
+
+    # The UART phase scan, one verdict per missing phase.
+    # gate-row: row: tools   am62p netboot UART phases
+    # gate-row: run: python3 tools/am62p_netboot_uart.py --self-test
+    # gate-row: scope: tools drivers
+    # gate-row: rowkey: key_python_row tools/am62p_netboot_uart.py tools/board.sh
+    # gate-row:   :(glob)tools/testdata/am62p-netboot-*
+
+A block is a run of consecutive `# gate-row:` lines: any other line, a plain
+comment included, ends it (a comment inside a block is `# gate-row: # ...`).
+What follows the prefix and its blank is read as a line of a check.rows file
+(so `# gate-row:   x` continues the line above). The script stands where
+the check.rows file stands: in the path field, in the reasons, and in the
+default scope (the claim of the script's own path). The scripts are found
+with one `git grep -F '# gate-row:'` over HEADER_SPECS, so the reads record
+(tools/check_reads.py) counts it as reading the tracked scripts of those
+names, not every file. A change of the script is a change of its rows: it
+reaches the scopes of the script's path, and every row it declares has one
+of them (below).
+
+Prints one line per row, sorted by the path of the declaring file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
-    row US <check.rows path> US <label> US <scopes> US <uses> US <rowkey> US
+    row US <declaring path> US <label> US <scopes> US <uses> US <rowkey> US
     <needs file> US <needs how> US <command word> US ...
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
@@ -110,7 +137,12 @@ than those, a row without `run:`, a label that is not a kind and a text, a
 label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, and every reason --scopes refuses the claims for.
+how, and every reason --scopes refuses the claims for. In a script's
+header, also: a block without `row:` (a header declares no claim), a
+command that does not run the script (a word of it is the script's path),
+a `scope:` that shares no scope with the script's own path (a change of
+the script, its header included, would not reach the row; unless the path
+reaches `all`), and a `# gate-row:` line below the header.
 
 --claims: the claims, one line per block in the order --scopes reads them
 (`<directory> TAB <globs, or *> TAB <scopes>`).
@@ -127,8 +159,9 @@ their claims (a syntax error included), so such a change reaches every row.
 
 YAKOGL_CHECK_ROWS_AT=<commit>: read the tree of <commit> instead of the work
 tree (the files, the gate lines, Cargo.toml). check.sh lists the row
-definitions of its merge base with the merge base's check.rows files, so a
-change of a row block runs that row, as a change of a row in check.sh does.
+definitions of its merge base with the merge base's check.rows files and
+script headers, so a change of a row block runs that row, as a change of a
+row in check.sh does.
 """
 import fnmatch
 import os
@@ -145,6 +178,12 @@ LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build) +\S
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
 CLAIM_KEYS = ("scope", "paths")
+# a row declared in the header of the script it runs (--blocks): the
+# prefix, and the pathspecs of the scripts that may carry one. Any script
+# whose comments start with `#` can; a directory of row scripts without a
+# suffix is one more pathspec here.
+HEADER = "# gate-row:"
+HEADER_SPECS = ("*.sh", "*.py")
 ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs")
 US = "\x1f"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
@@ -270,11 +309,12 @@ def rows():
     return got, bad
 
 
-def blocks_of(path, bad):
-    """The blocks of one check.rows file: [{key: (line number, value)}]. A
-    line that starts with a blank continues the line above it."""
+def blocks_of(path, bad, text=None):
+    """The blocks of one check.rows file (or of <text>, a header's lines as
+    header_text makes them): [{key: (line number, value)}]. A line that
+    starts with a blank continues the line above it."""
     blocks, cur, last = [], {}, None
-    for n, line in enumerate(text_of(path).split("\n") + [""], 1):
+    for n, line in enumerate((text_of(path) if text is None else text).split("\n") + [""], 1):
         s = line.strip()
         if s.startswith("#"):
             continue
@@ -301,16 +341,58 @@ def blocks_of(path, bad):
     return blocks
 
 
+def header_text(path, bad):
+    """The `# gate-row:` lines of a script's header as the lines of a
+    check.rows file, one line for each line of the script (so a reason names
+    the script's line): the text after the prefix and one blank, and an
+    empty line for every other line, which ends a block. The header is the
+    lines from the top up to the first that is neither empty nor starts with
+    `#`; a `# gate-row:` line below it declares nothing and is refused."""
+    out, inside = [], True
+    for n, line in enumerate(text_of(path).split("\n"), 1):
+        if inside and line.strip() and not line.startswith("#"):
+            inside = False
+        if not line.startswith(HEADER):
+            out.append("")
+            continue
+        if not inside:
+            bad.append("%s:%d: a '%s' line below the file's header declares no row" % (path, n, HEADER))
+            out.append("")
+            continue
+        rest = line[len(HEADER):]
+        out.append(rest[1:] if rest.startswith(" ") else rest)
+    return "\n".join(out)
+
+
+def header_files():
+    """The tracked scripts (HEADER_SPECS) with a `# gate-row:` line: one git
+    grep with a fixed pattern and pathspecs, so the reads record
+    (tools/check_reads.py) counts it as reading those scripts, not the
+    tree."""
+    args = ["grep", "-l", "-I", "-F", HEADER] + ([AT] if AT else []) + ["--"] + list(HEADER_SPECS)
+    out = subprocess.run(["git"] + args, capture_output=True, text=True)
+    if out.returncode not in (0, 1):
+        sys.exit("check_rows.py: git grep failed: " + out.stderr.strip())
+    return [line[len(AT) + 1:] if AT else line for line in out.stdout.splitlines()]
+
+
 def read_files():
-    """{check.rows path: its blocks}, and the reasons the files are refused."""
+    """{check.rows or declaring script path: its blocks}, sorted by path, and
+    the reasons the files are refused. SCRIPTS holds the scripts."""
     bad = []
     files = {}
-    for path in sorted(p for p in tracked("check.rows", "*/check.rows")
-                       if p == "check.rows" or p.endswith("/check.rows")):
+    paths = [p for p in tracked("check.rows", "*/check.rows") if p == "check.rows" or p.endswith("/check.rows")]
+    SCRIPTS.clear()
+    SCRIPTS.update(header_files())
+    for path in sorted(set(paths) | SCRIPTS):
         # a tracked file the work tree has deleted claims nothing
         if AT or os.path.exists(path):
-            files[path] = blocks_of(path, bad)
+            files[path] = blocks_of(path, bad, header_text(path, bad) if path in SCRIPTS else None)
     return files, bad
+
+
+# the scripts read_files found rows in the header of
+SCRIPTS = set()
 
 
 def owners(files, bad):
@@ -320,6 +402,10 @@ def owners(files, bad):
     for path, blocks in files.items():
         for b in blocks:
             if "row" in b:
+                continue
+            if path in SCRIPTS:
+                bad.append("%s:%d: a script's header declares rows (a block with 'row:'), not claims"
+                           % (path, min(n for n, _ in b.values())))
                 continue
             if "scope" not in b:
                 bad.append("%s:%d: a block without 'scope:'" % (path, min(n for n, _ in b.values())))
@@ -403,10 +489,19 @@ def row_blocks(files, claims, bad):
                 if words[0] not in paths:
                     bad.append("%s:%d: '%s' is not a tracked file" % (path, rn, words[0]))
                     continue
+            if path in SCRIPTS and path not in words:
+                bad.append("%s:%d: the command does not run %s: a script's header declares the rows that run it"
+                           % (path, rn, path))
+                continue
             if "scope" in b:
                 scopes = b["scope"][1].split()
                 if not scopes or not all(SCOPE.fullmatch(w) for w in scopes):
                     bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["scope"][0]))
+                    continue
+                own = scopes_of(path, claims)
+                if path in SCRIPTS and "all" not in own and not set(own) & set(scopes):
+                    bad.append("%s:%d: a change of %s (scopes: %s) would not reach the row: its scope "
+                               "needs one of them" % (path, b["scope"][0], path, " ".join(own)))
                     continue
             else:
                 scopes = scopes_of(path, claims)

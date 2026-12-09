@@ -1,6 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-issues-selftest.sh
+#
 # Selftest of imx8mp-gles3-issues.py on synthetic compare output: grouping by cause, sort by count, the
 # verdict filter, --examples, entry order, unknown causes, bad input. Host only; writes under $TMPDIR.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"

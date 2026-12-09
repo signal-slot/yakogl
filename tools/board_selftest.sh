@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# tools/board.sh, the one runner for the three boards (driver/docs/one-method.md
+# section 4), without a board: every verb on every board and backend under
+# --dry-run with ssh/scp/curl/ping/flock/stty/sudo stubbed (none may run), the
+# refusals, and recorded AM62P captures, i.MX8MP records, Pi 4 records and
+# i.MX8MP full-tree results replayed through its verdict, tally and diff, each
+# against what the old runner prints for the same input. No input key: what
+# it reads is not traced (it runs board.sh on every board and backend), so it
+# runs every time.
+# gate-row: row: tools   board.sh dry-run matrix and replays
+# gate-row: run: no_board_env tools/board_selftest.sh
+# gate-row: scope: tools
+#
 # board_selftest.sh - tools/board.sh without a board (tools/check.sh runs it).
 #
 #   tools/board_selftest.sh

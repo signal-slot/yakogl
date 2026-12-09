@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The .qpa rebuilt from a CONFIG_DEQP_ECHO_QPA console: a case whose end
+# or an image the bridge lost is named, never read as a picture.
+# gate-row: row: tools   qpa-from-uart rebuild verdicts
+# gate-row: run: python3 tools/cts/qpa-from-uart.py --self-test
 """Rebuild dEQP's .qpa log from a console capture of a deqp image built with
 CONFIG_DEQP_ECHO_QPA (driver/samples/zephyr/deqp).
 

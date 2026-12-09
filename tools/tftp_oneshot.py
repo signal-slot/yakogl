@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The one-shot TFTP server of the AM62P netboot (docs/standalone-boot.md,
+# "The TFTP runner") on loopback: a 16 MiB transfer with windows, lost
+# packets, block number wrap, one-shot rename, paths outside the root. Keyed
+# by itself, the only file it reads.
+# gate-row: row: tools   am62p netboot TFTP server
+# gate-row: run: python3 tools/tftp_oneshot.py --self-test
+# gate-row: scope: tools
+# gate-row: rowkey: key_python_row tools/tftp_oneshot.py
 """Read-only TFTP server that serves each file ONCE (the AM62P netboot).
 
     tools/tftp_oneshot.py --root DIR [--bind ADDR] [--port 69] [--log FILE]

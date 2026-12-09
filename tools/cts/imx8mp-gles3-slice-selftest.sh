@@ -1,6 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
+#
 # Self-test of imx8mp-gles3-slice.py. The README of the 9bc82915 rows17-34 slice is rebuilt from the fixture's
 # README (tools/cts/testdata/imx8mp-gles3-slice/: a byte-for-byte copy of that slice's README.md, results.tsv
 # and rows.md, so retiring the campaign's slice directories does not break this test), from the verdict lines

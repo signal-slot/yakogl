@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# gate-row: row: tools   uart_rfc2217.py client (fake RFC 2217 server)
+# gate-row: run: tools/uart_rfc2217_selftest.sh
+# gate-row: scope: tools
+#
 # Selftest of tools/uart_rfc2217.py against a fake RFC 2217 server on
 # 127.0.0.1 (a free port). No board, no network beyond loopback.
 #   bash tools/uart_rfc2217_selftest.sh

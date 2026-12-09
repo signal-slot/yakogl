@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# cargo_test's cache: a recorded binary is skipped, a new key runs it again,
+# a failing binary is named and never recorded. It writes probe files into
+# the checkout, so it runs alone (w:tree).
+# gate-row: row: tools   check.sh test cache: record, skip, run again on a new key
+# gate-row: run: tools/check_testcache_selftest.sh
+# gate-row: scope: tools local
+# gate-row: uses: w:tree
+#
 # Pins tools/check.sh's test cache (cargo_test). A binary that passed in a
 # run with YAKOGL_CHECK_RECORD is skipped by the next run with the same key;
 # a new environment key or a changed run-time input runs it again; a

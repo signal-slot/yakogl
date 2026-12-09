@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the AM62P GLES3 stage's tools' self-tests, on fixtures or a
+# throwaway tree. Host only, no board.
+# gate-row: row: tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)
+# gate-row: run: no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+#
 # Selftest of check-gles3-notpass-run.py: fixtures and a throwaway git
 # repository in $TMPDIR (an ancestor commit and a commit that is not one).
 set -euo pipefail

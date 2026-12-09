@@ -2,6 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The i.MX8MP glmark2 frame-dump image builder against stubs and fixture
+# logs: the 33 scenes, selection by label, number and -b argument, the
+# watchdog arm and frame-dump flags in the build line, the UART-console
+# overlay, the escaped effect2d `;`, a board.sh run line with no address,
+# and the dump decode (a damaged dump: exit 1 and a .damaged.png, never a
+# PNG under the record's name). Host only.
+# gate-row: row: tools   imx8mp-glmark2-dumps.sh --self-test (i.MX8MP glmark2 frame-dump image builder, dry run)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-glmark2-dumps.sh --self-test
+#
 # The i.MX8MP's (Verdin iMX8M Plus, Vivante GC7000UL) glmark2 scene pictures by
 # eye: one frame-dump image per scene (CONFIG_GLMARK2_FRAME_DUMP=y, the scene
 # alone in CONFIG_GLMARK2_ARGS; driver/docs/glmark2.md, "The frame dump"), run

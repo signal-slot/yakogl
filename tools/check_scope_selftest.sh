@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The path-to-scope map check.sh --changed selects rows by, and the plans of
+# a docs, a V3D, a gl_test and a shared-layer change.
+# gate-row: row: tools   check.sh --changed: the path-to-scope map and four plans
+# gate-row: run: tools/check_scope_selftest.sh
+# gate-row: scope: tools local
+#
 # Checks how tools/check.sh --changed selects rows. A path that lands in the
 # wrong scope skips the rows that would have caught its break.
 #
@@ -230,7 +236,10 @@ rows_case refused "$claim_file" 's + "\nscope: Refused\n"'
 # the first row a check.rows file declares, with another command in the base
 # (the change gave it its command): that row runs, and no other row of its
 # directory's claim
-IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks)
+# (a row of a check.rows file: a script's header rows are edited with the
+# script, which reaches them by its own scopes)
+IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks |
+  awk -F'\x1f' '$2 ~ /(^|\/)check\.rows$/ { print; exit }')
 ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
 # the engine (a statement of the set-up) and that check.rows file in one diff
