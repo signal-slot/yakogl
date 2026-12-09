@@ -52,6 +52,10 @@ const LOWERED: &[&str] = &[
      * constant as an operand, first in a sum with a constant pair (nir_fs.rs
      * `vectorise`, `Pairs::half_const`) */
     "rsg_expr10",
+    /* plan #326 lower-res3-select-2: two `ffma`s of a matrix's halves by
+     * one varying lane, each lane alone, and the sum of two lanes' `ffma`
+     * chains reassociated (nir_fs.rs `vectorise`, `fma_chain`) */
+    "vec4_mat4_mul",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -70,7 +74,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("struct_array", TEXT_FSU),
     ("struct_nested", TEXT_FSU),
     ("struct_sampler", TEXT_FSU),
-    ("vec4_mat4_mul", TEXT_FSU),
 ];
 
 /// The references whose struct members gl_ref.py set (`--uniform-values`):
@@ -214,7 +217,6 @@ fn struct_sampler() {
 /// `shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment`: a varying times
 /// a mediump `mat4` (`FMA.v2f16` of single halves `.h00`/`.h11`).
 #[test]
-#[ignore = "refused (FsUniform: two fp16 uniform halves not an aligned pair); pinned by refusals_pinned"]
 fn vec4_mat4_mul() {
     assert_matches("vec4_mat4_mul");
 }

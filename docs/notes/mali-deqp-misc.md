@@ -834,6 +834,70 @@ re-measure them on the host.
     `unif2_fs_other`.
 - **:14898** is not lowered here. It is FR4's rebuild of the pair graph.
 
+## res3, the references of `ref-res3-rest` (`lower-res3-select-2`, 2026-12-09)
+
+Plan #326 item `lower-res3-select-2`. `ref-res3-rest` drew 11 Mesa 26.2.1
+references for the res3 cases that had none,
+`tools/mali/testdata/deqp_misc_res3_*`. `tests/mali_deqp_res3.rs` pins
+each: byte-equal, or refused with its `MaliError` text.
+
+**Byte-equal (7).** Six were byte-equal already at the item's base through
+plan #402's `lower-fsunif-old` (a uniform `mat2`/`mat3` column takes a
+varying column's path, `column_lanes`, `scalar_pair`):
+`mul_{lowp,mediump}_mat2_float`, `mul_{lowp,mediump}_vec2_mat2`,
+`mul_lowp_vec3_mat3` and `sub_lowp_mat2_float`. This item adds
+`mul_lowp_vec4_mat4`, with two changes in `nir_fs.rs`:
+- `vectorise`, the `matrix_halves` arm: two products of a matrix's halves
+  in two words now also pair when both read the **same varying lane**, and
+  that varying is not a matrix varying's column (`Fs::mat_col`). A vector
+  times a matrix is one scalar dot product per lane in Mesa, so each
+  product is a lane alone (`FMA.v2f16` of single halves) and the word is
+  their `MKVEC`. The arm takes two `ffma`s of that form as well. The old
+  case, two products with no varying lane, stays `fmul` only.
+- `lane_tree`: a sum of an `ffma` chain ending in an `fmul` (each step
+  used once) and another value is reassociated into the chain, with the
+  value as the last product's addend (`fma_chain`). This is
+  `reassoc_fma_optimizations` in `nir_opt_algebraic.py`. It gives
+  `res.z + res.w` of `mul_lowp_vec4_mat4`, where `res.w`'s chain comes
+  first and `res.z`'s three `FMA`s go onto it (`FMA.v2f16 r4, r1.h11,
+  u4.w1.h11, r4^.h00`). Two chains whose last products read adjacent
+  components of one uniform row by the same value were one vector `ffma`
+  in Mesa (a matrix times a vector). The rule does not match those, so
+  `fma_chain` does not take them either (`deqp_unitype_fsmat4_mediump`'s
+  `FADD.v2f16 r0, r0^.h00, r0^.h11` stays as it was).
+
+Measured on the host: `fma_chain` alone leaves `mul_lowp_vec4_mat4`
+refused. The `ffma` arm with only the no-varying-lane form (no shared-lane
+case, no `fmul`-only condition) leaves it refused too, and makes
+`mul_{lowp,mediump}_mat4_mat4` compile, where Mesa's words are column-wise
+(below). The first try of this item found that a shared-lane rule without
+the `mat_col` and `fmul`-only conditions also compiles
+`deqp_mpunif_{mul_dyn,muas_dyn}_mat2` (Mesa multiplies a varying matrix's
+column as one word, `FMA.v2f16 r2, r1, u2.w0.h11`) and
+`deqp_fsunif_mat2_mul_mat2` (two `ffma`s with no varying lane) with other
+words. The conditions keep them all refused.
+
+**Moved forward by the same change (byte-equal, pin moved):**
+`deqp_unifmp_vec4_mat4_mul`, the same shape. Every other
+`tests/mali_*.rs` (each feature set of its header) and the gate's Mali
+`--lib` and `--tests` sets give the same result as before this item. No
+glmark2 verdict moved.
+
+**Still refused (4), all `FsUniform`:**
+- `compmult_dyn_lowp_mat4`: Mesa works on each matrix column as one word
+  beside the varying (`FMA.v2f16 r0, r0^, u3.w1, 0x0.neg`) and takes lanes
+  from those words afterwards. Our pair path pairs the first lanes of two
+  columns across two words. The refusal is vectorise's two-halves guard
+  (the `:14898` site of the section above). This is FR4's pair-graph
+  rebuild (`mali-fsunires-lowering.md`).
+- `mul_{lowp,mediump}_mat4_mat4`: two uniform matrices. Mesa multiplies
+  each column as one word (`FMA.v2f16 r1, u4.w0, r0.h11, 0x0.neg`) and
+  schedules the four columns interleaved. The same FR4 shape.
+- `expr_fs_78`: `vec2(d, b)` and `vec2(e, b)`, each a uniform's half and a
+  varying's lane in one `MKVEC` (`MKVEC.v2i16 r1, u2.w0.h0, r0.h0`), as
+  operands of a product. It stops at `select`'s `!drawn` guard
+  (`Pairs::half_lane` not drawn), the `:17434` site above.
+
 ## `texture_lanes`: two texels of different words (`lower-texlanes`, 2026-12-03)
 
 The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
