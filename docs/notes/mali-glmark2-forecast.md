@@ -6,18 +6,16 @@
 
 Forecast of the glmark2-es2 run of the `gpu-mali` back end on the
 NanoPC-T6 (issues #20, #7, #33), made on the host from the compiler's
-verdicts, current at plan #367 lower-train-5 (`b8ce3f0a4`, 2026-12-01) plus
-the vertex `pow(x, 2.0)` lowering (`cee6376c9`, 2026-12-02). **27 of 33
-scenes compile-clean, 6 are refused.** Nothing here was rendered: a board
-run confirms or refutes it. The board's record is `ee126da72:tools/cts/RESULTS.md`
-(section "Mali: NanoPC-T6 glmark2-es2"); this note holds the design and the
-causes, not the results of a session.
+verdicts, current at plan #367 lower-train-6 (`7a44b21fc`, 2026-12-09, main
+`a926ed01f`). **28 of 33 scenes compile-clean, 5 are refused.** Nothing here
+was rendered: a board run confirms or refutes it. The board's record is
+`ee126da72:tools/cts/RESULTS.md` (section "Mali: NanoPC-T6 glmark2-es2"); this
+note holds the design and the causes, not the results of a session.
 
 - **Verdicts**: `tests/fixtures/mali_glmark2_verdicts.txt`, pinned by
   `tests/mali_glmark2_corpus.rs` (the first refusal of every shader and
   program; the test fails if one moves back). The fixture last changed in
-  the `pow(x, 2.0)` commit `cee6376c9` (before it, in lower-train-5's
-  `b8ce3f0a4`).
+  lower-train-6's `7a44b21fc` (phong `8a64`, `docs/notes/mali-lower6-*.md`).
 - **glmark2** `22c527cb0556f3a1ac4445aaa52cc532760928d5` (2023.01), the
   commit `tools/hostharness/glmark2/run.sh` pins. Its shader corpus is
   GPL-3.0 text and is never committed.
@@ -46,39 +44,27 @@ causes, not the results of a session.
 
 ## 1. By scene
 
-Re-measured at `cee6376c9` (lower-train-5's `b8ce3f0a4` plus the vertex
-`pow(x, 2.0)` lowering, `docs/notes/mali-lower5-pow2.md`; host only, glmark2
-`22c527cb`), and re-run on the integration tip of 2026-12-03 with the same
-figures. The rows are `tests/fixtures/mali_glmark2_verdicts.txt` as
-that commit pinned it; the test (`tests/mali_glmark2_corpus.rs`) prints **69
-shaders, 60 compiled; 39 pairs tried, 39 linked; 27 of 33 scenes
-compile-clean**. Against `b8ce3f0a4` (26 clean) scene 21 (jellyfish, vs
-`08a2`) moved to clean and its pair `08a2+22fc` links; no shader moved back. `clean` = every shader compiles; that
-says nothing about the picture. The codes are section 2's. A stage gives its
-first refusal only.
+Re-measured at `7a44b21fc` (lower-train-6; host only, glmark2 `22c527cb`).
+The rows are `tests/fixtures/mali_glmark2_verdicts.txt`; the test
+(`tests/mali_glmark2_corpus.rs`) prints **69 shaders, 61 compiled; 40 pairs
+tried, 40 linked; 28 of 33 scenes compile-clean**. Against `cee6376c9` (27
+clean) scene 7 (phong, fs `8a64`) moved to clean; no shader moved back.
+`clean` = every shader compiles; that says nothing about the picture. The
+codes are section 2's. A stage gives its first refusal only.
 
 | # | scene | verdict | first refusal per shader |
 |---|---|---|---|
-| 0-6, 9, 10, 12-19, 21, 23, 25-32 | `build`, `texture`, `shading` gouraud / blinn-phong-inf, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer`, `jellyfish`, `shadow`, `conditionals`, `function`, `loop` | **clean** | — |
-| 7 | `shading:shading=phong` | refused | FS `8a64` `FS_OPERAND` |
+| 0-7, 9, 10, 12-19, 21, 23, 25-32 | `build`, `texture`, `shading` gouraud / blinn-phong-inf / phong, `bump` high-poly and normals, `effect2d` (3x3, 5x5), `pulsar`, `desktop` (blur, shadow), `buffer`, `jellyfish`, `shadow`, `conditionals`, `function`, `loop` | **clean** | — |
 | 8 | `shading:shading=cel` | refused | FS `fea0` `FS_OPERAND` |
 | 11 | `bump:bump-render=height` | refused | FS `77c5` `TEX_MULTI` |
 | 20 | `ideas:speed=duration` | refused | FS `1aca` `FRAGCOLOR_LANE`; FS `c565` `FS_OPERAND` |
 | 22 | `terrain` | refused | FS `1637` `ARITH`; FS `c549`, `4d26` `TEX_MULTI` |
 | 24 | `refract` | refused | FS `3fae` `TEX_MULTI` |
 
-**Compile-clean (27)**: 0-6, 9, 10, 12-19, 21, 23, 25-32. **Refused (6)**: 7,
-8, 11, 20, 22, 24. Earlier measurements: at `b8ce3f0a4` (26 clean) scenes
-23 (`cf4b`) and 32 (`3678`) had moved to clean, and phong `8a64` from
-`FRAGCOLOR_LANE` to `FS_OPERAND`; at `129b0f57f` (24 clean) scene 10
-had moved to clean (`487d`, `docs/notes/mali-tex-swizzle.md`) with
-`ARITH_CONST` lowered in `8a64`, `fea0`, `3fae` and `08a2` and terrain's
-four tilt-shift shaders (`docs/notes/mali-tilt-shift.md`); at `5a24fedb`
-(23 clean), against `b08baac7` (16 clean), scenes 2, 3, 4, 6, 9, 12 and 29
-had moved to clean. In the glmark2 run at `5a24fedb` the refused scenes
-other than terrain ended with exit status 3 at `Failed to add fragment
-shader` (`vertex` for 21), and terrain got past its refusals and died in
-glmark2 itself; section 3 tells where that stands now.
+**Compile-clean (28)**: 0-7, 9, 10, 12-19, 21, 23, 25-32. **Refused (5)**: 8,
+11, 20, 22, 24. In a glmark2 harness run the refused scenes other than
+terrain end with exit status 3 at `Failed to add fragment shader`; section 3
+tells where terrain stands.
 
 ## 2. The causes still open
 
@@ -90,15 +76,15 @@ later one).
 | code | message (start) | shaders | scenes | alone |
 |---|---|---|---|---:|
 | `TEX_MULTI` | a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups | FS `77c5` `c549` `4d26` `3fae` | 11, 22, 24 | 2 (11, 24) |
-| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `8a64` `fea0` `c565` | 7, 8, 20 | 2 (7, 8; 20 with `1aca`) |
+| `FS_OPERAND` | a fragment shader operand of a form or in a place no reference draws | FS `fea0` `c565` | 8, 20 | 1 (8; 20 with `1aca`) |
 | `FRAGCOLOR_LANE` | a gl_FragColor lane other than the varying's own lane or a constant | FS `1aca` | 20 | 0 |
 | `ARITH` | arithmetic other than +, -, * and a dot or matrix product | FS `1637` | 22 | 0 |
 
 Order of scenes unblocked (greedy, arithmetic of the table, not a
-measurement): `TEX_MULTI` 11, 24 (29 clean); `FS_OPERAND` 7, 8 (31) and,
-with `FRAGCOLOR_LANE`, 20 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
+measurement): `TEX_MULTI` 11, 24 (30 clean); `FS_OPERAND` 8 (31) and, with
+`FRAGCOLOR_LANE`, 20 (32); then 22 (`ARITH` and `TEX_MULTI`) for 33.
 
-**Gone.** Since lower-train-5 the four codes are the corpus's whole
+**Gone.** Since lower-train-6 the four codes are the corpus's whole
 refusal set:
 every other family the forecast of `95f20610` named compiles its glmark2
 shaders or stops at one of these. `ARITH_CONST` (lower-arith-const
@@ -113,95 +99,78 @@ and jellyfish `8ee5`'s `FRAGCOLOR_LANE` (lower-texcoord-lane `5244a7f57`),
 look-up, `849c` and `NONFINITE_CONST` refusals (lower-fma `ceebd3aee`,
 lower-nonfinite-const `d9b4a26d7` with its train), and `ALGEBRAIC_FORM`,
 jellyfish `08a2`'s `pow(x, 2.0)` (lower-train-5,
-`docs/notes/mali-lower5-pow2.md`).
+`docs/notes/mali-lower5-pow2.md`), and phong `8a64`'s negated dots, reflect
+and late negation (lower-train-6, `docs/notes/mali-lower6-dot.md`,
+`-reflect.md`, `-late.md`).
 
 **Not first refusals.** `CONTROL_FLOW` and `LOCALS` are gone: no glmark2
 shader stops on an `if` or on its locals (`MAX_LOCALS` is 256; the most a
 shader uses is 195, terrain fs `1637`). The varying link rules are gone: all
-39 pairs whose two stages compile link. The vertex shaders are all clean:
-the six refused scenes stop in fragment shaders only.
+40 pairs whose two stages compile link. The vertex shaders are all clean:
+the five refused scenes stop in fragment shaders only.
 
 ## 3. What the host harness shows past the compiler
 
-From the all-scenes run of 2026-12-03 on `cee6376c9` (section
-"How it was made"):
+From the all-scenes run of 2026-12-03 on `cee6376c9` (section "How it was
+made"; the compiler moved since only for scene 7, which was not re-run
+through the harness draw probe):
 
 - **No draw was refused by the back end** in any scene, no draw sampled an
   incomplete texture, no framebuffer was incomplete, no GPU memory ran out
   and no submit was refused by the OSAL mock. The depth-only framebuffer is
-  complete twice over: `desktop` shadow (16, 107 draws) and the `shadow`
-  scene (23), whose second pass samples the depth texture its depth-only
-  pass wrote, both ending with 0 refused draws and 0 incomplete-texture
-  draws. `D-DEPTHONLY` (c3) is done on the host
-  (`DRAWS_WITHOUT_COLOUR`, `docs/notes/mali-depth-only.md`,
+  complete: `desktop` shadow (16) and the `shadow` scene (23), whose second
+  pass samples the depth texture its depth-only pass wrote, both ended with
+  0 refused draws and 0 incomplete-texture draws. `D-DEPTHONLY` is done
+  (`DRAWS_WITHOUT_COLOUR` is true, `docs/notes/mali-depth-only.md`,
   `tests/mali_depthonly_gl.rs`, `tests/mali_depthtex_gl.rs`).
-- **GL errors: none** in the 27 clean scenes. Scene 15 (`desktop` blur) ran
-  3 frames and 56 draws with 0 errors now that its blur shaders compile
-  (it raised 352 while they were refused). Scenes 5 and 6 print one
-  `no uniform 'ModelViewMatrix'` line each and 9 and 10 one `NormalMap` or
-  `HeightMap` line: glmark2 look-ups of names the program lacks, answered
-  with location -1 and no GL error.
-- **The 5 scenes refused at setup** (7, 8, 11, 20, 24) print
+- **GL errors: none** in the clean scenes of that run. Scenes 5 and 6 print
+  one `no uniform 'ModelViewMatrix'` line each and 9 and 10 one `NormalMap`
+  or `HeightMap` line: look-ups of names the program lacks, answered with
+  location -1 and no GL error.
+- **The 5 scenes refused at setup** (8, 11, 20, 22, 24) print
   `Error: Failed to add fragment shader from file None:` and the compile
-  log, and exit with status 3; ideas (20) stops at `c565` first, with
-  `1aca` behind it (section 1). Any GL error such a scene raises is ES 2.0's
-  answer to an unlinked program, not a defect of the GL core.
-- **terrain (22) aborts in glmark2 itself, and that is no separate cause:**
-  the abort goes once its fragment shaders `1637`, `4d26` and `c549`
-  compile. With those three refused (section 1),
-  `TerrainRenderer::init_program()` (`src/scene-terrain/terrain-renderer.cpp`)
-  returns at its `load_shaders_from_strings` test, and
-  `TerrainRenderer::render` reaches `Mesh::render_vbo` (`src/mesh.cpp:575`),
-  whose `attrib_locations_[0]` read is out of range: glmark2's own
-  `std::vector::operator[]`, not YakoGL. On the board (main `da65355e`)
-  libstdc++'s bounds assertion turns that into SIGABRT (rc 134); the host
-  build carries no assertion, reads out of range and gets SIGSEGV (rc 139,
-  no scene-end line, after 14 `0x501 in glGetAttribLocation`, 14
-  `0x501 in glGetUniformLocation` and one `0x502 in
-  current_drawable_program`). The abort belongs to scene 22's two families
-  (`ARITH` in `1637`, `TEX_MULTI` in `c549` and `4d26`), nothing else.
+  log; ideas (20) stops at `c565` first, with `1aca` behind it. Any GL
+  error such a scene raises is ES 2.0's answer to an unlinked program, not a
+  defect of the GL core.
+- **terrain (22) aborts in glmark2 itself, which is no separate cause:**
+  with `1637`, `4d26` and `c549` refused, `TerrainRenderer::init_program()`
+  returns early and `TerrainRenderer::render` reaches `Mesh::render_vbo`
+  (`src/mesh.cpp:575`), whose `attrib_locations_[0]` read is out of range in
+  glmark2's own `std::vector::operator[]`. On the board libstdc++'s bounds
+  assertion gives SIGABRT (rc 134); the host build has no assertion and
+  reads out of range. The abort goes once those three shaders compile
+  (scene 22's families `ARITH` and `TEX_MULTI`).
 - **Fixed on the host:** `D-NPOTMIP` (refract's 1600x1200 colour target
-  kept one mip level; it now holds its 11 levels and the Mali describes
-  them in place, docs/notes/mali-npot-mip.md, `tests/mali_npot_mip.rs`). No
-  board picture yet: scene 24 does not compile.
-- **`D-DEPTHTEX` is reached on the host and passes:** `shadow` (23) now
-  compiles and runs both of its passes — the depth-only FBO, then a draw
-  sampling that depth texture — with no incomplete-texture draw and no
-  refused draw (the depth plane holds what was never written; nothing is
-  executed). The values a sampled depth texture gives are pinned through
-  `mali_depth_resolve` to R32F by `tests/mali_depth_texture.rs`, the GL
-  shape by `tests/mali_depthtex_gl.rs`; the board's gl_test case 169 is the
-  board evidence. Shadow's remaining blocker was the compiler, not the draw
-  path: `BOOL_AND` and `CONTROL_FLOW` in its fragment shader `cf4b` — the
-  `&&` of the two compares on the shadow-map read and the branch around it
-  (`docs/notes/mali-bool-and.md`, `docs/notes/mali-control-flow.md`) —
-  lowered by lower-train-2 and lower-train-5. No texture-format or blend
-  refusal is expected (unsized `GL_RGB`/`GL_RGBA` `GL_UNSIGNED_BYTE`,
-  float32 attributes, fixed-function blends in `src/mali/blend.rs`).
+  keeps its 11 mip levels, `docs/notes/mali-npot-mip.md`,
+  `tests/mali_npot_mip.rs`). No board picture yet: scene 24 does not
+  compile.
+- **`D-DEPTHTEX`** (sampling a depth texture through `mali_depth_resolve` to
+  R32F) is pinned by `tests/mali_depth_texture.rs` and `tests/mali_depthtex_gl.rs`;
+  `shadow` (23) compiles and runs both passes on the host. The board's
+  gl_test case 169 is the board evidence.
 
 ## 4. Risks the host cannot see
 
 - No command stream is executed: a GPU fault, hang or wrong picture is the
-  board run's to find, and the 27 clean scenes are where it can happen:
+  board run's to find, and the 28 clean scenes are where it can happen:
   `pulsar` (15 draws), `desktop` blur and shadow (800x600 RGBA8 FBO
   textures sampled and blended with fixed function; 56 and 107 draws),
   `jellyfish` (6 draws, two blended texture units), `shadow` (9 draws over
   its depth-only pass and its sample), the `loop` and `function` scenes.
-- `loop:…:fragment-uniform=true` (`3678`) compiles since lower-train-5 and
+- `loop:…:fragment-uniform=true` (`3678`) compiles (since lower-train-5) and
   ran its 3 frames on the host: its uniform-bounded fragment loop is now
   live for the board run, the hang-risk class of
   `docs/notes/mali-gles2-forecast.md` section 3. `ideas` (540 draws) and
   `terrain` (nine passes into FBOs) are where the frame arenas and
   `SLOT_STILL_IN_FLIGHT` show first, once they compile.
 - Behind a first refusal the next may come: every refused shader names only
-  its first gap, and section 2's four codes are the whole first-refusal
-  set — what stands behind each of them is not known until the one before
-  is lowered.
+  its first gap; what stands behind section 2's four codes is not known
+  until the one before is lowered.
 
 ## 5. Where each cause belongs
 
 The compiler causes are #33. The four families of section 2 are the
-refusals left (scenes 7, 8, 11, 20, 22, 24). `D-DEPTHONLY` is done on the
+refusals left (scenes 8, 11, 20, 22, 24). `D-DEPTHONLY` is done on the
 host, and `D-NPOTMIP` and `D-DEPTHTEX` pass there (section 3); they are
 #32's until a board picture confirms them.
 
@@ -223,7 +192,7 @@ Forecast of glmark2-es2 on the Verdin iMX95 (issue #7, B-items of
 was built for, run on or measured on the board, and no scene was
 rendered.** The compile verdicts of sections 1 and 2 carry over: the
 iMX95 runs the same in-process compiler (`src/shaderc/online/mali`) on arch
-major 10 as the G610, so the 27 compile-clean and 6 refused scenes are the
+major 10 as the G610, so the 28 compile-clean and 5 refused scenes are the
 same list; only frame times and memory differ.
 
 ### 7.1 Two build gaps in the Zephyr sample
@@ -321,7 +290,7 @@ shader mix, not a prediction from a per-scene T6 measurement.
 | 13 `effect2d` 5x5, 14 `pulsar`, 17-19 `buffer` | CPU / upload bound | 1-3x |
 | 15 blur, 16 shadow | fill and FBO (800x600), 56 and 107 draws | 3-4x |
 | 25-27 `conditionals`, 28 `function` low, 30, 31 `loop` | full-screen fragment ALU | about 4.2x |
-| the 6 refused scenes | stop in setup, as on the T6 | no frame time |
+| the 5 refused scenes | stop in setup, as on the T6 | no frame time |
 
 Once the compiler lowering (section 2) lets them compile, `terrain` and
 `refract` would be the slowest: about 4.2x plus
@@ -355,7 +324,7 @@ whatever the CPU resolve of the 1600x1200 depth costs (`D-NPOTMIP`,
 ### 7.5 What it does not say
 
 No image was built, no memory figure measured on the iMX95, no scene ran,
-and the G310's variant is unread. The T6 has no frame times for the 27
+and the G310's variant is unread. The T6 has no frame times for the 28
 clean scenes yet, so the multipliers have only desktop shadow to act on.
 Redo this section from a build's `image_size` and one `-b` run per class
 once B6 and the T6's lowering allow it.
