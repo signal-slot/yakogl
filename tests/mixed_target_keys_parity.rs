@@ -281,9 +281,26 @@ fn not_a_mix_agrees_on_no_key() {
 
 #[test]
 fn a_gl_none_gap_is_refused_by_name() {
+    /* among attachments of one class, and where the layout would spill the
+     * slot (RGBA32UI takes the four registers before it) */
+    for f in [[GL_RGBA8, GL_NONE, GL_RGBA8], [GL_RGBA32UI, GL_NONE, GL_R32UI]] {
+        assert_eq!(gl_side(&f), (None, None), "{f:x?}");
+        assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_GL_NONE), "{f:x?}");
+    }
+}
+
+/// A GL_NONE gap that stays in the registers of a mix is a slot of the key
+/// on both sides (`pvr::target_keys::GAP_SLOT_KEY`).
+#[test]
+fn a_gl_none_gap_in_the_registers_is_keyed_on_both_sides() {
     let f = [GL_RGBA8, GL_NONE, GL_R32UI];
-    assert_eq!(gl_side(&f), (None, None));
-    assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_GL_NONE));
+    let (gl_list, gl_mixed) = gl_side(&f);
+    let d = draw_of(&f);
+    let (k, n) = pvr_keys::draw_target_keys(&d).expect("keys");
+    assert_eq!((n, k[1]), (3, pvr_keys::GAP_SLOT_KEY));
+    assert_eq!(gl_list, Some((k, n)));
+    assert_eq!(gl_mixed.ok_or(pvr_keys::REFUSE_NOT_A_MIX), pvr_keys::draw_mixed_key(&d));
+    assert!(gl_mixed.is_some());
 }
 
 #[test]

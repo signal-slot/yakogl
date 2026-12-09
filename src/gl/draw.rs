@@ -14126,8 +14126,8 @@ mod tests {
         assert_eq!(current_blend_key(gl.ctx()), shc_blend_key_mixed(&[rgba8, u32k]).unwrap());
     }
 
-    /// A list that is not a mix, or that the mixed key cannot carry (an sRGB
-    /// slot, a `GL_NONE` gap), keeps the key it had.
+    /// A list that is not a mix, or that the mixed key cannot carry (a
+    /// `GL_NONE` gap, but on the PowerVR in a mix), keeps the key it had.
     #[test]
     #[cfg(not(feature = "report-es2"))] /* glDrawBuffers and integer targets are ES 3.0 */
     fn non_mixed_draw_buffers_keep_their_keys() {
@@ -14155,7 +14155,23 @@ mod tests {
         drop(gl);
         let gl = Gl::new(8, 8);
         let gap = [GL_COLOR_ATTACHMENT0, GL_NONE, GL_COLOR_ATTACHMENT2];
+        mixed_fbo(&gl, &[GL_RGBA8, 0, GL_RGBA8], &gap);
+        assert_eq!(current_blend_key(gl.ctx()), 0, "a gap: attachment 0's key as before");
+
+        /* a gap in a mix: the PowerVR's back end lists the slot as one
+         * register stored nowhere (`pvr::target_keys::slot_target_keys`), so
+         * the list has a mixed key there; the other GPUs keep attachment 0's */
+        drop(gl);
+        let gl = Gl::new(8, 8);
         mixed_fbo(&gl, &[GL_RGBA8, 0, GL_R32UI], &gap);
+        #[cfg(feature = "gpu-powervr")]
+        {
+            let rgba8 = gles_surf_target_key(GLES_SURF_RGBA8888).unwrap();
+            let u32k = gles_surf_target_key(GLES_SURF_R32UI).unwrap();
+            let gap_key = crate::pvr::target_keys::GAP_SLOT_KEY;
+            assert_eq!(current_blend_key(gl.ctx()), shc_blend_key_mixed(&[rgba8, gap_key, u32k]).unwrap());
+        }
+        #[cfg(not(feature = "gpu-powervr"))]
         assert_eq!(current_blend_key(gl.ctx()), 0, "a gap: attachment 0's key as before");
 
         drop(gl);
