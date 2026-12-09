@@ -630,13 +630,13 @@ case "$control" in
 esac
 # Every scope a row names is one a path selects: a row under a scope no path
 # maps to runs in the full plan only, never for a change of its files. The
-# scopes a path can have are the words the arms of path_scopes() print, the
+# scopes a path can have are the words the arms of path_scopes() set, the
 # scopes of the claims of the check.rows files (tools/check_rows.py
 # --claims; a row block's `scope:` claims no path), and treekey
 # (scope_of_path()).
 checks=$((checks + 1))
 selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh |
-  sed -nE 's/.*\) echo "?([a-z0-9 ]+)"? ;;$/\1/p'
+  sed -nE 's/.*\) PATH_SCOPES="?([a-z0-9 ]+)"? ;;$/\1/p'
   python3 -I tools/check_rows.py --claims | cut -f3; } |
   tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')"
 bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); tests.*$/\\2\t\\1/p' |
