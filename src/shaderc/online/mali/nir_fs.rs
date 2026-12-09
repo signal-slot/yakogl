@@ -8707,6 +8707,20 @@ fn walk_kept_loop(
     if stored_lanes(m, body, &mut masks)? {
         return Err(MaliError::LoopForm);
     }
+    /* a lane the body stores that holds no value before the loop and is
+     * read before its store in a pass (`tmp[i] = ..` of an uninitialised
+     * `tmp`, its other lanes read after the loop): Mesa's phi takes the
+     * undef, which `nir_lower_undef_to_zero` (bifrost_compile.c) makes 0
+     * (deqp_loops_undef_*: `IADD_IMM.i32 r1, 0x0, #0x0` before the loop) */
+    let mut undef_lanes = [0u8; MAX_LOCALS];
+    for (l, &mask) in masks.iter().enumerate() {
+        for c in 0..4 {
+            if mask & (1 << c) != 0 && locals[l][c] == Val::Undef && !declared_in(m, nodes, l, c) {
+                locals[l][c] = Val::Const(0);
+                undef_lanes[l] |= 1 << c;
+            }
+        }
+    }
     let limit = loop_cap_limit(m, body, locals);
     let lp = f.nir.nloops as u8;
     f.nir.nloops += 1;
@@ -8731,6 +8745,7 @@ fn walk_kept_loop(
     let mut nphi = 0;
     for &(_, l) in &order[..nl] {
         let l = usize::from(l);
+        let undef = undef_lanes[l];
         /* a mediump shader's float local is fp16 (lower_precision), its
          * int or bool 32-bit; a highp shader's lanes are their nodes' */
         let float = m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
@@ -8764,7 +8779,12 @@ fn walk_kept_loop(
             let pair = bits == 16 && c % 2 == 0 && masks[l] & (2 << c) != 0 && locals[l][c + 1] != Val::Undef;
             if pair {
                 f.nir.cur = pre;
-                let w = f.pair16(v, locals[l][c + 1], last);
+                /* a pair of undefined lanes (zero, above): the 32-bit
+                 * zero word (`IADD_IMM.i32 r1, 0x0, #0x0`) */
+                let w = match (v, locals[l][c + 1]) {
+                    (Val::Const(0), Val::Const(0)) if undef & (3 << c) == 3 << c => Ok(Val::Const(0)),
+                    (x, y) => f.pair16(x, y, last),
+                };
                 f.nir.cur = header;
                 let w = w?;
                 let id =
@@ -10852,6 +10872,14 @@ fn walk_instr(
                      * 0.0 : ..`, gm2_nbshrf_6; [`bcsel_const_ops`] moves
                      * the colour's operations on it into its sides) */
                     (_, Val::Const(_), _) | (_, _, Val::Const(_)) if f.mask16(c) && (f.is_f16(y) || f.is_f16(z)) => {
+                        f.node(Alu::Bcsel, [c, y, z], at)?
+                    }
+                    /* a store at the counter's index into a mediump
+                     * vector a kept loop carries (`tmp[i] = coords.x`,
+                     * deqp_loops_undef_*): an fp16 select on the 32-bit
+                     * mask of the index's compare (`MUX.v2i16` on the
+                     * masks' `MKVEC.v2i16`) */
+                    (_, y, z) if f.kept.is_some() && f.mask_lane(c) && f.is_f16(y) && f.is_f16(z) => {
                         f.node(Alu::Bcsel, [c, y, z], at)?
                     }
                     _ => return Err(MaliError::Arithmetic),
@@ -19581,6 +19609,12 @@ fn src32(f: &Fs<'_>, lv: &Leaves, val: &[Option<Src>], v: Val) -> Result<Src, Ma
             NirNode { kind: Kind::Alu(_), bits: 16, .. } => {
                 val.get(n as usize).copied().flatten().map(|s| s.swz(swz)).ok_or(defect)
             }
+            /* a 16-bit `vec2` phi a kept loop carries, read whole by a
+             * paired select (deqp_loops_undef_vec2_direct_fs's `MUX.v2i16
+             * r1, r1^, r0.h00, r3^`) */
+            NirNode { kind: Kind::Phi, bits: 16, width: 2, .. } => {
+                val.get(n as usize).copied().flatten().map(|s| s.swz(swz)).ok_or(defect)
+            }
             /* a paired select's 32-bit integer mask, its low half in both
              * lanes ([`lane_key`]: `MUX.v2i16 .., r9.h00`) */
             NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. } if read16(f) => {
@@ -21070,10 +21104,32 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         sums > 0
     };
+    /* a lane of a store at the counter's index into a mediump vector a
+     * kept loop carries (`tmp[i] = coords.x`; [`walk_kept_loop`]'s phis):
+     * an fp16 select of the phi's lane on the 32-bit mask of its index's
+     * compare. Mesa's pair has the `vec2` of the two masks as its
+     * condition (`nir_opt_vectorize` makes the vector of differing
+     * sources: deqp_loops_undef_vec2_direct_fs's `MKVEC.v2i16 r3, r3^.h0,
+     * r4^.h0`, `MUX.v2i16 r1, r1^, r0.h00, r3^`) */
+    let phi_store = |f: &Fs<'_>, id: usize| match f.nir.nodes[id] {
+        NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, src: [c, y, z] } => {
+            !read16(f)
+                && matches!(c, Val::Lane(n, 0) if matches!(
+                    f.nir.nodes[n as usize],
+                    NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. }
+                ))
+                && lane_key(f, y).is_some()
+                && matches!(z, Val::Lane(n, _) if matches!(
+                    f.nir.nodes[n as usize],
+                    NirNode { kind: Kind::Phi, bits: 16, width: 2, .. }
+                ))
+        }
+        _ => false,
+    };
     let pairable = |f: &Fs<'_>, id: usize| match f.nir.nodes[id] {
         NirNode { kind: Kind::Alu(op), bits: 16, width: 1, src } => {
             !matches!(op, Alu::Vec2 | Alu::F2f16 | Alu::Frcp | Alu::Frsq)
-                && src[..op.arity()].iter().all(|&v| lane_key(f, v).is_some())
+                && (src[..op.arity()].iter().all(|&v| lane_key(f, v).is_some()) || phi_store(f, id))
         }
         _ => false,
     };
@@ -21143,7 +21199,17 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         let Kind::Alu(op) = x.kind else { return false };
         x.kind == y.kind
             && b2f(f, a) == b2f(f, b)
-            && (0..op.arity()).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+            && ((0..op.arity()).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+                || (phi_store(f, a)
+                    && phi_store(f, b)
+                    && (1..3).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
+                    && matches!(
+                        (
+                            f.nir.order[..f.nir.len].iter().position(|&o| Val::Lane(o, 0) == y.src[0]),
+                            f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a),
+                        ),
+                        (Some(p), Some(q)) if p < q
+                    )))
             && !fused(f, a, b)
             && !wide_varying(f, a)
     };
@@ -21213,6 +21279,26 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
                         }
                     };
                     Val::Pair(id, swz(lo, hi))
+                }
+                /* the masks of a [`phi_store`] pair: their `vec2`, right
+                 * before the pair */
+                (Val::Lane(n, 0), Val::Lane(m, 0)) if s == 0 && n != m && phi_store(f, a) => {
+                    let v = NirNode {
+                        kind: Kind::Alu(Alu::Vec2),
+                        src: [Val::Lane(n, 0), Val::Lane(m, 0), Val::Undef],
+                        bits: 16,
+                        width: 2,
+                    };
+                    let pos = f.nir.order[..f.nir.len]
+                        .iter()
+                        .position(|&o| o as usize == a)
+                        .ok_or(MaliError::Defect(Defect::IrIndex))?;
+                    let id = f.nir.insert_before(pos, v)?;
+                    f.origin[id as usize] = f.origin[a];
+                    if pos < k {
+                        k += 1;
+                    }
+                    Val::Pair(id, Swz::H01)
                 }
                 (p @ Val::Lane(n, _), q) => {
                     let (lo, hi) = (lane_half(f, p), lane_half(f, q));
@@ -22720,6 +22806,16 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                             /* a pair [`vectorize16`] made holds a word of two
                              * halves */
                             *y = y.swz(if pairs16 && nd.width == 2 { Swz::H01 } else { Swz::H00 });
+                        } else if op == Alu::Vec2
+                            && matches!(v, Val::Lane(m, _) if matches!(
+                                f.nir.nodes[m as usize],
+                                NirNode { kind: Kind::Alu(Alu::Icmp(_)), bits: 32, width: 1, .. }
+                            ))
+                        {
+                            /* the `vec2` of two 32-bit masks ([`vectorize16`]'s
+                             * `phi_store` pair): each one's low half
+                             * (`MKVEC.v2i16 r3, r3^.h0, r4^.h0`) */
+                            *y = y.swz(Swz::H00);
                         } else if matches!(op, Alu::Icmp(_))
                             && matches!(v, Val::Lane(m, _) if f.nir.nodes[m as usize].bits == 32 && nd.width == 1)
                         {

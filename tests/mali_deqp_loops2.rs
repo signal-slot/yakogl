@@ -91,10 +91,8 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_idx_tmp_float_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_tmp_vec4_cd", LOOP_MEDIUMP),
     ("fs_idx_var_vec4_sd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_vec_direct_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_vec_static_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
-    ("fs_idx_vec_w_direct", LOOP_FORM),
-    ("fs_idx_vec_w_dynsub", LOOP_FORM),
+    ("fs_idx_vec_w_dynsub", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_ret_dyn", LOOP_FORM),
     ("fs_ret_dynamic_loop_never", LOOP_FORM),
     ("fs_struct_local", LOOP_MEDIUMP),
@@ -189,6 +187,13 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_function_call_inout", true),
     ("fs_for_uni_single_iteration", true),
     ("fs_idx_mat4_sd", false),
+    /* plan #377 lower-loopundef: a mediump vector written or read at the
+     * kept loop's counter (fp16 selects on its 32-bit masks, the undefined
+     * lanes zero); `direct_w` is compared with its `CapEdit`s in
+     * tests/mali_deqp_loopundef.rs, `w_direct`'s two pairs stand in the
+     * other order than Mesa's */
+    ("fs_idx_vec_direct_w", true),
+    ("fs_idx_vec_w_direct", false),
     ("fs_wh_dyn_101_iterations", false),
     ("fs_wh_dyn_conditional_body", false),
     ("fs_wh_dyn_conditional_break", false),
