@@ -11,24 +11,25 @@
 #                      Default: $CONNECTED_DEPS_DIR/uboot-mp2-qemu, else
 #                      $TMPDIR/uboot-mp2-qemu, else ~/.cache/yakogl/uboot-mp2-qemu.
 #                      Never /tmp or /var/tmp, never inside the repository.
-#   MP2_QEMU_UBOOT_SRC a U-Boot v2023.10 tree to build from (read only: the
-#                      build is out of tree). Default: $CACHE/u-boot-v2023.10,
-#                      or $CONNECTED_DEPS_DIR/u-boot-v2023.10 when it exists,
-#                      fetched from source.denx.de when neither does.
+#   UBOOT_V2023_10_SRC the U-Boot v2023.10 tree to build from (read only: the
+#                      build is out of tree). Default:
+#                      $CONNECTED_DEPS_DIR/u-boot-v2023.10, the UBOOT_V2023_10_SRC
+#                      entry of tools/cts/deps.toml (a pinned, sha256-checked
+#                      release tarball; tools/cts/deps-env.sh --build makes it).
+#                      Nothing is fetched: without the tree the build stops
+#                      (run.sh turns that into "skip", the gate row into a gap).
 #   CROSS_COMPILE      an aarch64 cross prefix. Default: aarch64-linux-gnu-,
 #                      aarch64-none-elf-, or the Zephyr SDK's aarch64-zephyr-elf-
 #                      (ZEPHYR_SDK_INSTALL_DIR or $CONNECTED_DEPS_DIR/zephyr-sdk-*).
 #
 # Exit 0: built (or already built from the same fragment and source). Exit 77:
-# no cross compiler (run.sh turns that into "skip"). Anything else: a failure.
+# no cross compiler; exit 78: no U-Boot source (run.sh turns either into
+# "skip"). Anything else: a failure.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
 UBOOT_TAG=v2023.10
-# The commit the tag names: a tag can be moved, the commit cannot.
-UBOOT_COMMIT=4459ed60cb1e0562bc5b40405e2b4b9bbf766d57
-UBOOT_GIT=https://source.denx.de/u-boot/u-boot.git
 
 say() { echo "build-uboot.sh: $*" >&2; }
 
@@ -53,20 +54,16 @@ mp2_qemu_cache_ok() {
 	esac
 }
 
-# mp2_qemu_fetch URL TAG COMMIT DIR: DIR becomes a checkout of TAG, one commit
-# deep, when TAG names COMMIT at URL. Not "git clone -b TAG": for an annotated
-# tag git prints "warning: refs/tags/TAG <id> is not a commit!", and
-# tools/check.sh counts a warning line as a failed row, so the row failed on
-# the first run of a host (issue #10552; run.sh runs this on a tag of its own).
-# A fetch that was cut is run again in the same DIR.
-mp2_qemu_fetch() {
-	local url=$1 tag=$2 commit=$3 dir=$4 got
-	git -c init.defaultBranch=main init -q "$dir"
-	git -C "$dir" fetch -q --depth 1 "$url" "refs/tags/$tag"
-	got=$(git -C "$dir" rev-parse 'FETCH_HEAD^{commit}')
-	if [ "$got" != "$commit" ]; then say "$tag is $got at $url, not $commit"; return 1; fi
-	git -C "$dir" -c advice.detachedHead=false checkout -q "$commit"
+# The U-Boot source tree (a Makefile in it), or nothing: UBOOT_V2023_10_SRC,
+# else the deps.toml entry's place in the dependency layout.
+mp2_qemu_uboot_src() {
+	local s=${UBOOT_V2023_10_SRC:-}
+	if [ -z "$s" ] && [ -n "${CONNECTED_DEPS_DIR:-}" ]; then s=$CONNECTED_DEPS_DIR/u-boot-v2023.10; fi
+	if [ -n "$s" ] && [ -f "$s/Makefile" ]; then echo "$s"; fi
+	return 0
 }
+# What run.sh prints when mp2_qemu_uboot_src finds nothing.
+MP2_QEMU_NO_UBOOT_SRC='UBOOT_V2023_10_SRC: no U-Boot v2023.10 tree (unset or no Makefile in it, and none in $CONNECTED_DEPS_DIR/u-boot-v2023.10; tools/cts/deps-env.sh --build UBOOT_V2023_10_SRC makes it)'
 
 # The aarch64 cross prefix, or nothing.
 mp2_qemu_cross() {
@@ -85,24 +82,15 @@ mp2_qemu_cross() {
 	done
 }
 
-# Sourced by run.sh for the two helpers above; built only when run.
+# Sourced by run.sh for the helpers above; built only when run.
 if [ "${BASH_SOURCE[0]}" != "$0" ]; then return 0; fi
 
 cache=$(mp2_qemu_cache)
 cross=$(mp2_qemu_cross)
 if [ -z "$cross" ]; then say "no aarch64 cross compiler (set CROSS_COMPILE)"; exit 77; fi
 
-src=${MP2_QEMU_UBOOT_SRC:-}
-if [ -z "$src" ]; then
-	if [ -f "$cache/u-boot-$UBOOT_TAG/Makefile" ]; then src=$cache/u-boot-$UBOOT_TAG
-	elif [ -n "${CONNECTED_DEPS_DIR:-}" ] && [ -f "$CONNECTED_DEPS_DIR/u-boot-$UBOOT_TAG/Makefile" ]; then
-		src=$CONNECTED_DEPS_DIR/u-boot-$UBOOT_TAG
-	else
-		src=$cache/u-boot-$UBOOT_TAG
-		say "fetching $UBOOT_GIT $UBOOT_TAG into $src"
-		mp2_qemu_fetch "$UBOOT_GIT" "$UBOOT_TAG" "$UBOOT_COMMIT" "$src"
-	fi
-fi
+src=$(mp2_qemu_uboot_src)
+if [ -z "$src" ]; then say "$MP2_QEMU_NO_UBOOT_SRC"; exit 78; fi
 v=$(sed -n 's/^VERSION = //p; s/^PATCHLEVEL = //p; s/^EXTRAVERSION = //p' "$src/Makefile" | paste -sd. | sed 's/\.$//')
 if [ "$v" != "${UBOOT_TAG#v}" ]; then say "$src is U-Boot '$v', not ${UBOOT_TAG#v}"; exit 1; fi
 

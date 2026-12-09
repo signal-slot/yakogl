@@ -45,16 +45,21 @@ mkdir -p "$base"
 for t in dirname sed; do ln -s "$(command -v "$t")" "$base/$t"; done
 
 all=$work/all
-stub "$all"/{qemu-system-aarch64,aarch64-linux-gnu-gcc,aarch64-linux-gnu-objcopy,python3,mke2fs,sfdisk,truncate,sha256sum,dd,git,make}
+stub "$all"/{qemu-system-aarch64,aarch64-linux-gnu-gcc,aarch64-linux-gnu-objcopy,python3,mke2fs,sfdisk,truncate,sha256sum,dd,make}
+# A U-Boot tree: only its Makefile is looked at. UBSRC is what run() passes
+# as UBOOT_V2023_10_SRC (empty: unset).
+mkdir -p "$work/uboot"
+: > "$work/uboot/Makefile"
+UBSRC=$work/uboot
 
-names=(qemu-system-aarch64 aarch64-cross python3 mke2fs sfdisk truncate sha256sum dd git make)
+names=(qemu-system-aarch64 aarch64-cross python3 mke2fs sfdisk truncate sha256sum dd u-boot-v2023.10 make)
 
 out="" rc=0
 run() { # PATH [VAR=VALUE...]
   local p=$1
   shift
   rc=0
-  out=$(env -i HOME="$work" PATH="$p" MP2_QEMU_CHECK_SBIN="${SBIN-}" "$@" "$bash_bin" "$helper" 2>&1) || rc=$?
+  out=$(env -i HOME="$work" PATH="$p" MP2_QEMU_CHECK_SBIN="${SBIN-}" ${UBSRC:+UBOOT_V2023_10_SRC="$UBSRC"} "$@" "$bash_bin" "$helper" 2>&1) || rc=$?
 }
 status_of() { # NAME -> "ok" / "missing" / ""
   printf '%s\n' "$out" | while read -r s n _; do [ "$n" = "$1" ] && echo "$s"; done
@@ -91,22 +96,25 @@ SBIN=""
 run "$all:$base"
 expect_rc all 0
 expect_lines all
-for n in qemu-system-aarch64 python3 mke2fs sfdisk truncate sha256sum dd git make; do
+for n in qemu-system-aarch64 python3 mke2fs sfdisk truncate sha256sum dd make; do
   expect all "$n" ok "$all/$n"
 done
 expect all aarch64-cross ok "aarch64-linux-gnu-"
+expect all u-boot-v2023.10 ok "$work/uboot"
 [ "$(printf '%s\n' "$out" | grep -c '^ok ')" -eq "${#names[@]}" ]
 check "all: ${#names[@]} ok lines" $?
 
 # 2. Nothing present.
+UBSRC=""
 run "$base"
 expect_rc none 1
 expect_lines none
 for n in "${names[@]}"; do expect none "$n" missing; done
 expect none qemu-system-aarch64 missing "not on PATH and MP2_QEMU unset"
+UBSRC=$work/uboot
 
 # 3. One host tool missing: only its line turns missing, and exit 1.
-for t in python3 mke2fs sfdisk truncate sha256sum dd git make; do
+for t in python3 mke2fs sfdisk truncate sha256sum dd make; do
   one=$work/one-$t
   rm -rf "$one"
   mkdir -p "$one"
@@ -177,7 +185,27 @@ run "$nocc:$base:$work/cc/bin" CROSS_COMPILE=my-aarch64-
 expect_rc no-objcopy 1
 expect no-objcopy aarch64-cross missing "my-aarch64-gcc is there but my-aarch64-objcopy is not"
 
-# 7. An argument is a usage error (exit 2); --help prints the header.
+# 7. The U-Boot source: UBOOT_V2023_10_SRC, else the layout's tree; a value
+#    without a Makefile is missing, and so is neither.
+UBSRC=""
+mkdir -p "$work/layout/u-boot-v2023.10"
+: > "$work/layout/u-boot-v2023.10/Makefile"
+run "$all:$base" CONNECTED_DEPS_DIR="$work/layout"
+expect_rc uboot-layout 0
+expect uboot-layout u-boot-v2023.10 ok "$work/layout/u-boot-v2023.10"
+run "$all:$base" UBOOT_V2023_10_SRC="$work/nosuch"
+expect_rc uboot-bad 1
+expect uboot-bad u-boot-v2023.10 missing "no tree with a Makefile"
+run "$all:$base"
+expect_rc no-uboot 1
+expect no-uboot u-boot-v2023.10 missing "no tree with a Makefile"
+[ "$(printf '%s\n' "$out" | grep -c '^missing ')" -eq 1 ]
+check "no-uboot: exactly one missing line" $? "$out"
+UBSRC=$work/uboot
+grep -q 'skip "$MP2_QEMU_NO_UBOOT_SRC"' "$run_sh" && grep -q '(mp2_qemu_uboot_src)' "$run_sh"
+check "run.sh skips on mp2_qemu_uboot_src's empty answer" $?
+
+# 8. An argument is a usage error (exit 2); --help prints the header.
 rc=0
 env -i HOME="$work" PATH="$all:$base" "$bash_bin" "$helper" --bogus > /dev/null 2>&1 || rc=$?
 expect_rc usage 2
@@ -187,7 +215,7 @@ expect_rc help 0
 grep -q 'mp2_qemu_check.sh -- report the inputs' <<<"$out"
 check "help: prints the header" $?
 
-# 8. The helper's host-tool list is run.sh's ("for t in ...; do" line).
+# 9. The helper's host-tool list is run.sh's ("for t in ...; do" line).
 want=$(sed -n 's/^for t in \(.*\); do$/\1/p' "$run_sh")
 have=$(sed -n 's/^for t in \(.*\); do$/\1/p' "$helper")
 [ -n "$want" ] && [ "$want" = "$have" ]
@@ -199,10 +227,10 @@ check "run.sh still takes mp2_qemu_cross and the prefix's objcopy" $?
 grep -q '\[ -x "/usr/sbin/$t" \] || \[ -x "/sbin/$t" \]' "$run_sh"
 check "run.sh still looks in /usr/sbin and /sbin" $?
 
-# 9. Run from its own directory by a bare file name: it still finds run.sh's
+# 10. Run from its own directory by a bare file name: it still finds run.sh's
 #    build-uboot.sh.
 rc=0
-out=$(cd "$here" && env -i HOME="$work" PATH="$all:$base" MP2_QEMU_CHECK_SBIN= "$bash_bin" mp2_qemu_check.sh 2>&1) || rc=$?
+out=$(cd "$here" && env -i HOME="$work" PATH="$all:$base" MP2_QEMU_CHECK_SBIN= UBOOT_V2023_10_SRC="$UBSRC" "$bash_bin" mp2_qemu_check.sh 2>&1) || rc=$?
 expect_rc bare-name 0
 expect bare-name aarch64-cross ok "aarch64-linux-gnu-"
 

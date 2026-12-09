@@ -32,8 +32,8 @@ prints a `PASS|FAIL case: ...` line, and each boot prints its `mp2s:` and
   `SKIP: QEMU_SYSTEM_AARCH64 ...` and exits 0.
 - `UBOOT_V2023_10_SRC`: when it is unset, `$CONNECTED_DEPS_DIR/u-boot-v2023.10`
   is used if it exists. Otherwise the run prints `SKIP: UBOOT_V2023_10_SRC`
-  and exits 0. Fetch it as `../qemu/README.md` says (`git clone --depth 1 -b
-  v2023.10 https://source.denx.de/u-boot/u-boot.git`).
+  and exits 0. Make it as `../qemu/README.md` says (`tools/cts/deps-env.sh
+  --build UBOOT_V2023_10_SRC`).
 - With no cross compiler the run prints `SKIP: CROSS_COMPILE`. A missing
   `python3`, `mke2fs`, `sfdisk` or `truncate` gives `SKIP: <tool>`.
 - `MP2S_CARD_BOOTS` sets the number of boots (default 3). `MP2S_QEMU_KEEP=1`
