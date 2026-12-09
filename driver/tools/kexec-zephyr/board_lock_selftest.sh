@@ -570,7 +570,12 @@ case "\$last" in
 	# the image's first line, on the RFC 2217 adapter's wire only
 	[ -z "\${T6_FAKE_WIRE:-}" ] || printf 'T6:A image line\r\n' > "\$T6_FAKE_WIRE"
 	exit 255 ;;
-'cat /proc/sys/kernel/random/boot_id') if [ -e "$tmp/jumped" ]; then echo boot-after; else echo boot-before; fi ;;
+'cat /proc/sys/kernel/random/boot_id')
+	# A new Linux once the image jumped; with T6_FAKE_BACK_AFTER_PICTURE, only
+	# once the capture loop has its first picture of the jump (the fake
+	# connected marks loop-picture when it has written a screen-SSS.jpg).
+	if [ -e "$tmp/jumped" ] && { [ -z "\${T6_FAKE_BACK_AFTER_PICTURE:-}" ] || [ -e "$tmp/loop-picture" ]; }
+	then echo boot-after; else echo boot-before; fi ;;
 esac
 exit 0
 EOS
@@ -620,7 +625,8 @@ echo "\$now" >> "$tmp/screen-history"
 shown=\$(tail -n 3 "$tmp/screen-history" | head -n 1)
 [ "\$(wc -l < "$tmp/screen-history")" -ge 3 ] || shown=black
 if [ "\$shown" = nosignal ]; then echo "cube_screenshot failed: failed to capture screenshot" >&2; exit 1; fi
-python3 -I "$tmp/screen.py" "\$shown" "\$4" "$here/t6-kms-mode.py"
+python3 -I "$tmp/screen.py" "\$shown" "\$4" "$here/t6-kms-mode.py" || exit
+case "\${4##*/}" in screen-*.jpg) : > "$tmp/loop-picture" ;; esac
 EOS
 printf '#!/bin/sh\n[ "$1" = -pnm ] && [ -s "$2" ] && exec cat "$2"\necho "fake djpeg: no picture" >&2; exit 1\n' > "$tmp/fakebin/djpeg"
 chmod +x "$tmp/fakebin/ssh" "$tmp/fakebin/stty" "$tmp/fakebin/fuser" "$tmp/fakebin/scp" "$tmp/fakebin/connected" "$tmp/fakebin/djpeg"
@@ -687,14 +693,15 @@ printf 'bytes from another console\r\n' > "$tmp/noise"
 # t6_go_run <iomem lines> [--crash]: --go to the end on the fake board, with
 # T6_HAND, a record directory, the stand-in UART (the fake stty and fuser
 # pass it; t6_uart= leaves T6_UART empty), T6_SCREEN $t6_screen (default
-# empty), SCREEN_PROOF_S $t6_proof_s (default 90) and stand-ins for the two
+# empty), SCREEN_PROOF_S $t6_proof_s (default 90), BACK_POLL_S 0.1 (the
+# fake board is back as soon as it jumped) and stand-ins for the two
 # tools. The read under the lock gives
 # kexec_crash_loaded $t6_fresh_crash (default 0). The jump command reaches
 # the fake ssh's log; the fake board writes the UART proof's marker line
 # back on the wire unless T6_FAKE_UART says otherwise (none: nothing; noise:
 # other bytes; fail: the ssh command fails).
 t6_go_run() {
-	rm -rf "$tmp/rec" "$tmp/jumped" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
+	rm -rf "$tmp/rec" "$tmp/jumped" "$tmp/loop-picture" "$tmp/ssh.log" "$tmp/scp.log" "$tmp/mode-held" "$tmp/screen-nonce" \
 		"$tmp/screen-history" "$tmp/connected.log"
 	mkdir "$tmp/rec"
 	printf 'kexec_loaded=0\nkexec_crash_loaded=%s\nboot_id=boot-before\ngpu_users=\nwdt_users=\nwho_remote=\n' \
@@ -705,7 +712,7 @@ t6_go_run() {
 	[ "${2:-}" != --crash ] || staged+=("$here/t6-kms-mode.py")
 	T6_FAKE_SHAS=$(sha256sum "${staged[@]}" | cut -d' ' -f1 | tr '\n' ' ') \
 		T6_HAND=selftest T6_RECORD_DIR=$tmp/rec T6_UART=${t6_uart-$wire_tty} T6_SCREEN=${t6_screen:-} \
-		SCREEN_PROOF_S=${t6_proof_s:-90} KEXEC_ZEPHYR=$tmp/kz MMIO_RD=$tmp/mr \
+		SCREEN_PROOF_S=${t6_proof_s:-90} KEXEC_ZEPHYR=$tmp/kz MMIO_RD=$tmp/mr BACK_POLL_S=0.1 \
 		BOARD_LOCK=$tmp/t6go.lock t6_board_run "$1" "$gic_out" --go ${2:+"$2"}
 }
 out=$(t6_board_run "$kernel" "$gic_out")
@@ -1089,7 +1096,9 @@ loop_gone() {
 	return 0
 }
 t0=$(date +%s)
-sc_go
+# The board comes back after the capture loop's first picture: the check on
+# screen-SSS.jpg below needs one, and BACK_POLL_S is 0.1 s here.
+T6_FAKE_BACK_AFTER_PICTURE=1 sc_go
 t1=$(date +%s)
 proof_re="screen: proven: picture proof-03.jpg \(request 3, picture 3 that came\) shows this run's nonce ([0-7]{8}) \(proof-03.jpg: 1920x1080: bars ([0-7]{8})\), [0-9]+\.[0-9] s after the hold began"
 nonce1= bars1=
