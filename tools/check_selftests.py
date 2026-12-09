@@ -7,9 +7,10 @@ usage: tools/check_selftests.py
 
 A self-test is a tracked file whose name ends in `selftest.sh` or
 `selftest.py` (third_party/ aside). The gate runs it when a runner names it:
-tools/check.sh, a row of a check.rows file or of a script's header (its
-`row:` and `run:` lines, tools/check_rows.py --blocks), or a self-test that runs others as its checks
-(RUNNERS). A comment names nothing, and neither does path_scopes() of
+tools/check.sh, a row script under tools/gate/rows/ (ROW_SCRIPTS: what it
+runs is its row's check), a row of a check.rows file or of a script's header
+(its `row:` and `run:` lines, tools/check_rows.py --blocks), or a self-test
+that runs others as its checks (RUNNERS). A comment names nothing, and neither does path_scopes() of
 tools/check.sh (the path-to-scope map that scope_of_path() reads): it maps a
 path to the rows a change of it reaches and runs none. A file is named by
 the shortest end of its path that no other self-test shares: its file name,
@@ -32,6 +33,8 @@ RUNNERS = (
     "tools/cts/cts-selftest.sh",
     "driver/tools/kexec-zephyr/board_lock_selftest.sh",
 )
+# the gate's row scripts: each runs its row's check, so what it names runs
+ROW_SCRIPTS = "tools/gate/rows/*.sh"
 SELFTEST = re.compile(r"selftest\.(sh|py)$")
 # the gate's function that names paths without running them, to its closing brace
 SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
@@ -126,9 +129,15 @@ def row_blocks():
     return "\n".join(lines)
 
 
+def row_scripts():
+    out = subprocess.run(["git", "ls-files", "-z", "--", ROW_SCRIPTS], check=True, capture_output=True, text=True).stdout
+    return sorted(p for p in out.split("\0") if p)
+
+
 def unnamed():
     paths = selftests()
-    runners = "\n".join([code(r) for r in RUNNERS] + [row_blocks()])
+    runners = "
+".join([code(r) for r in RUNNERS + tuple(row_scripts())] + [row_blocks()])
     count = ends(paths)
     return [p for p in paths if not named(name_of(p, count), runners)]
 
