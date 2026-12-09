@@ -216,6 +216,11 @@ fn bind(format: u8, w: u32, h: u32) -> GlesTextureBind {
         layers: 1,
         mip_levels: 1,
         format,
+        /* the compare off, as the GL core binds every texture without
+         * GL_COMPARE_REF_TO_TEXTURE (ZERO's 0 is NEVER with the compare on,
+         * which makes a depth binding's R32F class the TMU's DEPTH_COMP32F:
+         * tests/es3_shadow_type_v3d.rs) */
+        compare_op: 16,
         ..GlesTextureBind::ZERO
     }
 }
@@ -297,7 +302,8 @@ fn each_classs_record_carries_its_type_and_swizzle() {
 }
 
 /// A depth texture's R32F binding keeps its two swizzles (ES 3.0 red, ES 2.0
-/// luminance) at the 32-bit output, as before this item.
+/// luminance) at the 32-bit output, as before this item (with the compare
+/// off; a shadow binding is DEPTH_COMP32F, tests/es3_shadow_type_v3d.rs).
 #[test]
 fn the_depth_binding_is_unchanged() {
     let es3 = bind(GLES_TEXFMT_R32F, 4, 4);
