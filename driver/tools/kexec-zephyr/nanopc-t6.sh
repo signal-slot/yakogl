@@ -188,6 +188,9 @@
 #   SCREEN_PROOF_S  --go with T6_SCREEN: seconds the screen proof asks for
 #                   pictures (default 90, at most half of MODE_HOLD; each
 #                   request is bounded by SCREEN_SHOT_S, 30 s).
+#   BACK_POLL_S     --go: seconds between the looks over ssh for Armbian back
+#                   after the jump (default 5; the self-test's fake board is
+#                   back at once and sets it short).
 #   MMIO_RD         a built mmio_rd; otherwise it is built like kexec_zephyr.
 #   T6_ALLOW_SESSIONS=1  --go even when `who` lists remote (pts, sshd) sessions
 #                   on the board other than this script's own ssh command
@@ -253,6 +256,9 @@ UART_PROOF_S=5
 # least three requests; 90 s leaves room for a slow unit.
 SCREEN_PROOF_S=${SCREEN_PROOF_S:-90}
 SCREEN_SHOT_S=30
+# --go: how often the board is asked over ssh, after the jump, whether
+# Armbian is back (a new boot_id).
+BACK_POLL_S=${BACK_POLL_S:-5}
 # --go with T6_CPU_KHZ: how long the board reads scaling_cur_freq back
 # after the hold's writes, in tenths of a second. The governor applies new
 # limits in the write itself, so the first read is expected to match.
@@ -1307,7 +1313,7 @@ if [ "$refused_on_board" = 1 ]; then
 fi
 deadline=$((t0 + bound_s + 180))
 while [ "$(date +%s)" -lt "$deadline" ]; do
-	sleep 5
+	sleep "$BACK_POLL_S"
 	now_boot=$(board 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null || true)
 	if [ -n "$now_boot" ] && [ "$now_boot" != "$old_boot" ]; then
 		rec "back in Armbian $(( $(date +%s) - t0 )) s after the jump (boot_id $now_boot, up $(board 'cut -d" " -f1 /proc/uptime') s)"
