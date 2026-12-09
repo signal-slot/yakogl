@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Compiled into tests/gc_*.rs (#[path]/include!) and es3_*_gc targets, which
+# run in every GPU's feature set: a change reaches those rows too.
+paths: regs.rs layout.rs depth_format.rs pe_zs.rs pe_overwrite.rs rs_clear.rs
+scope: vivante pvr v3d
+
 scope: vivante

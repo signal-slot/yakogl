@@ -3,4 +3,9 @@
 #
 # The V3D compiler. V3D 7.1 (Raspberry Pi 5) builds from these files too, so
 # a change reaches the 7.1 rows (scope v3d71) as well as the 4.2 rows.
+# tests/v3d71_uniform.rs reads its QUNIFORM_* constants as text; the target
+# runs in the powervr and vivante feature sets too.
+paths: select.rs
+scope: v3d v3d71 pvr vivante
+
 scope: v3d v3d71
