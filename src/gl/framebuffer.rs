@@ -2007,10 +2007,52 @@ fn held_by(fb: &mut GlFramebuffer, attachment: GLenum) -> [(GLenum, GLuint); 2] 
     }
 }
 
+/// Whether a clear pending on the bound framebuffer writes `attachment`: a
+/// colour clear its draw buffer (`ClearState::target_mask`: 0 every one,
+/// else one bit per draw buffer, and draw buffer i is COLOR_ATTACHMENTi or
+/// GL_NONE, ES 3.0 4.2.1), a depth or stencil clear its point.
+fn bound_clear_writes(c: &GlContext, attachment: GLenum) -> bool {
+    let pc = super::draw::pending_clear_of(c);
+    if c.bound_framebuffer == 0 || pc.fb != c.bound_framebuffer {
+        return false;
+    }
+    match attachment {
+        GL_DEPTH_ATTACHMENT => pc.depth,
+        GL_STENCIL_ATTACHMENT => pc.stencil,
+        GL_DEPTH_STENCIL_ATTACHMENT => pc.depth || pc.stencil,
+        a => {
+            let m = pc.state.target_mask;
+            let i = a.wrapping_sub(GL_COLOR_ATTACHMENT0);
+            pc.color && (m == 0 || (i < 7 && m & (1u8 << i) != 0))
+        }
+    }
+}
+
+/// Whether a colour clear is pending on the bound framebuffer (the window
+/// included), the clear a draw-buffer change would redirect.
+fn bound_colour_clear_pending(c: &GlContext) -> bool {
+    let pc = super::draw::pending_clear_of(c);
+    pc.color && pc.fb == c.bound_framebuffer
+}
+
 /// `set_attachment` on the bound framebuffer, releasing what the point held.
 fn replace_attachment(c: &mut GlContext, attachment: GLenum, type_: GLenum, name: GLuint, level: GLint, layer: GLint) {
     super::draw::flush_parked_clear(c); /* to the images it was recorded for */
+    /* A clear still pending on the bound framebuffer (glClear is lazy) that
+     * writes this point goes out first, to the image the point holds now.
+     * Only the parked clear was flushed until 2026-12-09, so a clear queued
+     * before glFramebufferTexture2D swapped attachment 3 landed on the new
+     * texture and the old one never got it. A pending clear that does not
+     * write the point, or a point that holds nothing (its image deleted
+     * while bound), has no image to carry the clear to: the clear stays
+     * pending, as before (dEQP-GLES2 fbo.render.recreate_*.rebind_*,
+     * tests/mali_rebind_stencil_gl.rs and mali_zs_words.rs: flushing it made
+     * a frame of its own). */
     let bound = c.bound_framebuffer;
+    let holds = c.framebuffer(bound).is_some_and(|fb| held_by(fb, attachment).iter().any(|&(_, n)| n != 0));
+    if holds && bound_clear_writes(c, attachment) {
+        super::draw::flush_bound_clear(c);
+    }
     let Some(fb) = c.framebuffer(bound) else { return };
     let old = held_by(fb, attachment);
     set_attachment(fb, attachment, type_, name, level, layer);
@@ -4331,6 +4373,12 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
             return;
         }
         // SAFETY: single-threaded by contract; no other reference is live.
+        let none = unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] };
+        if none != (buf(0) == GL_NONE) && bound_colour_clear_pending(c) {
+            /* a clear made under the old choice is carried out under it */
+            super::draw::flush_bound_clear(c);
+        }
+        // SAFETY: as above.
         unsafe { DEFAULT_DRAW_NONE.get()[c.index as usize % MAX_CONTEXTS] = buf(0) == GL_NONE };
         return;
     }
@@ -4345,9 +4393,6 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
             return;
         }
     }
-    let bound = c.bound_framebuffer;
-    let Some(fb) = c.framebuffer(bound) else { return };
-
     /* "The draw buffer for fragment colors beyond n is set to NONE", and
      * n == 0 "is equivalent to setting all the draw buffers to NONE" (ES 3.0
      * 4.2.1). The count kept is the whole table (a new object's is 1,
@@ -4355,10 +4400,30 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
      * 2026-09-29, when `num_draw_buf` 0 meant "glDrawBuffers was never
      * called" and wrote output i to attachment i, so glDrawBuffers(0, ...)
      * wrote every attachment. */
-    fb.draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
+    let mut draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
     for i in 0..n {
-        fb.draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
+        draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
     }
+    let bound = c.bound_framebuffer;
+    /* the list in force: the first num_draw_buf entries, GL_NONE past them */
+    let changed = c.framebuffer_ref(bound).is_some_and(|fb| {
+        let mut old = [-1; CAP_COLOR_ATTACHMENTS];
+        let k = (fb.num_draw_buf as usize).min(CAP_COLOR_ATTACHMENTS);
+        old[..k].copy_from_slice(&fb.draw_buf[..k]);
+        old != draw_buf
+    });
+    if changed && bound_colour_clear_pending(c) {
+        /* A colour clear still pending on this framebuffer was made under
+         * the old list and goes out under it. Until 2026-12-09 it was carried
+         * out under the new one, so glDrawBuffers moving attachment 3 to
+         * GL_NONE (and back) after a glClear lost (or misplaced) that clear.
+         * A parked clear belongs to another framebuffer and stays parked; a
+         * depth or stencil clear does not depend on the list and stays
+         * pending, to join the next draw. */
+        super::draw::flush_bound_clear(c);
+    }
+    let Some(fb) = c.framebuffer(bound) else { return };
+    fb.draw_buf = draw_buf;
     fb.num_draw_buf = CAP_COLOR_ATTACHMENTS as u8;
 }
 

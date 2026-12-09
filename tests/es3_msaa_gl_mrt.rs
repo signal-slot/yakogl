@@ -512,7 +512,13 @@ fn texture_and_empty_slots_are_zero() {
     draw_buffers(&[GL_COLOR_ATTACHMENT0, GL_NONE, GL_NONE, GL_NONE]);
     IDS.lock().unwrap().clear();
     clear_buffer(0, RED);
-    let (ids, gens) = *IDS.lock().unwrap().last().unwrap();
+    /* glClear is lazy: glFinish carries this clear out. The draw-buffer
+     * change above already sent the slot-3 clear still pending from
+     * ids_after_clears, under the old list; until 2026-12-09 that one went
+     * out here instead, under the new list, and was what this read. */
+    // SAFETY: plain GL call.
+    unsafe { glFinish() };
+    let (ids, gens) = *IDS.lock().unwrap().last().expect("the clear of draw buffer 0 was recorded");
     assert_ne!(ids[0], 0);
     assert_eq!((ids[1..].to_vec(), gens[1..].to_vec()), (vec![0; N - 1], vec![0; N - 1]), "disabled draw buffers");
     // SAFETY: names made above.

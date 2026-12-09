@@ -783,7 +783,8 @@ fn read_tex(tex: GLuint, back: GLuint) -> Vec<u8> {
 }
 
 /// `glFinish` when `on`: the queued clears reach their targets before the
-/// next state change. The `false` runs are the ignored defect pins.
+/// next state change. The `false` runs are the pins below: the GL core
+/// flushes the pending clear itself before the rebind or the list change.
 fn settle(on: bool) {
     if on {
         // SAFETY: a plain GL call.
@@ -982,22 +983,19 @@ fn a_one_slot_framebuffer_cannot_read_attachment_3() {
     assert!(px.iter().all(|&b| b == 0xee), "a refused read writes nothing");
 }
 
-/* ---- defect pins: a rebind or draw-buffer change without a glFinish ---------- */
+/* ---- pins: a rebind or draw-buffer change without a glFinish ---------------- */
 
 #[test]
-#[ignore = "defect: a clear queued before glFramebufferTexture2D rebinds slot 3 is applied to the new texture (the old one never gets it)"]
 fn pin_swapping_the_slot_3_texture_with_a_clear_still_queued() {
     swap_body(false);
 }
 
 #[test]
-#[ignore = "defect: a clear queued before glFramebufferTexture2D detaches/reattaches slot 3 is lost for the old texture"]
 fn pin_reattaching_slot_3_with_a_clear_still_queued() {
     reattach_body(false);
 }
 
 #[test]
-#[ignore = "defect: a clear queued before glDrawBuffers moves slot 3 to GL_NONE and back is applied under the new list"]
 fn pin_draw_buffer_3_to_none_with_a_clear_still_queued() {
     none_body(false);
 }
