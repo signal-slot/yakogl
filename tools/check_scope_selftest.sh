@@ -252,7 +252,7 @@ plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py docs/es3-cts-fai
   tools/yakogl-tools/src/recordcmd.rs driver/tools/pvrlab/gl_test.c "src/gl/draw.rs docs/x.md"
   tools/mali/panthor/src/dev.rs tests/es3_srgb.rs tests/common/mod.rs "tests/es3_tf_api.rs src/gl/draw.rs"
   tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" "${not_treekey_paths[@]}" src/gl/draw.rs
-  tests/es3_tf_api.rs driver/boards/st/stm32mp257f_dk/board.yml)
+  tests/es3_tf_api.rs tests/es3_pvr_modf.rs driver/boards/st/stm32mp257f_dk/board.yml)
 mkdir "$pl/reach" || exit 2
 python3 -I tools/check_row_reach.py --plans "$pl/reach" "${plan_sets[@]}" < "$pl/listing"
 # plan <paths>: the plan of a change of <paths>, from the listing
@@ -521,6 +521,8 @@ expect "tests: a PowerVR suite row" '^plan  test    host-test,gpu-powervr$' "$te
 expect "tests: a GC7000 suite row" '^plan  test    host-test,gpu-vivante$' "$tests_plan"
 expect "tests: the library's test_rules" '^plan  test    .*test_rules::' "$tests_plan"
 expect "tests: the target's own row (V3D)" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_tf_api.rs\)$' "$tests_plan"
+expect "tests: es3_pvr_modf selects its own PowerVR row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_modf.rs\)$' "$(plan tests/es3_pvr_modf.rs)"
+expect "tests: es3_srgb selects its PowerVR row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_srgb.rs\)$' "$(plan tests/es3_srgb.rs)"
 expect "tests: no other target's row" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_srgb.rs\)$' "$tests_plan"
 v3d_all='^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(every tests/ target\)$'
 expect "tests: the whole-directory V3D row" "$v3d_all" "$tests_plan"
