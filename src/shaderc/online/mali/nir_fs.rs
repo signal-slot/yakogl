@@ -23830,10 +23830,16 @@ fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Re
             | Leaf::IntWide { .. }
             | Leaf::WideInt { .. }
             | Leaf::IntSplat { .. }
-            | Leaf::IntLane { .. }
             | Leaf::WidePair { .. },
         )
         | P::Op(..) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?,
+        /* an int uniform's float alone is made at the colour's store, after
+         * the operations ([`select`]); an operation that reads it (a lone
+         * product `d.z * float(f)`, deqp_defects_irindex_cmp19 and _basic77)
+         * is a form no fp16 reference draws: Mesa keeps that product fp32
+         * (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`, then
+         * the narrowing) */
+        P::Leaf(Leaf::IntLane { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?,
         P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. }) => {
             val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00)
         }
