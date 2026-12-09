@@ -160,6 +160,16 @@ chk 'round 2: the same, the second-round refusals (A2a, B3a) included' \
 chk 'round 3: the same, the re-refused one-case images (A1a, A3a) included' \
     logcheck "$WORK/r3.txt" r3
 
+echo '-- a reTerminal (CM4) session directory'
+RT=$FIX/reterminal
+resplit "$FIX/tree.txt" --size 2 --at abc12345 --tally "$FIX/A.tally.txt" -o "$WORK/pa.txt"
+resplit "$FIX/tree.txt" --size 2 --at abc12345 --tally "$RT/A.tally.txt" -o "$WORK/ra.txt"
+chk 'a reTerminal tally (header names the board) splits like the Pi 4 one, byte for byte' cmp -s "$WORK/pa.txt" "$WORK/ra.txt"
+cp "$RT/A.tally.txt" "$WORK/x.tally.txt"
+resplit "$FIX/tree.txt" --size 2 --at abc12345 --tally "$WORK/x.tally.txt" -o "$WORK/rx.txt"
+chk 'the label is read from the reTerminal header, not the file name' cmp -s "$WORK/pa.txt" "$WORK/rx.txt"
+chk 'check-gles3-tree.py is clean (reTerminal)' zero "$WORK/ra.txt"
+
 echo '-- errors'
 for t in "X ${P}g1.a.3" "A ${P}g2.c.1" "A ${P}g1.a.3 extra"; do
     resplit "$FIX/tree.txt" --refuse "$t" -o "$WORK/e.txt" 2>"$WORK/err.txt"; rc=$?

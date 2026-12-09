@@ -21,7 +21,9 @@ Input, one source or both together:
   --tally FILE   a deqp-uart-tally.py output (tools/cts/log/<session>/<LABEL>
                  .tally.txt); read only if it says STOPPED, R being its last
                  "<Status> <case>" line, L the "image <LABEL>:" of its header
-                 comment (else the file name up to the first '.')
+                 comment (else the file name up to the first '.'); a
+                 reTerminal (CM4) tally, whose header reads "image <LABEL>
+                 (measured on the reTerminal (CM4)):", is read the same way
   --refuse 'LABEL CASE'   the same, given directly (repeatable)
   --refuse-file FILE      one 'LABEL CASE' per line, '#' lines and blanks skipped
 A label refused twice, an unknown label, and a case the label does not select
@@ -162,7 +164,7 @@ def parse_tally(path):
     text = open(path).read()
     if 'STOPPED' not in text:
         return None
-    m = re.search(r'^# Pi 4 dEQP-GLES3 image ([A-Za-z0-9]+):', text, re.M)
+    m = re.search(r'^# Pi 4 dEQP-GLES3 image ([A-Za-z0-9]+)(?: \([^:\n]*\))?:', text, re.M)
     label = m.group(1) if m else os.path.basename(path).split('.')[0]
     cases = re.findall(r'^[A-Za-z]+ (dEQP-\S+)$', text, re.M)
     if not cases:
