@@ -1864,12 +1864,17 @@ GATE_TARGET_ENV=${CARGO_TARGET_DIR-}
 # script's C compiler and flags), and every variable a build script of the
 # workspace reads (rerun-if-env-changed) or the code compiles in (env!,
 # option_env!), found in the source as tools/check_scope_selftest.sh checks.
+# git grep looks for the two fixed strings every match holds and grep -oE
+# takes the names from those lines: git grep -E with this pattern spent
+# 0.7-1.9 s and 5-6 CPU seconds over the tree at each start of this script,
+# the fixed strings about 0.1 s, and the names are the same, in order.
 build_env_names() {
   {
     printf '%s\n' RUSTFLAGS RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_ENCODED_RUSTDOCFLAGS RUSTC \
       CARGO_INCREMENTAL CC CFLAGS CXX CXXFLAGS AR TARGET_CC TARGET_CFLAGS HOST_CC HOST_CFLAGS CROSS_COMPILE
     compgen -e | grep -E '^(CARGO_PROFILE_|CARGO_BUILD_|CARGO_TARGET_[A-Z0-9_]+_(RUSTFLAGS|LINKER)$|CC_|CFLAGS_|CXX_|CXXFLAGS_|AR_)'
-    git grep -hoE 'rerun-if-env-changed=[A-Za-z0-9_]+|\b(option_)?env!\("[A-Za-z0-9_]+"' -- '*.rs' ':!third_party' |
+    git grep -hF -e 'rerun-if-env-changed=' -e 'env!("' -- '*.rs' ':!third_party' |
+      grep -oE 'rerun-if-env-changed=[A-Za-z0-9_]+|\b(option_)?env!\("[A-Za-z0-9_]+"' |
       sed -E 's/.*[=("]([A-Za-z0-9_]+)"?$/\1/' | grep -v '^CARGO_'
   } | sort -u
 }
