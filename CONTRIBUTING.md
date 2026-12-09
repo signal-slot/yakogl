@@ -96,9 +96,14 @@ pull request (step 1 above).
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
   the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,
-  `rowkey`, `needs`; `tools/check_rows.py --blocks`). A row whose command is
-  not one script is a block of the `check.rows` file of the directory of
-  what it checks. So a new tool's row edits only the tool's own files.
+  `rowkey`, `needs`; `tools/check_rows.py --blocks`). A row whose check is
+  more than one command (a pipeline, a loop, a check of the output) is a
+  script of its own under `tools/gate/rows/`, with that header; its name
+  starts with the scope `tools/gate/rows/check.rows` gives it (`mali-`,
+  `pvr-`, ...), which its row has. A row whose command is not a script (a
+  `cargo` or `cc` command) is a block of the `check.rows` file of the
+  directory of what it checks. So a new tool's row edits only the tool's
+  own files.
 - It is green only at "N ok, 0 failed, 0 gap(s)". A step that could not run
   is a **gap**, and a gap makes the gate red. These need setup: `ZEPHYR_WS`,
   `HAL_NXP_DIR`, `PCO_SHC` (with `GLSLANG`, `GLSL2USC_CACHE`), the PowerVR
