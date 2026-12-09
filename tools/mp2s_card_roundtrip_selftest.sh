@@ -93,7 +93,7 @@ for e in d[:d.index(bytes(2))].split(bytes(1)):
 pdd_out 7 "$W/env_before.bin"
 e1=$(envvars "$W/env_before.bin" $((0x7e000))); e2=$(envvars "$W/env_before.bin" $((0x7c000)))
 if [ "$e1" = "$e2" ] && [ -n "$e1" ]; then ok "both env copies agree before the undo"; else bad "env copies differ or unreadable"; fi
-if printf '%s\n' "$e1" | grep -qx 'mp2s_left=forever' && printf '%s\n' "$e1" | grep -qx 'boot_prefixes=/yakogl/standalone/ / /boot/'; then
+if grep -qx 'mp2s_left=forever' <<<"$e1" && grep -qx 'boot_prefixes=/yakogl/standalone/ / /boot/' <<<"$e1"; then
   ok "env carries mp2s_left=forever and our prefix first"; else bad "env of the product card"; fi
 
 GPT0=$(sgdisk -p "$D" 2>/dev/null)

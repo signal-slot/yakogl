@@ -128,7 +128,7 @@ if [ "$INNER" = 0 ]; then
 printf "uid=%s\n" "$(id -u)"
 printf "speed=%s\n" "$(stty -F /dev/ttyS2 speed 2>/dev/null)"') ||
 		refuse "cannot read the board's facts over ssh: $(tail -n 3 "$tmp/ssh.err")"
-	fact() { printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -1; }
+	fact() { sed -n "/^$1=/{s///p;q;}" <<<"$facts"; }
 	case "$(fact compatible)" in *friendlyarm,nanopc-t6*) ;; *) refuse "the board is not a NanoPC-T6: compatible '$(fact compatible)'" ;; esac
 	[ "$(fact uid)" = 0 ] || refuse "the ssh user on the board is not root (writing /dev/ttyS2 needs it)"
 	if [ "$(fact speed)" != 1500000 ]; then

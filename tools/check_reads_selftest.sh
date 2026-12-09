@@ -22,12 +22,12 @@ check() {
 # has <what> <line> <text> / hasnt <what> <line> <text>: the text has (not) the line
 has() {
   checks_ran
-  printf '%s\n' "$3" | grep -qxF -- "$2"
+  grep -qxF -- "$2" <<<"$3"
   check "$1" $?
 }
 hasnt() {
   checks_ran
-  ! printf '%s\n' "$3" | grep -qxF -- "$2"
+  ! grep -qxF -- "$2" <<<"$3"
   check "$1" $?
 }
 command -v cc > /dev/null 2>&1 || { echo "check_reads_selftest: no cc for tools/reads/rowtrace.c"; exit 77; }
@@ -322,19 +322,19 @@ out=$(cat "$tmp/known")
 has "check.sh: the row that read the document is planned" "plan  $reader" "$out"
 has "check.sh: the recorded row that did not read it is skipped" "skip  $other" "$out"
 has "check.sh: the recorded test row that did not read it is skipped" "skip  $testrow" "$out"
-printf '%s\n' "$out" | grep -qE '^plan  tools   cts-selftest\.sh '
+grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
 check "check.sh: a row with no record reaches by its scopes (a document still reaches the tools rows)" $?
-printf '%s\n' "$out" | grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for'
+grep -qE '^check\.sh: reads record of [0-9a-f]{10}: 3 row\(s\) answer by what they read, 1 of them reached; 0 added path\(s\) it cannot answer for' <<<"$out"
 check "check.sh: it says how many rows the record answers for" $?
 out=$(cat "$tmp/new")
 has "check.sh: an added document reaches no recorded row that did not list its directory" "skip  $other" "$out"
 has "check.sh: an added document does not reach a recorded test row" "skip  $testrow" "$out"
-printf '%s\n' "$out" | grep -qE '^plan  tools   cts-selftest\.sh '
+grep -qE '^plan  tools   cts-selftest\.sh ' <<<"$out"
 check "check.sh: an added document reaches a row with no record by its scopes" $?
 out=$(cat "$tmp/newtest")
 has "check.sh: an added test target reaches the recorded test rows by its scopes and targets" "plan  $testrow" "$out"
 has "check.sh: an added test target does not reach a recorded tools row" "skip  $other" "$out"
-printf '%s\n' "$out" | grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) it cannot answer for, by their scopes: .*tests'
+grep -qE '^check\.sh: reads record of [0-9a-f]{10}: .* 1 added path\(s\) it cannot answer for, by their scopes: .*tests' <<<"$out"
 check "check.sh: it names the added path it cannot answer for, and its scopes" $?
 
 # A recording run of a real test row (the small package yakogl-tools): a
@@ -348,7 +348,7 @@ if command -v cargo > /dev/null 2>&1; then
   out=$(env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_READS_RECORD="$tmp/rec" \
     tools/check.sh --cargo-test -p yakogl-tools 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
   rm -rf "$cache"
-  printf '%s\n' "$out" | grep -qE 'test binaries: [1-9][0-9]* run, 0 skipped'
+  grep -qE 'test binaries: [1-9][0-9]* run, 0 skipped' <<<"$out"
   check "recording: every test binary runs, none is skipped as passed before" $?
   rec=$(python3 -I -c '
 import json, sys
@@ -357,7 +357,7 @@ print("\n".join("file " + f for f in r["files"]))
 print("\n".join("names " + s for s in r["ls_names"] + r["ls_contents"] + r["git"]))' "$tmp/rec/record.json" 2>&1)
   has "recording: the record names a file a test binary reads at run time" "file driver/tools/pvrlab/gl_test.c" "$rec"
   hasnt "recording: the record does not name a file of TEST_TREE_PATHS no binary reads" "file tools/mali/check.sh" "$rec"
-  printf '%s\n' "$rec" | grep -q '^names '
+  grep -q '^names ' <<<"$rec"
   check "recording: the test cache's keys (ls-files -s of TEST_TREE_PATHS) are not the row's reads" $((!$?))
 fi
 cd "$top" || exit 2

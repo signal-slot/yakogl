@@ -72,7 +72,7 @@ expect() {
 	[ "$rc" -eq "$want" ] || fail "$name: exit $rc, want $want; stdout: $out"
 	local p
 	for p in "${pats[@]}"; do
-		printf '%s\n' "$out" | grep -Eq "$p" || fail "$name: stdout lacks /$p/: $out"
+		grep -Eq "$p" <<<"$out" || fail "$name: stdout lacks /$p/: $out"
 	done
 }
 

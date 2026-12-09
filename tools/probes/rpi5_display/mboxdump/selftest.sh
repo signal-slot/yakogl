@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Self-test of mboxdump.py against the fixtures next to it.
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 d=$(cd "$(dirname "$0")" && pwd)
 f=$d/fixtures
 n=0
@@ -15,7 +27,7 @@ chk() { # name want_status want_text args...
 	n=$((n + 1))
 	out=$(python3 -I "$d/mboxdump.py" "$@" 2>&1)
 	rc=$?
-	if [ "$rc" = "$st" ] && printf '%s\n' "$out" | grep -qF -- "$txt"; then
+	if [ "$rc" = "$st" ] && grep_text "$out" -qF -- "$txt"; then
 		echo "ok   $name"
 	else
 		echo "FAIL $name (rc=$rc want $st, text '$txt')"

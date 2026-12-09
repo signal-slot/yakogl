@@ -31,6 +31,18 @@
 # (count_refusal, src/v3d/backend.rs), so a second case refused with the same
 # string reads as unnamed.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 CASES="5 58 59 66 67 102"
 me=pi5-gltest-verdicts
 
@@ -93,7 +105,7 @@ no() { echo "selftest: FAIL $1"; fails=$((fails + 1)); }
 # mutant <name> <want in stdout> <want in stderr>: must exit 1 and say why
 mutant() {
     out=$(extract "$tmp/$1.txt" 2>"$tmp/err"); rc=$?
-    if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q "$2" && grep -q "$3" "$tmp/err"; then
+    if [ "$rc" -eq 1 ] && grep_text "$out" -q "$2" && grep -q "$3" "$tmp/err"; then
         ok "mutant rejected: $1"
     else
         no "mutant not rejected: $1 (exit $rc)"
@@ -111,8 +123,8 @@ selftest() {
     out=$(extract "$fix" 2>"$tmp/err"); rc=$?
     if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | grep -c '^pi5 gl_test: case ')" -eq 6 ] &&
         [ "$(printf '%s\n' "$out" | grep -c ': PASS$')" -eq 4 ] &&
-        printf '%s\n' "$out" | grep -q "^pi5 gl_test: case 59 clearmask: REFUSED (the draw reads stencil $lost)\$" &&
-        printf '%s\n' "$out" | grep -q "^pi5 gl_test: case 67 fbods: REFUSED (the draw reads depth $lost)\$"; then
+        grep_text "$out" -q "^pi5 gl_test: case 59 clearmask: REFUSED (the draw reads stencil $lost)\$" &&
+        grep_text "$out" -q "^pi5 gl_test: case 67 fbods: REFUSED (the draw reads depth $lost)\$"; then
         ok "the fixture: six verdicts, 4 PASS, 59 and 67 refused by name, exit 0"
     else
         no "the fixture (exit $rc)"

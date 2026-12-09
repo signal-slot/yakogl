@@ -9,6 +9,18 @@
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-es2-regress-selftest.sh
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory (synthetic files are never written to /tmp)}"
 [ -d "$TMPDIR" ] || { echo "TMPDIR is not a directory" >&2; exit 2; }
@@ -82,7 +94,7 @@ expect() {
     shift 3
     out=$(python3 -I "$TOOL" "$@" 2>&1)
     rc=$?
-    if [ "$rc" = "$want" ] && printf '%s\n' "$out" | grep -q -e "$pat"; then
+    if [ "$rc" = "$want" ] && grep_text "$out" -q -e "$pat"; then
         echo "ok   $name"
     else
         echo "FAIL $name (exit $rc, want $want, pattern '$pat')"

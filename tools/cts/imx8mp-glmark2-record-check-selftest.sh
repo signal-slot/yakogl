@@ -43,7 +43,7 @@ expect() {
     local what=$1 rc=$2 pat=$3 out got
     shift 3
     out=$(run "$@"); got=$?
-    if [ "$got" = "$rc" ] && { [ -z "$pat" ] || printf '%s\n' "$out" | grep -qE -- "$pat"; }; then ok "$what"
+    if [ "$got" = "$rc" ] && { [ -z "$pat" ] || grep -qE -- "$pat" <<<"$out"; }; then ok "$what"
     else bad "$what (exit $got)"; printf '%s\n' "$out" | sed 's/^/     /'; fi
 }
 # The record name's sha8 is the image sha256's first 8 digits (board.sh:
@@ -78,7 +78,7 @@ fresh; echo "open /dev/t${M}tyUSB3" >> "$R/console.log"; expect "/dev/tty" 1 'tt
 fresh; echo "root${A}board" >> "$R/console.log"; expect "user@host" 1 'login' "$R"
 fresh; echo "uname selftest-host" >> "$R/console.log"; expect "host name" 1 'host-name' "$R"
 fresh; echo "192${D}0${D}2${D}9" >> "$R/console.log"; out=$(run "$R")
-if printf '%s' "$out" | grep -q '192[.]0[.]2'; then bad "hit text printed"; else ok "hit text never printed"; fi
+if grep -q '192[.]0[.]2' <<<"$out"; then bad "hit text printed"; else ok "hit text never printed"; fi
 
 # --scene: the one-record-per-scene layout of imx8mp-glmark2-dumps.sh
 # (<stamp>-<label>-<sha8>/ with <label>.png, meta.txt, a console log)

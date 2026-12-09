@@ -339,7 +339,7 @@ Hit any key to stop autoboot:  0
 STM32MP> @LINE@'
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: undo: nothing persistent; run bootcmd boots ST Linux' 'mp2z: go 0xa0000000' \
     '*** Booting Zephyr OS build selftest ***' 'mp2_hello: PASS: hello from 198.51.100.99' 'mp2: lifetime: PSCI SYSTEM_RESET at 1234 ms'
-  printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.done"
+  head -5 <<<"$BOOTLOG"; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.done"
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: undo: nothing persistent; run bootcmd boots ST Linux' 'mp2z: refused: ext4load failed' \
     'mp2z: back to bootcmd' 'Starting kernel ...'; } > "$F/console.refused"
 chmod +x "$F"/bin/* "$S"/fakebin/*

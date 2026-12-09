@@ -55,7 +55,7 @@ cc -O1 -std=c11 "${inc[@]}" tools/v3d/cl_golden.c tools/v3d/cl_golden_mesa.c -lm
 
 out=$("$dir/cl_golden" 2>&1)
 status=$?
-printf '%s\n' "$out" | grep -E 'FAIL|packets and records' | head -20
+grep -m20 -E 'FAIL|packets and records' <<<"$out"
 line=$(printf '%s\n' "$out" | grep -E '^cl_golden: [0-9]+ cases run \(planned [0-9]+\), [0-9]+ failed$' | tail -n 1)
 if [ "$status" -ne 0 ] || [ -z "$line" ]; then
   echo "cl_golden: exit $status, ${line:-no result line}"

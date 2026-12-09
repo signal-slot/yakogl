@@ -38,7 +38,7 @@ tally() {
     OUT=$(cd "$FIX" && python3 -I "$TALLY" "$@" 2>"$e"); RC=$?
     ERR=$(cat "$e"); rm -f "$e"
 }
-has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
+has() { grep -qF -- "$1" <<<"$OUT"; }
 hasnt() { ! has "$1"; }
 last_is() { [ "$(printf '%s\n' "$OUT" | tail -1)" = "$1" ]; }
 rc_is() { [ "$RC" -eq "$1" ]; }

@@ -18,6 +18,18 @@
 # Exit status: 0 `done` and every check passed, 1 no end line (truncated log),
 # 2 usage, 3 a FAIL line or a failed check.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 
 if [ $# -ne 1 ] || [ ! -r "$1" ]; then
     echo "usage: verdicts.sh <console.log>" >&2
@@ -43,15 +55,15 @@ fi
 
 nodes=$(printf '%s\n' "$lines" | grep -c '^rpi5_dtb: node ')
 gpu=no
-if printf '%s\n' "$lines" | grep '^rpi5_dtb:   compatible ' | grep -q 'v3d'; then
+if grep_text "$(grep_text "$lines" '^rpi5_dtb:   compatible ')" -q 'v3d'; then
     gpu=yes
 fi
 
 end=missing
-if printf '%s\n' "$lines" | grep -q '^rpi5_dtb: done$'; then
+if grep_text "$lines" -q '^rpi5_dtb: done$'; then
     end=done
 else
-    f=$(printf '%s\n' "$lines" | grep '^rpi5_dtb: FAIL' | head -n 1)
+    f=$(grep_text "$lines" -m1 '^rpi5_dtb: FAIL')
     if [ -n "$f" ]; then
         end=$(printf '%s\n' "$f" | sed 's/^rpi5_dtb: //')
     fi
