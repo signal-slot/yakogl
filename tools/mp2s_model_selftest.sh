@@ -27,7 +27,7 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 out=$(python3 -I "$model") || bad "the real design failed: $out"
 echo "$out"
 grep -Eq '^model: .*: [0-9]+ traces$' <<<"$out" || bad "no trace count"
-[ "$(echo "$out" | grep -c '^I[1-4] ok\|^F  ok')" = 5 ] || bad "not five ok verdicts"
+[ "$(grep -c '^I[1-4] ok\|^F  ok' <<<"$out")" = 5 ] || bad "not five ok verdicts"
 grep -q counterexample <<<"$out" && bad "real design printed a counterexample"
 
 check_mutant() { # name invariant
