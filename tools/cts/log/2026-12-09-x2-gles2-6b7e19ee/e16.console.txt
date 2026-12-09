@@ -1,0 +1,829 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Armadillo-X2 console (UART2) of entry e16 of tools/cts/imx8mp-full-tree.txt at 6b7e19ee: what the image printed, without its yk-record lines (README.md)
+sample: build tree=6b7e19ee6 table=6c5b8a70
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+deqp: selector 16
+deqp: case filter 'dEQP-GLES2.functional.texture.specification.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+I: osal(gc): ready
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_alpha'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance_alpha'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgb'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgba'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.a8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.l8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.la88_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb565_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgb888_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba4444_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba5551_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_teximage2d.rgba8888_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.a8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.l8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.la88_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb565_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgb888_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba4444_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba5551_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_texsubimage2d.rgba8888_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_0'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_3'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_5'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_6'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_7'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_9'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.2d_9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_0'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_3'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_5'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_6'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_7'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_9'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.random_teximage2d.cube_9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_4_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_4_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_l8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgb888_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba4444_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.2d_rgba8888_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_4_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_4_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_l8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgb888_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba4444_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.teximage2d_align.cube_rgba8888_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_1_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_l8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgb888_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba4444_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.2d_rgba8888_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_1_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_l8_63_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgb888_39_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba4444_51_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_1'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_2'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_4'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_8'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_align.cube_rgba8888_47_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.a8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.l8_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.la88_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb565_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgb888_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba16f_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba4444_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba5551_cube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_2d'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_cube'..
+deqp: Pass dEQP-GLES2.functional.texture.specification.texsubimage2d_empty_tex.rgba8888_cube
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        192/192 (100.0%)
+  Failed:        0/192 (0.0%)
+  Not supported: 0/192 (0.0%)
+  Warnings:      0/192 (0.0%)
+  Waived:        0/192 (0.0%)
+deqp: done: 192 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 192 cases begun, 192 with a result, 0 without
+I: sample done (0): resetting the SoC?

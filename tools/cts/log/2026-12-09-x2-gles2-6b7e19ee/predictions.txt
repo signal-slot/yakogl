@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# x2 dEQP-GLES2 whole tree at 6b7e19ee: the prediction, written before the first jump
+written=2026-12-09T12:41Z (before the image was built; the first jump of the session is later)
+commit=6b7e19ee66468875740d61b56357a3fa4ee53438
+against=tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv (the i.MX8MP baseline, per entry)
+
+Predicted: every one of the 29 entries of tools/cts/imx8mp-full-tree.txt gives
+the baseline's counts (begun, passed, failed, notsup, other), no entry worse,
+no case without a result, no reset. The cases that are neither Pass nor
+NotSupported are the baseline's names: the texture.mipmap.cube.generate.*
+warnings of entry 14 and the rasterization.interpolation line warnings of
+entry 27. The NotSupported cases are the names of tools/cts/es2-accepted.txt
+and no other (entries 22 and 28).
+
+Read for it: `git log 64af0c76d..6b7e19ee6 -- src/gl src/vivante src/shaderc
+src/ir` (64af0c76 is the last whole X2 tree, run 2026-12-05, which equalled
+the baseline in every entry). What in it reaches a GC7000UL report-es2 build:
+- 014f681df lists GL_OES_depth24 on report-es2 builds. One case changes what
+  it asks: fbo.completeness.renderable.renderbuffer.depth.depth_component24
+  (entry 21) now expects the format renderable where it expected
+  GL_INVALID_ENUM. Predicted Pass (the Vivante back end stores it as the
+  D24S8 surface DEPTH24_STENCIL8 already uses); it is the one case of the
+  tree whose answer on the board is new, so entry 21 is where a difference
+  would show first.
+- 494c119d9 resets a context slot's render-into marks when a context starts.
+  A dEQP image has one context per boot: no change predicted.
+- 4bba247ee and a61bda8bd (float literals from the constant file): the
+  GC7000UL profile keeps immediates and the knob is off by default: no
+  change predicted.
+- the shaderc front end commits (b175c6645, e014137f4, a0f9faa4c,
+  ef6768f57, e1525680d) and the ir Origin commits are held by the host
+  tests of their own pull requests: no change predicted in entries 2-9.
+The other commits of the range are other back ends (PowerVR, V3D, Mali).

@@ -1,0 +1,1097 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Armadillo-X2 console (UART2) of entry e27 of tools/cts/imx8mp-full-tree.txt at 6b7e19ee: what the image printed, without its yk-record lines (README.md)
+sample: build tree=6b7e19ee6 table=6c5b8a70
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+deqp: selector 27
+deqp: case filter 'dEQP-GLES2.functional.draw.*,dEQP-GLES2.functional.attribute_location.*,dEQP-GLES2.functional.rasterization.*,dEQP-GLES2.functional.buffer.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+I: osal(gc): ready
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.post_link'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.post_link
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_attach'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_link'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.reattach'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.reattach
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.relink'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.relink
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.array_static_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_static_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.array_stream_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.array_stream_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.high_3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.high_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.low_3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.low_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.middle_3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.middle_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.partial_specify.whole_4'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.partial_specify.whole_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.0'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.4'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.5'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.6'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.7'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.8'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.random.9'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.random.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_size'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_size
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.different_usage'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.different_usage
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.identical_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.identical_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.identical_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_1'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_2'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_3'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.recreate_store.random_4'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.recreate_store.random_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.use.index_array.array'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.array
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.use.index_array.element_array'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.use.index_array.element_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.use.vertex_array.array'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.array
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array'..
+deqp: Pass dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_0'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_1'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.first.first_17'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.first.first_17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.default_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.multiple_attributes'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_loop.single_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_loop.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.default_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.multiple_attributes'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.line_strip.single_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.line_strip.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.default_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.multiple_attributes'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.lines.single_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.lines.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.default_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.multiple_attributes'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.points.single_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.points.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.default_attribute'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_fan.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangle_strip.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_arrays.triangles.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_arrays.triangles.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_byte'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_short'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.buffer.index_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.unaligned_user_ptr.index_short'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.unaligned_user_ptr.index_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_byte'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_short'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.indices.user_ptr.index_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_loop.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_loop.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.line_strip.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.line_strip.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.lines.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.lines.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.points.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.points.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.points.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.points.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_fan.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_fan.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangle_strip.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangle_strip.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.default_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.default_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.multiple_attributes'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.multiple_attributes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.draw_elements.triangles.single_attribute'..
+deqp: Pass dEQP-GLES2.functional.draw.draw_elements.triangles.single_attribute
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.0'..
+deqp: Pass dEQP-GLES2.functional.draw.random.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.1'..
+deqp: Pass dEQP-GLES2.functional.draw.random.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.10'..
+deqp: Pass dEQP-GLES2.functional.draw.random.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.12'..
+deqp: Pass dEQP-GLES2.functional.draw.random.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.14'..
+deqp: Pass dEQP-GLES2.functional.draw.random.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.16'..
+deqp: Pass dEQP-GLES2.functional.draw.random.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.17'..
+deqp: Pass dEQP-GLES2.functional.draw.random.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.18'..
+deqp: Pass dEQP-GLES2.functional.draw.random.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.2'..
+deqp: Pass dEQP-GLES2.functional.draw.random.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.20'..
+deqp: Pass dEQP-GLES2.functional.draw.random.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.21'..
+deqp: Pass dEQP-GLES2.functional.draw.random.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.25'..
+deqp: Pass dEQP-GLES2.functional.draw.random.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.26'..
+deqp: Pass dEQP-GLES2.functional.draw.random.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.28'..
+deqp: Pass dEQP-GLES2.functional.draw.random.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.3'..
+deqp: Pass dEQP-GLES2.functional.draw.random.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.30'..
+deqp: Pass dEQP-GLES2.functional.draw.random.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.31'..
+deqp: Pass dEQP-GLES2.functional.draw.random.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.32'..
+deqp: Pass dEQP-GLES2.functional.draw.random.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.33'..
+deqp: Pass dEQP-GLES2.functional.draw.random.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.34'..
+deqp: Pass dEQP-GLES2.functional.draw.random.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.36'..
+deqp: Pass dEQP-GLES2.functional.draw.random.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.37'..
+deqp: Pass dEQP-GLES2.functional.draw.random.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.38'..
+deqp: Pass dEQP-GLES2.functional.draw.random.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.39'..
+deqp: Pass dEQP-GLES2.functional.draw.random.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.40'..
+deqp: Pass dEQP-GLES2.functional.draw.random.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.41'..
+deqp: Pass dEQP-GLES2.functional.draw.random.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.42'..
+deqp: Pass dEQP-GLES2.functional.draw.random.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.43'..
+deqp: Pass dEQP-GLES2.functional.draw.random.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.44'..
+deqp: Pass dEQP-GLES2.functional.draw.random.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.45'..
+deqp: Pass dEQP-GLES2.functional.draw.random.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.46'..
+deqp: Pass dEQP-GLES2.functional.draw.random.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.47'..
+deqp: Pass dEQP-GLES2.functional.draw.random.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.48'..
+deqp: Pass dEQP-GLES2.functional.draw.random.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.49'..
+deqp: Pass dEQP-GLES2.functional.draw.random.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.50'..
+deqp: Pass dEQP-GLES2.functional.draw.random.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.51'..
+deqp: Pass dEQP-GLES2.functional.draw.random.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.52'..
+deqp: Pass dEQP-GLES2.functional.draw.random.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.56'..
+deqp: Pass dEQP-GLES2.functional.draw.random.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.58'..
+deqp: Pass dEQP-GLES2.functional.draw.random.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.59'..
+deqp: Pass dEQP-GLES2.functional.draw.random.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.6'..
+deqp: Pass dEQP-GLES2.functional.draw.random.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.61'..
+deqp: Pass dEQP-GLES2.functional.draw.random.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.62'..
+deqp: Pass dEQP-GLES2.functional.draw.random.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.63'..
+deqp: Pass dEQP-GLES2.functional.draw.random.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.65'..
+deqp: Pass dEQP-GLES2.functional.draw.random.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.67'..
+deqp: Pass dEQP-GLES2.functional.draw.random.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.69'..
+deqp: Pass dEQP-GLES2.functional.draw.random.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.70'..
+deqp: Pass dEQP-GLES2.functional.draw.random.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.71'..
+deqp: Pass dEQP-GLES2.functional.draw.random.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.8'..
+deqp: Pass dEQP-GLES2.functional.draw.random.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.draw.random.9'..
+deqp: Pass dEQP-GLES2.functional.draw.random.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_fan_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangle_strip_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.back_triangles_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_fan_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangle_strip_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.both_triangles_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_fan_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangle_strip_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.culling.front_triangles_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad'..
+deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse'..
+deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.basic_quad_reverse
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_full'..
+deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_full
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly'..
+deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.clipped_partly
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.fill_rules.projected'..
+deqp: Pass dEQP-GLES2.functional.rasterization.fill_rules.projected
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.line_loop_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip'..
+deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide'..
+deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.line_strip_wide
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines'..
+deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.basic.lines
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.lines_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.basic.triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.basic.triangles
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_loop_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.line_strip_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines'..
+deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide'..
+deqp: QualityWarning dEQP-GLES2.functional.rasterization.interpolation.projected.lines_wide
+  QualityWarning (Interpolation was calculated using projected coordinateds)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.interpolation.projected.triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.interpolation.projected.triangles
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.limits.points'..
+deqp: Pass dEQP-GLES2.functional.rasterization.limits.points
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.line_loop_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_loop_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.line_strip_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.line_strip_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.lines'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.lines_wide'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.lines_wide
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.points'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.points
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_fan'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_fan
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.triangle_strip'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangle_strip
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.rasterization.primitives.triangles'..
+deqp: Pass dEQP-GLES2.functional.rasterization.primitives.triangles
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        254/259 (98.1%)
+  Failed:        0/259 (0.0%)
+  Not supported: 0/259 (0.0%)
+  Warnings:      5/259 (1.9%)
+  Waived:        0/259 (0.0%)
+deqp: done: 254 passed, 0 failed, 0 not supported, 5 warnings, complete=1
+deqp: summary: 259 cases begun, 259 with a result, 0 without
+I: sample done (0): resetting the SoC?
