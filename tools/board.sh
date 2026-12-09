@@ -814,6 +814,10 @@ NB_RECORDS="records/$BOARD/netboot"
 # Which of the board's `who` sessions are this run's own (common_prechecks).
 # shellcheck source=tools/board-session-lib.sh
 . "$HERE/board-session-lib.sh"
+# The config.txt lines of a Pi's kernel= boot (pi4_config; also written into the
+# boot partition tools/rpi5/boot-partition.sh builds).
+# shellcheck source=tools/rpi5/boot-config.sh
+. "$HERE/rpi5/boot-config.sh"
 
 # ---- x2: every blocking command is bounded and every step logged ------------------
 # A board session once hung for hours at an unknown step. On x2 each ssh, scp,
@@ -2107,12 +2111,7 @@ pi4_prechecks() {
 # pi4_config KERNEL: the configuration that boots KERNEL, the same lines for a
 # tryboot (tryboot.txt) and for the permanent default (config.txt)
 pi4_config() {
-    printf '%s\n' '[all]' "kernel=$1"
-    [ "$BOARD" = pi5 ] || printf '%s\n' arm_64bit=1   # ignored by the Pi 5's firmware
-    printf '%s\n' enable_uart=1 uart_2ndstage=1
-    if [ -n "$BOARD_HDMI_TIMINGS" ]; then
-        printf '%s\n' hdmi_group=2 hdmi_mode=87 "hdmi_timings=$BOARD_HDMI_TIMINGS"
-    fi
+    rpi_boot_config "$BOARD" "$1" "$BOARD_HDMI_TIMINGS"
 }
 
 # pi4_timings_check: BOARD_HDMI_TIMINGS goes into tryboot.txt / config.txt as it
