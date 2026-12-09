@@ -224,3 +224,9 @@ run: sh tools/cts/x2-console-split-selftest.sh
 # --check on purpose and are not listed.
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
+
+# tools/cts/slices-unnamed-selftest.sh: slices.py state --cases Unnamed names
+# the mustpass cases no slice names (a row that aborted wrote no slice), on
+# synthetic slices. Host only.
+row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
+run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
