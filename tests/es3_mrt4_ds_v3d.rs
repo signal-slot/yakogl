@@ -15,6 +15,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_ds_v3d
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2"), feature = "test-knobs"))]
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
+
 #![cfg(all(
     feature = "host-test",
     feature = "test-knobs",

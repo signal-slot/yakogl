@@ -24,6 +24,8 @@
 //!
 //! Run: cargo test --test es3_mrt4_rg16f_pvr --features
 //! host-test,gpu-powervr,shaderc-online,test-knobs
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
 
 #![cfg(all(
     feature = "host-test",
