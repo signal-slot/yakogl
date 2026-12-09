@@ -133,7 +133,8 @@ fn group_dsts(g: &Group) -> [Option<Operand>; 2] {
 /// A two-output program taken apart: the bytes before its first
 /// tile-buffer store sequence (everything that computes the outputs and
 /// writes the pixel output registers), the pixel output registers that
-/// prefix writes, and per `st.tiled`, in order, (the temporary stored, the
+/// prefix writes, and per `st.tiled`, in order, (the temporary whose dword
+/// is moved after the address pair and stored, the
 /// shared register of the buffer's address pair, the dword's offset
 /// register).
 struct Split {
@@ -170,7 +171,19 @@ fn split(image: &[u8]) -> Split {
         let s = group_srcs(g);
         let (data, addr) = (s[0].expect("data in s0"), s[3].expect("address in s3"));
         assert_eq!(data.bank, TEMP, "a stored dword comes from a temporary");
+        /* the stored dword sits in the register after the address pair, as
+         * pco lays it out and the BXS-4-64 reads it (tests/pvr_tb_spill_layout.rs) */
+        assert_eq!(data, Operand { bank: addr.bank, index: addr.index + 2 }, "the data after the address pair");
         assert_eq!(names(&gs[i + 1].1), ["wdf"], "a wdf drains each store");
+        /* ... moved there from the temporary the outputs' code left it in */
+        let mov = gs[cut..i]
+            .iter()
+            .rev()
+            .find(|(_, g)| group_dsts(g)[0] == Some(data))
+            .expect("the move of the stored dword");
+        assert_eq!(names(&mov.1), ["mbyp"], "the stored dword is moved, not computed");
+        let data = group_srcs(&mov.1)[0].expect("the moved temporary");
+        assert_eq!(data.bank, TEMP, "a stored dword comes from a temporary");
         let add = gs[..i]
             .iter()
             .rev()

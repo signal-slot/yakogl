@@ -654,10 +654,15 @@ fn run_binary_decoded(
                 temp.insert(d.index, v);
             }
             /* `st.tiled` (`assemble::build_st_tiled`, pco's `st_immbl_tiled`):
-             * one dword from s0 to the 64-bit address in the pair
-             * `srcseladd` selects, under the mask in `srcmask`'s slot.
-             * Recorded in order ([`take_tile_stores`]); nothing reads the
-             * tile buffer back here. Only the form the builder emits runs. */
+             * one dword to the 64-bit address in the pair `srcseladd`
+             * selects, under the mask in `srcmask`'s slot. The dword is the
+             * register after the address pair, as the BXS-4-64 takes it
+             * (an AM62P probe at d3c73651) and as pco lays it out (`vec
+             * {lo, hi, data}`); a `srcseldata` naming any other register is
+             * refused, since the hardware would store that third register
+             * instead. Recorded in order ([`take_tile_stores`]); nothing
+             * reads the tile buffer back here. Only the form the builder
+             * emits runs. */
             "st" | "st.tiled" if r.variant().name == "st_immbl_tiled" => {
                 if g.hdr.get("rpt").unwrap_or(1) != 1 || r.get("burstlen") != Some(1) {
                     return Err("an st.tiled other than one dword, unrepeated".into());
@@ -669,9 +674,13 @@ fn run_binary_decoded(
                     all.get(i).copied().flatten().ok_or(format!("st.tiled whose {f} slot s{i} is empty"))
                 };
                 let a = slot("srcseladd")?;
+                let after = Operand { bank: a.bank, index: a.index + 2 };
+                if slot("srcseldata")? != after {
+                    return Err("an st.tiled whose data is not the register after its address pair".into());
+                }
                 let lo = read(a, &temp, &vtx)?;
                 let hi = read(Operand { bank: a.bank, index: a.index + 1 }, &temp, &vtx)?;
-                let data = read(slot("srcseldata")?, &temp, &vtx)?;
+                let data = read(after, &temp, &vtx)?;
                 let mask = read(slot("srcmask")?, &temp, &vtx)?;
                 TILE_STORES.with(|c| c.borrow_mut().push((u64::from(hi) << 32 | u64::from(lo), data, mask)));
             }

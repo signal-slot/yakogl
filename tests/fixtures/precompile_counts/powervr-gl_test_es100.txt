@@ -77,7 +77,7 @@ es300/inst.vert: rows=1 code_bytes=264
 es300/inst2.vert: rows=1 code_bytes=72
 es300/mrt2.frag: rows=4 code_bytes=680
 es300/mrt2.vert: rows=1 code_bytes=64
-es300/mrt3.frag: rows=4 code_bytes=720
+es300/mrt3.frag: rows=4 code_bytes=736
 es300/mrt3.vert: rows=1 code_bytes=24
 es300/texsize.frag: rows=6 code_bytes=4344
 es300/uniloop.frag: rows=6 code_bytes=4912
