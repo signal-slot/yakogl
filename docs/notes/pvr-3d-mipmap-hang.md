@@ -577,14 +577,20 @@ all 30 cases of image 21 pass in under 0.05 s.
 
 Checked in the tree at the tip, before any board run of the new table.
 
-- **Native 3D textures exist, and are off by default.** Section 8's fix (a)
+- **Native 3D textures exist, and are on by default.** Section 8's fix (a)
   landed as `e179ad48` (NPOT level twiddle, integer and textureGrad volumes)
-  and `e90122b8` (BASE_LEVEL, MAX_LEVEL, MIN_LOD, MAX_LOD). But
-  `src/shaderc/mod.rs:339` has `PVR_NATIVE_3D_DEFAULT = 0`, so a stock image
-  still samples a 3D texture as the level-0 slice grid. Only an image built
-  with `CONFIG_DEQP_PVR_NATIVE_3D=1` (`DEQP_PVR_NATIVE_3D=1` for
-  `tools/cts/am62p-deqp-images.sh`) takes the native path.
+  and `e90122b8` (BASE_LEVEL, MAX_LEVEL, MIN_LOD, MAX_LOD).
+  `src/shaderc/mod.rs:346` has `PVR_NATIVE_3D_DEFAULT: i32 = 1`, and
+  `driver/samples/zephyr/deqp/Kconfig:138-142` (`DEQP_PVR_NATIVE_3D`) defaults
+  to -1, "the library's default". An image built without `DEQP_PVR_NATIVE_3D`
+  therefore takes the native path; `DEQP_PVR_NATIVE_3D=0` (or the host's
+  `YAKOGL_PVR_NATIVE_3D=0`) turns it off and gives the level-0 slice grid.
   `tests/pvr_native3d_sampler_words.rs` pins that path's sampler words.
+- **Program size.** The `linear_mipmap_linear` program is one 3D `smp` of 77
+  instruction groups since `6bca8839b` (exact plane gradients for perspective
+  varyings); 48 groups only when the vertex shader writes a constant W
+  (`tests/es3_pvr_3d_groups.rs`: `MAX_GROUPS` 48, and a bound of 96 with the
+  gradients).
 - **Host A/B.** `tools/cts/host-deqp-run.sh --native-3d=0` and `--native-3d=1`
   on the 3D families changed no case's status; no case crashed or ran over
   60 s.
