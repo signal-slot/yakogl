@@ -340,6 +340,8 @@ entry in the list stops the run (exit 2) with the same message as before.
 | `stm32mp257f-dk deqp` | the three of every image; no `IMX8MP_OUT`, no `DEQP_STAGE1`: its stage 1 is the DK's own, `DEQP_STAGE1_DK` (no `deps.toml` entry), which the stage checks itself (exit 2 when missing) |
 | `x2 gles3` | the three of every image and `IMX8MP_OUT`; no `DEQP_STAGE1`: its stage 1 is the gles3 one, `DEQP_STAGE1_GLES3` (default `$IMX8MP_OUT/deqp-stage1-gles3`, not a `deps.toml` entry), which the stage checks itself (exit 2 when missing) |
 
+When the X2 console reaches a lent task machine only through the lease's console tool, the runner's per-entry `console.txt` can hold parts of its neighbours. `tools/cts/x2-console-split.py <capture> <record-dir>` rebuilds each entry's `console.txt` from one continuous capture (cut at the `sysrq: Trigger a crash` jump lines, matched to the runs by `deqp: selector N`; it refuses on a count or selector mismatch and leaves `meta.txt`, `snvs.txt` and `kexec.log` alone). Its self-test is `tools/cts/x2-console-split-selftest.sh`.
+
 `board-stage.sh x2` takes the sets `common`, `deqp` and `gles3`. `x2 ms4` is
 refused with exit 2 (the 4x multisample tree is the AM62P's), as is any other
 board or set name (the usage line); `imx8mp gles3` and `pi4 gles3` stay
