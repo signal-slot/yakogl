@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-09-x2-gles3-05769bf2-rows73-78: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.format.sized.2d_array.rg32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rg32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32i_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32i_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32ui_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32ui_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32i_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32i_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32ui_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32ui_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rg32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rg32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32i_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32i_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32ui_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgb32ui_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32f_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32f_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32i_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32i_pot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32ui_npot	Fail	-	
+dEQP-GLES3.functional.texture.format.sized.3d.rgba32ui_pot	Fail	-	
