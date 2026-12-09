@@ -83,7 +83,7 @@ v3d-fbo-render-color	dEQP-GLES3.functional.fbo.render.*		d3c73be59
 v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.blit.*		f24b0b6ff
 #
 # ---- texture ----
-RC5-shadow	dEQP-GLES3.functional.texture.shadow.*
+RC5-shadow	dEQP-GLES3.functional.texture.shadow.*		186be0e57
 RC2-format-rgba32f	dEQP-GLES3.functional.texture.format.*		e715a4911
 v3d-texture-mipmap	dEQP-GLES3.functional.texture.mipmap.*		5a06b43dc
 v3d-texture-specification	dEQP-GLES3.functional.texture.specification.*		e715a4911
