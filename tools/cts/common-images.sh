@@ -5,7 +5,7 @@
 # The common set's images for one board: one Zephyr image per row of
 # tools/cts/common-tree.txt, from this checkout as it is.
 #
-#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]
+#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|reterminal|pi5|imx8mp> <table> <img-dir> [LABEL...]
 #
 # <table>    common-tree.txt's form: "# image <LABEL>: ..." and then one line
 #            naming what to build (glmark2, gl_test).
@@ -122,7 +122,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
-[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]"
+[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|reterminal|pi5|imx8mp> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
 case "$BOARD" in
@@ -134,7 +134,7 @@ imx8mp)
     ZBOARD=verdin_imx8mp/mimx8ml8/a53
     ARM=(-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y)
     MARKER='gc_wdog_arm: armed' ;;
-pi4)
+pi4 | reterminal)   # a CM4: the Pi 4's images
     ZBOARD=rpi_4b
     ARM=()
     MARKER='board: PM watchdog resets' ;;
@@ -144,7 +144,7 @@ pi5)
     # (CONFIG_YAKOGL_GPU_V3D71) comes from the samples' boards/rpi_5.conf
     ARM=(-DYAKOGL_WERROR=ON)
     MARKER='board: PM watchdog resets' ;;   # rpi_wdog.c, shared with the Pi 4
-*) die "board must be am62p, pi4, pi5 or imx8mp, not '$BOARD'" ;;
+*) die "board must be am62p, pi4, reterminal, pi5 or imx8mp, not '$BOARD'" ;;
 esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
 NEW_MARKER='board: watchdog armed'
@@ -180,7 +180,7 @@ row_args() {
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
-            pi4 | pi5) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
+            pi4 | reterminal | pi5) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
                  else ARGS+=("-DCONFIG_V3D_GL_TEST_CASE=$CASES"); fi ;;
             esac
         fi ;;

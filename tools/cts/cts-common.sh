@@ -10,7 +10,11 @@
 #   tools/cts/cts-common.sh [--dry-run] <board> run <img-dir> <outdir> [<earlier outdir>]
 #   tools/cts/cts-common.sh <board> tally <outdir> [<earlier outdir>]
 #
-# <board>  am62p | pi4 | pi5 | imx8mp, as tools/board.sh names them. The boot is
+# <board>  am62p | pi4 | reterminal | pi5 | imx8mp, as tools/board.sh names them
+#          (cm4 is the reterminal: the reTerminal, a CM4, takes the Pi 4's images
+#          and tryboot path; BOARD_HOST / BOARD_UART or RETERMINAL_HOST /
+#          RETERMINAL_UART / RETERMINAL_CONSOLE_LOG from the environment, records
+#          under records/reterminal). The boot is
 #          board.sh's default for the board (am62p uboot-tftp, pi4 tryboot,
 #          imx8mp uboot-tftp); BOARD_BOOT=kexec-dev picks the development
 #          route (the i.MX8MP's crash route), whose runs are never rows.
@@ -40,13 +44,14 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 TABLE=$HERE/common-tree.txt
 die() { echo "cts-common: $*" >&2; exit 2; }
-usage="usage: $0 [--dry-run] <am62p|pi4|pi5|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
+usage="usage: $0 [--dry-run] <am62p|pi4|reterminal|pi5|imx8mp> build <img-dir> [LABEL...] | run <img-dir> <outdir> [<earlier outdir>] | tally <outdir> [<earlier outdir>]"
 
 DRY=()
 [ "${1:-}" = --dry-run ] && { DRY=(--dry-run); shift; }
 [ $# -ge 3 ] || die "$usage"
 board=$1 verb=$2
-case "$board" in am62p | pi4 | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, pi5 or imx8mp, not '$board'" ;; esac
+[ "$board" = cm4 ] && board=reterminal
+case "$board" in am62p | pi4 | reterminal | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, reterminal (cm4), pi5 or imx8mp, not '$board'" ;; esac
 [ -f "$TABLE" ] || die "no $TABLE"
 
 in_rows() { # in_rows INDEX SPEC: SPEC like 0,2-3 (empty: every row), tools/board.sh's rule

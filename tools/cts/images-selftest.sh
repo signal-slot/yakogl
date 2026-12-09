@@ -712,6 +712,26 @@ absent "cts-common.sh pi5 run TREE_ROWS=1: does not ask for GM's" "GM.built" "$o
 out=$("$REPO_ROOT/tools/cts/cts-common.sh" pi5 run "$T/pi5r" "$T/pi5r-out" 2>&1)
 check "cts-common.sh pi5 run, every row: asks for GM's image first" "no $T/pi5r/GM.built" "$out"
 
+# the reTerminal (cm4): the Pi 4's images, run through board.sh reterminal; cm4 is its alias
+for b in reterminal cm4; do
+    out=$("$REPO_ROOT/tools/cts/cts-common.sh" --dry-run $b build "$T/rtc" GT 2>&1); rc=$?
+    [ "$rc" = 0 ] && ok "cts-common.sh --dry-run $b build: rc 0" || bad "cts-common.sh $b build: rc=$rc: $out"
+    check "cts-common.sh $b build: gl_test for rpi_4b (the Pi 4's image)" "GT gl_test -b rpi_4b" "$out"
+    out=$("$REPO_ROOT/tools/cts/cts-common.sh" --dry-run $b run "$T/rtc" "$T/rtc-out" 2>&1); rc=$?
+    [ "$rc" = 0 ] && ok "cts-common.sh --dry-run $b run: rc 0" || bad "cts-common.sh $b run: rc=$rc: $out"
+    check "cts-common.sh $b run: board.sh reterminal tree" "board.sh reterminal: tree: " "$out"
+    out=$("$REPO_ROOT/tools/cts/cts-baseline.sh" --dry-run $b build "$T/rtb" 2>&1); rc=$?
+    [ "$rc" = 0 ] && ok "cts-baseline.sh --dry-run $b build: rc 0" || bad "cts-baseline.sh $b build: rc=$rc: $out"
+    check "cts-baseline.sh $b build: the first group image" "BI: info" "$out"
+    out=$("$REPO_ROOT/tools/cts/cts-baseline.sh" --dry-run $b run "$T/rtb" "$T/rtb-out" 2>&1); rc=$?
+    [ "$rc" = 0 ] && ok "cts-baseline.sh --dry-run $b run: rc 0" || bad "cts-baseline.sh $b run: rc=$rc: $out"
+    check "cts-baseline.sh $b run: board.sh reterminal tree" "board.sh reterminal: tree: " "$out"
+done
+mkdir -p "$T/rtr"
+out=$(TREE_ROWS=1 "$REPO_ROOT/tools/cts/cts-common.sh" reterminal run "$T/rtr" "$T/rtr-out" 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "cts-common.sh reterminal run TREE_ROWS=1 without images: rc 2" || bad "cts-common.sh reterminal run: rc=$rc: $out"
+check "cts-common.sh reterminal run TREE_ROWS=1: asks for GT's image" "no $T/rtr/GT.built" "$out"
+
 # board-stage.sh stm32mp257f-dk deqp: the whole GLES2 table as one image, build
 # only. No DEQP_STAGE1 entry (the DK's stage 1 is DEQP_STAGE1_DK, checked by the
 # stage); the built image is held to the runner's limits (bootfs's free space,
