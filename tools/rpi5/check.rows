@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Pi 5 boot partition builder (docs/standalone-boot.md, "Raspberry Pi 5")
+# and its self-test: this directory claims every path under it for the tools
+# scope, and the loop over tools/check_selftests.py in tools/check.sh gives
+# boot-partition-selftest.sh its row there. tools/board.sh's pi5 arm sources
+# pi5-config.sh; board_selftest.sh, in the same scope, checks that use.
+scope: tools

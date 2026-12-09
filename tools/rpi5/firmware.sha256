@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Raspberry Pi 5 firmware files a boot partition of ours carries, pinned.
+# Source: https://github.com/raspberrypi/firmware, branch stable, commit
+# 12eeaa12865869b07db760f4bbb7507ec6f1976c (read 2026-12-07), directory boot/.
+# sha256sum format; the path is relative to boot/. The Pi 5 needs no
+# start4.elf, fixup4.dat or armstub: the boot loader is in the SPI EEPROM and
+# its own TF-A BL31 enters our image at EL2.
+# commit 12eeaa12865869b07db760f4bbb7507ec6f1976c
+652bb30ba94f47f17dc2e4ac5d1f63ddd72a21d3304a44be55c0caaf8e24de96  bcm2712-rpi-5-b.dtb
+b73210c9256ff4b4963365f9acc49c0f7449f17eeddf21355e23dd011da899ec  overlays/bcm2712d0.dtbo

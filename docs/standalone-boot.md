@@ -576,7 +576,7 @@ linked at 0x200000 and loaded there by the firmware (measured, U6).
 | Reading the result with no host: `uart10` (3-pin debug connector, 115200 8N1) on a serial console | **done** for `board.sh` (it reads the console); **untested** as a boot with no `board.sh` |
 | HDMI via the NanoKVM (1920x1080 screenshots) | confirmation only, never proof: **untested**, and no current image draws a verdict on HDMI |
 | Restoring Linux (remove `yakogl-default.bin`, `nodefault` / put back `config-linux.txt`) | **untested** on the Pi 5; the Pi 4's flow is the model |
-| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **todo** |
+| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **untested**: `tools/rpi5/boot-partition.sh <zephyr.bin>` assembles the partition directory (and, with `--image`, a FAT32 image file, never a device) from the firmware files pinned in `tools/rpi5/firmware.sha256` (`raspberrypi/firmware` commit `12eeaa12`: the DTB `bcm2712-rpi-5-b.dtb` and `overlays/bcm2712d0.dtbo`; no `start4.elf`, `fixup4.dat` or armstub) and a `config.txt` from the function `board.sh`'s pi5 arm uses; `tools/rpi5/boot-partition-selftest.sh` checks it offline against a stub firmware set. No board booted a partition it made |
 
 How the result is read when there is no host: the images print their record
 and end line (`v3d_clear: PASS`/`FAIL`, the deqp and gl_test end lines, a
