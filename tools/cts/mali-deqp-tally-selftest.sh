@@ -28,7 +28,7 @@ OUT=$(python3 -I "$HERE/mali-deqp-tally.py" --self-test 2>&1)
 RC=$?
 printf '%s\n' "$OUT"
 [ "$RC" -eq 0 ] || { echo "mali-deqp-tally-selftest: self-test exited $RC" >&2; exit 1; }
-if printf '%s\n' "$OUT" | grep -qxE '[1-9][0-9]* checks passed'; then
+if grep -qxE '[1-9][0-9]* checks passed' <<<"$OUT"; then
     exit 0
 fi
 echo "mali-deqp-tally-selftest: no 'N checks passed' line" >&2

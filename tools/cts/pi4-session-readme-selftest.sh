@@ -34,7 +34,7 @@ cp "$D"/session/*.tally.txt "$S/"
 out=$(python3 -I "$PY" --commit "$SHA" --tree "$D/tree.txt" --times "$D/times.tsv" -o - "$S" 2>&1)
 rc=$?
 [ $rc -eq 0 ] && ok "README written" || bad "rc=$rc: $out"
-has() { printf '%s\n' "$out" | grep -qF -- "$1" && ok "$2" || bad "$2 (missing: $1)"; }
+has() { grep -qF -- "$1" <<<"$out" && ok "$2" || bad "$2 (missing: $1)"; }
 has "commit: $SHA" "commit line"
 has "rows 2-5 of" "row range of the re-split tree"
 has "(4 images: S1 S1a S1b S1c)" "images in tree order, A1 and Z9 (no tally) left out"
@@ -42,7 +42,7 @@ has "| 2 | S1 | 3 | 0 | 0 | 1 | - | - | - | STOPPED after 4 cases (dEQP ended th
 has "| 3 | S1a | 0 | 0 | 0 | 1 | 0.8 s | 0 | 0 | STOPPED after 1 cases (dEQP ended the session early) |" "one-case aborted image"
 has "| 4 | S1b | 5 | 0 | 0 | 0 | 3.0 s | 0 | 0 | DONE, all passed |" "finished image, own verdict"
 has "| 5 | S1c | 4 | 0 | 2 | 0 | - | - | - | complete |" "finished image without own verdict line"
-printf '%s\n' "$out" | grep -q 'incomplete (no complete' && bad "a stopped image is not 'incomplete'" || ok "no stopped image called incomplete"
+grep -q 'incomplete (no complete' <<<"$out" && bad "a stopped image is not 'incomplete'" || ok "no stopped image called incomplete"
 
 # S1 and its re-split parts: 4 + 1 + 5 + 6 results in the table rows
 sum=$(printf '%s\n' "$out" | awk -F'|' '/^\| [0-9]+ \|/ { t += $4 + $5 + $6 + $7 } END { print t }')
@@ -64,13 +64,13 @@ python3 -I "$PY" --commit "$SHA" --tree "$D/tree.txt" -o - "$S" >"$T/o" 2>&1 \
 # --causes: the section; an unknown label refused; no --causes = old bytes
 cp "$D"/session/*.tally.txt "$S/"
 cout=$(python3 -I "$PY" --commit "$SHA" --tree "$D/tree.txt" --times "$D/times.tsv" --causes "$D/causes.tsv" -o - "$S" 2>&1)
-chas() { printf '%s\n' "$cout" | grep -qxF -- "$1" && ok "$2" || bad "$2 (missing: $1)"; }
+chas() { grep -qxF -- "$1" <<<"$cout" && ok "$2" || bad "$2 (missing: $1)"; }
 chas '## Refusing cases' "causes: section written"
 chas '| image | case | cause | issue |' "causes: table header"
 chas '| S1 | dEQP-GLES3.x.y | target larger than tile memory \| 2048 | #12 |' "causes: row, pipe escaped"
 chas '| S1a | dEQP-GLES3.x.z | ETC2 cube not sampled | draft: V3D: ETC2 cube |' "causes: drafted title"
 chas '| S1c | dEQP-GLES3.q | job builder refused the draw | - |' "causes: no issue is '-'"
-printf '%s\n' "$cout" | head -n "$(wc -l < "$D/golden-no-causes.md")" | cmp -s - "$D/golden-no-causes.md" \
+head -n "$(wc -l < "$D/golden-no-causes.md")" <<<"$cout" | cmp -s - "$D/golden-no-causes.md" \
     && ok "causes: text above the section is the output without --causes" || bad "causes: prefix differs"
 python3 -I "$PY" --commit "$SHA" --tree "$D/tree.txt" --times "$D/times.tsv" -o - "$S" 2>&1 \
     | cmp -s - "$D/golden-no-causes.md" && ok "no --causes: output byte for byte as before" \
@@ -88,12 +88,12 @@ RS=$T/2026-12-reterminal-pi4-gles3-01234567-aborts2
 mkdir "$RS"; cp "$D"/session/*.tally.txt "$RS/"
 rout=$(python3 -I "$PY" --commit "$SHA" --tree "$D/tree.txt" --times "$D/times.tsv" -o - "$RS" 2>&1)
 RL='Measured on the reTerminal (CM4), BCM2711 / V3D 4.2, not on the Raspberry Pi 4.'
-printf '%s\n' "$rout" | grep -qxF -- "$RL" && ok "reterminal dir: README names the reTerminal (CM4)" || bad "reterminal dir: line missing"
-printf '%s\n' "$out" | grep -q 'reTerminal' && bad "pi4 dir: no reTerminal text" || ok "pi4 dir: no reTerminal text"
+grep -qxF -- "$RL" <<<"$rout" && ok "reterminal dir: README names the reTerminal (CM4)" || bad "reterminal dir: line missing"
+grep -q 'reTerminal' <<<"$out" && bad "pi4 dir: no reTerminal text" || ok "pi4 dir: no reTerminal text"
 printf '%s\n' "$rout" | grep -vxF -- "$RL" | sed 's/2026-12-reterminal-/2026-11-/' | diff -q - <(printf '%s\n' "$out") >/dev/null \
     && ok "reterminal README is the Pi 4 one plus the line (and the dir name)" || bad "reterminal README differs beyond the line and dir name"
 bout=$(python3 -I "$PY" --board reterminal --commit "$SHA" --tree "$D/tree.txt" -o - "$S" 2>&1)
-printf '%s\n' "$bout" | grep -qxF -- "$RL" && ok "--board reterminal on a Pi 4 named dir" || bad "--board reterminal"
+grep -qxF -- "$RL" <<<"$bout" && ok "--board reterminal on a Pi 4 named dir" || bad "--board reterminal"
 python3 -I "$PY" --self-test >/dev/null 2>&1 && ok "python --self-test" || bad "python --self-test"
 
 # --slice: a records directory of synthetic consoles becomes a slice
@@ -176,7 +176,7 @@ refused "a session word with a slash" "--session" --session ../x --labels S1b "$
 printf 'Seri%s : 10000000%s\n' al 4b1d2c3e >> "$SR/S1b.console.txt"
 refused "a slice check-redaction.py rejects" "check-redaction.py --files found" --session other --labels S1b "$SR"
 
-printf '%s\n' "$out" | grep -Eq '/home/|/Users/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' \
+grep -Eq '/home/|/Users/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' <<<"$out" \
     && bad "README names a private detail" || ok "README names no home path, address or tty"
 
 echo "pi4-session-readme selftest: $fail failed"

@@ -11,6 +11,18 @@
 # QualityWarning with an out-of-interval value, a Fail with a NaN, a
 # truncated log and a board console log (qpa: / qpa+ echo).
 set -eu
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/deqp-precision-values.py"
 fx="$here/testdata/deqp-precision-values"
@@ -21,13 +33,13 @@ has() {
   local f=$1 out; shift
   out=$(python3 -I "$tool" "$fx/$f") || fail "$f: exit status $?"
   for t in "$@"; do
-    printf '%s\n' "$out" | grep -qF -- "$t" || fail "$f: output lacks: $t"
+    grep_text "$out" -qF -- "$t" || fail "$f: output lacks: $t"
   done
 }
 lacks() {
   local f=$1 t=$2 out
   out=$(python3 -I "$tool" "$fx/$f") || fail "$f: exit status $?"
-  if printf '%s\n' "$out" | grep -qF -- "$t"; then fail "$f: output has: $t"; fi
+  if grep_text "$out" -qF -- "$t"; then fail "$f: output has: $t"; fi
 }
 
 # QualityWarning: a non-NaN value outside the interval
@@ -49,7 +61,7 @@ has console.log "outcome: QualityWarning" "out0 got 0.0 expected [0x1.000000p0, 
 
 # --all-elements lists the elements that are in bound as well
 out=$(python3 -I "$tool" --all-elements "$fx/nan-fail.qpa")
-printf '%s\n' "$out" | grep -qF "out1[0] got 0x1.000000p1 expected [0x1.000000p1, 0x1.000000p1]  ok" \
+grep_text "$out" -qF "out1[0] got 0x1.000000p1 expected [0x1.000000p1, 0x1.000000p1]  ok" \
   || fail "--all-elements lacks the in-bound element"
 
 # a Pass is not listed: exit 2 and a message when nothing is left
@@ -58,7 +70,7 @@ if python3 -I "$tool" "$fx/pass.qpa" >/dev/null 2>"${TMPDIR:-/tmp}/dpv.$$"; then
 fi
 rm -f "${TMPDIR:-/tmp}/dpv.$$"
 out=$(python3 -I "$tool" --include-pass "$fx/pass.qpa")
-printf '%s\n' "$out" | grep -qF "outcome: Pass" || fail "--include-pass lacks the Pass case"
+grep_text "$out" -qF "outcome: Pass" || fail "--include-pass lacks the Pass case"
 
 # an unreadable file is exit 2
 if python3 -I "$tool" "$fx/no-such.qpa" 2>/dev/null; then fail "missing file: expected exit 2"; fi

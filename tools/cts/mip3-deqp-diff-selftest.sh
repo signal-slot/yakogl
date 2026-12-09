@@ -15,7 +15,7 @@ check() { # name want-exit want-last-line extra-grep args...
   if [ "$rc" != "$want" ]; then echo "FAIL $name: exit $rc, want $want"; fail=1; return; fi
   if [ "$(printf '%s\n' "$out" | tail -n 1)" != "$last" ]; then
     echo "FAIL $name: last line: $(printf '%s\n' "$out" | tail -n 1)"; fail=1; return; fi
-  if [ -n "$grepx" ] && ! printf '%s\n' "$out" | grep -q -- "$grepx"; then
+  if [ -n "$grepx" ] && ! grep -q -- "$grepx" <<<"$out"; then
     echo "FAIL $name: no '$grepx'"; fail=1; return; fi
   echo "ok   $name"
 }

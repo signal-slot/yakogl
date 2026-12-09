@@ -345,7 +345,7 @@ EOF
 )
 state=$(board "$DISPLAY_OFF
 $STATE_CMD") || refuse "cannot read the board's state over ssh ($BOARD_HOST)"
-fact() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -1; }
+fact() { sed -n "/^$2=/{s///p;q;}" <<<"$1"; }
 off_lines() { printf '%s\n' "$1" | sed -n '/^off<<$/,/^>>$/p' | sed '1d;$d'; }
 state_check() { # <state> <prefix of the refusal>
 	local off

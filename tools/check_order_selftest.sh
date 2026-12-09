@@ -37,14 +37,14 @@ check() {
 has() {
   checks_ran
   local rc
-  printf '%s\n' "$3" | grep -qE -- "$2"
+  grep -qE -- "$2" <<<"$3"
   rc=$?
   check "$1" "$rc"
   [ "$rc" -eq 0 ] || printf '%s\n' "$3" | tail -20 | sed 's/^/    /'
 }
 hasnt() {
   checks_ran
-  ! printf '%s\n' "$3" | grep -qE -- "$2"
+  ! grep -qE -- "$2" <<<"$3"
   check "$1" $?
 }
 mkdir -p build/check || exit 2

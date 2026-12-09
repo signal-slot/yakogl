@@ -45,8 +45,8 @@ deqp: summary: 6 cases begun, 6 with a result, 0 without'
 
 # tally <file> -> $OUT, $RC
 tally() { OUT=$(python3 "$TALLY" "$1" 2>&1); RC=$?; }
-has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
-hasre() { printf '%s\n' "$OUT" | grep -Eq -- "$1"; }
+has() { grep -qF -- "$1" <<<"$OUT"; }
+hasre() { grep -Eq -- "$1" <<<"$OUT"; }
 rc_is() { [ "$RC" -eq "$1" ]; }
 failing() { printf '%s\n' "$OUT" | grep -E '^(Fail|Crash) '; }
 names_exact() { [ "$(failing)" = "$want" ]; }
@@ -84,7 +84,7 @@ chk "CRLF + NUL: the same failing names, no CR in them" names_exact
 
 # (c) Linux / U-Boot lines between dEQP lines: the watchdog reset the SoC
 # mid-run and the next boot's output landed inside the capture.
-HEAD3=$(printf '%s\n' "$CASES" | head -3)
+HEAD3=$(head -3 <<<"$CASES")
 TAIL3=$(printf '%s\n' "$CASES" | tail -3)
 printf '%s\n%s\n%s\n%s\n' "$ZBOOT" "$HEAD3" "$LINUX" "$TAIL3" > "$D/interleaved-nosum.txt"
 tally "$D/interleaved-nosum.txt"

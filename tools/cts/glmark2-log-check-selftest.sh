@@ -70,9 +70,9 @@ run() { out=$(bash "$CHECK" "$@" 2>&1); rc=$?; }
 
 # leak <case>: no output line carries the scratch path or a c2 match.
 leak() {
-    if printf '%s\n' "$out" | grep -qF -- "$scratch"; then
+    if grep -qF -- "$scratch" <<<"$out"; then
         bad "$1: output carries the log directory's path"
-    elif printf '%s\n' "$out" | grep -qE -- "$RX"; then
+    elif grep -qE -- "$RX" <<<"$out"; then
         bad "$1: output carries text the redaction expression matches"
     else
         ok "$1: output has no path and no matched text"
@@ -85,8 +85,8 @@ show() { printf '%s\n' "$out" | sed 's/^/        | /'; }
 clean "$scratch/clean"
 run "$scratch/clean"
 if [ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "glmark2-log-check: ok" ] \
-   && printf '%s\n' "$out" | grep -qx 'c1 layout: ok (tally-table.txt, tally-results-row.txt, state-compare.txt)' \
-   && printf '%s\n' "$out" | grep -qx 'c2 redaction: ok (no match in 3 file(s))'; then
+   && grep -qx 'c1 layout: ok (tally-table.txt, tally-results-row.txt, state-compare.txt)' <<<"$out" \
+   && grep -qx 'c2 redaction: ok (no match in 3 file(s))' <<<"$out"; then
     ok "clean: exit 0, c1 ok, c2 ok over 3 files, ends on ok"
 else
     bad "clean: rc $rc"; show
@@ -97,8 +97,8 @@ leak clean
 clean "$scratch/nostate"
 rm "$scratch/nostate/state-compare.txt"
 run "$scratch/nostate"
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx 'c1 layout: FAIL missing state-compare.txt' \
-   && printf '%s\n' "$out" | grep -q '^c2 redaction: ok' \
+if [ "$rc" -eq 1 ] && grep -qx 'c1 layout: FAIL missing state-compare.txt' <<<"$out" \
+   && grep -q '^c2 redaction: ok' <<<"$out" \
    && [ "$(printf '%s\n' "$out" | tail -1)" = "glmark2-log-check: FAIL 1" ]; then
     ok "no state-compare.txt: exit 1, c1 names it, c2 ok, FAIL 1"
 else
@@ -113,9 +113,9 @@ hit() {
     clean "$dir"
     printf 'first\nsecond\nboard at %s now\n' "$3" >> "$dir/tally-table.txt"
     run "$dir"
-    if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx "  hit tally-table.txt:5 ($2; matched text masked)" \
-       && printf '%s\n' "$out" | grep -q '^c1 layout: ok' \
-       && printf '%s\n' "$out" | grep -qx 'c2 redaction: FAIL 1 line(s) in 1 file(s) match' \
+    if [ "$rc" -eq 1 ] && grep -qx "  hit tally-table.txt:5 ($2; matched text masked)" <<<"$out" \
+       && grep -q '^c1 layout: ok' <<<"$out" \
+       && grep -qx 'c2 redaction: FAIL 1 line(s) in 1 file(s) match' <<<"$out" \
        && [ "$(printf '%s\n' "$out" | tail -1)" = "glmark2-log-check: FAIL 1" ]; then
         ok "$1: exit 1, hit tally-table.txt:5 ($2), FAIL 1"
     else
@@ -137,9 +137,9 @@ mkdir -p "$dir/state/before"
 printf 'ok\nconsole on %s from %s\n' "$TTYUSB" "$LOGIN" > "$dir/state/before/dmesg.txt"
 printf 'ELF\000\001\002\nmac=%s\n' "$MAC" > "$dir/state/blob.bin"
 run "$dir"
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx '  hit state/before/dmesg.txt:2 (tty,login; matched text masked)' \
-   && printf '%s\n' "$out" | grep -qx '  hit state/blob.bin:2 (mac; matched text masked)' \
-   && printf '%s\n' "$out" | grep -qx 'c2 redaction: FAIL 2 line(s) in 2 file(s) match' \
+if [ "$rc" -eq 1 ] && grep -qx '  hit state/before/dmesg.txt:2 (tty,login; matched text masked)' <<<"$out" \
+   && grep -qx '  hit state/blob.bin:2 (mac; matched text masked)' <<<"$out" \
+   && grep -qx 'c2 redaction: FAIL 2 line(s) in 2 file(s) match' <<<"$out" \
    && [ "$(printf '%s\n' "$out" | tail -1)" = "glmark2-log-check: FAIL 1" ]; then
     ok "subdirectory and binary file: both hits found, two classes on one line named"
 else
@@ -152,7 +152,7 @@ dir="$scratch/name"
 clean "$dir"
 printf 'ssh to %s\n' "$IP" > "$dir/session-$IP.log"
 run "$dir"
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx '  hit session-\[masked\].log:1 (ipv4; matched text masked)'; then
+if [ "$rc" -eq 1 ] && grep -qx '  hit session-\[masked\].log:1 (ipv4; matched text masked)' <<<"$out"; then
     ok "file name with an address: named with the address masked"
 else
     bad "file name with an address: rc $rc"; show
@@ -165,8 +165,8 @@ clean "$dir"
 rm "$dir/tally-results-row.txt" "$dir/tally-table.txt"
 printf 'uart %s\n' "$TTYACM" >> "$dir/state-compare.txt"
 run "$dir"
-if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx 'c1 layout: FAIL missing tally-table.txt tally-results-row.txt' \
-   && printf '%s\n' "$out" | grep -q '^c2 redaction: FAIL' \
+if [ "$rc" -eq 1 ] && grep -qx 'c1 layout: FAIL missing tally-table.txt tally-results-row.txt' <<<"$out" \
+   && grep -q '^c2 redaction: FAIL' <<<"$out" \
    && [ "$(printf '%s\n' "$out" | tail -1)" = "glmark2-log-check: FAIL 2" ]; then
     ok "c1 and c2 both fail: FAIL 2, exit 1"
 else

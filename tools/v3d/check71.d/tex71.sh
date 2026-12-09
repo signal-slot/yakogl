@@ -126,7 +126,7 @@ done
 
 out=$("$dir/tex71_check" "$dir/refs.txt" 2>&1)
 status=$?
-printf '%s\n' "$out" | grep -E '^(FAIL|  |tex71: (.* compared|reference jobs|Mesa.s choice|not in))' | head -60
+grep -m60 -E '^(FAIL|  |tex71: (.* compared|reference jobs|Mesa.s choice|not in))' <<<"$out"
 line=$(printf '%s\n' "$out" | grep -E '^tex71: [0-9]+ of [0-9]+ checks, [0-9]+ failed$' | tail -n 1)
 if [ "$status" -ne 0 ] || [ -z "$line" ]; then
   echo "tex71: exit $status, ${line:-no result line}"

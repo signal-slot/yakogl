@@ -225,7 +225,7 @@ esac
 # gave YAKOGL_MSAA_FBO itself. Not part of the directory key: -es3 is this library's own.
 MSAA_ARGS=()
 if [ "$GPU" = powervr ] && [ "$MODULE" = gles3 ] &&
-   ! printf '%s\n' ${LIB_ARGS[@]+"${LIB_ARGS[@]}"} | grep -q '^-DYAKOGL_MSAA_FBO='; then
+   ! grep -q '^-DYAKOGL_MSAA_FBO=' <<<"$(printf '%s\n' ${LIB_ARGS[@]+"${LIB_ARGS[@]}"})"; then
     MSAA_ARGS=(-DYAKOGL_MSAA_FBO=ON)
 fi
 if [ "${#LIB_ARGS[@]}" -gt 0 ]; then

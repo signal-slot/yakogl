@@ -5,6 +5,18 @@
 # of both GC7000UL boards (Verdin 'board.sh imx8mp' lines and Armadillo-X2 'board.sh x2' lines):
 # sh tools/cts/imx8mp-gles3-sessions-selftest.sh   (host only, exit 0 when every check holds)
 set -eu
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 here=$(cd "$(dirname "$0")" && pwd)
 py="$here/imx8mp-gles3-sessions.py"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/sessions-selftest.XXXXXX")
@@ -340,7 +352,7 @@ python3 "$py" --x2 --record "$rec" --group-rates --board-slices "$x2slices" --ro
 # the existing default output is unchanged by the option (over the same frozen slices: the default glob of the live
 # tools/cts/log names two campaign commits, which the tool refuses, so that run would test nothing)
 out=$(python3 "$py" --record "$rec" --group-rates --board-slices "$x2slices") || fail "the default listing over the frozen slices exited nonzero"
-printf '%s\n' "$out" | grep -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
+grep_text "$out" -q 'Armadillo-X2 sessions' && fail "default output names the X2 listing"
 # measured per-entry times: an entry with its own back_after in a committed slice is estimated as exactly that time
 # and says so in rate_source; an entry without one keeps the group/assumed model and its source
 sl="$tmp/log/2026-12-imx8mp-gles3-x2-0123abcd-rows01-01"

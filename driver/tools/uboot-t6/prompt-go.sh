@@ -176,7 +176,7 @@ STATE="$T6_STATE_COMMON"'
 printf "boot_dev=%s\n" "$(findmnt -n -o SOURCE --target /boot 2>/dev/null || true)"
 printf "staged=%s\n" "$(sha256sum '"$STAGE_DIR/$NAME"' 2>/dev/null | cut -d" " -f1)"'
 facts=$(board "$WHO_REMOTE$STATE") || refuse "cannot read the board's facts over ssh ($BOARD_HOST)"
-fact() { printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -1; }
+fact() { sed -n "/^$1=/{s///p;q;}" <<<"$facts"; }
 
 case "$(fact compatible)" in *friendlyarm,nanopc-t6*) ;; *) refuse "$BOARD_HOST is not a NanoPC-T6: compatible '$(fact compatible)'" ;; esac
 [ "$(fact uid)" = 0 ] || refuse "$BOARD_HOST is not root (the reboot needs it)"
@@ -236,7 +236,7 @@ LOCK_WAIT=${LOCK_WAIT:-0}
 . "$K/board_lock.sh"
 
 fresh=$(board "$WHO_REMOTE$STATE") || refuse "cannot read the board's state again under the lock"
-fresh_fact() { printf '%s\n' "$fresh" | sed -n "s/^$1=//p" | head -1; }
+fresh_fact() { sed -n "/^$1=/{s///p;q;}" <<<"$fresh"; }
 [ "$(fresh_fact kexec_loaded)" = 0 ] || refuse "under the lock: a kexec image is loaded (/sys/kernel/kexec_loaded '$(fresh_fact kexec_loaded)')"
 [ "$(fresh_fact staged)" = "$sha" ] || refuse "under the lock: $STAGE_DIR/$NAME is no longer this image"
 [ -z "$(fresh_fact gpu_users)" ] || refuse "under the lock: processes hold the GPU device: $(fresh_fact gpu_users)"

@@ -27,13 +27,13 @@ check() { # name root want-exit pattern...
         return
     fi
     for pat in "$@"; do
-        if ! printf "%s\n" "$out" | grep -q -- "$pat"; then
+        if ! grep -q -- "$pat" <<<"$out"; then
             echo "FAIL $name: missing '$pat'"
             fail=1
             return
         fi
     done
-    if printf "%s\n" "$out" | grep -q "^[a-zA-Z]* UNRELATED"; then
+    if grep -q "^[a-zA-Z]* UNRELATED" <<<"$out"; then
         echo "FAIL $name: UNRELATED listed"
         fail=1
         return

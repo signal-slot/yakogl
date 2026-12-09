@@ -82,7 +82,7 @@ pos() { # pos <name> <kind> <line> <fragment that must not be echoed>
   local out rc=0
   out=$(run "$T/p.txt") || rc=$?
   [ "$rc" = 1 ] || fail "$1: exit $rc, want 1"
-  printf '%s\n' "$out" | grep -Eq ": $2\$" || fail "$1: no $2 finding: $out"
+  grep -Eq ": $2\$" <<<"$out" || fail "$1: no $2 finding: $out"
   case "$out" in *"$4"*) fail "$1: match echoed: $out" ;; esac
 }
 pos rfc2217 rfc2217 "console $BR/z:2001/0" "$BR"

@@ -86,7 +86,7 @@ mapfile -t list < <("$bin" --gm2-list)
 read -r -a want <<<"$scenes"
 args=(--size 800x600 -b ":nframes=$frames")
 for s in "${want[@]}"; do
-  printf '%s\n' "${list[@]}" | grep -qxF -- "$s" || die "no list entry '$s' (glmark2-host-v3d --gm2-list)"
+  grep -qxF -- "$s" <<<"$(printf '%s\n' "${list[@]}")" || die "no list entry '$s' (glmark2-host-v3d --gm2-list)"
   args+=(-b "$s")
 done
 last=${want[${#want[@]} - 1]}

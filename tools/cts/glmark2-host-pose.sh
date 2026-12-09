@@ -265,7 +265,7 @@ patch -p1 -s -f -d "$STAGE" < "$PATCH"
 
 # glmark2-host-ref.sh builds Mesa (when needed) and glmark2-es2-null, and draws
 # the first scene at wall time as a baseline.
-FIRST=$(printf '%s\n' "$SELECTED" | head -1 | cut -f1)
+FIRST=$(head -1 <<<"$SELECTED" | cut -f1)
 echo "== building through glmark2-host-ref.sh (baseline: $FIRST at wall time)"
 rc=0
 env -u GMREF_FIXED_DT_MS GLMARK2_SRC="$STAGE" bash "$REF" --out "$OUT/ref" --scenes "$FIRST" \

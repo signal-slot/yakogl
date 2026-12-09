@@ -20,6 +20,18 @@
 # report.py --date 2026-11-14, redact.py --check, es2-regress.py and acceptance.sh --date 2026-11-14.
 # Nothing is written into the repository. Needs TMPDIR (never /tmp), python3, git only if acceptance needs a root.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 : "${TMPDIR:?set TMPDIR to a directory (the scratch tree is never written to /tmp)}"
 HERE=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d "$TMPDIR/imx8mp-e2e.XXXXXX") || exit 2
@@ -45,26 +57,26 @@ echo "slices: $(echo "$D" | wc -l)"
 
 out=$(py $C/imx8mp-gles3-merge.py --check $D 2>&1); rc=$?
 echo "$out" | tail -1
-[ $rc -eq 0 ] && echo "$out" | grep -q '133 entries with a record: OK' || fail "merge --check rc=$rc"
+[ $rc -eq 0 ] && grep_text "$out" -q '133 entries with a record: OK' || fail "merge --check rc=$rc"
 
 out=$(py $C/imx8mp-gles3-report.py --date 2026-11-14 $D 2>&1); rc=$?
 echo "report: rc=$rc"
-[ $rc -eq 0 ] && ! echo "$out" | grep -q PARTIAL || fail "report rc=$rc"
+[ $rc -eq 0 ] && ! grep_text "$out" -q PARTIAL || fail "report rc=$rc"
 
 py $C/imx8mp-gles3-redact.py --check $C/log/*-imx8mp-gles3-* $C/log/*-imx8mp-es2-* >/dev/null 2>&1 || fail "redact --check"
 
 out=$(py $C/imx8mp-es2-regress.py $C/log/2026-11-imx8mp-es2-9bc82915 2>&1); echo "$out" | tail -1
-echo "$out" | grep -q '29/29 entries, 0 worse, 0 missing' || fail "es2-regress"
+grep_text "$out" -q '29/29 entries, 0 worse, 0 missing' || fail "es2-regress"
 
 # a broken campaign must fail: with one slice left out, merge --check names the entries without a record
 out=$(py $C/imx8mp-gles3-merge.py --check $(echo "$D" | sed 1d) 2>&1); rc=$?
-[ $rc -ne 0 ] && echo "$out" | grep -q 'no record' || fail "merge --check accepted a campaign with a slice missing (rc=$rc)"
+[ $rc -ne 0 ] && grep_text "$out" -q 'no record' || fail "merge --check accepted a campaign with a slice missing (rc=$rc)"
 
 # p1 needs a git root with a base commit: the scratch tree is committed once
 git init -q "$T" >/dev/null 2>&1
 git -C "$T" add -A >/dev/null 2>&1
 git -C "$T" -c user.name=t -c user.email=t@t.invalid commit -q -m base >/dev/null 2>&1
 acc=$(bash $C/imx8mp-gles3-acceptance.sh --date 2026-11-14 --since HEAD "$T" 2>&1); echo "$acc"
-echo "$acc" | grep -q '^summary: 8 ok, 0 FAIL of 8$' || fail "acceptance"
+grep_text "$acc" -q '^summary: 8 ok, 0 FAIL of 8$' || fail "acceptance"
 [ $fails -eq 0 ] && echo "e2e selftest: ok" || echo "e2e selftest: $fails FAIL"
 [ $fails -eq 0 ]

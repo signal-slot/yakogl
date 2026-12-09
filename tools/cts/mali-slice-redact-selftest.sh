@@ -39,10 +39,10 @@ if [ "$rc" = 0 ] && [ -z "$out" ]; then ok "clean fixture: exit 0, no output"; e
 out=$(python3 -I "$TOOL" "$DATA/dirty" 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "dirty fixture: exit 1" || bad "dirty fixture: exit $rc"
 for k in ipv4 ipv6 mac tailnet userhost serial-path uart usb-serial; do
-    printf '%s\n' "$out" | grep -Eq "^REDACT .+:[0-9]+: $k\$" && ok "dirty fixture: reports $k" || bad "dirty fixture: no $k"
+    grep -Eq "^REDACT .+:[0-9]+: $k\$" <<<"$out" && ok "dirty fixture: reports $k" || bad "dirty fixture: no $k"
 done
 [ "$(printf '%s\n' "$out" | grep -c '^REDACT ')" = 9 ] && ok "dirty fixture: 9 hits" || bad "dirty fixture: not 9 hits"
-if printf '%s\n' "$out" | grep -Eq '192\.0\.2|2001:db8|00:00:5e|ts\.net|root@|by-id|ttyUSB|EX000001'; then
+if grep -Eq '192\.0\.2|2001:db8|00:00:5e|ts\.net|root@|by-id|ttyUSB|EX000001' <<<"$out"; then
     bad "dirty fixture: a match was echoed"
 else
     ok "dirty fixture: no match echoed"
@@ -56,10 +56,10 @@ if [ "$rc" = 0 ] && [ -z "$out" ]; then ok "zephyr-clean: exit 0 (placeholders p
 out=$(python3 -I "$TOOL" "$DATA/zephyr-dirty" 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "zephyr-dirty: exit 1" || bad "zephyr-dirty: exit $rc"
 for k in mac ipv4 uboot-id; do
-    printf '%s\n' "$out" | grep -Eq "^REDACT .+console.txt:[0-9]+: $k\$" && ok "zephyr-dirty: reports $k" || bad "zephyr-dirty: no $k"
+    grep -Eq "^REDACT .+console.txt:[0-9]+: $k\$" <<<"$out" && ok "zephyr-dirty: reports $k" || bad "zephyr-dirty: no $k"
 done
 [ "$(printf '%s\n' "$out" | grep -c 'uboot-id')" = 4 ] && ok "zephyr-dirty: 4 uboot-id lines" || bad "zephyr-dirty: not 4 uboot-id lines"
-if printf '%s\n' "$out" | grep -Eq '192\.0\.2|00:00:5e|12345678|garbled'; then bad "zephyr-dirty: a match was echoed"; else ok "zephyr-dirty: no match echoed"; fi
+if grep -Eq '192\.0\.2|00:00:5e|12345678|garbled' <<<"$out"; then bad "zephyr-dirty: a match was echoed"; else ok "zephyr-dirty: no match echoed"; fi
 
 # The committed good slices (read-only) are clean.
 out=$(python3 -I "$TOOL" "$HERE"/testdata/mali-deqp/good/* 2>&1); rc=$?
@@ -78,7 +78,7 @@ if [ -r "$work/s/locked.txt" ]; then
     ok "unreadable file: skipped (running as a user that reads everything)"
 else
     err=$(python3 -I "$TOOL" "$work/s" 2>&1 >/dev/null); rc=$?
-    if [ "$rc" = 2 ] && printf '%s\n' "$err" | grep -q 'locked.txt'; then ok "unreadable file: exit 2, file named"; else bad "unreadable file: exit $rc: $err"; fi
+    if [ "$rc" = 2 ] && grep -q 'locked.txt' <<<"$err"; then ok "unreadable file: exit 2, file named"; else bad "unreadable file: exit $rc: $err"; fi
 fi
 
 # The home-path rule: a /home/<name> reports; a <redacted> name and a bare
@@ -94,8 +94,8 @@ mkdir -p "$work/hp" "$work/uc"
 } > "$work/hp/a.txt"
 out=$(python3 -I "$TOOL" "$work/hp" 2>&1); rc=$?
 if [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | grep -c '^REDACT ')" = 1 ] \
-   && printf '%s\n' "$out" | grep -Eq '^REDACT .+a\.txt:1: home-path$' \
-   && ! printf '%s\n' "$out" | grep -q 'root/logs'; then
+   && grep -Eq '^REDACT .+a\.txt:1: home-path$' <<<"$out" \
+   && ! grep -q 'root/logs' <<<"$out"; then
     ok "home-path: the home directory reports; <redacted>, bare and relative home pass, nothing echoed"
 else
     bad "home-path: exit $rc: $out"
@@ -111,10 +111,10 @@ zzuser=zz''user9
 } > "$work/uc/b.txt"
 out=$(python3 -I "$TOOL" --user "$zzuser" "$work/uc" 2>&1); rc=$?
 if [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | grep -c '^REDACT ')" = 3 ] \
-   && printf '%s\n' "$out" | grep -Eq '^REDACT .+b\.txt:1: user$' \
-   && printf '%s\n' "$out" | grep -Eq '^REDACT .+b\.txt:2: user$' \
-   && printf '%s\n' "$out" | grep -Eq '^REDACT .+b\.txt:2: userhost$' \
-   && ! printf '%s\n' "$out" | grep -q "$zzuser"; then
+   && grep -Eq '^REDACT .+b\.txt:1: user$' <<<"$out" \
+   && grep -Eq '^REDACT .+b\.txt:2: user$' <<<"$out" \
+   && grep -Eq '^REDACT .+b\.txt:2: userhost$' <<<"$out" \
+   && ! grep -q "$zzuser" <<<"$out"; then
     ok "--user NAME: the login reports as a word, beside userhost in user@host"
 else
     bad "--user NAME: exit $rc: $out"
@@ -122,7 +122,7 @@ fi
 
 out=$(env BOARD_USER="$zzuser" python3 -I "$TOOL" "$work/uc" 2>&1); rc=$?
 if [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | grep -c '^REDACT ')" = 3 ] \
-   && printf '%s\n' "$out" | grep -Eq ': user$'; then
+   && grep -Eq ': user$' <<<"$out"; then
     ok "BOARD_USER: the login name defaults from the environment"
 else
     bad "BOARD_USER default: exit $rc: $out"
@@ -130,7 +130,7 @@ fi
 
 out=$(env BOARD_USER=zz''other9 python3 -I "$TOOL" "$work/uc" 2>&1); rc=$?
 if [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | grep -c '^REDACT ')" = 1 ] \
-   && printf '%s\n' "$out" | grep -Eq ': userhost$' && ! printf '%s\n' "$out" | grep -Eq ': user$'; then
+   && grep -Eq ': userhost$' <<<"$out" && ! grep -Eq ': user$' <<<"$out"; then
     ok "BOARD_USER holding a name the slice does not: only userhost reports"
 else
     bad "BOARD_USER mismatch: exit $rc: $out"
