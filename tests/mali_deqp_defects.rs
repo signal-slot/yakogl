@@ -106,6 +106,8 @@ fn defects_pinned() {
         .expect("tools/mali/testdata")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
         .filter(|f| f.starts_with("deqp_defects_"))
+        /* the `deqp_defects_irindex_*` references are tests/mali_deqp_irdefect.rs's */
+        .filter(|f| !f.starts_with("deqp_defects_irindex_"))
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();

@@ -411,3 +411,61 @@ Run at the tip: 1 passed, 4 ignored. `cargo fmt --check` and `cargo clippy`
 > through `pair_lane` (or cache the pair as pending and refuse on re-entry),
 > plus a depth bound that returns a named `MaliError`. A crash ends every
 > later case of its process, so this goes first.
+
+## 8. `Defect(IrIndex)` in `nir_fs::operand`: an int uniform's float read by a lone product
+
+Plan #326, item `fix-irindex-defect`. HOST-ONLY: a whole-tree
+`tools/mali/deqp-host-measure.sh --cases tools/cts/gles2-mustpass.txt` run;
+each case's program was then replayed through `tests/mali_ref::compile_pair`
+with a temporary print at the site (not committed).
+
+**Cases** (`dEQP-GLES2.functional.`), all refused in the fragment compile:
+
+| Case | Lane that meets it | Reference |
+|---|---|---|
+| `shaders.random.comparison_ops.fragment.19` | `d.z * float(f)` (`uniform mediump int f`) | `deqp_defects_irindex_cmp19` |
+| `shaders.random.scalar_conversion.fragment.19` | `d.z * float(f * 1)` | same shape (inline in the test) |
+| `shaders.random.scalar_conversion.combined.19` | as `.fragment.19` | same shape (inline in the test) |
+| `fragment_ops.interaction.basic_shader.77` | `float(c) * a.x` (`uniform mediump int c`) | `deqp_defects_irindex_basic77` |
+
+**Site.** `nir_fs::operand`, the arm that reads `val[x]` of a leaf made
+before it is read. One of those leaves, `Leaf::IntLane` (an int uniform's
+float alone, `S32_TO_F32` then a narrowing), is made only at the colour's
+store, in `select` after the store's conversions. `pair_node` also makes it
+for an int uniform's float that is an operand of a lone (one-lane) `fmul`
+beside a varying's lane. That product is selected by `op` in the event loop,
+before the store, so its operand had no value yet: `Defect(IrIndex)`. The
+form check (`Pairs::note`, `ADMITTED`) skips a one-lane tree, so nothing had
+refused the form earlier.
+
+**Mesa's words.** Mesa does not narrow that product. It keeps it fp32 and
+narrows the result (`cmp19`):
+
+```text
+LD_VAR_BUF_IMM.f32.slot0.v4.src_f32.center.store.wait0 @r0:r1:r2:r3, r61^, index:0x0
+S32_TO_F32.discard r0, u2.w0
+FMA.f32 r0, r2^, r0^, 0x0.neg
+FADD.f32 r1.h0, r3^, 0x0.neg
+FADD.f32 r0.h0, r0^, 0x0.neg
+MKVEC.v2i16.wait0126 r2, r0^.h0, r1.h0
+```
+
+`basic77` is the same product on lane x (`FMA.f32 r0, r2^, r0^, 0x0.neg`
+with `S32_TO_F32.discard r2, u2.w0`).
+
+**Fix.** Making the leaf where the product reads it would compile the pair
+as an fp16 product, which is not Mesa's code. Reaching Mesa's bytes needs a
+new lowering of that shape (an fp32 product of an int uniform's float and a
+varying's fp32 lane, narrowed after). That lowering is not part of this fix.
+`operand` now gives `Leaf::IntLane` its own arm: a read before the value
+exists is `MaliError::FsOperandForm` ("a fragment shader operand of a form
+or in a place no reference draws"), not `Defect(IrIndex)`. No other path
+reads an `IntLane` before the store, so no shader that compiled before
+changes. The glmark2 verdicts do not move.
+
+**Test.** `tests/mali_deqp_irdefect.rs`: the two byte-compares are ignored,
+`refusals_pinned` pins the exact `FsOperandForm` text for each
+`deqp_defects_irindex_*` reference, and `no_measured_case_is_a_defect`
+compiles the four measured pairs and checks that none returns
+`Defect(IrIndex)`. `tests/mali_deqp_defects.rs`'s `defects_pinned` leaves
+the `deqp_defects_irindex_*` references to that test.
