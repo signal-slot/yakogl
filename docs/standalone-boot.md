@@ -44,12 +44,12 @@ boards on 2026-10-05; the records are
 
 ## Summary
 
-| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (**design, not run**) |
+| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (one boot run; the defaults not run) |
 |---|---|---|---|---|
 | The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition | a file in `/var/tmp/yakogl` on the eMMC's partition 5 (btrfs, subvolume `tmp`) |
 | What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` | U-Boot 2020.04-at30: `load mmc 2:5`, `go 0x60000000` |
-| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (to be written) |
-| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `board.sh x2 default <image> N` (to be written), only while ABOS's `upgrade_available` is 0 |
+| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (run on the board, 2026-12-08) |
+| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `BOARD_BOOT=uboot-mmc board.sh x2 default <image> N` (written, not run on the board), only while ABOS's `upgrade_available` is 0 |
 | Default forever (the product) | `default <image> forever`, a person present | the same | the same | the same |
 | Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` | at the U-Boot prompt over the serial bridge (`target:x2-console`): `setenv yako_default; saveenv; boot` |
 
@@ -308,11 +308,14 @@ i.MX8MP, which has no UART.
 
 ## Armadillo-X2
 
-**Design, not run.** Nothing in this section has run on the board. The
-facts, each with its source in Atmark's U-Boot 2020.04-at30 or in the
-board's read-only Linux survey, are in `docs/notes/x2-uboot-boot.md`. The X2
-rows so far are kexec-dev development runs; none of them is a `uboot-mmc`
-row.
+**The one boot has run; the defaults have not.** On 2026-12-08 a gl_test
+image was loaded and started by hand at the X2's U-Boot prompt, then
+`install`, `probe`, `run`, `nodefault` and `uninstall` ran through
+`BOARD_BOOT=uboot-mmc tools/board.sh x2` (plan #424 item x2-uboot-first-boot;
+its record is the `x2` `uboot` slice of that day under `tools/cts/log/`).
+`default <image> N` and `forever` have not run on the board. The facts, each
+with its source in Atmark's U-Boot 2020.04-at30, the board's read-only Linux
+survey or that session, are in `docs/notes/x2-uboot-boot.md`.
 
 The route is the Verdin iMX8M Plus's above, with these differences:
 
@@ -325,14 +328,17 @@ The route is the Verdin iMX8M Plus's above, with these differences:
 | Environment | `fw_setenv` | `fw_setenv`, from `/etc/fw_env.config`, into the active eMMC boot partition at 0x3FE000 and 0x3FA000. The boot loader's bytes are not touched |
 | The OS's boot count | Torizon's `bootcount` and `altbootcmd` | ABOS's: `bootcount` in the env, counted only while `upgrade_available` is set; `bootlimit=3`; `altbootcmd` runs `rollback`. The hook runs only while `upgrade_available` is 0 and deletes `bootcount` before its `saveenv` |
 | U-Boot's watchdog at `go` | WDOG1, 60 s | WDOG1, **10 s**: the load and the image's early start must fit in it |
-| Display at `go` | MEDIAMIX off | no video driver. MEDIAMIX is on, HDMIMIX and the HDMI PHY are off, so there is nothing to adopt and HDMI comes up from cold (`driver/docs/x2-hdmi-cold.md`) |
+| Display at `go` | MEDIAMIX off | no video driver. MEDIAMIX is on; a read of LCDIF3 at the prompt is a synchronous external abort (seen 2026-12-08), so there is nothing to adopt and HDMI comes up from cold (`driver/docs/x2-hdmi-cold.md`). Until then the image is built with `CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n` |
 | Console | none on the farm | UART2 through a TCP serial bridge (`target:x2-console`); a person or the bridge can undo `forever` |
 | Record | SNVS LPGPR0..3 | LPGPR1..3. LPGPR0 is U-Boot's POST word (`dead0002`) and is never written |
 
-The steps are those of the Verdin iMX8M Plus in "On the boards". They wait
-for two things from plan #424: the X2 backend of `tools/board.sh` (item B)
-and the first session at the U-Boot prompt (item C). The note's last section
-lists what that session checks.
+The steps are those of the Verdin iMX8M Plus in "On the boards", through
+the X2 backend of `tools/board.sh` (the paragraph "the Armadillo-X2 from
+U-Boot" there). Two things differ in how they are run: the lease's ssh key
+must be kept across the reboot on a lent machine (`X2_KEEP_KEY=1`), and the
+console is the lease's while it is held, so `BOARD_UART` is left unset and
+the console is copied from the lease. The note's section "The first session"
+says what the board showed.
 
 ## Raspberry Pi 4
 

@@ -4,7 +4,7 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dead0002`, `52bf7388`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-The Armadillo-X2's U-Boot route (design, not run), from Atmark's U-Boot
+The Armadillo-X2's U-Boot route, from Atmark's U-Boot
 2020.04-at30 source and a read-only board survey: the load commands and file
 systems, where Linux stages the file (`mmc 2:5`), the environment and
 `fw_setenv`, the `go` address, how a one-boot hook sits beside ABOS's
@@ -17,14 +17,19 @@ Verdin iMX8M Plus form of `docs/standalone-boot.md` (`BOARD_BOOT=uboot-mmc`,
 `tools/uboot-netboot-lib.sh`). This is the support gate's condition 1 for
 the X2: Zephyr booted from the board's own storage.
 
-**Status: design, not run.** Nothing here has been typed at the X2's U-Boot
-prompt. The facts come from two places:
+**Status: the one boot has run** (2026-12-08, "The first session" below:
+by hand at the prompt, then `probe` and `run` through the runner); the
+defaults (`default <image> N`, `forever`) have not. The facts come from three
+places:
 
 - Atmark's source, read on the host.
 - A read-only Linux survey of the board (plan #424 item x2-uboot-board-survey,
   2026-12-01, ABOS 3.24, U-Boot `2020.04-at30` per `strings /dev/mmcblk2boot0`).
   The survey wrote nothing, did not reboot, and found `fw_printenv` identical
   before and after.
+- The first session at the prompt and through the runner (plan #424 item
+  x2-uboot-first-boot, 2026-12-08), measured on the X2. Its record is the
+  `x2` `uboot` slice of that day under `tools/cts/log/`.
 
 The direct BL33 route (`docs/notes/x2-direct-boot.md`) is a separate plan and
 is not touched here. Neither the boot loader in the boot partitions nor
@@ -341,13 +346,20 @@ What follows for the image:
   (`CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n`, as `armadillo_x2_direct.conf`
   does). The dEQP image already has the display off.
 
-That HDMIMIX is off at the prompt is read from the source, not yet observed
-on the board. The prompt survey (item x2-uboot-prompt-survey) reads the GPC
-state to confirm it.
+Seen at the prompt on 2026-12-08: `md.l 0x32fc6000` (LCDIF3) is a
+synchronous external abort (`esr 0x96000210`) and U-Boot resets itself, so
+LCDIF3 does not answer under U-Boot. The HDMI TX block control at
+0x32FC0000 does answer (0), and the CCM roots and gate of the HDMI block read
+as enabled (HDMI_APB 0x11000000, HDMI_AXI and HDMI_REF_266M 0x10000000,
+CCGR95 3), so neither of those tells the image whether LCDIF3 can be read.
+`PU_PWRHSK` read 0x5867ffff and `PU_PGC_SW_PUP_REQ` 0. The decision for the
+image stays the GPC's HDMIMIX state (plan item x2-display-auto); until it is
+there, no image that starts from U-Boot may carry the adopt display.
 
 ## What the first session checks
 
-These are open until the board answers them, in the order of item C:
+Answered on 2026-12-08 ("The first session" below); kept as the list the
+session followed, in the order of item C:
 
 1. `ls mmc 2:5 /` lists `tmp` and `volumes`, so p5 has no default subvolume.
    Then `load mmc 2:5 0x60000000 /tmp/yakogl/<file>` reads the staged file
@@ -357,3 +369,92 @@ These are open until the board answers them, in the order of item C:
    watchdog reset brings ABOS back, `fw_printenv` shows no `yako_once` and
    no `bootcount`, and `upgrade_available` is still 0.
 4. LPGPR0 reads `dead0002` after the run, and LPGPR1..3 hold the record.
+
+## The first session (2026-12-08)
+
+Plan #424 item x2-uboot-first-boot, measured on the Armadillo-X2 (ABOS 3.24,
+U-Boot 2020.04-at30). The image was gl_test for `armadillo_x2/mimx8ml8/a53`
+from origin/main with the adopt display off
+(`-DCONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n`, "The display under U-Boot"), the
+watchdog marker in it, case 0 selected through LPGPR2. The record is the `x2`
+`uboot` slice of that day under `tools/cts/log/`.
+
+**By hand at the prompt.** The file was staged as `/var/tmp/yakogl/<file>`
+(`chattr +C` on the empty file, then written, sha256 read back), LPGPR1..3
+cleared (LPGPR0 written back as read), ABOS rebooted from Linux and the
+autoboot stopped at the prompt. Then, in order:
+
+1. `ls mmc 2:5 /` lists `tmp`, `volumes`, `boot_0`, `boot_1` and
+   `containers_storage`: p5 has no default subvolume, and `/tmp/yakogl/<file>`
+   is the path. `load mmc 2:5 0x60000000 /tmp/yakogl/<file>` read the whole
+   file (2.9 MB) in under 70 ms; the runner's copy, written without
+   `chattr +C`, loaded in the same time. The 10 s budget is not near.
+2. `dcache off; icache off; go 0x60000000` started the image: its console
+   lines on UART2, the GPU brought up, the case passed, and the image reset
+   the SoC at its end. U-Boot then printed `reset cause: watchdog` and
+   `log_wdt_reset() reset by wdt`, and booted ABOS with no key sent. The
+   `WCR` the image found is not on the console (the arm prints before the
+   console is up, as under kexec-dev).
+3. After the return `fw_printenv` was identical to the backup taken before
+   the session, LPGPR0 still read `dead0002` and LPGPR1..3 held the image's
+   record. Nothing was saved at the prompt. `crc32` is not a command of this
+   U-Boot ("Unknown command"), so the read-back is the byte count `load`
+   prints.
+
+**Through the runner** (`BOARD_BOOT=uboot-mmc tools/board.sh x2`, with
+`X2_KEEP_KEY=1`): `install` (env saved, UNDO printed), `probe`, `run` with
+the same image, `nodefault`, `uninstall`. The hook printed
+`yakogl-netboot: once=<token>`, `Saving Environment to MMC... OK` and
+`yakogl-netboot: cleared`, then for the probe `mmc load failed, booting Linux`
+(nothing staged, by design) and for the run the load, `go`, the same image
+output and the same watchdog reset. After each cycle `yako_once` and
+`bootcount` were absent and `upgrade_available` 0. After `uninstall` every
+variable equalled the backup taken before the session; only libubootenv's
+active copy had changed (the redundant env's flag, as at every write).
+
+**What the session changed in the runner:**
+
+- **ABOS's `fw_printenv` writes "Environment OK, copy N" on stdout**, before
+  the values and with `-n` too (libubootenv; Toradex's `fw_printenv` does
+  not). `install`'s UNDO line came out with that text in every value, and
+  `uninstall` would have written `bootcmd` with that line first, a boot
+  command U-Boot cannot run. `board.sh` now runs every X2 board command that
+  names `fw_printenv` with a board-side `fw_printenv` that drops that first
+  line and keeps the exit status; `tools/board_selftest.sh` runs `uninstall`
+  against a fake board that prints the line.
+- **busybox `df` has no `--output`**: the free-space read of the staging
+  directory is `df -P -B1 <dir> | awk 'NR == 2 { print $4 }'` on every board.
+- **A lent task machine loses its ssh key at the first reboot.** connected
+  writes that key only into the live `/root/.ssh/authorized_keys`, which is
+  on the tmpfs overlay; after a reboot ssh answers `Permission denied
+  (publickey)` while the board sits at its login. `X2_KEEP_KEY=1` now applies
+  to `uboot-mmc` as to kexec-dev (`driver/docs/x2-ssh-key.md`): the key is
+  persisted before the arm and the persisted copy put back once ssh returns.
+  Without it the runner waits out `RUN_BOUND` and reports NEEDS-PERSON with
+  the board fine. A hand session needs the same before its reboot.
+
+**What a hand session needs to know:**
+
+- **Stopping the autoboot.** U-Boot prints `Hold key pressed for tests: t
+  (fast) / T (slow)` at the `DRAM:` line: POST's memory test, so never send
+  `t` or `T`. A key sent at the `MMC:` line is lost, and one sent after `Hit
+  any key to stop autoboot` from a slow client misses the 2 s countdown. What
+  worked: wait for `Loading Environment`, then send a space, twice more right
+  after; the prompt came at the countdown's end. Clear the extra spaces with
+  Ctrl-C. `tools/x2_uboot_console.py` sends a space every `KEY_PERIOD`; the
+  farm's serial lease holds the bridge's one client, so that tool cannot
+  connect while the lease is open.
+- **The console under the lease.** The lease's console is the only client of
+  the bridge, so `BOARD_UART` stays unset for the runner and the console is
+  copied from the lease into the run directory by hand.
+- **`/var/tmp` is emptied at every boot** (ABOS's bootmisc). U-Boot reads the
+  staged file before Linux starts, so the one-shot works; a file staged for a
+  hand session is gone after any boot that did not stop at the prompt, so
+  stage it again before the next try. `/tmp` goes too (the record tool is
+  copied again after each boot).
+- **`chattr +m` does not exist** in busybox; `chattr +C` on the empty file
+  does (`lsattr` shows `C`). On btrfs, no-COW also turns off compression. The
+  runner does not set it, and its copy loaded as fast.
+- **LCDIF3 at the prompt aborts** ("The display under U-Boot"). A read-only
+  session must not `md` 0x32FC6000; U-Boot resets itself and the board boots
+  ABOS, which ends the session without its `boot`.

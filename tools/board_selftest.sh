@@ -3140,6 +3140,56 @@ check "x2 uboot-mmc tree (one image, selector): rc 0, each row a U-Boot one-shot
 out=$(x2u status 2>&1)
 check "x2 uboot-mmc status: the hook's variables and the staging directory's mount" \
     eval 'hs "$out" | grep -q "fw_printenv bootcmd bootdelay yako_hook" && hs "$out" | grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp"'
+out=$(X2_KEEP_KEY=1 x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc probe, X2_KEEP_KEY=1: rc 0, the lease key compared and persisted, its UNDO first, all before the arm's write and the reboot" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "grep -cvxF -f /live/rootfs/root/.ssh/authorized_keys /root/.ssh/authorized_keys" "^UNDO \(board, as root\): " &&
+          x2u_before "$out" "^UNDO \(board, as root\): " "persist_file /root/.ssh/authorized_keys && cmp" &&
+          x2u_before "$out" "persist_file /root/.ssh/authorized_keys && cmp" "fw_setenv -s" &&
+          x2u_before "$out" "persist_file /root/.ssh/authorized_keys && cmp" "^DRY board. sync; reboot$"'
+out=$(x2u probe "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc probe without X2_KEEP_KEY: nothing persisted" eval '! hs "$out" | grep -q "persist_file"'
+out=$(X2_KEEP_KEY=yes x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc X2_KEEP_KEY=yes: rc 2, nothing done" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "X2_KEEP_KEY=" && ! hs "$out" | grep -q "^DRY"'
 check "x2 uboot-mmc dry runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/x2u/logs" ] && [ ! -e "$S/x2u/tree" ] && [ ! -s "$S/x2u/touched" ]'
+
+# ABOS's fw_printenv (libubootenv) prints "Environment OK, copy N" on stdout
+# before the values, -n included: a fake board (ssh runs the command here
+# under bash, fw_printenv and fw_setenv keep the env in a file) with an
+# installed hook of another version, then a real uninstall. bootcmd must come
+# back as it was, and no UNDO line or written value may carry that line.
+mkdir -p "$S/x2f/stub" "$S/x2f/board"
+cat > "$S/x2f/stub/ssh" <<'EOF'
+#!/bin/bash
+PATH="$X2F/board:$PATH" exec bash -c "${*: -1}"
+EOF
+cat > "$S/x2f/board/fw_printenv" <<'EOF'
+#!/bin/bash
+echo "Environment OK, copy 1"
+if [ "${1:-}" = -n ]; then sed -n "s/^$2=//p" "$X2F/env"; echo; exit 0; fi
+cat "$X2F/env"
+EOF
+cat > "$S/x2f/board/fw_setenv" <<'EOF'
+#!/bin/bash
+[ "$1" = -s ] || exit 9
+cat "$2" >> "$X2F/written"
+while IFS= read -r l; do
+    n=${l%%=*}
+    grep -v "^$n=" "$X2F/env" > "$X2F/env.new"; mv "$X2F/env.new" "$X2F/env"
+    [ -n "${l#*=}" ] && printf '%s\n' "$l" >> "$X2F/env"
+done < "$2"
+exit 0
+EOF
+chmod +x "$S/x2f/stub/ssh" "$S/x2f/board/fw_printenv" "$S/x2f/board/fw_setenv"
+# shellcheck disable=SC2016  # U-Boot's ${...}
+printf '%s\n' 'bootcmd=run yako_hook; mmc dev ${mmcdev}; run rollback;' 'yako_bootcmd_prev=mmc dev ${mmcdev}; run rollback;' \
+    'yako_hook=an older hook' 'upgrade_available=0' > "$S/x2f/env"
+out=$(X2F="$S/x2f" PATH="$S/x2f/stub:$PATH" BOARD_HOST=root@x2-fake BOARD_BOOT=uboot-mmc "$B" x2 uninstall 2>&1)
+rc=$?
+# shellcheck disable=SC2016
+check "x2 uboot-mmc uninstall, fw_printenv saying 'Environment OK': rc 0, bootcmd back as it was, nothing written or printed with that line" \
+    eval '[ "$rc" = 0 ] && grep -qxF '\''bootcmd=mmc dev ${mmcdev}; run rollback;'\'' "$S/x2f/env" && ! grep -q "yako_" "$S/x2f/env" &&
+          ! grep -q "Environment OK" "$S/x2f/written" && hs "$out" | grep -q "^UNDO: " && ! hs "$out" | grep "^UNDO: " | grep -q "Environment OK"'
 
 echo "$n $fails" > "$YK_ST_DIR/result.$MODE"
