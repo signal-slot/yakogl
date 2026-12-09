@@ -1,0 +1,4 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+board: reterminal (measured on the reTerminal (CM4: Compute Module 4, BCM2711, V3D 4.2), the Raspberry Pi 4's SoC and GPU; not measured on the Raspberry Pi 4)
+name: GT
+verdict: board.sh reterminal GT rc=0 verdict=done boot=tryboot row result=failed resets=absent measured_on=reTerminal(CM4) back_after=240s

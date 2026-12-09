@@ -1,0 +1,10 @@
+10:00:00 *** Booting Zephyr OS build 0123456789ab ***
+10:00:01 v3d_deqp: build 01234567
+10:00:02 Test case 'dEQP-GLES2.functional.fixture.c.pass'..
+10:00:02 deqp: Pass dEQP-GLES2.functional.fixture.c.pass
+10:00:02   Pass (Pass)
+10:00:03 Test case 'dEQP-GLES2.functional.fixture.c.fail'..
+10:00:03 deqp: Fail dEQP-GLES2.functional.fixture.c.fail
+10:00:03   Fail (Image comparison failed)
+10:00:04 deqp: done: 1 passed, 1 failed, 0 not supported, 0 warnings, complete=1 | deqp: summary: 2 cases begun, 2 with a result, 0 without
+10:00:04 v3d_deqp: build 01234567 DONE: 2 cases, P 1 F 1 R 0 N 0 other 0
