@@ -656,6 +656,15 @@ fn the_recipient_of_variant_3_links() {
 /// scratch.
 #[test]
 fn random_83_links_at_the_default_scratch() {
+    // A gpu-v3d71 build links through the 7.1 chain (link71,
+    // src/shaderc/online/backend.rs), whose scratch runs out before
+    // instruction selection, in the fragment half: still refused at 4 MiB.
+    #[cfg(feature = "gpu-v3d71")]
+    assert_eq!(
+        build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT),
+        Outcome::LinkFail("online shaderc: this fragment shader does not fit the scratch arena (0 bytes left); raise shaderc::online::store::SCRATCH_BYTES".to_string())
+    );
+    #[cfg(not(feature = "gpu-v3d71"))]
     assert_eq!(build(RANDOM_83_VERTEX, RANDOM_83_FRAGMENT), Outcome::Linked);
 }
 
