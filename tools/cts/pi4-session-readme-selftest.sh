@@ -91,6 +91,37 @@ printf '%s\n' "$rout" | grep -vxF -- "$RL" | sed 's/2026-12-reterminal-/2026-11-
     && ok "reterminal README is the Pi 4 one plus the line (and the dir name)" || bad "reterminal README differs beyond the line and dir name"
 bout=$(python3 -I "$PY" --board reterminal --commit "$SHA" --tree "$D/tree.txt" -o - "$S" 2>&1)
 printf '%s\n' "$bout" | grep -qxF -- "$RL" && ok "--board reterminal on a Pi 4 named dir" || bad "--board reterminal"
+# --slice: a records directory becomes tools/cts/log/<date>-pi4-gles3-<sha8>-<session>/
+# (slice.txt, cases.tsv, redacted consoles, cycles.txt, README); the check runs inside.
+RC=$T/records; LOG=$T/log; mkdir "$RC" "$LOG"
+cp "$D"/records/*.txt "$RC/"
+# a private detail, built here so no fixture carries it
+printf 'login: root@%s on /dev/%s\n' "10.1.2.3" "ttyUSB3" >> "$RC/S1b.console.txt"
+SL() { python3 -I "$PY" --slice "$RC" --commit "$SHA" --date 2026-12-08 --labels "$1" --session fixed-a \
+    --tree "$D/tree.txt" --mustpass "$D/mustpass-slice.txt" --log "$LOG" "${@:2}"; }
+SD=$LOG/2026-12-08-pi4-gles3-01234567-fixed-a
+SL S1b,S1c >"$T/o" 2>&1 && ok "--slice written" || bad "--slice failed: $(cat "$T/o")"
+[ -f "$SD/slice.txt" ] && [ -f "$SD/cases.tsv" ] && [ -f "$SD/README.md" ] && [ -f "$SD/cycles.txt" ] \
+    && [ -f "$SD/S1b.console.txt" ] && [ -f "$SD/S1c.console.txt" ] \
+    && ok "slice has slice.txt, cases.tsv, README, cycles.txt, consoles" || bad "slice files missing"
+case $SD in *-pi4-gles3-01234567-*) ok "name matches *-pi4-gles3-<sha8>-*";; *) bad "name form";; esac
+grep -qx "commit=$SHA" "$SD/slice.txt" && grep -qx 'listed=all' "$SD/slice.txt" \
+    && grep -qx 'scope=tree labels S1b S1c' "$SD/slice.txt" && grep -qx 'result=cases' "$SD/slice.txt" \
+    && ok "slice.txt keys" || bad "slice.txt keys"
+grep -qP '\tFail\t' "$SD/cases.tsv" && grep -q 's.r2b	NotSupported' "$SD/cases.tsv" \
+    && ok "cases.tsv from the consoles" || bad "cases.tsv"
+python3 -I "$HERE/slices.py" check "$SD" >/dev/null 2>&1 && ok "slices.py check passes" || bad "slices.py check"
+grep -rqE '/dev/tty|10\.1\.2\.3' "$SD" && bad "consoles redacted" || ok "consoles redacted"
+SL S1b,S1c >"$T/o" 2>&1 && bad "an existing slice is refused" || ok "an existing slice is refused"
+# another commit named by a console: refused, nothing created
+RC2=$T/records2; mkdir "$RC2"; cp "$D"/records/*.txt "$RC2/"
+sed -i 's/build 01234567/build deadbeef/' "$RC2/S1c.console.txt"
+python3 -I "$PY" --slice "$RC2" --commit "$SHA" --date 2026-12-08 --labels S1b,S1c --session other \
+    --tree "$D/tree.txt" --mustpass "$D/mustpass-slice.txt" --log "$LOG" >"$T/o" 2>&1 \
+    && bad "a console of another commit is refused" \
+    || { grep -q 'names build deadbeef' "$T/o" && [ ! -e "$LOG/2026-12-08-pi4-gles3-01234567-other" ] \
+         && ok "a console of another commit is refused, nothing created" || bad "refusal text"; }
+SL Q7 --session q >"$T/o" 2>&1 && bad "unknown label refused" || ok "unknown label refused"
 python3 -I "$PY" --self-test >/dev/null 2>&1 && ok "python --self-test" || bad "python --self-test"
 
 printf '%s\n' "$out" | grep -Eq '/home/|/Users/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' \

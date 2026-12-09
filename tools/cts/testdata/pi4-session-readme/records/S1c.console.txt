@@ -1,0 +1,9 @@
+# Pi 4 dEQP-GLES3 image S1c: synthetic console
+*** Booting Zephyr OS build 1111111111aa ***
+v3d_deqp: build 01234567
+Test case 'dEQP-GLES3.s.r2a'..
+deqp: Pass dEQP-GLES3.s.r2a
+Test case 'dEQP-GLES3.s.r2b'..
+deqp: NotSupported dEQP-GLES3.s.r2b
+deqp: summary: 2 cases begun, 2 with a result, 0 without
+v3d_deqp: build 01234567 DONE: 2 cases

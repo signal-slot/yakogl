@@ -190,6 +190,12 @@ run: no_board_env bash tools/cts/pi5-refusals-selftest.sh
 row: tools   slices-common-selftest.sh (slices.py reads the common set's GM and GT records)
 run: no_board_env bash tools/cts/slices-common-selftest.sh
 
+# tools/cts/pi4-session-readme-selftest.sh: pi4-session-readme.py writes the
+# README of a Pi 4 session and, with --slice, the whole slice directory
+# (slice.txt, cases.tsv, redacted consoles) from synthetic records.
+row: tools   pi4-session-readme-selftest.sh (a Pi 4 dEQP-GLES3 session written as a slice)
+run: no_board_env bash tools/cts/pi4-session-readme-selftest.sh
+
 # tools/cts/pi4-rerun-set-selftest.sh: pi4-rerun-set.py (the dEQP-GLES3 images
 # a set of cases needs rerun) against the tree and mustpass list, with its
 # --families / --fixed-after and --notpass (slices.py state output) inputs.

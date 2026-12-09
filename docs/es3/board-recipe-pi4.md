@@ -810,6 +810,20 @@ refusals, by step 5 with `--refuse-file`.
        [--with tools/cts/log/<earlier dir>]... tools/cts/log/<session>/
    ```
 
+   A session is committed as a slice (`tools/cts/log/README.md`, "The slice
+   format"); `--slice` writes it in one step from the records directory:
+
+   ```sh
+   python3 -I tools/cts/pi4-session-readme.py --slice records/pi4/<session> \
+       --commit <full 40-hex sha> --date <YYYY-MM-DD> --labels A,B,... \
+       [--session <name>] [--times ...] [--causes ...]
+   ```
+
+   It creates `tools/cts/log/<date>-pi4-gles3-<sha8>-<session>/` with the
+   redacted consoles, `cycles.txt`, the tallies, the README, `slice.txt` and
+   `cases.tsv`, runs `slices.py check`, and refuses a console that names
+   another commit, a label not in the tree and an existing slice.
+
    The README carries the record's `commit: <sha>` line (the sha
    `check-pi4-gles3-log.py` and `gles3-notpass.py --pi4` read) and names one
    commit; another round's sha may appear only as prose, since the checker
