@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# gate-row: row: tools   board.sh BOARD_UART=rfc2217:// for pi4, am62p and imx8mp (fake RFC 2217 server)
+# gate-row: run: tools/board_rfc2217_selftest.sh
+# gate-row: scope: tools
+#
 # Selftest of BOARD_UART=rfc2217://host:port in tools/board.sh for the pi4,
 # am62p and imx8mp consoles, against a fake RFC 2217 server on 127.0.0.1 (the
 # fake of tools/uart_rfc2217_selftest.sh, taken from it). No board, no network

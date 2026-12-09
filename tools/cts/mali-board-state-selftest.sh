@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Against fake ssh/scp and stubs. Host only.
+# gate-row: row: tools   mali-board-state-selftest.sh (NanoPC-T6 /boot, U-Boot env and module snapshot, fake ssh)
+# gate-row: run: no_board_env bash tools/cts/mali-board-state-selftest.sh
+#
 # The self-test of tools/cts/mali-board-state.sh without a board: a fake ssh on
 # PATH (testdata/mali-board-state/bin/ssh) serves canned outputs from
 # testdata/mali-board-state/<case>/ over the "good" case. It covers unchanged,

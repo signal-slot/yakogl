@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The lines every run prints before its verdict (lockwait_summary): the
+# row-minutes waited on the pool, each `uses` lane and a compiler slot, the
+# minutes a slot was free and no row could start, cargo's file-lock lines;
+# on fixtures with known times. A few awk runs, no build.
+# gate-row: row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
+# gate-row: run: tools/check_lockwait_selftest.sh
+# gate-row: scope: tools local
+#
 # Pins tools/check.sh's lock-wait summary (lockwait_summary), the lines every
 # run prints before its verdict: the row-minutes the rows waited on the pool,
 # on each `uses` lane and on a compiler slot; the minutes in which a compiler

@@ -2,6 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# tools/board-stm32mp2.sh, the STM32MP257F-DK's one-shot runner (its U-Boot
+# environment edited on the host with tools/uboot_env.py: the board has no
+# fw_setenv, #1281), without a board: every verb under --dry-run with ssh,
+# scp, stty, flock, sudo and fuser stubbed (none may run; no host, address
+# or console path in the output), the refusals, the environment edits on a
+# synthetic redundant image (hook, unhook, arm, disarm, byte for byte, the
+# hook strings pinned), synthetic consoles through the verdict, and the
+# redaction of a run directory. No input key: it runs the runner on fake
+# images every time.
+# gate-row: row: tools   board-stm32mp2.sh dry-run matrix, env edits and replays
+# gate-row: run: tools/board_stm32mp2_selftest.sh
+# gate-row: scope: tools
+#
 # board_stm32mp2_selftest.sh - tools/board-stm32mp2.sh without a board
 # (tools/check.sh runs it: "tools   board-stm32mp2.sh dry-run matrix, env edits and replays").
 #

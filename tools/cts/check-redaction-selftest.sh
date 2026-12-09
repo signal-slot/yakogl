@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# One of the AM62P GLES3 stage's tools' self-tests, on fixtures or a
+# throwaway tree. Host only, no board.
+# gate-row: row: tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)
+# gate-row: run: no_board_env bash tools/cts/check-redaction-selftest.sh
+#
 # check-redaction-selftest.sh - tools/cts/check-redaction.py on a throwaway
 # git repository in $TMPDIR (plan #388, criterion c7).
 #
