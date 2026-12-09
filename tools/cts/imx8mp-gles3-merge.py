@@ -47,7 +47,7 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
            claims nothing when another input has a real row; with none it is a no-record entry.
 """
-import argparse, contextlib, io, os, re, shutil, sys, tempfile
+import argparse, bisect, contextlib, io, os, re, shutil, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -63,12 +63,22 @@ def load_table(path):
 def entry_cases(table, mustpass_path):
     """Per entry, its mustpass cases in mustpass order (a case matching several entries goes to each)."""
     cases = [l.strip() for l in open(mustpass_path) if l.strip() and not l.startswith('#')]
-    pats = [pattern_regexes(e) for e in table]
-    per = [[] for _ in table]
-    for c in cases:
-        for i, rs in enumerate(pats):
-            if any(r.match(c) for r in rs):
-                per[i].append(c)
+    # A pattern is tried only on the cases that begin with its text before
+    # the first '*', found by bisection in the sorted list (each pattern on
+    # each case cost 10 s for the 133 entries and 42,810 cases).
+    order = sorted(range(len(cases)), key=cases.__getitem__)
+    keys = [cases[k] for k in order]
+    per = []
+    for e in table:
+        hits = set()
+        for p, r in zip([p for p in e.split(',') if p], pattern_regexes(e)):
+            lit = p.split('*')[0]
+            j = bisect.bisect_left(keys, lit)
+            while j < len(keys) and keys[j].startswith(lit):
+                if r.match(keys[j]):
+                    hits.add(order[j])
+                j += 1
+        per.append([cases[k] for k in sorted(hits)])
     return per
 
 
