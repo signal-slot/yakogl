@@ -141,13 +141,14 @@ To add a case, add a `Case(name, script, presets, boots, check)` to `cases()` in
   `aarch64-none-elf-` on `PATH`, else the Zephyr SDK's under
   `ZEPHYR_SDK_INSTALL_DIR` or `$CONNECTED_DEPS_DIR/zephyr-sdk-*`.
 - U-Boot source: `UBOOT_V2023_10_SRC`, else `$CONNECTED_DEPS_DIR/u-boot-v2023.10`,
-  else `$CACHE/u-boot-v2023.10`; absent: `build-uboot.sh` clones the `v2023.10`
-  tag of `https://source.denx.de/u-boot/u-boot.git`. The build is out of tree.
+  the `UBOOT_V2023_10_SRC` entry of `tools/cts/deps.toml` (the v2023.10
+  release tarball, pinned by sha256; `tools/cts/deps-env.sh --build
+  UBOOT_V2023_10_SRC`). Nothing is fetched. The build is out of tree.
 - Cache: `MP2S_QEMU_CACHE`, else `$CONNECTED_DEPS_DIR/mp2-standalone-qemu`, else
   `$TMPDIR/mp2-standalone-qemu`, else `~/.cache/yakogl/mp2-standalone-qemu`;
   never `/tmp`, `/var/tmp` or the repository.
 - `run.sh` exits 0 with `run.sh: skip: <why>` when QEMU, the cross compiler,
-  `python3`, `mke2fs`, `sfdisk` or `truncate` is missing.
+  the U-Boot source, `python3`, `mke2fs`, `sfdisk` or `truncate` is missing.
 
 ## Differences from the DK
 

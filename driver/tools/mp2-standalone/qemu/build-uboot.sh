@@ -21,9 +21,10 @@
 #                       ~/.cache/yakogl/mp2-standalone-qemu. Never /tmp or
 #                       /var/tmp, never inside the repository.
 #   UBOOT_V2023_10_SRC  a U-Boot v2023.10 tree (read only: the build is out of
-#                       tree). Default: $CONNECTED_DEPS_DIR/u-boot-v2023.10,
-#                       else $CACHE/u-boot-v2023.10, cloned from source.denx.de
-#                       (into $CONNECTED_DEPS_DIR when set) when neither exists.
+#                       tree). Default: $CONNECTED_DEPS_DIR/u-boot-v2023.10, the
+#                       deps.toml entry of that name (the sourced script's
+#                       mp2_qemu_uboot_src). Nothing is fetched: without the
+#                       tree the build stops with exit 78.
 #   CROSS_COMPILE       an aarch64 cross prefix; default as in the sourced
 #                       script (the Zephyr SDK's under $CONNECTED_DEPS_DIR).
 #
@@ -36,7 +37,6 @@ mp2s_here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$mp2s_here/../../uboot-mp2/qemu/build-uboot.sh"
 here=$mp2s_here
 UBOOT_TAG=v2023.10
-UBOOT_GIT=https://source.denx.de/u-boot/u-boot.git
 
 # The cache directory (the sourced script's rules, this tool's name).
 mp2s_cache() {
@@ -60,18 +60,8 @@ cache=$(mp2s_cache)
 cross=$(mp2_qemu_cross)
 if [ -z "$cross" ]; then say "no aarch64 cross compiler (set CROSS_COMPILE)"; exit 77; fi
 
-src=${UBOOT_V2023_10_SRC:-}
-if [ -z "$src" ]; then
-	if [ -n "${CONNECTED_DEPS_DIR:-}" ] && [ -f "$CONNECTED_DEPS_DIR/u-boot-$UBOOT_TAG/Makefile" ]; then
-		src=$CONNECTED_DEPS_DIR/u-boot-$UBOOT_TAG
-	elif [ -f "$cache/u-boot-$UBOOT_TAG/Makefile" ]; then
-		src=$cache/u-boot-$UBOOT_TAG
-	else
-		src=${CONNECTED_DEPS_DIR:-$cache}/u-boot-$UBOOT_TAG
-		say "cloning $UBOOT_GIT $UBOOT_TAG into $src"
-		git -c advice.detachedHead=false clone -q --depth 1 -b "$UBOOT_TAG" "$UBOOT_GIT" "$src"
-	fi
-fi
+src=$(mp2_qemu_uboot_src)
+if [ -z "$src" ]; then say "$MP2_QEMU_NO_UBOOT_SRC"; exit 78; fi
 v=$(sed -n 's/^VERSION = //p; s/^PATCHLEVEL = //p; s/^EXTRAVERSION = //p' "$src/Makefile" | paste -sd. | sed 's/\.$//')
 if [ "$v" != "${UBOOT_TAG#v}" ]; then say "$src is U-Boot '$v', not ${UBOOT_TAG#v}"; exit 1; fi
 

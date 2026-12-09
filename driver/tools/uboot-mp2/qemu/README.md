@@ -45,10 +45,14 @@ U-Boot (a few minutes); later runs take about a minute.
   `aarch64-none-elf-` on `PATH`, else the Zephyr SDK's `aarch64-zephyr-elf-`
   under `ZEPHYR_SDK_INSTALL_DIR` or `$CONNECTED_DEPS_DIR/zephyr-sdk-*`. The
   Zephyr SDK 1.0.1 compiler builds U-Boot v2023.10 as is.
-- U-Boot source: `MP2_QEMU_UBOOT_SRC`, else `$CACHE/u-boot-v2023.10` or
-  `$CONNECTED_DEPS_DIR/u-boot-v2023.10`, else `build-uboot.sh` fetches the
-  `v2023.10` tag of `https://source.denx.de/u-boot/u-boot.git` into the cache
-  and checks that it is commit `4459ed60cb1e`.
+- U-Boot source: `UBOOT_V2023_10_SRC`, else
+  `$CONNECTED_DEPS_DIR/u-boot-v2023.10`: the `UBOOT_V2023_10_SRC` entry of
+  `tools/cts/deps.toml`, the v2023.10 release tarball pinned by sha256 (its
+  tree is the `v2023.10` tag, commit `4459ed60cb1e`), made by
+  `tools/cts/deps-env.sh --build UBOOT_V2023_10_SRC` and by the gate workflow
+  on a runner that lacks it. Nothing is fetched at run time: without the tree
+  `run.sh` prints `run.sh: skip: UBOOT_V2023_10_SRC: ...` and the gate's row
+  is a gap.
   The build is out of tree (`O=`); the source is only read. Host build needs as
   for any U-Boot (OpenSSL headers, bison, flex, dtc).
 - The cache: `MP2_QEMU_CACHE`, else `$CONNECTED_DEPS_DIR/uboot-mp2-qemu`, else

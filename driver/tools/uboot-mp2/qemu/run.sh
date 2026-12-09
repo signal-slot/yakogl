@@ -5,14 +5,15 @@
 # run.sh: run the DK one-shot scripts (../mp2-mmc.cmd, ../mp2-net.cmd) in
 # mainline U-Boot v2023.10 on QEMU's virt machine (README.md in this
 # directory). Optional: prints "run.sh: skip: <why>" and exits 0 when
-# qemu-system-aarch64 (PATH, or MP2_QEMU), an aarch64 cross compiler or a host
-# tool is missing. The summary line is "run.sh: N ok, M failed".
+# qemu-system-aarch64 (PATH, or MP2_QEMU), an aarch64 cross compiler, the
+# U-Boot v2023.10 source (UBOOT_V2023_10_SRC) or a host tool is missing. The
+# summary line is "run.sh: N ok, M failed".
 #
 # Environment: MP2_QEMU (the QEMU binary), MP2_QEMU_MEM (default 2G: virt RAM
 # starts at 0x40000000, so 2 GiB holds the DK window 0xa0000000..0xb0000000),
 # MP2_QEMU_BIG_TFTP=0 (drops the 256 MiB + 1 TFTP case), MP2_QEMU_KEEP=1
 # (keeps the run directory), and build-uboot.sh's MP2_QEMU_CACHE,
-# MP2_QEMU_UBOOT_SRC, CROSS_COMPILE.
+# UBOOT_V2023_10_SRC, CROSS_COMPILE.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,6 +25,7 @@ qemu=${MP2_QEMU:-$(command -v qemu-system-aarch64 || true)}
 . "$here/build-uboot.sh"
 cross=$(mp2_qemu_cross)
 [ -n "$cross" ] || skip "no aarch64 cross compiler (set CROSS_COMPILE)"
+[ -n "$(mp2_qemu_uboot_src)" ] || skip "$MP2_QEMU_NO_UBOOT_SRC"
 for t in python3 mke2fs sfdisk truncate sha256sum dd; do
 	command -v "$t" > /dev/null || [ -x "/usr/sbin/$t" ] || [ -x "/sbin/$t" ] || skip "$t not found"
 done
@@ -33,6 +35,7 @@ cache=$(mp2_qemu_cache)
 rc=0
 uboot=$(bash "$here/build-uboot.sh") || rc=$?
 [ "$rc" -ne 77 ] || skip "no aarch64 cross compiler (set CROSS_COMPILE)"
+[ "$rc" -ne 78 ] || skip "$MP2_QEMU_NO_UBOOT_SRC"
 [ "$rc" -eq 0 ] || { echo "run.sh: build-uboot.sh failed ($rc)"; exit 1; }
 uboot=$(echo "$uboot" | tail -n 1)
 echo "run.sh: U-Boot $uboot"
@@ -43,25 +46,6 @@ cleanup() { if [ "${MP2_QEMU_KEEP:-}" != 1 ] && [ "$rc" -eq 0 ]; then rm -rf "$r
 trap cleanup EXIT
 stage=$run/stage/yakogl tftp=$run/tftp
 mkdir -p "$stage" "$tftp" "$run/logs" "$run/img"
-
-# build-uboot.sh's fetch, on an annotated tag made here (no network): it
-# checks out the tag's commit and prints nothing, and it refuses a tag that
-# names another commit. One line from git fails the gate's row (issue #10552).
-fetch_check() {
-	local f=$run/fetch want out
-	local id=(-c user.name=run.sh -c user.email=run.sh@example.invalid -c commit.gpgsign=false -c tag.gpgSign=false)
-	git -c init.defaultBranch=main init -q "$f/src"
-	git "${id[@]}" -C "$f/src" commit -q --allow-empty -m one
-	git "${id[@]}" -C "$f/src" tag -a v1 -m v1
-	want=$(git -C "$f/src" rev-parse 'v1^{commit}')
-	out=$(mp2_qemu_fetch "file://$f/src" v1 "$want" "$f/a" 2>&1) || { echo "run.sh: mp2_qemu_fetch failed: $out"; return 1; }
-	[ -z "$out" ] || { echo "run.sh: mp2_qemu_fetch printed: $out"; return 1; }
-	[ "$(git -C "$f/a" rev-parse HEAD)" = "$want" ] || { echo "run.sh: mp2_qemu_fetch: HEAD is not the tag's commit"; return 1; }
-	if mp2_qemu_fetch "file://$f/src" v1 "${want//[0-9a-f]/0}" "$f/b" > /dev/null 2>&1; then
-		echo "run.sh: mp2_qemu_fetch took a tag that names another commit"; return 1
-	fi
-}
-fetch_check || { rc=1; exit 1; }
 
 # The scripts, with the mkimage of the same U-Boot build (build.sh takes
 # mkimage from PATH).

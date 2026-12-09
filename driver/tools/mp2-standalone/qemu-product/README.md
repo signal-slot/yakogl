@@ -31,9 +31,9 @@ console lines and the variables the boot's saves persisted beyond `mp2s_*` and
   exit 0. The Zephyr SDK host tools carry one
   (`zephyr-sdk-x86_64-hosttools-standalone-0.10.sh -y -d DIR`).
 - `UBOOT_V2023_10_SRC`: unset, `$CONNECTED_DEPS_DIR/u-boot-v2023.10` when it
-  exists; else `SKIP: UBOOT_V2023_10_SRC`, exit 0. Fetch it as
-  `../qemu/README.md` says (`git clone --depth 1 -b v2023.10
-  https://source.denx.de/u-boot/u-boot.git`).
+  exists; else `SKIP: UBOOT_V2023_10_SRC`, exit 0. Make it as
+  `../qemu/README.md` says (`tools/cts/deps-env.sh --build
+  UBOOT_V2023_10_SRC`).
 - No cross compiler: `SKIP: CROSS_COMPILE`. Missing `python3`, `mke2fs`, `sfdisk`
   or `truncate`: `SKIP: <tool>`.
 - `MP2S_PRODUCT_ONLY=NAME` runs one case; `MP2S_QEMU_KEEP=1` keeps the run

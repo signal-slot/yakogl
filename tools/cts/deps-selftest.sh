@@ -110,6 +110,35 @@ print("same" if pinned == used else f"pinned only: {sorted(pinned - used)} built
 PY
 )
 check "MP2_QEMU unpacks exactly its pinned sources" "same" "$out"
+# UBOOT_V2023_10_SRC (the U-Boot source of the QEMU rows) is a gate entry:
+# --check has it, its build unpacks its one pinned tarball, gate.yml builds it,
+# and the build scripts that read it fetch nothing themselves.
+out=$("$ENV_SH" --check 2>&1)
+check "--check has the UBOOT_V2023_10_SRC entry" "missing  UBOOT_V2023_10_SRC  $L/u-boot-v2023.10/Makefile" "$out"
+out=$(python3 -I - "$HERE/deps.toml" "$HERE/../.." <<'PY' 2>&1
+import re, sys, tomllib
+from pathlib import Path
+d = next(e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"] if e["name"] == "UBOOT_V2023_10_SRC")
+root = Path(sys.argv[2])
+bad = []
+pinned = [i["url"].rsplit("/", 1)[1] for i in d["inputs"]]
+used = re.findall(r"[\w.+-]+\.tar\.bz2", d["build"])
+if pinned != ["u-boot-2023.10.tar.bz2"] or used != pinned:
+    bad.append(f"pinned {pinned} unpacked {used}")
+gate = (root / ".github/workflows/gate.yml").read_text()
+m = re.search(r'^\s*GATE_STEP_BUILDS:\s*"([^"]*)"', gate, re.M)
+if not m or d["name"] not in m.group(1).split():
+    bad.append("gate.yml does not build it")
+for s in ("driver/tools/uboot-mp2/qemu/build-uboot.sh", "driver/tools/mp2-standalone/qemu/build-uboot.sh"):
+    t = (root / s).read_text()
+    if re.search(r"git (clone|fetch)|curl |wget |https?://", t):
+        bad.append(f"{s} fetches")
+    if "UBOOT_V2023_10_SRC" not in t:
+        bad.append(f"{s} does not read UBOOT_V2023_10_SRC")
+print("; ".join(bad) or "same")
+PY
+)
+check "UBOOT_V2023_10_SRC unpacks its pinned tarball, gate.yml builds it, the build scripts never fetch" "same" "$out"
 # HOST_DEQP_CTS (host-deqp-run.sh's CTS): a board-set entry of its own
 # directory, marked by the target file host-deqp-run.sh checks, at the commit
 # DEQP_WORK and DEQP_GLES3_TEST_DIR pin, applying the patch cts-build.sh applies.
