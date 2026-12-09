@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# On its own fixtures. Host only; a part that needs GLMARK2_SRC or a C
+# compiler prints skip without it, never a gap.
+# gate-row: row: tools   glmark2-mali-tally-selftest.sh (Mali glmark2 per-scene tally)
+# gate-row: run: no_board_env bash tools/cts/glmark2-mali-tally-selftest.sh
+#
 #   tools/cts/glmark2-mali-tally-selftest.sh
 #
 # Host-only check of tools/cts/glmark2-mali-tally.py on the synthetic run

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the DK U-Boot one-shot's tools, on its own synthetic cases.
+# gate-row: row: tools   uboot_env.py on the DK's environment layout
+# gate-row: run: python3 -I tools/uboot_env_mp2_selftest.py
+# gate-row: scope: tools
 """Host self-test of tools/uboot_env.py on the STM32MP257F-DK's environment layout.
 
 ST's U-Boot 2023.10 keeps a redundant environment of 0x2000 bytes per copy in
