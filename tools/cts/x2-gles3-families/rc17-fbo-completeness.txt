@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rc17-fbo-completeness: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RC17 framebuffer completeness (cause id rc17-fbo-completeness of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32i
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32ui
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.*
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.*

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# crc-pair-mate: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: not a board fail: CRC-16 pair mate of default_vertex_attrib.mat4x2.vertex_attrib_4fv (9bc82915 resolves the pair: tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/README.md, e2's 24 fails are exactly the 24 non-square matrix cases and mat4.vertex_attrib_4f passes; at 05769bf2 default_vertex_attrib has no host not-pass row (hgc6 default_vertex_attrib.tsv, docs/es3/host-gc-gles3-05769bf2) and this group's matrix fails go to the appendix-a-t1-default-vertex-attrib line below) (cause id crc-pair-mate of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.default_vertex_attrib.mat4.*
+dEQP-GLES3.functional.shaders.constant_expressions.*
+dEQP-GLES3.functional.shaders.conversions.*
+dEQP-GLES3.functional.shaders.random.basic_expression.*
+dEQP-GLES3.functional.shaders.random.scalar_conversion.*

@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-int64-mrt-beside: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL 64-bit integer target beside another draw buffer (05769bf2, host-traced): RG32I R8I RGB8; the back end refuses the draw (-ENOTSUP), GL_INVALID_OPERATION at glDrawElements (es3fFragmentOutputTests.cpp:810): src/vivante/backend.rs:3197-3215, GC_INT_RT_64BPP :381-384, src/gl/draw.rs:650 at 05769bf2 (cause id gc-int64-mrt-beside of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_int
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec4
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_int
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec4
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_int
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec4
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_int
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec4
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_int
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec4
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_int
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec2
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec3
+dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec4
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec4
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec4
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec4
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec4
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec4
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uint
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec2
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec3
+dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec4
+dEQP-GLES3.functional.fragment_out.random.12
+dEQP-GLES3.functional.fragment_out.random.15
+dEQP-GLES3.functional.fragment_out.random.19
+dEQP-GLES3.functional.fragment_out.random.27
+dEQP-GLES3.functional.fragment_out.random.43
+dEQP-GLES3.functional.fragment_out.random.50
+dEQP-GLES3.functional.fragment_out.random.52
+dEQP-GLES3.functional.fragment_out.random.57
+dEQP-GLES3.functional.fragment_out.random.60
+dEQP-GLES3.functional.fragment_out.random.68
+dEQP-GLES3.functional.fragment_out.random.83
+dEQP-GLES3.functional.fragment_out.random.84
+dEQP-GLES3.functional.fragment_out.random.85
+dEQP-GLES3.functional.fragment_out.random.97
+dEQP-GLES3.functional.fragment_out.random.99

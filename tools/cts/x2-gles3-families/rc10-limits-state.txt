@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rc10-limits-state: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RC10 limits (predicted, 05769bf2): GL_MAX_VERTEX_OUTPUT_COMPONENTS reads 60 (MAX_VARYING_VECTORS 15 x 4), dEQP wants 64 (es3fIntegerStateQueryTests.cpp:2941-2942): only the V3D build answers 64 (src/gl/context.rs:250-253, :169 at 05769bf2; src/gl/state.rs:1255; host hgc6 state_query.tsv) (cause id rc10-limits-state of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.implementation_limits.compressed_texture_formats
+dEQP-GLES3.functional.implementation_limits.max_combined_fragment_uniform_components
+dEQP-GLES3.functional.implementation_limits.max_combined_vertex_uniform_components
+dEQP-GLES3.functional.implementation_limits.max_uniform_block_size
+dEQP-GLES3.functional.implementation_limits.max_vertex_output_components
+dEQP-GLES3.functional.implementation_limits.num_compressed_texture_formats
+dEQP-GLES3.functional.state_query.integers.implementation_color_read_getinteger
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64

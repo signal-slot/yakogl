@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-ubo-const-limit: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL uniform blocks in the stage's constant file (predicted, 05769bf2): GL_MAX_UNIFORM_BLOCK_SIZE reads 6144 (MAX_UNIFORM_DWORDS 1536 x 4), dEQP wants 16384 (es3fInteger64StateQueryTests.cpp:310): src/gl/context.rs:111-112 at 05769bf2 (only the V3D build answers 16384), src/gl/state.rs:1268; docs/notes/gc-ubo-const-limit.md; host hgc6 state_query.tsv (cause id gc-ubo-const-limit of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.state_query.integers64.*

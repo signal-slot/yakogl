@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rc1-float-targets: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RC1 float targets: R32F judged colour-renderable without GL_EXT_color_buffer_float (src/gl/framebuffer.rs at 9bc82915: is_color_format:626 lists GL_R32F and attachment_storage passes GLES_TEXFMT_R32F, so the texture is complete and the renderbuffer storage succeeds where dEQP wants INCOMPLETE_ATTACHMENT / GL_INVALID_ENUM); fixed on main by c558647b (cause id rc1-float-targets of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.completeness.renderable.renderbuffer.*
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32f

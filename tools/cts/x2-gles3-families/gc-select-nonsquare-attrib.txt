@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-select-nonsquare-attrib: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL compiler: a non-square matrix attribute read only past column 0 gets no attribute row (src/shaderc/online/select.rs varying_columns knows mat2/3/4 only, so decl_is_used looks at column 0; glGetAttribLocation returns -1; e2 24 Fail at 9bc82915; the square matrices pass; host-traced by n-defattr, board unmeasured; not RC12, not Appendix A T1) (cause id gc-select-nonsquare-attrib of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.default_vertex_attrib.mat2x3.*
+dEQP-GLES3.functional.default_vertex_attrib.mat2x4.*
+dEQP-GLES3.functional.default_vertex_attrib.mat3x2.*
+dEQP-GLES3.functional.default_vertex_attrib.mat3x4.*
+dEQP-GLES3.functional.default_vertex_attrib.mat4x2.*
+dEQP-GLES3.functional.default_vertex_attrib.mat4x3.*

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-draw-int-byte-short-attrib: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL: glVertexAttribIPointer byte/short arrays in a buffer are fetched in place as GC_DATA_TYPE_BYTE/SHORT with NFE_GENERIC_ATTRIB_SCALE 1.0f, so an int/uint input reads float bits (board e3 at 9bc82915: the 7 in-place cases fail, the 15 converted client or narrower cases pass; src/vivante/backend.rs attrib_data_type, emit_vertex_elements; docs/notes/es3-draw-random.md section 5) (cause id gc-draw-int-byte-short-attrib of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.draw.*

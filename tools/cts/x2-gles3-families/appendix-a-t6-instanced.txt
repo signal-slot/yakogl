@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# appendix-a-t6-instanced: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: Appendix A, T6: the image older than the fix 6c4759ea: 9bc82915 predates the GC stream divisor (V1, max_instance_divisor 1 there), so a divisor-2 draw was split per instance and V0 refused instances 1.. reading gl_InstanceID (e21 mixed.*; fixed on main, the divisor above 1 is unmeasured on the board; src/vivante/backend.rs:3379 and :2765 at 9bc82915; docs/notes/instanceid-per-draw.md) (cause id appendix-a-t6-instanced of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.instanced.*

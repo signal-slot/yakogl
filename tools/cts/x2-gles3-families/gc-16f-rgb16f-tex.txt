@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-16f-rgb16f-tex: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GL_RGB16F texture refused as a colour attachment (board; src/gl/framebuffer.rs attachment_storage:511 at 9bc82915, an es3_formats texture that is not RGBA8, integer or RGB10_A2 is no render target, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT; fixed on main by c558647b, with 8428875e for the read-back of the missing alpha; read from the code, the record names no message) (cause id gc-16f-rgb16f-tex of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f
+dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f
+dEQP-GLES3.functional.fbo.color.tex2d.rgb16f
+dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f
+dEQP-GLES3.functional.fbo.color.tex3d.rgb16f
+dEQP-GLES3.functional.fbo.color.texcube.rgb16f
+dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb16f
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8
+dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb16f
