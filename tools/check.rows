@@ -29,6 +29,18 @@ scope: pvr
 paths: *selftest.sh
 scope: tools
 
+# Scripts read only by the self-tests of the tools rows (the DK standalone
+# session tools and their libraries, the i.MX 95 BBM record helper; the
+# selftests that source or run them are *selftest.sh files of this scope).
+# Named one by one: a new script no line claims still reaches every row.
+paths: board-session-lib.sh imx95_bbm_record.sh mp2_qemu_check.sh mp2_tftp_preflight.sh mp2_uboot_session_preflight.sh mp2s_card_undo.sh mp2s_comeback.sh mp2s_contract_check.sh mp2s_fakeboard.sh mp2s_selftest_all.sh mp2s_session.sh mp2s_sim_qemu_diff.sh mp2s_varname_check.sh mp2s_wdt_facts_check.sh
+scope: tools
+
+# The licence audit's allowlist: the audit row (scope licence, reached by
+# every change) and the audit's self-tests (tools) read it.
+paths: license_audit.allow
+scope: tools licence
+
 # the host C checks' runner (build, run, require the result line): its users
 # are rows of the V3D, PowerVR, OSAL, GC7000, gl_test and tools scopes
 paths: host_c_check.sh

@@ -94,6 +94,16 @@ want tests/check.rows all
 # they decide which rows a change reaches by what the rows read
 want tools/check_reads.py all
 want tools/reads/rowtrace.c all
+# paths narrowed from `all` to the rows that read them (docs/ci.md, "Narrowed
+# scopes"): scripts only the tools self-tests read, the licence allowlist, and
+# the release tools' list and fixtures; a script no line claims stays `all`
+want tools/mp2s_session.sh tools
+want tools/mp2_qemu_check.sh tools
+want tools/board-session-lib.sh tools
+want tools/imx95_bbm_record.sh tools
+want tools/license_audit.allow "tools licence"
+want tools/release/snapshot-exclude "tools licence"
+want tools/release/testdata/redaction-scan/deqp-version.txt "tools licence"
 want check.rows all
 # a document reaches the tools rows, which read the documents (issue #25243):
 # no list says which row reads which, so none is left out

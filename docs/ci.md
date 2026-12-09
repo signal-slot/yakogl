@@ -1024,6 +1024,30 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
   targets it calls empty ran a test and each of the other 347 ran at least
   one.
 
+### 6.4 Narrowed scopes (fullscope-narrow)
+
+A path that no `check.rows` claims, and every shared layer, reaches every row
+("scopes: all"). These paths were claimed `all` only because nothing named
+them; each is read by the rows of the new scope alone (found by searching the
+tree for every reader of the name, tests, rows and scripts). The claims are in
+the `check.rows` of the path's directory; `tools/check_scope_selftest.sh` has
+one `want` line per row of the table.
+
+| path | old scope | new scope | the rows it now skips on a pull request run in |
+|---|---|---|---|
+| `tools/mp2s_*.sh`, `tools/mp2_*.sh` (the DK standalone session scripts, named one by one), `tools/board-session-lib.sh`, `tools/imx95_bbm_record.sh` | all | tools | the nightly full run of `gate.yml` (cron 17:00 UTC; every row). `main-watch.yml` runs the tools and docs rows only, so it repeats what the pull request ran and does not cover the skipped rows. |
+| `tools/license_audit.allow` | all | tools licence | the nightly full run (the licence row is also reached by every pull request). |
+| `tools/release/snapshot-exclude`, `tools/release/testdata/*` | all | tools licence | the nightly full run. |
+
+Kept at `all` on purpose, after looking at their readers: `src/gl`,
+`src/osal`, `src/shaderc`, `src/msaa_hw` (an unconditional module of the
+library, so it is compiled by every GPU's rows), `include/`, `capi/`,
+`zephyr/` and `tools/yakogl.ver` (the library of every image, the C build of
+every configuration), `Cargo.*`, `build.rs`, and the engine files of
+`tools/` (`check.sh`, `check_rows.py`, `check_reads.py`,
+`check_live_tests.py`, `check_rustc_slot.py`, `tools/reads/rowtrace.c`).
+Nothing verified today is dropped: a skipped row runs in the nightly.
+
 ## 7. The scheduled check of main (`main-watch.yml`)
 
 The gate runs the rows a pull request's diff reaches, and the full set once a
