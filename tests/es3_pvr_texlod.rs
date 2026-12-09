@@ -225,7 +225,8 @@ fn base_level_and_lod_range_together() {
 /// its copy starts at the base level (gl::native_vol::View). Its sampler
 /// clamps to the bind's MIN_LOD/MAX_LOD, which are a bound sampler object's
 /// in the texture's place (pvr::texture::volume_lod; tests/
-/// pvr_sampler3d_lod.rs); the rest of the words stay.
+/// pvr_sampler3d_lod.rs, pvr_sampler_3d_lod.rs; family pvr-sampler-3d-lod);
+/// the rest of the words stay.
 #[test]
 fn native_3d_takes_the_lod_range_not_the_base_level() {
     let mut t = bind(GLES_TEXTYPE_3D_TWIDDLED, true);
