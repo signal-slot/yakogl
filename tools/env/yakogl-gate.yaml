@@ -8,9 +8,15 @@
 # (orion-complex docs/pools.md). This file is the definition the server holds;
 # a change is made here and applied, never on the server alone.
 #
-# ci: the GitHub jobs. The borrower's token covers the owner's repositories,
-# so `repos` names the repository by name. A green job on `refresh` (main) is
-# captured as the image's next generation, so the pool's machines stay warm.
+# The GitHub jobs' machines are started by connected since 2026-12-05, not by
+# orion's borrower: their size (8 vCPU / 12 GB), `refresh: main` (a green job
+# on main is captured as the image's next generation, so the machines stay
+# warm) and PATH are connected's project settings for yakogl
+# ([environment.ci]). This file has no `ci:` block: while one names the
+# repository, connected leaves its jobs to orion's borrower, which no longer
+# runs. A CI machine is still counted against its host by the expected-*
+# figures below (docs/notes/gate-pool-figures.md). Apply this file as it is,
+# never a hand-edited copy.
 name: yakogl
 description: yakogl machines, one single-use machine per CI job or connected task
 image: ubuntu+yakogl-gate
@@ -30,15 +36,3 @@ generations:
   before-capture:
     - sudo rm -rf ~/.cache/yakogl/tmp ~/actions-runner/_work ~/actions-runner/_diag ~/runner.log
     - sudo fstrim -v /
-ci:
-  repos: [signal-slot/yakogl]
-  labels: [self-hosted, Linux, X64, yakogl-gate]
-  path: ["$HOME/.cargo/bin"]
-  refresh: main
-  # A CI job's machine. The size stays 12 GB because the hosts' real memory is
-  # the limit: on 2026-11-14, 39 CI machines filled every host (the four
-  # hosts had 0, 3, 7 and 14 GB free). A bigger machine adds no cores to the
-  # farm, it only lowers how many run at once; the two 15 GB hosts cannot hold
-  # a 28 GB machine at all.
-  vcpus: 8
-  memory-gb: 12
