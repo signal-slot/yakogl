@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# The X2 scene runner without a board. Host only.
+# gate-row: row: tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)
+# gate-row: run: no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
+#
 #   tools/cts/x2-glmark2-scenes-selftest.sh
 #
 # Host-only checks of tools/cts/x2-glmark2-scenes.sh with a stub board.sh,
