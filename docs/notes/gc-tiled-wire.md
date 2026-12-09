@@ -655,22 +655,18 @@ agree with `layout.rs`. It does not show what the hardware does.
   harness's 33 entries keep their GL errors and fallback counts.
 - **W6: not taken (2026-12-04, plan #355 item w6-default, at `3e5216d1`).**
   `gc_tiled_rt` stays default off and no code changed. The cause is that
-  session A is not green. `x2-glmark2-slow-scenes.md`'s latest verdict,
-  "Session A, gl_test knob off/on at the tip, 2026-12-03", measured on the
-  Armadillo-X2 at `9cb29324`, says: "session A not green". No run has ended
-  `verdict=done`: the lent machine's ssh key is lost at the board's reset, so
-  every first jump ends `not_back` and the stop rule ends the session. gl_test
-  cases 3, 44 and 169 have no knob-on run. No glmark2 off/on pair exists at a
-  commit that carries `44d81e41` (W12a, shadow's depth pass takes the knob).
-  The only one-commit pair, `5ebda616` (2026-12-02), predates that commit. Its
-  picture means match and every scene moved by less than 0.1 ms, but none of
-  its runs ended `verdict=done`. So the "Green, and a picture match" rule
-  below is not met. W6 can be taken again once a session A ends green, by one
-  of the routes `x2-glmark2-slow-scenes.md` lists under "Why no turn from a
-  lent machine can make session A green". The edit lists of w6-prep-c and
-  w6-rehearsal still apply then (form A: the static's initial value 1, a
-  default-restore used by every test epilogue that sets the knob to 0, and
-  the pins those items listed).
+  session A was not green: no run ended `verdict=done`, because the lent
+  machine's ssh key is lost at the board's reset, so every first jump ended
+  `not_back` and the stop rule ended the session. gl_test cases 3, 44 and 169
+  had no knob-on run, and no one-commit glmark2 off/on pair existed at a
+  commit that carries W12a (shadow's depth pass takes the knob). So the
+  "Green, and a picture match" rule below was not met. W6 can be taken again
+  once a session A ends green, by one of the routes `x2-glmark2-slow-scenes.md`
+  lists under "Why no turn from a lent machine can make session A green". Board
+  results are slice directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`.
+  The edit lists of w6-prep-c and w6-rehearsal still apply then (form A: the
+  static's initial value 1, a default-restore used by every test epilogue that
+  sets the knob to 0, and the pins those items listed).
 
 ### W7. TS buffers for shadow colour surfaces, programmed but never valid (about 1.5 h; after the probe)
 
@@ -1158,17 +1154,16 @@ private; `YakoglBackend` is not touched by any item).
 ## Session A: the run sheet
 
 **Session A (2026-11-29): the knob-on arm ran, measured on the Armadillo-X2.**
-The run is at origin/main `0951039c`, one three-scene glmark2 image with
-`CONFIG_GLMARK2_GC_TILED_RT=y`, read from the console. On against off
-(`7183f671`, 2026-11-28): terrain 153.017 against 153.233 ms a frame, shadow
-33.328 against 33.329, refract 46.545 against 46.602. The picture means match,
-and both runs pass with 0 GL errors, 0 GPU resets and 0 refused draws. W4 and
-W5 cost nothing on the board and gain nothing measurable. Details and the
-verdict line: `x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29".
-It is **not green** by the rule below. The lent machine's key does not
-survive the reset, so there is no `verdict=done`. There is no same-commit off
-arm and no gl_test cases 3, 44 or 169. W6 stays undecided, and W7 to W9 stay
-closed: TS with the MMU off is not answered.
+One three-scene glmark2 image with `CONFIG_GLMARK2_GC_TILED_RT=y`, read from
+the console. The picture means matched, and the run passed with 0 GL errors,
+0 GPU resets and 0 refused draws. W4 and W5 cost nothing on the board and
+gained nothing measurable. The figures and the verdict line are not kept in
+this note (owner's rule of 2026-12-06): a board result is its slice directory
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`. The run was **not green** by the
+rule below. The lent machine's key does not survive the reset, so there was no
+`verdict=done`. There was no same-commit off arm and no gl_test cases 3, 44 or
+169. W6 stays undecided, and W7 to W9 stay closed: TS with the MMU off is not
+answered.
 
 **Session A (2026-11-25): stopped, not run.** The podman container
 `slint-launcher` runs with autostart on, and `tools/board.sh x2 run` refuses a
@@ -1473,8 +1468,8 @@ kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
   models 0.019 to 0.030 of them in `make_grid`'s order, which the model finds
   already at the per-pixel floor. Session A measures it on the board.
-  The knob-on arm of 2026-11-29 (`0951039c`) bounds it from above. Terrain
-  with W4 and W5 on is 0.2 ms faster than off (153.0 against 153.2 ms, a
-  different commit). The `gc frame` wait is 1.4 ms lower, about 1 % of it.
+  The knob-on arm of 2026-11-29 bounds it from above: terrain with W4 and W5
+  on was not measurably faster than off (see the slice directories
+  `tools/cts/log/<date>-x2-glmark2-<sha8>/`).
   Early depth rejects too little to show in the frame, as the model said.
   No counter of rejected fragments was read.
