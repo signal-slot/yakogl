@@ -4397,9 +4397,17 @@ if command -v python3 >/dev/null 2>&1; then
   # yakogl-capi archive `cargo build -p yakogl-capi` above already built
   # (exported), and parses the PROCS table in src/gl/egl.rs (procaddress).
   scope tools pvr
-  uses r:capi-debug
-  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
-    --capi-artifact "$CAPI_ARCHIVE"
+  # The row makes the archive it reads (the same cargo build as the row
+  # above: nothing to do when that row ran). A diff of row definitions alone
+  # selects this row, whose program names check.sh, and not the build row;
+  # a runner whose build cache had dropped the archive then failed it with
+  # "libyakogl_capi.a does not exist" (pull request #24819).
+  api_coverage_row() {
+    cargo "${CAPI_BUILD[@]}" || return 1
+    python3 tools/api_coverage.py --capi-artifact "$CAPI_ARCHIVE"
+  }
+  uses w:capi-debug
+  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" api_coverage_row
   # The population, not only its zero: a declared-but-not-exported name does
   # not fail api_coverage.py itself (that is a documented gap, not an
   # inconsistency of ours -- see the tool's docstring), so its count is
