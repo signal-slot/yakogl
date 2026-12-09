@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-09-imx8mp-gltest-07d901c6: measured on the Armadillo-X2 (same SoC and GPU, standing in for the Verdin i.MX8MP, which is off the farm), kexec-dev route, tools/cts/x2-common.sh --rows gt; what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mp
+set=gltest
+commit=07d901c6157861e1b6f8b847923a4c64433641ee
+date=2026-12-09
+result=cases
