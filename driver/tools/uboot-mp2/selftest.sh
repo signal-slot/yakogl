@@ -312,6 +312,33 @@ tail_of() { sed -n '/^# The Image header magic/,$p' "$1"; }
 expect_ok "both scripts carry the same image checks and jump" \
 	cmp <(tail_of "$here/mp2-mmc.cmd") <(tail_of "$here/mp2-net.cmd")
 
+# qemu/drive.py: a case whose console times out prints the console's last
+# lines under its FAIL line (the console log stays on the host; the row's
+# output is all a CI run keeps). A stand-in console prints 50 lines and stops.
+cat > "$T/tail.py" <<'PY'
+import os, re, sys
+sys.dont_write_bytecode = True   # no __pycache__ in the tree
+sys.path.insert(0, sys.argv[1])
+import drive
+log = os.path.join(sys.argv[2], "stall.log")
+q = drive.Qemu(["sh", "-c", "i=0; while [ $i -lt 50 ]; do i=$((i+1)); echo line$i; done; exec sleep 30"], log)
+try:
+    q.expect(re.compile(rb"#####"), 2)
+    sys.exit("no timeout")
+except TimeoutError:
+    got = drive.console_tail(q.buf, log)
+finally:
+    q.p.kill()
+    q.p.wait()
+    q.log.close()
+want = (["---- last 40 of 50 console line(s) of " + log] + ["| line%d" % i for i in range(11, 51)]
+        + ["---- end of " + log])
+sys.exit(0 if got == want else "got %r" % got)
+PY
+expect_ok "qemu/drive.py: a console that times out shows its last 40 lines" $PY3 "$T/tail.py" "$here/qemu" "$T"
+expect_ok "qemu/drive.py: both console failure paths print the tail" \
+	test "$(grep -c '^ *console_failed(name, q, e)$' "$here/qemu/drive.py")" -eq 2
+
 summary="uboot-mp2 selftest: $pass ok, $fail failed, $skip skipped"
 if [ "$skip" -gt 0 ]; then
 	summary="$summary ($(printf '%s; ' "${skipped[@]}" | sed 's/; $//'))"
