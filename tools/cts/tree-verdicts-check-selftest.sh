@@ -60,5 +60,25 @@ out=$(run); rc=$?
 if [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q '^img3 no_reset'; then ok "no_reset fails"
 else bad "no_reset"; echo "$out"; fi
 
+# (e) verdict lines of a slice README carry a "row NN: " prefix
+rm -rf "$work/cts/log"/*
+mkdir -p "$work/cts/log/$d"
+{
+  echo "- Result: prose that mentions verdict=done is not a verdict line"
+  echo "row 01: board.sh x1 named rc=0 verdict=done boot=b resets=0"
+  echo "row 02: board.sh x1 img2-t rc=4 verdict=done_with_resets resets=3"
+  echo "row 03: board.sh x1 img3-t rc=0 verdict=done resets=0"
+  echo "board.sh x1 img4 rc=0 verdict=done resets=0"
+} >"$work/cts/log/$d/README.md"
+out=$(run); rc=$?
+if [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q '^named done$' &&
+  printf '%s\n' "$out" | grep -q '^img2 done_with_resets$' &&
+  printf '%s\n' "$out" | grep -q '^img3 done$' && printf '%s\n' "$out" | grep -q '^img4 done$'; then
+  ok "row NN: prefix read"
+else bad "row NN: prefix"; echo "$out"; fi
+echo "row 02: board.sh x1 img2-t rc=0 verdict=done resets=0" >>"$work/cts/log/$d/README.md"
+out=$(run); rc=$?
+if [ $rc -eq 0 ]; then ok "prefixed rerun counts last"; else bad "prefixed rerun"; echo "$out"; fi
+
 if [ $fail -eq 0 ]; then echo "tree-verdicts-check-selftest: OK"; fi
 exit $fail

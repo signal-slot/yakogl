@@ -10,7 +10,8 @@
 # board.sh name them), takes every tools/cts/log/*-<set>-<sha8>* directory
 # (<set> = the tree file's stem minus the board, e.g. am62p-gles3-tree.txt ->
 # am62p-gles3), and for each row finds its verdict line, as board.sh prints
-# it: "board.sh <board> <label> rc=N verdict=<v> ...". board.sh labels an
+# it: "board.sh <board> <label> rc=N verdict=<v> ...", also when a slice
+# README prefixes it with "row NN: ". board.sh labels an
 # unlabelled row img<N>-<TREE_TAG> (tag may be empty) when TREE_IMAGE_DIR is
 # set, N counted over the whole table; when no line has the exact label
 # img<N>, the lines labelled img<N>-<tag> count (img2 never matches img20-x). When a row has several
@@ -54,7 +55,8 @@ trap 'rm -f "$lines"' EXIT
 for d in "${dirs[@]}"; do
   for f in "$d"/*; do
     [ -f "$f" ] || continue
-    grep -aE '^board\.sh [^ ]+ [^ ]+ rc=[0-9-]+ verdict=' "$f" >>"$lines" 2>/dev/null
+    grep -aE '^(row [0-9]+: )?board\.sh [^ ]+ [^ ]+ rc=[0-9-]+ verdict=' "$f" 2>/dev/null |
+      sed -E 's/^row [0-9]+: //' >>"$lines"
   done
 done
 
