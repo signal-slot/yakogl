@@ -182,18 +182,21 @@ row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
 run: tools/check_lockwait_selftest.sh
 scope: tools local
 
-# The rules about the text of src/, capi/ and tests/ that no compiler checks
-# (tools/source_rules.py: no ES 3.1 multisample entry point, scratch paths
-# named by process id, the global guard, one test per compiler-resetting
-# binary). They were cargo tests that read every file under src/ and tests/
-# from inside the whole-suite test rows, so every change there reached all
-# of those rows (#25328); here they take a few seconds. The scope covers
-# what the rules read: every .rs file under src/ and tests/ (treekey) and
-# the other files under src/ and capi/ (their GPUs' scopes; capi/ is `all`).
-# Its self-test, tools/source_rules_selftest.py, is a row of its own.
-row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
+# The rules about the text of src/, capi/, tests/ and the shell scripts that
+# no compiler checks (tools/source_rules.py: no ES 3.1 multisample entry
+# point, scratch paths named by process id, the global guard, one test per
+# compiler-resetting binary, no printf or echo piped into a reader that may
+# stop early). The first four were cargo tests that read every file under
+# src/ and tests/ from inside the whole-suite test rows, so every change
+# there reached all of those rows (#25328); here they take a few seconds.
+# The scope covers what the rules read: every .rs file under src/ and tests/
+# (treekey), the other files under src/ and capi/ (their GPUs' scopes; capi/
+# is `all`) and the .sh files under tools/ and driver/ (tools, drivers,
+# samples, the GPUs' scopes). Its self-test, tools/source_rules_selftest.py,
+# is a row of its own.
+row: tools   source rules: src/, capi/, tests/ and shell script text (tools/source_rules.py)
 run: python3 -I tools/source_rules.py
-scope: tools treekey mali pvr v3d v3d71 vivante
+scope: tools treekey mali pvr v3d v3d71 vivante drivers samples
 
 # tools/x2-image-preflight.py: the X2 image check before U-Boot's go (synthetic ELFs).
 row: tools   x2-image-preflight.py (synthetic ELFs)

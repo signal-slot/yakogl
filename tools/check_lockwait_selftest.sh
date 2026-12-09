@@ -20,7 +20,7 @@ trap 'rm -rf "$dir"' EXIT
 expect() {
   local label=$1 want=$2 out=$3
   checks=$((checks + 1))
-  printf '%s\n' "$out" | grep -qxF -- "$want" || {
+  grep -qxF -- "$want" <<<"$out" || {
     echo "FAIL $label: no line is '$want'"
     printf '%s\n' "$out" | sed 's/^/    /'
     fails=$((fails + 1))

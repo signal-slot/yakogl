@@ -37,7 +37,7 @@ fi
 o=$("$out/hdmi_ctrl_mock" 2>&1)
 rc=$?
 printf '%s\n' "$o"
-if [ "$rc" -ne 0 ] || ! printf '%s\n' "$o" | grep -Eq "^hdmi_ctrl_mock: ([0-9]+) of \1 checks, 0 failed\$"; then
+if [ "$rc" -ne 0 ] || ! grep -Eq "^hdmi_ctrl_mock: ([0-9]+) of \1 checks, 0 failed\$" <<<"$o"; then
   echo "$name: exited $rc or without its result line"
   exit 1
 fi

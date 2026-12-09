@@ -18,7 +18,7 @@ fail=0
 check() {
     local out rc
     out=$("$CHK" "$FIX/$3" 2>&1); rc=$?
-    if [ "$rc" = "$2" ] && printf '%s\n' "$out" | grep -Fq -- "$4"; then
+    if [ "$rc" = "$2" ] && grep -Fq -- "$4" <<<"$out"; then
         echo "ok   $1"
     else
         echo "FAIL $1: rc $rc (want $2), want '$4' in:"

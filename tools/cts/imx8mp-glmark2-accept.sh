@@ -43,10 +43,10 @@ res() { # name status why
 
 # c1: verdicts.py takes the note path as its first argument.
 out=$(python3 "$VERD" "$NOTE" --complete 2>&1); st=$?
-if [ $st -eq 0 ] && printf '%s\n' "$out" | grep -qx 'ok: 33 rows, 33 filled'; then
+if [ $st -eq 0 ] && grep -qx 'ok: 33 rows, 33 filled' <<<"$out"; then
     res c1 ok
 else
-    res c1 FAIL "exit $st: $(printf '%s\n' "$out" | head -n 1)"
+    res c1 FAIL "exit $st: $(head -n 1 <<<"$out")"
 fi
 
 # c2

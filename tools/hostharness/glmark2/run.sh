@@ -159,7 +159,7 @@ for g in "${GPUS[@]}"; do
     case "$value" in y) value=1 ;; n) value=0 ;; esac
     [ -n "${!name+x}" ] || V3D71_SETTINGS+=("$name=$value")
   done < <(grep -E '^CONFIG_YAKOGL_V3D_[A-Z0-9_]+=' "$PI5_CONF")
-  printf '%s\n' "${V3D71_SETTINGS[@]}" | grep -q '^YAKOGL_V3D_CARVEOUT_BYTES=' ||
+  grep -q '^YAKOGL_V3D_CARVEOUT_BYTES=' <<<"$(printf '%s\n' "${V3D71_SETTINGS[@]}")" ||
     die "$PI5_CONF sets no CONFIG_YAKOGL_V3D_CARVEOUT_BYTES"
 done
 while IFS='=' read -r name value; do

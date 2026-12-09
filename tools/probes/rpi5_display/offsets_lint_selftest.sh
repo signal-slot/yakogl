@@ -59,9 +59,9 @@ static const unsigned PV_STATUS = 0x0014u;
 EOF
 run conflict
 check "conflict: exit 1" "$([ "$rc" -eq 1 ]; echo $?)"
-echo "$out" | grep -qx 'offsets_lint: CTRL a.h=0x10 b.h=0x18'
+grep -qx 'offsets_lint: CTRL a.h=0x10 b.h=0x18' <<<"$out"
 check "conflict: name line" $?
-echo "$out" | grep -q 'offsets_lint: PV+0x14 .*=.*\.h .*=.*\.h'
+grep -q 'offsets_lint: PV+0x14 .*=.*\.h .*=.*\.h' <<<"$out"
 check "conflict: block+offset line" $?
 echo "$out" | tail -n 1 | grep -qx 'offsets_lint: 2 headers, 1 shared names, 2 conflicts'
 check "conflict: summary line" $?
@@ -78,7 +78,7 @@ cat > "$tmp/prefix/b.h" <<'EOF'
 EOF
 run prefix
 check "prefix: exit 1" "$([ "$rc" -eq 1 ]; echo $?)"
-echo "$out" | grep -qx 'offsets_lint: STATUS_MODE_RUN a.h=0x2 b.h=0x3'
+grep -qx 'offsets_lint: STATUS_MODE_RUN a.h=0x2 b.h=0x3' <<<"$out"
 check "prefix: YD5_HVS6_ and HVS6_ share a name" $?
 echo "$out" | tail -n 1 | grep -qx 'offsets_lint: 2 headers, 2 shared names, 1 conflicts'
 check "prefix: HVS6C_ stays its own name, summary" $?

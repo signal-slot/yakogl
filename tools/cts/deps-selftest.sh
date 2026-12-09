@@ -330,9 +330,9 @@ check "the tail is the last 200 lines and names the log" "---- last 200 of 301 l
 check "the tail starts 200 lines from the end" "d-filler-102" "$out"
 absent "the tail leaves out the lines before it" "d-filler-101
 " "$out"
-printf '%s\n' "$out" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z start    D  log $L/logs/D-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?\.log\$" &&
+grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z start    D  log $L/logs/D-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?\.log\$" <<<"$out" &&
   ok "a build has a timestamped start line naming its log" || bad "no start line: $out"
-printf '%s\n' "$out" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z end      D  exit 1  [0-9]+ s$' &&
+grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z end      D  exit 1  [0-9]+ s$' <<<"$out" &&
   ok "a build has a timestamped end line with its exit status and seconds" || bad "no end line: $out"
 log=$(printf '%s\n' "$out" | sed -n 's/^.* start    D  log //p')
 [ -f "$log" ] && grep -q '^d-filler-1$' "$log" && grep -q 'D-KNOWN-LAST-LINE' "$log" &&

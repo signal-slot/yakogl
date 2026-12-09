@@ -102,7 +102,7 @@ const() { # NAME: the value of a top-level NAME=... line, arithmetic whitelisted
   line=$(grep -m1 -E "^$1=" "$src" 2>/dev/null) || return 1
   v=$(printf '%s' "${line#"$1"=}" | sed -E -e 's/[[:space:]]*#.*$//' -e 's/^\$\(\((.*)\)\)$/\1/' -e 's/^[[:space:]]+//' -e 's/[[:space:]]+$//')
   # whitelist: numbers (decimal or 0x hex) joined by * + - only
-  printf '%s' "$v" | grep -Eq '^(0x[0-9a-fA-F]+|[0-9]+)([[:space:]]*[-*+][[:space:]]*(0x[0-9a-fA-F]+|[0-9]+))*$' || return 1
+  grep -Eq '^(0x[0-9a-fA-F]+|[0-9]+)([[:space:]]*[-*+][[:space:]]*(0x[0-9a-fA-F]+|[0-9]+))*$' <<<"$v" || return 1
   echo $((v))
 }
 MAX_IMG=$(const MAX_IMG) || MAX_IMG=
