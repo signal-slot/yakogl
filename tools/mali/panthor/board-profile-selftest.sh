@@ -72,8 +72,8 @@ check "a stage root with .. or a space is refused" \
 pat=$(sed -n "s/.*grep -qE '\\(\\^board_lock: busy|[^']*\\)'.*/\\1/p" "$HERE/run-modes.sh")
 check "run-modes.sh's busy pattern is found" test -n "$pat"
 check "run-modes.sh's busy pattern takes renderD128 and renderD129" \
-  bash -c 'printf "%s\n" "run-on-board.sh: /dev/dri/renderD128 is in use, not starting:" | grep -qE "$1" &&
-    printf "%s\n" "run-on-board.sh: /dev/dri/renderD129 is in use, not starting:" | grep -qE "$1"' _ "$pat"
+  bash -c 'grep -qE "$1" <<<"run-on-board.sh: /dev/dri/renderD128 is in use, not starting:" &&
+    grep -qE "$1" <<<"run-on-board.sh: /dev/dri/renderD129 is in use, not starting:"' _ "$pat"
 
 total=$((passed + failed))
 # checks_end names each check line that did not run

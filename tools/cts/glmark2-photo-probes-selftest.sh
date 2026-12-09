@@ -102,9 +102,9 @@ python3 -I "$PROBES" "$T/a.png" --window 0,0,800,600 | grep -q "800x600" \
 # black window
 gen "$T/k.png" 1280 720 0 0,0,0 1
 out=$(python3 -I "$PROBES" "$T/k.png")
-echo "$out" | grep -q "black yes" && ok "black window: black yes" || bad "black window: $out"
+grep -q "black yes" <<<"$out" && ok "black window: black yes" || bad "black window: $out"
 out=$(python3 -I "$PROBES" "$T/a.png")
-echo "$out" | grep -q "black no" && ok "picture: black no" || bad "picture: $out"
+grep -q "black no" <<<"$out" && ok "picture: black no" || bad "picture: $out"
 # a dark-grey camera black (cast 6) is still black
 gen "$T/k2.png" 1280 720 0 6,6,6 1
 python3 -I "$PROBES" "$T/k2.png" | grep -q "black yes" \

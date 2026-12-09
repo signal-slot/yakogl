@@ -89,7 +89,7 @@ else bad "copied tree: $(cd "$D" 2>/dev/null && find . -type f | sort | tr '\n' 
 if [ ! -e "$D/image.bin" ] && [ ! -e "$D/20261126-1201-t6-uboot-go/link.log" ]; then
   ok "binary file and symbolic link left out"
 else bad "binary or link copied"; fi
-if printf '%s\n' "$out" | grep -qF 'skipped (binary): image.bin' && printf '%s\n' "$out" | grep -qF 'skipped (symbolic link)'; then
+if grep -qF 'skipped (binary): image.bin' <<<"$out" && grep -qF 'skipped (symbolic link)' <<<"$out"; then
   ok "the left-out files are named"
 else bad "skip report: $out"; fi
 if grep -qF 'console on <uart> at 1500000' "$D/20261126-1201-t6-uboot-go/uart.log" &&
@@ -135,9 +135,9 @@ refusal() { # refusal <label> <kind-word> <line> [env...]
     [ -z "$(find "$LOG" -mindepth 1 -maxdepth 1 -name '.*')" ]; then
     ok "REFUSED $label (exit 1, nothing left behind)"
   else bad "$label: rc=$rc out=$out"; fi
-  if printf '%s\n' "$out" | grep -Eq "REFUSED sub/uart.log(:[0-9]+)?: .*$kind"; then ok "$label refusal names the file and the kind ($kind)"
+  if grep -Eq "REFUSED sub/uart.log(:[0-9]+)?: .*$kind" <<<"$out"; then ok "$label refusal names the file and the kind ($kind)"
   else bad "$label: no REFUSED line naming $kind: $out"; fi
-  if [ -n "$line" ] && printf '%s\n' "$out" | grep -qF -- "$line"; then bad "$label: the secret was echoed"; fi
+  if [ -n "$line" ] && grep -qF -- "$line" <<<"$out"; then bad "$label: the secret was echoed"; fi
 }
 refusal url "acceptance grep" "uart via ${BR}<addr>:4000" T6_UART=
 refusal tty "acceptance grep" "console $UA_UP" T6_UART=
@@ -153,7 +153,7 @@ r=$T/rec-pathname
 mkdir -p "$r/$UUID"
 printf 'PASS\n' > "$r/$UUID/verdict.txt"
 out=$(run "$r" 2026-11-26 pathname 0123abcd 2>&1); rc=$?
-if [ $rc -eq 1 ] && printf '%s\n' "$out" | grep -qF 'REFUSED (a path name): uuid' && [ ! -e "$LOG/2026-11-26-t6-uboot-pathname-0123abcd" ]; then
+if [ $rc -eq 1 ] && grep -qF 'REFUSED (a path name): uuid' <<<"$out" && [ ! -e "$LOG/2026-11-26-t6-uboot-pathname-0123abcd" ]; then
   ok "a UUID in a path name is refused"
 else bad "path name: rc=$rc out=$out"; fi
 

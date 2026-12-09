@@ -441,13 +441,13 @@ Hit any key to stop autoboot:  0
 STM32MP> @LINE@'
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: undo: nothing persistent; run bootcmd boots ST Linux' 'mp2z: go 0xa0000000' \
     '*** Booting Zephyr OS build selftest ***' 'mp2_hello: PASS: hello from 198.51.100.99' 'mp2: lifetime: PSCI SYSTEM_RESET at 1234 ms'
-  printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.done"
+  head -5 <<<"$BOOTLOG"; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.done"
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: undo: nothing persistent; run bootcmd boots ST Linux' 'mp2z: refused: ext4load failed' \
     'mp2z: back to bootcmd' 'Starting kernel ...'; } > "$F/console.refused"
 { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: undo: nothing persistent; run bootcmd boots ST Linux' 'mp2z: go 0xa0000000' \
     '*** Booting Zephyr OS build selftest ***' 'mp2_hello: PSCI version 0x10002, reset at 20000 ms of uptime at the latest' "$HANG"
-  printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.hang"
-{ printf '%s\n' "$BOOTLOG"; printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.fetchreset"
+  head -5 <<<"$BOOTLOG"; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.hang"
+{ printf '%s\n' "$BOOTLOG"; head -5 <<<"$BOOTLOG"; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.fetchreset"
 chmod +x "$F"/bin/* "$S"/fakebin/*
 live() { PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART=$FAKE_UART MP2U_CONSOLE=$S/fakebin/fakecon LOCK=$S/board.lock LOCK_WAIT=0 \
     MP2U_POLL=1 MP2U_SETTLE=0 RUN_BOUND=${RUN_BOUND:-20} RETURN_BOUND=${RETURN_BOUND:-20} "$B" "$@"; }
@@ -556,7 +556,7 @@ rec_console() { # rec_console NAME LINE...: the done console with LINEs before t
     shift
     { printf '%s\n' "$BOOTLOG"; printf '%s\n' 'mp2z: go 0xa0000000' '*** Booting Zephyr OS build selftest ***' "$@" \
         'mp2: lifetime: PSCI SYSTEM_RESET at 1234 ms'
-      printf '%s\n' "$BOOTLOG" | head -5; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.$name"
+      head -5 <<<"$BOOTLOG"; printf '%s\n' 'Hit any key to stop autoboot:  0' 'Starting kernel ...'; } > "$F/console.$name"
 }
 rec_run() { # rec_run NAME: a run on console.NAME
     reset_board

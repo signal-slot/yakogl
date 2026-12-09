@@ -241,7 +241,7 @@ git -C "$blk" -c user.name=selftest -c user.email=selftest@invalid commit -q -m 
 sed -i 's/^scope: one$/scope: three/; s/^row: run     x check/row: run     x check, renamed/' "$blk/t/x/check.rows"
 at=$(cd "$blk" && YAKOGL_CHECK_ROWS_AT=HEAD python3 -I "$tool" --blocks 2> "$tmp/err")
 now=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
-if [ "$at" = "$want" ] && [ "$now" != "$want" ] && printf '%s\n' "$now" | grep -qF "x check, renamed (its result line)${us}three${us}"; then
+if [ "$at" = "$want" ] && [ "$now" != "$want" ] && grep -qF "x check, renamed (its result line)${us}three${us}" <<<"$now"; then
   ok "YAKOGL_CHECK_ROWS_AT: the rows of the commit; without it, the work tree's"
 else
   bad "YAKOGL_CHECK_ROWS_AT: the rows of the commit are not read"
@@ -450,7 +450,7 @@ else
   }
   full=$(YAKOGL_CHECK_PLAN=1 tools/check.sh 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
   missing=$(printf '%s\n' "$rows" | while IFS=$'\t' read -r _ f t form _; do
-    printf '%s\n' "$full" | grep -qxF "$(plan_line "$f" "$t" "$form")" || echo "  $(plan_line "$f" "$t" "$form")"
+    grep -qxF "$(plan_line "$f" "$t" "$form")" <<<"$full" || echo "  $(plan_line "$f" "$t" "$form")"
   done)
   if [ -z "$missing" ]; then
     ok "every declared row is in the full plan once, with its label"
@@ -466,13 +466,13 @@ else
     { bad "a declared row is planned more than once (check.sh still has it):"; printf '%s\n' "$twice"; }
   # A change of the first declaring file plans that file's rows, and skips
   # the declared rows of a file of another GPU (when one is declared).
-  first=$(printf '%s\n' "$rows" | head -1 | cut -f3)
-  first_gpu=$(printf '%s\n' "$rows" | head -1 | cut -f2 | tr , '\n' | grep '^gpu-')
+  first=$(head -1 <<<"$rows" | cut -f3)
+  first_gpu=$(head -1 <<<"$rows" | cut -f2 | tr , '\n' | grep '^gpu-')
   other=$(printf '%s\n' "$rows" | awk -F'\t' -v g="$first_gpu" '$2 !~ ("(^|,)" g "(,|$)") { print; exit }')
   changed=$(YAKOGL_CHECK_PATHS=tests/$first.rs YAKOGL_CHECK_PLAN=1 tools/check.sh --changed HEAD 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g')
   missing=$(printf '%s\n' "$rows" | awk -F'\t' -v t="$first" '$3 == t' | while IFS=$'\t' read -r _ f t form _; do
-    printf '%s\n' "$changed" | grep -qxF "$(plan_line "$f" "$t" "$form")" || echo "  $(plan_line "$f" "$t" "$form")"
+    grep -qxF "$(plan_line "$f" "$t" "$form")" <<<"$changed" || echo "  $(plan_line "$f" "$t" "$form")"
   done)
   [ -z "$missing" ] && ok "a change of tests/$first.rs plans its rows" ||
     { bad "a change of tests/$first.rs does not plan:"; printf '%s\n' "$missing"; }
@@ -482,7 +482,7 @@ else
     oform=$(printf '%s' "$other" | cut -f4)
     want_skip=$(plan_line "$of" "$ot" "$oform")
     want_skip="skip  ${want_skip#plan  }"
-    printf '%s\n' "$changed" | grep -qxF "$want_skip" && ok "it skips tests/$ot.rs's row of another GPU" ||
+    grep -qxF "$want_skip" <<<"$changed" && ok "it skips tests/$ot.rs's row of another GPU" ||
       bad "a change of tests/$first.rs does not skip: $want_skip"
   fi
 fi

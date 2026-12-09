@@ -33,7 +33,7 @@ if [ -z "$entry" ]; then
     echo "pr-c7-check: FAIL: no config YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER in $KC" >&2
     exit 1
 fi
-if printf '%s\n' "$entry" | grep -Eq '^[[:space:]]*default[[:space:]]+y'; then
+if grep -Eq '^[[:space:]]*default[[:space:]]+y' <<<"$entry"; then
     echo "pr-c7-check: FAIL: the knob has 'default y' (must ship opt-in)" >&2
     exit 1
 fi

@@ -79,7 +79,7 @@ expect_good() {
     what=$1; nwant=$2; shift 2
     out=$(run "$@"); got=$?
     nok=$(printf '%s\n' "$out" | grep -c '^ok   ')
-    if [ "$got" = 0 ] && [ "$nok" = "$nwant" ] && ! printf '%s\n' "$out" | grep -q '^FAIL '; then
+    if [ "$got" = 0 ] && [ "$nok" = "$nwant" ] && ! grep -q '^FAIL ' <<<"$out"; then
         ok "$what"
     else
         bad "$what (exit $got, $nok ok lines)"; show
@@ -93,10 +93,10 @@ expect_only() {
     out=$(run "$@"); got=$?
     nfail=$(printf '%s\n' "$out" | grep -c '^FAIL ')
     nok=$(printf '%s\n' "$out" | grep -c '^ok   ')
-    line=$(printf '%s\n' "$out" | grep '^FAIL ' | head -1)
+    line=$(grep -m1 '^FAIL ' <<<"$out")
     if [ "$got" = 1 ] && [ "$nfail" = 1 ] && [ "$nok" = "${NOK:-7}" ] \
-        && printf '%s' "$line" | grep -qE "FAIL $target:" \
-        && printf '%s' "$line" | grep -qE -- "$pat"; then
+        && grep -qE "FAIL $target:" <<<"$line" \
+        && grep -qE -- "$pat" <<<"$line"; then
         ok "$what"
     else
         bad "$what (exit $got, $nfail FAIL, $nok ok)"; show
@@ -146,7 +146,7 @@ expect_only "README names no commit sha besides the reference" readme-commit-sha
 fresh; printf 'board 192%s0%s2%s7 reachable now\n' "$D" "$D" "$D" >> "$R/README.md"
 expect_only "README holds a dotted quad" redaction ': ipv4' "$R"
 out=$(run "$R")
-if printf '%s' "$out" | grep -q "192${D}0${D}2${D}7"; then bad "redaction hit text was printed"; else ok "redaction hit text never printed"; fi
+if grep -q "192${D}0${D}2${D}7" <<<"$out"; then bad "redaction hit text was printed"; else ok "redaction hit text never printed"; fi
 fresh; printf 'ethernet 00%s11%s22%s33%s44%s55\n' "$C" "$C" "$C" "$C" "$C" >> "$R/README.md"
 expect_only "README holds a MAC address" redaction ': mac' "$R"
 fresh; printf 'copied from /ho%sme/x\n' "$M" >> "$R/README.md"
@@ -161,16 +161,16 @@ expect_only "verdict files hold a dotted quad (still identical)" redaction 'swee
 fresh; printf 'ssh to bo%sb@nanopc now\n' "$M" >> "$R/README.md"
 expect_only "README holds a user@host form" userhost ': user@host' "$R"
 out=$(run "$R")
-if printf '%s' "$out" | grep -q 'nanopc'; then bad "userhost hit text was printed"; else ok "userhost hit text never printed"; fi
+if grep -q 'nanopc' <<<"$out"; then bad "userhost hit text was printed"; else ok "userhost hit text never printed"; fi
 fresh; printf 'logged in as alice today\n' >> "$R/README.md"
 expect_good "a user name passes without --user and without BOARD_USER" 8 "$R"
 NOK=8 expect_only "README holds the --user name as a word" user-name ': user name' "$R" --user alice
 expect_good "--user name absent from the record: nine checks ok" 9 "$R" --user bob
 out=$(BOARD_USER=alice python3 -I "$chk" "$R"); got=$?
-if [ "$got" = 1 ] && printf '%s\n' "$out" | grep -q '^FAIL user-name:' \
+if [ "$got" = 1 ] && grep -q '^FAIL user-name:' <<<"$out" \
     && [ "$(printf '%s\n' "$out" | grep -c '^FAIL ')" = 1 ]; then ok "BOARD_USER names the user without --user"; else bad "BOARD_USER (exit $got)"; show; fi
 out=$(run "$R" --user alice)
-if printf '%s' "$out" | grep -q 'alice'; then bad "user name was printed"; else ok "user name never printed"; fi
+if grep -q 'alice' <<<"$out"; then bad "user name was printed"; else ok "user name never printed"; fi
 fresh; printf 'alicia and malice\n' >> "$R/README.md"
 expect_good "--user matches whole words only" 9 "$R" --user alice
 fresh; sed -i '1,2d' "$R/sweep-1.verdicts.txt"; cp "$R/sweep-1.verdicts.txt" "$R/sweep-2.verdicts.txt"

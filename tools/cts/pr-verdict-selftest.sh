@@ -51,7 +51,7 @@ check() {
         return
     fi
     for pat in "$@"; do
-        if ! printf '%s\n' "$out" | grep -q -- "$pat"; then
+        if ! grep -q -- "$pat" <<<"$out"; then
             echo "FAIL $name: output lacks '$pat'"
             printf '%s\n' "$out" | sed 's/^/       /'
             fail=1

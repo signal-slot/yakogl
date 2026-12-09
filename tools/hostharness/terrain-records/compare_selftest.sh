@@ -28,7 +28,7 @@ mk "$T/b" 5000 7000 0 21000000 bbbbbbbb
 out=$(python3 -I "$HERE/compare.py" --counters mip.queued,jobs "$T/a" "$T/b" 2>&1)
 rc=$?
 chk() { # <fixed string that must be in the output>
-	if printf '%s\n' "$out" | grep -qF -- "$1"; then echo "  ok    $1"
+	if grep -qF -- "$1" <<<"$out"; then echo "  ok    $1"
 	else echo "  FAIL  missing: $1"; fail=$((fail + 1)); fi
 }
 [ "$rc" -eq 0 ] || { echo "  FAIL  rc $rc"; fail=$((fail + 1)); }

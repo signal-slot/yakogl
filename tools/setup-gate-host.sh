@@ -792,7 +792,7 @@ check_locale() {
   command -v locale >/dev/null 2>&1 || return
   want=$(printf '%s' "$val" | tr '[:upper:]' '[:lower:]' | sed 's/utf-8/utf8/')
   have=$(locale -a 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed 's/utf-8/utf8/')
-  if printf '%s\n' "$have" | grep -qxF -- "$want"; then
+  if grep -qxF -- "$want" <<<"$have"; then
     line ok locale "$var=$val"
   else
     line missing locale "$var=$val is not an installed locale (locale -a does not list it; the tools rows of tools/check.sh would fail on it): export LC_ALL=C, or install the locale"

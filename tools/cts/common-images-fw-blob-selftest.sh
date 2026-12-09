@@ -13,6 +13,18 @@
 # error naming PVR_FW_BLOB (rc 2); a real am62p run stops there before the
 # Zephyr checks, and a pi4 run ignores the header.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/common-images.sh
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/common_images_fw_blob.XXXXXX") || exit 1
@@ -54,13 +66,13 @@ fi
 mkdir -p "$tmp/c3"
 out=$(env -u PVR_FW_BLOB bash "$tool" --place-fw-blob "$tmp/c3" 2>&1); rc=$?
 if [ "$rc" = 2 ] && [ "$(printf '%s\n' "$out" | wc -l)" = 1 ] &&
-    printf '%s' "$out" | grep -q 'PVR_FW_BLOB is not set' && [ ! -e "$tmp/c3/$hdr" ]; then
+    grep_text "$out" -q 'PVR_FW_BLOB is not set' && [ ! -e "$tmp/c3/$hdr" ]; then
     ok "unset PVR_FW_BLOB: one error naming it"
 else
     bad "unset: rc $rc: $out"
 fi
 out=$(PVR_FW_BLOB=$tmp/nonexistent.h bash "$tool" --place-fw-blob "$tmp/c3" 2>&1); rc=$?
-if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'PVR_FW_BLOB=.*not a readable file' && [ ! -e "$tmp/c3/$hdr" ]; then
+if [ "$rc" = 2 ] && grep_text "$out" -q 'PVR_FW_BLOB=.*not a readable file' && [ ! -e "$tmp/c3/$hdr" ]; then
     ok "PVR_FW_BLOB naming no file: one error naming it"
 else
     bad "nonexistent: rc $rc: $out"
@@ -72,7 +84,7 @@ mkdir -p "$tmp/c4/tools/cts"
 cp "$tool" "$tmp/c4/tools/cts/common-images.sh"
 printf '# image GT: gl_test\ngl_test\n' > "$tmp/table.txt"
 out=$(env -u PVR_FW_BLOB -u ZEPHYR_WS bash "$tmp/c4/tools/cts/common-images.sh" am62p "$tmp/table.txt" "$tmp/img" 2>&1); rc=$?
-if [ "$rc" = 2 ] && printf '%s' "$out" | grep -q PVR_FW_BLOB && ! printf '%s' "$out" | grep -q ZEPHYR_WS &&
+if [ "$rc" = 2 ] && grep_text "$out" -q PVR_FW_BLOB && ! grep_text "$out" -q ZEPHYR_WS &&
     [ ! -e "$tmp/img" ]; then
     ok "am62p run stops at the header before any build"
 else
@@ -80,14 +92,14 @@ else
 fi
 out=$(PVR_FW_BLOB=$blob bash -c 'unset ZEPHYR_WS; exec bash "$0" am62p "$1" "$2"' \
     "$tmp/c4/tools/cts/common-images.sh" "$tmp/table.txt" "$tmp/img" 2>&1); rc=$?
-if [ "$rc" != 0 ] && cmp -s "$blob" "$tmp/c4/$hdr" && printf '%s' "$out" | grep -q ZEPHYR_WS; then
+if [ "$rc" != 0 ] && cmp -s "$blob" "$tmp/c4/$hdr" && grep_text "$out" -q ZEPHYR_WS; then
     ok "am62p run copies the header, then needs ZEPHYR_WS"
 else
     bad "am62p run with PVR_FW_BLOB: rc $rc: $out"
 fi
 rm -f "$tmp/c4/$hdr"
 out=$(env -u PVR_FW_BLOB -u ZEPHYR_WS bash "$tmp/c4/tools/cts/common-images.sh" pi4 "$tmp/table.txt" "$tmp/img" 2>&1); rc=$?
-if [ "$rc" != 0 ] && ! printf '%s' "$out" | grep -q PVR_FW_BLOB && printf '%s' "$out" | grep -q ZEPHYR_WS &&
+if [ "$rc" != 0 ] && ! grep_text "$out" -q PVR_FW_BLOB && grep_text "$out" -q ZEPHYR_WS &&
     [ ! -e "$tmp/c4/$hdr" ]; then
     ok "pi4 run ignores the header"
 else

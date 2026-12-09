@@ -116,7 +116,7 @@ x2_check() {
 	# shellcheck disable=SC2086
 	probe=$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=8 ${BOARD_SSH_OPTS:-} "$BOARD_HOST" "$x2_probe" 2> /dev/null)
 	case $probe in *probe=done*) ;; *) echo "  note the board not checked: the board did not answer"; return ;; esac
-	pv() { printf '%s\n' "$probe" | sed -n "s/^$1=//p" | head -1; }
+	pv() { sed -n "/^$1=/{s///p;q;}" <<<"$probe"; }
 	model=$(pv model); compat=$(pv compat); tfs=$(pv tmpfs); vt=$(pv vartmp)
 	case $model in
 		*[Aa]rmadillo*[Xx]2*)
@@ -156,7 +156,7 @@ else
 	probe=$(timeout 30 ssh -o BatchMode=yes -o ConnectTimeout=8 ${BOARD_SSH_OPTS:-} "$BOARD_HOST" "$boot_probe" 2> /dev/null)
 	case $probe in
 		*probe=done*)
-			pv() { printf '%s\n' "$probe" | sed -n "s/^$1=//p" | head -1; }
+			pv() { sed -n "/^$1=/{s///p;q;}" <<<"$probe"; }
 			b=$(pv mnt); plabel=$(pv plabel); disk=$(pv disk); dtype=$(pv type); boot0=$(pv boot0); fwenv=$(pv fwenv)
 			src=${b%% *}; src=${src%%\[*}
 			why=''

@@ -28,7 +28,7 @@ shift
 mkdir -p "$(dirname "$prog")" || exit 1
 "$@" -o "$prog" || exit 1
 out=$("$prog") || { printf '%s\n' "$out" | grep -vE "$drop" | tail -20; exit 1; }
-printf '%s\n' "$out" | grep -qE "^$name: ([0-9]+) checks run \\(planned \\1\\), 0 failed\$" || {
+grep -qE "^$name: ([0-9]+) checks run \\(planned \\1\\), 0 failed\$" <<<"$out" || {
   echo "$name exited 0 without its result line"
   exit 1
 }
