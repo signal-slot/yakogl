@@ -301,18 +301,17 @@ HOLD_MAX=0 LOCK_WAIT=0
 : >"$tmp/held"
 read -r _ <"$tmp/release"
 EOF
+# "At once" is board_lock.sh's flock -n, which its refusal names as "busy
+# for 0s" (LOCK_WAIT unset: the dump's own default); the time the refusal
+# takes on a loaded host is not what is pinned.
 BOARD_LOCK=$lock bash "$tmp/holder.sh" &
 holder=$!
-for ((i = 0; i < 50; i++)); do
-	[ -e "$tmp/held" ] && break
-	sleep 0.1
-done
-t0=$(date +%s)
-out=$(T6_HAND=nobody t6 "$rec" --go)
+until [ -e "$tmp/held" ] || ! kill -0 "$holder" 2>/dev/null; do sleep 0.1; done
+out=$(LOCK_WAIT= T6_HAND=nobody t6 "$rec" --go)
 rc=$?
-check "--go while another runner holds the board lock refuses at once and names it (rc $rc, $(($(date +%s) - t0)) s), no register read" \
-	"$([ -e "$tmp/held" ] && [ "$rc" = 1 ] && grep -qF 'board_lock: busy' <<<"$out" && grep -qF 'holder.sh' <<<"$out" &&
-		[ $(($(date +%s) - t0)) -le 5 ] && no_read && [ -z "$(ls "$rec")" ]; echo $?)"
+check "--go while another runner holds the board lock refuses at once and names it (rc $rc), no register read" \
+	"$([ -e "$tmp/held" ] && [ "$rc" = 1 ] && grep -qF 'board_lock: busy for 0s;' <<<"$out" && grep -qF 'holder.sh' <<<"$out" &&
+		no_read && [ -z "$(ls "$rec")" ]; echo $?)"
 echo >"$tmp/release"
 wait "$holder"
 
