@@ -1,0 +1,1892 @@
+ 27.94 [sdcard] pieeprom.upd not found
+ 27.96 [sdcard] recover4.elf not found
+ 27.99 [sdcard] recovery.elf not found
+ 27.44 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.47 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.50 0x00c03140 0x00000000 0x00001fff
+ 27.53 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.08 Starting start4.elf @ 0xfec00200 partition 0
+ 27.32 PCI0 reset
+ 27.82 +
+
+MESS:00:00:28.082528:0: arasan: arasan_emmc_open
+MESS:00:00:28.084189:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.204436:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.217307:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.268130:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.269542:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.273920:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.440421:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.443265:0: brfs: File read: 166 bytes
+MESS:00:00:28.528134:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.532641:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.538605:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.543347:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.550310:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.052201:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.057841:0: *** Restart logging
+MESS:00:00:29.060485:0: brfs: File read: 166 bytes
+MESS:00:00:29.130820:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.135844:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.148156:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.158138:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.162082:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.170709:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.176199:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.193205:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.207548:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.210844:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.251682:0: brfs: File read: 56810 bytes
+MESS:00:00:29.269169:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.334632:0: brfs: File read: 5887 bytes
+MESS:00:00:29.337226:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.386905:0: brfs: File read: 166 bytes
+MESS:00:00:29.390604:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.394080:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.399915:0: 'console=serial0,115200 console=tty1 root=PARTUUID=<partuuid> rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.549354:0: brfs: File read: 195 bytes
+MESS:00:00:32.370767:0: brfs: File read: /mfs/sd/yakogl-RS32.bin
+MESS:00:00:32.373668:0: Loaded 'yakogl-RS32.bin' to 0x200000 size 0x102b290
+MESS:00:00:32.380367:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:32.389153:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:32.395670:0: uart: Baud rate change done...
+MESS:00:00:32.397692:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 186be0e57
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darrayshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isamplercube_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_bias_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment,dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x33bb000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+yakogl/v3d: tiled copies high-water 364544 of 16777216 bytes
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment
+v3d_deqp: case #0 P 2705ms k2/9 c20142/20852 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_vertex'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_vertex
+v3d_deqp: case #1 P 357ms k2/9 c20510/21221 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_fragment
+v3d_deqp: case #2 P 333ms k2/9 c20510/21221 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_vertex
+v3d_deqp: case #3 P 74ms k2/9 c20510/21221 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_fragment
+v3d_deqp: case #4 P 67ms k2/9 c20510/21221 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_vertex
+v3d_deqp: case #5 P 69ms k2/9 c20510/21221 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x64 @0x80000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x32 @0xa0000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x16 @0xa8000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x8 @0xaa000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xaa800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xaaa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xaaa80): -166.6667 0.0000 166.6667 333.3333
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_fragment
+v3d_deqp: case #6 P 126ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_vertex
+v3d_deqp: case #7 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_fragment
+v3d_deqp: case #8 P 66ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_vertex
+v3d_deqp: case #9 P 68ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_fragment'..
+  cube(draw) level 0 (64x32 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x16 @0x80000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x8 @0xa0000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x4 @0xa8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x2 @0xaa000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x1 @0xaa800): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_fragment
+v3d_deqp: case #10 P 176ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_vertex
+v3d_deqp: case #11 P 72ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_fragment
+v3d_deqp: case #12 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_vertex
+v3d_deqp: case #13 P 77ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_fragment
+v3d_deqp: case #14 P 72ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_vertex
+v3d_deqp: case #15 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetch.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_fragment
+v3d_deqp: case #16 P 75ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_vertex
+v3d_deqp: case #17 P 80ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_fragment
+v3d_deqp: case #18 P 73ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_vertex
+v3d_deqp: case #19 P 77ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_fragment
+v3d_deqp: case #20 P 68ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_vertex
+v3d_deqp: case #21 P 72ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x64 @0x80000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x32 @0xa0000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x16 @0xa8000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x8 @0xaa000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xaa800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xaaa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xaaa80): -166.6667 0.0000 166.6667 333.3333
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_fragment
+v3d_deqp: case #22 P 127ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_vertex
+v3d_deqp: case #23 P 76ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_fragment
+v3d_deqp: case #24 P 68ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_vertex
+v3d_deqp: case #25 P 70ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_fragment'..
+  cube(draw) level 0 (64x32 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x16 @0x80000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x8 @0xa0000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x4 @0xa8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x2 @0xaa000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x1 @0xaa800): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_fragment
+v3d_deqp: case #26 P 177ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_vertex
+v3d_deqp: case #27 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_fragment
+v3d_deqp: case #28 P 76ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_vertex
+v3d_deqp: case #29 P 79ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_fragment
+v3d_deqp: case #30 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_vertex
+v3d_deqp: case #31 P 76ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texelfetchoffset.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_bias_fragment
+v3d_deqp: case #32 P 75ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_fragment
+v3d_deqp: case #33 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_vertex
+v3d_deqp: case #34 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_bias_fragment
+v3d_deqp: case #35 P 72ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_fragment
+v3d_deqp: case #36 P 71ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_vertex
+v3d_deqp: case #37 P 72ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_fixed_fragment
+v3d_deqp: case #38 P 70ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x64 @0x80000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x32 @0xa0000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x16 @0xa8000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x8 @0xaa000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xaa800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xaaa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xaaa80): -333.3333 -166.6667 0.0000 166.6667
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_float_fragment
+v3d_deqp: case #39 P 130ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_bias_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_fragment
+v3d_deqp: case #40 P 69ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_vertex
+v3d_deqp: case #41 P 70ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_fragment
+v3d_deqp: case #42 P 74ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_vertex
+v3d_deqp: case #43 P 73ms k2/9 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darrayshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darrayshadow_fragment
+v3d_deqp: case #44 P 75ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2darrayshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_bias_fragment
+v3d_deqp: case #45 P 66ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_fragment
+v3d_deqp: case #46 P 63ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_vertex
+v3d_deqp: case #47 P 67ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_fixed_fragment
+v3d_deqp: case #48 P 72ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_float_fragment
+v3d_deqp: case #49 P 80ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_bias_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_fragment
+v3d_deqp: case #50 P 71ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_vertex
+v3d_deqp: case #51 P 70ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_fragment
+v3d_deqp: case #52 P 77ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_vertex
+v3d_deqp: case #53 P 75ms k2/14 c20510/21898 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_bias_fragment'..
+yakogl/v3d: tiled copies high-water 2117632 of 16777216 bytes
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_bias_fragment
+v3d_deqp: case #54 P 118ms k2/14 c20510/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_fragment
+v3d_deqp: case #55 P 105ms k2/14 c20510/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_vertex
+v3d_deqp: case #56 P 114ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.samplercubeshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_bias_fragment
+v3d_deqp: case #57 P 75ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_fragment
+v3d_deqp: case #58 P 73ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_vertex
+v3d_deqp: case #59 P 74ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_bias_fragment
+v3d_deqp: case #60 P 72ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_fragment
+v3d_deqp: case #61 P 71ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_vertex
+v3d_deqp: case #62 P 72ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texture.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_fragment
+v3d_deqp: case #63 P 68ms k2/14 c20544/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_vertex
+v3d_deqp: case #64 P 71ms k2/14 c20645/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment
+v3d_deqp: case #65 P 80ms k2/14 c20645/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_vertex
+v3d_deqp: case #66 P 83ms k2/14 c20645/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_fragment
+v3d_deqp: case #67 P 80ms k2/14 c20645/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_vertex
+v3d_deqp: case #68 P 81ms k2/14 c20713/24640 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isamplercube_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isamplercube_vertex
+v3d_deqp: case #69 P 150ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.isamplercube_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_fragment'..
+yakogl/v3d: a stale tiled copy of 266240 bytes given back before the job opened (the first; later ones are counted)
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_fragment
+v3d_deqp: case #70 P 74ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_vertex
+v3d_deqp: case #71 P 65ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_fragment
+v3d_deqp: case #72 P 76ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_vertex
+v3d_deqp: case #73 P 78ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_fragment
+v3d_deqp: case #74 P 75ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_vertex
+v3d_deqp: case #75 P 76ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x64 @0x80000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x32 @0xa0000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x16 @0xa8000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x8 @0xaa000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xaa800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xaaa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xaaa80): -166.6667 0.0000 166.6667 333.3333
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_fragment
+v3d_deqp: case #76 P 135ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_vertex
+v3d_deqp: case #77 P 82ms k2/14 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_fragment
+v3d_deqp: case #78 P 98ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_vertex
+v3d_deqp: case #79 P 111ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2darrayshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_fragment
+v3d_deqp: case #80 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_vertex
+v3d_deqp: case #81 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_fragment
+v3d_deqp: case #82 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_vertex
+v3d_deqp: case #83 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_fragment'..
+  cube(draw) level 0 (64x32 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x16 @0x80000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x8 @0xa0000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x4 @0xa8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x2 @0xaa000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x1 @0xaa800): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_fragment
+v3d_deqp: case #84 P 193ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_vertex
+v3d_deqp: case #85 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_fragment
+v3d_deqp: case #86 P 112ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_vertex
+v3d_deqp: case #87 P 111ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): -5.2083 5.2083 -5.2083 5.2083 5.2083 -5.2083
+  cube(draw) level 1 (64x64 @0xc0000): -3.7214 3.7214 -3.7214 3.7214 3.7214 -3.7214
+  cube(draw) level 2 (32x32 @0xf0000): -2.2318 2.2318 -2.2318 2.2318 2.2318 -2.2318
+  cube(draw) level 3 (16x16 @0xfc000): -0.7441 0.7441 -0.7441 0.7441 0.7441 -0.7441
+  cube(draw) level 4 (8x8 @0xff000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xffc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xfff00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xfffc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_fragment
+v3d_deqp: case #88 P 168ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_vertex
+v3d_deqp: case #89 P 102ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.samplercube_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_fragment
+v3d_deqp: case #90 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_vertex
+v3d_deqp: case #91 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_fragment
+v3d_deqp: case #92 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_vertex
+v3d_deqp: case #93 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment
+v3d_deqp: case #94 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex
+v3d_deqp: case #95 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_fragment
+v3d_deqp: case #96 P 147ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_vertex
+v3d_deqp: case #97 P 149ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegrad.usamplercube_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment
+v3d_deqp: case #98 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_vertex
+v3d_deqp: case #99 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_fragment
+v3d_deqp: case #100 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_vertex
+v3d_deqp: case #101 P 85ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_fragment
+v3d_deqp: case #102 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_vertex
+v3d_deqp: case #103 P 84ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_fragment
+v3d_deqp: case #104 P 65ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_vertex
+v3d_deqp: case #105 P 67ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_fragment
+v3d_deqp: case #106 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_vertex
+v3d_deqp: case #107 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_fragment
+v3d_deqp: case #108 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_vertex
+v3d_deqp: case #109 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_fragment'..
+  cube(draw) level 0 (128x128 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (64x64 @0x80000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (32x32 @0xa0000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (16x16 @0xa8000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (8x8 @0xaa000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (4x4 @0xaa800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (2x2 @0xaaa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 7 (1x1 @0xaaa80): -166.6667 0.0000 166.6667 333.3333
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_fragment
+v3d_deqp: case #110 P 137ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_vertex
+v3d_deqp: case #111 P 84ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_fragment
+v3d_deqp: case #112 P 100ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_vertex
+v3d_deqp: case #113 P 113ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2darrayshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_fragment
+v3d_deqp: case #114 P 77ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_vertex
+v3d_deqp: case #115 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_fragment
+v3d_deqp: case #116 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_vertex
+v3d_deqp: case #117 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_fragment'..
+  cube(draw) level 0 (64x32 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x16 @0x80000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x8 @0xa0000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x4 @0xa8000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x2 @0xaa000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x1 @0xaa800): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_fragment
+v3d_deqp: case #118 P 195ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_vertex
+v3d_deqp: case #119 P 86ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_fragment
+v3d_deqp: case #120 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_vertex
+v3d_deqp: case #121 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_fragment
+v3d_deqp: case #122 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_vertex
+v3d_deqp: case #123 P 85ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_fragment
+v3d_deqp: case #124 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_vertex
+v3d_deqp: case #125 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturegradoffset.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_fragment
+v3d_deqp: case #126 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_vertex
+v3d_deqp: case #127 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_fragment
+v3d_deqp: case #128 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_vertex
+v3d_deqp: case #129 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_fragment
+v3d_deqp: case #130 P 66ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_vertex
+v3d_deqp: case #131 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_fragment
+v3d_deqp: case #132 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_vertex
+v3d_deqp: case #133 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_fragment
+v3d_deqp: case #134 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_vertex
+v3d_deqp: case #135 P 77ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelod.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_fragment
+v3d_deqp: case #136 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_vertex
+v3d_deqp: case #137 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_fragment
+v3d_deqp: case #138 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_vertex
+v3d_deqp: case #139 P 77ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_fragment
+v3d_deqp: case #140 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_vertex
+v3d_deqp: case #141 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_fragment
+v3d_deqp: case #142 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_vertex
+v3d_deqp: case #143 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_fragment
+v3d_deqp: case #144 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_vertex
+v3d_deqp: case #145 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_fragment
+v3d_deqp: case #146 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_vertex
+v3d_deqp: case #147 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_fragment
+v3d_deqp: case #148 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_fragment
+v3d_deqp: case #149 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_fragment
+v3d_deqp: case #150 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturelodoffset.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_bias_fragment
+v3d_deqp: case #151 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_fragment
+v3d_deqp: case #152 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_vertex
+v3d_deqp: case #153 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_bias_fragment
+v3d_deqp: case #154 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.isampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_fixed_fragment
+v3d_deqp: case #155 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_float_fragment
+v3d_deqp: case #156 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_bias_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_fragment
+v3d_deqp: case #157 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_vertex
+v3d_deqp: case #158 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_fragment
+v3d_deqp: case #159 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_vertex
+v3d_deqp: case #160 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_bias_fragment
+v3d_deqp: case #161 P 67ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_fragment
+v3d_deqp: case #162 P 66ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_vertex
+v3d_deqp: case #163 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_fixed_fragment
+v3d_deqp: case #164 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_float_fragment
+v3d_deqp: case #165 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_bias_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_vertex
+v3d_deqp: case #166 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_vertex
+v3d_deqp: case #167 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_bias_fragment
+v3d_deqp: case #168 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_fragment
+v3d_deqp: case #169 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_vertex
+v3d_deqp: case #170 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_bias_fragment
+v3d_deqp: case #171 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_vertex
+v3d_deqp: case #172 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureoffset.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_bias_fragment
+v3d_deqp: case #173 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_fragment
+v3d_deqp: case #174 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_vertex
+v3d_deqp: case #175 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_bias_fragment
+v3d_deqp: case #176 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_fragment
+v3d_deqp: case #177 P 66ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_vertex
+v3d_deqp: case #178 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_fixed_fragment
+v3d_deqp: case #179 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_float_fragment
+v3d_deqp: case #180 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_bias_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_fragment
+v3d_deqp: case #181 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_vertex
+v3d_deqp: case #182 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_fragment
+v3d_deqp: case #183 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_vertex
+v3d_deqp: case #184 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_bias_fragment
+v3d_deqp: case #185 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_fragment
+v3d_deqp: case #186 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_vertex
+v3d_deqp: case #187 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureproj.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_fragment
+v3d_deqp: case #188 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_vertex
+v3d_deqp: case #189 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_fragment
+v3d_deqp: case #190 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_vertex
+v3d_deqp: case #191 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler2d_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_fragment
+v3d_deqp: case #192 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_vertex
+v3d_deqp: case #193 P 84ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_fragment
+v3d_deqp: case #194 P 67ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_vertex
+v3d_deqp: case #195 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_fragment
+v3d_deqp: case #196 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_vertex
+v3d_deqp: case #197 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_fragment
+v3d_deqp: case #198 P 67ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_vertex
+v3d_deqp: case #199 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_fragment
+v3d_deqp: case #200 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_vertex
+v3d_deqp: case #201 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2d_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_fragment
+v3d_deqp: case #202 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_vertex
+v3d_deqp: case #203 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_fragment
+v3d_deqp: case #204 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_vertex
+v3d_deqp: case #205 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_fragment
+v3d_deqp: case #206 P 88ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_vertex
+v3d_deqp: case #207 P 86ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_fragment
+v3d_deqp: case #208 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_vertex
+v3d_deqp: case #209 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_fragment
+v3d_deqp: case #210 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_vertex
+v3d_deqp: case #211 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler2d_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_fragment
+v3d_deqp: case #212 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_vertex
+v3d_deqp: case #213 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgrad.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_fragment
+v3d_deqp: case #214 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_vertex
+v3d_deqp: case #215 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_fragment
+v3d_deqp: case #216 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_vertex
+v3d_deqp: case #217 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler2d_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_fragment
+v3d_deqp: case #218 P 84ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_vertex
+v3d_deqp: case #219 P 85ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_fragment
+v3d_deqp: case #220 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_vertex
+v3d_deqp: case #221 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_fragment
+v3d_deqp: case #222 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_vertex
+v3d_deqp: case #223 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_fragment
+v3d_deqp: case #224 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_vertex
+v3d_deqp: case #225 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_fragment
+v3d_deqp: case #226 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_vertex
+v3d_deqp: case #227 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2d_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_fragment
+v3d_deqp: case #228 P 80ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_vertex
+v3d_deqp: case #229 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_fragment
+v3d_deqp: case #230 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_vertex
+v3d_deqp: case #231 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_fragment
+v3d_deqp: case #232 P 90ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_vertex
+v3d_deqp: case #233 P 87ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_fragment
+v3d_deqp: case #234 P 73ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_vertex
+v3d_deqp: case #235 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_fragment
+v3d_deqp: case #236 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_vertex
+v3d_deqp: case #237 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler2d_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_fragment
+v3d_deqp: case #238 P 83ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_vertex
+v3d_deqp: case #239 P 86ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojgradoffset.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_fragment
+v3d_deqp: case #240 P 68ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_vertex
+v3d_deqp: case #241 P 71ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_fragment
+v3d_deqp: case #242 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex
+v3d_deqp: case #243 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment
+v3d_deqp: case #244 P 81ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex
+v3d_deqp: case #245 P 79ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlod.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_fragment
+v3d_deqp: case #246 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_fragment
+v3d_deqp: case #247 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_vertex
+v3d_deqp: case #248 P 72ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_fragment
+v3d_deqp: case #249 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_vertex
+v3d_deqp: case #250 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_fragment
+v3d_deqp: case #251 P 82ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_fragment
+v3d_deqp: case #252 P 75ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojlodoffset.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_vertex
+v3d_deqp: case #253 P 77ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_bias_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_bias_fragment
+v3d_deqp: case #254 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_bias_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_fragment
+v3d_deqp: case #255 P 69ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_vertex
+v3d_deqp: case #256 P 70ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler2dshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_vertex
+v3d_deqp: case #257 P 74ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_vertex
+v3d_deqp: case #258 P 78ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex
+v3d_deqp: case #259 P 76ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment
+v3d_deqp: case #260 P 48ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex
+v3d_deqp: case #261 P 51ms k2/15 c20713/24842 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment
+v3d_deqp: case #262 P 530ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex
+v3d_deqp: case #263 P 535ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment
+v3d_deqp: case #264 P 530ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex
+v3d_deqp: case #265 P 534ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment
+v3d_deqp: case #266 P 111ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex
+v3d_deqp: case #267 P 115ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isamplercube_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment
+v3d_deqp: case #268 P 48ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex
+v3d_deqp: case #269 P 52ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment
+v3d_deqp: case #270 P 52ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex
+v3d_deqp: case #271 P 55ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment
+v3d_deqp: case #272 P 528ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex
+v3d_deqp: case #273 P 533ms k2/15 c20713/24914 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment'..
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment
+v3d_deqp: case #274 P 444ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex'..
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex
+v3d_deqp: case #275 P 447ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darray_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment
+v3d_deqp: case #276 P 529ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex
+v3d_deqp: case #277 P 533ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2darrayshadow_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment
+v3d_deqp: case #278 P 528ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex
+v3d_deqp: case #279 P 535ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment'..
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment
+v3d_deqp: case #280 P 445ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex'..
+  cube(draw) level 0 (1x3 @0x0): 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex
+v3d_deqp: case #281 P 450ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler3d_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment
+v3d_deqp: case #282 P 112ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex
+v3d_deqp: case #283 P 116ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_fixed_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment'..
+  cube(draw) level 0 (1x1 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 0 (64x64 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x32 @0x30000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x16 @0x3c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x8 @0x3f000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x4 @0x3fc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x2 @0x3ff00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x1 @0x3ffc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 0 (64x64 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x32 @0x30000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x16 @0x3c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x8 @0x3f000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x4 @0x3fc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x2 @0x3ff00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x1 @0x3ffc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment
+v3d_deqp: case #284 P 195ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex'..
+  cube(draw) level 0 (64x64 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x32 @0x30000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x16 @0x3c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x8 @0x3f000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x4 @0x3fc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x2 @0x3ff00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x1 @0x3ffc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 0 (64x64 @0x0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x32 @0x30000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x16 @0x3c000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x8 @0x3f000): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x4 @0x3fc00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x2 @0x3ff00): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x1 @0x3ffc0): 0.0000 0.0000 0.0000 0.0000 0.0000 0.0000
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex
+v3d_deqp: case #285 P 186ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercube_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment
+v3d_deqp: case #286 P 48ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex
+v3d_deqp: case #287 P 50ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment
+v3d_deqp: case #288 P 534ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex
+v3d_deqp: case #289 P 537ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler2darray_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment
+v3d_deqp: case #290 P 533ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex
+v3d_deqp: case #291 P 537ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usampler3d_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment
+v3d_deqp: case #292 P 112ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex'..
+deqp: Pass dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex
+v3d_deqp: case #293 P 115ms k2/15 c20713/29099 r0 dEQP-GLES3.functional.shaders.texture_functions.texturesize.usamplercube_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        294/294 (100.0%)
+  Failed:        0/294 (0.0%)
+  Not supported: 0/294 (0.0%)
+  Warnings:      0/294 (0.0%)
+  Waived:        0/294 (0.0%)
+deqp: done: 294 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 294 cases begun, 294 with a result, 0 without
+v3d_deqp DONE, all passed: build 186be0e57, filter 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment,dEQP-GLES3.functiona...
+  294 cases in 34786 ms, record at 34 s after boot, reset at ~250 s
+  totals: P 294  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 294 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 294 cases begun, 294 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 15; slowest #0 2705 ms
+  carve-out (KiB, of 48636): after #0 20142, last 20713, high-water 29099
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 1552 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20681984 bytes used now, 29797376 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 3172 calls, 743556 map reads (234 a call, at most 1251 in one); free runs 6, longest 28109312 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 1552 jobs ended; emitted 25300, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x33bb000, GPU VA 0x181000..0x3100000
+driver: ... 209 more lines (UART)
+v3d_deqp: build 186be0e57 DONE, all passed: 294 cases, P 294 F 0 R 0 N 0 other 0
