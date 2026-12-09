@@ -6,7 +6,9 @@
 # gathers its four texels through the texture's own sampler words (POINT for
 # NEAREST, a mip filter for *_MIPMAP_LINEAR); Mesa gathers through its own
 # LINEAR sampler, words 16..19, unused here (docs/notes/pvr-shadow-es3.md
-# G-POINT, G-MIP). Under #313; G-POINT fixed by ba2cc7d3, after the build of
-# these cases (b25997e4).
+# G-POINT, G-MIP). Under #313; fixed on main by 66d2faafe (gather sampler words for
+# every texture type; cc7e8748 for the native 2D array), after the build of
+# these cases (b25997e4); ba2cc7d3 fixed only the both-NEAREST word. Patterns
+# kept until the AM62P board run confirms a pass.
 dEQP-GLES3.functional.texture.shadow.2d.*	^(Image verification failed|Low-quality result)$
 dEQP-GLES3.functional.texture.shadow.cube.*	^Image verification failed$

@@ -47,13 +47,13 @@ Sources read:
 | sub-cause | family | filter | verdict | lines | status at `7183f671` |
 |---|---|---|---|---:|---|
 | A-STACK | 2d_array | nearest, linear, linear_mipmap_nearest | Fail | 54 | **fixed at `02c5c9af`** (native 2D array by default); host only, not yet measured on the board |
-| A-STACK + G-POINT | 2d_array | nearest_mipmap_nearest | Fail | 18 | open: `02c5c9af` removes the stacked cause, G-POINT remains. Fix: section 4 |
-| A-STACK + G-MIP | 2d_array | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open: `02c5c9af` removes the stacked cause, G-MIP remains. Fix: section 4 |
-| G-POINT | 2d | nearest_mipmap_nearest | Fail | 18 | open. Fix: section 4 |
-| G-POINT + G-MIP | 2d | nearest_mipmap_linear | Fail 12, QualityWarning 6 | 18 | open. Fix: section 4 |
-| G-MIP | 2d | linear_mipmap_linear | Fail | 18 | open. Fix: section 4 |
-| G-MIP | cube | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open. Fix: section 4 |
-| **total** | | | 192 Fail, 6 QualityWarning | **198** | 54 fixed, 144 open |
+| A-STACK + G-POINT | 2d_array | nearest_mipmap_nearest | Fail | 18 | `02c5c9af` removes the stacked cause; G-POINT fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass |
+| A-STACK + G-MIP | 2d_array | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | `02c5c9af` removes the stacked cause; G-MIP fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass |
+| G-POINT | 2d | nearest_mipmap_nearest | Fail | 18 | fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass. Fix: section 4 |
+| G-POINT + G-MIP | 2d | nearest_mipmap_linear | Fail 12, QualityWarning 6 | 18 | fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass. Fix: section 4 |
+| G-MIP | 2d | linear_mipmap_linear | Fail | 18 | fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass. Fix: section 4 |
+| G-MIP | cube | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | fixed on main by `66d2faafe` (gather sampler words 16..19 for every texture type); host only, the AM62P board run has not confirmed a pass. Fix: section 4 |
+| **total** | | | 192 Fail, 6 QualityWarning | **198** | 54 fixed by `02c5c9af`, the other 144 fixed by `66d2faafe` (neither confirmed on the board yet) |
 
 The three causes:
 
@@ -70,7 +70,12 @@ The three causes:
 
 G-POINT and G-MIP are one defect with one fix (section 4): give each
 descriptor Mesa's gather sampler words and make the gathers read them.
-The fix needs no `src/gl` change.
+The fix needs no `src/gl` change. It has landed: `66d2faafe` writes the
+gather sampler into dwords 16..17 and 18..19 of every texture type's
+descriptor and makes the gathers read it (`cc7e8748` had done this for the
+native 2D array alone; `ba2cc7d3` fixed only the both-NEAREST sampler word and
+moves no dEQP mipmap case). The cases still need the AM62P board run to
+confirm a pass.
 
 G-POINT and G-MIP are **read from the code and from the board's pass/fail
 pattern; they are not measured**. Section 3.3 shows that the pattern fits
@@ -336,6 +341,9 @@ tree at `7183f671`.
 
 ## 4. Fix design (G-POINT and G-MIP; one change)
 
+Landed as `66d2faafe` on main (with `cc7e8748` for the native 2D array); the
+design below is what it implements. A board run is still to confirm it.
+
 Do what Mesa does: a gather sampler in dwords 16..19, read by every
 gather.
 
@@ -403,7 +411,7 @@ linear_mipmap_nearest), so `cube.nearest_mipmap_nearest` keeps passing.
 
 ### 4.4 What to expect after it
 
-- The 144 open lines become Pass or `QualityWarning`. A `QualityWarning`
+- The 144 lines that were open (fixed by `66d2faafe`) become Pass or `QualityWarning`. A `QualityWarning`
   is possible where the program's level of detail differs from dEQP's by
   more than `lodBits` 6 (2d, 2d_array) or 5 (cube) allow under a
   `*_MIPMAP_LINEAR` filter (`es3fTextureShadowTests.cpp:375-381`,
