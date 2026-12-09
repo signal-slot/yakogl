@@ -22,14 +22,15 @@
 #   python3 mke2fs sfdisk truncate sha256sum dd
 #                        run.sh's host tools, on PATH or in /usr/sbin, /sbin
 #                        (run.sh skips without one)
-#   git                  run.sh's fetch_check runs on every run and
-#                        build-uboot.sh fetches U-Boot with it (without it the
-#                        row fails, it is not skipped)
+#   u-boot-v2023.10      build-uboot.sh's mp2_qemu_uboot_src: UBOOT_V2023_10_SRC,
+#                        else $CONNECTED_DEPS_DIR/u-boot-v2023.10, a tree with a
+#                        Makefile (the deps.toml entry UBOOT_V2023_10_SRC;
+#                        run.sh skips without it, nothing is fetched)
 #   make                 build-uboot.sh builds U-Boot with it on a host whose
 #                        cache holds no build yet (the row fails without it)
 #
 # Environment: MP2_QEMU, CROSS_COMPILE, ZEPHYR_SDK_INSTALL_DIR,
-# CONNECTED_DEPS_DIR as run.sh reads them. MP2_QEMU_CHECK_SBIN (default
+# UBOOT_V2023_10_SRC, CONNECTED_DEPS_DIR as run.sh reads them. MP2_QEMU_CHECK_SBIN (default
 # "/usr/sbin /sbin") names the directories searched besides PATH; the
 # self-test (tools/mp2_qemu_check_selftest.sh) sets it.
 set -uo pipefail
@@ -124,10 +125,15 @@ for t in python3 mke2fs sfdisk truncate sha256sum dd; do
   fi
 done
 
-if p=$(command -v git); then
-  line ok git "$p"
+# The U-Boot source: build-uboot.sh's mp2_qemu_uboot_src itself.
+src=$(
+  # shellcheck source=../driver/tools/uboot-mp2/qemu/build-uboot.sh
+  . "$qemu_dir/build-uboot.sh" && mp2_qemu_uboot_src
+)
+if [ -n "$src" ]; then
+  line ok u-boot-v2023.10 "$src"
 else
-  line missing git "not on PATH (run.sh's fetch check and build-uboot.sh's U-Boot fetch fail without it): distro package git"
+  line missing u-boot-v2023.10 "no tree with a Makefile in UBOOT_V2023_10_SRC or \$CONNECTED_DEPS_DIR/u-boot-v2023.10 (the uboot-mp2 qemu row would gap): tools/cts/deps-env.sh --build UBOOT_V2023_10_SRC"
 fi
 if p=$(command -v make); then
   line ok make "$p"

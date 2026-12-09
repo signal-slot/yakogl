@@ -31,6 +31,7 @@ fi
 . "$here/build-uboot.sh"
 cross=$(mp2_qemu_cross)
 [ -n "$cross" ] || skip "no aarch64 cross compiler (set CROSS_COMPILE)"
+[ -n "$(mp2_qemu_uboot_src)" ] || skip "$MP2_QEMU_NO_UBOOT_SRC"
 for t in python3 mke2fs sfdisk truncate; do
 	command -v "$t" > /dev/null || [ -x "/usr/sbin/$t" ] || [ -x "/sbin/$t" ] || skip "$t not found"
 done

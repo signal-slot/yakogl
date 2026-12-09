@@ -146,7 +146,7 @@ jobs:
       # The entries of tools/cts/deps.toml the environment step builds when
       # the machine lacks them (its comment says why each), and the list the
       # warm check before it reads: the one place both take it from.
-      GATE_STEP_BUILDS: "MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU"
+      GATE_STEP_BUILDS: "MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU UBOOT_V2023_10_SRC"
       # Rows at once (tools/check.sh --jobs). Measured on 8 cores (runner A's
       # count) on fc1bb2a6, every row, empty cache: 1174 s with 1, 877 s
       # with 2, 547-593 s with 4 (docs/ci.md, section 1). A test row already
@@ -253,7 +253,9 @@ jobs:
         # built without root with the build tools its entry names (the
         # package step above installs any the runner lacks); about 7 minutes
         # on 4 cores, once per runner, and never again while its binary is
-        # there. So are the two dEQP-GLES2 corpora of check.sh's V3D 7.1
+        # there. So is UBOOT_V2023_10_SRC, the U-Boot source that row builds
+        # from: one pinned tarball unpacked (a few seconds), so the row never
+        # fetches U-Boot itself. So are the two dEQP-GLES2 corpora of check.sh's V3D 7.1
         # corpus rows (plan #386): DEQP_GLES2_TEST_DIR, the gles2 twin of the
         # GLES3 corpus above (a few seconds), and DEQP_ES2_PROGRAMS, the
         # programs a host dEQP-GLES2 run harvests (tools/cts/deqp-es2-programs.sh
