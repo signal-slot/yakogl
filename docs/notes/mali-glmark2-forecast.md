@@ -359,3 +359,23 @@ and the G310's variant is unread. The T6 has no frame times for the 27
 clean scenes yet, so the multipliers have only desktop shadow to act on.
 Redo this section from a build's `image_size` and one `-b` run per class
 once B6 and the T6's lowering allow it.
+
+## 8. G2 (deferring the depth texture's R32F store) is not a src/mali change
+
+Tried and dropped (the first pull request of plan #316's D-DEPTHTEX item).
+Letting `backend::defers_depth_storage()` answer yes on the Mali while it
+samples in place (`DEPTH_IN_PLACE`) saves the 7.68 MB R32F store of glmark2's
+1600x1200 shadow map, and the sampling draws never read it. But the GL core
+does not call `gl::texture::ensure_storage` on every path that reads the
+texels through the backend. With the change these host tests fail on the
+Mali: `es3_blit_ds_layers_mali` (stencil through a texture and back),
+`es3_blit_ds_window_mali` (depth and stencil blits between the window and a
+texture) and `mali_depthtex_gl` (`sampled_depth_texels_are_resolved`): the
+blit and the resolve read texels that were never allocated.
+
+The cause is in `src/gl/{texture,framebuffer}.rs` (blit and resolve must
+allocate first), not in `src/mali/**`. Do it as one small item rebased after
+plan #360, which owns those files: add the `ensure_storage` calls on the
+blit and resolve paths, then switch the Mali on in `src/backend.rs` and
+`mali_defers_depth_storage` (`g.up && DEPTH_IN_PLACE`), with the three tests
+above as the acceptance set. Until then the Mali allocates the store.
