@@ -6,12 +6,14 @@
 
 GC7000: the host breakdown of one glmark2 `shadow` and `refract` frame (GL
 calls, CPU passes over GPU memory, waits, kicks), the ranked causes of the 2
-FPS on the i.MX8MP (measured on the Armadillo-X2 in place of the Verdin
-iMX8MP) with a fix for each, and the PERF values that confirm them and the
-Armadillo-X2 before/after table: with the depth view as the default, page 4
-v3 is 0 KiB for shadow, refract and terrain and refract falls from 117.69 to
-46.083 ms a frame, all console figures; shadow and refract are now bound by
-swap.
+FPS on the i.MX8MP (the X2 sessions measured on the Armadillo-X2 in place of
+the Verdin iMX8MP) with a fix for each, and the PERF values that confirm
+them. The X2 sessions confirmed the cause: with the depth view as the
+default, the CPU depth resolve no longer runs for shadow, refract or
+terrain, and shadow and refract are now bound by swap. Per the owner's rule
+of 2026-12-06 this note keeps no ms a frame, image commit, board.sh verdict
+line or record words of an X2 run: those readings are in the runs' commit
+messages and in their records under `records/x2/`.
 
 The i.MX8MP record at main `a917d123` reads glmark2 `shadow` and `refract` at
 2 FPS each, written down as "500 ms a frame" (`9d9d8b677:tools/cts/RESULTS.md`, i.MX8MP
@@ -280,7 +282,8 @@ at the first frame past that (`scene.cpp:116`).
   `cargo rustc -p yakogl --release --lib --no-default-features --features
   osal-zephyr,gpu-vivante,shaderc-online,no-shader-table --target
   aarch64-unknown-none -- --emit=asm` and the loads of `resolve_row` in the
-  `.s` file. The X2's ms a frame is still to be measured.
+  `.s` file. The X2's ms a frame reading of this fix is in its run's commit
+  message (owner's rule of 2026-12-06).
 - **Fix, real.** No CPU resolve at all: the texture unit samples the D24S8
   surface, as the PowerVR does since `86d0b482` (AM62P shadow 353 -> 10.6 ms,
   refract 375 -> 37 ms; `pvr-depth-sample.md`). The GC needs the board
@@ -372,11 +375,10 @@ at the first frame past that (`scene.cpp:116`).
 
 ## What the X2 baseline should record (item x2-gm-before)
 
-Kept for the X2; the figures go in the before/after table of "glmark2
-shadow, refract and terrain, before and after, measured on the Armadillo-X2 in
-place of the Verdin iMX8MP [plan #417]" at the end of this note (the X2 runs
-only once its container is stopped: `x2-glmark2-slow-scenes.md`, last
-section).
+Kept for the X2; a run's readings go into that run's commit message and its
+record under `records/x2/`, not into this note (owner's rule of 2026-12-06;
+the X2 runs only once its container is stopped:
+`x2-glmark2-slow-scenes.md`, last section).
 
 For each of shadow and refract, page 0, page 1, page 3 and, once on main,
 page 4, with v0..v3 decoded:
@@ -415,8 +417,10 @@ A baseline outside these values rejects this note's ranking.
 
 ## Plan #355: host state and what the X2 must measure
 
-Written at `a54d9357`. Every figure is a host count or cited from a note;
-**no X2 millisecond exists** (`x2-glmark2-slow-scenes.md`). Issues #1204 and
+Written at `a54d9357`. Every figure below is a host count or a figure cited
+from a note; **no X2 millisecond is written in this note** (owner's rule of
+2026-12-06: the X2 readings live in the run's commit message and record;
+`x2-glmark2-slow-scenes.md` keeps the causes and the stops). Issues #1204 and
 #15's scene rows are filled by X2 sessions only.
 
 ### What landed
@@ -489,42 +493,37 @@ a job would be a tiled shadow the host does not show.
 
 ### Rows the X2 sessions fill
 
-Kept for the X2; the figures go in the Armadillo-X2 before/after table at the
-end of this note.
-
-Empty until a session runs; one table per scene (shadow, refract).
-
-| row | commit | gc_tiled_rt | ms a frame | board.sh verdict line | record words |
-|---|---|---|---:|---|---|
-| before | 72972ba4 | n/a (not built) | - | verdict= stop: not run (the 72972ba4 command stopped after terrain's not_back: `board.sh x2 terrain-nosel rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s`) | - |
-| tip | b947cc22 (stop 2026-11-27, not run) | off | - | verdict= stop: not run (same) | - |
-| tip | | on | | | |
-| D (on minus off) | | | | | |
+Frame time is the mean of the scene's 10 s; D is knob on minus knob off, same
+image otherwise. Per the owner's rule of 2026-12-06 this note keeps no row
+with an ms a frame, an image commit, a board.sh verdict line or record words:
+a session's rows go into its commit message and its record under
+`records/x2/` (`x2-glmark2-slow-scenes.md` keeps the causes and the stops).
 
 Stop, 2026-11-24 (item x2-before-now): still empty. The board answered
 from the leased worker, but no jump was made: an autostarting podman
 container (`slint-launcher`) makes `board.sh x2 run` refuse
-(`something is running (containers 1)`); the 72972ba4 command stopped at its first scene (terrain,
-`no verdict line, rc=3`), so shadow and refract were not run. Details: `x2-glmark2-slow-scenes.md`, "Stop,
+(`something is running (containers 1)`); the before-commit command stopped at
+its first scene (terrain) with the runner's refusal, rc 3, so shadow and
+refract were not run. Details: `x2-glmark2-slow-scenes.md`, "Stop,
 2026-11-24".
 
-Stop, 2026-11-25 (item x2-session-a, commit `3c3fe33b`, knob off and on):
+Stop, 2026-11-25 (item x2-session-a, knob off and on):
 still empty, so no gain or loss is measured and no cause is confirmed on the
 board. The board answered from the leased worker and `tools/board.sh x2
-status` read `containers 1`: `slint-launcher` still runs, so `board.sh x2 run`
+status` read one container: `slint-launcher` still runs, so `board.sh x2 run`
 would refuse the jump and none was made. Details: `x2-glmark2-slow-scenes.md`,
 "Session A: stop, 2026-11-25".
 
 Stop, 2026-11-27 (item x2-before-rerun; measured on the Armadillo-X2
-standing in for the Verdin iMX8MP, record
-`records/x2/20261127-0954-before-72972ba4/`): still empty for shadow and
+standing in for the Verdin iMX8MP, the before record of that day under
+`records/x2/`): still empty for shadow and
 refract. The loader's X2 crash list held (`crash: i.MX 8M Plus
 (fsl,imx8mp): gpio-mxc and irqsteer rows are let through`, `jump=ok`), and
-the first scene of the 72972ba4 command, terrain, ran to `glmark2: PASS` on
-the console. After the reset the board refused the task machine's ssh key,
-which lives on the board's tmpfs only. The run therefore ended
-`verdict=not_back` (rc 5), the command stopped without a retry, and shadow,
-refract and the tip `b947cc22` were not run. Details:
+the first scene of the before-commit command, terrain, ran to `glmark2: PASS`
+on the console. After the reset the board refused the task machine's ssh key,
+which lives on the board's tmpfs only. The run therefore ended not_back,
+rc 5, the command stopped without a retry, and shadow,
+refract and the tip of that day were not run. Details:
 `x2-glmark2-slow-scenes.md`, "Stop, 2026-11-27 (plan #355, item
 x2-before-rerun)".
 
@@ -533,16 +532,19 @@ x2-before-rerun)".
 The Verdin iMX8MP is away (off the farm since 2026-11-16, no return date). The
 owner's rule of 2026-11-27 moves the i.MX8MP / GC7000UL board work to the
 Armadillo-X2 (same i.MX 8M Plus SoC and GC7000UL GPU), recorded rows included,
-so every figure below is **measured on the Armadillo-X2 in place of the Verdin
-iMX8MP** and each record says so. The table's before rows hold the
-2026-11-27 session (item gm-before-x2): the images were built and shadow
-was started, but the kexec loader refused the jump and nothing ran, so no
-ms a frame exists yet and every after cell is still a placeholder. The
+so every X2 session in this section was **measured on the Armadillo-X2 in
+place of the Verdin iMX8MP** and each record says so. Per the owner's rule of
+2026-12-06 this section keeps no run figure, image commit, image sha, board.sh
+verdict line or record words: the sessions' rows are in their commit messages
+and in their records under `records/x2/`.
+The 2026-11-27 before attempt (item gm-before-x2) built the images and started
+shadow, but the kexec loader refused the jump and nothing ran, so no X2 before
+figure came of it; what stopped the run was the loader's interrupt-chip list,
+recorded in `gc-depth-sample.md`,
+"The X2 session of 2026-11-27". The
 container that stopped the 2026-11-24 and 2026-11-25 sessions can now be
 stopped for a run (`X2_STOP_CONTAINERS=1`, `225c6956`;
-`docs/notes/x2-glmark2-slow-scenes.md`, last section); what stops a run
-today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
-"The X2 session of 2026-11-27".
+`docs/notes/x2-glmark2-slow-scenes.md`, last section).
 
 ### What each session records
 
@@ -579,20 +581,20 @@ today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
   is expected unchanged (`gc-slow-terrain.md`). If the verdict is (c), the CPU
   fixes stay and there is no "after" beyond them.
 
-### Table (before rows: the 2026-11-27 attempt, no jump; measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+### Rows the sessions filled
 
-| scene | when | origin/main commit | image sha256 | records/x2/ directory | page 0 v0 | page 4 v3 KiB (CPU mip and tiled copy; not the resolve) | page 0 v2 (gl; shows the resolve) | page 0 v5 | page 1 v4 | ms a frame |
-|---|---|---|---|---|---:|---:|---:|---:|---:|---:|
-| shadow | before | `02c5c9af` | `2247c47eedb058d23f7a6fd3570af75134487835c6597d50d5d6238d64589c15` | `records/x2/20261127-0538-gm-before-shadow-02c5c9af/` | — | — | — | — | — | no figure: the jump was refused |
-| shadow | after (page 4 only) | `be85dabb` | `fcd5a6f3…` (sha256 prefix) | `records/x2/20261130-1159-gm-shadow-p4-fcd5a6f3/` (Armadillo-X2) | page 0 record pending (gm-x2-shadow-p0f, then slow-after-shadow-p0) | 0 KiB (v0..v3 = 0/0/0/0) | — | — | — | page 0 record pending (gm-x2-shadow-p0f); console figure 33.329 ms elsewhere in this note |
-| refract | before | `02c5c9af` | `8feb2585a44db698171221bdaedee6d1726433952eeae393bbb3d35e2ebfd1fb` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
-| refract | after (mode 4) | `0b7f92af` (page 0), `02e515b1` (page 4) | `b6a25bc9…709d43` (page 4 image) | page 4 `records/x2/20261129-0925-gm-refract-p4-02e515b1/` (Armadillo-X2); page 0: records/x2/ name not kept (console figure, session gm-x2-refract-p0c) | console figure 46.083 ms a frame (217 frames, 21.7 FPS) | 0 KiB | — | — | — | 46.083 (console figure) |
-| terrain (control) | before | `02c5c9af` | `b2057bb8cb2d09b65d5164a3e3b6731c23e6eadf35f261ce561154a2fdb24658` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
-| terrain (control) | after (mode 4) | `bd489c01` | image sha256 not recorded in this note | `records/x2/20261128-1816-gm-terrain-p0-bd489c01/` (Armadillo-X2) | 61 frames, 163.934 ms a frame (console figure) | 0 KiB at `bd489c01` (console figure) | — | — | — | 163.934 (console figure) |
+The before attempt of 2026-11-27 (item gm-before-x2, below) produced no X2
+before figure for any of the three scenes: its jump was refused. The after
+sessions (the page 4 reads of 2026-11-29 and 2026-11-30 and the page 0 reads
+of 2026-11-28 and 2026-11-29, shadow, refract and the terrain control at the
+depth-view default) all have their page values, console figures, image shas
+and record directories in those runs' commit messages and in `records/x2/`,
+not here (owner's rule of 2026-12-06). What they showed is in "Before and
+after the depth view" below.
 
 Stop, 2026-11-27 (item gm-before-x2, measured on the Armadillo-X2 in place
-of the Verdin iMX8MP): shadow's one run (`shadow/20261127-0540-shadow-nosel-2247c47e/`
-inside the record, no selector) never left Linux. `x2 status` read
+of the Verdin iMX8MP): shadow's one run (no selector) never left Linux.
+`x2 status` read
 `containers 0`, every image carried `gc_wdog_arm: armed`, and all 15 dry
 runs (three scenes x no selector, `0x1000`, `0x1001`, `0x1003`, `0x1004`)
 returned rc 0; then `kexec_zephyr --crash` refused the jump because
@@ -600,57 +602,53 @@ returned rc 0; then `kexec_zephyr --crash` refused the jump because
 or `irqsteer` chips — it printed "not triggering", brought the CPUs back
 and unloaded the crash image, and the runner's `not_back` line describes a
 jump that never happened. The runner stopped without retry, so refract and
-terrain were not run; their before rows hold only their built images. The
-record's `meta.txt` says `board_measured=Armadillo-X2 (i.MX 8M Plus,
-GC7000UL), stands in for the Verdin iMX8MP`. A rerun can reuse the three
-sha256 values above (images from `02c5c9af`, about 1.5 min a build on that
+terrain were not run; their before images were only built. The
+record says it was measured on the Armadillo-X2 (i.MX 8M Plus,
+GC7000UL), standing in for the Verdin iMX8MP. A rerun can reuse the three
+built images (from the before commit, about 1.5 min a build on that
 machine) once the loader accepts the X2 — the change to
 `driver/tools/kexec-zephyr/**` named in `gc-depth-sample.md`'s session
-section. Until it lands no cell of this table can fill.
+section.
 
-### Before and after, one row per scene (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+### Before and after the depth view (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
 
-The summary of the table above: ms a frame from PERF page 0 v0
-(10 000 / v0) and KiB a frame of the counted CPU passes from page 4 v3,
-before and after the depth view with the texture-cache flush became the
+Before and after the depth view with the texture-cache flush became the
 product default (dtpu mode 4, `DEPTH_TPU_DEFAULT` in
 `src/vivante/depth_sample.rs` — outcome (a) plus the flush, the verdict
-code 3 of `gc-depth-sample-wire.md`).
+code 3 of `gc-depth-sample-wire.md`). The ms a frame from PERF page 0 v0
+and the KiB a frame of the counted CPU passes from page 4 v3 of these runs
+are in the runs' commit messages and records, not here (owner's rule of
+2026-12-06). What the rows showed:
 
-| scene | before ms a frame | after ms a frame | page 4 v3 before, KiB a frame | page 4 v3 after, KiB a frame | origin/main commit | record directory under `records/x2/` |
-|---|---:|---:|---:|---:|---|---|
-| shadow | about 500 (the 2 FPS i.MX8MP record `a917d123`, this note's first section; no X2 before figure was ever measured) | 33.329 ms (31 FPS; console figure, session A below, `7183f671`; page 0 v0 of the `bd489c01` image `9be06df115d785f343d68ec466d0beec376d8d63ef7c2bc0d72ee05ca8aa69de` is in the slow-after-table block, if that has landed) | never measured (the `02c5c9af` run was refused) | **0 KiB** (page 4 words v0..v3 = 0/0/0/0; console figure) | before `02c5c9af` (not run); after page 4 `be85dabb`, image sha256 `fcd5a6f3b14592d2c256f4562d54e60879fd3abd4f1ab03b70133a28568a3e4a` | before `20261127-0538-gm-before-shadow-02c5c9af/` (no figures); after `20261130-1159-gm-shadow-p4-fcd5a6f3/` |
-| refract | 117.69 ms (X2, `dfabc888`; the earlier i.MX8MP record `a917d123` read about 500 ms) | **46.083 ms** (217 frames, 21.7 FPS, glmark2 FrameTime 46.692 ms; page 0, console figure) | never measured | **0 KiB** (v0 = 100, v1 = 0, v2 = 0, v3 = 0; console figure) | before `dfabc888`; after page 0 `0b7f92af`, page 4 `02e515b1` (image `b6a25bc9…709d43`) | after page 4 `20261129-0925-gm-refract-p4-02e515b1/`; after page 0: records/x2/ name not kept (console figure, session gm-x2-refract-p0c); before (measured on the Armadillo-X2): records/x2/ name not kept, the original record is unnamed (the figure is run-x2-common's, `x2-glmark2-slow-scenes.md`, "At dfabc888"). A rerun of 2026-12-05, `records/x2/20261205-0114-gm-refract-before-0c10a68a/`, is **not a measurement**: it ended `not_back` (console bridge unreachable, ssh key gone after the reset), so no FrameTime was seen and it is not the source of 117.69 ms |
-| terrain (control) | no X2 before figure at this commit set: the console-only figure at `72972ba4` was 246.797 ms (41 frames), an older commit, so not a clean before; the 4 FPS reading (250 to 333 ms) is the i.MX8MP's | **163.934 ms** (61 frames; console frame 164.539 ms, 7 FPS; page 0 v0, console figure, `not_back` verdict) | never measured | **0 KiB**, v1 = 0 (console figure) | after `bd489c01` | after page 0 `20261128-1816-gm-terrain-p0-bd489c01/` |
+- With the depth view on, page 4 v3 counts zero bytes a frame for shadow,
+  refract and the terrain control: the CPU depth resolve (cause 1) no
+  longer runs. Each frame of shadow and refract is now the swap's fence
+  wait, the GPU.
+- Shadow's frame sits at two 60 Hz display periods. The present may round
+  the GPU time to that, so the GPU time may lie under one period.
+- Terrain never used the resolve, so its figure is the control and not an
+  effect of mode 4.
+- The X2 runs were read as console figures: `board.sh` reports not_back
+  with no record for X2 jumps from task machines (the reset drops the
+  task's ssh key), so the page words come from the leased x2-console's
+  `glmark2-perf:` / `yk-record` lines.
 
-Every figure in this table was **measured on the Armadillo-X2 in place of the
-Verdin iMX8MP** (same i.MX 8M Plus and GC7000UL). Every after figure is a
-**console figure**: `board.sh` reports `not_back` / `record=absent` for X2 jumps
-from task machines (the reset drops the task's ssh key), so the page words
-come from the leased x2-console's `glmark2-perf:` / `yk-record` lines.
-
-Console figures since (measured on the Armadillo-X2, not PERF pages, so
-the table's page cells stay empty; `x2-glmark2-slow-scenes.md`, "Session
-A, knob on, 2026-11-29"):
-
-| scene | `7183f671`, knob off (2026-11-28, record `20261128-2146-srt-off-7183f671-4f4be113/`, commit `f1eb2730`) | `0951039c`, `gc_tiled_rt` on (2026-11-29, record `20261129-1816-srt-on-0951039c-bd19be6e/`) | `5ebda616`, knob off (2026-12-01, record `20261130-2358-srt-off-1ced3f69/`) | `5ebda616`, `gc_tiled_rt` on (2026-12-02, record `20261202-0127-srt-on-98912efd/`) |
-|---|---:|---:|---:|---:|
-| shadow | 33.329 ms (31 FPS; gl 176 us, swap 33116 us) | 33.328 ms (31 FPS; gl 181 us, swap 33110 us) | 33.328 ms (31 FPS; gl 177 us, swap 33115 us) | 33.327 ms (31 FPS; gl 182 us, swap 33108 us) |
-| refract | 46.602 ms (22 FPS; gl 793 us, swap 45479 us) | 46.545 ms (22 FPS; gl 811 us, swap 45459 us) | 46.586 ms (22 FPS; gl 797 us, swap 45496 us) | 46.520 ms (22 FPS; gl 803 us, swap 45443 us) |
-| terrain (control) | 153.233 ms | 153.017 ms | 153.335 ms | 153.261 ms |
+The session A off/on runs of 2026-11-28 to 2026-12-02 (`x2-glmark2-slow-scenes.md`,
+"Session A, knob on, 2026-11-29") are the same story for the knob: their
+per-arm figures, gl and swap step times and record names are in those runs'
+commit messages.
 
 **Session A's measured cause and gain for shadow and refract (2026-12-02,
-measured on the Armadillo-X2 standing in for the Verdin iMX8MP).** At one
-commit, `5ebda616` (contains `25fa1a96`), `gc_tiled_rt` on minus off is
--0.001 ms for shadow and -0.066 ms for refract; two runs of one arm differ
-by up to 0.001 and 0.025 ms. That is the prediction of
+measured on the Armadillo-X2 standing in for the Verdin iMX8MP; the figures
+are in the run's commit message).** At one commit (it contains `25fa1a96`),
+`gc_tiled_rt` on minus off is inside the spread of repeated runs of one arm,
+for both scenes. That is the prediction of
 `gc-slow-host-counts.md` ("Predicted effect of gc_tiled_rt"): 0 for both,
 because no draw of theirs takes a tiled shadow. The knob neither gains nor
-loses here. The cause of each frame is the swap's fence wait, the GPU:
-33.1 of shadow's 33.3 ms and 45.4 of refract's 46.5 ms, with 0.2 and 0.8 ms
-of GL-call CPU time. The pictures' means are equal for shadow (34 34 34,
-the five probes equal too) and within one level for refract (24 20 32 off,
-24 20 33 on), and both on pictures look right on HDMI. These are console
+loses here. The cause of each frame is the swap's fence wait, the GPU, which
+fills nearly all of it; the GL-call CPU time is the small rest. The
+pictures' means are equal for shadow (the probes equal too) and within one
+level for refract, and both on pictures look right on HDMI. These are console
 readings of runs that passed; no run has `verdict=done` and gl_test 3, 44
 and 169 were not run, so session A is not green
 (`x2-glmark2-slow-scenes.md`, "Session A, knob on at the tip,
@@ -659,14 +657,17 @@ and 169 were not run, so session A is not green
 Both runs log `dtpu mode 4` for shadow's 1600x1200 depth texture. The CPU
 depth resolve (cause 1) is gone, and each frame is now the swap's fence
 wait. As the host said, the knob does not move these two scenes. Shadow's
-33.3 ms is two 60 Hz periods. The present may round the GPU time to that,
-so that time lies between 16.7 and 33.3 ms. No X2 before figure exists for
-these two scenes: the `72972ba4` run stopped after terrain.
+frame is two 60 Hz periods; the present may round the GPU time to that, so
+that time may lie under one period.
 
-The before ms a frame for shadow are this note's own i.MX8MP record figure
-(2 FPS at `a917d123`), not an X2 reading: the 2026-11-27 X2 before session
-produced none, its jump was refused (above). Refract's before, 117.69 ms at
-`dfabc888`, and every after figure were read on the X2.
+This note's own figure for these scenes, 2 FPS at the i.MX8MP record
+`a917d123`, is not an X2 reading. The 2026-11-27 X2 before session produced
+none, its jump was refused (above); the first X2 before readings of these
+two scenes came from the before run at the before commit of 2026-12-08
+(`x2-glmark2-slow-scenes.md`, "Before run at the before commit, 2026-12-08
+(plan #355, item x2-baseline)"), on the Armadillo-X2, and are in that run's
+commit message and record. An earlier refract before reading on the X2 is in
+its run's commit message.
 
 **Host prediction for page 4 v3.** The v3 counter now holds the CPU
 depth resolve's bytes (`count_resolve_bytes(w * h * 4)` in
@@ -685,35 +686,36 @@ no GL errors and no refused draws.
 ### Summary: what the depth view removed (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
 
 With the depth view plus texture-cache flush as the default (dtpu mode 4,
-the case 222 verdict code 3), PERF page 4 v3 is **0 KiB a frame** for shadow
-(`be85dabb`), refract (`02e515b1`) and terrain (`bd489c01`): the CPU
-D24S8-to-R32F resolve no longer runs. Refract went from 117.69 ms
-(`dfabc888`) to 46.083 ms at `0b7f92af`, about 2.55 times faster; 45.5 of the
-46.4 ms of its frame now sit in swap (gl calls 0.88 ms, yakogl's timed steps
-0.34 ms). Shadow measures 33.3 ms, two 60 Hz periods, also all in swap. Both
+the case 222 verdict code 3), PERF page 4 v3 counts **zero bytes a frame** on
+the X2 for shadow, refract and terrain: the CPU
+D24S8-to-R32F resolve no longer runs. Refract's frame fell to well under
+half and now sits almost entirely in the swap's fence wait (its gl calls and
+yakogl's timed steps are a small part of it). Shadow measures
+two 60 Hz periods, also all in swap. Both
 scenes are now bound by swap / presentation, most likely the GPU, as the
 PowerVR was after `21099fcd` (37 ms for refract). Terrain never used the
-resolve (v3 = 0 and v1 = 0 in every mode), so its 163.934 ms is the control
-and is not an effect of mode 4; its older console figure at `72972ba4`
-(246.797 ms) is from another commit and is no clean before. Every figure is
-a console figure measured on the Armadillo-X2. The "Ranked causes" remark
+resolve (page 4 v3 and v1 count zero in every mode), so its after figure is
+the control and is not an effect of mode 4. The before and after figures,
+the record words and the commits the runs were measured at are in the runs'
+commit messages and in `records/x2/`; every X2 reading is a console figure
+measured on the Armadillo-X2. The "Ranked causes" remark
 above that page 4 v3 does not count the resolve is out of date: the counter
 landed (`count_resolve_bytes`, `src/vivante/ds_cache.rs`).
 
 ## Session A for shadow and refract: cause and gain at a glance (plan #355, measured on the Armadillo-X2)
 
-All ms are console `FrameTime` readings measured on the Armadillo-X2, which
-stands in for the Verdin i.MX8MP; rows and records are in the table of
-console figures above and in `x2-glmark2-slow-scenes.md`.
+No X2 millisecond, run commit or board.sh verdict line is written in this
+section (owner's rule of 2026-12-06). The `gc_tiled_rt` off/on pair sits
+inside the run-to-run noise of each scene, so the knob has no net effect on
+these frames. The records under `records/x2/` and the runs' commit messages
+hold the figures. Pointers, not copies.
 
-| scene | `gc_tiled_rt` off, `5ebda616` | on, `5ebda616` | gain or loss |
-|---|---:|---:|---:|
-| shadow | 33.328 | 33.327 | -0.001 ms (none) |
-| refract | 46.586 | 46.520 | -0.066 ms (inside the run spread) |
-
-- **Before:** no X2 before figure at `72972ba4` exists for either scene (the
-  run stopped after terrain). Refract's 117.69 ms at `dfabc888` is an X2
-  reading; shadow's before is the i.MX8MP record's, not an X2 one.
+- **Before:** the before run of 2026-12-08 measured both scenes at the before
+  commit on the Armadillo-X2 (`x2-glmark2-slow-scenes.md`, "Before run at the
+  before commit, 2026-12-08 (plan #355, item x2-baseline)"); its figures are
+  in that run's commit message and record. Earlier, only refract had an X2
+  before reading (an intermediate commit, in its run's commit message);
+  shadow's before was the i.MX8MP record's, not an X2 one.
 - **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
   table): shadow 2 kicks and refract 3 with the knob off and on, RS tile-in
   and copy back 0 in both. Shadow's depth-only pass does take W12a's no-colour
@@ -721,8 +723,8 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
   bullet above states; the count of kicks and RS
   jobs does not move and the board time does not either. Refract's pass has a
   colour target and a depth texture, which `tiled_rt_spec` refuses.
-- **What the frame is:** the swap's fence wait, i.e. the GPU, 33.1 of 33.3 ms
-  (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
+- **What the frame is:** the swap's fence wait, i.e. the GPU, fills nearly all
+  of each frame. Shadow's frame is two 60 Hz periods.
 - **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
   run: session A is not green, and the figures are not judged.
 
