@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-default-uniform-overflow: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL default-block uniforms plus literals exceed the 320 shared constant registers (board; host 9bc82915: vertex compile refused Alloc(Build(ValueTooWide("SRC2_REG"))), constant register 512 past the 9-bit field; host 758a4bb0: link 'vertex 372, fragment 0 ... exceed the 320'; 214 uniform + 162 literal registers even packed; GL reports 384 vec4 per stage, src/gl/context.rs MAX_UNIFORM_DWORDS; Pi 4 V3D and AM62P PowerVR fail it for other causes) (cause id gc-default-uniform-overflow of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.uniform_api.random.83

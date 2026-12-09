@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-negative-api-fixed: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: negative_api clear_bufferiv / clear_bufferuiv: at 9bc82915 glTexImage2D(GL_RGBA32I/UI) was GL_INVALID_OPERATION on the GC (no storage class); fixed by 8f019dae on origin/main (host replay passes from 8f019dae on; n-negapi) (cause id gc-negative-api-fixed of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.negative_api.buffer.clear_bufferiv
+dEQP-GLES3.functional.negative_api.buffer.clear_bufferuiv
+dEQP-GLES3.functional.negative_api.shader.*
+dEQP-GLES3.functional.negative_api.texture.*

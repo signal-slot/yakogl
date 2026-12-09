@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rc14-mrt-draw-buffers: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: RC14 four draw buffers (predicted, 05769bf2): GL_MAX_DRAW_BUFFERS reads 3, dEQP wants 4 ('Got invalid float value', es3fIntegerStateQueryTests.cpp:2927): the vivante arm of DRAW_TARGETS (src/backend.rs:811-815 at 05769bf2; src/gl/context.rs:227-239, src/gl/state.rs:1287-1288; host hgc6 state_query.tsv) (cause id rc14-mrt-draw-buffers of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fragment_out.random.0
+dEQP-GLES3.functional.fragment_out.random.1
+dEQP-GLES3.functional.fragment_out.random.17
+dEQP-GLES3.functional.fragment_out.random.21
+dEQP-GLES3.functional.fragment_out.random.24
+dEQP-GLES3.functional.fragment_out.random.25
+dEQP-GLES3.functional.fragment_out.random.29
+dEQP-GLES3.functional.fragment_out.random.33
+dEQP-GLES3.functional.fragment_out.random.41
+dEQP-GLES3.functional.fragment_out.random.44
+dEQP-GLES3.functional.fragment_out.random.45
+dEQP-GLES3.functional.fragment_out.random.55
+dEQP-GLES3.functional.fragment_out.random.56
+dEQP-GLES3.functional.fragment_out.random.61
+dEQP-GLES3.functional.fragment_out.random.64
+dEQP-GLES3.functional.fragment_out.random.65
+dEQP-GLES3.functional.fragment_out.random.66
+dEQP-GLES3.functional.fragment_out.random.67
+dEQP-GLES3.functional.fragment_out.random.69
+dEQP-GLES3.functional.fragment_out.random.70
+dEQP-GLES3.functional.fragment_out.random.71
+dEQP-GLES3.functional.fragment_out.random.72
+dEQP-GLES3.functional.fragment_out.random.75
+dEQP-GLES3.functional.fragment_out.random.78
+dEQP-GLES3.functional.fragment_out.random.79
+dEQP-GLES3.functional.fragment_out.random.8
+dEQP-GLES3.functional.fragment_out.random.82
+dEQP-GLES3.functional.fragment_out.random.86
+dEQP-GLES3.functional.fragment_out.random.88
+dEQP-GLES3.functional.fragment_out.random.90
+dEQP-GLES3.functional.fragment_out.random.94
+dEQP-GLES3.functional.fragment_out.random.96
+dEQP-GLES3.functional.implementation_limits.max_color_attachments
+dEQP-GLES3.functional.implementation_limits.max_draw_buffers
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64

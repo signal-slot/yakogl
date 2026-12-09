@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-idiv-float-quotient: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GC7000UL signed int division (host-traced, 9bc82915): src/shaderc/online/vivante/builtins.rs idiv_lane divides in f32 with one +-1 correction, exact only below 2^24; dEQP input -1116663081 / -9 gives 124073673, want 124073675 (e43; fix: Mesa emit_idiv over udiv; n-shader1) (cause id gc-idiv-float-quotient of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.shaders.precision.*

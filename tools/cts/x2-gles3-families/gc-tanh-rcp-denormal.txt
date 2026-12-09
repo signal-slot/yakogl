@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-tanh-rcp-denormal: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: tanh lowering divides by 2cosh: rcp of a sum >= 2^126 flushes to 0, tanh reads 0 for 87.34<|x|<88.03 (src/shaderc/online/builtin_call.rs:262-264; fix: clamp x to [-10,10]; e27 4 Fail at 9bc82915: highp_{fragment,vertex}.{scalar,vec2}; n-tanh) (cause id gc-tanh-rcp-denormal of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.scalar
+dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_fragment.vec2
+dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.scalar
+dEQP-GLES3.functional.shaders.builtin_functions.precision.tanh.highp_vertex.vec2

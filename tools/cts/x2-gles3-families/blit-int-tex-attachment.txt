@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# blit-int-tex-attachment: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: glBlitFramebuffer copies nothing from or into an integer texture colour attachment (GL core, not GPU-specific; src/gl/blit.rs attachment_image:163-183 at 9bc82915 maps only the RGBA16F, R16F, R32F, SRGB8_A8 and RGBA8 texel classes and returns None for an integer class; the same formats pass in repeated_clear.sample.tex2d and repeated_clear.blit.rbo; fixed on main by ca583834; read from the code, the record names no message) (cause id blit-int-tex-attachment of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i
+dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui

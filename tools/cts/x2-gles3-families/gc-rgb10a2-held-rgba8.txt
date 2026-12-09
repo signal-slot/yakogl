@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-rgb10a2-held-rgba8: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
+# Cause: GL_RGB10_A2 held as RGBA8 on the GC7000UL (predicted, 05769bf2): its renderbuffer answers RED/GREEN/BLUE/ALPHA_SIZE 8/8/8/8, dEQP wants 10/10/10/2 (es3fRboStateQueryTests.cpp:223): GLES_TEXFMT_RGB10A2 is not in GC_SAMPLED_TEXFMTS, so rt_format_drawable(GLES_SURF_RGB10_A2) is false (src/backend.rs:240-258, :585-587 at 05769bf2; src/gl/framebuffer.rs:438-440, :2123-2124, :2762-2777); every other format of the case answers its own sizes; host hgc6 state_query.tsv (cause id gc-rgb10a2-held-rgba8 of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# issue: none yet
+# Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
+dEQP-GLES3.functional.state_query.rbo.*
