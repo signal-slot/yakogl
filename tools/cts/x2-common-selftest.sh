@@ -24,6 +24,19 @@
 # ms-per-scene.tsv), build only its image, give board.sh a one-row table, and
 # common-row.py --gm-dir/--gt-dir must make the board's row from the two dated
 # copies (VERDICT: pass, console-only). The default (gm,gt) is console_only_case.
+#
+# rekey_case: X2C_REKEY=1 with a fake ssh (it refuses a key that is not in the
+# fake board's live authorized_keys), a fake console (getty, login, a shell
+# whose commands run against the fake board) and a stub board.sh whose reset
+# puts the persisted authorized_keys back, so the lease key is lost after every
+# row, and whose return check pings and asks ssh as board.sh's does, in
+# bounded tries. Both rows must end done (the key put back through the console
+# after each of the two resets), the saved keys must be gone and the console
+# relay ended. A console that gives nothing at the start, a refused login and a
+# login that asks for a password must stop the run before board.sh, naming the
+# cause, with no password typed (driver/docs/x2-ssh-key.md); a console that goes silent after the first
+# reset must make the shim give up within its bounds and the run end rc 5 with
+# the console named.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$HERE/x2-common.sh
@@ -253,11 +266,189 @@ EOF
     rm -rf "$T"
     [ $bad = 0 ]
 }
+# rekey_case: X2C_REKEY=1, the key lost at every reset and put back through the console
+rekey_case() {
+    local T R sha s8 out rc rec bad=0 t0 kd
+    ok() { printf '  ok    %s\n' "$1"; }
+    no() { printf '  FAIL  %s\n' "$1"; bad=1; }
+    T=$(mktemp -d "${TMPDIR:-/tmp}/x2common-rekey.XXXXXX") || return 1
+    R=$T/repo
+    mkdir -p "$R/tools/cts" "$T/stub" "$T/bin" "$T/ws/zephyr" "$T/gm/src" "$T/con" "$T/board/root/.ssh" "$T/board/tmp"
+    git -C "$R" init -q -b main && git -C "$R" config user.email t@t && git -C "$R" config user.name t
+    cp "$HERE/common-tally.py" "$HERE/console-redact.py" "$HERE/common-tree.txt" "$R/tools/cts/"
+    echo a > "$R/a"; git -C "$R" add -A; git -C "$R" commit -q -m one
+    git -C "$R" update-ref refs/remotes/origin/main HEAD
+    sha=$(git -C "$R" rev-parse HEAD); s8=${sha:0:8}
+    python3 -I - "$HERE/common-row.py" "$T/con" << 'PYEOF' || { no "cannot make the consoles"; rm -rf "$T"; return 1; }
+import importlib.util, glob, shutil, sys
+spec = importlib.util.spec_from_file_location("common_row", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+base = m.synth(sys.argv[2] + "/s", "imx8mp", "00000000")
+shutil.copy(glob.glob(base + "/*-GM-*/console.txt")[0], sys.argv[2] + "/GM.txt")
+shutil.copy(glob.glob(base + "/*-GT-*/console.txt")[0], sys.argv[2] + "/GT.txt")
+PYEOF
+    # the fake board: a persisted authorized_keys (the farm's key) and, live, the lease's key on top of it
+    # (a long line: the key goes over the console in more than one chunk)
+    echo "ssh-ed25519 AAAAfarmkeyfarmkeyfarmkey farm" > "$T/board/persisted"
+    echo "ssh-ed25519 AAAAleasekeyleasekeyleasekey$(head -c 900 /dev/zero | tr '\0' L) lease" > "$T/board/client.pub"
+    cat "$T/board/persisted" "$T/board/client.pub" > "$T/board/root/.ssh/authorized_keys"
+    cat > "$T/bin/ssh" << 'SHEOF'
+#!/bin/bash
+# fake ssh: refuses while the board is down, refuses a key the live authorized_keys lacks, runs the command
+while [ $# -gt 0 ]; do case $1 in -[oiplF]) shift 2 ;; -*) shift ;; *) break ;; esac; done
+dest=$1; shift
+echo "ssh $*" >> "$FAKE_BOARD/ssh.log"
+[ ! -e "$FAKE_BOARD/down" ] || { echo "ssh: connect to host port 22: Connection refused" >&2; exit 255; }
+grep -qxF "$(cat "$FAKE_BOARD/client.pub")" "$FAKE_BOARD/root/.ssh/authorized_keys" 2> /dev/null ||
+    { echo "$dest: Permission denied (publickey)." >&2; exit 255; }
+[ $# = 0 ] && exit 0
+HOME=$FAKE_BOARD/root exec bash -c "$*"
+SHEOF
+    cat > "$T/bin/console" << 'SHEOF'
+#!/bin/bash
+# fake console: getty, login (root gets a shell with no password; any other name
+# is refused; with FAKE_ASK_PASS every name gets "Password:" and what is typed
+# there goes to pass.log), a shell that runs each line against the fake board;
+# console-silent: nothing at all
+st=$FAKE_BOARD mode=login
+while IFS= read -r -d $'\r' line; do
+    [ ! -e "$st/console-silent" ] || continue
+    case $mode in
+    login)
+        if [ -z "$line" ]; then printf '\r\narmadillo login: '
+        elif [ -n "${FAKE_ASK_PASS:-}" ]; then printf '%s\r\nPassword: ' "$line"; mode=pass
+        elif [ "$line" = root ]; then mode=shell; printf '%s\r\nWelcome\r\narmadillo:~# ' "$line"
+        else printf '%s\r\nLogin incorrect\r\narmadillo login: ' "$line"; fi ;;
+    pass) printf '%s\n' "$line" >> "$st/pass.log"; mode=login; printf '\r\nLogin incorrect\r\narmadillo login: ' ;;
+    shell)
+        case $line in
+        exit) mode=login; printf '\r\narmadillo login: ' ;;
+        stty*) echo "$line" >> "$st/stty.log"; printf '\r\narmadillo:~# ' ;;
+        *) out=$(HOME=$st/root bash -c "${line//\/tmp\//$st/tmp/}" 2>&1); printf '%s\r\narmadillo:~# ' "$out" ;;
+        esac ;;
+    esac
+done
+SHEOF
+    cat > "$T/stub/board.sh" << 'SHEOF'
+#!/bin/bash
+# stub: x2 tree <table> <out>; each row: ssh before the jump, then the reset
+# (the live authorized_keys back to the persisted copy), then the return check
+# as board.sh's: ping, then ssh, in bounded tries
+echo "board.sh $*" >> "$STUB_LOG"
+echo "console-env log=${X2_CONSOLE_LOG:+set} uart=${BOARD_UART:-unset}" >> "$STUB_LOG"
+echo "ping-seen $(head -2 "$(command -v ping)" | tail -1)" >> "$STUB_LOG"
+out=$4; mkdir -p "$out"; [ -f "$out/tree.txt" ] || printf 'GM\tx\t-\t-\nGT\tx\t-\t-\n' > "$out/tree.txt"
+for l in $(sed -n 's/^# image \([A-Za-z0-9]*\):.*/\1/p' "$3"); do
+    d=$out/20261208-1200-$l-abcd1234; mkdir -p "$d"
+    ssh -o BatchMode=yes "$BOARD_HOST" true < /dev/null 2> /dev/null || { echo "row $l not ready" >> "$STUB_LOG"; exit 3; }
+    touch "$FAKE_BOARD/down"; cp "$FAKE_BOARD/persisted" "$FAKE_BOARD/root/.ssh/authorized_keys"
+    [ -z "${STUB_SILENT_AFTER_RESET:-}" ] || touch "$FAKE_BOARD/console-silent"
+    cp "$STUB_CON/$l.txt" "$d/console.txt"
+    sleep 0.3; rm -f "$FAKE_BOARD/down"
+    back=
+    for i in $(seq 1 40); do
+        if ping -c1 -W1 "${BOARD_HOST#*@}" > /dev/null 2>&1 && ssh -o BatchMode=yes -o ConnectTimeout=5 "$BOARD_HOST" true < /dev/null 2> /dev/null; then back=1; break; fi
+        sleep 0.1
+    done
+    if [ -n "$back" ]; then
+        printf 'name=%s\nboot=kexec-dev\njump=ok\n' $l > "$d/meta.txt"
+        printf 'board: x2\nverdict: board.sh x2 %s rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record resets=absent\nrecords:\n' $l > "$d/INDEX.txt"
+        echo "row $l done" >> "$STUB_LOG"
+    else
+        printf 'name=%s\nboot=kexec-dev\njump=ok\nrc_cycle=5\n' $l > "$d/meta.txt"
+        printf 'board: x2\nverdict: board.sh x2 %s rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=0 record=absent back_after=s\nrecords:\n' $l > "$d/INDEX.txt"
+        echo "row $l not_back" >> "$STUB_LOG"
+        exit 5
+    fi
+done
+SHEOF
+    cat > "$T/stub/west" << 'SHEOF'
+#!/bin/bash
+echo "west $*" >> "$STUB_LOG"
+d=; while [ $# -gt 0 ]; do [ "$1" = -d ] && d=$2; shift; done
+mkdir -p "$d/zephyr"; echo "image $RANDOM gc_wdog_arm: armed" > "$d/zephyr/zephyr.bin"
+SHEOF
+    printf '#!/bin/bash\necho stub-modules\n' > "$T/stub/modules.sh"
+    chmod +x "$T/stub/board.sh" "$T/stub/west" "$T/stub/modules.sh" "$T/bin/ssh" "$T/bin/console"
+    echo loader > "$T/kexec_zephyr"; echo record > "$T/snvs_lpgpr"
+    local -a E=(env -i PATH="$T/bin:$PATH" HOME="${HOME:-/}" TMPDIR="${TMPDIR:-/tmp}" STUB_LOG="$T/log" STUB_CON="$T/con"
+        FAKE_BOARD="$T/board"
+        X2C_REPO="$R" X2C_WORK="$T/work" X2C_RECORDS="$T/records" X2C_WEST="$T/stub/west"
+        X2C_MODULES_SH="$T/stub/modules.sh" X2C_BOARD_SH="$T/stub/board.sh" X2_TOOLS="$T"
+        ZEPHYR_WS="$T/ws" GLMARK2_SRC="$T/gm" BOARD_HOST=root@host.invalid
+        X2C_REKEY=1 X2C_CONSOLE_CMD="bash $T/bin/console" X2C_CONSOLE_WAIT_S=2 X2C_REKEY_TRIES=2)
+    rec=$T/records/imx8mp/common-$s8
+    kd=$T/work/rekey-$s8
+
+    out=$("${E[@]}" bash "$S" --commit "$sha" --dry-run 2>&1); rc=$?
+    { [ $rc = 0 ] && [[ $out == *"X2C_REKEY=1"* ]] && [[ $out == *"X2_CONSOLE_LOG"* ]] && [ ! -e "$T/work" ]; } &&
+        ok "--dry-run names the console key dialog, runs nothing" || no "dry run: rc $rc: $out"
+    out=$("${E[@]}" X2C_REKEY=yes bash "$S" --commit "$sha" 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *X2C_REKEY* ]]; } && ok "X2C_REKEY=yes refused: exit 2" || no "X2C_REKEY=yes: rc $rc: $out"
+
+    # the whole run: two rows, two resets, the key put back after each
+    : > "$T/log"
+    t0=$SECONDS
+    out=$("${E[@]}" bash "$S" --commit "$sha" 2>&1); rc=$?
+    [ $rc = 0 ] && ok "the key lost at each reset: exit 0 ($((SECONDS - t0)) s)" || no "rekey run: rc $rc: $out"
+    { grep -qx 'row GM done' "$T/log" && grep -qx 'row GT done' "$T/log"; } && ok "both rows done: ssh back after each reset" || no "rows: $(cat "$T/log")"
+    grep -q 'console-env log=set uart=unset' "$T/log" && ok "board.sh reads the console as X2_CONSOLE_LOG, no BOARD_UART" || no "console env: $(grep console-env "$T/log")"
+    grep -q 'ping-seen # x2-common ping shim: ssh stands in for ping; a refused key is put back through the console' "$T/log" &&
+        ok "board.sh's return check pings through the key shim" || no "shim: $(grep ping-seen "$T/log")"
+    { [ "$(cat "$kd/rekey.done" 2> /dev/null)" = 2 ] && [[ $out == *"put back through the console after 2 reset(s)"* ]]; } &&
+        ok "the key put back through the console after 2 resets, said so" || no "rekey count: $(cat "$kd/rekey.done" 2> /dev/null): $out"
+    grep -q 'after 2 reset(s)' "$rec/x2-common.log" 2> /dev/null && ok "the record's x2-common.log says so" || no "x2-common.log: $(cat "$rec/x2-common.log" 2> /dev/null)"
+    { [ "$(grep -cxF "$(cat "$T/board/client.pub")" "$T/board/root/.ssh/authorized_keys")" = 1 ] &&
+        grep -qxF "$(cat "$T/board/persisted")" "$T/board/root/.ssh/authorized_keys"; } &&
+        ok "the live authorized_keys has the lease key once and the farm key" || no "live authorized_keys: $(cut -c1-40 "$T/board/root/.ssh/authorized_keys")"
+    [ "$(cat "$T/board/persisted")" = "ssh-ed25519 AAAAfarmkeyfarmkeyfarmkey farm" ] && ok "the persisted copy is untouched" || no "persisted copy changed"
+    grep -qx 'stty -echo' "$T/board/stty.log" 2> /dev/null && ok "the key lines typed with echo off" || no "no stty -echo"
+    [ ! -e "$T/board/pass.log" ] && ok "no password prompt met, nothing typed at one" || no "a password prompt was answered"
+    ! grep -rqF 'AAAAleasekey' "$T/records" "$kd" 2> /dev/null && ok "no key line in the records, the saved keys removed" || no "a key line left: $(grep -rlF AAAAleasekey "$T/records" "$kd")"
+    ! kill -0 "$(cat "$kd/holder.pid")" 2> /dev/null && ok "the console relay ended with the run" || no "the console relay still runs"
+    [[ $(tail -c 40 "$kd/console.log" | tr -d '\r') == *"login: " ]] && ok "the console left at the login prompt (no shell left open)" || no "console end: $(tail -c 80 "$kd/console.log")"
+    compgen -G "$T/records/imx8mp/*-x2-common-$s8" > /dev/null && ok "the dated copy" || no "no dated copy"
+    ! grep -qE 'persist_file|/live/rootfs|fsbla|fip-|mmcblk|tailscale|sshd|modprobe' "$T/board/ssh.log" "$kd/console.log" &&
+        ok "no persist_file, eMMC, sshd, tailscale or module command" || no "a forbidden command on the board"
+    rm -rf "$T/records" "$T/work"; : > "$T/log"
+
+    # the console gives nothing: stopped before board.sh, the console named, bounded
+    cat "$T/board/persisted" "$T/board/client.pub" > "$T/board/root/.ssh/authorized_keys"
+    touch "$T/board/console-silent"
+    t0=$SECONDS
+    out=$("${E[@]}" bash "$S" --commit "$sha" 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"the console gave nothing in 2 s"* ]] && [[ $out == *"nothing was run on the board"* ]] &&
+        ! grep -q '^board.sh' "$T/log" && [ $((SECONDS - t0)) -lt 30 ]; } &&
+        ok "a silent console: exit 2 before board.sh, the console named ($((SECONDS - t0)) s)" || no "silent console: rc $rc: $out"
+    rm -f "$T/board/console-silent"; rm -rf "$T/records" "$T/work"; : > "$T/log"
+    out=$("${E[@]}" X2C_CONSOLE_USER=nobody bash "$S" --commit "$sha" 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"login was refused"* ]] && ! grep -q '^board.sh' "$T/log"; } && ok "a refused login: exit 2 before board.sh" || no "refused login: rc $rc: $out"
+    rm -rf "$T/records" "$T/work"
+    out=$("${E[@]}" FAKE_ASK_PASS=1 X2C_CONSOLE_PASSWORD=pw-Secret-42 bash "$S" --commit "$sha" 2>&1); rc=$?
+    { [ $rc = 2 ] && [[ $out == *"asks for a password"* ]] && [[ $out == *"no password is typed"* ]] && ! grep -q '^board.sh' "$T/log"; } &&
+        ok "a login that asks for a password: exit 2 before board.sh, named" || no "password prompt: rc $rc: $out"
+    { [ "$(cat "$T/board/pass.log" 2> /dev/null)" = "" ] && ! grep -rq 'pw-Secret' "$T/board" "$T/work" "$T/records" 2> /dev/null; } &&
+        ok "nothing typed at the password prompt (X2C_CONSOLE_PASSWORD in the environment is not used)" || no "typed at the password prompt: $(cat "$T/board/pass.log")"
+    rm -rf "$T/records" "$T/work" "$T/board/pass.log"
+
+    # the console goes silent after the first reset: the shim gives up within its bounds, rc 5, the cause named
+    cat "$T/board/persisted" "$T/board/client.pub" > "$T/board/root/.ssh/authorized_keys"
+    t0=$SECONDS
+    out=$("${E[@]}" STUB_SILENT_AFTER_RESET=1 bash "$S" --commit "$sha" 2>&1); rc=$?
+    { [ $rc = 5 ] && grep -qx 'row GM not_back' "$T/log" && [[ $out == *"console key dialog gave up: the console gave nothing in 2 s"* ]] && [ $((SECONDS - t0)) -lt 60 ]; } &&
+        ok "a console silent after the reset: the shim gives up, rc 5, the cause named ($((SECONDS - t0)) s)" || no "silent after reset: rc $rc: $out"
+    [ "$(grep -c 'failed: the console gave nothing' "$kd/rekey.log" 2> /dev/null)" = 2 ] && ok "exactly X2C_REKEY_TRIES (2) dialogs, then none" || no "rekey.log: $(cat "$kd/rekey.log" 2> /dev/null)"
+    { ! kill -0 "$(cat "$kd/holder.pid")" 2> /dev/null && [ ! -e "$kd/keys" ]; } && ok "after the failure too: relay ended, saved keys removed" || no "cleanup after the failure"
+    rm -rf "$T"
+    [ $bad = 0 ]
+}
 echo "x2-common-selftest: console-only record (ssh does not return after the reset)"
 console_only_case 0 || fail=1
 echo "x2-common-selftest: the same, the X2's own record (--boot uboot-mmc --own)"
 console_only_case 1 || fail=1
 echo "x2-common-selftest: one row per board session (--rows gt, then --rows gm), each finished from the console"
 one_row_case || fail=1
+echo "x2-common-selftest: X2C_REKEY=1: the lease key put back through the console after each reset"
+rekey_case || fail=1
 [ "$fail" = 0 ] && echo "x2-common-selftest: all ok" || echo "x2-common-selftest: FAILED"
 exit "$fail"
