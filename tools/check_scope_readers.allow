@@ -35,7 +35,6 @@ src/v3d/backend.rs reads src/v3d/backend_tests.rs	plan #425, item scope-readers-
 src/v3d/backend.rs reads src/v3d/ds_plane.rs	plan #425, item scope-readers-fix
 src/vivante/regs.rs reads driver/src/vivante/hw/common_3d.xml.h	plan #425, item scope-readers-fix
 src/vivante/regs.rs reads driver/src/vivante/hw/state_3d.xml.h	plan #425, item scope-readers-fix
-src/vivante/regs.rs reads src/vivante/regs.rs	plan #425, item scope-readers-fix
 tests/backend_differential.rs reads tests/fixtures/deqp_random_dead_cube/	plan #425, item scope-readers-fix
 tests/capi_feature_forward.rs reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 tests/egl_swap_vblank_am62p.rs reads driver/zephyr/lib/board/am62p/board_am62p.c	plan #425, item scope-readers-fix
@@ -52,21 +51,17 @@ tests/es3_int_mixed_other_gpus.rs reads driver/src/v3d/v3d_tiling_mesa.c	plan #4
 tests/es3_int_mixed_other_gpus.rs reads driver/src/vivante/hw/state_3d.xml.h	plan #425, item scope-readers-fix
 tests/es3_mrt4_cube_v3d.rs reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
 tests/es3_mrt4_cube_v3d.rs reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
+tests/es3_mrt4_scissor.rs reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
+tests/es3_mrt4_scissor.rs reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 tests/es3_shaderc_infolog.rs reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
 tests/es3_small_compile_v3d.rs reads driver/samples/zephyr/deqp/boards/rpi_4b.conf	plan #425, item scope-readers-fix
 tests/es3_tf_random_capture_v3d.rs reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
 tests/es3_v3d_out_of_scratch.rs reads driver/samples/zephyr/deqp/boards/rpi_4b.conf	plan #425, item scope-readers-fix
 tests/gc_const_map.rs reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
 tests/gc_const_map.rs reads tools/shaders/	plan #425, item scope-readers-fix
-tests/gc_depth_format.rs reads src/vivante/depth_format.rs	plan #425, item scope-readers-fix
-tests/gc_depth_format.rs reads src/vivante/layout.rs	plan #425, item scope-readers-fix
 tests/gc_depth_format.rs reads tests/gc_depth_format.rs	plan #425, item scope-readers-fix
-tests/gc_pe_overwrite.rs reads src/vivante/pe_overwrite.rs	plan #425, item scope-readers-fix
 tests/gc_pe_overwrite.rs reads tests/gc_pe_overwrite.rs	plan #425, item scope-readers-fix
-tests/gc_pe_zs.rs reads src/vivante/pe_zs.rs	plan #425, item scope-readers-fix
 tests/gc_pe_zs.rs reads tests/gc_pe_zs.rs	plan #425, item scope-readers-fix
-tests/gc_rs_clear.rs reads src/vivante/regs.rs	plan #425, item scope-readers-fix
-tests/gc_rs_clear.rs reads src/vivante/rs_clear.rs	plan #425, item scope-readers-fix
 tests/gc_rs_clear.rs reads tests/gc_rs_clear.rs	plan #425, item scope-readers-fix
 tests/gc_st_blobs.rs reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
 tests/gc_tiled_regs_mesa.rs reads driver/src/vivante/hw/	plan #425, item scope-readers-fix
@@ -137,6 +132,7 @@ tests/mali_deqp_kfold.rs reads tools/mali/testdata/	plan #425, item scope-reader
 tests/mali_deqp_loops2.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
 tests/mali_deqp_loops3.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
 tests/mali_deqp_loops4.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
+tests/mali_deqp_loopundef.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
 tests/mali_deqp_loopvs.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
 tests/mali_deqp_misc2.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
 tests/mali_deqp_misc3.rs reads tools/mali/testdata/	plan #425, item scope-readers-fix
@@ -596,7 +592,6 @@ tests/v3d71_texstate.rs reads src/v3d/texstate71.rs	plan #425, item scope-reader
 tests/v3d71_texuni.rs reads src/v3d/texuni71.rs	plan #425, item scope-readers-fix
 tests/v3d71_tfuplan.rs reads src/v3d/tfuplan71.rs	plan #425, item scope-readers-fix
 tests/v3d71_uniform.rs reads driver/src/v3d/v3d_frame71_tri.c	plan #425, item scope-readers-fix
-tests/v3d71_uniform.rs reads src/shaderc/online/v3d/select.rs	plan #425, item scope-readers-fix
 tests/v3d71_uniform.rs reads src/v3d/ffi.rs	plan #425, item scope-readers-fix
 tests/v3d71_uniform.rs reads src/v3d/uniform71.rs	plan #425, item scope-readers-fix
 tests/v3d71_zskeep.rs reads docs/notes/pre-study-rpi5.md	plan #425, item scope-readers-fix
