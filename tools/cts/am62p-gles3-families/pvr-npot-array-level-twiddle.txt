@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-npot-array-level-twiddle: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared native 2D-array copy: src/gl/native_array.rs copy_from twiddled
+# the texels of level l over the physical extent halved, not over the level's own
+# extent, so a NPOT level whose halving loses a bit (3x7's level 1 is 1x3 over
+# 1x4) put texels in the wrong place. Fixed by 167ed9cd5; these cases (tree row
+# 21, 5b557b96) ran before it. Issue #313.
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_linear
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_linear
