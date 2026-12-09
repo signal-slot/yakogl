@@ -638,8 +638,7 @@ fn the_unsized_bgra_renderbuffer_is_accepted_like_bgra8() {
 /// match GL_INVALID_OPERATION. Here: every ES 3.0 sized colour format (the
 /// integer, float, sRGB, snorm, packed and 10-bit ones), with a format/type
 /// pair ES 2.0 does accept so that the internal format is the one error; the
-/// ES 3.0 depth formats (GL_OES_depth24 names DEPTH_COMPONENT24 for
-/// renderbuffers only, no texture format; the float ones are ES 3.0's); the
+/// ES 3.0 float depth formats; the
 /// integer transfer formats; and GL_FLOAT with an unsized
 /// internal format, which is GL_OES_texture_float's upload (not claimed:
 /// the GL stores GL_RGBA32F as halves).
@@ -664,6 +663,11 @@ fn tex_image_2d_formats() {
         ("DEPTH_COMPONENT / UNSIGNED_SHORT", GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT),
         ("DEPTH_COMPONENT / UNSIGNED_INT", GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_COMPONENT16", GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT),
+        /* GL_OES_required_internalformat table 3.4 with GL_OES_depth24 and
+         * GL_OES_depth_texture listed (dEQP-GLES2 fbo.completeness.renderable
+         * .texture.*.depth_component24; this row pinned GL_INVALID_VALUE until
+         * the X2 tree at 6b7e19ee failed those three on it) */
+        ("DEPTH_COMPONENT24", GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_STENCIL_OES / UNSIGNED_INT_24_8", GL_DEPTH_STENCIL_OES, GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8),
     ] {
         assert_eq!(name_of(tex_image(internal, format, type_)), name_of(GL_NO_ERROR), "glTexImage2D({n})");
@@ -682,7 +686,6 @@ fn tex_image_2d_formats() {
         ("RGB10_A2", GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_BYTE),
         ("R11F_G11F_B10F", GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_BYTE),
         ("RGB9_E5", GL_RGB9_E5, GL_RGB, GL_UNSIGNED_BYTE),
-        ("DEPTH_COMPONENT24", GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_COMPONENT32F", GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH32F_STENCIL8", GL_DEPTH32F_STENCIL8, GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8),
     ] {
