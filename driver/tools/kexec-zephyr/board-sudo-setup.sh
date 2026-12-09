@@ -153,7 +153,10 @@ for a in "\$@"; do
 	case "\$a" in
 	--crash) CRASH=--crash ;;
 	*)
-		if printf '%s' "\$a" | grep -Eq '^0x[0-9a-fA-F]{1,16}\$'; then
+		if grep -Eq '^0x[0-9a-fA-F]{1,16}\$' <<-ARG
+			\$a
+			ARG
+		then
 			ADDR=\$a
 		else
 			echo "kexec-zephyr: unexpected argument '\$a' (only --crash and a 0x load address)" >&2

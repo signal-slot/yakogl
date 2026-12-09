@@ -47,7 +47,7 @@ if [ -z "$re" ]; then
 else
   ok
   # the line main_rpi5.c prints, with a build string filled in
-  if printf 'v3d_gl_test RECORD end, build abc1234\n' | grep -qE -- "$re"; then ok
+  if grep -qE -- "$re" <<<'v3d_gl_test RECORD end, build abc1234'; then ok
   else bad "the end line does not match board.sh pi5's END_RE_DEFAULT"; fi
   need "the end line's format" 'v3d_gl_test RECORD end, build %s\n'
 fi

@@ -96,7 +96,7 @@ printf "uid=%s\n" "$(id -u)"
 printf "boot=%s\n" "$([ -d /boot ] && [ ! -L /boot ] && echo dir)"
 printf "stage_links=%s\n" "$(if [ -L '"$STAGE_DIR"' ]; then echo link; elif [ -d '"$STAGE_DIR"' ]; then find '"$STAGE_DIR"' -type l | head -n 1; fi)"' </dev/null) ||
 	refuse "cannot read the board's facts over ssh ($BOARD_HOST)"
-fact() { printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -1; }
+fact() { sed -n "/^$1=/{s///p;q;}" <<<"$facts"; }
 case "$(fact compatible)" in *friendlyarm,nanopc-t6*) ;; *) refuse "$BOARD_HOST is not a NanoPC-T6: compatible '$(fact compatible)'" ;; esac
 [ "$(fact uid)" = 0 ] || refuse "$BOARD_HOST is not root (/boot is root's)"
 [ "$(fact boot)" = dir ] || refuse "/boot on $BOARD_HOST is not a directory"

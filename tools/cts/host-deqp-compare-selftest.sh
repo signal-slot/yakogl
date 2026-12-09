@@ -112,15 +112,15 @@ fi
 # 1. old vs new: exit 0, the one status change, totals after it.
 out=$(bash "$RUN" --compare-only="$TMP/old,$TMP/new" 2>&1); rc=$?
 if [ "$rc" -eq 0 ] \
-   && printf '%s\n' "$out" | grep -qF 'dEQP-selftest.bravo: Fail -> Pass' \
-   && printf '%s\n' "$out" | grep -qF '1 case(s) changed'; then
+   && grep -qF 'dEQP-selftest.bravo: Fail -> Pass' <<<"$out" \
+   && grep -qF '1 case(s) changed' <<<"$out"; then
     ok "--compare-only reports the Fail -> Pass between the two shapes"
 else
-    bad "--compare-only old,new (rc $rc): $(printf '%s\n' "$out" | head -4 | paste -sd';' -)"
+    bad "--compare-only old,new (rc $rc): $(head -4 <<<"$out" | paste -sd';' -)"
 fi
 # The totals must count the indented side's statuses (Pass: 1 old, 2 new) --
 # the anchored parser saw only Incomplete there.
-if printf '%s\n' "$out" | grep -qE 'Pass +1 +2'; then
+if grep -qE 'Pass +1 +2' <<<"$out"; then
     ok "totals read the indented results: Pass 1 old, 2 new"
 else
     bad "totals do not count the indented Pass values: $(printf '%s\n' "$out" | grep Pass | paste -sd';' -)"
@@ -133,11 +133,11 @@ for side in "$TMP/old,$TMP/nores" "$TMP/nores,$TMP/new"; do
     # The message names both counts: "parses to <n> case result(s), <other>
     # to <m>;" -- the zero side's count is followed by " case result" or by
     # the ';' that ends the line.
-    if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qE 'to 0(;| case result)' \
-       && ! printf '%s\n' "$out" | grep -q 'case(s) changed'; then
+    if [ "$rc" -ne 0 ] && grep -qE 'to 0(;| case result)' <<<"$out" \
+       && ! grep -q 'case(s) changed' <<<"$out"; then
         ok "empty side refused, exit $rc: ${side//$TMP\//}"
     else
-        bad "empty side accepted (rc $rc): ${side//$TMP\//}: $(printf '%s\n' "$out" | head -3 | paste -sd';' -)"
+        bad "empty side accepted (rc $rc): ${side//$TMP\//}: $(head -3 <<<"$out" | paste -sd';' -)"
     fi
 done
 

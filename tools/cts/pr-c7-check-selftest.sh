@@ -22,7 +22,7 @@ check() { # name want-exit pattern
     if [ "$rc" != "$want" ]; then
         echo "FAIL $name: exit $rc, want $want"
         fail=1
-    elif ! printf '%s\n' "$out" | grep -q -- "$pat"; then
+    elif ! grep -q -- "$pat" <<<"$out"; then
         echo "FAIL $name: missing '$pat' in: $out"
         fail=1
     fi

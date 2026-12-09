@@ -64,7 +64,7 @@ expect() { # label output pattern...
     local label=$1 out=$2 p
     shift 2
     for p in "$@"; do
-        if ! printf '%s\n' "$out" | grep -q -- "$p"; then
+        if ! grep -q -- "$p" <<<"$out"; then
             echo "FAIL  $label: no '$p' in:"
             printf '%s\n' "$out" | sed 's/^/        /'
             fail=1

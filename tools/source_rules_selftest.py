@@ -121,6 +121,26 @@ GREEN = {
     "tests/plain.rs": "#[test]\nfn a() {}\n#[test]\nfn b() {}\n",
     "tests/temp.rs": "use tempfile;\nfn t() { let d = std::env::temp_dir(); }\n",
 }
+# shell scripts: text given as a here-string or a here-document, readers
+# that read to the end (grep -c, tail), and pipes that are only text:
+# quoted, in a comment, in a here-document's body
+GREEN["tools/ok.sh"] = r"""#!/bin/bash
+if grep -q ok <<<"$out"; then :; fi
+n=$(printf '%s\n' "$out" | grep -c ok)
+echo "printf x | head -1 is what not to write"
+# printf '%s\n' "$out" | grep -q ok
+cat > run.sh <<'EOF'
+echo "$1" | head -1
+EOF
+last=$(printf '%s\n' "$out" | tail -n 1)
+"""
+GREEN["driver/x/ok.sh"] = r"""#!/bin/sh
+grep_text() { _t=$1; shift; grep "$@" <<E
+$_t
+E
+}
+grep_text "$out" -qx ok || exit 1
+"""
 for k in range(8):
     GREEN["src/m%d.rs" % k] = "pub fn f%d() {}\n" % k
 for k in range(2):
@@ -153,6 +173,20 @@ PLANTS = [
     ("no file resets the compiler (the name was changed)",
      {}, ["tests/reset_one.rs", "tests/reset_serial.rs"], 1,
      ["compiler-reset: no file of tests/ calls forget_compiled(: has it been renamed?"]),
+    ("a bash script pipes printf into grep -q",
+     {"tools/bad.sh": "#!/bin/bash\nif printf '%s\\n' \"$out\" | grep -q ok; then :; fi\n"}, [], 1,
+     ["pipe-early-reader: tools/bad.sh:2"]),
+    ("a script under driver/ pipes echo into head",
+     {"driver/x/bad.sh": "#!/bin/sh\nset -u\nfirst=$(echo \"$v\" | head -1)\n"}, [], 1,
+     ["pipe-early-reader: driver/x/bad.sh:3"]),
+    ("printf after && into grep -m1, its option after the pattern",
+     {"tools/bad.sh": "#!/bin/bash\n[ -n \"$v\" ] && printf '%s\\n' \"$v\" | grep x -m1\n"}, [], 1,
+     ["pipe-early-reader: tools/bad.sh:2"]),
+    ("a pipe into head substituted inside double quotes",
+     {"tools/bad.sh": "#!/bin/bash\n# a note\necho \"first: $(printf '%s\\n' \"$v\" | head -n 1)\"\n"}, [], 1,
+     ["pipe-early-reader: tools/bad.sh:3"]),
+    ("a tree with no shell script is not read as clean",
+     {}, ["tools/ok.sh", "driver/x/ok.sh"], 2, []),
     ("a tree with too few files is not read as clean",
      {}, ["src/m%d.rs" % k for k in range(8)], 2, []),
 ]

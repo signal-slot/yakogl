@@ -12,6 +12,18 @@
 # The serial path of the c5 redaction case is made up and put together at
 # run time, so this file holds no such literal.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 here=$(cd "$(dirname "$0")" && pwd)
 A="$here/imx95-gles2-accept.sh"
 TALLY="$here/mali-deqp-tally.py"
@@ -105,10 +117,10 @@ expect() {
 	[ "$(printf '%s\n' "$out" | grep -c '^c[125]: ')" -eq 3 ] || e="$e; not three criterion lines"
 	[ "$(printf '%s\n' "$out" | grep -c .)" -eq 3 ] || e="$e; extra lines on stdout"
 	for c in "c1 $3" "c2 $4" "c5 $5"; do
-		printf '%s\n' "$out" | grep -q "^${c%% *}: ${c##* } " || e="$e; ${c%% *} is not ${c##* }"
+		grep_text "$out" -q "^${c%% *}: ${c##* } " || e="$e; ${c%% *} is not ${c##* }"
 	done
 	if [ $# -ge 6 ]; then
-		printf '%s\n' "$out" | grep -qF -e "$6" || e="$e; no \"$6\""
+		grep_text "$out" -qF -e "$6" || e="$e; no \"$6\""
 	fi
 	if [ -z "$e" ]; then
 		ok "$1"
@@ -196,7 +208,7 @@ run
 expect "c5: README.md changed (on --main-ref too: said)" 1 PASS PASS FAIL "1 path(s) it must not: README.md (1 of them also differ between $BASE and main)"
 run --main-ref "$GOOD"
 expect "c5: README.md changed by the branch alone" 1 PASS PASS FAIL "1 path(s) it must not: README.md"
-printf '%s\n' "$out" | grep -qF -e "also differ" && bad "c5: a path --main-ref did not change is charged to it"
+grep_text "$out" -qF -e "also differ" && bad "c5: a path --main-ref did not change is charged to it"
 fresh
 mkdir -p "$R/third_party/x" "$R/driver/src/v3d/generated" "$R/driver/src/fw" "$R/tools/cts"
 for f in third_party/x/a.h driver/src/v3d/generated/a.rs driver/src/fw/pvr_fw_blob.h tools/board.sh \
@@ -223,7 +235,7 @@ g add -A
 g commit -q -m leak
 run
 expect "c5: redact-diff-scan.py reports a hit" 1 PASS PASS FAIL "reports 1 hit(s), first: tools/cts/log/note.txt:1: tty: "
-printf '%s\n' "$out" | grep -qF -e "$TTY" && bad "c5: the hit is printed in full"
+grep_text "$out" -qF -e "$TTY" && bad "c5: the hit is printed in full"
 fresh
 
 # c5: the marker is per line. A marked line is skipped by the scanner; an
@@ -260,7 +272,7 @@ g add -A
 g commit -q -m noslice
 run
 expect "c1: a session without slice files is named" 1 FAIL FAIL PASS "is not a slice yet: no meta.txt chunks.tsv results.tsv"
-printf '%s\n' "$out" | grep -q '^c2: FAIL not yet: ' && ok "c2: says not yet" || bad "c2: says not yet"
+grep_text "$out" -q '^c2: FAIL not yet: ' && ok "c2: says not yet" || bad "c2: says not yet"
 fresh
 
 # the base, and usage

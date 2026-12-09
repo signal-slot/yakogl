@@ -67,11 +67,11 @@ for k in gltest glmark2; do
     rc=$?
     [ "$rc" -le 1 ] || fail "$dir: pr-regress-compare.py failed on $k ($out)"
     if [ "$k" = gltest ]; then
-        printf '%s\n' "$out" | grep -q '^case ' || fail "$dir: gltest logs hold no gl_test case line"
-        printf '%s\n' "$out" | grep -q '^cases differing: 0 of ' ||
+        grep -q '^case ' <<<"$out" || fail "$dir: gltest logs hold no gl_test case line"
+        grep -q '^cases differing: 0 of ' <<<"$out" ||
             fail "$dir: the gl_test pass sets differ ($(printf '%s\n' "$out" | grep 'DIFFERS' | tr -s ' ' | paste -sd';' | cut -c1-200))"
     else
-        printf '%s\n' "$out" | grep -Eq '^\[.*run1=[0-9]+' || fail "$dir: glmark2 logs hold no completed scene"
+        grep -Eq '^\[.*run1=[0-9]+' <<<"$out" || fail "$dir: glmark2 logs hold no completed scene"
         # a scene completes when its value is a number; compare the two legs
         diffs=$(printf '%s\n' "$out" | grep -E '^\[' | sed -E 's/^(.*): run1=([^ ]+) run2=([^ ]+).*$/\2 \3 \1/' |
             awk '{ a = ($1 ~ /^[0-9]+$/); b = ($2 ~ /^[0-9]+$/); if (a != b) { $1 = $2 = ""; print } }')

@@ -437,7 +437,7 @@ printf "console=%s\n" "$(tr " " "\n" </proc/cmdline | sed -n "s/^console=\(ttyS[
 printf "vp0=%s\n" "$(vp0_mode)"
 printf "gic_tables=%s\n" "$(dmesg | grep -oE "(LPI (property|pending) table|Devices|Interrupt Collections) @(0x)?[0-9a-f]+" | sed "s/.*@//; s/^0x//" | tr "\n" " ")"
 echo "iomem<<"; cat /proc/iomem; echo ">>"') || refuse "cannot read the board's facts over ssh ($BOARD_HOST)"
-fact() { printf '%s\n' "$facts" | sed -n "s/^$1=//p" | head -1; }
+fact() { sed -n "/^$1=/{s///p;q;}" <<<"$facts"; }
 
 case "$(fact compatible)" in *friendlyarm,nanopc-t6*) ;; *) refuse "$BOARD_HOST is not a NanoPC-T6: compatible '$(fact compatible)'" ;; esac
 [ "$(fact uid)" = 0 ] || refuse "$BOARD_HOST is not root (kexec_load needs CAP_SYS_BOOT; /proc/iomem hides addresses)"
@@ -835,7 +835,7 @@ printf "gpu_users=%s\n" "$(fuser /dev/dri/* 2>/dev/null | tr -s " " || true)"
 printf "wdt_users=%s\n" "$(fuser /dev/watchdog /dev/watchdog0 2>/dev/null | tr -s " " || true)"
 printf "who_remote=%s\n" "$(who_remote)"') ||
 	refuse "cannot read the board's state again under the lock"
-fresh_fact() { printf '%s\n' "$fresh" | sed -n "s/^$1=//p" | head -1; }
+fresh_fact() { sed -n "/^$1=/{s///p;q;}" <<<"$fresh"; }
 [ "$(fresh_fact kexec_loaded)" = 0 ] || refuse "under the lock: a kexec image is already loaded (/sys/kernel/kexec_loaded '$(fresh_fact kexec_loaded)')"
 if { [ "$CRASH" = 1 ] || [ "$ck_s" -ge 0 ]; } && [ "$(fresh_fact kexec_crash_loaded)" != 0 ]; then
 	refuse "under the lock: a crash image is already loaded (/sys/kernel/kexec_crash_loaded '$(fresh_fact kexec_crash_loaded)')"
@@ -1172,7 +1172,7 @@ else
 	cf_out=$(board "$CPUFREQ_FN
 cf_facts $ROUTE" 2>&1) || cf_rc=$?
 fi
-cf_fact() { printf '%s\n' "$cf_out" | sed -n "s/^$1=//p" | head -1; }
+cf_fact() { sed -n "/^$1=/{s///p;q;}" <<<"$cf_out"; }
 if [ -n "$(cf_fact cpufreq_why)" ]; then
 	rec "cpufreq: before the jump: $(cpu_desc cf_fact)"
 else

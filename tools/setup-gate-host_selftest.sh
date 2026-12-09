@@ -40,7 +40,7 @@ run() { # <pathdir> [VAR=val...]
 }
 want() { # <desc> <regex> <output>
   checks=$((checks + 1))
-  if ! printf '%s\n' "$3" | grep -Eq "$2"; then
+  if ! grep -Eq "$2" <<<"$3"; then
     echo "FAIL $1: no line matching $2"
     fails=$((fails + 1))
   fi
@@ -67,7 +67,7 @@ want "shc via MESA_V3D_TREE" '^ok +V3D_SHC .*v3d_shc' "$tr"
 # GATE_FULL_RUN=1); with every library, ok; unset MESA_V3D_TREE, no line
 want "tree without cle" '^warn +MESA_V3D_TREE_libs +missing:.* src/broadcom/cle/libbroadcom_cle.a .*ninja -C .*/build-v3d .*src/broadcom/cle/libbroadcom_cle.a' "$tr"
 checks=$((checks + 1))
-if printf '%s\n' "$tr" | grep -Eq '^(ok|missing) +MESA_V3D_TREE_libs'; then echo "FAIL tree without cle reported ok or counted"; fails=$((fails + 1)); fi
+if grep -Eq '^(ok|missing) +MESA_V3D_TREE_libs' <<<"$tr"; then echo "FAIL tree without cle reported ok or counted"; fails=$((fails + 1)); fi
 trf=$(run "$t/hide" MESA_V3D_TREE="$t/tree" GATE_FULL_RUN=1)
 want "tree without cle, GATE_FULL_RUN=1 is missing" '^missing +MESA_V3D_TREE_libs +missing:.*libbroadcom_cle.a' "$trf"
 mkdir -p "$t/tree/build-v3d/src/broadcom/cle" "$t/tree/build-v3d/src/util"
@@ -78,16 +78,16 @@ want "tree lacking only cle names only cle" '^warn +MESA_V3D_TREE_libs +missing:
 tr2=$(run "$t/hide" MESA_V3D_TREE="$t/tree")
 want "tree with every library" '^ok +MESA_V3D_TREE_libs ' "$tr2"
 checks=$((checks + 1))
-if printf '%s\n' "$mi" | grep -Eq 'MESA_V3D_TREE_libs'; then echo "FAIL unset MESA_V3D_TREE printed a libs line"; fails=$((fails + 1)); fi
+if grep -Eq 'MESA_V3D_TREE_libs' <<<"$mi"; then echo "FAIL unset MESA_V3D_TREE printed a libs line"; fails=$((fails + 1)); fi
 e0=$(run "$t/hide")
 want "etna unset is a gap" '^warn +MESA_ETNA_TREE +missing: unset: .*mesa-etna-build.sh' "$e0"
 checks=$((checks + 1))
-if printf '%s\n' "$e0" | grep -Eq '^ok +MESA_ETNA_TREE'; then echo "FAIL etna unset reported ok"; fails=$((fails + 1)); fi
+if grep -Eq '^ok +MESA_ETNA_TREE' <<<"$e0"; then echo "FAIL etna unset reported ok"; fails=$((fails + 1)); fi
 mkdir -p "$t/etna/mesa-26.2.1"
 e1=$(run "$t/hide" MESA_ETNA_TREE="$t/etna/mesa-26.2.1")
 want "etna incomplete is a gap" '^warn +MESA_ETNA_TREE +missing: .*not a complete tree.*gap: MESA_ETNA_TREE' "$e1"
 checks=$((checks + 1))
-if printf '%s\n' "$e1" | grep -Eq '^ok +MESA_ETNA_TREE'; then echo "FAIL etna incomplete reported ok"; fails=$((fails + 1)); fi
+if grep -Eq '^ok +MESA_ETNA_TREE' <<<"$e1"; then echo "FAIL etna incomplete reported ok"; fails=$((fails + 1)); fi
 # an uninstalled locale in LC_ALL, else LC_CTYPE, else LANG is a missing
 # line naming the variable and the fix; C, C.* and an installed name are
 # silent. A fake locale command on the PATH makes the installed list the
@@ -97,10 +97,10 @@ printf '#!/bin/sh\nprintf "C\\nC.utf8\\nPOSIX\\nen_US.utf8\\n"\n' >"$t/loc/local
 chmod +x "$t/loc/locale"
 lc0=$(run "$t/loc" LC_ALL=C)
 checks=$((checks + 1))
-if printf '%s\n' "$lc0" | grep -Eq '^[a-z]+ +locale '; then echo "FAIL LC_ALL=C reported a locale line"; fails=$((fails + 1)); fi
+if grep -Eq '^[a-z]+ +locale ' <<<"$lc0"; then echo "FAIL LC_ALL=C reported a locale line"; fails=$((fails + 1)); fi
 lc1=$(run "$t/loc" LC_ALL=C.UTF-8)
 checks=$((checks + 1))
-if printf '%s\n' "$lc1" | grep -Eq '^[a-z]+ +locale '; then echo "FAIL LC_ALL=C.UTF-8 reported a locale line"; fails=$((fails + 1)); fi
+if grep -Eq '^[a-z]+ +locale ' <<<"$lc1"; then echo "FAIL LC_ALL=C.UTF-8 reported a locale line"; fails=$((fails + 1)); fi
 lc2=$(run "$t/loc" LC_ALL=xx_YY.UTF-8)
 want "uninstalled LC_ALL" '^missing +locale +LC_ALL=xx_YY.UTF-8 .*export LC_ALL=C.*install the locale' "$lc2"
 lc3=$(run "$t/loc" LC_ALL=EN_us.UTF-8)

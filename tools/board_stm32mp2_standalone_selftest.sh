@@ -81,7 +81,7 @@ cmd="$*"
 printf '%s\n' "$cmd" >>"$FK/ssh.log"
 [ -e "$FK/down" ] && exit 255
 c=$(printf '%s' "$cmd" | perl -pe 's#(?<![\w.-])/(boot|dev|sys|proc)(?=/|\s|$|[;\x27"])#$ENV{FK}/$1#g')
-if printf '%s' "$c" | grep -Eq "(^|[^A-Za-z0-9_.-])/(boot|dev|sys|proc|etc)(/|\$|[ ;'\"])"; then
+if grep -Eq "(^|[^A-Za-z0-9_.-])/(boot|dev|sys|proc|etc)(/|\$|[ ;'\"])" <<<"$c"; then
     echo "UNSAFE: $cmd" >>"$FK/ssh.log"
     exit 99
 fi

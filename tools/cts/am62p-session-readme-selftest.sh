@@ -49,8 +49,8 @@ out=$(env -u BOARD_UART BOARD_HOST=x python3 -I "$PY" --commit "$SHA" --table "$
     --tree-rows 0-2 --run-bound 900 --return-bound 240 --native-3d 1 "$R" 2>&1)
 rc=$?
 [ $rc -eq 0 ] && ok "README written" || bad "rc=$rc: $out"
-has() { printf '%s\n' "$out" | grep -qF -- "$1" && ok "$2" || bad "$2 (missing: $1)"; }
-printf '%s\n' "$out" | grep -qx "commit: $SHA" && ok "commit line" || bad "commit line"
+has() { grep -qF -- "$1" <<<"$out" && ok "$2" || bad "$2 (missing: $1)"; }
+grep -qx "commit: $SHA" <<<"$out" && ok "commit line" || bad "commit line"
 has "sha256 $(sha256sum "$TABLE" | cut -d' ' -f1)" "table sha256"
 has "- TREE_ROWS: 0-2 " "TREE_ROWS"
 has "- RUN_BOUND: 900" "RUN_BOUND"
@@ -58,11 +58,11 @@ has "- RETURN_BOUND: 240" "RETURN_BOUND"
 has "- DEQP_PVR_NATIVE_3D: 1" "native-3D arm"
 has "BOARD_HOST set" "a set env name"
 has "BOARD_UART unset" "an unset env name"
-printf '%s\n' "$out" | grep -q '=x\b\|BOARD_HOST x' && bad "an env value is printed" || ok "no env value"
+grep -q '=x\b\|BOARD_HOST x' <<<"$out" && bad "an env value is printed" || ok "no env value"
 has "| 01 | g01 | done | 0 | 1 | \`20261124-1201-g01-aaaaaaaa\` |" "row 1"
 has "| 02 | g02 | done | 0 | 2 | \`20261124-1230-g02-bbbbbbbb\` |" "row 2: the last of two runs"
 has "| 03 | g03 | done_with_resets | 2 | 1 |" "row 3 with resets"
-printf '%s\n' "$out" | grep -q '| 04 | g04' && bad "a row not run is listed" || ok "a row not run is left out"
+grep -q '| 04 | g04' <<<"$out" && bad "a row not run is listed" || ok "a row not run is left out"
 has "row 03: board.sh am62p g03 rc=0 verdict=done_with_resets" "check-tree-log row line"
 has "| 199 | es3_case199 | FAIL |" "gl_test case FAIL"
 has "| 205 | - | no result | - |" "gl_test case without a result"
@@ -107,7 +107,7 @@ refused "an IP-like note is refused" --note "at 10.1.2.$((2 + 1))"
 python3 -I "$PY" --commit "$SHA" --table "$TABLE" "$R" > /dev/null 2>&1 && ok "clean again" || bad "clean again"
 python3 -I "$PY" --commit abc --table "$TABLE" "$R" > /dev/null 2>&1 && bad "a short sha is refused" || ok "a short sha is refused"
 
-printf '%s\n' "$out" | grep -Eq '/hom[e]/|/dev/tt[y]|([0-9]{1,3}\.){3}[0-9]{1,3}' \
+grep -Eq '/hom[e]/|/dev/tt[y]|([0-9]{1,3}\.){3}[0-9]{1,3}' <<<"$out" \
     && bad "README names a private detail" || ok "README names no home path, address or tty"
 
 echo "am62p-session-readme selftest: $fail failed"

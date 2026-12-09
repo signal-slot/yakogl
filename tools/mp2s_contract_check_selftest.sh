@@ -26,7 +26,7 @@ run() {
 	shift 3
 	out=$(bash "$chk" "$@" 2>&1); rc=$?
 	if [ "$rc" != "$want" ]; then bad "$name: exit $rc, want $want: $out"; return; fi
-	if [ -n "$pat" ] && ! printf '%s\n' "$out" | grep -q -- "$pat"; then
+	if [ -n "$pat" ] && ! grep -q -- "$pat" <<<"$out"; then
 		bad "$name: output lacks '$pat': $out"; return
 	fi
 	ok "$name"
@@ -87,7 +87,7 @@ printf 'x\n' >"$tmp/root/tools/mp2s_foo.py"
 run stale-pending 1 'STALE-PENDING: tools/mp2s_foo.py' \
 	--script "$tmp/s.cmd" --note "$tmp/n4.md" --root "$tmp/root"
 out=$(bash "$chk" --script "$tmp/s.cmd" --note "$tmp/n4.md" --root "$tmp/root" 2>&1)
-if printf '%s\n' "$out" | grep -q 'mp2s_gone'; then bad "stale-pending: a missing tool was reported"; else ok "stale-pending: a missing tool is not"; fi
+if grep -q 'mp2s_gone' <<<"$out"; then bad "stale-pending: a missing tool was reported"; else ok "stale-pending: a missing tool is not"; fi
 
 # a record check: a matching one is clean, a regex that matches nothing fails
 cat >"$tmp/r_ok.py" <<'EOF'

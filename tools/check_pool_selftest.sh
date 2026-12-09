@@ -36,7 +36,7 @@ trap 'rm -rf "$dir"' EXIT
 expect() {
   local label=$1 pattern=$2 out=$3
   checks=$((checks + 1))
-  printf '%s\n' "$out" | grep -qE "$pattern" || {
+  grep -qE "$pattern" <<<"$out" || {
     echo "FAIL $label: no line matches '$pattern'"
     printf '%s\n' "$out" | sed 's/^/    /' | tail -15
     fails=$((fails + 1))
@@ -134,7 +134,7 @@ expect "stall: the row is named" '^check.sh: no progress for [0-9]+s: row [0-9]+
 expect "stall: its processes are listed" "^      .* flock $dir/stall\\.lock true$" "$out"
 expect "stall: the row still passes" '^ok    demo    extra' "$out"
 checks=$((checks + 1))
-if printf '%s\n' "$one" "$four" | grep -q 'no progress'; then
+if grep -q 'no progress' <<<"$(printf '%s\n' "$one" "$four")"; then
   echo "FAIL control: a row was named with the default limit"
   fails=$((fails + 1))
 fi
@@ -214,7 +214,7 @@ dirs=$(awk -F'\t' 'NR > 1 { print $1, $16 }' "$times" | sort -n)
 checks=$((checks + 1))
 if [ "$(printf '%s\n' "$dirs" | sed -n 's/^[12] //p' | sort -u | wc -l)" != 1 ] ||
   [ "$(printf '%s\n' "$dirs" | cut -d' ' -f2- | sort -u | wc -l)" != 3 ] ||
-  ! printf '%s\n' "$dirs" | grep -q '^1 build-dev-a-'; then
+  ! grep -q '^1 build-dev-a-' <<<"$dirs"; then
   echo "FAIL cargo: the times table does not give the two rows of a one directory and c and b their own:"
   printf '%s\n' "$dirs" | sed 's/^/    /'
   fails=$((fails + 1))
@@ -290,7 +290,7 @@ first=$(cd "$dir/crate" && env -u RUSTC_WRAPPER CARGO_TARGET_DIR="$abs/target" M
   CARGO_MAKEFLAGS="-j4 --jobserver-auth=fifo:$abs/js" JSPROBE_FIFO="$abs/js" cargo build 2>&1)
 exec 8>&-
 checks=$((checks + 1))
-if ! printf '%s\n' "$first" | grep -q 'failed to connect to jobserver'; then
+if ! grep -q 'failed to connect to jobserver' <<<"$first"; then
   echo "FAIL known positive: a build whose FIFO went away did not print the warning"
   printf '%s\n' "$first" | sed 's/^/    /' | tail -8
   fails=$((fails + 1))
@@ -326,7 +326,7 @@ checks=$((checks + 1))
 grep -q '"text":"failed to connect to jobserver"' "$stored" || { echo "FAIL purge: it removed a diagnostic whose snippet only contains the words"; fails=$((fails + 1)); }
 again=$(cd "$dir/crate" && env -u RUSTC_WRAPPER -u MAKEFLAGS -u CARGO_MAKEFLAGS CARGO_TARGET_DIR="$abs/target" cargo build 2>&1)
 checks=$((checks + 1))
-if printf '%s\n' "$again" | grep -q '"message":"failed to connect to jobserver'; then
+if grep -q '"message":"failed to connect to jobserver' <<<"$again"; then
   echo "FAIL purge: a clean build still prints the warning"
   fails=$((fails + 1))
 fi
@@ -339,7 +339,7 @@ cp "$stored" "$dir/stored.nested"
 out=$(env -u YAKOGL_CHECK_JOBS MAKEFLAGS="-j2 --jobserver-auth=fifo:$abs/nonexistent" CARGO_MAKEFLAGS="-j2 --jobserver-auth=fifo:$abs/nonexistent" \
   CARGO_TARGET_DIR="$abs/target" tools/check.sh --jobs 4 --pool-demo "$dir" 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
 checks=$((checks + 1))
-if printf '%s\n' "$out" | grep -q 'purged the cached'; then
+if grep -q 'purged the cached' <<<"$out"; then
   echo "FAIL nested: a check.sh inside a row purged"
   fails=$((fails + 1))
 fi

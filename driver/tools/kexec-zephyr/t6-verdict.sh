@@ -152,7 +152,7 @@ mapfile -t LINES < <(tr -d '\r\000' <"$LOG")
 # summary. A record with no reset line whose probe "PASS" summary line is
 # followed by that banner is judged as if the reset line stood there. A hung
 # image has no PASS line and stays missing everything after where it stopped.
-if [ "$ROUTE" = uboot ] && ! printf '%s\n' "${LINES[@]}" | grep -q 'PSCI SYSTEM_RESET at'; then
+if [ "$ROUTE" = uboot ] && ! grep -q 'PSCI SYSTEM_RESET at' <<<"$(printf '%s\n' "${LINES[@]}")"; then
 	bn=-1 pn=-1
 	pass_re='^[a-z_0-9]+:[[:space:]]PASS($|:|[[:space:]])'
 	banner_re='^(DDR[[:space:]]V[0-9]|U-Boot[[:space:]][0-9])'

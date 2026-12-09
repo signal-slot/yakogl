@@ -35,6 +35,18 @@
 # An address of a "#@noread" line is never read, whatever the list says
 # (the words whose read faulted on the board, or changes state).
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 
 ROOT=
 READLIST=
@@ -282,7 +294,7 @@ else
 		i=0
 		while [ "$i" -lt "$n" ]; do
 			a=$(printf '0x%08x' $((addr + 4 * i)))
-			if echo "$noread" | grep -qx "$a"; then
+			if grep_text "$noread" -qx "$a"; then
 				echo "# $a: #@noread, not read ($name+$(printf '0x%x' $((4 * i))))"
 			else
 				echo "$a $(read_word "$a") $name+$(printf '0x%x' $((4 * i)))"

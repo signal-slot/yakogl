@@ -164,7 +164,7 @@ board() {
   rc=$?
   printf '%s\n' "$out" >"$dir/$mode.out"
   last=$(printf '%s\n' "$out" | tail -n 1)
-  if [ "$rc" -ne 0 ] || ! printf '%s\n' "$last" | grep -q ": ok$"; then
+  if [ "$rc" -ne 0 ] || ! grep -q ": ok$" <<<"$last"; then
     fail "($mode) job71_check $mode: exit $rc"
     printf '%s\n' "$out" | sed 's/^/  /'
     return
@@ -200,7 +200,7 @@ run() {
   rc=$?
   printf '%s\n' "$out" >"$dir/$mode.out"
   last=$(printf '%s\n' "$out" | tail -n 1)
-  if [ "$rc" -ne 0 ] || ! printf '%s\n' "$last" | grep -q ": ok$"; then
+  if [ "$rc" -ne 0 ] || ! grep -q ": ok$" <<<"$last"; then
     fail "($mode) job71_check $mode: exit $rc"
     printf '%s\n' "$out" | sed 's/^/  /'
     return
@@ -619,7 +619,7 @@ else
   for s in tex2d texfmt cube; do
     grep -q "^job71_check: tmu $s\.1 " "$dir/tmu.out" || fail "(tmu) no gl_$s job compared"
   done
-  if [ "$rc" -ne 0 ] || ! printf '%s\n' "$last" | grep -q ": ok$" || [ "$njobs" -ne 16 ]; then
+  if [ "$rc" -ne 0 ] || ! grep -q ": ok$" <<<"$last" || [ "$njobs" -ne 16 ]; then
     fail "(tmu) job71_check tmu: exit $rc, $njobs of 16 jobs"
     printf '%s\n' "$out" | sed 's/^/  /'
   else
