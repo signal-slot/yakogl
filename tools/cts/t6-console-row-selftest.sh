@@ -170,8 +170,13 @@ chk "each finished row has its console.txt and console-row.txt; the reset row di
 	'for l in R1 R2; do d=$(ls -d "$R"/*-$l-*/); [ -f "$d/console.txt" ] && [ -f "$d/console-row.txt" ] || exit 1; done; [ "$(head -3 "$W/rows" | paste -sd" ")" = "R1 R2 R3" ]'
 : > "$W/rows"
 out=$(run "$S" --run "$T" "$W/img" "$R" 2>&1); rc=$?
-chk "the resume skips every row (R3 incomplete, its directory kept) and ends (rc $rc)" \
-	'[ $rc = 0 ] && [ ! -s "$W/rows" ] && grep -qF "R3: finished run, skipped" <<<"$out" && grep -qE "^  R3 " "$R/INCOMPLETE.txt"'
+# the parts that do not hold, named in the check's line
+why=
+[ -s "$W/rows" ] && why+="; rows run: $(paste -sd' ' "$W/rows")"
+grep -qF "R3: finished run, skipped" <<<"$out" || why+="; no R3 skip line on stdout (in the run log: $(cat "$R"/run-*.log 2>/dev/null | grep -c "R3: finished run, skipped"))"
+grep -qE "^  R3 " "$R/INCOMPLETE.txt" 2>/dev/null || why+="; INCOMPLETE.txt does not list R3"
+chk "the resume skips every row (R3 incomplete, its directory kept) and ends (rc $rc$why)" \
+	'[ $rc = 0 ] && [ -z "$why" ]'
 
 # ---- a lost console: the row finished, its capture holds no end marker ----
 # the board is back (--back) with a capture that stops: console-lost, not hang;

@@ -315,16 +315,19 @@ t6_run() {
 	echo "t6-deqp-images: --run: tree of $table, images $img, record $out (board.sh's lines also in $log), row timeout $tmo s"
 	# board.sh in its own session (setsid): a row timeout stops it and the
 	# runner below it, and nothing else; its lines go to the log and, through
-	# tail, to stdout
+	# t6_follow, to stdout. The follower is told to stop only once board.sh
+	# has ended, so its last copy holds every line board.sh wrote
 	TREE_IMAGE_DIR=$img setsid "${bridge[@]}" bash "$bsh" nanopc-t6 tree "$table" "$out" < /dev/null >> "$log" 2>&1 &
-	local bpid=$! tpid
-	tail -n +1 -s 1 --pid="$bpid" -f "$log" &
-	tpid=$!
+	local bpid=$! fpid
+	t6_follow "$log" "$log.end" &
+	fpid=$!
 	T6_TIMED_OUT=
 	t6_watch "$bpid" "$out" "$log" "$tmo" "$poll"
 	wait "$bpid"
 	rc=$?
-	wait "$tpid" 2>/dev/null
+	: > "$log.end"
+	wait "$fpid"
+	rm -f "$log.end"
 	if [ -n "$T6_TIMED_OUT" ]; then
 		echo "=== ${T6_TIMED_OUT%% *} rc=5 $(date '+%F %T') (row timeout: stopped by t6-deqp-images.sh after ${T6_TIMED_OUT#* } s)" | tee -a "$log"
 		rc=5
@@ -332,6 +335,26 @@ t6_run() {
 	t6_console_rows "$out"
 	t6_stop_report "$rc" "$out" "$log" "$resume"
 	return "$rc"
+}
+
+# t6_follow LOG END: copy LOG to stdout as it grows (every second) until the
+# file END exists, then copy the rest and return. END is made after board.sh
+# has ended, and is looked for before each copy, so the copy that follows its
+# sight takes every byte board.sh wrote. `tail -f --pid` left that to tail's
+# own exit: a tail that ends early (an error, a signal) drops the last lines
+# with nothing said.
+t6_follow() {
+	local log=$1 end=$2 off=0 size last=
+	while :; do
+		[ -e "$end" ] && last=1
+		size=$(stat -c %s "$log" 2>/dev/null) || size=$off
+		if [ "$size" -gt "$off" ]; then
+			dd if="$log" iflag=skip_bytes,count_bytes skip="$off" count=$((size - off)) status=none
+			off=$size
+		fi
+		[ -z "$last" ] || return 0
+		sleep 1
+	done
 }
 
 # t6_row_dir OUT LABEL: the newest run directory of LABEL in OUT, if any
