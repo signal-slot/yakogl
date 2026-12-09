@@ -3,14 +3,15 @@
 # pvr-srgb-beside-int: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
 # Fail. PowerVR: src/pvr/backend.rs int_targets_drawn refuses SRGB8_ALPHA8 in an
-# integer mix. Issue #313; fixed by 240dd87a.
+# integer mix. Issue #313; 5dde124aa fixes the cause on the host: an
+# SRGB8_ALPHA8 attachment beside an integer one gets a mixed key of its own and
+# draws its own halves.
 
-# Undecided (issue #25373): the hand-set family column of the retired
-# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
-# not decide it: the fix 240dd87a is in the build these seeds ran on
-# (ab961f4e) and they are still refused at es3fFragmentOutputTests.cpp:810;
-# the old rules gave pvr-int-mix-past-4-regs, per seed not proven. One case a
-# line until the owner decides.
+# The slices that put these cases here, ab961f4e and 637c0dd5, are both earlier
+# than 5dde124aa: their builds do not carry the fix. The family stays only
+# until the AM62P dEQP-GLES3 slice for rows 6-10 at 049e818d is read (that
+# build carries 5dde124aa); it is then removed, or narrowed to what still
+# fails.
 dEQP-GLES3.functional.fragment_out.random.1
 dEQP-GLES3.functional.fragment_out.random.64
 dEQP-GLES3.functional.fragment_out.random.69
