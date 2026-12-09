@@ -198,17 +198,25 @@ TFTP_BLOCK = 1468
 
 def cutoff_cases(big_tftp):
     """Power cuts: (name, typed line, regex to cut on, seconds to wait after it,
-    route of the long image whose measured load window bounds the wait, or None)."""
-    mmc = "setenv mp2z_dev 0; setenv mp2z_part 2; "
-    net = "setenv mp2z_server 10.0.2.2; "
+    route of the long image whose measured load window follows the regex and
+    bounds the wait, whether the cut must land inside that load).
+
+    Every cut loads the long image: between the regex and "mp2z: loaded" lies
+    its load window, which has a floor on any host (THROTTLE, NET_TICK_US), so
+    the kill comes before the load ends and before go however late this
+    reader sees the regex. A small image would take the script from the undo
+    line to go in milliseconds, a race with this reader that no host speed
+    decides."""
+    mmc = "setenv mp2z_dev 0; setenv mp2z_part 2; setenv mp2z_file /yakogl/long.bin; "
+    net = "setenv mp2z_server 10.0.2.2; setenv mp2z_file long.bin; "
     out = [
-        ("cut-mmc-after-undo", mmc + MMC, re.escape(UNDO), 0, None),
-        ("cut-net-after-undo", net + NET, re.escape(UNDO), 0, None),
-        # Kill while ext4load reads the 192 MiB image.
-        ("cut-mmc-during-load", mmc + "setenv mp2z_file /yakogl/long.bin; " + MMC,
-         r"mp2z: mmc 0:2 /yakogl/long\.bin", 0.1, "mmc"),
+        # Kill as soon as the undo line is out, before or as the load starts.
+        ("cut-mmc-after-undo", mmc + MMC, re.escape(UNDO), 0, "mmc", False),
+        ("cut-net-after-undo", net + NET, re.escape(UNDO), 0, "net", False),
+        # Kill while ext4load reads the image.
+        ("cut-mmc-during-load", mmc + MMC, r"mp2z: mmc 0:2 /yakogl/long\.bin", 0.1, "mmc", True),
         # Kill while tftpboot is receiving (its progress hashes).
-        ("cut-net-during-load", net + "setenv mp2z_file long.bin; " + NET, r"#####", 0.2, "net"),
+        ("cut-net-during-load", net + NET, r"#####", 0.2, "net", True),
     ]
     return out
 
@@ -420,12 +428,11 @@ def main():
                 check("window-net: load window at least its floor, %.1f s" % net_floor,
                       w >= net_floor >= 2 * MIN_WINDOW, "%.2f s" % w)
     # Power cuts: the stored environment must come out of each unchanged.
-    for name, line, pat, wait, route in cutoff_cases(a.big_tftp):
-        if route:
-            if route not in windows:
-                check(name + ": load window measured", False)
-                continue
-            wait = min(wait, windows[route] / 4)
+    for name, line, pat, wait, route, inside in cutoff_cases(a.big_tftp):
+        if route not in windows:
+            check(name + ": load window measured", False)
+            continue
+        wait = min(wait, windows[route] / 4)
         q = Qemu(cut_argv, os.path.join(a.logs, name + ".log"))
         try:
             q.boot()
@@ -435,7 +442,7 @@ def main():
             done = b"mp2z: loaded " in q.buf   # the load finished before the cut
             q.cut()
             raw = q.buf.decode(errors="replace")
-            if route:
+            if inside:
                 # The phase: the load had started (the marker matched) and had
                 # not finished; the kill left no "loaded" or "go" behind.
                 check(name + ": cut landed inside the load", not done
