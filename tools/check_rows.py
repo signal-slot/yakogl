@@ -211,8 +211,12 @@ def gpus(features, known):
 
 
 def declarations():
-    """(path, line number, text after `gate:`) of every tracked .rs file."""
-    args = ["grep", "-n", "-I", "-E", r"^\s*//!\s*gate:"] + ([AT] if AT else []) + ["--", "*.rs"]
+    """(path, line number, text after `gate:`) of every tracked .rs file.
+    git grep looks for the fixed string `gate:` and DECL keeps the lines
+    that declare: git grep -E with `^\\s*//!\\s*gate:` had no fixed string
+    to look for and spent about 1 s and 7 CPU seconds over the tree at each
+    start of check.sh, the fixed string under 0.1 s."""
+    args = ["grep", "-n", "-I", "-F", "gate:"] + ([AT] if AT else []) + ["--", "*.rs"]
     out = subprocess.run(["git"] + args, capture_output=True, text=True)
     if out.returncode not in (0, 1):
         sys.exit("check_rows.py: git grep failed: " + out.stderr.strip())
@@ -220,7 +224,9 @@ def declarations():
         if AT:
             line = line[len(AT) + 1:]
         path, n, text = line.split(":", 2)
-        yield path, int(n), DECL.match(text).group(1)
+        m = DECL.match(text)
+        if m:
+            yield path, int(n), m.group(1)
 
 
 def rows():
