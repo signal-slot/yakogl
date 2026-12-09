@@ -25,8 +25,10 @@ must match exactly the unit's mustpass cases that the unit-wide glob would, and
 leave out the dEQP cases that are not in the mustpass list (the tally ignores
 those, and some take minutes each).
 """
+import bisect
 import fnmatch
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -201,11 +203,25 @@ def render(cases):
 def coverage(cases, table_text):
     """Problems of a table: [str]. Every case matched by exactly one line."""
     lines = [l for l in table_text.splitlines() if l and not l.startswith('#')]
-    pats = [[p for p in l.split(',')] for l in lines]
+    # A glob is tried (as fnmatchcase reads it) only on the cases that begin
+    # with its text before the first wildcard, found by bisection in the
+    # sorted list (each glob on each case cost 7 s for the 42,810 cases and
+    # 308 globs).
+    order = sorted(range(len(cases)), key=cases.__getitem__)
+    keys = [cases[k] for k in order]
+    hits = [set() for _ in cases]
+    for i, l in enumerate(lines):
+        for p in l.split(','):
+            m = re.compile(fnmatch.translate(p)).match
+            lit = re.split(r'[*?[]', p, maxsplit=1)[0]
+            j = bisect.bisect_left(keys, lit)
+            while j < len(keys) and keys[j].startswith(lit):
+                if m(keys[j]):
+                    hits[order[j]].add(i)
+                j += 1
     bad = []
     per = [0] * len(lines)
-    for c in cases:
-        hit = [i for i, ps in enumerate(pats) if any(fnmatch.fnmatchcase(c, p) for p in ps)]
+    for c, hit in zip(cases, hits):
         if len(hit) != 1:
             bad.append('%s matched by %d lines' % (c, len(hit)))
         for i in hit:
