@@ -14,6 +14,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test es2_report_v3d_uniforms
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "gpu-v3d", feature = "report-es2", feature = "shaderc-online"))]
 
