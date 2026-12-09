@@ -174,3 +174,8 @@ scope: tools local
 row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
 run: python3 -I tools/source_rules.py
 scope: tools treekey mali pvr v3d v3d71 vivante
+
+# tools/x2-image-preflight.py: the X2 image check before U-Boot's go (synthetic ELFs).
+row: tools   x2-image-preflight.py (synthetic ELFs)
+run: python3 -I tools/x2-image-preflight.py --self-test
+scope: tools
