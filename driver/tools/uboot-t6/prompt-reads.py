@@ -493,8 +493,13 @@ class Stop(Exception):
 class Console:
     """The UART: every byte read goes to uart.log, every write to typed.log."""
 
-    def __init__(self, fd, raw, typed, gap=0.003, tool="prompt-reads", back=None, quiet=30.0):
+    def __init__(self, fd, raw, typed, gap=0.003, tool="prompt-reads", back=None, quiet=30.0, prompt_quiet=0.15):
         self.fd, self.raw, self.typed, self.gap, self.tool = fd, raw, typed, gap, tool
+        # prompt_quiet: how long the stream must stay silent after a prompt
+        # before wait_prompt takes it as the end of an answer (0.15 s for
+        # U-Boot on the wire; the self-tests' fakes write each answer and its
+        # prompt at once, so they set it short)
+        self.prompt_quiet = prompt_quiet
         # back: a file the shell runner makes when Armbian answers over ssh
         # with a new boot_id (None: no such witness); quiet: how long the
         # UART must have been silent then for a wait to end on that word.
@@ -601,8 +606,10 @@ class Console:
         self.log("no Linux login on the UART: " + hole)
         return False
 
-    def wait_prompt(self, timeout, quiet=0.15):
-        """True when the stream ends in a prompt and stays silent for quiet."""
+    def wait_prompt(self, timeout, quiet=None):
+        """True when the stream ends in a prompt and stays silent for quiet
+        (default self.prompt_quiet)."""
+        quiet = self.prompt_quiet if quiet is None else quiet
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             if self.kernel:
@@ -661,14 +668,15 @@ def enter(con, cmd, timeout, ok=allowed, wait=True):
     return out.lstrip("\n")
 
 
-def run(fd, rec, boot_wait=240, login_wait=180, gap=0.003, cmd_wait=30, back=None, quiet=30.0, large="last"):
+def run(fd, rec, boot_wait=240, login_wait=180, gap=0.003, cmd_wait=30, back=None, quiet=30.0, large="last",
+        prompt_quiet=0.15):
     os.makedirs(rec, exist_ok=True)
     answers = {}
     plan = Plan(large)
     with open(os.path.join(rec, "uart.log"), "wb") as raw, \
             open(os.path.join(rec, "typed.log"), "w") as typed, \
             open(os.path.join(rec, "answers.txt"), "w") as ans:
-        con = Console(fd, raw, typed, gap, back=back, quiet=quiet)
+        con = Console(fd, raw, typed, gap, back=back, quiet=quiet, prompt_quiet=prompt_quiet)
 
         def say(msg):
             con.log(msg)
@@ -958,6 +966,9 @@ class FakeBoard(threading.Thread):
         self.entered = []             # every line U-Boot was given with Enter
         self.shell = b""              # bytes that reached the "root shell"
         self.done = threading.Event()
+        # set by the self-test once the tool's run() has returned: from then
+        # on the tool writes nothing, so what it wrote is all in the pty
+        self.tool_done = threading.Event()
 
     def out(self, s):
         os.write(self.m, s.encode() if isinstance(s, str) else s)
@@ -975,9 +986,18 @@ class FakeBoard(threading.Thread):
             self.out("Starting kernel ...\r\n\r\n[    0.000000] Booting Linux on physical CPU 0x0000000000\r\n[    0.0")
         else:
             self.out("Starting kernel ...\r\n\r\nboard login: root (automatic login)\r\n# ")
-        end = time.monotonic() + 0.6
-        while time.monotonic() < end:
-            self.shell += self.key(0.1)
+        self.until_tool_done()
+
+    def until_tool_done(self):
+        """Every byte the tool writes from now until its run() has returned
+        goes to self.shell (the "root shell"; it must stay empty)."""
+        while not self.tool_done.is_set():
+            self.shell += self.key(0.05)
+        while True:
+            b = self.key(0)
+            if not b:
+                break
+            self.shell += b
 
     def after_enter(self, cmd):
         """A subclass plays what follows cmd itself and returns True (the
@@ -1193,8 +1213,9 @@ def self_test():
                     open(flag, "w").close()
                 fake.start()
                 rc = run(slave, d, boot_wait=3, login_wait=3, gap=0, cmd_wait=2,
-                         back=flag if back else None, quiet=1.0, large=large)
+                         back=flag if back else None, quiet=1.0, large=large, prompt_quiet=0.005)
             finally:
+                fake.tool_done.set()
                 sys.stdout.close()
                 sys.stdout = out
             fake.done.wait(5)
