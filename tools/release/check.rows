@@ -5,6 +5,12 @@
 paths: redaction-scan.allow
 scope: tests
 
+# The snapshot exclusion list (read by make-snapshot.py, tools) and the
+# redaction scan's fixtures (read by its self-test, which the licence row
+# runs first).
+paths: snapshot-exclude testdata/*
+scope: tools licence
+
 # The release tools' rows (tools/check_rows.py --blocks). This directory
 # claims redaction-scan.allow only, so each row names its scope.
 
