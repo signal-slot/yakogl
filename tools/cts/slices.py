@@ -43,7 +43,10 @@ state     The current result per board, set and variant: every case takes its
           refused (exit 1: the cases it passed are not named). --mustpass
           counts the cases of the list no slice names and leaves out cases
           outside it. --cases prints one line per case (only the
-          given statuses, when named): status, case, commit, slice.
+          given statuses, when named): status, case, commit, slice. The
+          pseudo-status Unnamed (with --mustpass) lists the cases of the
+          list that no slice names, as `Unnamed	case	-	-`: the cases of
+          a row that aborted and wrote no slice, to be rerun.
 families  The not-pass cases of the current state, grouped by cause family.
           The rules are triage (causes), never counts, in one of two forms:
           - a directory (tools/cts/<board>-<set>-families/): one file per
@@ -659,6 +662,9 @@ def cmd_state(a):
     times = commit_times({s.commit for s in slices})
     mp = read_mustpass(a.mustpass) if a.mustpass else None
     want = set(a.cases.split(",")) if a.cases else None
+    if want and "Unnamed" in want and mp is None:
+        print("slices.py state: --cases Unnamed needs --mustpass", file=sys.stderr)
+        return 1
     g = groups(slices, boards, a.set, a.variant, times)
     if not g:
         print("no slice with cases matches")
@@ -696,6 +702,10 @@ def cmd_state(a):
         for name in sorted(used):
             print("    %s (%s)" % (name, fmt(used[name])))
         if a.cases is not None:
+            if want and "Unnamed" in want and mp is not None:
+                # a row that aborted wrote no slice: its cases are in no cases.tsv
+                for case in sorted(mp - set(state)):
+                    print("  Unnamed\t%s\t-\t-" % case)
             for case in sorted(state):
                 st, val, det, s = state[case]
                 if want and st not in want:
