@@ -15,7 +15,7 @@ ok() { echo "ok: $1"; }
 bad() { echo "FAIL: $1"; fail=1; }
 
 tree="$tmp/tree"
-mkdir -p "$tree/tools/cts" "$tree/driver/tools/kexec-zephyr" "$tree/a" "$tree/b" "$tree/third_party/x" || exit 1
+mkdir -p "$tree/tools/cts" "$tree/tools/gate/rows" "$tree/driver/tools/kexec-zephyr" "$tree/a" "$tree/b" "$tree/third_party/x" || exit 1
 cat > "$tree/tools/check.sh" <<'GATE'
 path_scopes() {
   case "$1" in
@@ -39,8 +39,11 @@ hdr='# gate-row:'
 printf '#!/bin/sh\n%s row: tools   header row\n%s run: tools/header_selftest.sh\ntrue\n' "$hdr" "$hdr" \
   > "$tree/tools/header_selftest.sh"
 printf '#!/bin/sh\n# run: tools/plain_selftest.sh\ntrue\n' > "$tree/tools/plain_selftest.sh"
+# a row script (tools/gate/rows/*.sh) runs its row's check: what its code
+# names runs, what its comments name does not
+printf '#!/bin/sh\n# tools/rowcomment_selftest.sh\nbash tools/rowscript_selftest.sh\n' > "$tree/tools/gate/rows/x.sh"
 for f in tools/map_selftest.sh tools/comment_selftest.sh tools/row_selftest.sh tools/long-short-selftest.sh \
-  tools/short-selftest.sh a/selftest.sh b/selftest.sh tools/cts/child-selftest.sh \
+  tools/short-selftest.sh tools/rowscript_selftest.sh tools/rowcomment_selftest.sh a/selftest.sh b/selftest.sh tools/cts/child-selftest.sh \
   driver/tools/kexec-zephyr/lock_child_selftest.sh tools/grandchild_selftest.sh tools/py_selftest.py \
   third_party/x/vendor_selftest.sh tools/selftest_notes.md; do
   : > "$tree/$f"
@@ -48,9 +51,9 @@ done
 git -C "$tree" init -q && git -C "$tree" add -A || exit 1
 : > "$tree/tools/untracked_selftest.sh"
 
-# Named by a row (of the gate or of a script's header), by a self-test that
-# runs others, vendored, untracked or not a self-test by name: not listed.
-# The rest is.
+# Named by a row (of the gate or of a script's header), by the code of a row
+# script, by a self-test that runs others, vendored, untracked or not a
+# self-test by name: not listed. The rest is.
 want="b/selftest.sh
 tools/comment_selftest.sh
 tools/grandchild_selftest.sh
@@ -58,6 +61,7 @@ tools/map_selftest.sh
 tools/other_selftest.sh
 tools/plain_selftest.sh
 tools/py_selftest.py
+tools/rowcomment_selftest.sh
 tools/short-selftest.sh"
 got=$(cd "$tree" && python3 -I "$tool" 2> "$tmp/err")
 rc=$?
