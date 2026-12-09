@@ -43,6 +43,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test gc_depth_copy_knob
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "test-knobs"))]
 
