@@ -5,22 +5,22 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 GC7000: the host breakdown of one glmark2 `shadow` and `refract` frame (GL
-calls, CPU passes over GPU memory, waits, kicks), the ranked causes of the 2
-FPS on the i.MX8MP (measured on the Armadillo-X2 in place of the Verdin
-iMX8MP) with a fix for each, and the PERF values that confirm them and the
-Armadillo-X2 before/after table: with the depth view as the default, page 4
-v3 is 0 KiB for shadow, refract and terrain and refract falls from 117.69 to
-46.083 ms a frame, all console figures; shadow and refract are now bound by
-swap.
+calls, CPU passes over GPU memory, waits, kicks), the ranked causes of their
+slow frames on the i.MX8MP (board work measured on the Armadillo-X2 in place
+of the Verdin iMX8MP) with a fix for each, and the PERF values that confirm
+them. With the depth view as the default no CPU depth resolve runs, and both
+scenes are bound by the swap's fence wait. Board run results are slice
+directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`; this note holds
+no run figure.
 
-The i.MX8MP record at main `a917d123` reads glmark2 `shadow` and `refract` at
-2 FPS each, written down as "500 ms a frame" (`9d9d8b677:tools/cts/RESULTS.md`, i.MX8MP
-row). On the host their GL calls take about 0.3 ms a frame. This note is the
-host breakdown of one frame of each scene on the GC7000 build, for plan #328
-and issue #1204: the GL-call CPU time, the CPU passes over GPU memory, the CPU
-waits on the GPU, the bounded waits, and the GPU work from the kicks. Then it
-ranks the causes, names a fix for each, and gives the PERF record values that
-would confirm each cause on the Armadillo-X2.
+The i.MX8MP record at main `a917d123` read glmark2 `shadow` and `refract` at
+the same low FPS. On the host their GL calls take about 0.3 ms a frame. This
+note is the host breakdown of one frame of each scene on the GC7000 build,
+for plan #328 and issue #1204: the GL-call CPU time, the CPU passes over GPU
+memory, the CPU waits on the GPU, the bounded waits, and the GPU work from
+the kicks. Then it ranks the causes, names a fix for each, and gives the PERF
+record values that would confirm each cause on the Armadillo-X2. Every
+millisecond range below is a host-model estimate, not a run.
 
 Host work only. Nothing ran on a board. The instrumentation was temporary and
 is not committed. Code is cited as `path:line` at `964f50f0`. The current
@@ -29,21 +29,19 @@ file cited here.
 
 ## Answer in short
 
-1. **"500 ms" is a lower bound, not the frame.** The record's FPS is
-   `ceil(1 / t)` (`driver/samples/zephyr/glmark2/src/main.cpp:1115`, the same
-   formula as upstream's `main-loop.cpp:178`). So 2 FPS means a mean frame t
-   with 500 ms <= t < 1000 ms. Shadow and refract can differ by up to a factor
-   of 2 and still both read 2. "The same 500 ms whatever the work" is the
-   rounding of the record, not a fixed wait. The same holds for the earlier
-   readings: refract's 1 FPS before the GPU mipmap chain meant t >= 1000 ms,
-   and terrain's 4 FPS means 250 to 333 ms. `9d9d8b677:tools/cts/RESULTS.md` and
-   `imx8mp-glmark2-gap.md` read the step the wrong way ("up to one FPS step
-   faster", "333 to 500 ms").
+1. **An FPS reading is a lower bound on the frame, not the frame.** The
+   record's FPS is `ceil(1 / t)` (`driver/samples/zephyr/glmark2/src/main.cpp:1115`,
+   the same formula as upstream's `main-loop.cpp:178`), so one reading covers
+   a whole interval of frame times. Two scenes can differ by up to a factor
+   of 2 and read the same. "The same time whatever the work" is the rounding
+   of the record, not a fixed wait. Read the step the right way: a higher FPS
+   step means a time at or below its own bound, not "up to one step faster".
 2. **No wait or timeout sets the frame.** Every GPU wait on these paths is
    bounded at 2000 ms (`src/osal/zephyr_gc.c:438`, `:511`). A wait that hits
    the bound dumps the GPU state and resets it
    (`driver/src/vivante/gc_render.c:971-992`). The record shows
-   `resets=absent`, and a 2 s timeout every frame would read 1 FPS, not 2.
+   the verdict line shows a reset, and a 2 s timeout every frame would read
+   as a 2 s frame.
    The only time quantum on these paths is the 1 ms poll sleep
    (`gc_render.c:969`), about 1 ms a wait.
 3. **The frame is set by the CPU depth resolve, which at `964f50f0` read
@@ -59,12 +57,12 @@ file cited here.
    uncached loads per frame. Today's `resolve_row` (`ds_cache.rs:822`,
    `25fa1a96`) reads the aligned middle of a row with one `u128` load
    (`ldp`) per four words, checked at `5483d7cf`: the byte loads are what
-   the 2 FPS baseline paid, and the X2 rows measure what is left. The host
-   compiles the same loop to wide SIMD loads, so it takes 0.3 ms there. The AM62P calibrates
-   the cost: the PowerVR's resolve of the same 1600x1200 texture, one aligned
-   32-bit load per texel on the same A53 core class and non-cacheable memory,
-   took 349 ms a frame. Three loads where that loop had one puts this one at
-   roughly 350 to 1000 ms, which covers the 500 to 1000 ms the record allows.
+   the slow baseline paid. The host compiles the same loop to wide SIMD
+   loads, so it takes 0.3 ms there. The PowerVR's resolve of the same
+   1600x1200 texture on the same A53 core class, one aligned 32-bit load per
+   texel on non-cacheable memory (`pvr-depth-sample.md`), calibrates the host
+   model: three loads where that loop had one puts this one at roughly 350 to
+   1000 ms a frame (host-model estimate).
 4. **The rest is small next to it.** The GPU work is about 10 to 25 ms
    (shadow) and 15 to 40 ms (refract), from the kicks below. The CPU waits
    outside the swap total about 10 to 15 ms (shadow) and 15 to 40 ms
@@ -190,9 +188,9 @@ figures are ranges.
 | shadow | K1 0.48 Mpx + K2 1.92 Mpx = 2.40 Mpx, 9.4 ms | horse depth 0.3 to 0.8 Mpx, ground at most 0.48 Mpx, horse lit about 0.1 to 0.2 Mpx: 2 to 15 ms | **about 10 to 25 ms** |
 | refract | K1 0.48 + K2 colour and depth 1.92 = 2.40 Mpx, 9.4 ms; the chain 0.64 Mpx, 2.5 ms | bunny into the 1600x1200 target 0.3 to 0.8 Mpx, bunny with 3 textures 0.1 to 0.2 Mpx, and 69,666 triangles of vertex work twice: 4 to 25 ms | **about 15 to 40 ms** |
 
-The AM62P's GPU did the shadow-map pair in 6.4 ms a frame
-(`docs/notes/pvr-depth-sample.md:104-109`). Either way the GPU is a few
-percent of a frame of 500 ms or more.
+The PowerVR's GPU did the shadow-map pair in a few ms a frame
+(`docs/notes/pvr-depth-sample.md`). Either way the GPU is a few percent of a
+frame that carries the CPU resolve.
 
 ### The waits and their bounds, with values
 
@@ -209,17 +207,17 @@ percent of a frame of 500 ms or more.
 
 **Can a wait set the frame?** No. A wait that times out takes 2000 ms and
 resets the GPU. Even one such frame per 10 s scene would show as a reset in
-the verdict line. The `a917d123` rows have `resets=absent`. One timeout every
-frame would read 1 FPS, not 2. Without a timeout, a wait lasts as long as
-the GPU work it covers (10 to 40 ms, above) rounded up to the 1 ms poll. No
+the verdict line. One timeout every frame would show as a 2 s frame. Without
+a timeout, a wait lasts as long as the GPU work it covers (10 to 40 ms,
+above, a host-model estimate) rounded up to the 1 ms poll. No
 fence that never signals can be in play: it would end in the 2000 ms bound
 and a reset.
 
-## Accounting for the board frame (500 to 1000 ms)
+## Accounting for the frame before the wide loads (host model)
 
 | part | shadow | refract | basis |
 |---|---|---|---|
-| CPU depth resolve, 5.76 M uncached byte loads and 1.92 M uncached 4-byte stores | **about 350 to 1000 ms** | **the same** | the AM62P loop: 1 aligned load per texel, 349 ms a frame for 1.92 M texels (`pvr-depth-sample.md:104-111`: 355.20 ms a frame with 6.35 ms of GPU). This loop has 3 loads per texel: the same 349 ms if the in-order A53 overlaps the three loads of a texel, close to 3 times that if it serialises them. Not measured on the i.MX8MP |
+| CPU depth resolve, 5.76 M uncached byte loads and 1.92 M uncached 4-byte stores | **about 350 to 1000 ms** | **the same** | the PowerVR's loop: 1 aligned load per texel (`pvr-depth-sample.md`). This loop has 3 loads per texel: the same cost if the in-order A53 overlaps the three loads of a texel, close to 3 times that if it serialises them. Estimate; not measured on the i.MX8MP |
 | cache maintenance of the two ranges | 2 to 25 ms | the same | about 241,000 64-byte lines a frame (`ds_cache.rs:598`, `texture.rs:732`; `sys_cache_data_invd_range` / `_flush_range`, `gc_render.c:461-469`), pure cost on a non-cacheable mapping. Estimate |
 | CPU waits outside the swap | 10 to 15 ms | 15 to 40 ms | the GPU work they cover, plus the 1 ms poll |
 | present (window copy plus latch) | 13 to 17 ms | the same | `imx8mp-frame-floor.md`, "Step 3 result": 12.3 to 12.9 ms of copy, plus the latch at one buffer |
@@ -227,14 +225,12 @@ and a reset.
 | GPU, overlapped except where waited for | (10 to 25 ms, inside the wait above) | (15 to 40 ms) | the kicks above |
 | **sum** | **about 380 to 1060 ms** | **about 400 to 1100 ms** | |
 
-The record's window is 500 to 1000 ms for each. The resolve is the only term
-that can reach it. Everything else together is about 30 to 100 ms. Shadow's
-reading did not move when the loop went from a per-texel closure to whole
-rows (`gc-depth-resolve.md`, `0d21ab47`), and the compiled code shows why:
-both forms make the same uncached byte loads, and the change removed only
-cached-memory work. Shadow did not move when refract did (1 -> 2 FPS)
-because refract's gain came from removing its CPU mipmap filter, which
-shadow never had.
+The resolve is the only term that can dominate. Everything else together is
+about 30 to 100 ms. Shadow did not move when the loop went from a per-texel
+closure to whole rows (`gc-depth-resolve.md`, `0d21ab47`), and the compiled
+code shows why: both forms make the same uncached byte loads, and the change
+removed only cached-memory work. Shadow did not move when refract's CPU
+mipmap filter was removed, because shadow never had one.
 
 ## Ranked causes, the fix for each, and how the X2 would confirm it
 
@@ -259,7 +255,7 @@ page 3 v0 and v1 (kcycles), read 65,535 at these frame times. The usable
 frame time is **10 000 / page 0 v0 ms**: a scene is 10 s, and glmark2 ends it
 at the first frame past that (`scene.cpp:116`).
 
-### 1. The CPU depth resolve's uncached byte loads (both scenes, about 350 to 1000 ms)
+### 1. The CPU depth resolve's uncached byte loads (both scenes, host-model estimate about 350 to 1000 ms)
 
 - **Fix, cheap (host first).** Read the surface with aligned wide loads in
   `src/vivante/ds_cache.rs:606-613`. View the row as `&[u32]` (the surface
@@ -280,15 +276,14 @@ at the first frame past that (`scene.cpp:116`).
   `cargo rustc -p yakogl --release --lib --no-default-features --features
   osal-zephyr,gpu-vivante,shaderc-online,no-shader-table --target
   aarch64-unknown-none -- --emit=asm` and the loads of `resolve_row` in the
-  `.s` file. The X2's ms a frame is still to be measured.
+  `.s` file. The X2 slices carry the measurement.
 - **Fix, real.** No CPU resolve at all: the texture unit samples the D24S8
-  surface, as the PowerVR does since `86d0b482` (AM62P shadow 353 -> 10.6 ms,
-  refract 375 -> 37 ms; `pvr-depth-sample.md`). The GC needs the board
+  surface, as the PowerVR does since `86d0b482` (`pvr-depth-sample.md`). The GC needs the board
   experiment of `gc-depth-sample.md` (item gt-depth-tpu) first, then
   `samples_rendered_depth` gets a GC arm (`src/backend.rs:1858-1872`). This
   removes the resolve, its two cache ranges and the resolve's `finish()`
   (cause 3).
-- **Confirms the cause (before any fix).** Page 4 v3 would be 15,000 KiB a
+- **Confirms the cause (before any fix; host-model predictions, not runs).** Page 4 v3 would be 15,000 KiB a
   frame (7,500 read plus 7,500 written) only once the resolve counter exists;
   today it reads 0. Page 0 v2 (gl) = 65,535 while page 1 v0 (wait us) is about 10,000
   to 40,000. The CPU is busy inside GL calls, not waiting. Page 0 v0 = 10 to
@@ -344,7 +339,7 @@ at the first frame past that (`scene.cpp:116`).
   (`backend.rs:2345-2395`). Also no 1600x1200 depth clear by quad.
 - **Confirms.** Page 1 v3 (GPU busy us a frame) = about 10,000 to 25,000
   (shadow) and 15,000 to 40,000 (refract). It does not saturate, and against
-  a frame of 500 ms or more it shows that the GPU is idle about 95 % of the
+  a frame that carries the CPU resolve it shows that the GPU is idle most of the
   time. Page 3 v3 (GPU KiB written per interval): at least about 11,300 for
   shadow (two clears: 7,500 depth plus 1,875 colour plus 1,875 depth) and at
   least about 21,000 for refract (7,500 colour plus 7,500 depth plus 3,750
@@ -363,8 +358,8 @@ at the first frame past that (`scene.cpp:116`).
 
 - **A wait or timeout that ends at a fixed time:** see "Can a wait set the
   frame?". Page 1 v0 (wait us) stays far below the frame (about 10,000 to
-  40,000 against 500,000 or more), and the verdict shows no reset.
-- **The flat 500 ms:** the record's `ceil` rounding (above). Page 0 v0 gives
+  40,000 in the host model, against a frame of hundreds of ms), and the verdict shows no reset.
+- **A flat frame time whatever the work:** the record's `ceil` rounding (above). Page 0 v0 gives
   the two scenes' own times.
 - **GL-call CPU outside the resolve, tiled copies, plane copies, seeds and
   readbacks:** none of these appear in the frame. The host shows under
@@ -399,11 +394,11 @@ A baseline outside these values rejects this note's ranking.
 
 ## What this note does not show
 
-- The per-load cost of the i.MX8MP's A53 on its carve-out was not measured.
-  The 350 to 1000 ms range rests on the AM62P's resolve (one load per texel,
-  349 ms) and on the loop's instruction count, not on an i.MX8MP reading.
-  Whether the A53 overlaps three independent uncached loads is the open
-  factor. Page 0 v0 of the X2 baseline measures it.
+- The per-load cost of the i.MX8MP's A53 on its carve-out was not measured
+  by this note. The 350 to 1000 ms range rests on the PowerVR's resolve (one
+  load per texel) and on the loop's instruction count. Whether the A53
+  overlaps three independent uncached loads is the open factor. Page 0 v0 of
+  an X2 run measures it.
 - The coverage of the models and the vertex cost of 69,666 triangles on the
   GC7000UL are assumptions. The GPU ranges are estimates (page 1 v3 measures
   them).
@@ -416,8 +411,8 @@ A baseline outside these values rejects this note's ranking.
 ## Plan #355: host state and what the X2 must measure
 
 Written at `a54d9357`. Every figure is a host count or cited from a note;
-**no X2 millisecond exists** (`x2-glmark2-slow-scenes.md`). Issues #1204 and
-#15's scene rows are filled by X2 sessions only.
+board results are slice directories, not figures of this note. Issues #1204
+and #15's scene rows are filled by X2 sessions only.
 
 ### What landed
 
@@ -432,9 +427,9 @@ Written at `a54d9357`. Every figure is a host count or cited from a note;
 - `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene (header
   table); `tests/gc_scene_kicks_chain.rs` adds the chain columns.
 - Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:1230-1260`
-  (`resolve_row`, `as_chunks::<4>` with `from_ne_bytes`). The 350 to 1000 ms
-  of cause 1 above was estimated for the byte loads before them; the host
-  cannot say what remains. That is the first X2 number to read.
+  (`resolve_row`, `as_chunks::<4>` with `from_ne_bytes`). The host-model
+  estimate of cause 1 above was made for the byte loads before them; the host
+  cannot say what remains. That is the first X2 slice to read.
 
 ### The measured cause, as the host gives it
 
@@ -474,8 +469,8 @@ Written at `a54d9357`. Every figure is a host count or cited from a note;
 - **What dominates stays:** the CPU depth resolve of a 1600x1200 depth
   texture where the dtpu default is off (cause 1, above; 1.92 M texels), and
   the GPU work of 10 to 25 ms (shadow) and 15 to 40 ms (refract), which
-  neither W4/W5 nor the no-colour arm moved on the board (session A section
-  below). The lever is depth-sample-gc (`gc-depth-sample-wire.md`;
+  neither W4/W5 nor the no-colour arm moved on the board (session A slices).
+  The lever is depth-sample-gc (`gc-depth-sample-wire.md`;
   `gc-depth-sample.md`).
 
 ### Predicted gain
@@ -489,77 +484,35 @@ a job would be a tiled shadow the host does not show.
 
 ### Rows the X2 sessions fill
 
-Kept for the X2; the figures go in the Armadillo-X2 before/after table at the
-end of this note.
+The X2 sessions record before (`72972ba4`) and tip arms, knob off and on,
+as slice directories `tools/cts/log/<date>-x2-glmark2-<sha8>/`. This note
+holds no run table; the verdict lines and record words live in those slices.
+The sessions that stopped before a jump (a running container, the loader's
+interrupt-chip list, a lost ssh key after the reset) left no measurement;
+their causes are in `x2-glmark2-slow-scenes.md`.
 
-Empty until a session runs; one table per scene (shadow, refract).
-
-| row | commit | gc_tiled_rt | ms a frame | board.sh verdict line | record words |
-|---|---|---|---:|---|---|
-| before | 72972ba4 | n/a (not built) | - | verdict= stop: not run (the 72972ba4 command stopped after terrain's not_back: `board.sh x2 terrain-nosel rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s`) | - |
-| tip | b947cc22 (stop 2026-11-27, not run) | off | - | verdict= stop: not run (same) | - |
-| tip | | on | | | |
-| D (on minus off) | | | | | |
-
-Stop, 2026-11-24 (item x2-before-now): still empty. The board answered
-from the leased worker, but no jump was made: an autostarting podman
-container (`slint-launcher`) makes `board.sh x2 run` refuse
-(`something is running (containers 1)`); the 72972ba4 command stopped at its first scene (terrain,
-`no verdict line, rc=3`), so shadow and refract were not run. Details: `x2-glmark2-slow-scenes.md`, "Stop,
-2026-11-24".
-
-Stop, 2026-11-25 (item x2-session-a, commit `3c3fe33b`, knob off and on):
-still empty, so no gain or loss is measured and no cause is confirmed on the
-board. The board answered from the leased worker and `tools/board.sh x2
-status` read `containers 1`: `slint-launcher` still runs, so `board.sh x2 run`
-would refuse the jump and none was made. Details: `x2-glmark2-slow-scenes.md`,
-"Session A: stop, 2026-11-25".
-
-Stop, 2026-11-27 (item x2-before-rerun; measured on the Armadillo-X2
-standing in for the Verdin iMX8MP, record
-`records/x2/20261127-0954-before-72972ba4/`): still empty for shadow and
-refract. The loader's X2 crash list held (`crash: i.MX 8M Plus
-(fsl,imx8mp): gpio-mxc and irqsteer rows are let through`, `jump=ok`), and
-the first scene of the 72972ba4 command, terrain, ran to `glmark2: PASS` on
-the console. After the reset the board refused the task machine's ssh key,
-which lives on the board's tmpfs only. The run therefore ended
-`verdict=not_back` (rc 5), the command stopped without a retry, and shadow,
-refract and the tip `b947cc22` were not run. Details:
-`x2-glmark2-slow-scenes.md`, "Stop, 2026-11-27 (plan #355, item
-x2-before-rerun)".
-
-## glmark2 shadow, refract and terrain, before and after, measured on the Armadillo-X2 in place of the Verdin iMX8MP [plan #417]
+## glmark2 shadow, refract and terrain on the Armadillo-X2 in place of the Verdin iMX8MP [plan #417]
 
 The Verdin iMX8MP is away (off the farm since 2026-11-16, no return date). The
 owner's rule of 2026-11-27 moves the i.MX8MP / GC7000UL board work to the
-Armadillo-X2 (same i.MX 8M Plus SoC and GC7000UL GPU), recorded rows included,
-so every figure below is **measured on the Armadillo-X2 in place of the Verdin
-iMX8MP** and each record says so. The table's before rows hold the
-2026-11-27 session (item gm-before-x2): the images were built and shadow
-was started, but the kexec loader refused the jump and nothing ran, so no
-ms a frame exists yet and every after cell is still a placeholder. The
-container that stopped the 2026-11-24 and 2026-11-25 sessions can now be
-stopped for a run (`X2_STOP_CONTAINERS=1`, `225c6956`;
-`docs/notes/x2-glmark2-slow-scenes.md`, last section); what stops a run
-today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
-"The X2 session of 2026-11-27".
+Armadillo-X2 (same i.MX 8M Plus SoC and GC7000UL GPU), so board rows are
+measured on the Armadillo-X2 in place of the Verdin iMX8MP and each record
+says so. The results are slice directories,
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`; no figure of a run is kept here.
 
 ### What each session records
 
 - the origin/main commit the image was built from (8 hex digits at least);
-- the image sha256 of the glmark2 image, built for the X2 with
-  `IMX8MP_BOARD=x2` (armadillo_x2/mimx8ml8/a53; the Verdin build is the
-  default and is not used);
+- the glmark2 image built for the X2 with `IMX8MP_BOARD=x2`
+  (armadillo_x2/mimx8ml8/a53; the Verdin build is the default and is not
+  used);
 - the record directory, `records/x2/<YYYYMMDD-HHMM>-<name>-<sha8>/`
   (gitignored, redacted; no board address or UART path in it or here);
 - PERF page 0 v0, the frames in the 10 s scene, and the ms a frame,
   10 000 / v0 (page 0 v0 saturates at 65,535, so a value there is a bound);
 - PERF page 4 v3, the KiB a frame of the counted CPU passes (CPU mipmap
-  filter and CPU tiled copy; not the depth resolve, so 0 for shadow and
-  refract until a resolve counter lands); the figure that shows the resolve
-  is page 0 v2, page 0 v5 and page 1 v4 (page 0 v5 and page 1 v4 are v5 and
-  v4, in w3, which the X2 does not store: read them from a host or
-  Verdin-style record, or leave the cell empty);
+  filter, CPU tiled copy and the CPU depth resolve's bytes,
+  `count_resolve_bytes`);
 - the pages are read at selectors `SEL=0x1000`, `0x1001`, `0x1003` and
   `0x1004` (page 4 is `0x1004`); the X2 stores w0..w2, so v0..v3 come from
   these pages;
@@ -568,108 +521,52 @@ today is the loader's interrupt-chip list, recorded in `gc-depth-sample.md`,
 
 ### Expected effect
 
-- **Before** (commit with `25fa1a96` and `e320630d`, CPU resolve with wide
-  loads, cause 1 "Fix, cheap"): the byte loads are gone, so ms a frame falls
-  from the 500 to 1000 ms of the 2 FPS baseline; how far is unknown until
-  measured. The resolve still runs: page 0 v2 stays high.
-- **After** (depth-sample default, outcome (a) or (b) of
-  `gc-depth-sample-wire.md`): no CPU resolve, so page 0 v2 falls to a few ms for
-  shadow and refract, and the frame falls to the GPU and wait costs (causes 3
-  and 4, an estimated 10 to 40 ms), as the PowerVR got in `21099fcd`. Terrain
-  is expected unchanged (`gc-slow-terrain.md`). If the verdict is (c), the CPU
-  fixes stay and there is no "after" beyond them.
+- **Wide loads** (commit with `25fa1a96` and `e320630d`, CPU resolve with
+  wide loads, cause 1 "Fix, cheap"): the byte loads are gone, so the frame
+  falls from the byte-load baseline; how far is unknown until measured. The
+  resolve still runs: page 0 v2 stays high.
+- **Depth view** (depth-sample default, outcome (a) or (b) of
+  `gc-depth-sample-wire.md`): no CPU resolve, so page 0 v2 falls to a few ms
+  for shadow and refract, and the frame falls to the GPU and wait costs
+  (causes 3 and 4, a host-model estimate of 10 to 40 ms), as the PowerVR got
+  in `21099fcd`. Terrain is expected unchanged (`gc-slow-terrain.md`). If the
+  verdict is (c), the CPU fixes stay and there is no "after" beyond them.
 
-### Table (before rows: the 2026-11-27 attempt, no jump; measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+### What the X2 slices showed, in words (measured on the Armadillo-X2)
 
-| scene | when | origin/main commit | image sha256 | records/x2/ directory | page 0 v0 | page 4 v3 KiB (CPU mip and tiled copy; not the resolve) | page 0 v2 (gl; shows the resolve) | page 0 v5 | page 1 v4 | ms a frame |
-|---|---|---|---|---|---:|---:|---:|---:|---:|---:|
-| shadow | before | `02c5c9af` | `2247c47eedb058d23f7a6fd3570af75134487835c6597d50d5d6238d64589c15` | `records/x2/20261127-0538-gm-before-shadow-02c5c9af/` | — | — | — | — | — | no figure: the jump was refused |
-| shadow | after (page 4 only) | `be85dabb` | `fcd5a6f3…` (sha256 prefix) | `records/x2/20261130-1159-gm-shadow-p4-fcd5a6f3/` (Armadillo-X2) | page 0 record pending (gm-x2-shadow-p0f, then slow-after-shadow-p0) | 0 KiB (v0..v3 = 0/0/0/0) | — | — | — | page 0 record pending (gm-x2-shadow-p0f); console figure 33.329 ms elsewhere in this note |
-| refract | before | `02c5c9af` | `8feb2585a44db698171221bdaedee6d1726433952eeae393bbb3d35e2ebfd1fb` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
-| refract | after (mode 4) | `0b7f92af` (page 0), `02e515b1` (page 4) | `b6a25bc9…709d43` (page 4 image) | page 4 `records/x2/20261129-0925-gm-refract-p4-02e515b1/` (Armadillo-X2); page 0: records/x2/ name not kept (console figure, session gm-x2-refract-p0c) | console figure 46.083 ms a frame (217 frames, 21.7 FPS) | 0 KiB | — | — | — | 46.083 (console figure) |
-| terrain (control) | before | `02c5c9af` | `b2057bb8cb2d09b65d5164a3e3b6731c23e6eadf35f261ce561154a2fdb24658` | no records/x2/ directory (dry run only; no board record exists) | — | — | — | — | — | no figure: not reached |
-| terrain (control) | after (mode 4) | `bd489c01` | image sha256 not recorded in this note | `records/x2/20261128-1816-gm-terrain-p0-bd489c01/` (Armadillo-X2) | 61 frames, 163.934 ms a frame (console figure) | 0 KiB at `bd489c01` (console figure) | — | — | — | 163.934 (console figure) |
+With the depth view plus texture-cache flush as the product default (dtpu
+mode 4, `DEPTH_TPU_DEFAULT` in `src/vivante/depth_sample.rs` — outcome (a)
+plus the flush, the verdict code 3 of `gc-depth-sample-wire.md`), PERF page 4
+v3 reads zero for shadow, refract and terrain: the CPU D24S8-to-R32F resolve
+no longer runs (`dtpu mode 4` is logged for shadow's 1600x1200 depth
+texture). Refract's frame fell by a large factor against the X2 reading at
+`dfabc888`. Both scenes are now bound by the swap's fence wait, the GPU
+(almost all of the frame sits in swap, the GL calls take under a ms), as the
+PowerVR was after `21099fcd`. Shadow's frame is a whole number of 60 Hz
+periods, so the present may round the GPU time up. Terrain never used the
+resolve (v3 and v1 zero in every mode), so it is the control and shows no
+effect of mode 4. No X2 before reading exists at `72972ba4` for shadow and
+refract: that run stopped after terrain. The "Ranked causes" remark above
+that page 4 v3 does not count the resolve is out of date: the counter landed
+(`count_resolve_bytes`, `src/vivante/ds_cache.rs`). The records:
+`tools/cts/log/<date>-x2-glmark2-<sha8>/`.
 
-Stop, 2026-11-27 (item gm-before-x2, measured on the Armadillo-X2 in place
-of the Verdin iMX8MP): shadow's one run (`shadow/20261127-0540-shadow-nosel-2247c47e/`
-inside the record, no selector) never left Linux. `x2 status` read
-`containers 0`, every image carried `gc_wdog_arm: armed`, and all 15 dry
-runs (three scenes x no selector, `0x1000`, `0x1001`, `0x1003`, `0x1004`)
-returned rc 0; then `kexec_zephyr --crash` refused the jump because
-`crash_irq_chips` (`4c0626d1`) accepts no interrupt on the X2's `gpio-mxc`
-or `irqsteer` chips — it printed "not triggering", brought the CPUs back
-and unloaded the crash image, and the runner's `not_back` line describes a
-jump that never happened. The runner stopped without retry, so refract and
-terrain were not run; their before rows hold only their built images. The
-record's `meta.txt` says `board_measured=Armadillo-X2 (i.MX 8M Plus,
-GC7000UL), stands in for the Verdin iMX8MP`. A rerun can reuse the three
-sha256 values above (images from `02c5c9af`, about 1.5 min a build on that
-machine) once the loader accepts the X2 — the change to
-`driver/tools/kexec-zephyr/**` named in `gc-depth-sample.md`'s session
-section. Until it lands no cell of this table can fill.
+**Session A's measured cause and gain for shadow and refract (measured on
+the Armadillo-X2 standing in for the Verdin iMX8MP).** At one commit,
+`gc_tiled_rt` on against off moves neither scene beyond the spread of two
+runs of one arm. That is the prediction of `gc-slow-host-counts.md`
+("Predicted effect of gc_tiled_rt"): 0 for both, because no draw of refract's
+and no colour draw of shadow's takes a tiled shadow. The knob neither gains
+nor loses here. The cause of each frame is the swap's fence wait, the GPU;
+GL-call CPU time is a small part. The pictures' means are equal for shadow
+and within one level for refract, and both look right on HDMI. Those runs
+did not end `verdict=done` and gl_test 3, 44 and 169 were not run, so that
+session A was not green; later sessions grade by gc-tiled-wire.md's
+console-green rule and their slices carry the verdict
+(`x2-glmark2-slow-scenes.md`).
 
-### Before and after, one row per scene (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
-
-The summary of the table above: ms a frame from PERF page 0 v0
-(10 000 / v0) and KiB a frame of the counted CPU passes from page 4 v3,
-before and after the depth view with the texture-cache flush became the
-product default (dtpu mode 4, `DEPTH_TPU_DEFAULT` in
-`src/vivante/depth_sample.rs` — outcome (a) plus the flush, the verdict
-code 3 of `gc-depth-sample-wire.md`).
-
-| scene | before ms a frame | after ms a frame | page 4 v3 before, KiB a frame | page 4 v3 after, KiB a frame | origin/main commit | record directory under `records/x2/` |
-|---|---:|---:|---:|---:|---|---|
-| shadow | about 500 (the 2 FPS i.MX8MP record `a917d123`, this note's first section; no X2 before figure was ever measured) | 33.329 ms (31 FPS; console figure, session A below, `7183f671`; page 0 v0 of the `bd489c01` image `9be06df115d785f343d68ec466d0beec376d8d63ef7c2bc0d72ee05ca8aa69de` is in the slow-after-table block, if that has landed) | never measured (the `02c5c9af` run was refused) | **0 KiB** (page 4 words v0..v3 = 0/0/0/0; console figure) | before `02c5c9af` (not run); after page 4 `be85dabb`, image sha256 `fcd5a6f3b14592d2c256f4562d54e60879fd3abd4f1ab03b70133a28568a3e4a` | before `20261127-0538-gm-before-shadow-02c5c9af/` (no figures); after `20261130-1159-gm-shadow-p4-fcd5a6f3/` |
-| refract | 117.69 ms (X2, `dfabc888`; the earlier i.MX8MP record `a917d123` read about 500 ms) | **46.083 ms** (217 frames, 21.7 FPS, glmark2 FrameTime 46.692 ms; page 0, console figure) | never measured | **0 KiB** (v0 = 100, v1 = 0, v2 = 0, v3 = 0; console figure) | before `dfabc888`; after page 0 `0b7f92af`, page 4 `02e515b1` (image `b6a25bc9…709d43`) | after page 4 `20261129-0925-gm-refract-p4-02e515b1/`; after page 0: records/x2/ name not kept (console figure, session gm-x2-refract-p0c); before (measured on the Armadillo-X2): records/x2/ name not kept, the original record is unnamed (the figure is run-x2-common's, `x2-glmark2-slow-scenes.md`, "At dfabc888"). A rerun of 2026-12-05, `records/x2/20261205-0114-gm-refract-before-0c10a68a/`, is **not a measurement**: it ended `not_back` (console bridge unreachable, ssh key gone after the reset), so no FrameTime was seen and it is not the source of 117.69 ms |
-| terrain (control) | no X2 before figure at this commit set: the console-only figure at `72972ba4` was 246.797 ms (41 frames), an older commit, so not a clean before; the 4 FPS reading (250 to 333 ms) is the i.MX8MP's | **163.934 ms** (61 frames; console frame 164.539 ms, 7 FPS; page 0 v0, console figure, `not_back` verdict) | never measured | **0 KiB**, v1 = 0 (console figure) | after `bd489c01` | after page 0 `20261128-1816-gm-terrain-p0-bd489c01/` |
-
-Every figure in this table was **measured on the Armadillo-X2 in place of the
-Verdin iMX8MP** (same i.MX 8M Plus and GC7000UL). Every after figure is a
-**console figure**: `board.sh` reports `not_back` / `record=absent` for X2 jumps
-from task machines (the reset drops the task's ssh key), so the page words
-come from the leased x2-console's `glmark2-perf:` / `yk-record` lines.
-
-Console figures since (measured on the Armadillo-X2, not PERF pages, so
-the table's page cells stay empty; `x2-glmark2-slow-scenes.md`, "Session
-A, knob on, 2026-11-29"):
-
-| scene | `7183f671`, knob off (2026-11-28, record `20261128-2146-srt-off-7183f671-4f4be113/`, commit `f1eb2730`) | `0951039c`, `gc_tiled_rt` on (2026-11-29, record `20261129-1816-srt-on-0951039c-bd19be6e/`) | `5ebda616`, knob off (2026-12-01, record `20261130-2358-srt-off-1ced3f69/`) | `5ebda616`, `gc_tiled_rt` on (2026-12-02, record `20261202-0127-srt-on-98912efd/`) |
-|---|---:|---:|---:|---:|
-| shadow | 33.329 ms (31 FPS; gl 176 us, swap 33116 us) | 33.328 ms (31 FPS; gl 181 us, swap 33110 us) | 33.328 ms (31 FPS; gl 177 us, swap 33115 us) | 33.327 ms (31 FPS; gl 182 us, swap 33108 us) |
-| refract | 46.602 ms (22 FPS; gl 793 us, swap 45479 us) | 46.545 ms (22 FPS; gl 811 us, swap 45459 us) | 46.586 ms (22 FPS; gl 797 us, swap 45496 us) | 46.520 ms (22 FPS; gl 803 us, swap 45443 us) |
-| terrain (control) | 153.233 ms | 153.017 ms | 153.335 ms | 153.261 ms |
-
-**Session A's measured cause and gain for shadow and refract (2026-12-02,
-measured on the Armadillo-X2 standing in for the Verdin iMX8MP).** At one
-commit, `5ebda616` (contains `25fa1a96`), `gc_tiled_rt` on minus off is
--0.001 ms for shadow and -0.066 ms for refract; two runs of one arm differ
-by up to 0.001 and 0.025 ms. That is the prediction of
-`gc-slow-host-counts.md` ("Predicted effect of gc_tiled_rt"): 0 for both,
-because no draw of theirs takes a tiled shadow. The knob neither gains nor
-loses here. The cause of each frame is the swap's fence wait, the GPU:
-33.1 of shadow's 33.3 ms and 45.4 of refract's 46.5 ms, with 0.2 and 0.8 ms
-of GL-call CPU time. The pictures' means are equal for shadow (34 34 34,
-the five probes equal too) and within one level for refract (24 20 32 off,
-24 20 33 on), and both on pictures look right on HDMI. These are console
-readings of runs that passed; no run has `verdict=done` and gl_test 3, 44
-and 169 were not run, so session A is not green
-(`x2-glmark2-slow-scenes.md`, "Session A, knob on at the tip,
-2026-12-02").
-
-Both runs log `dtpu mode 4` for shadow's 1600x1200 depth texture. The CPU
-depth resolve (cause 1) is gone, and each frame is now the swap's fence
-wait. As the host said, the knob does not move these two scenes. Shadow's
-33.3 ms is two 60 Hz periods. The present may round the GPU time to that,
-so that time lies between 16.7 and 33.3 ms. No X2 before figure exists for
-these two scenes: the `72972ba4` run stopped after terrain.
-
-The before ms a frame for shadow are this note's own i.MX8MP record figure
-(2 FPS at `a917d123`), not an X2 reading: the 2026-11-27 X2 before session
-produced none, its jump was refused (above). Refract's before, 117.69 ms at
-`dfabc888`, and every after figure were read on the X2.
-
-**Host prediction for page 4 v3.** The v3 counter now holds the CPU
-depth resolve's bytes (`count_resolve_bytes(w * h * 4)` in
+**Host prediction for page 4 v3.** The v3 counter holds the CPU depth
+resolve's bytes (`count_resolve_bytes(w * h * 4)` in
 `src/vivante/ds_cache.rs`, on top of the CPU mipmap filter and the CPU
 tiled copy): about 7,500 KiB a frame in mode 0 for shadow and refract —
 it scales with `w*h*4` (1600x1200 at 4 bytes: 7,500 KiB) — and 0 in mode
@@ -682,38 +579,10 @@ resolve still runs: an exact-depth reader, a refused view, or the
 depth-view path engages in shadow and in refract, not in terrain, with
 no GL errors and no refused draws.
 
-### Summary: what the depth view removed (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+### Session A for shadow and refract: cause and gain (plan #355, measured on the Armadillo-X2)
 
-With the depth view plus texture-cache flush as the default (dtpu mode 4,
-the case 222 verdict code 3), PERF page 4 v3 is **0 KiB a frame** for shadow
-(`be85dabb`), refract (`02e515b1`) and terrain (`bd489c01`): the CPU
-D24S8-to-R32F resolve no longer runs. Refract went from 117.69 ms
-(`dfabc888`) to 46.083 ms at `0b7f92af`, about 2.55 times faster; 45.5 of the
-46.4 ms of its frame now sit in swap (gl calls 0.88 ms, yakogl's timed steps
-0.34 ms). Shadow measures 33.3 ms, two 60 Hz periods, also all in swap. Both
-scenes are now bound by swap / presentation, most likely the GPU, as the
-PowerVR was after `21099fcd` (37 ms for refract). Terrain never used the
-resolve (v3 = 0 and v1 = 0 in every mode), so its 163.934 ms is the control
-and is not an effect of mode 4; its older console figure at `72972ba4`
-(246.797 ms) is from another commit and is no clean before. Every figure is
-a console figure measured on the Armadillo-X2. The "Ranked causes" remark
-above that page 4 v3 does not count the resolve is out of date: the counter
-landed (`count_resolve_bytes`, `src/vivante/ds_cache.rs`).
-
-## Session A for shadow and refract: cause and gain at a glance (plan #355, measured on the Armadillo-X2)
-
-All ms are console `FrameTime` readings measured on the Armadillo-X2, which
-stands in for the Verdin i.MX8MP; rows and records are in the table of
-console figures above and in `x2-glmark2-slow-scenes.md`.
-
-| scene | `gc_tiled_rt` off, `5ebda616` | on, `5ebda616` | gain or loss |
-|---|---:|---:|---:|
-| shadow | 33.328 | 33.327 | -0.001 ms (none) |
-| refract | 46.586 | 46.520 | -0.066 ms (inside the run spread) |
-
-- **Before:** no X2 before figure at `72972ba4` exists for either scene (the
-  run stopped after terrain). Refract's 117.69 ms at `dfabc888` is an X2
-  reading; shadow's before is the i.MX8MP record's, not an X2 one.
+- **Before:** no X2 before reading at `72972ba4` was ever taken for either
+  scene by the early sessions; the sessions' slices carry what exists.
 - **Cause measured on the host** (`tests/gc_scene_kicks_tiled.rs`, header
   table): shadow 2 kicks and refract 3 with the knob off and on, RS tile-in
   and copy back 0 in both. Shadow's depth-only pass does take W12a's no-colour
@@ -721,10 +590,7 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
   bullet above states; the count of kicks and RS
   jobs does not move and the board time does not either. Refract's pass has a
   colour target and a depth texture, which `tiled_rt_spec` refuses.
-- **What the frame is:** the swap's fence wait, i.e. the GPU, 33.1 of 33.3 ms
-  (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
-- **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
-  run: session A is not green, and the figures are not judged.
+- **What the frame is:** the swap's fence wait, i.e. the GPU.
 
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
