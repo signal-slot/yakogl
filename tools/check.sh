@@ -3645,15 +3645,6 @@ step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-fa
 step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
   mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
 scope mali local
-# tools/mali/route.sh measure over the reference directory: the tool runs
-# and gives one row per pair (it compares the two counts itself). The rows
-# are not judged here: the landing rules are `compare` of two trees.
-mali_route_measure() {
-  local out
-  out=$(tools/mali/route.sh measure tools/mali/testdata) || return 1
-  printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c
-}
-step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" mali_route_measure
 # The Mali's shader NIR compile path in the product (the crate feature
 # mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
 # that feature set. Its test rows, the hook's rules and the path's stack
@@ -3664,41 +3655,6 @@ step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" m
 # longer gives at its compile.
 step "clippy  $MALI_CONFIG,mali-shader-nir" \
   cargo clippy --no-default-features --features "$MALI_CONFIG,mali-shader-nir" --all-targets
-# The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
-# tests/mali_corpus_diff.rs, checks itself on committed references (its row
-# is in its header); this is the tool's self-test without Mesa or the CTS:
-# the pairing of single shaders and their partners, the dEQP and glmark2
-# inputs, the verdicts and the summary, and the tool as a command on four
-# committed programs (it runs the Rust test on them); 9 planned tests.
-mali_corpus_diff_selftest() {
-  local out
-  out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
-    { printf '%s\n' "$out" | tail -30; return 1; }
-  printf '%s\n' "$out" | tail -4
-  printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; return 1; }
-}
-step "run     mali corpus_diff self-test (four committed programs, no Mesa)" mali_corpus_diff_selftest
-# src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
-# makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
-# "Used by"); a failing generator prints nothing and so differs too.
-mali_generated_regenerate() {
-  local x=third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_pack_rs.py rust "$x" | cmp - src/mali/genxml/v10.rs || return 1
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_pack_rs.py cases "$x" | cmp - src/mali/genxml/v10_cases.rs
-}
-scope mali
-step "gen     src/mali/genxml == tools/mali/gen_pack_rs.py on third_party v10.xml" mali_generated_regenerate
-# src/shaderc/online/mali/isa/v10.rs is what tools/mali/gen_isa_rs.py makes
-# from the vendored isa-v9-v14.xml and valhall/ISA.xml, byte for byte (the
-# same UPSTREAM "Used by"); the generator exits 1 with no output on any
-# table it cannot vouch for, which differs too.
-mali_isa_regenerate() {
-  local c=third_party/mesa-26.2.1/src/panfrost/compiler
-  PYTHONDONTWRITEBYTECODE=1 python3 tools/mali/gen_isa_rs.py "$c/kraid/isa-v9-v14.xml" "$c/bifrost/valhall" |
-    cmp - src/shaderc/online/mali/isa/v10.rs
-}
-scope mali
-step "gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on third_party" mali_isa_regenerate
 
 # The V3D job builder's and textures' byte-for-byte checks against Mesa
 # (tools/v3d/cl_golden.c, job_check.c, tex_check) run below against the Mesa
@@ -3713,32 +3669,7 @@ step "gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on 
 v3d_inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
 if command -v cc >/dev/null 2>&1; then
-  # driver/src/v3d/generated/ is what Mesa's own generators make from the
-  # vendored inputs, byte for byte, with the commands of Mesa's meson files
-  # (driver/src/v3d/v3d_cl.h, v3d_tiling_mesa.c); u_format_table.py needs
-  # PyYAML, as Mesa's build does. And every vendored file is the upstream
-  # file (third_party/*/UPSTREAM).
-  v3d_generated_regenerate() {
-    local m=third_party/mesa-26.2.1/src g=driver/src/v3d/generated
-    PYTHONDONTWRITEBYTECODE=1 python3 "$m/broadcom/cle/gen_pack_header.py" \
-      "$m/broadcom/cle/v3d_packet.xml" 42 | cmp - "$g/v3d_packet_v42_pack.h" || return 1
-    PYTHONDONTWRITEBYTECODE=1 python3 "$m/util/format/u_format_table.py" \
-      "$m/util/format/u_format.yaml" --enums | cmp - "$g/util/format/u_format_gen.h"
-  }
-  scope v3d
-  step "gen     driver/src/v3d/generated == Mesa's generators on third_party" v3d_generated_regenerate
-  # driver/src/pvr/generated/csbgen/rogue/ is what Mesa's csbgen makes from
-  # the vendored XML, byte for byte, with the command of Mesa's
-  # src/imagination/csbgen/rogue/meson.build; every header there has its XML.
-  pvr_generated_regenerate() {
-    local m=third_party/mesa-26.2.1/src/imagination/csbgen g=driver/src/pvr/generated/csbgen/rogue h n
-    for h in "$g"/*.h; do
-      n=$(basename "$h" .h)
-      PYTHONDONTWRITEBYTECODE=1 python3 "$m/gen_pack_header.py" "$m/rogue/$n.xml" | cmp - "$h" || return 1
-    done
-  }
-  scope pvr
-  step "gen     driver/src/pvr/generated == Mesa's csbgen on third_party" pvr_generated_regenerate
+  # Every vendored file is the upstream file (third_party/*/UPSTREAM).
   upstream_files_unmodified() {
     local u
     for u in third_party/*/UPSTREAM; do
@@ -4066,51 +3997,7 @@ if command -v cc >/dev/null 2>&1; then
       { echo "blend_nir_rules.rs: not what gen_blend_nir_rules.py makes from MESA_PAN_TREE"; return 1; }
     echo "blend_nir_rules.rs == gen_blend_nir_rules.py on MESA_PAN_TREE"
   }
-  # pan_ref_diff.py and ref_cases.py without a Mesa tree: the committed
-  # pan_shc outputs (testdata/pan_shc-out) against the committed expect.json
-  # (exit 0), mutated copies of it (exit 1), the board's traces and the case
-  # list's syntax. The test asserts the 11 tests it plans.
-  pan_ref_diff_selftest() {
-    local out
-    out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 11 tests in ' || { echo "pan_ref_diff: not the 11 planned tests"; return 1; }
-  }
   scope mali
-  # sweep_passsets.py (sweep PASS sets across board records, corpus
-  # verdicts between revisions) on synthetic records; 25 planned tests.
-  sweep_passsets_selftest() {
-    local out
-    out=$(python3 -I tools/mali/test_sweep_passsets.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
-  }
-  # sweep-shrink-selftest.py (the --delta records ordered by run date, so
-  # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
-  sweep_shrink_selftest() {
-    local out
-    out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
-  }
-  # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
-  # test compares bir.rs with) on small tables written in the test: it reads
-  # the table's layout in full or fails naming the line; 7 planned tests.
-  valhall_src_info_selftest() {
-    local out
-    out=$(python3 -I tools/mali/test_valhall_src_info.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 7 tests in ' || { echo "valhall_src_info: not the 7 planned tests"; return 1; }
-  }
-  # route_cells.py (tools/mali/route.sh compare: the two landing rules of
-  # the product route, main -> tip) on synthetic rows; 8 planned tests.
-  route_cells_selftest() {
-    local out
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 8 tests in ' || { echo "route_cells: not the 8 planned tests"; return 1; }
-  }
   # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
   # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
   # nir_eval_const_opcode (its build-pan libraries, so under the pan_shc
@@ -4157,24 +4044,6 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
-  # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
-  # two points, cut from the shim's prints and normalised) on fbload_fbload's
-  # streams against copies normalised by hand (testdata/nir_refs), the
-  # committed fbload_fbload.nir.sha, and small dumps and streams; 19 planned
-  # tests.
-  nir_refs_selftest() {
-    local out
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -4
-    printf '%s\n' "$out" | grep -q '^Ran 19 tests in ' || { echo "nir_refs: not the 19 planned tests"; return 1; }
-  }
-  step "run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)" pan_ref_diff_selftest
-  step "run     mali route_cells self-test" route_cells_selftest
-  step "run     mali nir_refs self-test" nir_refs_selftest
-  step "run     mali sweep_passsets self-test" sweep_passsets_selftest
-  step "run     mali sweep_shrink self-test" sweep_shrink_selftest
-  step "run     mali valhall_src_info self-test" valhall_src_info_selftest
   if [ -n "${MESA_PAN_TREE:-}" ]; then
     step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
   else
@@ -4222,7 +4091,7 @@ if command -v cc >/dev/null 2>&1; then
   scope pvr drivers
   step "test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)" pvr_pool_tests
 else
-  queue_line "$(red "check.sh: no C compiler: the generated-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
+  queue_line "$(red "check.sh: no C compiler: the upstream-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
 
@@ -4293,8 +4162,9 @@ fi
 # The rows the check.rows files and the scripts' headers declare (`row:`,
 # `run:` and the scope, lanes, input key and needed file of its block;
 # tools/check_rows.py --blocks, issue #25328): a row that runs one script in
-# that script's header (`# gate-row:` lines), another in the check.rows of
-# the directory of what it checks. So a row is added, changed or removed
+# that script's header (`# gate-row:` lines; a row whose check is more than
+# one command is a script of its own under tools/gate/rows/), another in the
+# check.rows of the directory of what it checks. So a row is added, changed or removed
 # beside what it runs, and a helper the row needs is a script beside it. A change of a check.rows file runs the rows
 # whose block it changed (rows_changed_by_script). When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
@@ -4364,30 +4234,6 @@ if command -v python3 >/dev/null 2>&1; then
   else
     step "tools   cts-selftest.sh --list" bash tools/cts/cts-selftest.sh --list
   fi
-  # The licence audit, a row of its own (cts-selftest.sh check 25 ran it too
-  # until it went), so that a diff which reaches no `tools` path (a data file
-  # under tools/v3d, 7bd8a8e94) still meets it: every added or changed file is
-  # a tracked file the audit reads.
-  scope licence
-  step "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
-    python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided
-  scope tools
-  # tools/host-replay/selftest/selftest.sh: the replay glue against a stand-in
-  # sample (fake_sample.c), per GPU. A clean run must pass and a FAKE_BAD=1 run
-  # must be reported. It builds the library per GPU into its output directory
-  # (about 500 MB, 2 min on a warm host), removed when it passed; a failed
-  # run keeps it, for the logs it names. The directory is this row's own
-  # (mktemp): a fixed one, emptied when the row started, was removed under a
-  # running row by another check.sh in the checkout (issue #25435).
-  host_replay_selftest() {
-    local out
-    out=$(mktemp -d build/host-replay-selftest.XXXXXX) || return 1
-    no_board_env tools/host-replay/selftest/selftest.sh "$out" || { echo "check.sh: host-replay self-test failed; its files are kept in $out"; return 1; }
-    rm -rf "$out"
-  }
-  scope samples pvr vivante v3d
-  step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
-
   scope tools
   # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
   # tools/check_selftests.py prints them and each gets a row here, labelled
@@ -4422,7 +4268,6 @@ if command -v python3 >/dev/null 2>&1; then
   # yakogl-capi archive `cargo build -p yakogl-capi` above already built
   # (exported), and parses the PROCS table in src/gl/egl.rs (procaddress).
   scope tools pvr
-  step "tools   api_coverage.py self-test" python3 tools/api_coverage.py --self-test
   uses r:capi-debug
   step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
     --capi-artifact "$CAPI_ARCHIVE"
