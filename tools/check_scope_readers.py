@@ -5,6 +5,9 @@
 
 usage: python3 -I tools/check_scope_readers.py [--root <dir>] [--allow <file>] [--list]
 
+The row "scope map: every tracked file a row reads reaches the row" of
+tools/check.rows runs it (scope licence: every change).
+
 `tools/check.sh --changed <base>` runs the rows the changed paths reach
 through its path-to-scope map. A row that reads a tracked file the map does
 not send to it stays out of the gate of the pull request that changes the
@@ -49,17 +52,25 @@ What this checks, for every row:
             A whole-suite row narrowed to those targets (tests_narrow_row)
             reaches the path only when they include every target reading it.
 
-Each reader not reached is printed as
+Each reader not reached is printed once per file that names the path,
+however many rows read it through that file:
 
-  unreached: <row> reads <path>
+  unreached: <source> reads <path>
+             (named at <source>:<line>; <n> row(s): '<first row>' ...)
 
-and the exit status is 1. The allowlist (tools/check_scope_readers.allow)
-holds the pairs known today, one per line: `<row> reads <path>`, a TAB, and
-the issue or plan item that resolves it. An allowlisted pair is not a
-failure; an entry that is no longer an unreached reader is one (`stale:`),
-so the list only shrinks. An entry whose row this host's plan does not hold
-is stale too, unless the plan printed a `gap` (a host input is missing and
-rows are absent for that reason): then it is noted and not judged.
+<source> is the script, the test source or the check.sh function that names
+the path (`tools/check.sh <function>()`), or `the command of <row>` for a
+path the row's command names itself. The exit status is 1. The allowlist
+(tools/check_scope_readers.allow) holds the pairs known when the row came,
+one per line: `<source> reads <path>`, a TAB, and the issue or plan item
+that resolves it. A pair names the file that reads, not the row: one test
+target is run by a dozen whole-suite rows, and rows are regrouped and
+renamed, which must not turn a line stale or a known reader new. An
+allowlisted pair is not a failure; an entry that is no longer an unreached
+reader is one (`stale:`), so the list only shrinks. An entry whose source no
+row of this host's plan reads through is stale too, unless the plan printed
+a `gap` (a host input is missing and rows are absent for that reason): then
+it is noted and not judged.
 
 The reading of a script is textual, so a script that names a path without
 reading it (a pattern it greps for, an argument it gives the scope map) is
@@ -106,6 +117,8 @@ PATH_RUN = re.compile(r"/[A-Za-z0-9_./+-]{2,}|(?<![A-Za-z0-9_./+\-${])[A-Za-z0-9
 VAR_BEFORE = re.compile(r"\$\{?(\w+)\}?\"?$")
 CD = re.compile(r"(^\s*|[(;&|]\s*)cd\s+(?:--\s+)?\"?\$\{?(\w+)")
 WRITTEN = re.compile(r">\s*\"?$")
+COMMAND = "the row's command"
+LINE = re.compile(r":[0-9]+$")
 NOT_READ = re.compile(r"^not-read: (\S+) names (\S+)$")
 PY_TRIPLE = re.compile(r'''("""|\'\'\')(?:.|\n)*?\1''')
 FIXTURE_DIR = re.compile(r"(^|/)(testdata|fixtures)(/|$)")
@@ -187,16 +200,29 @@ class Row:
         # path (a file, or "<dir>/") -> the test targets of this row that read
         # it, or None when something other than a test target does
         self.readers = {}
-        self.where = {}  # path -> what names it, for the report
+        self.where = {}  # path -> {source: where it names the path}
 
     def read(self, path, where, target=None):
-        self.where.setdefault(path, where)
+        # every source that names the path, for the report (where) and the
+        # allowlist (source(): the file, without the line)
+        for w in ([where] if isinstance(where, str) else sorted(where)):
+            self.where.setdefault(path, {}).setdefault(self.source(w), w)
         if target is None:
             self.readers[path] = None
         elif path not in self.readers:
             self.readers[path] = {target}
         elif self.readers[path] is not None:
             self.readers[path].add(target)
+
+    def source(self, where):
+        """What an allowlist line names as the reader: the file (or the
+        check.sh function) that names the path, without its line; for a path
+        the row's command names, the row. Not the row otherwise: the same
+        test target or script is read by many rows, and their labels change
+        when the rows are regrouped."""
+        if where.startswith(COMMAND):
+            return "the command of " + self.label
+        return LINE.sub("", where)
 
 
 def plan_rows(root):
@@ -349,13 +375,20 @@ def target_reads(tree, target, cache):
     seen, todo = {}, [(root, root)]
     while todo:
         f, where = todo.pop()
-        if f in seen or f not in tree.files:
+        if f in seen:
+            seen[f].add(where)
             continue
-        seen[f] = where
+        if f not in tree.files:
+            continue
+        seen[f] = {where}
         if not f.endswith(".rs"):
             continue
         text = RS_COMMENT.sub("", tree.text(f))
-        todo.extend((g, f) for g in rs_pulled_in(tree, f, text))
+        for g in rs_pulled_in(tree, f, text):
+            if g in seen:
+                seen[g].add(f)
+            else:
+                todo.append((g, f))
         for m in RS_STRING.finditer(text):
             lit = m.group(1)
             if "/" not in lit.strip("/") and "." not in lit:
@@ -367,8 +400,11 @@ def target_reads(tree, target, cache):
                 c += "/"
             else:
                 continue
+            w = "%s:%d" % (f, text.count("\n", 0, m.start()) + 1)
             if c not in seen:
-                seen[c] = "%s:%d" % (f, text.count("\n", 0, m.start()) + 1)
+                seen[c] = {w}
+            elif not any(x.startswith(f + ":") or x == f for x in seen[c]):
+                seen[c].add(w)
     cache[target] = seen
     return seen
 
@@ -614,21 +650,26 @@ def main(argv):
             need.update(tree.dirs[p[:-1]] if p.endswith("/") else [p])
     reach.load(need)
 
-    unreached = {}  # pair text -> where the path is named
-    labels = set()
+    # "<source> reads <path>" -> [where the source names it, its rows, the
+    # dir detail]; seen: every source and path a row reads, reached or not
+    unreached, seen, sources = {}, set(), set()
     pairs = 0
     for row in rows:
-        labels.add(row.label)
         for p in sorted(row.readers):
             pairs += 1
             if listing:
-                print("reads: %s reads %s (%s)" % (row.label, p, row.where[p]))
+                print("reads: %s reads %s (%s)" % (row.label, p, "; ".join(sorted(row.where[p].values()))))
             bad = reach.unreached_files(p, row, row.readers[p])
-            if bad:
-                detail = "named at " + row.where[p]
-                if p.endswith("/"):
-                    detail += "; %d of its %d files, the first %s" % (len(bad), len(tree.dirs[p[:-1]]), bad[0])
-                unreached["%s reads %s" % (row.label, p)] = detail
+            for src, where in sorted(row.where[p].items()):
+                pair = "%s reads %s" % (src, p)
+                seen.add(pair)
+                sources.add(src)
+                if not bad:
+                    continue
+                got = unreached.setdefault(pair, [where, [], ""])
+                got[1].append(row.label)
+                if p.endswith("/") and not got[2]:
+                    got[2] = "; %d of its %d files, the first %s" % (len(bad), len(tree.dirs[p[:-1]]), bad[0])
 
     for decl, n in sorted(not_read.items(), key=lambda kv: kv[1]):
         if decl not in used:
@@ -643,27 +684,30 @@ def main(argv):
             allowed += 1
             continue
         fails += 1
+        where, labels, detail = unreached[pair]
         print("unreached: " + pair)
-        print("           (%s)" % unreached[pair])
+        print("           (named at %s; %d row(s): %s%s)" % (where, len(labels), "'%s'" % labels[0] +
+                                                            (" and %d more" % (len(labels) - 1) if labels[1:] else ""),
+                                                            detail))
     notes = 0
     for pair, (n, _) in sorted(entries.items(), key=lambda kv: kv[1][0]):
         if pair in unreached:
             continue
-        label = pair.rsplit(" reads ", 1)[0]
-        if label not in labels and gaps:
+        src = pair.rsplit(" reads ", 1)[0]
+        if src not in sources and gaps:
             notes += 1
-            print("note: allow line %d not judged here: this host's plan has %d gap(s) and no row '%s'" %
-                  (n, len(gaps), label))
+            print("note: allow line %d not judged here: this host's plan has %d gap(s) and no row reads through "
+                  "'%s'" % (n, len(gaps), src))
             continue
         fails += 1
-        why = "the path reaches the row, or the row no longer reads it" if label in labels else "no such row"
+        why = "the path reaches its rows now" if pair in seen else "no row reads it through that source"
         print("stale: allow line %d: %s (%s): remove the line" % (n, pair, why))
     print("check_scope_readers: %d row(s), %d reader(s), %d unreached (%d allowlisted), %d stale or malformed "
           "allow line(s), %d not judged" % (len(rows), pairs, len(unreached), allowed,
                                             fails - (len(unreached) - allowed), notes))
     if fails:
-        print("check_scope_readers: FAIL: name the path in the row's scope (path_scopes in %s), or make the row "
-              "read fixtures instead of the live file" % GATE)
+        print("check_scope_readers: FAIL: name the path in the rows' scope (the check.rows claim of the path, or "
+              "the `also` scopes of a test's gate line), or make the reader read fixtures instead of the live file")
         return 1
     return 0
 
