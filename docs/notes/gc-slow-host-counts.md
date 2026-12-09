@@ -8,8 +8,8 @@ Plan #328, item host-cost-baseline (issues #1204, #1106). Counts only, from
 the harness's GC cost mode (`tools/hostharness/glmark2/README.md`, "GC7000
 costs"; `FINDINGS-gc-costs.md`): no times, no FPS, no board. No code
 changed. Each fix of the plan cites its change against the **baseline**
-columns here and fills the **after** column; the X2 numbers
-(x2-gm-after) are set beside these. The sections after "Baseline" are
+columns here and fills the **after** column; board results
+are slice directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`, not figures here. The sections after "Baseline" are
 recounts; the latest, "At origin/main 8bd7cc04" (end of the note), has the
 figures after mip-one-kick, resolve-own-kick and gc-cache-skip.
 
@@ -115,11 +115,11 @@ Both values given. The notes are `gc-slow-terrain.md` (T),
 `gc-slow-shadow-refract.md` (SR) and `gc-slow-stream-diff.md` (SD).
 
 - **Terrain waits.** T predicts, for the board, 52 `frame_open` checks and
-  about 5 to 7 blocking waits plus 1 `finish()` (model, GPU timing). The
+  a few blocking waits plus 1 `finish()` (model, GPU timing). The
   harness's lag model counts a wait for every check of a pending kick: **46.2
   other** (40 + 5 + 1 + 0.2). Not a contradiction, a different quantity: the
-  lag count is the ceiling; the board's blocking waits are 5 to 7. After a
-  fix compare the lag count to the lag count, not to T's 5 to 7.
+  lag count is the ceiling; the board's blocking waits are fewer. After a
+  fix compare the lag count to the lag count, not to T's model.
 - **Terrain `finish()` before the tiled copy.** T: 1 a frame. Harness: 1.0
   (`call<gc_draw`). Matches.
 - **Terrain CPU bytes.** T: 512 KiB read and about 1 115 KiB written (the
@@ -217,12 +217,12 @@ rows it touches; list any other row that moved.
 
 - Times. A wait is at least one 1 ms poll on the board, but the lag model is
   the ceiling: a board whose GPU finishes a kick before the CPU checks it
-  pays fewer (T: 5 to 7 blocking waits for terrain against 46.2 here).
+  pays fewer (T's model gives far fewer blocking waits for terrain than the 46.2 here).
 - CPU loads and stores. `cache_invd` and `cache_flush` bytes stand for the
   passes; a change that only widens a loop (resolve-wide) moves nothing here.
 - Pixels. The draw box is an upper bound; coverage is a board matter.
-- The board: the X2's numbers (x2-gm-before, x2-gm-after) set ms a frame
-  beside these counts.
+- The board: ms a frame are not in this note; board results are the slice
+  directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`.
 
 ## After tiled-copy-rs (0a922ae2)
 
@@ -275,7 +275,7 @@ two RS blits (0.131 Mpx) are in the 800x600 chain starts' kicks
   cause is the lag model: the `finish()` used to complete every pending
   kick before the next chain start, and without it the 800x600 chain starts
   (3 a frame) find the kick before them pending. Not traced further. On the
-  board it is the blocking waits that count (T: 5 to 7), which this run does
+  board it is the blocking waits that count (T's model), which this run does
   not give; the lag count is the ceiling, and it rose by 2. Fixes that remove
   `record_level`'s waits (mip-one-kick, gc-frames-ring) should be compared to
   48.2, not 46.2.
@@ -297,7 +297,7 @@ two RS blits (0.131 Mpx) are in the 800x600 chain starts' kicks
 
 Plan #328, item tiled-depth (issue #1204). Host model figures, not board
 times: counts of what the counted frames would make the i.MX8MP's CPU pay
-its GPU. Board ms are in `x2-glmark2-slow-scenes.md`. No code changed. The tip
+its GPU. Board results are the slice directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`. No code changed. The tip
 is origin/main `8bd7cc04` (2026-11-10), which holds every fix of the table
 "What each fix should move" except resolve-wide (in review) and the ones
 that wait for `backend.rs` (rs-clear-wire, gc-frames-ring) or the board
@@ -431,8 +431,8 @@ texture`), 0 refused**; previous 1 and 0. Tiled copies: none.
 Plan #355, item session-a-predict (issues #1204, #1106, #15). **Every number
 in this section is host-derived: counts from the host harness and
 milliseconds computed from board figures cited here. None is a board
-measurement.** No X2 ms a frame exists yet (`x2-glmark2-slow-scenes.md`);
-session A (`gc-tiled-wire.md`, "Session A: the run sheet") measures them with
+measurement.** No board ms a frame is in this note (board results are the slice
+directories under `tools/cts/log/<date>-x2-glmark2-<sha8>/`); session A (`gc-tiled-wire.md`, "Session A: the run sheet") measures them with
 the knob off and on, and this section is what its numbers are read against.
 No code or test is committed with it.
 
@@ -537,9 +537,8 @@ Predicted change, a frame, **host-derived**:
   clears drawn as quads", its cost column) assumes, with the bytes counted
   once; up to 1.9 ms each if the read and the write both count. That rate is
   itself unmeasured (`gc-tiled-targets.md`, "0. Board probe: layouts and RS
-  rates"). For scale, the CPU copy of the same 1.92 MB took 12.3 to 12.9 ms on
-  the board (`gc-slow-terrain.md`, "Board cost" of the tiled copies, from
-  `imx8mp-frame-floor.md`, "Step 3 result"); the RS is expected well under it.
+  rates"). For scale, the CPU copy of the same 1.92 MB is far slower
+  (`gc-slow-terrain.md`, "Board cost" of the tiled copies); the RS is expected well under it.
   No kick is added, so the 0.03 to 0.08 ms of GPU overhead a kick
   (`gc-slow-stream-diff.md`, finding 3) does not move; the +132 words are noise
   against the 6 to 76 KB a frame the FE already fetches (the same note,
@@ -553,9 +552,9 @@ Predicted change, a frame, **host-derived**:
   upper end assumed a third hidden fragments, and put the range's width on
   the order; the model finds a fortieth, and the order is not the limit.
 - **Net: about -0.9 to +2.3 ms**, the sign set by the RS rate (about -14 to
-  +3 on the superseded range). Of a board frame of about 250 ms (`gc-slow-terrain.md`,
-  before plan #328's fixes) this is under 1 %: the knob cannot take terrain
-  off its GPU-shading bound (140 to 205 ms, the same note, rank 1).
+  +3 on the superseded range). Against a board frame (`gc-slow-terrain.md`,
+  before plan #328's fixes) this is small: the knob cannot take terrain
+  off its GPU-shading bound (the same note, rank 1).
 
 Reading rule for session A, terrain (D = ms a frame with the knob on minus off,
 same image otherwise; the knob switches W4 and W5 together, so D cannot
@@ -596,9 +595,8 @@ and no RS copy (0 tile-in, 0 copy back); the window's two draws stay linear
 knob combination). Kicks, waits and RS jobs are knob off's
 (`tests/gc_scene_kicks_tiled.rs:43`). Predicted change, **host-derived**:
 **0 ms** from the removed work, since the part of the
-frame that dominates is not touched: the CPU depth resolve is 350 to 1000 ms on
-the board by its own estimate (`gc-slow-shadow-refract.md`, cause 1, from the
-AM62P's 349 ms for 1.92 M texels), which nothing in W4, W5 or the no-colour arm removes
+frame that dominates is not touched: the CPU depth resolve is by far the largest
+share of a board frame (`gc-slow-shadow-refract.md`, cause 1), which nothing in W4, W5 or the no-colour arm removes
 (depth-sample-gc does, `gc-depth-sample.md`). Early depth does take the depth
 pass with the knob on; the cited range for it is 0 to 1 ms (`gc-tiled-targets.md`, "5. Early depth",
 shadow; `gc-slow-stream-diff.md`, finding 4).
@@ -670,7 +668,7 @@ dependency.
 
 ### Across the three scenes
 
-- Only terrain's D can be large: from about -14 to +3 ms of about 250. Shadow's
+- Only terrain's D can be large: from about -14 to +3 ms of a board frame. Shadow's
   and refract's frames are for depth-sample-gc, not this knob.
 - A D outside its stated bound is a finding about the model (a draw the host
   does not take, an RS rate, a stall), not about the knob: record the numbers
@@ -725,8 +723,8 @@ carry this section's byte-priced rows (item stale-figures).
   assumption of `gc-slow-stream-diff.md` finding 1 and `:225-226` ("at the low
   end the RS is no faster per byte than the quad's 1.9 GB/s, at the high end it
   is half the LPDDR4"), unmeasured until step 0 (iv) of `gc-tiled-targets.md`.
-  The only measured figure is the quad's 1.9 GB/s written, 1 981 us for 0.48
-  Mpx (`imx8mp-frame-floor.md`, "Step 3 result", as quoted there). A TS fill of
+  The only measured rate is the quad's, in `imx8mp-frame-floor.md`, "Step 3
+  result". A TS fill of
   7.7 KB to 30 KB costs 0.001 to 0.015 ms at the same rates, below 1 % of the
   bytes it replaces; it is not subtracted below.
 - What W7 to W9 reach: W8 and W9 apply to a **W4 shadow** (one 4-byte colour
@@ -782,9 +780,9 @@ W7 to W9 as wired reach the terrain pass only.
   pass's coverage is modelled in `gc-terrain-overdraw.md` (5637ecd2), so this
   is an upper bound, not a middle.
 - **Prediction, W7 to W9 after W4/W5: terrain 0.5 to 2.9 ms a frame faster**
-  (0.48 + 0 to 1.92 + 0.96). Of a board frame of about 250 ms
-  (`gc-slow-terrain.md`, before plan #328's fixes) that is 0.2 to 1.2 %. Rank 1
-  of that note, the GPU shading of the 9 passes (140 to 205 ms), is untouched.
+  (0.48 + 0 to 1.92 + 0.96). Against a board frame
+  (`gc-slow-terrain.md`, before plan #328's fixes) that is about 1 %. Rank 1
+  of that note, the GPU shading of the 9 passes, is untouched.
 - **If W10 and W11 then widen it to every offscreen colour target** (change 4
   of `gc-tiled-targets.md`, not W8 as wired): tilt_h's 1.92 MB and the four
   256x256 maps' 1.05 MB (0.26 each) join, 3.84 + 2.97 = 6.81 MB, **0.85 to 3.4
@@ -809,9 +807,9 @@ W7 to W9 as wired reach the terrain pass only.
   reads through it) W9's
   fill reaches it: 7.68 MB becomes a 30 KB TS fill, **0.96 to 3.84 ms**
   removed. That is the table's "fast clear of depth: shadow 7.5 ms" at the
-  quad's 3.9 ns a pixel. Against a shadow frame of 350 to 1000 ms of CPU depth
-  resolve (`gc-slow-shadow-refract.md`, cause 1) it is 0.1 to 1 %; the
-  TS-aware read of W12b (30 to 150 ms, "if the CPU resolve stays") is the gain
+  quad's 3.9 ns a pixel. Against a shadow frame dominated by the CPU depth
+  resolve (`gc-slow-shadow-refract.md`, cause 1) it is about 1 % or less; the
+  TS-aware read of W12b (`gc-depth-sample.md`, "if the CPU resolve stays") is the gain
   that matters, and is not W7 to W9's.
 
 ### Refract
@@ -824,8 +822,8 @@ W7 to W9 as wired reach the terrain pass only.
   (TILED: a copy of all 7.68 MB), **0 to 0.96-3.8 ms**. Net **-1.9 to +7.7 ms**.
   The tables' former "2.5 to 7.5 ms" was the same sum priced as a quad (7.5
   ms for 1.92 Mpx of colour and depth); at RS rates the loss side is wider.
-- Of a refract frame of about 500 ms (`gc-tiled-targets.md`) the gain is at
-  most 1.5 %; its dominant cost is the CPU depth resolve of shadow's cause.
+- Of a refract board frame (`gc-tiled-targets.md`) the gain is a
+  small share; its dominant cost is the CPU depth resolve of shadow's cause.
 
 ### Across the three scenes
 
@@ -839,7 +837,7 @@ W7 to W9 as wired reach the terrain pass only.
   does not move; the bytes-written page (page 3 v3, KiB written,
   `gc-slow-stream-diff.md`) falls by the bytes above (terrain as wired: 3.84
   MB, 3 750 KiB a frame).
-- Every gain is a small share of a frame of 250 to 1 000 ms. W8 is a step that
+- Every gain is a small share of a board frame. W8 is a step that
   W10 builds on, not a speed item by itself (as the order table says).
 - The RS rate and terrain's drawn-tile share are the inputs no board has
   measured. A fill of one 1600x1200 surface timed by RS (step 0 (iv) of
@@ -956,12 +954,12 @@ Estimated ms a frame (negative is faster), **host-derived**:
 
 - **Terrain: -0.3 to -6 ms, centre about -1.5.** The floor is 10 kick
   boundaries at 0.03 to 0.08 ms of GPU = 0.3 to 0.8 ms. The rest is the
-  starvation behind `frame_open`'s waits: `gc-slow-terrain.md` models 5 to 7
+  starvation behind `frame_open`'s waits: `gc-slow-terrain.md` models a few
   blocking waits a frame at 52 kicks, each followed by the 1.05 ms poll. At
   11 kicks and 4 slots I assume 3 to 5 of the 11 counted waits block, each
   up to 1.1 ms late: 0 to 5.5 ms. At 52 kicks the model's whole "one kick a
   chain" step was 7.1 ms and mip-one-kick took most of it, so nothing above
-  6 ms is expected. Of a frame of about 250 ms that is 0.1 to 2.4 %.
+  6 ms is expected. Of a terrain board frame that is a small share.
 - **Shadow: 0 ms** from the chain: no chain, no kick changes (the knob's own W12a depth-only draw is counted separately).
 - **Refract: -0.1 to +2.4 ms, sign not decided.** One kick boundary less is
   -0.03 to -0.08 ms. But the chain's GPU time (about 2.4 ms, above) now sits
@@ -969,7 +967,7 @@ Estimated ms a frame (negative is faster), **host-derived**:
   own kick runs while the CPU resolves (the resolve waits for the distance
   pass's kick only); with C5 the resolve's `wait_kick` covers the chain. If
   that overlap is real, the chain's 2.4 ms joins the critical path. Of a
-  frame of about 500 ms (`gc-tiled-targets.md`) that is under 0.5 %.
+  refract board frame (`gc-tiled-targets.md`) that is a small share.
 
 Assumptions: C1 to C3 stay as at `2be14a44` (a target change does not end
 the kick); the level draws need no flush beyond the `F07 F10 S St S` each
@@ -1104,9 +1102,9 @@ which.
 - No knob changes a CPU untile or copy byte in these frames: they are 0
   today. They change kicks (C5), RS jobs and RS bytes (W10, W11b).
 - No knob touches the dominant term: shadow's and refract's CPU depth resolve
-  (350 to 1000 ms by `gc-slow-shadow-refract.md` cause 1; depth-sample-gc and
-  W12) and terrain's 140 to 205 ms of fragment shading
-  (`gc-slow-terrain.md`). Every range above is under 3 % of a frame, so a
+  (`gc-slow-shadow-refract.md` cause 1; depth-sample-gc and
+  W12) and terrain's fragment shading
+  (`gc-slow-terrain.md`). Every range above is a small share of a frame, so a
   session A pair inside the spread is the expected answer, and the counters
   decide whether a knob did what it should.
 - To be checked when they exist: the knob-on rows of `gc_scene_kicks*.rs`
