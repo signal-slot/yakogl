@@ -220,8 +220,11 @@ paths. A directory claims the paths under it with a `check.rows` file
 (`scope: <words>`, and `paths: <globs>` for files in a directory others
 share, such as `tests/v3d_*`); a path takes the scopes of the nearest claim
 above it (`tools/check_rows.py --scopes`), and a path nobody claims reaches
-every row. Documents keep one rule in `path_scopes` of `tools/check.sh`:
-they reach every `tools` row (issue #25243), for the rows the reads record
+every row. Under `tools/`, the last claim of `tools/check.rows` takes every
+path the claims before it leave (scope `tools`), so a new tool reaches the
+tools rows, and a recorded row of another scope that reads it through the
+reads record below. Documents keep one rule in `path_scopes` of
+`tools/check.sh`: they reach every `tools` row (issue #25243), for the rows the reads record
 below does not answer for. On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit

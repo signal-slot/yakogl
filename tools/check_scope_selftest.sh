@@ -14,9 +14,9 @@
 # Nothing here is a copy of the map or a list of the tree's rows, so a new
 # row, test file or path edits nothing here (issue #25328). What it checks:
 # - the rules of the map that do not depend on the tree's rows: a shared
-#   layer and an unknown path reach every row, a new self-test the tools rows,
-#   a document the docs and tools rows (issue #25243), a test file the tests
-#   scope, and the tree key's reach;
+#   layer and an unknown path reach every row, a new tool and its self-test
+#   the tools rows, a document the docs and tools rows (issue #25243), a test
+#   file the tests scope, and the tree key's reach;
 # - for every row of the full plan, that a change of each file it names (a
 #   test target it runs, a path in its label) plans it
 #   (tools/check_row_reach.py, from YAKOGL_CHECK_PLAN=reach), and that each
@@ -80,14 +80,15 @@ want capi/assemble.cmake all
 want Cargo.toml all
 want tools/check.sh all
 want tools/land.sh all
-# a self-test no other line of the map claims reaches the tools rows (its
-# own row is one of them); the script it tests, unknown to the map, every row
+# a new tool and its self-test reach the tools rows (tools/check.rows'
+# last claim; a self-test's own row is one of them): a recorded row of
+# another scope that reads the tool is reached by the reads record
 want tools/some_new_tool_selftest.sh tools
 want tools/some-new-tool-selftest.sh tools
 want tools/check_pool_selftest.sh tools
 want tools/newdir/selftest.sh tools
-want tools/some_new_tool.sh all
-want tools/selftest_helper.sh all
+want tools/some_new_tool.sh tools
+want tools/selftest_helper.sh tools
 # it decides which test targets the whole-suite rows build
 want tools/check_live_tests.py all
 want tools/check_live_tests_selftest.py tools
