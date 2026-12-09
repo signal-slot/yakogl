@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+#
 # Self-test of imx8mp-gles3-acceptance.sh: a fake repository under
 # $TMPDIR with stub python tools, one all-pass case and one case per check
 # that must turn only that check to FAIL; Armadillo-X2 slices (alone, mixed with

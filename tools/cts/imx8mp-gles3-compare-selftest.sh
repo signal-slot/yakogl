@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# One of the tools/cts/imx8mp-gles3-*-selftest.sh that
+# tools/cts/cts-selftest.sh's gl3check rows do not run. Host only, no
+# board.
+# gate-row: row: tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map)
+# gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
+#
 # Selftest of imx8mp-gles3-compare.py: synthetic lists, the cause map, the entry map, the real table.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
