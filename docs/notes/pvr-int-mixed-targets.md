@@ -373,7 +373,7 @@ bit 63 (its `key >> 26 != 0` test at `:149` already does).
 A pixel has four 32-bit output registers (`mrt_layout::OUTPUT_REGS`,
 `register_layout`, `src/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
 `register_layout` and section 3's rule (`shc_mixed_out_layout`,
-`src/target_key.rs:90-117`) take a target's dwords in draw-buffer order, put
+`src/target_key.rs:283`) take a target's dwords in draw-buffer order, put
 one of two or more dwords on an even register, refuse one that ends past
 register 3, and never back-fill. So four RGBA8-class targets (one dword
 each) fit in registers 0-3, and a wider format takes a pair (RGBA16F, RG32,
@@ -407,17 +407,24 @@ layout are not held to the budget: `pvr::backend::int_targets_drawn` draws
 them with the later ones stored to tile buffers and loaded back by the
 end-of-tile program (`tests/pvr_int_spill.rs`).
 
-What the budget counts: the code reads the framebuffer's draw-buffer table
-and counts the attachments the draw buffers **write** (a slot is written
-when `i < num_draw_buf`, `draw_buf[i] >= 0` and its attachment is present);
-a slot that writes nothing before a written one, leading ones included,
-takes one register, as the end-of-tile emit's `out_shift` does. Slots after
-the last written one count nothing. That is the tree's fbo-db-default state
-(a fresh framebuffer's table is `COLOR_ATTACHMENT0, NONE, NONE, NONE`); the
-item `budget-db` of plan #368 was still in review when this was written, and
-`tests/es3_mrt4_budget_pvr.rs` does not yet pin a draw-buffer subset of a
-four-attachment framebuffer, so the counting rule above is the code's, not a
-pinned one.
+What the budget counts (`pvr_output_budget_ok`, `src/gl/framebuffer.rs:1090`,
+called at `:1031`): the code reads the framebuffer's draw-buffer table and
+counts the attachments the draw buffers **write** (a slot is written when
+`i < num_draw_buf`, `draw_buf[i] >= 0` and its attachment is present); a slot
+that writes nothing before a written one, leading ones included, takes one
+register, as the end-of-tile emit's `out_shift` does. Slots after the last
+written one count nothing, and a list that does not reach the fourth slot is
+not held to the budget. That is the tree's fbo-db-default state (a fresh
+framebuffer's table is `COLOR_ATTACHMENT0, NONE, NONE, NONE`), so four
+attached RGBA16F are COMPLETE until `glDrawBuffers` names all four.
+
+Pinned by `tests/es3_mrt4_budget_pvr.rs`
+`budget_counts_the_attachments_the_draw_buffers_name` (`:1060`: RGBA16F x4
+with the default list is COMPLETE, `glDrawBuffers(4, ..)` makes it
+UNSUPPORTED, `glDrawBuffers(3, ..)` COMPLETE again, four again UNSUPPORTED),
+with `over_budget_framebuffer_statuses` (`:1028`, every `OVER` row's status)
+and `lifted_mixes_are_drawn_spilled` (`:1368`) for the rows the budget lift
+completes.
 
 **The budget lift (plan #325 item mrt4-budget-lift, inv-mrt4-budget step
 4).** A four-target **mix** past the registers is no longer
