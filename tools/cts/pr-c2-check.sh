@@ -36,13 +36,13 @@ for f in "$LOGDIR"/*-pr-*/*.log; do
     rec=$(basename "$(dirname "$f")")/$(basename "$f")
     if [ -z "$off" ]; then
         if out=$(python3 -I "$TOOL" --expect stop "$f" 217 175 2>/dev/null) &&
-            ! printf '%s\n' "$out" | grep -q '^pr-verdict: forcedpr PASS'; then
+            ! grep -q '^pr-verdict: forcedpr PASS' <<<"$out"; then
             off=$rec
         fi
     fi
     if [ -z "$on" ]; then
         if out=$(python3 -I "$TOOL" --expect pr "$f" 217 2>/dev/null) &&
-            printf '%s\n' "$out" | grep -Eq '^pr-verdict: forcedpr PASS .*partial_renders=([1-9][0-9]*) recoveries=0$'; then
+            grep -Eq '^pr-verdict: forcedpr PASS .*partial_renders=([1-9][0-9]*) recoveries=0$' <<<"$out"; then
             on=$rec
         fi
     fi

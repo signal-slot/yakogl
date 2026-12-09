@@ -19,7 +19,7 @@ a=("$@")
 if [ ${#a[@]} -ge 3 ] && [ -f "${a[0]}" ]; then
 	have=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "${a[0]}")
 	for l in "${a[@]:2}"; do
-		if ! printf '%s\n' "$have" | grep -qxF -- "$l"; then
+		if ! grep -qxF -- "$l" <<<"$have"; then
 			echo "pi5-deqp-images: unknown image label $l (the table has: $(echo $have))" >&2
 			exit 2
 		fi

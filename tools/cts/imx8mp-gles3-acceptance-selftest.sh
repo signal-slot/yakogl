@@ -138,7 +138,7 @@ print("with the ROADMAP.md draft above")
 sys.exit(1)
 PYEOF
 out=$(sh "$ACC" "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c3 FAIL .*report exit 1: entry 7 has no record$'; then
+if grep -q '^c3 FAIL .*report exit 1: entry 7 has no record$' <<<"$out"; then
 	echo "ok   c3 FAIL names report.py's problem line"
 else
 	echo "FAIL c3 problem line"; printf '%s\n' "$out" | grep '^c3'; BAD=$((BAD + 1))
@@ -258,16 +258,16 @@ printf 'measured on the Armadillo-X2\n%s\n' "$X2L" >"$R/tools/cts/log/2026-11-13
 ARGS="--commit 0123abcd"
 run_case "x2-<sha8> slice found with --commit <sha8> beside the Verdin one" 0 ""
 out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c1 ok .*(2 slice dirs, 1 measured on the Armadillo-X2)$' &&
-	printf '%s\n' "$out" | grep -q '^slice 2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31: measured on the Armadillo-X2$' &&
-	printf '%s\n' "$out" | grep -q '^slice 2026-11-12-imx8mp-gles3-0123abcd-rows01-13: measured on the Verdin$'; then
+if grep -q '^c1 ok .*(2 slice dirs, 1 measured on the Armadillo-X2)$' <<<"$out" &&
+	grep -q '^slice 2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31: measured on the Armadillo-X2$' <<<"$out" &&
+	grep -q '^slice 2026-11-12-imx8mp-gles3-0123abcd-rows01-13: measured on the Verdin$' <<<"$out"; then
 	echo "ok   x2-<sha8> and Verdin slices both found, each labelled with its board"
 else
 	echo "FAIL x2-<sha8> labelling"; printf '%s\n' "$out"; BAD=$((BAD + 1))
 fi
 ARGS="--commit x2-0123abcd"
 out=$(sh "$ACC" --commit x2-0123abcd "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c1 ok .*(1 slice dirs, 1 measured on the Armadillo-X2)$' && ! printf '%s\n' "$out" | grep -q 'on the Verdin'; then
+if grep -q '^c1 ok .*(1 slice dirs, 1 measured on the Armadillo-X2)$' <<<"$out" && ! grep -q 'on the Verdin' <<<"$out"; then
 	echo "ok   --commit x2-<sha8> reads only the X2 slices"
 else
 	echo "FAIL --commit x2-<sha8>"; printf '%s\n' "$out"; BAD=$((BAD + 1))
@@ -313,7 +313,7 @@ for d, lo, hi, board in ((sys.argv[2], 0, 67, 'imx8mp'), (sys.argv[3], 67, 133, 
                 f.write('%d\t%s\t1\t1\t0\t0\t0\t0\t-\n' % (i, e))
 PYEOF
 out=$(sh "$ACC" "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c1 ok 133 entries with a record: OK (2 slice dirs, 1 measured on the Armadillo-X2)$'; then
+if grep -q '^c1 ok 133 entries with a record: OK (2 slice dirs, 1 measured on the Armadillo-X2)$' <<<"$out"; then
 	echo "ok   the real merge tool accepts a mixed Verdin + X2 tree (c1)"
 else
 	echo "FAIL real merge on a mixed tree"; printf '%s\n' "$out"; BAD=$((BAD + 1))
@@ -333,7 +333,7 @@ V=${V/2026-11-16/2026-11-14}
 X=${X/2026-11-16/2026-11-20}
 printf 'measured on the Armadillo-X2 (tools/board.sh x2, crash-route kexec)\n' >>"$X/README.md"
 out=$(sh "$ACC" --date 2026-11-14 --commit 0123abcd "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c1 ok 133 entries' && ! printf '%s\n' "$out" | grep -q '^c3 FAIL'; then
+if grep -q '^c1 ok 133 entries' <<<"$out" && ! grep -q '^c3 FAIL' <<<"$out"; then
 	echo "ok   --date 2026-11-14 with an X2 slice dated 2026-11-20: c1 ok, c3 ok"
 else
 	echo "FAIL mixed dates"; printf '%s\n' "$out"; BAD=$((BAD + 1))

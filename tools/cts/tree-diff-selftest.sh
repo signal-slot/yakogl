@@ -32,7 +32,7 @@ check() {
     out=$(python3 -I "$TD" "${args[@]}" 2>&1)
     rc=$?
     for w in "$@"; do
-        printf '%s\n' "$out" | grep -qF -- "$w" || miss+="${miss:+; }MISSING \"$w\""
+        grep -qF -- "$w" <<<"$out" || miss+="${miss:+; }MISSING \"$w\""
     done
     if [ "$rc" -eq "$want" ] && [ -z "$miss" ]; then
         ok "$label (exit $rc)"

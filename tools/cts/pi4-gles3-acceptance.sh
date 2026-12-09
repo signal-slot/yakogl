@@ -98,7 +98,7 @@ else
 	if [ $c1_rc -eq 0 ]; then
 		line 1 PASS "$(printf '%s\n' "$c1_out" | tail -1)"
 	else
-		c1_why=$(printf '%s\n' "$c1_out" | sed -n 's/^FAIL: //p' | head -1)
+		c1_why=$(sed -n '/^FAIL: /{s///p;q;}' <<<"$c1_out")
 		[ -n "$c1_why" ] || c1_why=$(printf '%s\n' "$c1_out" | tail -1)
 		printf '%s\n' "$c1_out" >&2
 		line 1 FAIL "$c1_why"
@@ -113,8 +113,8 @@ c2_want=$(awk '{ gsub(/^[ \t]+|[ \t]+$/, "") } !/^[ \t]*(#|$)/ { n++ } END { pri
 c2_out=$(python3 -I "$HERE/check-gles3-tree.py" --mustpass "$c2_mustpass" "$TREE" 2>&1)
 c2_rc=$?
 c2_last=$(printf '%s\n' "$c2_out" | tail -1)
-if printf '%s\n' "$c2_last" | grep -Eq \
-	": [0-9]+ images, $c2_want matched once, 0 not matched, 0 matched more than once, 0 empty images$" &&
+if grep -Eq \
+	": [0-9]+ images, $c2_want matched once, 0 not matched, 0 matched more than once, 0 empty images$" <<<"$c2_last" &&
 	[ $c2_rc -eq 0 ]; then
 	line 2 PASS "$c2_last"
 else
@@ -137,9 +137,9 @@ if [ "$c3_top" != "$(cd "$ROOT" && pwd -P)" ]; then
 else
 	c3_out=$(cd "$ROOT" && python3 -I "$HERE/../release/redaction-scan.py" HEAD 2>&1)
 fi
-if ! printf '%s\n' "$c3_out" | grep -Eq '^redaction-scan: .*, [0-9]+ files '; then
+if ! grep -Eq '^redaction-scan: .*, [0-9]+ files ' <<<"$c3_out"; then
 	printf '%s\n' "$c3_out" >&2
-	line 3 FAIL "redaction-scan.py HEAD did not run in $ROOT: $(printf '%s\n' "$c3_out" | head -1)"
+	line 3 FAIL "redaction-scan.py HEAD did not run in $ROOT: $(head -1 <<<"$c3_out")"
 else
 	c3_n=$(printf '%s\n' "$c3_out" | grep -c 'pi4-gles3' || true)
 	if [ "$c3_n" -eq 0 ]; then

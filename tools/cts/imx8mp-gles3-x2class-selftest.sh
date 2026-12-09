@@ -72,7 +72,7 @@ ok "unproven: no record (e6)" '[ "$(cls 6)" = unproven ] && [ "$(col 6 6)" = n/a
 ok "watchdog with a begun-no-end case (e7)" '[ "$(cls 7)" = watchdog ] && [ "$(col 7 6)" = begun-no-end ]'
 ok "kind 9 record (<=32 cases) is clean (e9)" '[ "$(cls 9)" = clean ] && [ "$(col 9 2)" = 10 ] && [ "$(col 9 3)" = 10 ]'
 ok "sequence verdict ok on a clean end" '[ "$(col 0 6)" = ok ]'
-ok "a reason is the last column" '[ -n "$(col 0 8)" ] && [ "$(printf "%s\n" "$out" | head -1 | awk -F"\t" "{print NF}")" = 8 ]'
+ok "a reason is the last column" '[ -n "$(col 0 8)" ] && [ "$(printf "%s\n" "$out" | awk -F"\t" "NR == 1 {print NF}")" = 8 ]'
 
 out=$(python3 -I "$tool" $T --scan "$tmp/scan.txt" "$tmp/s1")
 ok "console scan: recoveries > 0 makes e8 gpu-reset" '[ "$(cls 8)" = gpu-reset ]'

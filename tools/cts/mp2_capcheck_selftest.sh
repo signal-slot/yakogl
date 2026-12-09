@@ -10,7 +10,7 @@ PY="python3 -I"
 TOOL="$HERE/mp2-capcheck.py"
 fail=0
 ck() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2' want '$3'"; fail=1; fi; }
-has() { if printf '%s\n' "$2" | grep -qxF -- "$3"; then echo "ok   $1"; else echo "FAIL $1: no line '$3' in:"; printf '%s\n' "$2"; fail=1; fi; }
+has() { if grep -qxF -- "$3" <<<"$2"; then echo "ok   $1"; else echo "FAIL $1: no line '$3' in:"; printf '%s\n' "$2"; fail=1; fi; }
 
 G=dEQP-GLES2.functional
 printf '%s\n' '# shard 7' "$G.a.one" "$G.a.two" "$G.a.three" "$G.b.four" > "$T/shard.txt"

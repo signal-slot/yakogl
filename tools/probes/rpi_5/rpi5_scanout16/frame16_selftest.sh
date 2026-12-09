@@ -11,6 +11,18 @@
 # verdicts.sh: the good log must exit 0 (PASS), the log with a readback FAIL
 # 3 and the log with a missing line 1. Last line:
 # "frame16_selftest: N checks, 0 failed"; exit 0. No cc: a gap, exit 77.
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 cd "$(dirname "$0")/../../../.." || exit 1
 cc=${CC:-cc}
 dir=tools/probes/rpi_5/rpi5_scanout16
@@ -58,7 +70,7 @@ verdict() { # <log> <expected exit> <expected text>
     return
   fi
   vchecks=$((vchecks + 1))
-  if ! printf '%s\n' "$vout" | grep -q "$3"; then
+  if ! grep_text "$vout" -q "$3"; then
     echo "FAIL verdicts.sh $1: no '$3' in:"
     printf '%s\n' "$vout"
     bad=$((bad + 1))

@@ -23,7 +23,7 @@ expect_fail() {
 	shift 3
 	out=$(python3 -I "$lint" "$@" "$f" 2>&1)
 	rc=$?
-	if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -q -- "$pat"; then
+	if [ "$rc" -eq 1 ] && grep -q -- "$pat" <<<"$out"; then
 		ok "$name"
 	else
 		bad "$name (rc $rc, wanted 1 and /$pat/)"
@@ -126,7 +126,7 @@ else
 	bad "mp2-standalone.cmd is clean (rc $rc)"
 	printf '%s\n' "$out" | sed 's/^/     /'
 fi
-if printf '%s\n' "$out" | grep -q 'CONFIG_SYS_CBSIZE 1024 (default 1024 (stm32mp25)'; then
+if grep -q 'CONFIG_SYS_CBSIZE 1024 (default 1024 (stm32mp25)' <<<"$out"; then
 	ok "CBSIZE 1024 reported with its source"
 else
 	bad "CBSIZE report"

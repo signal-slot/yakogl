@@ -62,7 +62,7 @@ check_wants() {
   for i in "${!want_paths[@]}"; do
     checks=$((checks + 1))
     # the line of this path: its first word, not a longer path that ends with it
-    line=$(printf '%s\n' "$got" | awk -v p="${want_paths[$i]}" '$1 == p { print; exit }')
+    line=$(awk -v p="${want_paths[$i]}" '$1 == p { print; exit }' <<<"$got")
     if [ "${line#"${want_paths[$i]} "}" != "${want_scopes[$i]}" ]; then
       echo "FAIL ${want_paths[$i]}: scope '${line#"${want_paths[$i]} "}', expected '${want_scopes[$i]}'"
       fails=$((fails + 1))
@@ -297,7 +297,7 @@ plan() {
 expect() {
   local label=$1 pattern=$2 out=$3
   checks=$((checks + 1))
-  printf '%s\n' "$out" | grep -qE "$pattern" || { echo "FAIL $label: no line matches '$pattern'"; fails=$((fails + 1)); }
+  grep -qE "$pattern" <<<"$out" || { echo "FAIL $label: no line matches '$pattern'"; fails=$((fails + 1)); }
 }
 # same <label> <want lines> <got lines>: the two sets of lines are equal; a
 # failure names each line one side lacks. The checks below compare rows by
@@ -359,7 +359,7 @@ expect "v3d: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-s
 # flag the clippy rows stay (the checks above).
 out=$(cat "$pl/noclippy")
 checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE '^(plan|gap) +clippy' || { echo "FAIL --no-clippy: a clippy row is planned"; fails=$((fails + 1)); }
+! grep -qE '^(plan|gap) +clippy' <<<"$out" || { echo "FAIL --no-clippy: a clippy row is planned"; fails=$((fails + 1)); }
 expect "--no-clippy: the v3d clippy row is left out" '^left  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table ' "$out"
 expect "--no-clippy: its test row stays" '^plan  test +host-test,gpu-v3d' "$out"
 expect "--no-clippy: counted apart" ', [1-9][0-9]* clippy rows left to the nightly,' "$out"
@@ -443,14 +443,14 @@ done
 out=$(cat "$pl/nozephyr")
 expect "stm32mp257f_dk without ZEPHYR_WS: the zephyr images gap" "^gap   zephyr images: no west workspace at ZEPHYR_WS=''" "$out"
 checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE '^(plan|ok) +zephyr  stm32mp257f_dk' ||
+! grep -qE '^(plan|ok) +zephyr  stm32mp257f_dk' <<<"$out" ||
   { echo "FAIL stm32mp257f_dk without ZEPHYR_WS: an image row is planned"; fails=$((fails + 1)); }
 # its GPU row's host check: the gate_st.sh self-test (no Mesa tree), planned
 # on a change of the script; the script's hwdb and golden checks need
 # MESA_ETNA_TREE, which no runner's layout has, so they are no rows
 out=$(plan tools/vivante/gate_st.sh)
 checks=$((checks + 1))
-! printf '%s\n' "$out" | grep -qE 'gate_st\.sh (hwdb|golden)' ||
+! grep -qE 'gate_st\.sh (hwdb|golden)' <<<"$out" ||
   { echo "FAIL gate_st: a row runs a check that needs MESA_ETNA_TREE"; fails=$((fails + 1)); }
 expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh$' "$out"
 expect "gate_st: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
@@ -504,7 +504,7 @@ expect "a shared layer: the path is named" '^      every row: src/gl/draw.rs$' "
 # with CONFIGS narrowed to a set without `precompiled-shaders`, the
 # no-compiler rows (not CONFIGS rows) still run, so the table row is planned,
 # once and before them.
-line_of() { printf '%s\n' "$2" | grep -nxF -m1 "$1" | cut -d: -f1; }
+line_of() { grep -nxF -m1 "$1" <<<"$2" | cut -d: -f1; }
 order() {
   local label=$1 first=$2 second=$3 out=$4 a b
   checks=$((checks + 1))
@@ -586,7 +586,7 @@ planned "tests: the licence rows" "$licence_rows" "$tests_plan"
 # spaces: a label pads its kind to eight columns (`tools   check.sh ...`), and
 # a pattern with one space too few matches no row at all.
 not_for_tests='^plan +((zephyr|cc|run|check) |tools +(tools/)?(check|board)|clippy +yakogl-)'
-if printf '%s\n' "$tests_plan" | grep -qE "$not_for_tests"; then
+if grep -qE "$not_for_tests" <<<"$tests_plan"; then
   echo "FAIL tests: an image, driver, cc, run, check or tool row is planned"; fails=$((fails + 1))
 fi
 checks=$((checks + 1))
@@ -652,7 +652,7 @@ expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out
 # the rows are the plan's, the paths are the files the rows name.
 reach_plan=$(cat "$pl/listing")
 checks=$((checks + 1))
-if ! printf '%s\n' "$reach_plan" | grep -q $'^plan  .*\treach '; then
+if ! grep -q $'^plan  .*\treach ' <<<"$reach_plan"; then
   echo "FAIL YAKOGL_CHECK_PLAN=reach: no plan line says what reaches its row"; fails=$((fails + 1))
 fi
 # A change of each file a row names (a test target it runs, a tracked path in
@@ -780,13 +780,13 @@ expect "rows, a claim removed: not every row" "^skip  test    host-test,gpu-powe
 checks=$((checks + 1))
 claim_now=$(tools/check.sh --scope-of "$claim_path" | cut -d' ' -f2-)
 for w in $claim_now; do
-  printf '%s\n' "$out" | grep -qE "^check.sh: --changed HEAD: .*scopes: (.* )?$w( |$)" ||
+  grep -qE "^check.sh: --changed HEAD: .*scopes: (.* )?$w( |$)" <<<"$out" ||
     { echo "FAIL rows, a claim removed: the scope $w the path has now is not reached"; fails=$((fails + 1)); }
 done
 out=$(cat "$pl/rows.row_changed")
 expect "rows, a row block changed: one row changed" "^check.sh: tools/check.sh and the check.rows files changed the definition of 1 row\(s\)" "$out"
 checks=$((checks + 1))
-printf '%s\n' "$out" | grep -qxF "plan  ${first_block[2]}" ||
+grep -qxF "plan  ${first_block[2]}" <<<"$out" ||
   { echo "FAIL rows, a row block changed: the row '${first_block[2]}' is not planned"; fails=$((fails + 1)); }
 expect "rows, a row block changed: no scope is reached" "^check.sh: --changed HEAD: 1 path\(s\), scopes: none\$" "$out"
 expect "rows, a row block changed: not every row" "^skip  test    host-test,gpu-powervr$" "$out"

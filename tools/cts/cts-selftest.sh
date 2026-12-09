@@ -79,7 +79,7 @@ conf_bad() { # <fixture> <symbol> [extra args]: must fail, naming the symbol
     cout=$(python3 "$HERE/check-deqp-images.py" --config "$CONF_DIR/$f" "$@" 2>&1)
     if [ $? -eq 0 ]; then
         bad "config $f: should FAIL, but the check passed it"
-    elif printf '%s\n' "$cout" | grep -q "$sym"; then
+    elif grep -q "$sym" <<<"$cout"; then
         ok "config $f: refused, the message names $sym"
     else
         bad "config $f: failed but did not name $sym; said: $cout"
@@ -126,7 +126,7 @@ gmscase() {
     local name=$1 file=$2 want=$3 word=$4 out rc
     out=$(python3 -I "$GMS" "$GMD/$file" 2>&1)
     rc=$?
-    if [ "$rc" -eq "$want" ] && printf '%s\n' "$out" | grep -q -- "$word"; then
+    if [ "$rc" -eq "$want" ] && grep -q -- "$word" <<<"$out"; then
         ok "$name: exit $rc, output has '$word'"
     else
         bad "$name: exit $rc (want $want), output lacks '$word'"
@@ -172,7 +172,7 @@ malicheck() {
     echo
     echo "== $1. $2"
     if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
-       && ! printf '%s\n' "$out" | grep -Eq '^ *(FAIL|XFAIL)' \
+       && ! grep -Eq '^ *(FAIL|XFAIL)' <<<"$out" \
        && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
         said=$(printf '%s\n' "$out" | sed -n "s/^$name: \([0-9]*\) checks passed\$/\1/p")
         if [ -n "$said" ] && [ "$said" != "$n" ]; then
@@ -184,7 +184,7 @@ malicheck() {
         fi
     else
         bad "$2 failed or did not pass at least $3 checks (ok lines: $(printf '%s\n' "$out" | grep -c '^ *ok '))"
-        printf '%s\n' "$out" | grep -E 'FAIL' | head -3 | sed 's/^/        | /'
+        grep -m3 -E 'FAIL' <<<"$out" | sed 's/^/        | /'
         printf '%s\n' "$out" | tail -3 | sed 's/^/        | /'
     fi
 }
@@ -198,7 +198,7 @@ es2gate() { # number, script, floor of the ok-line count
     echo
     echo "== $1. $2"
     if out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/$2" 2>&1) \
-       && ! printf '%s\n' "$out" | grep -Eq '^ *FAIL' \
+       && ! grep -Eq '^ *FAIL' <<<"$out" \
        && n=$(printf '%s\n' "$out" | grep -c '^ *ok ') && [ "$n" -ge "$3" ]; then
         ok "$2: $n cases passed, no FAIL"
     else
@@ -252,8 +252,8 @@ for want in "assignment to this is not lowered yet" \
     esac
 done
 # the per-construct split: one message, two tokens
-if printf '%s\n' "$rout" | grep -qE '^ +1 +\.$' &&
-   printf '%s\n' "$rout" | grep -qE '^ +1 +\[\]$'; then
+if grep -qE '^ +1 +\.$' <<<"$rout" &&
+   grep -qE '^ +1 +\[\]$' <<<"$rout"; then
     ok  "refusals: splits one message by construct (. and [])"
 else
     bad "refusals: did NOT split by construct -- the token was lost again"
@@ -322,10 +322,10 @@ for t in am62p-gles3-tree.txt pi4-gles3-tree.txt imx8mp-gles3-tree.txt; do
     gout=$(python3 -I "$HERE/check-gles3-tree.py" "$HERE/$t" 2>&1)
     grc=$?
     gline=$(printf '%s\n' "$gout" | grep '^check-gles3-tree: ')
-    if [ "$grc" -eq 0 ] && printf '%s\n' "$gline" | grep -q ' 42810 matched once, 0 not matched, 0 matched more than once, 0 empty images$'; then
+    if [ "$grc" -eq 0 ] && grep -q ' 42810 matched once, 0 not matched, 0 matched more than once, 0 empty images$' <<<"$gline"; then
         ok "$t: ${gline#check-gles3-tree: }"
     else
-        bad "$t: rc $grc; $(printf '%s\n' "$gout" | grep -E 'FAIL|^check-gles3-tree: ' | head -3 | paste -sd';' -)"
+        bad "$t: rc $grc; $(grep -m3 -E 'FAIL|^check-gles3-tree: ' <<<"$gout" | paste -sd';' -)"
     fi
 done
 }
@@ -358,7 +358,7 @@ iok=$(printf '%s\n' "$iout" | grep -c '^  ok ')
 if [ "$irc" -eq 0 ] && [ "$iok" -ge "$IMAGES_SELFTEST_CHECKS" ]; then
     ok "images-selftest.sh: $iok checks passed"
 else
-    bad "images-selftest.sh: rc $irc, $iok ok, at least $IMAGES_SELFTEST_CHECKS wanted; $(printf '%s\n' "$iout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "images-selftest.sh: rc $irc, $iok ok, at least $IMAGES_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$iout" | paste -sd';' -)"
 fi
 }
 check_20b() {
@@ -380,7 +380,7 @@ dok=$(printf '%s\n' "$dout" | grep -c '^  ok ')
 if [ "$drc" -eq 0 ] && [ "$dok" -ge "$DEPS_SELFTEST_CHECKS" ]; then
     ok "deps-selftest.sh: $dok checks passed"
 else
-    bad "deps-selftest.sh: rc $drc, $dok ok, at least $DEPS_SELFTEST_CHECKS wanted; $(printf '%s\n' "$dout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "deps-selftest.sh: rc $drc, $dok ok, at least $DEPS_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$dout" | paste -sd';' -)"
 fi
 }
 check_20c() {
@@ -401,7 +401,7 @@ t6r_ok=$(printf '%s\n' "$t6r_out" | grep -c '^ok ')
 if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -ge "$T6_RUN_SELFTEST_CHECKS" ]; then
     ok "t6-deqp-run-selftest.sh: $t6r_ok checks passed"
 else
-    bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok ok, at least $T6_RUN_SELFTEST_CHECKS wanted; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
+    bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok ok, at least $T6_RUN_SELFTEST_CHECKS wanted; $(grep -m3 '^FAIL' <<<"$t6r_out" | paste -sd';' -)"
 fi
 }
 check_20d() {
@@ -422,7 +422,7 @@ t6c_ok=$(printf '%s\n' "$t6c_out" | grep -c '^ok ')
 if [ "$t6c_rc" -eq 0 ] && [ "$t6c_ok" -ge "$T6_ROW_SELFTEST_CHECKS" ]; then
     ok "t6-console-row-selftest.sh: $t6c_ok checks passed"
 else
-    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok ok, at least $T6_ROW_SELFTEST_CHECKS wanted; $(printf '%s\n' "$t6c_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
+    bad "t6-console-row-selftest.sh: rc $t6c_rc, $t6c_ok ok, at least $T6_ROW_SELFTEST_CHECKS wanted; $(grep -m3 '^FAIL' <<<"$t6c_out" | paste -sd';' -)"
 fi
 }
 check_21() {
@@ -556,7 +556,7 @@ for want in "[build] <default>          10.00      9.80     -0.20    -2.0%" \
         *)         bad  "gm-diff: MISSING \"$want\"" ;;
     esac
 done
-if printf '%s\n' "$dout" | grep -F '[build] <default>' | grep -qF '*'; then
+if grep -qF '*' <<<"$(grep -F '[build] <default>' <<<"$dout")"; then
     bad "gm-diff: a 2% move was marked"
 else
     ok "gm-diff: a 2% move is not marked"
@@ -780,7 +780,7 @@ laout=$(python3 -I "$LA" --self-test 2>&1)
 larc=$?
 lapass=$(printf '%s\n' "$laout" | grep -c '^ok ')
 if [ "$larc" -eq 0 ] && [ "$lapass" -gt 0 ] &&
-   printf '%s\n' "$laout" | grep -q '^self-test: passed'; then
+   grep -q '^self-test: passed' <<<"$laout"; then
     ok "license_audit.py --self-test: $lapass fixture check(s) passed"
 else
     bad "license_audit.py --self-test: exit $larc, $lapass ok line(s)"
@@ -862,7 +862,7 @@ csok=$(printf '%s\n' "$csout" | grep -c '^  ok ')
 if [ "$csrc" -eq 0 ] && [ "${csok:-0}" -ge "$IMX8MP_SCAN_SELFTEST_CHECKS" ]; then
     ok "imx8mp-console-scan-selftest.sh: $csok checks passed"
 else
-    bad "imx8mp-console-scan-selftest.sh: rc $csrc, $csok ok, at least $IMX8MP_SCAN_SELFTEST_CHECKS wanted; $(printf '%s\n' "$csout" | grep 'FAIL' | head -3 | paste -sd';' -)"
+    bad "imx8mp-console-scan-selftest.sh: rc $csrc, $csok ok, at least $IMX8MP_SCAN_SELFTEST_CHECKS wanted; $(grep -m3 'FAIL' <<<"$csout" | paste -sd';' -)"
 fi
 }
 check_31() {
@@ -977,7 +977,7 @@ pl_rc=$?
 if [ "$pl_rc" -eq 0 ]; then
     ok "check-pi4-gles3-log.py --self-test: $(printf '%s\n' "$pl_out" | grep -Eo '[0-9]+ of [0-9]+ cases ok' | tail -1)"
 else
-    bad "check-pi4-gles3-log.py --self-test failed: $(printf '%s\n' "$pl_out" | grep FAIL | head -3 | paste -sd';' -)"
+    bad "check-pi4-gles3-log.py --self-test failed: $(grep -m3 FAIL <<<"$pl_out" | paste -sd';' -)"
 fi
 }
 check_42() {
@@ -989,7 +989,7 @@ echo "== 42. pi4-gles3-acceptance-selftest.sh"
 if pa_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/pi4-gles3-acceptance-selftest.sh" 2>&1); then
     ok "pi4-gles3-acceptance-selftest.sh: $(printf '%s\n' "$pa_out" | grep -c '^ *ok') checks passed"
 else
-    bad "pi4-gles3-acceptance-selftest.sh failed: $(printf '%s\n' "$pa_out" | grep FAIL | head -3 | paste -sd';' -)"
+    bad "pi4-gles3-acceptance-selftest.sh failed: $(grep -m3 FAIL <<<"$pa_out" | paste -sd';' -)"
 fi
 }
 check_43() {
@@ -1002,12 +1002,12 @@ MALI_E2E_SELFTEST_CHECKS=23
 echo
 echo "== 43. mali-deqp-e2e-selftest.sh"
 if me_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/mali-deqp-e2e-selftest.sh" 2>&1) \
-   && ! printf '%s\n' "$me_out" | grep -Eq '^ *(FAIL|XFAIL)' \
+   && ! grep -Eq '^ *(FAIL|XFAIL)' <<<"$me_out" \
    && me_ok=$(printf '%s\n' "$me_out" | sed -n 's/^mali-deqp-e2e-selftest: \([0-9][0-9]*\) checks passed$/\1/p' | tail -n 1) \
    && [ "${me_ok:-0}" -ge "$MALI_E2E_SELFTEST_CHECKS" ]; then
     ok "mali-deqp-e2e-selftest.sh: $me_ok checks passed, no FAIL or XFAIL"
 else
-    bad "mali-deqp-e2e-selftest.sh failed or did not report at least $MALI_E2E_SELFTEST_CHECKS checks: $(printf '%s\n' "$me_out" | grep -E 'FAIL|checks passed' | head -3 | paste -sd';' -)"
+    bad "mali-deqp-e2e-selftest.sh failed or did not report at least $MALI_E2E_SELFTEST_CHECKS checks: $(grep -m3 -E 'FAIL|checks passed' <<<"$me_out" | paste -sd';' -)"
 fi
 }
 check_44() {
@@ -1018,7 +1018,7 @@ check_44() {
 echo
 echo "== 44. mali-gles2-tree.txt covers gles2-mustpass.txt once"
 if mt_out=$(python3 -I "$HERE/check-gles3-tree.py" --mustpass "$HERE/gles2-mustpass.txt" --max 400 "$HERE/mali-gles2-tree.txt" 2>&1) \
-   && printf '%s\n' "$mt_out" | grep -q '17165 matched once, 0 not matched, 0 matched more than once'; then
+   && grep -q '17165 matched once, 0 not matched, 0 matched more than once' <<<"$mt_out"; then
     ok "mali-gles2-tree.txt: 17165 cases matched once"
 else
     bad "mali-gles2-tree.txt coverage failed: $(printf '%s\n' "$mt_out" | tail -2 | paste -sd';' -)"
@@ -1031,7 +1031,7 @@ check_45() {
 echo
 echo "== 45. glmark2-picdiff.py --self-test"
 if pdout=$(python3 -I "$HERE/glmark2-picdiff.py" --self-test 2>&1) \
-   && printf '%s\n' "$pdout" | grep -q '^self-test: ok$'; then
+   && grep -q '^self-test: ok$' <<<"$pdout"; then
     ok "glmark2-picdiff.py: synthetic pairs compared"
 else
     bad "glmark2-picdiff.py --self-test failed"

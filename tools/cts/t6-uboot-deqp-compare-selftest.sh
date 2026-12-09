@@ -6,6 +6,18 @@
 #
 # Host-only check of tools/cts/t6-uboot-deqp-compare.py on synthetic inputs.
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 HERE=$(cd "$(dirname "$0")" && pwd)
 TOOL=$HERE/t6-uboot-deqp-compare.py
 D=$(mktemp -d "${TMPDIR:-/tmp}/t6-udc.XXXXXX") || exit 2
@@ -14,8 +26,8 @@ fail=0
 chk() { l=$1; shift; if "$@"; then echo "  ok    $l"; else echo "  FAIL  $l"; fail=1; fi; }
 P=dEQP-GLES2.functional
 run() { python3 -I "$TOOL" "$@" 2>&1; }
-has() { printf '%s\n' "$1" | grep -qx -- "$2"; }
-lacks() { ! printf '%s\n' "$1" | grep -q -- "$2"; }
+has() { grep_text "$1" -qx -- "$2"; }
+lacks() { ! grep_text "$1" -q -- "$2"; }
 
 # U-Boot log: a Pass, b Fail, c Pass, d Pass, e Fail then Pass; noise, CR, stamp
 printf '12:00:01 deqp: Pass %s.a\r\ndeqp: Fail %s.b\ndeqp: Pass %s.c\ndeqp: Pass %s.d\nnoise\ndeqp: Fail %s.e\ndeqp: Pass %s.e\n' \

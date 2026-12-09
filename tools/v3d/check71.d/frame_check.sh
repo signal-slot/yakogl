@@ -105,7 +105,7 @@ for wh in "1 1" "64 64" "200 100" "65 3000" "1920 1080" "4096 4096"; do
   out=$(TMPDIR=$dir/tmp "$dir/frame_check71" "$w" "$h" 2>&1)
   rc=$?
   last=$(printf '%s\n' "$out" | tail -n 1)
-  if [ "$rc" -ne 0 ] || ! printf '%s\n' "$last" | grep -q ": ok$"; then
+  if [ "$rc" -ne 0 ] || ! grep -q ": ok$" <<<"$last"; then
     fail "(a) ${w}x$h: exit $rc"
     printf '%s\n' "$out" | sed 's/^/  /'
   fi
