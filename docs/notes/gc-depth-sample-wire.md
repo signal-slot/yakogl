@@ -73,7 +73,7 @@ does not apply until check 3 passes.
 ### The X2 verdict: (a) plus the texture-cache flush, mode 4
 
 Case 222 `dtpu` ran **measured on the Armadillo-X2 in place of the Verdin
-iMX8MP** (record: `records/x2/20261127-0752-dtpu-x2-c8be59f6-786dca85/`, image built from origin/main `c8be59f6`, page words w1 `0x00003091`, w2 `0x10000001`, w3 `0x00201000`). Check 3 passed, so the
+iMX8MP** (record: an X2 slice under `tools/cts/log/`, image built from origin/main `c8be59f6`, page words w1 `0x00003091`, w2 `0x10000001`, w3 `0x00201000`). Check 3 passed, so the
 record is a verdict. The code is **3**, and **check 7 failed**: with no wait
 and no flush between the depth pass and the sampling draw, the first stale
 texel is at index 32. Check 4 first failed at index 1 with P1 `0xfffeff81`,
@@ -89,9 +89,7 @@ Exact-depth readers and non-linear (super-tiled) planes stay on the CPU
 resolve. For what the code-3 precision costs glmark2's shadow and refract,
 see the subsection "(a) Code 3 (check 4 fails, 5 passes)" below. The after
 measurement (page 4 v3 = 0 KiB for shadow, refract and terrain; refract
-117.69 to 46.083 ms a frame), with its commits and `records/x2/` names, is
-the Armadillo-X2 table in `gc-slow-shadow-refract.md`, "Before and after, one
-row per scene".
+faster), with its commits, is in the X2 slices under `tools/cts/log/`.
 
 Which sections now apply: the "(a)" sections with "(a).9"'s flush and
 "(a).10"'s code-3 variant. The (b) sections (GPU copy) and (c)'s CPU fixes
@@ -99,8 +97,7 @@ are not the default; (b) stays behind knob mode 3 and (c)'s fixes are
 already on main. The record directory, commit and page words are also in
 `gc-depth-sample.md`'s session section. The same words were read again by the
 rerun at `7183f671` (image sha256
-`9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c`, record
-`records/x2/20261128-2222-dtpu-x2-7183f671-9fa9bb23/`); the first run's own
+`9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c`, record an X2 slice under `tools/cts/log/`); the first run's own
 full sha256 is not in any commit (it begins `786dca85`).
 
 ## What holds for every outcome

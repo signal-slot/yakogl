@@ -143,9 +143,9 @@ carve-out (before 504d4fae).
 
 | Benchmark | am62p | pi4 | imx8mp |
 |---|---|---|---|
-| **SO** slint view off | ran; probes pass, crc16 c592; picture checked by the probes (5 pixels + crc16, tolerance 1 per channel); equal to imx8mp (`08420862 00210842 c5920883`), Pi 4 one RGB565 step off; fps **none**. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 c592, the reference, at `c854e0ae` (`381b0f09e:tools/cts/RESULTS.md`, "Common set", Pi 4 row; SO `20261017-1049-SO-ecddbcab`); 51.4 fps copy / 87.9 fps view (same cell). The 312b / `0xe7113010` of `79c73ea2` is not reproduced (`docs/notes/slint-pi4-fingerprint.md`). Earlier run: `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 c592; fps none. `381b0f09e:tools/cts/RESULTS.md` "i.MX8MP: common set on main a63fcc5b" |
+| **SO** slint view off | ran; probes pass, crc16 c592; picture checked by the probes (5 pixels + crc16, tolerance 1 per channel); equal to imx8mp (`08420862 00210842 c5920883`), Pi 4 one RGB565 step off; fps **none**. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 c592, the reference, at `c854e0ae` (`381b0f09e:tools/cts/RESULTS.md`, "Common set", Pi 4 row; SO `20261017-1049-SO-ecddbcab`); the fps is in that cell. The 312b / `0xe7113010` of `79c73ea2` is not reproduced (`docs/notes/slint-pi4-fingerprint.md`). Earlier run: `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 c592; fps none. `381b0f09e:tools/cts/RESULTS.md` "i.MX8MP: common set on main a63fcc5b" |
 | **SV** slint view on | **no result**: 0 console bytes, `verdict=empty`, not repeated (the AM62P board layer has no scan-out view; the SV image is the SO image, so this row is the copy path again). `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 312b at `79c73ea2`, identical to SO (c592 again at `c854e0ae`, SV `20261017-1051-SV-225de061`); "the window is a view into the framebuffer (no copy)"; fps none. `pi4-common-int.md` | ran; probes pass, crc16 c592, identical to SO; fps none. `381b0f09e:tools/cts/RESULTS.md` (`a63fcc5b`) |
-| **cluster** | ran; probes pass, crc16 110c; **1024x600, 75.3 fps, 46.3 Mpx/s**, draw 13.1 ms mean. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 7b93; **1920x720, 139.3 fps, 192.6 Mpx/s**, draw 5.5 ms; fingerprint `0xfdf7d08f` equal to the 8abeaabb baseline. `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 b107; **fps none** (no console). `381b0f09e:tools/cts/RESULTS.md` (`a63fcc5b`) |
+| **cluster** | ran; probes pass, crc16 110c; **1024x600**, rate and draw time in the console record. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 7b93; **1920x720**, rate and draw time in the console record; fingerprint `0xfdf7d08f` equal to the 8abeaabb baseline. `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 b107; **fps none** (no console). `381b0f09e:tools/cts/RESULTS.md` (`a63fcc5b`) |
 
 "Same picture on every board" for the cluster is not met by construction: the
 panels differ (1024x600, 1920x720, 1280x800), the probes sample different
@@ -164,7 +164,7 @@ for Slint on none.
 | same picture on every board | **no** | **no** | **no** |
 | frame rate, glmark2 | per scene | score and 3 scenes | per scene (`a8fdc9f0`) |
 | frame rate, Slint | none | none | none |
-| frame rate, cluster | yes | yes | yes, 10.0 fps (`a8fdc9f0`) |
+| frame rate, cluster | yes | yes | yes (`a8fdc9f0`) |
 | SV ran | **no** (0 bytes) | yes | yes |
 | README table from one main commit | scores come from three different commits (`f2a13877`, 2026-10-04, `cd738b1a`) | | |
 
@@ -220,11 +220,10 @@ for Slint on none.
    ms/frame from `FrameTime` in `2cd8748d`); the Slint sample's `slint-frame:`
    ms_per_frame console line every 120 frames (`b1c13ee3`,
    `examples/slint/`); the tally's SO and SV cells print Slint
-   ms/frame and fps (`cc5b0dda`). The Pi 4 Slint figures are 19.48 ms/frame
-   in SO and 11.42 in SV at `33a0f264` (`a8fdc9f0`, `381b0f09e:tools/cts/RESULTS.md`);
-   its older `slint: animation:` line gave 51.4 copy / 87.9 view fps at
-   `c854e0ae`. The i.MX8MP cluster fps is in the record: 10.0 fps, 601 frames
-   in 60036 ms at 1280x800 (`a8fdc9f0`, kind RATE, `c94891d5`). Not measured:
+   ms/frame and fps (`cc5b0dda`). The Pi 4 Slint ms/frame in SO and SV
+   is in the record of `33a0f264` (`a8fdc9f0`); its older `slint: animation:`
+   line gave copy and view fps at `c854e0ae`. The i.MX8MP cluster fps is in the record of `a8fdc9f0` (kind RATE,
+   `c94891d5`). Not measured:
    Slint ms/frame on the AM62P (its RESULTS row is `1d54a4eb`, before the
    line) and on the i.MX8MP (no console). Withdrawn on 2026-10-19 for Slint
    and the cluster (demos, not benchmarks); the glmark2 part stands.
@@ -259,8 +258,8 @@ for Slint on none.
    were looked at on the panel at `bc43ea09` (green hills, the bunny). The
    Pi 4 and i.MX8MP have no camera on their panels (the Pi 4 was checked from
    its frame dump). Frame times at
-   `445c5653`: terrain 94.0 ms on the AM62P and 179.3 ms on the Pi 4;
-   refract 375.5 ms and 18.7 ms. The i.MX8MP runs both at 1 FPS.
+   `445c5653` are in the records for the AM62P and the Pi 4. The i.MX8MP
+   runs both scenes slowly.
 8. **Settle the Slint picture across boards.** Decide whether the Pi 4's
    p2 0862 / crc16 312b is the new reference (the Pi 4 session note says the
    reference fingerprint then needs updating) or a regression (candidates
@@ -313,9 +312,9 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   regression baseline: nobody has looked at that panel (no camera, #17). Its
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
   picture is right is not known (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP notes).
-- Speed: terrain, shadow and refract on the AM62P (94, 353 and 376 ms a
-  frame, CPU GL-call time). Terrain on the Pi 4 is no longer slow: about 34.5 ms in the `268ec5da4:tools/cts/RESULTS.md` row (run of `bdd2ba1c`), 34.77 ms at `0ee17984` / `87881c78` (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
-  shadow and refract on the i.MX8MP (1 to 2 FPS; the GPU mipmap chain is not
+- Speed: terrain, shadow and refract on the AM62P (CPU GL-call time; slices
+  under `tools/cts/log/`). Terrain on the Pi 4 is no longer slow: a Pi 4 slice (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
+  shadow and refract on the i.MX8MP (slow; the GPU mipmap chain is not
   reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
   of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
   the RS in the same stream, and early depth into them) behind the test knob
@@ -331,9 +330,8 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   resolve of the 1600x1200 depth texture, which W4 and W5 do not touch
   (`gc-shadow-refract-cause.md`). Session A on the Armadillo-X2 (same SoC and
   GPU, not the stage-2 board), both arms at `origin/main` `5ebda616`:
-  `gc_tiled_rt` on differs from off by under 0.1 ms a frame in every scene
-  (terrain 153.335 off, 153.261 on; shadow 33.328 and 33.327; refract 46.586
-  and 46.520), the pictures match and the knob-on HDMI pictures look right.
+  `gc_tiled_rt` on differs from off by a negligible amount in every scene
+  (slices under `tools/cts/log/`), the pictures match and the knob-on HDMI pictures look right.
   It is not green for W6: no run ends `verdict=done` and gl_test 3, 44 and
   169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
   knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
@@ -352,7 +350,7 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   and `3c3fe33b` with `gc_tiled_rt` off and on) did not run. The podman
   container `slint-launcher` runs with autostart on and `tools/board.sh x2 run`
   refuses a jump while it does. Same stop as 2026-11-24
-  (`records/x2/20261124-1035-before-72972ba4`). The 2026-11-25 attempts left no
+  (the 2026-11-24 `before-72972ba4` record). The 2026-11-25 attempts left no
   record, because no run started. See `x2-glmark2-slow-scenes.md`.
 - 2026-11-25, X2: the look by eye at the 33 glmark2-es2 scenes stopped for the
   same cause (`x2-glmark2-pictures-by-eye.md`, commit `fe72e2a9`). The
