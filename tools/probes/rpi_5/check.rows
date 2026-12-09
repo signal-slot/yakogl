@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Host self-tests of the rpi_5 probes. This file claims no path: the probes'
+# scope stays that of tools/probes/check.rows. The Zephyr images themselves
+# are built by the rpi_5 probe image row.
+
+# rpi5_gl_scanout's log reader on synthetic logs (pass, each FAIL and
+# incomplete shape, redaction, usage), offline.
+row: tools   rpi5_gl_scanout verdicts.sh on synthetic logs (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
+scope: samples
+
+# rpi5_gl_scanout's frame layout: test/layout_test.c built with the host cc
+# against driver/src/v3d/v3d_frame.c at V3D_CL_VER 71, v3d_frame71_tri.c and
+# tools/v3d/tri-shaders71, so a change of those reaches it too. Exit 77 (no
+# host cc) is a gap.
+row: tools   rpi5_gl_scanout frame layout at 1920x1080 (host cc, V3D 7.1)
+run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
+scope: samples v3d v3d71
