@@ -88,7 +88,7 @@ impl Default for TexLod {
 /// are described from level 0 (docs/es3/shader-failure-map.md section 7). A
 /// 3D texture keeps [`TexLod::DEFAULT`]: the stacked grid keeps one level,
 /// and the native volume's copy carries its own view of the parameters
-/// (`gl::native_vol::View`).
+/// (`gl::native_vol::View`), its LOD range the bind's ([`volume_lod`]).
 ///
 /// Without the base level a 2D texture at GL_TEXTURE_BASE_LEVEL 1 was sampled
 /// and sized from level 0 (tests/pvr_texsize_base_level.rs); without the LOD
@@ -100,6 +100,27 @@ pub fn bind_lod(t: &GlesTextureBind) -> TexLod {
     }
     let (min_lod, max_lod) = t.lod_range();
     TexLod { base_level: u32::from(t.base_level), min_lod, max_lod, ..TexLod::DEFAULT }
+}
+
+/// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD a native volume's sampler words
+/// clamp to (`pvr::backend`, `GLES_TEXTYPE_3D_TWIDDLED`): the bind's when the
+/// draw set them (`GlesTextureBind::lod_set`, `gl::draw` `set_lod_range`),
+/// which are the sampler object's when one is bound to the unit and the
+/// texture's otherwise (ES 3.0.6 3.8.2); else `recorded`, what the copy's
+/// view recorded (`gl::native_vol::View`, the texture's own) or a hand-built
+/// bind's defaults. The view's range alone let a sampler object's MIN_LOD
+/// and MAX_LOD reach no word of a 3D texture while the 2D and cube binds took
+/// them (dEQP-GLES3 samplers.{single,multi}_tex_3d.diff_{min,max}_lod on the
+/// AM62P; tests/pvr_sampler3d_lod.rs). Mesa packs a Vulkan sampler's own
+/// minLod and maxLod whatever the view (pvr_arch_sampler.c). Without a
+/// sampler object the two ranges agree: the bind's is the texture's, floored
+/// to 1/256 of a level, which floors to the same u4.6 value ([`lod_clamp`]).
+pub fn volume_lod(t: &GlesTextureBind, recorded: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    if t.lod_set != 0 {
+        Some(t.lod_range())
+    } else {
+        recorded
+    }
 }
 
 /// The base level the words may name: GL_TEXTURE_BASE_LEVEL, but never past

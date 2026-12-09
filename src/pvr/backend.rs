@@ -7423,7 +7423,9 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
         w[0..2].copy_from_slice(&iw0);
         w[2..4].copy_from_slice(&iw1);
         w[4] = t.bytes;
-        tex_desc_sampler_lod(w, t, levels, lod);
+        /* the LOD range the draw put on the bind, a sampler object's among
+         * them, over the one recorded for the copy (`tex_lod::volume_lod`) */
+        tex_desc_sampler_lod(w, t, levels, tex_lod::volume_lod(t, lod));
         return;
     }
     /* the STRIDE word for a linear image; the ETC formats' twiddled word,

@@ -17,7 +17,8 @@
 //!   and native 2D array, a linear 2D image's texaddr moved to it. GL's
 //!   defaults (a zeroed bind, or -1000/1000 stated) give today's words.
 //!   The native 3D texture keeps its own view (`gl::native_vol::View`): its
-//!   words do not move with the bind's fields.
+//!   image words do not move with the bind's base level; its sampler takes
+//!   the bind's MIN_LOD/MAX_LOD (`pvr::texture::volume_lod`).
 //! - The GL core. A real draw on a stand-in back end with the PowerVR's
 //!   flags hands over the texture's MIN_LOD/MAX_LOD (a bound sampler
 //!   object's in its place, ES 3.0.6 3.8.2) and the effective base level
@@ -220,15 +221,30 @@ fn base_level_and_lod_range_together() {
     }
 }
 
-/// The native 3D texture's words do not follow the bind's fields: its copy
-/// carries the volume's own view (gl::native_vol::View). Unchanged.
+/// The native 3D texture's image words do not follow the bind's base level:
+/// its copy starts at the base level (gl::native_vol::View). Its sampler
+/// clamps to the bind's MIN_LOD/MAX_LOD, which are a bound sampler object's
+/// in the texture's place (pvr::texture::volume_lod; tests/
+/// pvr_sampler3d_lod.rs); the rest of the words stay.
 #[test]
-fn native_3d_is_unchanged() {
+fn native_3d_takes_the_lod_range_not_the_base_level() {
     let mut t = bind(GLES_TEXTYPE_3D_TWIDDLED, true);
     let before = texture_descriptor(&t);
+    assert_eq!(lods(&before), (0, 6 * 64));
     t.base_level = 1;
+    assert_eq!(texture_descriptor(&t), before, "the base level is the copy's, not the words'");
     t.set_lod_range(1.5, 3.25);
-    assert_eq!(texture_descriptor(&t), before);
+    let w = texture_descriptor(&t);
+    assert_eq!(lods(&w), (96, 208), "the bind's LOD range");
+    assert_eq!(w[..8], before[..8], "the image words stay");
+    assert_eq!(w[10..16], before[10..16], "the sampler's other words stay");
+    assert_eq!(w[18..], before[18..], "the sampler's other words stay");
+    /* SAMPLER_WORD0 (dwords 8, 9) and the gather sampler's copy of it
+     * (dwords 16, 17): only minlod and maxlod move */
+    let lod_bits = !(0xfffffu64 << 13);
+    for at in [8, 16] {
+        assert_eq!(word(&w, at) & lod_bits, word(&before, at) & lod_bits, "dword {at}: only minlod and maxlod move");
+    }
 }
 
 /// The bind's fixed point: 1/256 of a level, rounded down, saturated at
