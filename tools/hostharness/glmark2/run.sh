@@ -313,13 +313,16 @@ for d in "${path_dirs[@]}"; do
   if [ -x "$d/cargo" ] && [ -x "$d/rustc" ]; then CARGO_BIN="$d/cargo"; break; fi
 done
 [ -n "$CARGO_BIN" ] || die "no cargo on PATH with a rustc next to it (capi/yakogl_capi.cmake needs one)"
-for g in "${GPUS[@]}"; do
-  B="$OUT/lib-$g"
+# build_lib <gpu>: the GPU's library and program. The GPUs build at once,
+# each in its own CMake and cargo target directory: the release profile's
+# fat LTO with one codegen unit ends each build on one core for minutes, so
+# one after the other they took the sum of those tails (issue #25946).
+build_lib() {
+  local g=$1 B="$OUT/lib-$1" src="$ROOT" shim="$GMO/shim.o"
   echo "glmark2: libyakogl.a for $g ($CARGO_BIN)"
   # the Mali: the top-level CMake takes powervr|vivante|v3d|v3d71 only, so its
   # archive comes from mali/CMakeLists.txt (the same crate and assembly,
   # MALI_CONFIG's features of tools/check.sh on the Linux OSAL)
-  src="$ROOT" shim="$GMO/shim.o"
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
   cmake -S "$src" -B "$B" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
     -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$TEST_KNOBS" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
@@ -329,7 +332,20 @@ for g in "${GPUS[@]}"; do
     { tail -30 "$B.cmake.log"; die "building libyakogl.a ($g) failed"; }
   g++ -o "$OUT/glmark2-host-$g" "$GMO/host_main.o" "$shim" "${gm_objs[@]}" "$B/libyakogl.a" \
     -lm -lpthread -ldl || die "linking glmark2-host-$g failed"
+}
+# Each build's lines are printed after it ends, in the order of GPUS; any
+# failed build fails the run.
+lib_pids=()
+for g in "${GPUS[@]}"; do
+  build_lib "$g" > "$OUT/lib-$g.out" 2>&1 &
+  lib_pids+=($!)
 done
+lib_failed=()
+for i in "${!GPUS[@]}"; do
+  wait "${lib_pids[$i]}" || lib_failed+=("${GPUS[$i]}")
+  cat "$OUT/lib-${GPUS[$i]}.out"
+done
+[ ${#lib_failed[@]} -eq 0 ] || die "the library or program of ${lib_failed[*]} failed (above)"
 
 mapfile -t ENTRIES < <("$OUT/glmark2-host-${GPUS[0]}" --gm2-list)
 if [ -n "${GM2_ENTRIES:-}" ]; then
