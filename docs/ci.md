@@ -485,7 +485,8 @@ processes when none of the row's files changed for
 `YAKOGL_CHECK_STALL_S` seconds (default 900), and again each time that
 long passes. It only reports.
 
-The CI machine is 8 vCPU / 12 GB (`tools/env/yakogl-gate.yaml`), so a run
+The CI machine is 8 vCPU / 12 GB (connected's project settings for yakogl,
+`[environment.ci]`; `tools/env/yakogl-gate.yaml` counts it against its host), so a run
 gets 3 compiler slots (run 43372841985 printed "3 compiler slot(s) (11247 MB
 available, 3072 MB each, 8 cores)"). The size stays 12 GB because the hosts'
 real memory is the limit: on 2026-11-14, 39 CI machines filled every host
