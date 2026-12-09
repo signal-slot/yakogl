@@ -151,6 +151,46 @@ if python3 -I "$tool" --check "$tmp/dumphit" >/dev/null 2>&1 && grep -q '^mail <
     grep -q '^name <host> up$' "$tmp/dumphit/console.txt" && head -n 50 "$tmp/dumphit/console.txt" | cmp -s - <(head -n 50 "$tmp/dump.orig"); then
     ok "--fix rewrites the hits after dump rows and no row"; else bad "--fix after dump rows"; fi
 
+# check c8, alternative by alternative (documentation ranges and example.invalid only): for each sample the c8 grep
+# and --check agree (hit or no hit), a hit is reported under the pattern's name, and after --fix the c8 grep finds
+# nothing. The no-hit samples are version strings and device names c8 itself does not flag.
+c8='/dev/tty(USB|ACM)|([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]'
+mkdir -p "$tmp/c8"
+n=0
+while IFS='|' read -r want name text; do
+    n=$((n + 1)); rm -f "$tmp/c8"/*
+    printf '%s\n' "$text" > "$tmp/c8/s.txt"
+    grep -EIq -- "$c8" "$tmp/c8/s.txt"; g=$?
+    out=$(python3 -I "$tool" --check "$tmp/c8" 2>&1); p=$?
+    if [ "$want" = hit ]; then
+        if [ $g -eq 0 ] && [ $p -eq 1 ] && grep -q ":1: $name\$" <<<"$out"; then ok "c8 $name: flagged ($n)"; else bad "c8 $name not flagged: g=$g p=$p ($n)"; fi
+        python3 -I "$tool" --fix "$tmp/c8" >/dev/null 2>&1
+        if grep -EIq -- "$c8" "$tmp/c8/s.txt"; then bad "c8 $name: grep still hits after --fix ($n)"; else ok "c8 $name: clean after --fix ($n)"; fi
+    else
+        if [ $g -ne 0 ] && [ $p -eq 0 ]; then ok "c8 $name: not flagged ($n)"; else bad "c8 $name flagged though c8 does not: g=$g p=$p ($n)"; fi
+    fi
+done <<'EOT'
+hit|tty|a /dev/ttyUSB0 b
+hit|tty|a /dev/ttyACM12 b
+hit|tty|/dev/ttyUSB
+hit|addr|host 192.0.2.7 up
+hit|addr|host 192.0.2.7:2222 up
+hit|addr|192.0.2.7:1
+hit|addr|version 1.2.3.4 here
+hit|addr|ip 999.999.999.999
+hit|addr|x192.0.2.7y
+hit|addr|me@192.0.2.7
+hit|login|me@example.invalid
+hit|login|ssh -o X=1 me@host.example.invalid
+hit|login|a.b-c_d@e-f.gh
+hit|login|<me@host.example.invalid>
+no|none|version 1.2.3 and 1.2 and 4.6.0
+no|none|/dev/ttyS0 /dev/null /dev/tty
+no|none|user@ and @host and 1@ and @
+no|none|192.0.2 and 192.0.2.x and 1.2.3.
+no|none|commit 6dd73c16f029 sha 0123456789abcdef
+EOT
+
 # committed i.MX8MP logs, if any
 set -- "$here"/log/*-imx8mp-*
 if [ -e "$1" ]; then
