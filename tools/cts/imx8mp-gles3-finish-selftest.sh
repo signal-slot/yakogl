@@ -37,7 +37,7 @@ gzip -dc "$FIX/$H.gz" >"$R/$H" || exit 2
 snap() { (cd "$R" && find . -name __pycache__ -prune -o -type f -print | LC_ALL=C sort | xargs md5sum); }
 B=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 BR=$(snap | md5sum)
-sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
+sh "$R/tools/cts/imx8mp-gles3-finish.sh" --partial --commit 9bc82915 "$O/out" >"$O/summary.txt" || { cat "$O/summary.txt"; echo "FAIL finish.sh exit"; exit 1; }
 cat "$O/summary.txt"
 [ "$(grep -c '^[1-6] ' "$O/summary.txt")" -eq 6 ] && echo "ok   six summary lines" || { echo "FAIL summary lines"; fail=1; }
 mkdir "$O/log"
@@ -51,7 +51,7 @@ grep -v '^#' "$O/out/compare.tsv" | cut -f5 | sort >"$O/compare-cases.txt"
 cut -f1 "$O/slices.txt" >"$O/slice-cases.txt"
 ck "compare.tsv has one row per case of the slices" "$O/compare-cases.txt" "$O/slice-cases.txt"
 # without --partial the four slices are an incomplete campaign: the chain stops at step 1
-if sh "$R/tools/cts/imx8mp-gles3-finish.sh" "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
+if sh "$R/tools/cts/imx8mp-gles3-finish.sh" --commit 9bc82915 "$O/strict" >"$O/strict.txt" 2>&1; then echo "FAIL strict run did not stop"; fail=1; else echo "ok   incomplete campaign stops without --partial"; fi
 A=$(cd "$ROOT" && git status --porcelain docs 2>/dev/null | md5sum)
 AR=$(snap | md5sum)
 [ "$A" = "$B" ] && [ "$AR" = "$BR" ] && echo "ok   no committed file changed" || { echo "FAIL docs changed"; fail=1; }
