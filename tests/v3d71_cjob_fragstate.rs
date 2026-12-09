@@ -46,7 +46,6 @@
 //! * G8 dirty tracking (the C builder emits all four packets on every draw,
 //!   Mesa only when dirty): the packets are the state in effect at the draw,
 //!   never counted.
-//!   harness.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![allow(dead_code)]
