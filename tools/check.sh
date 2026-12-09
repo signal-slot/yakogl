@@ -2837,10 +2837,20 @@ if [ "${1-}" = "--pool-demo" ]; then
   for x in a b; do
     step "demo    row $x" sh -c "touch '$demo/row.$x'; i=0; while [ \$i -lt 30 ] && [ \$(ls '$demo'/row.* | wc -l) -lt 2 ]; do sleep 0.1; i=\$((i + 1)); done; n=\$(ls '$demo'/row.* | wc -l); sleep 0.5; rm -f '$demo/row.$x'; echo \"rows: \$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}"
   done
+  # The reader leaves lane.read once it has looked. Without the lanes (and
+  # more than one job) the writer writes only after that mark, so a pool
+  # that lets the reader run beside the writer always shows the read before
+  # the write; the 600 s bound decides nothing in a working pool: it ends
+  # the wait of a pool that wrongly runs the reader after the writer, whose
+  # reader then passes and fails the control.
+  rm -f "$demo/lane.read"
+  wfirst=
+  [ "${3-}" = nolanes ] && [ "$JOBS" -gt 1 ] &&
+    wfirst="i=0; until [ -e '$demo/lane.read' ] || [ \$i -ge 6000 ]; do sleep 0.1; i=\$((i + 1)); done; "
   [ "${3-}" = nolanes ] || uses w:demo
-  step "demo    writes the lane's file" sh -c "sleep 1 && echo written > '$demo/lane'"
+  step "demo    writes the lane's file" sh -c "${wfirst}sleep 1 && echo written > '$demo/lane'"
   [ "${3-}" = nolanes ] || uses r:demo
-  step "demo    reads the lane's file" test -s "$demo/lane"
+  step "demo    reads the lane's file" sh -c "test -s '$demo/lane'; r=\$?; touch '$demo/lane.read'; exit \$r"
   # YAKOGL_DEMO_ROW: one more row, a command of the caller's
   # (tools/check_pool_selftest.sh runs a probe of the jobserver in it).
   [ -z "${YAKOGL_DEMO_ROW-}" ] || step "demo    ${YAKOGL_DEMO_ROW_NAME:-extra}" sh -c "$YAKOGL_DEMO_ROW"
