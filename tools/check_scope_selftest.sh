@@ -103,7 +103,7 @@ want tools/check_reads.py all
 want tools/reads/rowtrace.c all
 # paths narrowed from `all` to the rows that read them (docs/ci.md, "Narrowed
 # scopes"): scripts only the tools self-tests read, the licence allowlist, and
-# the release tools' list and fixtures; a script no line claims stays `all`
+# the release tools' list and fixtures
 want tools/mp2s_session.sh tools
 want tools/mp2_qemu_check.sh tools
 want tools/board-session-lib.sh all
