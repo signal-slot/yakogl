@@ -124,6 +124,9 @@ local_plan() {
 # tables). Every other plan below comes from the listing through
 # tools/check_row_reach.py, which the last checks compare with check.sh's
 # own plans of this list.
+# --only <ERE> (checked below with the --no-clippy plan): a row matches, and
+# with no ZEPHYR_WS the images' gap, which stands for the zephyr rows
+only_re='^run +v3d job_check |^zephyr '
 pl=$(mktemp -d "${TMPDIR:-/tmp}/check_scope_selftest.XXXXXX") || exit 2
 trap 'rm -rf "$pl"' EXIT
 ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
@@ -138,6 +141,8 @@ PLAN_V3D_TREE=$PWD/build/check/plan-notmesa real_plan src/v3d/job.rs > "$pl/notm
 YAKOGL_CHECK_CONFIGS="host-test,gpu-powervr" real_plan src/pvr/draw.rs > "$pl/narrowed" &
 ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
   YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=src/v3d/job.rs tools/check.sh --no-clippy --changed HEAD > "$pl/noclippy" 2>&1 &
+env -u ZEPHYR_WS GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
+  YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=src/v3d/job.rs tools/check.sh --no-clippy --only "$only_re" --changed HEAD > "$pl/only" 2>&1 &
 env -u ZEPHYR_WS YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=tools/probes/stm32mp257f_dk/mp2_hello/src/main.c \
   tools/check.sh --changed HEAD > "$pl/nozephyr" 2>&1 &
 local_plan src/gl/draw.rs > "$pl/local" &
@@ -339,6 +344,26 @@ checks=$((checks + 1))
 expect "--no-clippy: the v3d clippy row is left out" '^left  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table ' "$out"
 expect "--no-clippy: its test row stays" '^plan  test +host-test,gpu-v3d' "$out"
 expect "--no-clippy: counted apart" ', [1-9][0-9]* clippy rows left to the nightly,' "$out"
+# --only <ERE>: of the same plan, the rows (and gaps) whose title matches
+# stay; every other one is left out and counted apart, and the clippy rows
+# are still --no-clippy's. Without --only (the plan above) nothing says so.
+# (The --only run has no ZEPHYR_WS: its zephyr rows are the images' gap.)
+nc_out=$(sed 's/\x1b\[[0-9;]*m//g' "$pl/noclippy")
+out=$(sed 's/\x1b\[[0-9;]*m//g' "$pl/only")
+same "--only: the matching rows stay" \
+  "$(rows 'plan|gap' "$nc_out" | grep -E "$only_re" | grep -v '^zephyr ')" \
+  "$(rows 'plan|gap' "$out" | grep -v '^zephyr images: ')"
+expect "--only: a matching row runs" '^plan  run     v3d job_check ' "$out"
+expect "--only: a matching gap stays a gap" '^gap   zephyr images: ' "$out"
+only_left=$(rows left "$out" | grep ' (--only)$' | sed 's/ (--only)$//')
+same "--only: every other row is left out" \
+  "$(rows 'plan|gap' "$nc_out" | grep -vE "$only_re")" "$only_left"
+expect "--only: the clippy rows stay --no-clippy's" '^left  clippy  .* \(clippy: left to the nightly\)$' "$out"
+expect "--only: counted apart" \
+  ", $(printf '%s\n' "$only_left" | grep -c .) rows left out by --only '\\^run \+v3d" "$out"
+checks=$((checks + 1))
+! printf '%s\n' "$nc_out" | grep -qE ' \(--only\)$|left out by --only' ||
+  { echo "FAIL without --only: a line names --only"; fails=$((fails + 1)); }
 # A MESA_V3D_TREE that is not a Mesa tree (no build-v3d) is a missing input:
 # one gap naming it, not three failing rows.
 out=$(cat "$pl/notmesa")

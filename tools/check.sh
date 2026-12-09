@@ -39,6 +39,13 @@
 #                                    counted apart in the summary ("N clippy
 #                                    rows left to the nightly"), never a gap.
 #                                    YAKOGL_CHECK_NO_CLIPPY=1 does the same.
+#   tools/check.sh --only <ERE> ...  of the rows the mode selects, run only
+#                                    those whose title matches the extended
+#                                    regex (a gate walk of a few rows, e.g.
+#                                    --only 'gate_st' --changed <base>). The
+#                                    others are counted apart in the summary
+#                                    ("N rows left out by --only"), neither
+#                                    ok nor gap; a matching gap stays a gap.
 #   tools/check.sh --jobs N ...      up to N rows at once (YAKOGL_CHECK_JOBS);
 #                                    the log stays in the script's order
 #
@@ -285,7 +292,9 @@ path_scopes() {
 # --jobs N, before the other arguments: up to N rows at once (the pool,
 # below; YAKOGL_CHECK_JOBS=N does the same). --no-clippy, likewise before the
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
-# The two may come in either order.
+# The two may come in either order. --only <ERE>, likewise: only the rows
+# whose title matches (only_left below).
+ONLY=
 NO_CLIPPY=0
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
@@ -297,6 +306,12 @@ while :; do
   --no-clippy)
     NO_CLIPPY=1
     shift
+    ;;
+  --only)
+    ONLY=${2:?usage: tools/check.sh --only <ERE> [...]}
+    [[ "" =~ $ONLY ]]
+    [ $? -ne 2 ] || { echo "check.sh: --only '$ONLY' is not an extended regex"; exit 2; }
+    shift 2
     ;;
   *) break ;;
   esac
@@ -437,6 +452,7 @@ gap() {
     return
   fi
   if ! wanted; then skip "$*"; return; fi
+  only_left "$*" && return
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
     # what reaches the row, as a plan row says it (step below)
     queue_line "$(printf '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}")"
@@ -844,6 +860,17 @@ clippy_left() {
   queue_line "$(printf '\033[2mleft  %s (clippy: left to the nightly)\033[0m' "$*")"
   clippy_left_n=$((clippy_left_n + 1))
 }
+# --only <ERE>: a row the mode selects whose title does not match is left
+# out by choice, counted apart like the clippy rows above.
+only_left_n=0
+only_left() {
+  [ -n "$ONLY" ] && ! [[ "$1" =~ $ONLY ]] || return 1
+  only_mark "$1"
+}
+only_mark() {
+  queue_line "$(printf '\033[2mleft  %s (--only)\033[0m' "$1")"
+  only_left_n=$((only_left_n + 1))
+}
 skip() {
   queue_line "$(printf '\033[2mskip  %s\033[0m' "$*")"
   skips=$((skips + 1))
@@ -1173,14 +1200,19 @@ lane_deps() {
 # LANE_SKIPPED[NAME]: the last writer the plan skipped, as its saved `step`;
 # LANE_SEEN[NAME]: a writer was reached, planned or skipped; LANE_PULL=1:
 # the next `step` is such a writer, planned without asking wanted().
-declare -A LANE_SKIPPED=() LANE_SEEN=()
+# LANE_SKIPPED_ONLY[NAME]: that writer was left out by --only (counted in
+# only_left_n, not in skips). ONLY_PULLER_LEFT: whether the row that pulls a
+# writer is itself left out by --only (the writer then runs only if its own
+# title matches).
+declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=()
 LANE_PULL=0
+ONLY_PULLER_LEFT=1
 # lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <command...>
 lane_skipped() {
   local u saved
   saved=$(printf '%q ' "$@")
   for u in $1; do
-    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1 ;; esac
+    case "$u" in w:tree) ;; w:?*) LANE_SKIPPED[${u#w:}]=$saved LANE_SEEN[${u#w:}]=1; unset "LANE_SKIPPED_ONLY[${u#w:}]" ;; esac
   done
 }
 # lane_writers <label> <uses>: before the planned row <label>, the skipped
@@ -1195,9 +1227,15 @@ lane_writers() {
       eval "w=(${LANE_SKIPPED[$name]})"
       unset "LANE_SKIPPED[$name]"
       ROW_SCOPES=${w[1]} ROW_USES=${w[0]} ROW_KEY=${w[3]} ROW_NEEDS=${w[4]} ROW_NEEDS_HOW=${w[5]} LANE_PULL=1
-      skips=$((skips - 1))
+      if [ -n "${LANE_SKIPPED_ONLY[$name]+x}" ]; then
+        only_left_n=$((only_left_n - 1))
+      else
+        skips=$((skips - 1))
+      fi
+      saved=$only_left_n
       step "${w[2]}" "${w[@]:6}"
-      queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
+      [ "$only_left_n" -gt "$saved" ] ||
+        queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
       ROW_SCOPES=$scopes
     elif [ -z "${LANE_SEEN[$name]+x}" ]; then
       echo "check.sh: '$label' reads lane $name, and no row before it writes it" >&2
@@ -1205,7 +1243,7 @@ lane_writers() {
     fi
   done
   for u in $2; do
-    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
+    case "$u" in w:tree) ;; w:?*) unset "LANE_SKIPPED[${u#w:}]" "LANE_SKIPPED_ONLY[${u#w:}]"; LANE_SEEN[${u#w:}]=1 ;; esac
   done
 }
 
@@ -1240,7 +1278,22 @@ step() {
   fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
-  lane_writers "$label" "$row_uses"
+  # --only: a row whose title does not match is left out, unless a matching
+  # row pulled it in as the writer of a lane it reads. A left-out row still
+  # pulls the writers it reads (left out too unless they match), and its own
+  # writes stay pullable by a later matching row, as a skipped writer's are.
+  local only_out=0
+  if [ -n "$ONLY" ] && ! [[ "$label" =~ $ONLY ]]; then only_out=1; fi
+  if [ "$pull" -eq 1 ] && [ "$ONLY_PULLER_LEFT" -eq 0 ]; then only_out=0; fi
+  ONLY_PULLER_LEFT=$only_out lane_writers "$label" "$row_uses"
+  if [ "$only_out" -eq 1 ]; then
+    lane_skipped "$row_uses" "$ROW_SCOPES" "$label" "$row_key" "$row_needs" "$row_needs_how" "$@"
+    for h in $row_uses; do
+      case "$h" in w:tree) ;; w:?*) LANE_SKIPPED_ONLY[${h#w:}]=1 ;; esac
+    done
+    only_mark "$label"
+    return 0
+  fi
   # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
   # its scopes and its test targets (tools/check_scope_selftest.sh).
   if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
@@ -1668,7 +1721,7 @@ closure_vars() {
 # at the start (the slots), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_PULL ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2745,7 +2798,9 @@ summary() {
     while read -r -n 1 -t 0.05 -u 9 tok; do back=$((back + 1)); done
     echo "check.sh: jobserver: $back of $((CORES > 1 ? CORES - 1 : 0)) tokens back at the end"
   fi
-  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  local only_n=
+  [ -z "$ONLY" ] || only_n=", $only_left_n rows left out by --only '$ONLY'"
+  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly$only_n, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
   if [ "$rc" -eq 0 ]; then
     green "check.sh: clean"
   else
