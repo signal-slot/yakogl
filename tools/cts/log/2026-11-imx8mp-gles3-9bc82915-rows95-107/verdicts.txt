@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# every verdict line tools/board.sh x2 printed for this slice on the Armadillo-X2 (pass 1: rows e94-e106 with NAMES=0, no pass 2)
+board.sh x2 e94 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08ac,00160060,00000000 back_after=61s (kexec-dev: a development run, never a row)
+board.sh x2 e95 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0884,0016004c,00000000 back_after=62s (kexec-dev: a development run, never a row)
+board.sh x2 e96 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e6,00210072,00000000 back_after=70s (kexec-dev: a development run, never a row)
+board.sh x2 e97 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0840,0001003f,00000000 back_after=40s (kexec-dev: a development run, never a row)
+board.sh x2 e98 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08c6,0017006c,00000000 back_after=47s (kexec-dev: a development run, never a row)
+board.sh x2 e99 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08bc,00170067,00000000 back_after=49s (kexec-dev: a development run, never a row)
+board.sh x2 e100 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08c0,00190067,00000000 back_after=59s (kexec-dev: a development run, never a row)
+board.sh x2 e101 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0826,0016009d,00000000 back_after=81s (kexec-dev: a development run, never a row)
+board.sh x2 e102 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08be,00170068,00000000 back_after=45s (kexec-dev: a development run, never a row)
+board.sh x2 e103 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08b8,00170065,00000000 back_after=45s (kexec-dev: a development run, never a row)
+board.sh x2 e104 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08ca,0067001e,00000000 back_after=44s (kexec-dev: a development run, never a row)
+board.sh x2 e105 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0846,0084003f,00000000 back_after=86s (kexec-dev: a development run, never a row)
+board.sh x2 e106 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08f2,001c007d,00000000 back_after=89s (kexec-dev: a development run, never a row)
