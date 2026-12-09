@@ -23,6 +23,11 @@ scope: all
 paths: glsl2usc.sh
 scope: pvr
 
+# the scripts tools/check_scope_readers.py takes for readers and that are
+# none: its row is of the tools kind and is reached by every change
+paths: check_scope_readers.not-read
+scope: tools
+
 # A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
 # second file of a new tool): a change of it can break the row that runs it
 # and no other, and that row is a tools row.
@@ -133,6 +138,20 @@ scope: tools
 row: tools   check.sh --changed: the path-to-scope map and four plans
 run: tools/check_scope_selftest.sh
 scope: tools local
+
+# The map against what the rows read (plan #425): a change must reach every
+# row that reads a path it touches, or the pull request that changes the
+# path skips the row and main goes red after it (c35b3702: a document a
+# self-test read as it was that day, red for 15.5 hours).
+# tools/check_scope_readers.py takes the rows from check.sh's own plan and
+# the change from check.sh (YAKOGL_CHECK_CHANGED_BASE), and fails when a
+# touched path is read by a row the map does not send it to. It judges the
+# change, so it keeps no list of the tree's state; a run for no change (the
+# nightly) reads the rows and the not-read declarations only. Scope licence:
+# any path can be one a row reads, so every change runs it (about 15 s).
+row: tools   scope map: a change reaches every row that reads a path it touches
+run: python3 -I tools/check_scope_readers.py
+scope: licence
 
 # cargo_test's cache: a recorded binary is skipped, a new key runs it again,
 # a failing binary is named and never recorded.

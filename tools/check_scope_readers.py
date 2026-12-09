@@ -1,18 +1,46 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Every tracked file a row of tools/check.sh reads must reach that row.
+"""A change must reach every gate row that reads a path it touches.
 
-usage: python3 -I tools/check_scope_readers.py [--root <dir>] [--allow <file>] [--list]
+usage: python3 -I tools/check_scope_readers.py [--root <dir>] [--not-read <file>]
+                [--changed <base> | --paths <path>... | --all] [--list]
 
 `tools/check.sh --changed <base>` runs the rows the changed paths reach
 through its path-to-scope map. A row that reads a tracked file the map does
 not send to it stays out of the gate of the pull request that changes the
 file, and main goes red after the merge: c35b3702 edited
 docs/es3-cts-failures.md, which tools/cts/check-gles3-failures-doc-selftest.sh
-read, and that self-test's row was not reached by a change of the document.
+read, and that self-test's row was not reached by a change of the document
+(red for 15.5 hours, plan #425).
 
-What this checks, for every row:
+So this judges the change, in the gate of that change: for every path the
+change touches (added or modified), every row that reads the path must be
+reached by it. The row "scope map: a change reaches every row that reads a
+path it touches" of tools/check.rows runs it without a mode; the change is
+then the one check.sh runs for (`--changed <base>`, which it exports as
+YAKOGL_CHECK_CHANGED_BASE: the diff from <base> to HEAD and the work tree's
+own changes, as check.sh lists them). A run for no change (the nightly, a
+full run) has no path to judge: it reads the rows and the declarations
+below and says so.
+
+  --changed <base>   the change from <base>, as above
+  --paths <path>...  a change of those paths (the self-test; "what would a
+                     change of this file miss")
+  --all              every reader of the tree, as if every file changed: the
+                     survey of what the map does not reach today. By hand
+                     only; it is no row. It was one, with a list of the
+                     pairs known on one day beside it: the list was a copy
+                     of the tree's state that every other change made stale
+                     (a renamed row, a new test, a host with a gap), and a
+                     new reader went onto it instead of into a scope.
+  --list             also print every reader found
+
+There is no list of known misses. A miss that is in the tree today is
+judged when a change touches its path, which is when it can break the row;
+the change then names the scope (or the reader moves to a fixture), once.
+
+What is read, for every row:
 
   rows      check.sh's own: the script runs in plan mode (YAKOGL_CHECK_PLAN=1,
             every row, nothing executed) under `bash -x`, and each `scope`,
@@ -39,8 +67,8 @@ What this checks, for every row:
               `include_bytes!`) and each string literal in those sources that
               is the path of a tracked file or directory (what fs::read*,
               File::open and read_dir are given).
-            A directory is one reader, written `<dir>/`: it is reached when
-            every tracked file under it is.
+            A directory is one reader, written `<dir>/`: a changed file
+            under it is read by the row.
   reached   `tools/check.sh --scope-of <path>` gives the path's scopes, and
             the row is selected as check.sh's wanted() selects it: the path's
             scopes hold `all`, or the row's hold `all`, `licence` or one of
@@ -48,35 +76,41 @@ What this checks, for every row:
             tools/check_tests_reach.py names for a path of the `tests` scope.
             A whole-suite row narrowed to those targets (tests_narrow_row)
             reaches the path only when they include every target reading it.
+            The scope map is judged, not the reads record
+            (tools/check_reads.py): a row the record answers for runs for
+            what it read whatever the map says, and the map is what selects
+            every other row, and every row of a run without a record.
 
-Each reader not reached is printed as
+Each reader of a touched path that is not reached is printed as
 
   unreached: <row> reads <path>
+             (named at <where>; the row's scopes: ...; the path's: ...)
 
-and the exit status is 1. The allowlist (tools/check_scope_readers.allow)
-holds the pairs known today, one per line: `<row> reads <path>`, a TAB, and
-the issue or plan item that resolves it. An allowlisted pair is not a
-failure; an entry that is no longer an unreached reader is one (`stale:`),
-so the list only shrinks. An entry whose row this host's plan does not hold
-is stale too, unless the plan printed a `gap` (a host input is missing and
-rows are absent for that reason): then it is noted and not judged.
+and the exit status is 1. The fix is in the change: a claim of the path in
+the check.rows file of its directory (`paths:` and `scope:` with a scope of
+the row), `also <scope>` on the gate line of the test that reads it, or a
+reader that reads a fixture instead of the live file.
 
 The reading of a script is textual, so a script that names a path without
 reading it (a pattern it greps for, an argument it gives the scope map) is
-taken for a reader. The same file says so, and that line stays:
+taken for a reader. tools/check_scope_readers.not-read says so, one
+declaration per line:
 
   not-read: <script> names <path>   TAB   why it is not a read
 
 `<path>` may be `*`, every path the script names. A declaration that hides
-nothing is stale as well. A written file (`> <path>`), a path under a
-variable assigned from mktemp, TMPDIR or /tmp, a relative path after a `cd`
-into one, and a Python docstring are not readers in the first place.
+nothing is stale and fails (on a host whose plan has a `gap`, rows are
+absent for that reason: it is noted and not judged). A written file
+(`> <path>`), a path under a variable assigned from mktemp, TMPDIR or /tmp,
+a relative path after a `cd` into one, and a Python docstring are not
+readers in the first place.
 
 Not read: clippy rows, `cargo test` rows of other packages (`-p`,
 `--manifest-path`) and `--lib` rows (their sources are under src/, which the
-map sends to every row or to the GPU's), scripts a script starts, and paths a
-script builds from pieces. Exit 2: check.sh could not list its rows or its
-scopes.
+map sends to every row or to the GPU's), scripts a script starts, paths a
+script builds from pieces, and a removed path (nothing in the tree can name
+it and still run). Exit 2: check.sh could not list its rows or its scopes,
+or <base> is not a commit.
 """
 import importlib.util
 import multiprocessing
@@ -90,7 +124,8 @@ import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GATE = "tools/check.sh"
-ALLOW = "tools/check_scope_readers.allow"
+NOT_READ_FILE = "tools/check_scope_readers.not-read"
+BASE_ENV = "YAKOGL_CHECK_CHANGED_BASE"
 REACH = "tools/check_tests_reach.py"
 LIVE = "tools/check_live_tests.py"
 TESTS = "tests"
@@ -550,122 +585,153 @@ class Reach:
             return targets <= tt
         return True
 
-    def unreached_files(self, path, row, targets):
-        files = self.tree.dirs[path[:-1]] if path.endswith("/") else [path]
-        return [f for f in files if not self.file_reaches(f, row, targets)]
 
-
-def load_allow(path):
-    """The allowlist: {pair text: (line, resolver)}, {(script, path or "*"):
-    line} of the not-read declarations, and the problems of the file."""
-    entries, not_read, problems = {}, {}, []
+def load_not_read(path):
+    """The declarations: {(script, path or "*"): line}, and the problems of
+    the file."""
+    not_read, problems = {}, []
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.read().split("\n")
     except OSError:
-        return entries, not_read, problems
+        return not_read, problems
     for n, ln in enumerate(lines, 1):
         if not ln.strip() or ln.lstrip().startswith("#"):
             continue
-        pair, tab, why = ln.partition("\t")
-        pair = " ".join(pair.split())
-        decl = NOT_READ.match(pair)
-        if not tab or not why.strip() or not (decl or " reads " in pair):
-            problems.append("allow: line %d: want '<row> reads <path>' or 'not-read: <script> names <path>', "
-                            "a TAB, and the reason" % n)
-        elif decl:
-            if decl.groups() in not_read:
-                problems.append("allow: line %d: the declaration of line %d again" % (n, not_read[decl.groups()]))
-            not_read[decl.groups()] = n
-        elif pair in entries:
-            problems.append("allow: line %d: the pair of line %d again" % (n, entries[pair][0]))
+        text, tab, why = ln.partition("\t")
+        decl = NOT_READ.match(" ".join(text.split()))
+        if not tab or not why.strip() or not decl:
+            problems.append("not-read: line %d: want 'not-read: <script> names <path>', a TAB, and the reason "
+                            "(a reader the map does not reach is not listed here: name its scope)" % n)
+        elif decl.groups() in not_read:
+            problems.append("not-read: line %d: the declaration of line %d again" % (n, not_read[decl.groups()]))
         else:
-            entries[pair] = (n, why.strip())
-    return entries, not_read, problems
+            not_read[decl.groups()] = n
+    return not_read, problems
+
+
+def changed_paths(root, base):
+    """The paths of the change from <base>, as check.sh --changed lists
+    them: the diff to HEAD and the work tree's own changes, a rename as its
+    old path and its new one."""
+    def git(*args):
+        return subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL)
+    if git("rev-parse", "--verify", "--quiet", base + "^{commit}").returncode != 0:
+        die("--changed %s is not a commit" % base)
+    diff = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD")
+    status = git("status", "--porcelain", "--no-renames", "-z")
+    if diff.returncode != 0 or status.returncode != 0:
+        die("cannot list the change from %s: %s" % (base, (diff.stderr + status.stderr)[-500:]))
+    return {p for p in diff.stdout.split("\0") if p} | {e[3:] for e in status.stdout.split("\0") if e[3:]}
 
 
 def main(argv):
-    root, allow, listing = os.path.dirname(HERE), None, False
+    root, decls, listing, mode, base, paths = os.path.dirname(HERE), None, False, None, None, []
     args = list(argv)
     while args:
         a = args.pop(0)
         if a == "--root" and args:
             root = os.path.abspath(args.pop(0))
-        elif a == "--allow" and args:
-            allow = os.path.abspath(args.pop(0))
+        elif a == "--not-read" and args:
+            decls = os.path.abspath(args.pop(0))
         elif a == "--list":
             listing = True
+        elif a == "--changed" and args and mode is None:
+            mode, base = "changed", args.pop(0)
+        elif a == "--all" and mode is None:
+            mode = "all"
+        elif a == "--paths" and args and mode is None:
+            mode = "paths"
+            while args and not args[0].startswith("--"):
+                paths.append(args.pop(0))
         else:
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
-    if allow is None:
-        allow = os.path.join(root, ALLOW)
+    if mode is None and os.environ.get(BASE_ENV):
+        mode, base = "changed", os.environ[BASE_ENV]
+    if decls is None:
+        decls = os.path.join(root, NOT_READ_FILE)
     if not os.path.isfile(os.path.join(root, GATE)):
         die("no %s under %s" % (GATE, root))
 
     tree = Tree(root)
-    entries, not_read, problems = load_allow(allow)
+    not_read, problems = load_not_read(decls)
     rows, gaps = plan_rows(root)
     used = find_readers(tree, rows, not_read)
+
+    # the files the change touches that are in the tree: None, every file
+    if mode == "all":
+        touched, what = None, "every file of the tree"
+    elif mode is None:
+        touched, what = set(), "no change to judge (no --changed, and %s is not set)" % BASE_ENV
+    else:
+        named = changed_paths(root, base) if mode == "changed" else set(filter(None, map(norm, paths)))
+        touched = named & tree.files
+        what = "%d path(s) of the change%s, %d in the tree" % (len(named), " from " + base if base else "",
+                                                              len(touched))
+    under = {}  # directory -> the touched files under it
+    for f in touched or ():
+        parts = f.split("/")
+        for n in range(1, len(parts)):
+            under.setdefault("/".join(parts[:n]), []).append(f)
+
+    def judged(p):
+        """The files of reader <p> (a file, or `<dir>/`) the change touches."""
+        if p.endswith("/"):
+            return tree.dirs[p[:-1]] if touched is None else sorted(under.get(p[:-1], ()))
+        return [p] if touched is None or p in touched else []
+
     reach = Reach(tree)
     need = set()
     for row in rows:
         for p in row.readers:
-            need.update(tree.dirs[p[:-1]] if p.endswith("/") else [p])
+            need.update(judged(p))
     reach.load(need)
 
-    unreached = {}  # pair text -> where the path is named
-    labels = set()
+    unreached = {}  # pair text -> the detail line
     pairs = 0
     for row in rows:
-        labels.add(row.label)
         for p in sorted(row.readers):
             pairs += 1
             if listing:
                 print("reads: %s reads %s (%s)" % (row.label, p, row.where[p]))
-            bad = reach.unreached_files(p, row, row.readers[p])
-            if bad:
-                detail = "named at " + row.where[p]
-                if p.endswith("/"):
-                    detail += "; %d of its %d files, the first %s" % (len(bad), len(tree.dirs[p[:-1]]), bad[0])
-                unreached["%s reads %s" % (row.label, p)] = detail
+            files = judged(p)
+            bad = [f for f in files if not reach.file_reaches(f, row, row.readers[p])]
+            if not bad:
+                continue
+            detail = "named at %s; the row's scopes: %s; the path's: %s" % (
+                row.where[p], " ".join(row.scopes), " ".join(reach.scopes[bad[0]]) or "none")
+            if p.endswith("/"):
+                detail += "; %d of the %d touched file(s) under it, the first %s" % (len(bad), len(files), bad[0])
+            unreached["%s reads %s" % (row.label, p)] = detail
 
+    notes = 0
     for decl, n in sorted(not_read.items(), key=lambda kv: kv[1]):
-        if decl not in used:
-            problems.append("stale: allow line %d: %s names no tracked path %s that a row would read: remove "
-                            "the line" % (n, decl[0], "at all" if decl[1] == "*" else "'%s'" % decl[1]))
-    fails = len(problems)
+        if decl in used:
+            continue
+        if gaps:
+            notes += 1
+            print("note: not-read line %d not judged here: this host's plan has %d gap(s), and no row it holds "
+                  "runs '%s'" % (n, len(gaps), decl[0]))
+            continue
+        problems.append("stale: not-read line %d: %s names no tracked path %s that a row would read: remove "
+                        "the line" % (n, decl[0], "at all" if decl[1] == "*" else "'%s'" % decl[1]))
     for msg in problems:
         print(msg)
-    allowed = 0
     for pair in sorted(unreached):
-        if pair in entries:
-            allowed += 1
-            continue
-        fails += 1
         print("unreached: " + pair)
         print("           (%s)" % unreached[pair])
-    notes = 0
-    for pair, (n, _) in sorted(entries.items(), key=lambda kv: kv[1][0]):
-        if pair in unreached:
-            continue
-        label = pair.rsplit(" reads ", 1)[0]
-        if label not in labels and gaps:
-            notes += 1
-            print("note: allow line %d not judged here: this host's plan has %d gap(s) and no row '%s'" %
-                  (n, len(gaps), label))
-            continue
-        fails += 1
-        why = "the path reaches the row, or the row no longer reads it" if label in labels else "no such row"
-        print("stale: allow line %d: %s (%s): remove the line" % (n, pair, why))
-    print("check_scope_readers: %d row(s), %d reader(s), %d unreached (%d allowlisted), %d stale or malformed "
-          "allow line(s), %d not judged" % (len(rows), pairs, len(unreached), allowed,
-                                            fails - (len(unreached) - allowed), notes))
-    if fails:
-        print("check_scope_readers: FAIL: name the path in the row's scope (path_scopes in %s), or make the row "
-              "read fixtures instead of the live file" % GATE)
-        return 1
-    return 0
+    print("check_scope_readers: %d row(s), %d reader(s); %s: %d file(s) a row reads, %d unreached reader(s); "
+          "%d stale or malformed not-read line(s), %d not judged" %
+          (len(rows), pairs, what, len(need), len(unreached), len(problems), notes))
+    if unreached:
+        print("check_scope_readers: FAIL: the change touches a path a row reads and does not reach that row. Name "
+              "the path in a scope of the row (a `paths:` and `scope:` claim in the check.rows file of the path's "
+              "directory, or `also <scope>` on the gate line of the test that reads it), or make the reader read "
+              "a fixture instead of the live file; a script that names the path and does not read it: a line in "
+              "%s" % NOT_READ_FILE)
+    return 1 if unreached or problems else 0
 
 
 if __name__ == "__main__":

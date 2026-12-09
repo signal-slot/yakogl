@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The scripts that name a tracked path and do not read it, for
+# tools/check_scope_readers.py (its header says what it checks: its reading
+# of a script is textual). One declaration per line, a TAB before the reason:
+#
+#   not-read: <script> names <path>	why it is not a read
+#
+# `<path>` may be `*`: every path the script names. A declaration that hides
+# nothing fails as stale. This is no list of readers the scope map does not
+# reach: such a reader is given a scope, or a fixture to read.
+
+# its `want <path> <scopes>` lines are the map's test inputs: it gives each path to --scope-of and opens none
+not-read: tools/check_scope_selftest.sh names *	the scope map's self-test names paths as inputs of the map, it does not read them
+
+# the issue-draft fixture it writes quotes source lines (`src/pvr/backend.rs:900-910`) as a draft's text
+not-read: tools/cts/gles3-issue-drafts-selftest.sh names src/pvr/backend.rs	a line reference inside the fixture document it writes, never opened
+not-read: tools/cts/gles3-issue-drafts-selftest.sh names src/target_key.rs	a line reference inside the fixture document it writes, never opened
+
+# its miniature gate names two real self-tests as rows, and it writes stand-ins of both into its scratch tree
+not-read: tools/check_selftests_selftest.sh names tools/cts/cts-selftest.sh	a row of the miniature check.sh it writes; the file it runs is the stand-in in its scratch tree
+not-read: tools/check_selftests_selftest.sh names driver/tools/kexec-zephyr/board_lock_selftest.sh	a row of the miniature check.sh it writes; the file it runs is the stand-in in its scratch tree

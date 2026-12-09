@@ -318,6 +318,10 @@ if [ "${1-}" = "--changed" ]; then
   git rev-parse --verify "$CHANGED_BASE^{commit}" >/dev/null 2>&1 ||
     { echo "check.sh: --changed $CHANGED_BASE is not a commit"; exit 2; }
 fi
+# The base of the change this run is for, for a row that judges the change
+# itself (tools/check_scope_readers.py); empty when the run is for none, so
+# that a check.sh a row starts does not hand on its parent's.
+export YAKOGL_CHECK_CHANGED_BASE=$CHANGED_BASE
 # YAKOGL_CHECK_CONFIGS="host-test,gpu-powervr host-test,gpu-vivante" (space-separated feature
 # sets) tests only those, for a change whose reach is known (user, 2026-09-26);
 # the image builds, the aarch64 checks and the tool tests still run. Default: all.

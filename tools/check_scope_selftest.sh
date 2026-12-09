@@ -320,6 +320,12 @@ want docs/es3/host-gles3-tip.tsv "docs tools"
 # the document a tools row reads, changed alone, plans what any document plans
 out=$(plan docs/es3-cts-failures.md)
 same "es3-cts-failures.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+# c35b3702 changed that document and nothing a row was reached by; its plan
+# holds the row that judges the change against what every row reads
+# (tools/check_scope_readers.py, whose self-test has the failing case), so
+# that pull request's own gate names a reader the map does not reach
+planned "es3-cts-failures.md: the row that judges the change's paths against their readers" \
+  "tools   scope map: a change reaches every row that reads a path it touches" "$out"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the slice format check" "^plan  tools   tools/cts/slices-selftest.sh\$" "$out"
 out=$(plan src/v3d/job.rs)

@@ -274,6 +274,28 @@ K added path(s) it cannot answer for`. `tools/check_reads_selftest.sh`
 checks the library, the record and the plan, a reached and an unreached
 row for each rule, the #25243 case among them.
 
+**The map is judged by the change that touches a path** (plan #425). The
+scope map still selects every row the record does not answer for, and every
+row of a run that found no record, so a row that reads a path its scopes do
+not name can still be left out of the gate of the pull request that changes
+the path (c35b3702: a self-test read a document as it was that day; main
+was red for 15.5 hours). The row `tools   scope map: a change reaches every
+row that reads a path it touches` runs `tools/check_scope_readers.py` on
+every change: it takes the rows from check.sh's plan, reads from their
+scripts and test sources which tracked files each one reads, and fails when
+a path the change touches (check.sh exports its base as
+`YAKOGL_CHECK_CHANGED_BASE`) is read by a row the map does not send it to.
+The change then names the scope (a claim in the `check.rows` file of the
+path's directory, `also <scope>` on a test's gate line) or the reader moves
+to a fixture. It keeps no list of the readers the map misses today: such a
+list was a copy of the tree's state that every other change made stale, and
+a new reader went onto it. The reading of a script is its text, so a script
+that names a path and does not open it is declared in
+`tools/check_scope_readers.not-read`. `--all` prints every reader the map
+does not reach, by hand; before a change of a file others read,
+`python3 -I tools/check_scope_readers.py --changed origin/main` answers in
+about 15 s what the row will say.
+
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
 GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
 runs the cargo test rows, the rows every change reaches (fmt, the licence
