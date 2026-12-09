@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The claims of tools/. A path below that no block here claims reaches every
-# row (tools/check.sh itself, a new script); the directories with their own
-# check.rows claim theirs first. The rows of the tools at the top of tools/
+# The claims of tools/: the specific claims first, then every other path of
+# tools/ is the tools scope's (the last block); the directories with their
+# own check.rows claim theirs first. The rows of the tools at the top of tools/
 # are declared in the header of the script each runs (`# gate-row:` lines,
 # tools/check_rows.py --blocks).
 
@@ -22,14 +22,21 @@ scope: licence
 paths: check_live_tests.py check_rows.py check_reads.py check_rustc_slot.py
 scope: all
 
+# The gate itself and its machinery reach every row: check.sh (its rows'
+# definitions are compared on their own, rows_changed_by_script), the reads
+# record's tracer every row runs under, and land.sh, which runs the gate.
+paths: check.sh reads/* land.sh
+scope: all
+
+# Read by rows outside tools/: the C library's version script
+# (CMakeLists.txt), the session library driver/tools/uboot-mp2/oneshot.sh
+# sources, and the card undo driver/tools/mp2-standalone/qemu-undo/run.sh
+# runs. They reach every row, as they did before the catch-all below.
+paths: yakogl.ver board-session-lib.sh mp2s_card_undo.sh
+scope: all
+
 paths: glsl2usc.sh
 scope: pvr
-
-# A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
-# second file of a new tool): a change of it can break the row that runs it
-# and no other, and that row is a tools row.
-paths: *selftest.sh
-scope: tools
 
 # the host C checks' runner (build, run, require the result line): its users
 # are rows of the V3D, PowerVR, OSAL, GC7000, gl_test and tools scopes
@@ -41,5 +48,9 @@ scope: v3d pvr osal vivante gltest tools
 paths: selftest_checks.sh
 scope: tools mali
 
-paths: cts/* testdata/* *.py check_selftests_selftest.sh board.sh board_selftest.sh board-stm32mp2.sh board_stm32mp2_selftest.sh board-stm32mp2-uboot.sh board_stm32mp2_uboot_selftest.sh board_rfc2217_selftest.sh uart_rfc2217_selftest.sh uart_rfc2217.py board-stm32mp2-standalone.sh board_stm32mp2_standalone_selftest.sh setup-gate-host.sh env/* uboot-netboot-lib.sh website-check.sh hostharness/* README.md
+# Everything else: the tools, their self-tests, fixtures and documents. A
+# new tool or self-test needs no line here. A change of one reaches the
+# tools rows (a self-test's own row is one of them), and, through the reads
+# record, every recorded row of another scope that read it; a file a row
+# outside tools/ reads is claimed above with that row's scope.
 scope: tools
