@@ -171,7 +171,7 @@ Further results:
    uses fixed-point weights. These move a height by well under one unit of
    the 375, and the overdraw by much less than its frame-to-frame spread
    (1.020 to 1.031).
-5. **Time.** glmark2 runs terrain for 10 s, at about 4 frames a second on
+5. **Time.** glmark2 runs terrain for 10 s, at a few frames a second on
    the board. The mean over eleven moments one second apart stands for that
    run. The per-frame spread (0.75 to 1.57 ms) is the range to compare with
    single frames.
