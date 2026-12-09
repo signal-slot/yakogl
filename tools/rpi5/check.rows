@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Pi 5 boot partition builder (docs/standalone-boot.md, "Raspberry Pi 5").
+# pi5-config.sh is also sourced by tools/board.sh, which reaches this row.
+row: tools   rpi5 boot-partition.sh: file list, config.txt, pins, refusals (stub firmware, offline)
+run: bash tools/rpi5/boot-partition-selftest.sh
+
+# the sources of the row above, and tools/board.sh's pi5 arm sources the first
+paths: boot-partition.sh pi5-config.sh firmware.sha256
+scope: tools
