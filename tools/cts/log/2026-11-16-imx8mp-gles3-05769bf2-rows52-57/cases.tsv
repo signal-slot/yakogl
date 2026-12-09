@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-16-imx8mp-gles3-05769bf2-rows52-57: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.state_query.integers.implementation_color_read_getinteger	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_color_attachments_getinteger64	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_draw_buffers_getinteger64	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers.max_vertex_output_components_getinteger64	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_fragment_uniform_components_getinteger	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_combined_vertex_uniform_components_getinteger	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getfloat	Fail	-	
+dEQP-GLES3.functional.state_query.integers64.max_uniform_block_size_getinteger	Fail	-	
+dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color	Fail	-	
