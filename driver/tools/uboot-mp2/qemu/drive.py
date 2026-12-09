@@ -111,6 +111,23 @@ def cases(big_tftp):
     return out
 
 
+# A case whose console timed out or ended prints this many of its last console
+# lines under its FAIL line: the log file stays in the run directory on the
+# host, so the row's output is the only evidence a CI run keeps.
+CONSOLE_TAIL = 40
+
+
+def console_tail(buf, log, n=CONSOLE_TAIL):
+    """The last N lines of console output BUF (bytes), framed by the log's path."""
+    lines = buf.decode(errors="replace").replace("\r", "").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    shown = lines[-n:]
+    return (["---- last %d of %d console line(s) of %s" % (len(shown), len(lines), log)]
+            + ["| " + s for s in shown]
+            + ["---- end of %s" % log])
+
+
 class Qemu:
     def __init__(self, argv, log_path):
         self.log = open(log_path, "wb")
@@ -296,13 +313,19 @@ def main():
         print("%s %s%s" % ("ok  " if cond else "FAIL", name,
                            "" if cond or not detail else ": " + detail), flush=True)
 
+    def console_failed(name, q, e):
+        """The FAIL line of a console that timed out or ended, then its tail."""
+        check(name + ": console", False, "%s (log %s)" % (e, q.log.name))
+        for line in console_tail(q.buf, q.log.name):
+            print(line, flush=True)
+
     def session(name, body, argv=argv):
         q = Qemu(argv, os.path.join(a.logs, name + ".log"))
         try:
             q.boot()
             return body(q)
         except (TimeoutError, EOFError) as e:
-            check(name + ": console", False, "%s (log %s)" % (e, q.log.name))
+            console_failed(name, q, e)
             return None
         finally:
             q.close()
@@ -447,7 +470,7 @@ def main():
             check(name + ": stored environment unchanged after the cut", sha(a.env) == env_sha)
             check(name + ": disk unchanged after the cut", sha(a.disk) == disk_sha)
         except (TimeoutError, EOFError) as e:
-            check(name + ": console", False, "%s (log %s)" % (e, q.log.name))
+            console_failed(name, q, e)
             q.close()
             continue
         q.log.close()
