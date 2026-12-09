@@ -1821,6 +1821,17 @@ pub struct Fs<'s> {
     /// A value of the other width met ([`MaliError::MixedPrecision`],
     /// reported when no other gap is).
     pub mixed: bool,
+    /// The lanes (bit `4 * loc + component`, `loc` below 32) of mediump
+    /// varyings a mediump shader stores as loaded to a local it declares
+    /// highp, a highp parameter included ([`FsPrecision::highp_locals`]):
+    /// Mesa's local holds the varying's fp32 word, so the lane is read as a
+    /// highp varying's from then on ([`Fs::hp_lane`]). Measured:
+    /// deqp_mixcol_hp_param's `func(in highp float a)` called with the
+    /// mediump `in0`, `FADD.f32 r1, r0, r0` then `FADD.f32 r1.h0, r1^.neg,
+    /// 0x0.neg` where the mediump `g` takes it. Set in program order: a
+    /// mediump store of the lane walked before the highp store is not
+    /// narrowed (not covered).
+    pub(super) hp_root: u128,
     /// The varying lanes its fp16 operations read were converted explicitly
     /// ([`convert_inputs16`], the colour-of-booleans route).
     pub(super) inputs16: bool,
@@ -5083,10 +5094,14 @@ impl<'s> Fs<'s> {
     /// (`FsPrecision::other`): Mesa loads every varying at fp32 and
     /// lower_precision lowers no operation that reads a highp one
     /// (`handle_precision`'s `CANT_LOWER`, lower_precision.cpp:304-305).
+    /// So is a mediump varying's lane stored as loaded to a local the
+    /// shader declares highp ([`Fs::hp_root`]).
     fn hp_lane(&self, v: Val) -> bool {
         !self.prec.highp
-            && self.input_lane(v).is_some_and(|(loc, _)| {
-                (loc as usize) < MAX_VARYINGS && self.prec.other >> (self.mat_base(loc) & 31) & 1 != 0
+            && self.input_lane(v).is_some_and(|(loc, c)| {
+                (loc as usize) < MAX_VARYINGS
+                    && (self.prec.other >> (self.mat_base(loc) & 31) & 1 != 0
+                        || (loc < 32 && self.hp_root >> (4 * u32::from(loc) + u32::from(c & 3)) & 1 != 0))
             })
     }
 
@@ -7373,6 +7388,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         prec,
         /* a precision statement or declaration the walk does not see */
         mixed: prec.mixed,
+        hp_root: 0,
         inputs16: false,
         sel16: false,
         neg_dots: [(0, 0); MAX_NEG_DOTS],
@@ -9521,6 +9537,25 @@ fn walk_instr(
              * `S32_TO_F32 r0, r0^` then `FADD.f32 r0.h0, r0^, 0x0.neg`;
              * [`Fs::narrowed`], [`int_colour16`]) */
             let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
+            /* a mediump varying's lane stored as loaded to a local named
+             * highp (a highp parameter of a call the front end inlined):
+             * Mesa's local holds the fp32 word ([`Fs::hp_root`]). Only a
+             * local the shader names highp: a looser rule moves
+             * deqp_arith_other_bcsel_fs_mediump */
+            let named = m.locals.get(local.0 as usize).is_some_and(|d| {
+                let h = super::name_hash(d.name);
+                h != 0 && prec.highp_locals.contains(&h)
+            });
+            if !prec.highp && !temporary && named && super::nir::local_class_of(m, local)? == ir::Prec::High {
+                for (i, t) in lanes.iter().enumerate() {
+                    if write_mask & (1 << i) == 0 {
+                        continue;
+                    }
+                    if let Some((loc, c)) = f.input_lane(*t).filter(|&(loc, _)| loc < 32) {
+                        f.hp_root |= 1u128 << (4 * u32::from(loc) + u32::from(c & 3));
+                    }
+                }
+            }
             /* a local declared highp keeps the fp32 lanes (glmark2's
              * `highp vec2 FragCoord`, [`highp_copy`]) */
             if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
@@ -21934,7 +21969,14 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
         NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
         NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::F2f32), bits: 32, .. } => cmp_operand(k),
-        NirNode { kind: Kind::Alu(op), bits: 32, .. } => op.is_int() || matches!(op, Alu::B2f | Alu::Bcsel),
+        NirNode { kind: Kind::Alu(op), bits: 32, .. } => {
+            op.is_int()
+                || matches!(op, Alu::B2f | Alu::Bcsel)
+                /* or fp32 arithmetic on a mediump varying's lane a highp
+                 * local took ([`Fs::hp_root`], deqp_mixcol_hp_param's
+                 * `FADD.f32 r1, r0, r0`) */
+                || (f.hp_root != 0 && float32_op(op) && f.hp32(Val::Lane(k as u16, 0), 0))
+        }
         NirNode { kind: Kind::Alu(op), bits: 16, .. } => {
             matches!(
                 op,

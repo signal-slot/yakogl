@@ -587,3 +587,45 @@ after `int_colour16`, and in order:
 No other reference moves. Every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus`
 and the in-crate `the_corpus_verdicts_are_pinned` pass, and the glmark2
 fixture and `tools/mali/corpus-verdicts.txt` are unchanged.
+
+## 10. G2 landed: a mediump varying in a highp parameter (plan #377, item `lower-mixprec2-g2`)
+
+HOST-ONLY: byte-compares against the references, no board run.
+
+`deqp_mixcol_hp_param` is a mediump fragment shader that calls
+`func(in highp float a)` with `f`, a copy of the mediump varying `in0`.
+The function computes `2.0 * -a`. The front end inlines the call, so the
+parameter is a local declared highp that receives the varying's lane as
+loaded. GLSL's lower_precision narrows no bare dereference, so Mesa's
+local holds the varying's fp32 word. The arithmetic on it stays fp32
+(`FADD.f32 r1, r0, r0`). It is narrowed where the mediump `g` takes it,
+with the negation folded into the narrowing (`FADD.f32 r1.h0, r1^.neg,
+0x0.neg`). The rest of the colour is fp16 on the narrowed `f` and `g`, as
+in the other `isOk` references.
+
+The changes in `nir_fs.rs`:
+
+- `Fs::hp_root` holds one bit per varying lane (`4 * loc + component`,
+  `loc` below 32). `walk_nodes`'s local-store arm sets the bit when a
+  mediump shader stores a varying's lane as loaded to a local that is
+  named highp: its name hash is in `FsPrecision::highp_locals`, and
+  `nir::local_class_of` gives `Prec::High`. The name check is required. A
+  looser rule, the class alone, moved the pin of
+  `deqp_arith_other_bcsel_fs_mediump`.
+- `Fs::hp_lane` also returns true for an `hp_root` lane. The lane then
+  reads as a highp varying's lane: `hp32`'s island, narrowed at a mediump
+  local's store (`narrow_stored`).
+- `bool_colour` also accepts 32-bit `float32_op` nodes of that island,
+  but only when `hp_root` is set.
+
+The island gets no general `Ffma`. With one, `smoothstep_fs_highp` and
+`reflect_fs_highp` compile to words that differ from Mesa's.
+
+Caveat, not covered: the bit is set in program order. A mediump store of
+the same lane that the walk sees before the highp store is not narrowed.
+Its value was taken before the lane joined the island. No reference has
+this shape.
+
+No other reference moves. Every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus`
+and the in-crate `shaderc::online::mali` tests pass, and the glmark2
+fixture and `tools/mali/corpus-verdicts.txt` are unchanged.

@@ -42,7 +42,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 /// The later refusal of the colourpair rows spike-colourpair-rest lifted
 /// past their pair: the colour's lane forms.
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
@@ -72,6 +71,10 @@ const LOWERED: &[&str] = &["ck_scale", "ck_sum", "lz_scale"];
 /// odd lane low when that lane is read first (nir_fs.rs `select`'s flush).
 ///
 /// Since plan #377's lower-mixprec2-g1: `int_uniform_struct`.
+///
+/// Since plan #377's lower-mixprec2-g2: `hp_param`, a mediump varying
+/// stored raw to a highp parameter, its arithmetic kept fp32 and narrowed
+/// where the mediump `g` takes it (nir_fs.rs `Fs::hp_root`).
 const MATCHED: &[&str] = &[
     "hp_mat",
     "hp_loop",
@@ -84,6 +87,7 @@ const MATCHED: &[&str] = &[
     "hp_bool",
     "lz_rnd_other",
     "int_uniform_struct",
+    "hp_param",
 ];
 
 /// The references that compile with other words than Mesa's: `f2i_dead`'s
@@ -94,9 +98,6 @@ const DIFFERS: &[&str] = &["f2i_dead"];
 /// Every reference (without the `deqp_mixcol_` prefix) and the whole
 /// `MaliError` message the compiler refuses its pair with now.
 const REFUSALS: &[(&str, &str)] = &[
-    /* mixprec, declared highp: Mesa computes the highp values at fp32 and
-     * narrows each where it meets a mediump value (FADD.f32 .h0) */
-    ("hp_param", MIX),
     /* colourpair, the pair as an operand past its pair: the random
      * shaders' other lanes */
     ("ck_rnd_other", FORM),
@@ -119,7 +120,6 @@ fn mixcol_hp_mat() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) (hp_param)"]
 fn mixcol_hp_param() {
     mali_ref::assert_matches("deqp_mixcol_hp_param");
 }
