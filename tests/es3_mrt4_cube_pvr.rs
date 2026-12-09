@@ -444,11 +444,10 @@ fn face_colour(face: u32) -> [u8; 4] {
 /// Face k is cleared to its own colour while attachment 3 points at it, then
 /// attachment 3 moves on to face k+1 with no draw between: all six faces
 /// read back their own colour (ES 3.0 4.2.3: a clear is effective at the
-/// call). DEFECT: the clear is still pending when the attachment moves, so
-/// it lands on the last face only (faces 0-4 read zero); the same on
-/// attachment 0 is the control below.
+/// call). A clear still pending when the attachment moves is flushed first
+/// (rebind-flush), so it lands on the face it was issued for; the same holds
+/// on attachment 0.
 #[test]
-#[ignore = "defect: a glClearBuffer pending when glFramebufferTexture2D (src/gl/framebuffer.rs) re-attaches the slot lands on the new image, not the old; glFramebufferTexture2D does not call draw::flush_pending_clear (src/gl/draw.rs); slot 0 alike"]
 fn faces_cleared_in_turn_stay_apart() {
     let _g = context();
     let got = clear_then_reattach(3);
