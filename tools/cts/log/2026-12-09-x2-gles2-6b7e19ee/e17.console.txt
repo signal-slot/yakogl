@@ -1,0 +1,421 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Armadillo-X2 console (UART2) of entry e17 of tools/cts/imx8mp-full-tree.txt at 6b7e19ee: what the image printed, without its yk-record lines (README.md)
+sample: build tree=6b7e19ee6 table=6c5b8a70
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+128M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+deqp: selector 17
+deqp: case filter 'dEQP-GLES2.functional.texture.vertex.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0x80000000 (128 MiB) at 0x77e00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+131072K identity-mapped in 32 slave tables
+I: irq 35 connected
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 130688 KiB free
+I: osal(gc): ready
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp'..
+I: GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat'..
+deqp: Pass dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        90/90 (100.0%)
+  Failed:        0/90 (0.0%)
+  Not supported: 0/90 (0.0%)
+  Warnings:      0/90 (0.0%)
+  Waived:        0/90 (0.0%)
+deqp: done: 90 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 90 cases begun, 90 with a result, 0 without
+I: sample done (0): resetting the SoC?

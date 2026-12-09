@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-09-x2-gles2-6b7e19ee: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles2
+commit=6b7e19ee66468875740d61b56357a3fa4ee53438
+date=2026-12-09
+result=cases
+scope=entries 0-28 of tools/cts/imx8mp-full-tree.txt, the whole dEQP-GLES2 tree, measured on the Armadillo-X2
