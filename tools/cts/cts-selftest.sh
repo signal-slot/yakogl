@@ -1110,22 +1110,22 @@ check_57() {
 
 # ---- 57: the licence audit's --fail-on list ---------------------------------
 #
-# The audit's --fail-on classes are written down once: the `scope licence`
-# row of tools/check.sh (the CI gate). docs/release/checklist.md row 7 names
-# the row instead of a copy. undecided joined the list with c5295c1c. This
-# check runs neither the audit nor check.sh: it pulls the comma list out of
-# the row's line. It must yield exactly one list (none or two names the
-# place, so a moved or doubled line fails loudly instead of passing as
-# empty), and the list must contain undecided. The path of check.sh is
-# overridable so a doctored copy can show a drift failing; the gate runs it
-# unset, on the repository's own file.
+# The audit's --fail-on classes are written down once: the licence audit
+# row's script, tools/gate/rows/licence-audit.sh (a row of the CI gate).
+# docs/release/checklist.md row 7 names the row instead of a copy. This
+# check runs neither the audit nor the gate: it pulls the comma list out of
+# the script's command line. It must yield exactly one list (none or two
+# names the place, so a moved or doubled line fails loudly instead of
+# passing as empty), and the list must contain undecided. The script's path
+# is overridable so a doctored copy can show a drift failing; the gate runs
+# it unset, on the repository's own file.
 echo
-echo "== 57. licence audit --fail-on list: check.sh"
+echo "== 57. licence audit --fail-on list: licence-audit.sh"
 f57_chk=$(sed -n 's/.*license_audit\.py --fail-on \([a-z,-]\{1,\}\).*/\1/p' \
-    "${CTS_SELFTEST_CHECK_SH:-$ROOT/tools/check.sh}")
+    "${CTS_SELFTEST_LICENCE_ROW:-$ROOT/tools/gate/rows/licence-audit.sh}")
 f57_nchk=$(printf '%s' "$f57_chk" | grep -c .)
 if [ "$f57_nchk" -ne 1 ]; then
-    bad "licence audit --fail-on: not exactly one list in tools/check.sh ($f57_nchk: $(printf '%s' "$f57_chk" | paste -sd';' -))"
+    bad "licence audit --fail-on: not exactly one list in tools/gate/rows/licence-audit.sh ($f57_nchk: $(printf '%s' "$f57_chk" | paste -sd';' -))"
 elif case "$f57_chk" in *undecided*) true ;; *) false ;; esac; then
     ok "licence audit --fail-on: one list, with undecided ($f57_chk)"
 else
