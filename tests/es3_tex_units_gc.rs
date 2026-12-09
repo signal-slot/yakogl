@@ -311,7 +311,7 @@ fn every_class_the_units_group_uploads_is_sampled_on_the_gc7000() {
     for (name, class, ..) in FORMATS {
         let bit = gles_texfmt_bit(class) as u64;
         assert!(
-            (yakogl::backend::GC_SAMPLED_TEXFMTS as u64) & bit != 0,
+            yakogl::backend::GC_SAMPLED_TEXFMTS & bit != 0,
             "{name} is in GC_SAMPLED_TEXFMTS (without it the GL core refuses the upload)"
         );
     }
