@@ -19,11 +19,11 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs
+// a gpu-v3d71 build has the 7.1 table only: `yakogl_backend_v3d` and the
+// 4.2 job builder this rig reaches are not in it (src/v3d/backend.rs)
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",
-    // a gpu-v3d71 build has the 7.1 table only: `yakogl_backend_v3d` and the
-    // 4.2 job builder this rig reaches are not in it (src/v3d/backend.rs)
     not(feature = "gpu-v3d71"),
     feature = "shaderc-online",
     not(feature = "report-es2"),
