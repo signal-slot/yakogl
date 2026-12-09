@@ -258,11 +258,15 @@ fn the_offscreen_canvas_is_complete() {
     assert_eq!(err(), GL_NO_ERROR);
 }
 
-/// GL_OES_depth24 adds a renderbuffer format only: glTexImage2D keeps
-/// refusing GL_DEPTH_COMPONENT24 as an internal format (ES 2.0 3.7.1,
-/// GL_INVALID_VALUE), as tests/es2_report_guard.rs pins.
+/// GL_OES_depth24 on its own adds a renderbuffer format only; listed with
+/// GL_OES_depth_texture and GL_OES_required_internalformat (as this build
+/// lists them), the latter's table 3.4 makes GL_DEPTH_COMPONENT24 a
+/// glTexImage2D internal format for (DEPTH_COMPONENT, UNSIGNED_INT) and for
+/// no other type, as tests/es2_report_guard.rs and
+/// tests/es2_depth24_texture.rs pin (dEQP-GLES2 fbo.completeness.renderable
+/// .texture.*.depth_component24).
 #[test]
-fn the_extension_adds_no_texture_format() {
+fn the_texture_format_follows_required_internalformat() {
     let _g = context();
     let mut tex = 0;
     // SAFETY: plain GL calls; a null pixel pointer is allowed.
@@ -280,7 +284,19 @@ fn the_extension_adds_no_texture_format() {
             GL_UNSIGNED_INT,
             core::ptr::null(),
         );
-        assert_eq!(err(), GL_INVALID_VALUE);
+        assert_eq!(err(), GL_NO_ERROR, "DEPTH_COMPONENT24 / UNSIGNED_INT");
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_DEPTH_COMPONENT24 as GLint,
+            4,
+            4,
+            0,
+            GL_DEPTH_COMPONENT,
+            GL_UNSIGNED_SHORT,
+            core::ptr::null(),
+        );
+        assert_eq!(err(), GL_INVALID_OPERATION, "DEPTH_COMPONENT24 / UNSIGNED_SHORT");
         glDeleteTextures(1, &tex);
     }
 }
