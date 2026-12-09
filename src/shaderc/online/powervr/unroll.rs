@@ -293,6 +293,7 @@ pub fn unroll_with<'a>(
         lanes: &[],
         prec: &[],
         local_prec: &[],
+        local_init: &[],
         ..*m
     };
     let module = a.alloc_copy(core::slice::from_ref(&out))?.first().ok_or(UnrollError::OutOfScratch)?;

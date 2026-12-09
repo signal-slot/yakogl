@@ -1430,6 +1430,11 @@ pub struct Prog<'s> {
     /// scheduler schedules a block as Mesa does without them
     /// (sched.rs `schedule_capped`).
     pub cap: super::sched::Live,
+    /// Every value of the kept loops' pass counters, [`Prog::cap`]'s and
+    /// those of the kept vertex loops without jumps (nir.rs `cap_head`):
+    /// what `bi_iterator_schedule`'s transcription looks through
+    /// (sched.rs `iterator_schedule`).
+    pub cap_words: super::sched::Live,
 }
 
 /// The program would not fit one of its tables.
@@ -1454,6 +1459,7 @@ impl<'s> Prog<'s> {
             nblocks: 1,
             cur: 0,
             cap: super::sched::Live::EMPTY,
+            cap_words: super::sched::Live::EMPTY,
         }
     }
 
