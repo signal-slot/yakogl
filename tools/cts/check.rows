@@ -115,6 +115,13 @@ run: no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
 row: tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)
 run: no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
 
+# tools/cts/pi4-slice.py writes a reTerminal (CM4) run of the Pi 4's V3D 4.2
+# work (a GLES3 or GLES2 tree session, gl_test records) as a slice that
+# slices.py check and check-redaction.py --files accept, and refuses a
+# session of another commit, board or set. Fixtures: testdata/pi4-slice.
+row: tools   pi4-slice-selftest.sh (a reTerminal session or gl_test record as a slice)
+run: no_board_env bash tools/cts/pi4-slice-selftest.sh
+
 # The AM62P GLES3 stage's tools, each self-test on fixtures or a throwaway
 # tree (tools/cts/<name>-selftest.sh). Host only, no board.
 row: tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) image B1: a console that already has its header
+10:05:00 *** Booting Zephyr OS build 0123456789ab ***
+10:05:01 v3d_deqp: build 01234567
+10:05:02 Test case 'dEQP-GLES3.functional.fixture.b.unsupported'..
+10:05:02 deqp: NotSupported dEQP-GLES3.functional.fixture.b.unsupported
+10:05:02   NotSupported (GL_EXT_fixture is not supported)
+10:05:03 Test case 'dEQP-GLES3.functional.fixture.b.pass'..
+10:05:03 deqp: Pass dEQP-GLES3.functional.fixture.b.pass
+10:05:03   Pass (Pass)
+10:05:04 deqp: done: 1 passed, 0 failed, 1 not supported, 0 warnings, complete=1 | deqp: summary: 2 cases begun, 2 with a result, 0 without
+10:05:04 v3d_deqp: build 01234567 DONE: 2 cases, P 1 F 0 R 0 N 1 other 0

@@ -1,0 +1,12 @@
+board=reterminal
+board_measured=reTerminal (CM4: Compute Module 4, BCM2711, V3D 4.2), the Raspberry Pi 4's SoC and GPU; not measured on the Raspberry Pi 4
+boot=tryboot
+name=GT
+probe=0
+image=zephyr.bin
+image_sha256=89abcdef00000000000000000000000000000000000000000000000000000000
+image_size=1048576
+footprint=none
+image_build=V3D_BUILD=01234567
+started=2026-12-08 10:10:00
+ended=2026-12-08 10:14:00
