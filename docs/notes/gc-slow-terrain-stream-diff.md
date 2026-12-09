@@ -378,7 +378,7 @@ Against Mesa's stream, by the rank numbers above:
   fragments rejected, not a measurement).
 - Added by the knob, which Mesa does not pay: the three RS jobs, +0.7 to
   +3 ms a frame at an unmeasured 2 to 8 GB/s (`gc-slow-host-counts.md`; the
-  CPU copy of the same 1.92 MB took 12.3 to 12.9 ms). Mesa renders the
+  CPU copy of the same 1.92 MB is far slower). Mesa renders the
   target tiled with TS and has no copy; W7-W9 would remove them and need
   the TS-with-MMU-off probe. With `gc_tiled_sample` and `gc_tiled_chain` on
   as well (landed, default off) the copy backs go to 0 on the host

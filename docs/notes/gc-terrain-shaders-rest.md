@@ -26,9 +26,10 @@ the differences with that model.
   two heavy shaders are 3 and 1 above it.
 - The model's GPU time of the drawn ones is **50.2 ms** (101.5 at
   `723a75c8`, 70.1 at `85afd0cf`, etnaviv's 59.6), at 0.6 ns, cover x
-  overdraw 1.0. Not measured per shader; terrain's frame on the Armadillo-X2 (standing
-  in for the Verdin i.MX8MP) is 162.544 ms at `85afd0cf` and 153.745 ms at
-  `7183f671`, -8.8 ms (`gc-slow-terrain.md`, "Plan #421").
+  overdraw 1.0. Not measured per shader; terrain's frame before and after
+  the ranks was measured on the Armadillo-X2 (standing in for the Verdin
+  i.MX8MP) at `85afd0cf` and `7183f671`; the figures are in the X2 slices
+  under `tools/cts/log/`, not here.
 - All five ranks below landed (state column of the ranked table). The text
   from here on, up to "Landed", is the state at `723a75c8`.
 
@@ -458,9 +459,10 @@ checked on the X2. terrain.frag is now 9 instructions from etnaviv's 72.
 ## Not done, and what would settle the open ends
 
 - The after row of the compiler changes is measured: terrain on the
-  Armadillo-X2 (standing in for the Verdin i.MX8MP) is 162.544 ms a frame at
-  `85afd0cf`, before ranks 3, 2 (rest) and 5', and 153.745 ms at `7183f671`
-  (-8.8 ms); the model put the three at about 23.2 ms (`gc-slow-terrain.md`, "Plan #421"). The GC7000's
+  Armadillo-X2 (standing in for the Verdin i.MX8MP) was measured at
+  `85afd0cf`, before ranks 3, 2 (rest) and 5', and at `7183f671`; the gain
+  was well under the model's about 23.2 ms for the three (slices under
+  `tools/cts/log/`; `gc-slow-terrain.md`, "Plan #421"). The GC7000's
   `mad` rounding is read from the frames, not from the host. The per-pass GPU
   time from the PERF pages of fb-counters is the other check.
 - The costs assume 0.6 ns an instruction and one instruction per clock

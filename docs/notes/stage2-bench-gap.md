@@ -223,8 +223,8 @@ for Slint on none.
    ms/frame and fps (`cc5b0dda`). The Pi 4 Slint figures are 19.48 ms/frame
    in SO and 11.42 in SV at `33a0f264` (`a8fdc9f0`, `381b0f09e:tools/cts/RESULTS.md`);
    its older `slint: animation:` line gave 51.4 copy / 87.9 view fps at
-   `c854e0ae`. The i.MX8MP cluster fps is in the record: 10.0 fps, 601 frames
-   in 60036 ms at 1280x800 (`a8fdc9f0`, kind RATE, `c94891d5`). Not measured:
+   `c854e0ae`. The i.MX8MP cluster fps is in the record of `a8fdc9f0` (kind RATE,
+   `c94891d5`). Not measured:
    Slint ms/frame on the AM62P (its RESULTS row is `1d54a4eb`, before the
    line) and on the i.MX8MP (no console). Withdrawn on 2026-10-19 for Slint
    and the cluster (demos, not benchmarks); the glmark2 part stands.
@@ -259,8 +259,8 @@ for Slint on none.
    were looked at on the panel at `bc43ea09` (green hills, the bunny). The
    Pi 4 and i.MX8MP have no camera on their panels (the Pi 4 was checked from
    its frame dump). Frame times at
-   `445c5653`: terrain 94.0 ms on the AM62P and 179.3 ms on the Pi 4;
-   refract 375.5 ms and 18.7 ms. The i.MX8MP runs both at 1 FPS.
+   `445c5653` are in the records for the AM62P and the Pi 4. The i.MX8MP
+   runs both scenes slowly.
 8. **Settle the Slint picture across boards.** Decide whether the Pi 4's
    p2 0862 / crc16 312b is the new reference (the Pi 4 session note says the
    reference fingerprint then needs updating) or a regression (candidates
@@ -313,9 +313,9 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   regression baseline: nobody has looked at that panel (no camera, #17). Its
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
   picture is right is not known (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP notes).
-- Speed: terrain, shadow and refract on the AM62P (94, 353 and 376 ms a
-  frame, CPU GL-call time). Terrain on the Pi 4 is no longer slow: about 34.5 ms in the `268ec5da4:tools/cts/RESULTS.md` row (run of `bdd2ba1c`), 34.77 ms at `0ee17984` / `87881c78` (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
-  shadow and refract on the i.MX8MP (1 to 2 FPS; the GPU mipmap chain is not
+- Speed: terrain, shadow and refract on the AM62P (CPU GL-call time; slices
+  under `tools/cts/log/`). Terrain on the Pi 4 is no longer slow: a Pi 4 slice (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
+  shadow and refract on the i.MX8MP (slow; the GPU mipmap chain is not
   reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
   of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
   the RS in the same stream, and early depth into them) behind the test knob
@@ -331,9 +331,8 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   resolve of the 1600x1200 depth texture, which W4 and W5 do not touch
   (`gc-shadow-refract-cause.md`). Session A on the Armadillo-X2 (same SoC and
   GPU, not the stage-2 board), both arms at `origin/main` `5ebda616`:
-  `gc_tiled_rt` on differs from off by under 0.1 ms a frame in every scene
-  (terrain 153.335 off, 153.261 on; shadow 33.328 and 33.327; refract 46.586
-  and 46.520), the pictures match and the knob-on HDMI pictures look right.
+  `gc_tiled_rt` on differs from off by a negligible amount in every scene
+  (slices under `tools/cts/log/`), the pictures match and the knob-on HDMI pictures look right.
   It is not green for W6: no run ends `verdict=done` and gl_test 3, 44 and
   169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
   knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
@@ -352,7 +351,7 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   and `3c3fe33b` with `gc_tiled_rt` off and on) did not run. The podman
   container `slint-launcher` runs with autostart on and `tools/board.sh x2 run`
   refuses a jump while it does. Same stop as 2026-11-24
-  (`records/x2/20261124-1035-before-72972ba4`). The 2026-11-25 attempts left no
+  (the 2026-11-24 `before-72972ba4` record). The 2026-11-25 attempts left no
   record, because no run started. See `x2-glmark2-slow-scenes.md`.
 - 2026-11-25, X2: the look by eye at the 33 glmark2-es2 scenes stopped for the
   same cause (`x2-glmark2-pictures-by-eye.md`, commit `fe72e2a9`). The

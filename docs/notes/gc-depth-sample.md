@@ -657,7 +657,7 @@ GC7000UL (revision 0x6204), with the customer-id caveat of
 |---|---|
 | origin/main commit the image was built from | `a25b6339` (this clone's copy of origin/main; `git fetch` failed there) |
 | image sha256 | `2dad4d0a94d4057d171d51fb8fff14b18bb6961807b6fd2720129fc4c5c4d3fe` — `IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh dtpu-x2-a25b6339 222`, rc 0; 2799192 B, footprint 62705664; knobs, `SWEEP_FIRST=222` and the `gc_wdog_arm: armed` string checked in it |
-| record directory | `records/x2/20261127-0339-dtpu-x2-2dad4d0a/` (gitignored, redacted; its `NOTE.txt` says the X2 stands in for the Verdin and why there is no verdict) |
+| record | the raw run directory stays under `records/x2/` on the host (gitignored, redacted); its `NOTE.txt` says the X2 stands in for the Verdin and why there is no verdict |
 | selector | `SEL=4272` (`0x10b0`); the cleared record read `00000000 534510b0 00000000` |
 | w1, w2, w3 | absent — the image never ran, so no dtpu page was written |
 | check 3 passed | never ran — with it, no check ran; this is not a verdict |
@@ -700,7 +700,7 @@ verdict, not a rerun case. The page words came from the console's
 |---|---|
 | origin/main commit the image was built from | `c8be59f6` (`c8be59f6fb07600ccaa5ef70eb62b34ea82a4281`), measured on the Armadillo-X2 |
 | image sha256 | begins `786dca85`; the full digest of this first run is not in any commit or note (the record is gitignored), so it is missing here, not guessed; the rerun below has its full sha256 |
-| record directory | `records/x2/20261127-0752-dtpu-x2-c8be59f6-786dca85/` (gitignored, redacted) |
+| record | raw run directory under `records/x2/` on the host (gitignored, redacted) |
 | w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`, from the console's `yk-record` line on the X2; w3 is stated in commit 9f2962fb) |
 | check 5 | passes (P1 within 255 of P0), so the decoder gives no index |
 | check 6 | passes (the raw A8R8G8B8 view is the PE's word); first-failure index: not in the record, as there is none |
@@ -728,7 +728,7 @@ the console's `yk-record` line, `yk-record: 594b0cb0 00003091 10000001
 |---|---|
 | origin/main commit the image was built from | `7183f6713b44ec9863b28a8a72db9645656465f3` |
 | image sha256 | `9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c` |
-| record directory | `records/x2/20261128-2222-dtpu-x2-7183f671-9fa9bb23/` (gitignored, redacted; console figures) |
+| record | raw run directory under `records/x2/` on the host (gitignored, redacted; console figures) |
 | selector | `SEL=4272` (`0x10b0`) |
 | w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`) |
 | check 3 passed | yes |
@@ -745,9 +745,8 @@ to `driver/zephyr/**`, named here, not made).
 
 **After measurement.** The default that this verdict selected (dtpu mode 4)
 was then measured on glmark2: page 4 v3 = 0 KiB for shadow, refract and
-terrain, refract 117.69 to 46.083 ms a frame; the figures, commits and
-`records/x2/` names are in the Armadillo-X2 table of
-`gc-slow-shadow-refract.md`.
+terrain; refract got faster. The figures and commits are in the X2 slices
+under `tools/cts/log/`.
 
 The earlier section "The X2 session of 2026-11-27 ... the loader refused the
 jump, no verdict" is accurate for that first run only; the two runs after it
