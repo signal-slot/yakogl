@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# es2-tree-gate.py (the five stage-1 fields of a whole dEQP-GLES2 tree
+# record) on synthetic records. Host only. cts-selftest.sh runs it as its
+# check 58 as well, with the count pinned.
+# gate-row: row: tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)
+# gate-row: run: no_board_env bash tools/cts/es2-tree-gate-selftest.sh
+#
 #   tools/cts/es2-tree-gate-selftest.sh
 #
 # Host-only check of tools/cts/es2-tree-gate.py on synthetic tree records under

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The X2 image check before U-Boot's go (synthetic ELFs).
+# gate-row: row: tools   x2-image-preflight.py (synthetic ELFs)
+# gate-row: run: python3 -I tools/x2-image-preflight.py --self-test
+# gate-row: scope: tools
 """Host check that an Armadillo-X2 Zephyr image is fit for U-Boot's `go`.
 
 usage: python3 -I tools/x2-image-preflight.py ZEPHYR.ELF [ZEPHYR.BIN]
