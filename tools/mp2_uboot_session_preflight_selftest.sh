@@ -80,7 +80,7 @@ run() {
   if [ "$want" != 2 ]; then
     [ -n "$n" ] && [ "$lines" = $((n + f)) ] || good=0
     if [ -z "$pat" ]; then [ "$f" = 0 ] || good=0
-    else printf '%s\n' "$out" | grep -q "^preflight: FAIL .*$pat" || good=0; fi
+    else grep -q "^preflight: FAIL .*$pat" <<<"$out" || good=0; fi
   fi
   if [ "$good" = 1 ]; then pass "$name"; else fail "$name (rc=$rc)"; printf '%s\n' "$out"; fi
 }
@@ -118,7 +118,7 @@ run constants-whitelist 1 'constants' -- "$w/good.bin"
 
 # secrets: a value is never printed
 out=$(env MP2_PREFLIGHT_ROOT="$t" BOARD_HOST=sekrit-host BOARD_UART=sekrit-uart bash "$p" "$w/good.bin" 2>&1)
-printf '%s\n' "$out" | grep -q sekrit && fail "values-not-printed" || pass "values-not-printed"
+grep -q sekrit <<<"$out" && fail "values-not-printed" || pass "values-not-printed"
 
 echo "mp2_uboot_session_preflight_selftest: $nok ok, $nbad failed"
 [ "$nbad" = 0 ]

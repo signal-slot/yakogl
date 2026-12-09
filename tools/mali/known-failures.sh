@@ -49,7 +49,7 @@ listed=$(awk -v set="$set_name" '
   $1 != "lib" && $1 != "lib-es2" && $1 != "tests" && $1 != "tests-es2" { print "BAD " FILENAME ":" NR ": no set " $1 ": " $0; next }
   NF != 4 || $4 !~ /^#[0-9]+$/ { print "BAD " FILENAME ":" NR ": not <set> <target> <test> #<issue>: " $0; next }
   $1 == set { print $2 " " $3 }' "$list") || exit 1
-if printf '%s\n' "$listed" | grep -q '^BAD '; then
+if grep -q '^BAD ' <<<"$listed"; then
   printf '%s\n' "$listed" | sed -n 's/^BAD //p'
   exit 1
 fi
@@ -84,7 +84,7 @@ got=$(printf '%s\n' "$out" | awk -v set="$set_name" '
   # "error: <n> targets failed:" one "    `--test <t>`" line each
   /^error: test failed, to rerun pass `/ { f = $0; sub(/.*pass `/, "", f); sub(/`.*/, "", f); if (f in target) print target[f] " CRASHED"; next }
   /^    `--[a-z]+( [^`]+)?`$/ { f = $0; gsub(/^ +`|`$/, "", f); if (f in target) print target[f] " CRASHED" }')
-if ! printf '%s\n' "$got" | grep -q ' ok$'; then
+if ! grep -q ' ok$' <<<"$got"; then
   echo "no test passed: the build failed, or the log's lines are not read any more"
   printf '%s\n' "$out" | tail -20
   exit 1
@@ -94,7 +94,7 @@ failed=$(printf '%s\n' "$got" | awk '$3 == "FAILED" { print $1 " " $2 }' | LC_AL
 ran=$(printf '%s\n' "$got" | awk 'NF == 3 { print $1 " " $2 " " $3 }')
 # a binary that failed with no failing test of its own
 for b in $(printf '%s\n' "$got" | awk '$2 == "CRASHED" { print $1 }' | LC_ALL=C sort -u); do
-  printf '%s\n' "$failed" | grep -q "^$b " ||
+  grep -q "^$b " <<<"$failed" ||
     { echo "binary $b failed with no failing test named (see its log above)"; bad=1; }
 done
 new=$(LC_ALL=C comm -23 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))

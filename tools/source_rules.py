@@ -2,18 +2,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The rules about the text of src/, capi/ and tests/ that no compiler checks
-# (no ES 3.1 multisample entry point, scratch paths named by process id, the
-# global guard, one test per compiler-resetting binary), as a row of their
+# The rules about the text of src/, capi/, tests/ and the shell scripts that
+# no compiler checks (no ES 3.1 multisample entry point, scratch paths named
+# by process id, the global guard, one test per compiler-resetting binary, no
+# printf or echo piped into a reader that may stop early), as a row of their
 # own rather than inside the whole-suite test rows, which every change under
 # src/ and tests/ would then reach. The scope covers what the rules read:
-# every .rs file under src/ and tests/ (treekey) and the other files under
-# src/ and capi/ (their GPUs' scopes; capi/ is `all`). Its self-test,
+# every .rs file under src/ and tests/ (treekey), the other files under
+# src/ and capi/ (their GPUs' scopes; capi/ is `all`) and the .sh files under
+# tools/ and driver/ (tools, drivers, samples). Its self-test,
 # tools/source_rules_selftest.py, is a row of its own.
-# gate-row: row: tools   source rules: src/, capi/ and tests/ text (tools/source_rules.py)
+# gate-row: row: tools   source rules: src/, capi/, tests/ and shell script text (tools/source_rules.py)
 # gate-row: run: python3 -I tools/source_rules.py
-# gate-row: scope: tools treekey mali pvr v3d v3d71 vivante
-"""Rules about the text of src/, capi/ and tests/ that no compiler checks.
+# gate-row: scope: tools treekey mali pvr v3d v3d71 vivante drivers samples
+"""Rules about the text of src/, capi/, tests/ and the shell scripts that no
+compiler checks.
 
 usage: tools/source_rules.py [--root <dir>]
 
@@ -43,6 +46,18 @@ then what the rule protects), 2 when the tree cannot be read.
   threads, and a reset pulls the arena out from under the others' results:
   on 2026-09-22 two files reported numbers that changed from run to run
   while they passed.
+- pipe-early-reader: no shell script under tools/ or driver/ pipes printf
+  or echo into a reader that may stop before the end of its input (grep
+  with -q, -m, -l or -L, head). When the reader stops, the writer is left
+  writing to a closed pipe: "printf: write error: Broken pipe" on stderr,
+  and a false status under pipefail. It turned a self-test that counted
+  its stderr lines red (imx8mp-gles3-acceptance-selftest.sh, run
+  48235520832) and flaked five pipefail self-tests (#25615, #25617). Give
+  the text as a here-string in bash (grep -q PATTERN <<<"$text") and as a
+  here-document in POSIX sh. Lexical, on the script with its comments,
+  its quoted text (but not the commands substituted in it) and its
+  here-document bodies blanked (shell_skeleton): a pipe written inside a
+  single-quoted string (sh -c '...') or a here-document is not read.
 
 The two #[test] rules read code with comments and string literals blanked
 (blank_noise), so a mention in a comment or a brace in a string is not
@@ -89,9 +104,15 @@ RESETTERS = ("forget_compiled(",)
 # (its Compiled guard holds the lock), which is the shape to copy.
 SERIALISERS = ("COMPILING.lock", "Compiled {", "one_at_a_time()")
 
+# pipe-early-reader: the directories that hold the shell scripts, and the
+# directories of a walk that are build output, not scripts
+SHELL_DIRS = ("tools", "driver")
+SHELL_PRUNE = ("build", "target", ".git")
+
 # A walk that finds next to nothing would pass having read no code at all.
 MIN_SRC_RS = 11
 MIN_TESTS_RS = 6
+MIN_SHELL = 1
 
 
 # Where blank_noise has something to do: a comment, a raw string (not after
@@ -221,12 +242,145 @@ def resets_unserialised(blanked):
             and len(test_bodies(blanked)) > 1)
 
 
+# A here-document's operator (not a here-string's <<<) and its delimiter.
+HEREDOC = re.compile(r"<<(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+# printf or echo at the start of a command of the skeleton, piped (not ||)
+# into grep or head at the start of the next; the reader's arguments follow.
+EARLY_PIPE = re.compile(
+    r"(?:^|(?<=[\n;&|(){}`!]))[ \t]*(?:(?:if|then|elif|else|do|while|until|time|!)[ \t]+)*"
+    r"(?:[A-Za-z_][A-Za-z0-9_]*=[^ \t\n;&|()]*[ \t]+)*"
+    r"(?:printf|echo)(?=[ \t])[^\n;&|()`]*(?<!\|)\|(?!\|)[ \t]*"
+    r"(grep|head)(?=[ \t\n;&|)]|$)([^\n;&|()`]*)", re.M)
+# an option of grep that lets it stop at a match: -q, -m, -l, -L in any cluster
+EARLY_GREP_OPT = re.compile(r"^(-[A-Za-z0-9]*[qlLm]|--(quiet|silent|max-count|files-with))")
+
+
+def shell_skeleton(src):
+    """The shell source with its comments, the text inside its quotes and
+    its here-document bodies blanked to `_` (line breaks kept, an escaped
+    line break two spaces), so that only the commands are left: a `|`
+    quoted or in a comment is not a pipe. A command substituted inside
+    double quotes ("$(...)", "`...`") is kept as code."""
+    out = []
+    n = len(src)
+    i = 0
+    stack = [("code", None, 0)]  # (kind, closer, paren depth)
+    heredocs = []  # (strip tabs, delimiter) whose bodies start at the next line
+    while i < n:
+        kind, closer, depth = stack[-1]
+        c = src[i]
+        if kind == "dq":
+            if c == "\\" and i + 1 < n:
+                out.append("_" + ("\n" if src[i + 1] == "\n" else "_"))
+                i += 2
+            elif c == '"':
+                stack.pop()
+                out.append(c)
+                i += 1
+            elif src.startswith("$(", i):
+                stack.append(("code", ")", 1))
+                out.append("$(")
+                i += 2
+            elif c == "`":
+                stack.append(("code", "`", 0))
+                out.append(c)
+                i += 1
+            else:
+                out.append("\n" if c == "\n" else "_")
+                i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            out.append("  " if src[i + 1] == "\n" else "__")
+            i += 2
+        elif c == "'" or src.startswith("$'", i):
+            j = i + (2 if c == "$" else 1)
+            while j < n and src[j] != "'":
+                j += 2 if (c == "$" and src[j] == "\\") else 1
+            j = min(j, n - 1)
+            out.append(src[i:j + 1] if j <= i + 1 else
+                       src[i] + "".join("\n" if ch == "\n" else "_" for ch in src[i + 1:j]) + src[j])
+            i = j + 1
+        elif c == '"':
+            stack.append(("dq", None, 0))
+            out.append(c)
+            i += 1
+        elif src.startswith("$(", i):
+            stack.append(("code", ")", 1))
+            out.append("$(")
+            i += 2
+        elif c == "`":
+            if closer == "`":
+                stack.pop()
+            else:
+                stack.append(("code", "`", 0))
+            out.append(c)
+            i += 1
+        elif c == "(" and closer == ")":
+            stack[-1] = (kind, closer, depth + 1)
+            out.append(c)
+            i += 1
+        elif c == ")" and closer == ")":
+            if depth == 1:
+                stack.pop()
+            else:
+                stack[-1] = (kind, closer, depth - 1)
+            out.append(c)
+            i += 1
+        elif c == "#" and (i == 0 or src[i - 1] in " \t\n;&|()"):
+            j = src.find("\n", i)
+            j = n if j < 0 else j
+            out.append("_" * (j - i))
+            i = j
+        elif src.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+        elif src.startswith("<<", i) and HEREDOC.match(src, i):
+            m = HEREDOC.match(src, i)
+            heredocs.append((m.group(1) == "-", m.group(3)))
+            out.append(m.group())
+            i = m.end()
+        elif c == "\n":
+            out.append(c)
+            i += 1
+            for strip, delim in heredocs:
+                while i < n:
+                    j = src.find("\n", i)
+                    j = n if j < 0 else j
+                    line = src[i:j]
+                    out.append("_" * len(line) + ("\n" if j < n else ""))
+                    i = j + 1
+                    if (line.lstrip("\t") if strip else line) == delim:
+                        break
+            heredocs = []
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def early_reader_pipes(src):
+    """The line numbers of the shell source where printf or echo is piped
+    into a reader that may stop early: the pipe-early-reader rule's findings."""
+    skel = shell_skeleton(src)
+    lines = []
+    for m in EARLY_PIPE.finditer(skel):
+        reader, args = m.group(1), m.group(2).split()
+        if reader == "grep":
+            opts = args[:args.index("--")] if "--" in args else args
+            if not any(EARLY_GREP_OPT.match(a) for a in opts):
+                continue
+        # the skeleton keeps every offset, but an escaped line break is blanked
+        lines.append(src.count("\n", 0, m.start() + len(m.group()) - len(m.group().lstrip())) + 1)
+    return lines
+
+
 def walk(root, top, suffix=None):
     """The files under root/top (paths relative to root, sorted), or those
     ending in suffix."""
     out = []
     for d, dirs, files in os.walk(os.path.join(root, top)):
         dirs.sort()
+        dirs[:] = [x for x in dirs if x not in SHELL_PRUNE] if suffix == ".sh" else dirs
         for f in files:
             if suffix is None or f.endswith(suffix):
                 out.append(os.path.relpath(os.path.join(d, f), root))
@@ -261,6 +415,19 @@ def findings(root):
         print("source_rules.py: only %d .rs files under %s/src and %d under %s/tests: not this tree"
               % (len(src_rs), root, len(tests_rs), root))
         raise SystemExit(2)
+
+    # pipe-early-reader: every shell script under tools/ and driver/
+    shell = [rel for top in SHELL_DIRS for rel in walk(root, top, ".sh")]
+    if len(shell) < MIN_SHELL:
+        print("source_rules.py: no shell script under %s: not this tree"
+              % " or ".join("%s/%s" % (root, top) for top in SHELL_DIRS))
+        raise SystemExit(2)
+    for rel in shell:
+        s = text(root, rel)
+        if s is None:
+            continue
+        for line in early_reader_pipes(s):
+            found.append(("pipe-early-reader", "%s:%d" % (rel, line)))
 
     # global-guard: the #[test]s under src/
     for rel in src_rs:
@@ -304,6 +471,10 @@ WHY = {
                     "runs beside the tests that own that state",
     "compiler-reset": "resets the compiler's keep arena and holds more than one #[test] with no serialiser, "
                       "so its tests race over each other's results",
+    "pipe-early-reader": "pipes printf or echo into a reader that may stop early (grep -q/-m/-l/-L, head), "
+                         "which leaves the writer on a closed pipe (\"write error: Broken pipe\" on stderr, "
+                         "a false status under pipefail): give the text as a here-string (bash) or a "
+                         "here-document (POSIX sh)",
 }
 
 

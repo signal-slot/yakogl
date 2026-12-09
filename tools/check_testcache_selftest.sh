@@ -41,7 +41,7 @@ trap 'exit 2' INT TERM
 expect() {
   local label=$1 pattern=$2 out=$3
   checks=$((checks + 1))
-  printf '%s\n' "$out" | grep -qE "$pattern" || {
+  grep -qE "$pattern" <<<"$out" || {
     echo "FAIL $label: no line matches '$pattern'"
     printf '%s\n' "$out" | sed 's/^/    /' | tail -15
     fails=$((fails + 1))
@@ -396,10 +396,10 @@ gen     precompiled table gpu-vivante,report-es2:"
 gen     tests/reference/blobs.rs"
 while IFS= read -r r; do
   checks=$((checks + 1))
-  printf '%s\n' "$k0" | grep -qF "$r" || { echo "FAIL row keys: no key for '$r'"; fails=$((fails + 1)); }
+  grep -qF "$r" <<<"$k0" || { echo "FAIL row keys: no key for '$r'"; fails=$((fails + 1)); }
 done <<< "$want_rows"
 checks=$((checks + 1))
-if printf '%s\n' "$k0" | grep -q 'not made'; then
+if grep -q 'not made' <<<"$k0"; then
   echo "FAIL row keys: a key was not made:"
   printf '%s\n' "$k0" | grep 'not made' | sed 's/^/    /'
   fails=$((fails + 1))
@@ -414,7 +414,7 @@ moved() {
     before_k=${line##* }
     after_k=$(printf '%s\n' "$after" | grep -F "$name " | sed 's/.* //')
     checks=$((checks + 1))
-    if printf '%s\n' "$name" | grep -qE "$want"; then
+    if grep -qE "$want" <<<"$name"; then
       [ "$before_k" != "$after_k" ] || { echo "FAIL $label: the key of '$name' did not move"; fails=$((fails + 1)); }
     else
       [ "$before_k" = "$after_k" ] || { echo "FAIL $label: the key of '$name' moved"; fails=$((fails + 1)); }

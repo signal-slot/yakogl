@@ -27,7 +27,7 @@ run() {
 	shift 3
 	out=$(bash "$chk" "$@" 2>&1); rc=$?
 	if [ "$rc" != "$want" ]; then bad "$name: exit $rc, want $want: $out"; return; fi
-	if [ -n "$pat" ] && ! printf '%s\n' "$out" | grep -q -- "$pat"; then
+	if [ -n "$pat" ] && ! grep -q -- "$pat" <<<"$out"; then
 		bad "$name: output lacks '$pat': $out"; return
 	fi
 	ok "$name"

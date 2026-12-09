@@ -143,7 +143,7 @@ if [[ $SCENE =~ ^[0-9]+$ ]]; then
     n=$((10#$SCENE))
     if [ "$n" -ge 1 ]; then line=$(printf '%s\n' "$scenes" | sed -n "${n}p"); fi
 else
-    line=$(printf '%s\n' "$scenes" | awk -v s="$SCENE" '$1 == s { print; exit }')
+    line=$(awk -v s="$SCENE" '$1 == s { print; exit }' <<<"$scenes")
 fi
 [ -n "$line" ] || step_fail resolve "no scene '$SCENE' (imx8mp-glmark2-dumps.sh scenes lists the 33)" 2
 LABEL=${line%% *}
@@ -183,7 +183,7 @@ else
     bash "$DUMPS" run "$IMX8MP_IMG_DIR" "$RECORDS" "$LABEL" || runrc=$?
     while IFS= read -r d; do
         [ -n "$d" ] || continue
-        printf '%s\n' "$before" | grep -Fxq -- "$d" || RECDIR=$d
+        grep -Fxq -- "$d" <<<"$before" || RECDIR=$d
     done <<< "$(dirs_of "$RECORDS" "$LABEL")"
     [ -n "$RECDIR" ] || step_fail run "the run left no new record of $LABEL (imx8mp-glmark2-dumps.sh run exited $runrc)"
     echo "session: step run: record $(basename "$RECDIR") (imx8mp-glmark2-dumps.sh run exited $runrc)"
@@ -208,7 +208,7 @@ if [ "$decrc" != 0 ]; then
     step_fail decode "no dump of $LABEL in the console (glmark2-fb.py exited $decrc): re-run, never patch" 3
 fi
 printf '%s\n' "$decout"
-if printf '%s\n' "$decout" | grep -q "picture value not compared"; then
+if grep -q "picture value not compared" <<<"$decout"; then
     if [ -e "$png" ]; then mv -f "$png" "$RECDIR/$LABEL.damaged.png"; fi
     step_fail decode "picture line missing: re-run the scene (the dump of $LABEL has no glmark2-picture line of its own; never patch)" 3
 fi

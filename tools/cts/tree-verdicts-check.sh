@@ -109,7 +109,7 @@ if [ ${#dirs[@]} -gt 0 ]; then
   if [ -n "$out" ]; then
     leaks=$(printf '%s\n' "$out" | wc -l)
     echo "leaks: $leaks line(s) with an IPv4 address or a tty/serial path:"
-    printf '%s\n' "$out" | head -n 20 | sed 's/^/  /'
+    head -n 20 <<<"$out" | sed 's/^/  /'
   else
     echo "leaks: none"
   fi

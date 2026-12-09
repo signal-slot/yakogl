@@ -10,6 +10,18 @@
 #
 #   sh tools/cts/pi5-images-selftest.sh
 set -u
+# grep_text <text> <grep argument>...: grep over <text>, given to grep as a
+# here-document. Through a pipe (printf ... | grep -q), a grep that stops at
+# its first match leaves printf writing to a closed pipe: "write error:
+# Broken pipe" on stderr, or a false status under pipefail. POSIX sh has no
+# here-string.
+grep_text() {
+  _grep_text=$1
+  shift
+  grep "$@" <<GREP_TEXT_EOF
+$_grep_text
+GREP_TEXT_EOF
+}
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/pi5-deqp-images.sh
 table=$here/pi5-full-tree.txt
@@ -37,11 +49,11 @@ for l in $labels; do
 	[ "$c" = 1 ] || missing="$missing $l($c)"
 done
 if [ -z "$missing" ]; then ok "every label is listed exactly once"; else bad "label counts not 1:$missing"; fi
-if printf '%s\n' "$sh_out" | grep -q "^$first dEQP-GLES2\."; then ok "a line is '<LABEL> <filter>'"
+if grep_text "$sh_out" -q "^$first dEQP-GLES2\."; then ok "a line is '<LABEL> <filter>'"
 else bad "first line: $(printf '%s\n' "$sh_out" | sed -n 1p)"; fi
 
 one=$("$tool" --dry-run "$table" "$img" "$first" 2>"$w/err"); rc=$?
-if [ $rc = 0 ] && [ "$(printf '%s\n' "$one" | grep -c .)" = 1 ] && printf '%s\n' "$one" | grep -q "^$first "; then
+if [ $rc = 0 ] && [ "$(printf '%s\n' "$one" | grep -c .)" = 1 ] && grep_text "$one" -q "^$first "; then
 	ok "LABEL $first: exactly its own build"
 else bad "LABEL $first: rc $rc: $one"; fi
 
