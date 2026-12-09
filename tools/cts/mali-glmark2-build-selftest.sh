@@ -2,6 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# On its own fixtures. Host only; a part that needs GLMARK2_SRC or a C
+# compiler prints skip without it, never a gap.
+# gate-row: row: tools   mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run)
+# gate-row: run: no_board_env bash tools/cts/mali-glmark2-build-selftest.sh
+#
 # The self-test of tools/cts/mali-glmark2-build.sh, the NanoPC-T6 glmark2-es2
 # build, without network, cross toolchain or board: --dry-run in a scratch
 # repository (main has c1, a side branch c2) with fakes on PATH that fail if
