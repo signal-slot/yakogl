@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# What the test rows read of the Zephyr module (tests/pvr_fine_wait_default.rs
+# include_str!s the Kconfig and CMake files of the PowerVR fence-poll chain)
+# runs in every GPU's test rows, so a change of these files reaches the three
+# GPUs' rows as well as the drivers. The rest of driver/zephyr keeps the
+# drivers scope of driver/check.rows.
+paths: CMakeLists.txt lib/board/CMakeLists.txt lib/board/Kconfig lib/board/am62p/board_am62p.c lib/board/common/board.c lib/board/common/sample_glue.c
+scope: drivers pvr vivante v3d
+
+# driver/zephyr/Kconfig is also read by tools/cts/pr-configs/selftest.sh (a
+# CONFIG_ symbol of a result's config must be declared in it).
+paths: Kconfig
+scope: drivers pvr vivante v3d tools
+
+# tools/cts/fault-record.py --check-writer reads the writer's source.
+paths: lib/board/imx8mp/gc_sample.c
+scope: drivers tools

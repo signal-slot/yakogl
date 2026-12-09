@@ -2,6 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # gl_test and its shaders: the gl_test rows.
+# The es100 shader header and the runner are also read by the test rows
+# (include_str! in tests/v3d71_*.rs and others), and the runner by
+# tools/cts/mp2_gltest_shards_selftest.sh.
+paths: gl_test_shaders_es100.h
+scope: gltest v3d
+
+paths: runner/src/lib.rs
+scope: gltest pvr vivante v3d tools
+
 scope: gltest
 
 # The two headers gl_test.c includes are generated from tools/shaders/, never

@@ -3,6 +3,12 @@
 #
 # The DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
 # tools rows that run its self-tests.
+
+# mp2-mmc.cmd: driver/tools/mp2-standalone/selftest.sh (scope drivers)
+# compares its constants with this file's, so the file also reaches that row.
+paths: mp2-mmc.cmd
+scope: tools drivers
+
 scope: tools
 
 # The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
