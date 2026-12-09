@@ -352,7 +352,9 @@ the same diff wins: every row.
 A row that runs one tracked script is declared in that script's header
 (`# gate-row: <key>: <value>` lines, the keys of a `check.rows` block), not
 in a `check.rows` file, so two pull requests that add two tools do not edit
-one shared file. A change of the script, its header included, reaches the
+one shared file. A row whose check is more than one command is such a
+script of its own, under `tools/gate/rows/`. A change of the script, its
+header included, reaches the
 scopes of the script's path, and the collector refuses a header row whose
 scope shares none of them, so a changed header row always runs.
 
