@@ -7,3 +7,4 @@ commit=ba265ea8ad4970e102d7332888bb61aed79bb8ce
 date=2026-12-04
 result=cases
 scope=rows 1-2 of the T6 gles2 tree
+replaces=2026-11-26-t6-gles2-R406-c8fbf34e
