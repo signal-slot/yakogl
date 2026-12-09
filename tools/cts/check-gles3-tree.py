@@ -44,6 +44,7 @@ split by hand drops or doubles a case easily, and a doubled case costs board
 time while a dropped one is a silent hole in the total. check-deqp-images.py
 runs this on the GLES3 tables as one of its repo rules.
 """
+import bisect
 import os
 import re
 import sys
@@ -76,6 +77,24 @@ def row_regex(filt):
     return re.compile('^(?:%s)$' % '|'.join(alts), re.M)
 
 
+def row_lines(filt, order, keys):
+    """The positions in mustpass of the names a filter selects: the lines
+    row_regex(filt) matches in '\\n'.join(mustpass), each once. A name a
+    pattern selects starts with the pattern's text before its first '*', so
+    only the names of that prefix (a slice of keys, mustpass sorted, order
+    their positions) are matched, not the whole list once per row."""
+    got = set()
+    for p in filt.split(','):
+        lit = p.split('*')[0]
+        pat = re.compile('[^\n]*'.join(re.escape(part) for part in p.split('*')))
+        i = bisect.bisect_left(keys, lit)
+        while i < len(keys) and keys[i].startswith(lit):
+            if pat.fullmatch(keys[i]):
+                got.add(order[i])
+            i += 1
+    return got
+
+
 def check(text, mustpass, prefix='dEQP-GLES3.', max_cases=None):
     """(problems, [(label, matched)], counts) of a table's text against the
     mustpass names; counts = (once, never, more than once, empty rows)."""
@@ -83,7 +102,8 @@ def check(text, mustpass, prefix='dEQP-GLES3.', max_cases=None):
     bad, per_row = [], []
     index = {name: i for i, name in enumerate(mustpass)}
     hits = [0] * len(mustpass)
-    blob = '\n'.join(mustpass)
+    order = sorted(range(len(mustpass)), key=mustpass.__getitem__)
+    keys = [mustpass[i] for i in order]
     seen = set()
     for lab, note, filt in rows:
         if not LABEL_OK.match(lab):
@@ -99,8 +119,8 @@ def check(text, mustpass, prefix='dEQP-GLES3.', max_cases=None):
             elif not p.startswith(prefix):
                 bad.append("%s: pattern '%s' does not start with %s" % (lab, p, prefix))
         n = 0
-        for m in row_regex(filt).finditer(blob):
-            hits[index[m.group(0)]] += 1
+        for i in row_lines(filt, order, keys):
+            hits[index[mustpass[i]]] += 1
             n += 1
         per_row.append((lab, n))
         mnote = re.match(r'(\d+)', note)
