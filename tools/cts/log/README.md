@@ -135,7 +135,9 @@ the case is `gl_test.<N>`); then `slices.py check`. The slice is
   the later commit (its commit time), then the later date, then the name,
   with `replaces=` first. A whole tree run in several slices, and a rerun of
   some of its rows at a later commit, read as one state; the output names
-  the commits and slices each case came from.
+  the commits and slices each case came from. With `--mustpass FILE`,
+  `--cases Unnamed` lists the cases of the list that no slice names (the
+  rows that aborted and wrote no slice), as `Unnamed`, case, `-`, `-`.
 - `python3 -I tools/cts/slices.py families --board B --set S --rules
   tools/cts/<board>-<set>-families[.txt] [--cases | --tsv]`: the not-pass
   cases of the current state grouped by cause family; `--tsv` prints the
