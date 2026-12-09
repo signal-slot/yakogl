@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# What the mp2s_* self-tests of tools/ run or read as they are
+# (tools/mp2s_build_repro_selftest.sh builds with build.sh, the hush lint and
+# the simulators read the .cmd script, the redaction checks read the
+# initial-env record and the QEMU build script). The rest of the directory
+# keeps the drivers scope.
+paths: build.sh mp2-standalone.cmd qemu/build-uboot.sh st-env/stm32mp25-dk-initial-env.txt
+scope: drivers tools

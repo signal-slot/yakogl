@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Read by tests/pvr_fine_wait_default.rs (the pvr-fine-wait feature and
+# WAIT_POLL_US), which runs in every GPU's test rows.
+paths: Cargo.toml src/gpu/pvr/render.rs
+scope: drivers pvr vivante v3d
+
+# tools/mp2s_wdt_facts_check_selftest.sh copies and mutates the real files.
+paths: src/soc/stm32mp2/smc_wdt.rs src/soc/stm32mp2/smc_wdt_refresh.rs
+scope: drivers tools

@@ -38,3 +38,8 @@ scope: tools drivers
 # runs every time.
 row: tools   t6-verdict.sh: the predicted records pass, each altered record is named
 run: driver/tools/kexec-zephyr/t6-verdict-test.sh
+
+# tools/board.sh's dry-run matrix (tools/board_selftest.sh) runs these two
+# scripts.
+paths: nanopc-t6.sh board_lock.sh
+scope: tools drivers

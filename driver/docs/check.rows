@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The allow lists of the display dumps are read by the self-tests of the
+# probes (tools/probes/*, rows under the samples scope) as they are.
+# Documents (*.md) take their scope from path_scopes in tools/check.sh, not
+# from here.
+paths: imx95-display-allow.txt stm32mp257f-dk-display-allow.txt
+scope: drivers tools samples
