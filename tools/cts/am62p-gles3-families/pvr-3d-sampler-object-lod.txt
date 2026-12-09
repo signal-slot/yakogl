@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-3d-sampler-object-lod: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Cause: the PowerVR back end does not apply a sampler object's LOD state to native 3D texture look-ups.
+# diff_min_lod and diff_max_lod of samplers.single_tex_3d and multi_tex_3d. Issue #313.
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_min_lod	^Fail$
+dEQP-GLES3.functional.samplers.*_tex_3d.diff_max_lod	^Fail$
