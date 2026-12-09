@@ -22,12 +22,13 @@ CHECKER = os.path.join(HERE, "check_scope_readers.py")
 FIXTURES = os.path.join(HERE, "testdata", "check_scope_readers")
 ALLOW = "tools/check_scope_readers.allow"
 
-DOC_PAIR = "tools doc_check self-test reads docs/table.md"
+# a pair is the file that names the path and the path, not the row: the
+# include case's two rows (the target's and the whole suite's) give one line
+# per file, and a row regrouped or renamed keeps its allowlist lines
+DOC_PAIR = "tools/doc_check_test.sh reads docs/table.md"
 INCLUDE_PAIRS = [
-    "test lib (words) reads shaders/list.txt",
-    "test lib (words) reads shaders/words.txt",
-    "test lib reads shaders/list.txt",
-    "test lib reads shaders/words.txt",
+    "tests/words.rs reads shaders/list.txt",
+    "tests/words.rs reads shaders/words.txt",
 ]
 
 checks = fails = 0
@@ -50,6 +51,17 @@ def tree(work, name, overlays=(), allow=None):
     if allow is not None:
         with open(os.path.join(root, ALLOW), "w", encoding="utf-8") as f:
             f.write(allow)
+    return root
+
+
+def edit(root, rel, old, new):
+    """Replace <old> by <new> in <root>/<rel> (a scratch copy), once."""
+    path = os.path.join(root, rel)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    assert text.count(old) == 1, "%s: '%s' is not there once" % (rel, old)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text.replace(old, new))
     return root
 
 
@@ -88,15 +100,23 @@ def main():
         rc, out = run(tree(work, "doc", ["doc-unreached"]))
         check("doc: exit 1", rc == 1, out)
         check("doc: names the row and the document, and only that pair", unreached(out) == [DOC_PAIR], out)
-        check("doc: says where the path is named", "(named at tools/doc_check_test.sh:12)" in out, out)
+        check("doc: says where the path is named", "(named at tools/doc_check_test.sh:12; 1 row(s): "
+              "'tools doc_check self-test')" in out, out)
+        # the c35b3702 change in small: the document alone, as its pull request
+        # changed it; the checker's row is reached by any change (scope
+        # licence, tools/check.rows), so that pull request's own gate fails
+        rc, out = run(edit(tree(work, "doc-renamed", ["doc-unreached"], DOC_PAIR + "\tissue #1\n"), "tools/check.sh",
+                           '"tools   doc_check self-test"', '"tools   doc_check self-test (now in a group)"'))
+        check("doc: an allowlist line outlives a renamed row (it names the file, not the row)",
+              rc == 0 and "1 unreached (1 allowlisted)" in out, out)
 
         # 3. a test target's include_str! file and the file it opens are not reached
         rc, out = run(tree(work, "include", ["include-unreached"]))
         check("include: exit 1", rc == 1, out)
         check("include: the two files, for the target's row and the whole-suite row; not for the row in "
               "their scope", unreached(out) == INCLUDE_PAIRS, out)
-        check("include: says where the include is", "(named at tests/words.rs)" in out
-              and "(named at tests/words.rs:12)" in out, out)
+        check("include: says where the include is, and in which rows", "(named at tests/words.rs; 2 row(s): "
+              "'test lib (words)' and 1 more)" in out and "(named at tests/words.rs:12; 2 row(s):" in out, out)
 
         # 4. the allowlist
         entry = DOC_PAIR + "\tissue #1\n"
@@ -104,11 +124,18 @@ def main():
         check("allow: an allowlisted pair passes", rc == 0 and unreached(out) == [] and
               "1 unreached (1 allowlisted)" in out, out)
         rc, out = run(tree(work, "stale", [], entry))
-        check("allow: an entry that is reached is stale, exit 1", rc == 1 and
-              "stale: allow line 1: %s (the path reaches the row, or the row no longer reads it)" % DOC_PAIR in out,
-              out)
-        rc, out = run(tree(work, "norow", [], "tools no such row reads docs/table.md\tissue #1\n"))
-        check("allow: an entry of a row that is gone is stale", rc == 1 and "(no such row)" in out, out)
+        check("allow: an entry that no row reads unreached is stale, exit 1", rc == 1 and
+              "stale: allow line 1: %s (no row reads it through that source)" % DOC_PAIR in out, out)
+        rc, out = run(edit(tree(work, "reached", ["doc-unreached"], entry), "tools/check.sh",
+                           'scope tools\nstep "tools   doc_check', 'scope tools docs\nstep "tools   doc_check'))
+        check("allow: an entry whose path reaches its rows now is stale", rc == 1 and
+              "stale: allow line 1: %s (the path reaches its rows now)" % DOC_PAIR in out, out)
+        rc, out = run(tree(work, "norow", [], "tools/gone.sh reads docs/table.md\tissue #1\n"))
+        check("allow: an entry of a file that is gone is stale", rc == 1 and
+              "(no row reads it through that source)" in out, out)
+        rc, out = run(tree(work, "oldkey", ["doc-unreached"], "tools doc_check self-test reads docs/table.md\t#1\n"))
+        check("allow: a line that names a row, not a file, does not allow the pair", rc == 1 and
+              unreached(out) == [DOC_PAIR], out)
         rc, out = run(tree(work, "noreason", ["doc-unreached"], DOC_PAIR + "\n"))
         check("allow: an entry without what resolves it fails", rc == 1 and "allow: line 1: want" in out, out)
         rc, out = run(tree(work, "twice", ["doc-unreached"], entry + entry))

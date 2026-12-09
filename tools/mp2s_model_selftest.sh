@@ -26,17 +26,17 @@ bad() { echo "FAIL: $*" >&2; fail=1; }
 
 out=$(python3 -I "$model") || bad "the real design failed: $out"
 echo "$out"
-echo "$out" | grep -Eq '^model: .*: [0-9]+ traces$' || bad "no trace count"
+grep -Eq '^model: .*: [0-9]+ traces$' <<<"$out" || bad "no trace count"
 [ "$(echo "$out" | grep -c '^I[1-4] ok\|^F  ok')" = 5 ] || bad "not five ok verdicts"
-echo "$out" | grep -q counterexample && bad "real design printed a counterexample"
+grep -q counterexample <<<"$out" && bad "real design printed a counterexample"
 
 check_mutant() { # name invariant
     local rc=0 o
     o=$(python3 -I "$model" --mutant "$1") || rc=$?
     [ "$rc" = 1 ] || bad "mutant $1: exit $rc, want 1"
-    echo "$o" | grep -q '^counterexample' || bad "mutant $1: no counterexample"
-    echo "$o" | grep -q "^$2 .*FAIL" || bad "mutant $1: $2 did not fail"
-    echo "$o" | grep -q '^  1\. ' || bad "mutant $1: no trace printed"
+    grep -q '^counterexample' <<<"$o" || bad "mutant $1: no counterexample"
+    grep -q "^$2 .*FAIL" <<<"$o" || bad "mutant $1: $2 did not fail"
+    grep -q '^  1\. ' <<<"$o" || bad "mutant $1: no trace printed"
     echo "mutant $1: ok (fails $2)"
 }
 check_mutant load_before_save I2

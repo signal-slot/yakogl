@@ -134,6 +134,19 @@ row: tools   check.sh --changed: the path-to-scope map and four plans
 run: tools/check_scope_selftest.sh
 scope: tools local
 
+# The map against what the rows read (plan #425): every tracked file a row
+# reads must reach that row, or a pull request that changes the file skips
+# the row and main goes red after it (c35b3702: a document a self-test read
+# as it was that day). tools/check_scope_readers.py lists the rows from
+# check.sh's own plan and asks --scope-of for each file they read; its
+# allowlist (tools/check_scope_readers.allow) holds the readers known on
+# the day the row came, by the file that reads, and only shrinks. Scope
+# licence: what a row reads changes with any file (a script, a test, a
+# claim), so every change runs it; about a minute and a half on four cores.
+row: tools   scope map: every tracked file a row reads reaches the row
+run: python3 -I tools/check_scope_readers.py
+scope: licence
+
 # cargo_test's cache: a recorded binary is skipped, a new key runs it again,
 # a failing binary is named and never recorded.
 # It writes probe files into the checkout, so it runs alone (w:tree).

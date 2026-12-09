@@ -252,7 +252,8 @@ plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py docs/es3-cts-fai
   tools/yakogl-tools/src/recordcmd.rs driver/tools/pvrlab/gl_test.c "src/gl/draw.rs docs/x.md"
   tools/mali/panthor/src/dev.rs tests/es3_srgb.rs tests/common/mod.rs "tests/es3_tf_api.rs src/gl/draw.rs"
   tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" "${not_treekey_paths[@]}" src/gl/draw.rs
-  tests/es3_tf_api.rs driver/boards/st/stm32mp257f_dk/board.yml)
+  tests/es3_tf_api.rs driver/boards/st/stm32mp257f_dk/board.yml
+  "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")
 mkdir "$pl/reach" || exit 2
 python3 -I tools/check_row_reach.py --plans "$pl/reach" "${plan_sets[@]}" < "$pl/listing"
 # plan <paths>: the plan of a change of <paths>, from the listing
@@ -308,6 +309,13 @@ planned() {
 }
 # every row the tools, licence and all scopes reach: the documents' readers
 planned "docs: every row of the tools, licence and all scopes" "$(scoped_rows tools licence all)" "$out"
+# c35b3702's change (a document and its table, nothing else) plans the row
+# that checks the map against what every row reads
+# (tools/check_scope_readers.py): its own gate would have named the
+# self-test that read the document outside its scope
+planned "c35b3702: the scope-readers row" \
+  "tools   scope map: every tracked file a row reads reaches the row" \
+  "$(plan "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")"
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 want docs/es3-cts-failures.md "docs tools"
 want docs/es3/host-gles3-tip.tsv "docs tools"
