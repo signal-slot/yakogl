@@ -10,7 +10,10 @@
 # tools/cts/log/*<set>-<sha8>* directory (<set> = the tree file's stem minus
 # "-tree", e.g. am62p-gles3), and from them:
 #   - the verdict lines "board.sh <board> <label> rc=N verdict=<v> ... resets=<n|absent>"
-#     found in any file (the last line of a row counts), and
+#     found in any file, with or without a "row NN: " prefix (as a merged
+#     slice's README writes them; the last line of a row counts). A row with no
+#     line labelled exactly as the row takes the last line labelled
+#     <label>-<tag> (img2 never matches img20-x), as board.sh labels rows; and
 #   - the per-case statuses of each directory's cases.tsv (<case> TAB <status>
 #     [TAB message]; '#' lines skipped; see log/README.md).
 # A case is attributed to the first row whose filter (comma list of globs, '*'
@@ -63,7 +66,8 @@ trap 'rm -rf "$tmp"' EXIT
 for d in "${dirs[@]}"; do
   for f in "$d"/*; do
     [ -f "$f" ] || continue
-    grep -aE '^board\.sh [^ ]+ [^ ]+ rc=[0-9-]+ verdict=' "$f" >>"$tmp/verdicts" 2>/dev/null
+    grep -aE '^(row [0-9]+: )?board\.sh [^ ]+ [^ ]+ rc=[0-9-]+ verdict=' "$f" 2>/dev/null |
+      sed -E 's/^row [0-9]+: //' >>"$tmp/verdicts"
   done
   if [ -r "$d/cases.tsv" ]; then
     grep -av '^#' "$d/cases.tsv" | awk -F'\t' -v d="${d##*/}" 'NF >= 2 { print $1 "\t" $2 "\t" d }' >>"$tmp/cases"
@@ -116,6 +120,7 @@ awk -v sha="$sha" -v ndirs="${#dirs[@]}" -v haveMust="$([ "$mustpass" = /dev/nul
     if ($0 in seenv) next
     seenv[$0] = 1
     vline[key] = $0; hasv[key] = 1
+    nk = key; while (sub(/-[^-]*$/, "", nk) && nk != "") { tagv[nk] = key }
     next
   }
   FILENAME == ARGV[3] {                      # mustpass
@@ -148,9 +153,10 @@ awk -v sha="$sha" -v ndirs="${#dirs[@]}" -v haveMust="$([ "$mustpass" = /dev/nul
     ok = 0; resets = 0
     for (r = 1; r <= rows; r++) {
       v = "missing"; rs = ""
-      if (lab[r] in hasv) {
+      key = (lab[r] in hasv) ? lab[r] : ((lab[r] in tagv) ? tagv[lab[r]] : "")
+      if (key != "") {
         ok++
-        line = vline[lab[r]]
+        line = vline[key]
         v = line; sub(/.* verdict=/, "", v); sub(/ .*/, "", v)
         rs = line; if (rs ~ / resets=/) { sub(/.* resets=/, "", rs); sub(/ .*/, "", rs) } else rs = ""
         if (rs ~ /^[0-9]+$/) resets += rs
@@ -162,7 +168,7 @@ awk -v sha="$sha" -v ndirs="${#dirs[@]}" -v haveMust="$([ "$mustpass" = /dev/nul
     for (c in mseen) {
       if (c in st) continue
       r = mrow[c]
-      if (r > 0 && (lab[r] in hasv)) { cnt[r, "z"]++; tot["z"]++; derived++ }
+      if (r > 0 && ((lab[r] in hasv) || (lab[r] in tagv))) { cnt[r, "z"]++; tot["z"]++; derived++ }
     }
     printf "commit: %s\n", sha
     printf "directories: %d\n", ndirs
