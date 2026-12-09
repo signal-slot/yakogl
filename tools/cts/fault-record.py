@@ -1,6 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The decoder repeats constants and word offsets that live in
+# driver/zephyr/lib/board/imx8mp/gc_sample.c. A decoder that has drifted from
+# the writer reports a confident wrong reason, which is worse than no channel
+# at all, so its self-test is a row (six pages).
+# gate-row: row: tools   fault-record decoder self-test
+# gate-row: run: python3 tools/cts/fault-record.py --self-test
+#
+# The self-test only proves the decoder agrees with itself. This row reads
+# gc_sample.c and checks every word it writes against what the decoder
+# believes, which catches a field moving or appearing.
+# gate-row: row: tools   fault-record matches its writer
+# gate-row: run: python3 tools/cts/fault-record.py --check-writer
 """Read and decode the A53 fault record the Zephyr samples leave in DDR.
 
 The i.MX8MP board has no UART, so a Zephyr run reports through the panel and
