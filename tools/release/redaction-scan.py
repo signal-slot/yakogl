@@ -182,6 +182,27 @@ PUBLIC_CLASSES = [
      None),
 ]
 
+# Substrings without which a class's regex cannot match: each is a literal
+# of the regex that every match contains, compared case-sensitively, so only
+# for regexes without re.I or for characters with no other case (':', '@').
+# A line, or a whole file, that holds none of a class's substrings is not
+# searched for that class; the regex still decides every match. Searching
+# every line with every regex took minutes over the tree (#25946).
+NEEDLES = {
+    "home-path": ("/home/", "/Users/"),
+    "private-ipv4": (".",),
+    "ipv6-local": (":",),
+    "som-serial": ("verdin-",),
+    "bridge-port": ("3593",),
+    "tailnet-dns": (".ts.net",),
+    "token": ("ghp_", "github_pat_", "gho_", "AKIA", "xox", "AIza", "sk-",
+              "-----BEGIN "),
+    "password": (":", "="),
+    "email": ("@",),
+    "lab-layout": ("/com/github/", "yakogl-in-rust"),
+    "login-at-host": ("@",),
+}
+
 PRIVATE_TITLES = {
     "owner-login": ("Owner login", "H"),
     "login-at-host": ("Login at a real host", "H"),
@@ -420,31 +441,47 @@ def scan(repo, rev, rules, private):
              for name in private.get("public-name", [])] + list(rules)
     result = {c[0]: {"hits": [], "info": [], "dropped": 0} for c in classes}
 
-    def scan_line(path, lineno, line):
-        for key, _, _, rx, check in classes:
-            if rx is None:
+    def scan_line(cls, path, lineno, line):
+        key, _, _, rx, check = cls
+        for m in rx.finditer(line):
+            if check and not check(m):
                 continue
-            for m in rx.finditer(line):
-                if check and not check(m):
-                    continue
-                grp = "v" if "v" in rx.groupindex and m.group("v") else 0
-                rule = allow_rule(rules, key, path, line, *m.span())
-                if rule and rule[0] == "drop":
-                    result[key]["dropped"] += 1
-                    continue
-                hit = (path, lineno, m.group(grp), rule[4] if rule else None)
-                result[key]["info" if rule else "hits"].append(hit)
+            grp = "v" if "v" in rx.groupindex and m.group("v") else 0
+            rule = allow_rule(rules, key, path, line, *m.span())
+            if rule and rule[0] == "drop":
+                result[key]["dropped"] += 1
+                continue
+            hit = (path, lineno, m.group(grp), rule[4] if rule else None)
+            result[key]["info" if rule else "hits"].append(hit)
 
+    # (class, its NEEDLES or None) for the classes that run. A class's hits
+    # are in path, then line, then match order; the classes keep separate
+    # lists, so a file is read class by class.
+    run_classes = [(c, NEEDLES.get(c[0])) for c in classes if c[3] is not None]
     blobs = tree_blobs(repo, rev)
     for (path, _), data in zip(blobs, read_blobs(repo, [b for _, b in blobs])):
-        # The path is published too (binary files included): its hits are
-        # line 0, printed as `<path>:path`.
-        scan_line(path, 0, path)
-        if b"\0" in data[:8000]:
-            continue
-        text = data.decode("utf-8", "replace")
-        for lineno, line in enumerate(text.splitlines(), 1):
-            scan_line(path, lineno, line)
+        binary = b"\0" in data[:8000]
+        text = "" if binary else data.decode("utf-8", "replace")
+        lines = None
+        for cls, need in run_classes:
+            # The path is published too (binary files included): its hits
+            # are line 0, printed as `<path>:path`.
+            if need is None or any(n in path for n in need):
+                scan_line(cls, path, 0, path)
+            if binary or need is not None and not any(n in text for n in need):
+                continue
+            if lines is None:
+                lines = text.splitlines()
+            if need is None:
+                sel = enumerate(lines, 1)
+            elif len(need) == 1:
+                n = need[0]
+                sel = [(i, l) for i, l in enumerate(lines, 1) if n in l]
+            else:
+                sel = [(i, l) for i, l in enumerate(lines, 1)
+                       if any(n in l for n in need)]
+            for lineno, line in sel:
+                scan_line(cls, path, lineno, line)
     return result, classes, len(blobs)
 
 
