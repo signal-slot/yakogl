@@ -30,6 +30,14 @@
 //! (the test itself needs no feature, but the crate needs one GPU feature and
 //! one shader back end; without them the library does not compile. Any
 //! feature set of tools/check.sh's test rows does.)
+// Only the host-test,gpu-vivante,shaderc-online set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(
+    feature = "gpu-vivante",
+    feature = "shaderc-online",
+    not(feature = "report-es2"),
+    not(feature = "precompiled-shaders")
+))]
 
 use std::collections::{BTreeMap, BTreeSet};
 

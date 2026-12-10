@@ -12,6 +12,9 @@
 //! (it is `yakogl::gl::float_pack` in the module tree, used by glReadPixels).
 //!
 //! gate: test host-test,gpu-powervr
+// Only the host-test,gpu-powervr set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-powervr", not(feature = "shaderc-online"), not(feature = "report-es2")))]
 
 #[path = "../src/gl/float_pack.rs"]
 mod float_pack;

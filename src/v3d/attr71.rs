@@ -3,7 +3,7 @@
 //! V3D 7.1 vertex attribute records (roadmap P9; the Pi 5's V3D 7.1.10).
 //!
 //! Pure functions over plain integers and bools; no `crate::` import, so a
-//! test includes this file with `#[path]` (tests/v3d71_attr.rs). Nothing
+//! test includes this file with `#[path]` (src/v3d/tests71/v3d71_attr.rs). Nothing
 //! hooks it into `src/v3d/mod.rs` yet: the 7.1 job builder does that.
 //!
 //! Each draw's `GL_SHADER_STATE_RECORD_DRAW_INDEX` (record71) is followed by

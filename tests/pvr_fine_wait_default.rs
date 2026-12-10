@@ -22,6 +22,9 @@
 //!   `WAIT_POLL_US` 20 under it.
 //!
 //! The files are compiled in (`include_str!`); the test opens nothing.
+// Only the host-test,gpu-powervr set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-powervr", not(feature = "shaderc-online"), not(feature = "report-es2")))]
 
 const KCONFIG: &str = include_str!("../driver/zephyr/Kconfig");
 const CMAKE: &str = include_str!("../driver/zephyr/CMakeLists.txt");

@@ -41,7 +41,7 @@
 //! zskeep71's `ReadLost`), when the table kept depth/stencil in the tile
 //! buffer only. The refusal "a colour format with fewer than 8 alpha bits"
 //! that the Pi 4's first run printed for case 67 is not in the tree any more
-//! (tests/v3d71_refuse67.rs), so no table can produce it; case 67's GL_RGB
+//! (src/v3d/tests71/v3d71_refuse67.rs), so no table can produce it; case 67's GL_RGB
 //! frame is recorded.
 //!
 //! # The comparison with Mesa
@@ -657,7 +657,7 @@ fn diffs(shape: &str, ours: &[Ours], refs: &[RefJob]) -> Vec<String> {
 /// A named difference from the reference: `(shapes, difference glob, id,
 /// reason)`. An entry is for the shapes it lists and must occur in each of
 /// them. EZ, PSIZE, EMPTYBOX, RGBALPHA, UNDEFZ, PAGE, QUADATTR and RECORDDUP
-/// are tests/v3d71_backend71_shapes.rs's entries for the same jobs; the
+/// are src/v3d/tests71/v3d71_backend71_shapes.rs's entries for the same jobs; the
 /// others are the table's and the GL core's own choices.
 const ALLOW: &[(&str, &str, &str, &str)] = &[
     ("scissor scisbox writemask viewport fbods colormask", "* job * rcl #0 TILE_RENDERING_MODE_CFG_COMMON.Early-Z disable: 1 != 0", "EZ", "v3d_job71 never enables early Z (job71.sh gl.allow EZ)"),
