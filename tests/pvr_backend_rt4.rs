@@ -860,7 +860,8 @@ fn the_partial_render_carries_the_frames_pairs() {
 /// made it GL_FRAMEBUFFER_UNSUPPORTED. Since the budget lift (plan #325 item
 /// mrt4-budget-lift) the mix is complete again with attachment 3 spilled to
 /// a tile buffer, and a clear of every draw buffer, which names the spilled
-/// one, is refused by name (`REFUSE_SPILLED_CLEAR`): nothing is kicked.
+/// one, is drawn (plan #274 item spill-load; refused by name,
+/// `REFUSE_SPILLED_CLEAR`, until then).
 /// Four RGBA16F (one class, no mix) stay GL_FRAMEBUFFER_UNSUPPORTED.
 /// Cleared frames (the back end's own programs, no shader variant needed).
 #[test]
@@ -886,20 +887,22 @@ fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
         assert_eq!(emits(words, n), want, "{formats:x?}: source_pos per register_layout");
     }
     /* past register 3: a mix spills its last target, and a clear of it is
-     * refused; one class everywhere is an incomplete framebuffer */
+     * drawn; one class everywhere is an incomplete framebuffer */
     for (formats, status) in [
         ([GL_RGBA16F, GL_RGBA8, GL_RGBA8, GL_RGBA8], GL_FRAMEBUFFER_COMPLETE),
         ([GL_RGBA16F; 4], GL_FRAMEBUFFER_UNSUPPORTED),
     ] {
-        past_register_3_clear_is_not_kicked(&formats, status);
+        past_register_3_clear(&formats, status);
     }
 }
 
 /// A four-target `formats` past register 3: its status, and a glClear of
-/// every draw buffer kicks nothing (an incomplete framebuffer's
-/// GL_INVALID_FRAMEBUFFER_OPERATION, or a complete mix's refused clear of
-/// its spilled target, GL_INVALID_OPERATION at the flush).
-fn past_register_3_clear_is_not_kicked(formats: &[GLenum; 4], status: GLenum) {
+/// every draw buffer: an incomplete framebuffer's
+/// GL_INVALID_FRAMEBUFFER_OPERATION with nothing kicked, or a complete mix's
+/// clear drawn, its spilled target included, one kick of four targets (plan
+/// #274 item spill-load; refused by name, GL_INVALID_OPERATION at the flush,
+/// until then).
+fn past_register_3_clear(formats: &[GLenum; 4], status: GLenum) {
     let dwords = |f: GLenum| if f == GL_RGBA16F { 2u8 } else { 1 };
     let d: Vec<u8> = formats.iter().map(|&x| dwords(x)).collect();
     assert!(register_layout(&d).is_err(), "{formats:x?}");
@@ -925,12 +928,16 @@ fn past_register_3_clear_is_not_kicked(formats: &[GLenum; 4], status: GLenum) {
             glClear(GL_COLOR_BUFFER_BIT);
             /* a complete frame's clear is pending until the flush */
             glFinish();
-            let want =
-                if status == GL_FRAMEBUFFER_COMPLETE { GL_INVALID_OPERATION } else { GL_INVALID_FRAMEBUFFER_OPERATION };
+            let want = if status == GL_FRAMEBUFFER_COMPLETE { GL_NO_ERROR } else { GL_INVALID_FRAMEBUFFER_OPERATION };
             assert_eq!(glGetError(), want, "{formats:x?}: {:?}", logs());
         }
     });
-    assert!(f.kicks.is_empty(), "{formats:x?}: {:?}", logs());
+    if status == GL_FRAMEBUFFER_COMPLETE {
+        assert_eq!(f.kicks.len(), 1, "{formats:x?}: {:?}", logs());
+        assert_eq!(f.kicks[0].frag.num_rt, 4, "{formats:x?}: every target emitted");
+    } else {
+        assert!(f.kicks.is_empty(), "{formats:x?}: {:?}", logs());
+    }
 }
 
 /* ---- glClearBuffer of draw buffer 3 ------------------------------------------------ */

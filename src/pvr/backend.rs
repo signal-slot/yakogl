@@ -1939,6 +1939,17 @@ struct Backend {
     /// an attachment past the first of a frame that loads several
     /// ([`record_attachment_loads`]). Uploaded when a frame first needs one.
     fbload_fs_at: [[OsalGpuMem; 3]; FBLOAD_ROWS.len()],
+    /// The frame load's programs for an attachment spilled to a tile buffer
+    /// ([`FBLOAD_TB_ROWS`]) and the clears of one ([`CLEAR_TB`]), uploaded
+    /// when a frame first needs one ([`tile_program`]).
+    fbload_tb: [OsalGpuMem; FBLOAD_TB_ROWS.len()],
+    clear_tb: [OsalGpuMem; CLEAR_TB.len()],
+    /// The tile buffer whose address the next recorded draw's fragment
+    /// program finds at its first pair (`tile_buffer_sh`): None for every
+    /// draw of the application (tile buffer 0 there), k for the load or
+    /// clear quad of the attachment spilled to tile buffer k
+    /// ([`attachment_tile_buffer`], [`record_tile_quad`]).
+    tb_quad: Option<u8>,
     /// The masked clear FS variants ([`CLEAR_MASKED`]), in its order.
     clear_mask_fs: [OsalGpuMem; CLEAR_MASKED_N],
     /// This frame begins with a colour clear.
@@ -2181,6 +2192,8 @@ struct FbLoad {
     clear_fs2_sh: ShcShader,
     /// The four-dword clear (RGBA32I/UI targets).
     clear_fs4_sh: ShcShader,
+    /// The clears of an attachment spilled to a tile buffer ([`CLEAR_TB`]).
+    clear_tb_sh: [ShcShader; CLEAR_TB.len()],
     /// The integer-target load FS variants (as `Backend::fbload_fs_int`).
     fs_int_sh: [ShcShader; 3],
     clear_pack: [u32; 4],
@@ -2506,6 +2519,35 @@ const FBLOAD_ROWS: [usize; 7] = [
     PVR_INTERNAL_FBLOAD_U32X4,
 ];
 
+/// The frame load's programs for an attachment spilled to a tile buffer, by
+/// [`fbload_row`] as [`FBLOAD_ROWS`]: the same sources compiled with their
+/// output behind a four-register target (`spill@RT` in
+/// tools/shaders/precompiled.list), so each stores the pixel's dwords to
+/// tile buffer 0 -- the attachment's own tile buffer, whose address the
+/// draw puts there ([`Backend::tb_quad`]) -- and writes no output register.
+const FBLOAD_TB_ROWS: [usize; 7] = [
+    PVR_INTERNAL_FBLOAD_TB,
+    PVR_INTERNAL_FBLOAD_TB_F16X4,
+    PVR_INTERNAL_FBLOAD_TB_F16,
+    PVR_INTERNAL_FBLOAD_TB_F32,
+    PVR_INTERNAL_FBLOAD_TB_U32,
+    PVR_INTERNAL_FBLOAD_TB_U32X2,
+    PVR_INTERNAL_FBLOAD_TB_U32X4,
+];
+
+/// The clear of an attachment spilled to a tile buffer, by the packed
+/// colour's dwords (1, 2, 4: [`fbload_int_index`]'s order): our encoder's
+/// `tile_clear:N` (`powervr::assemble::build_clear_tile`), shared registers
+/// 0..N stored to the tile buffer whose address pair is at
+/// [`CLEAR_TB_SH`].
+const CLEAR_TB: [&[u32]; 3] = [&PVR_INTERNAL_CLEAR_TB1, &PVR_INTERNAL_CLEAR_TB2, &PVR_INTERNAL_CLEAR_TB4];
+
+/// `build_clear_tile`'s tile-buffer address pair (`CLEAR_TILE_SH`) and
+/// temporaries (`CLEAR_TILE_TEMPS`); tests/es3_pvr_spill_load.rs holds them
+/// to the encoder's.
+pub const CLEAR_TB_SH: u16 = 4;
+pub const CLEAR_TB_TEMPS: u16 = 12;
+
 /// The [`FBLOAD_ROWS`] index of the program that loads a `fmt` attachment,
 /// as [`record_frame_quad`] picks it for attachment 0: an integer target's
 /// layout, else its float class (0 for the RGBA8 one).
@@ -2520,7 +2562,8 @@ fn fbload_row(fmt: u8) -> usize {
 /// What the frame's load bound for one colour attachment
 /// ([`FbLoad::loads`]): its program (the [`FBLOAD_ROWS`] index and the
 /// code's address), the attachment as the texture it read, and the first
-/// pixel output register it wrote.
+/// pixel output register it wrote (`PVR_BACKEND_MAX_OUT_REGS + k` for one
+/// stored to tile buffer k, [`record_tile_load`]).
 #[derive(Clone, Copy)]
 struct AttachmentLoad {
     row: usize,
@@ -4111,6 +4154,16 @@ fn static_objects_init(b: &mut Backend, fl: &mut FbLoad) -> i32 {
     fl.clear_fs4_sh.usc_dw = PVR_INTERNAL_CLEAR_ATTACH4.len() as u32;
     fl.clear_fs4_sh.uniform_dwords = 4;
     fl.clear_fs4_sh.num_outputs = 4;
+    for (sh, (words, dwords)) in fl.clear_tb_sh.iter_mut().zip(CLEAR_TB.iter().zip([1u16, 2, 4])) {
+        *sh = ShcShader::ZERO;
+        sh.meta_off = SHC_NO_META;
+        sh.usc = words.as_ptr();
+        sh.usc_dw = words.len() as u32;
+        sh.temps = CLEAR_TB_TEMPS;
+        sh.uniform_dwords = dwords;
+        sh.num_tile_buffers = 1;
+        sh.tile_buffer_sh = CLEAR_TB_SH;
+    }
 
     for i in 0..b.nsets {
         rc = frame_set_static_init(b);
@@ -4407,6 +4460,9 @@ pub extern "C" fn pvr_backend_shutdown() {
         osal::gpu_free(m);
     }
     for m in b.fbload_fs_at.iter_mut().flatten().chain(b.clear_fs_at.iter_mut().flatten()) {
+        osal::gpu_free(m);
+    }
+    for m in b.fbload_tb.iter_mut().chain(b.clear_tb.iter_mut()) {
         osal::gpu_free(m);
     }
     for s in b.ds.iter_mut() {
@@ -5056,14 +5112,23 @@ impl AttachmentLoad {
 /// skips it; one past the pixel's four registers, or whose program cannot
 /// be moved, is not loaded, by name.
 fn record_attachment_loads(p: &mut Pvr) -> i32 {
-    let b = &mut p.b;
-    let fl = &mut p.fbload;
-    for i in 1..(b.num_targets as usize).min(b.targets.len()) {
-        let t = b.targets[i];
+    for i in 1..(p.b.num_targets as usize).min(p.b.targets.len()) {
+        let t = p.b.targets[i];
         if t.gpu == 0 {
             continue;
         }
         let row = fbload_row(t.format);
+        if attachment_out_reg(&p.b, i).is_none() {
+            if let Some(k) = attachment_tile_buffer(&p.b, i) {
+                let rc = record_tile_load(p, i, k);
+                if rc != 0 {
+                    return rc;
+                }
+                continue;
+            }
+        }
+        let b = &mut p.b;
+        let fl = &mut p.fbload;
         let Some((reg, gpu)) = attachment_out_reg(b, i).and_then(|reg| Some((reg, fbload_program_at(b, row, reg)?)))
         else {
             glog_once!(
@@ -5113,6 +5178,7 @@ fn record_attachment_loads(p: &mut Pvr) -> i32 {
         let ld = &fl.load_draw;
         fl.loads[i] = AttachmentLoad { row, fs_usc_gpu: ld.fs_usc_gpu, tex: ld.textures[0], out_reg: reg };
     }
+    let (b, fl) = (&p.b, &p.fbload);
     if b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0 {
         for (i, l) in fl.loads.iter().enumerate().filter(|(_, l)| l.tex.base_gpu != 0) {
             glog!(
@@ -5126,6 +5192,106 @@ fn record_attachment_loads(p: &mut Pvr) -> i32 {
             );
         }
     }
+    0
+}
+
+/// The tile buffer the end-of-tile emit reads the frame's attachment `i`
+/// back from, when the frame spills it ([`attachment_out_reg`] has no
+/// register for it): the attachments past the pixel's four output
+/// registers are the last ones (`mrt_layout::layout`), the k-th of them in
+/// tile buffer k, as the compiler stores them (`chain::target_layout`) and
+/// the end-of-tile program loads them ([`spill_emit_program`]). None for an
+/// attachment in the registers, one with no memory, one past the driver's
+/// tile buffers, and a multisampled frame (the tile-buffer programs were
+/// captured single-sampled).
+fn attachment_tile_buffer(b: &Backend, i: usize) -> Option<usize> {
+    let n = (b.num_targets as usize).min(b.targets.len());
+    let present = |j: usize| if j == 0 { b.target_gpu != 0 } else { b.targets[j].gpu != 0 };
+    if i == 0 || i >= n || !present(i) || b.samples > 1 || attachment_out_reg(b, i).is_some() {
+        return None;
+    }
+    let first = (0..n).find(|&j| attachment_out_reg(b, j).is_none())?;
+    let k = i - first;
+    (k < PVR_RENDER_TILE_BUFFERS && b.st.tile_buffer_gpu[k] != 0).then_some(k)
+}
+
+/// The GPU address of a tile-buffer program ([`FBLOAD_TB_ROWS`],
+/// [`CLEAR_TB`]) in `mem`, uploaded the first time a frame asks for it.
+fn tile_program(mem: &mut OsalGpuMem, words: &[u32]) -> Option<u64> {
+    if mem.gpu == 0 && upload_words(mem, words) != 0 {
+        return None;
+    }
+    Some(mem.gpu)
+}
+
+/// Records `d` (a load or clear quad of the frame's attachment spilled to
+/// tile buffer `k`) with that tile buffer's address at its program's first
+/// pair ([`Backend::tb_quad`]).
+fn record_tile_quad(b: &mut Backend, scratch: &mut Scratch, d: &GlesDraw, k: usize) -> i32 {
+    b.tb_quad = Some(k as u8);
+    let rc = record_draw_txn(b, scratch, d, 0, 6, None);
+    b.tb_quad = None;
+    rc
+}
+
+/// The frame load of attachment `i`, spilled to tile buffer `k`
+/// ([`attachment_tile_buffer`]): the same full-screen quad as
+/// [`record_attachment_loads`]' (the attachment bound as its texture, read
+/// by its row's program, [`fbload_row`]), whose program stores the texel to
+/// the tile buffer ([`FBLOAD_TB_ROWS`]) instead of the output registers, so
+/// the end-of-tile emit stores the pixel back unless a later object wrote
+/// it. Without it a continued frame, or a draw that does not cover the
+/// target, stored the tile buffer's stale dwords for every pixel no draw
+/// wrote. Colour only, after attachment 0's quad, as the others.
+fn record_tile_load(p: &mut Pvr, i: usize, k: usize) -> i32 {
+    let b = &mut p.b;
+    let fl = &mut p.fbload;
+    let t = b.targets[i];
+    let row = fbload_row(t.format);
+    let Some(gpu) = tile_program(&mut b.fbload_tb[row], internal_words(internal(FBLOAD_TB_ROWS[row]))) else {
+        glog_once!(
+            "yakogl/pvr: frame load: colour attachment {} ({}) in tile buffer {} is not restored (no program)",
+            i,
+            gles_surf_name(t.format),
+            k
+        );
+        return 0;
+    };
+    let ld = &mut fl.load_draw;
+    ld.fs = internal(FBLOAD_TB_ROWS[row]);
+    ld.fs_usc_gpu = gpu;
+    ld.textures[0].base_gpu = t.gpu;
+    ld.textures[0].width = t.w;
+    ld.textures[0].height = t.h;
+    ld.textures[0].stride_texels = t.w.wrapping_add(1) & !1;
+    ld.textures[0].format = if raw_lanes(t.format) {
+        int_load_texfmt(t.format)
+    } else if b.frame_gamma & (1 << i) != 0 {
+        GLES_TEXFMT_SRGB8_A8
+    } else {
+        gles_surf_texfmt(t.format)
+    };
+    ld.textures[0].bgra = if t.format == GLES_SURF_XRGB8888 { 1 } else { 0 };
+    ld.color_write = true;
+    ld.depth_test = false;
+    ld.depth_write = false;
+    ld.depth_range = [0.0, 1.0];
+    ld.stencil = false;
+    if record_tile_quad(b, &mut p.scratch, &fl.load_draw, k) != 0 {
+        if !b.warned_load {
+            glog!("pvr_backend: could not record the frame's load of colour attachment {} (tile buffer {})", i, k);
+        }
+        b.warned_load = true;
+        return -1;
+    }
+    b.frame_quads += 1;
+    let ld = &fl.load_draw;
+    fl.loads[i] = AttachmentLoad {
+        row,
+        fs_usc_gpu: ld.fs_usc_gpu,
+        tex: ld.textures[0],
+        out_reg: PVR_BACKEND_MAX_OUT_REGS + k as u32,
+    };
     0
 }
 
@@ -5294,23 +5460,14 @@ fn mix_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
     })
 }
 
-/// Whether the colour clear of `d` is refused
-/// ([`super::target_keys::REFUSE_SPILLED_CLEAR`]): it writes some channel of
-/// an attachment (within `max_rt`) that the draw's four-target mix spills
-/// to a tile buffer ([`super::target_keys::draw_spilled_slots`]). A clear
-/// quad of the back end's own is not one.
-fn spilled_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
-    if !d.do_clear || d.clear_quad {
-        return false;
-    }
-    let spilled = super::target_keys::draw_spilled_slots(d);
-    if spilled == 0 {
-        return false;
-    }
-    let (slots, _) = clear_slots(d, max_rt);
-    let fmt = |i: usize| if i == 0 { d.target_format } else { d.targets[i].format };
-    (0..PVR_BACKEND_MAX_RT as usize)
-        .any(|i| slots & spilled & (1 << i) != 0 && clear_mask_of(fmt(i), d.clear_color_mask) != 0)
+/// The attachments of `d` (bit i: attachment i, within the `max_rt` a
+/// frame keeps) the frame it opens spills to tile buffers: present, and past
+/// the pixel's four output registers ([`draw_target_out_reg`] has none).
+fn draw_spilled_present(d: &GlesDraw, max_rt: u32) -> u8 {
+    let (_, present) = clear_slots(d, max_rt);
+    (1..PVR_BACKEND_MAX_RT as usize)
+        .filter(|&i| present & (1 << i) != 0 && draw_target_out_reg(d, i).is_none())
+        .fold(0u8, |m, i| m | 1 << i)
 }
 
 /// The frame slots (bit i: attachment i) a colour clear of `d` writes, and
@@ -5333,11 +5490,13 @@ fn clear_slots(d: &GlesDraw, max_rt: u32) -> (u8, u8) {
 /// attachments are several, one is integer, and the background clear of
 /// several attachments cannot carry them ([`mrt_clear_dwords_of`] 0: a
 /// float-class attachment among them, one past the pixel's four registers,
-/// four registers on a three-pair backend). The frame then loads every
+/// four registers on a three-pair backend) -- or it names an attachment the
+/// frame spills to a tile buffer ([`draw_spilled_present`]), which the
+/// background object's registers never reach. The frame then loads every
 /// attachment, as a frame without a colour clear does, and each attachment
 /// the clear names is drawn over by a quad that writes its own output
-/// registers alone ([`record_slot_clear_quad`]), so the others keep their
-/// pixels.
+/// registers, or its own tile buffer, alone ([`record_slot_clear_quad`]),
+/// so the others keep their pixels.
 fn clear_by_target_quads(b: &Backend, d: &GlesDraw) -> bool {
     if !d.do_clear || d.clear_quad {
         return false;
@@ -5346,7 +5505,9 @@ fn clear_by_target_quads(b: &Backend, d: &GlesDraw) -> bool {
     let several = present.count_ones() > 1;
     let fmt = |i: usize| if i == 0 { d.target_format } else { d.targets[i].format };
     let any_int = (0..PVR_BACKEND_MAX_RT as usize).any(|i| present & (1 << i) != 0 && gles_surf_is_integer(fmt(i)));
-    slots != present || (several && any_int && mrt_clear_dwords_of(d, b.eot_pairs) == 0)
+    slots != present
+        || (several && any_int && mrt_clear_dwords_of(d, b.eot_pairs) == 0)
+        || slots & draw_spilled_present(d, b.eot_pairs) != 0
 }
 
 /// The colour clear of the frame's attachment `k` (1..): the same
@@ -5356,9 +5517,12 @@ fn clear_by_target_quads(b: &Backend, d: &GlesDraw) -> bool {
 /// stores attachment `k` from ([`attachment_out_reg`],
 /// [`clear_program_at`]). It writes those registers alone, so the other
 /// attachments keep what the frame's load (or a draw) left in theirs. Colour
-/// only. An attachment the emit does not store from the output registers,
-/// or a colour mask that keeps some of its channels (the masked programs
-/// write pixel output 0), is not cleared, by name.
+/// only. An attachment the frame spills to tile buffer t
+/// ([`attachment_tile_buffer`]) has its packed colour stored there instead
+/// ([`CLEAR_TB`]), the tile buffer the end-of-tile emit stores it from. An
+/// attachment the emit stores from neither, or a colour mask that keeps
+/// some of its channels (the masked programs write pixel output 0), is not
+/// cleared, by name.
 fn record_slot_clear_quad(p: &mut Pvr, d: &GlesDraw, k: usize) -> i32 {
     let t = p.b.targets[k];
     if t.gpu == 0 {
@@ -5378,6 +5542,42 @@ fn record_slot_clear_quad(p: &mut Pvr, d: &GlesDraw, k: usize) -> i32 {
     }
     let b = &mut p.b;
     let dwords = surf_out_dwords(t.format);
+    /* an attachment spilled to tile buffer `tb`: its packed colour stored
+     * there ([`CLEAR_TB`]), where the end-of-tile emit reads it */
+    let tile = if attachment_out_reg(b, k).is_none() { attachment_tile_buffer(b, k) } else { None };
+    if let Some(tb) = tile {
+        let i = fbload_int_index(dwords);
+        let Some(gpu) = tile_program(&mut b.clear_tb[i], CLEAR_TB[i]) else {
+            glog_once!(
+                "yakogl/pvr: clear of colour attachment {} ({}) in tile buffer {}: no program, not cleared",
+                k,
+                gles_surf_name(t.format),
+                tb
+            );
+            return 0;
+        };
+        let fl = &mut p.fbload;
+        fl.clear_pack = clear_uniform(t.format, &d.clear_rgba);
+        let sh: *const ShcShader = &fl.clear_tb_sh[i];
+        clear_quad_draw(b, fl, d, sh, gpu, [1, 2, 4][i]);
+        if b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0 {
+            glog!(
+                "pvr_backend: clear of colour attachment {} ({}) into tile buffer {}, program at 0x{:x}",
+                k,
+                gles_surf_name(t.format),
+                tb,
+                gpu
+            );
+        }
+        if record_tile_quad(b, &mut p.scratch, &fl.load_draw, tb) != 0 {
+            if !b.warned_load {
+                glog!("pvr_backend: could not record the clear quad of colour attachment {}", k);
+            }
+            b.warned_load = true;
+            return -1;
+        }
+        return 0;
+    }
     let Some((reg, gpu)) = attachment_out_reg(b, k).and_then(|reg| Some((reg, clear_program_at(b, dwords, reg)?)))
     else {
         glog_once!(
@@ -5390,6 +5590,30 @@ fn record_slot_clear_quad(p: &mut Pvr, d: &GlesDraw, k: usize) -> i32 {
     let fl = &mut p.fbload;
     let (_, sh) = clear_program(b, fl, dwords);
     fl.clear_pack = clear_uniform(t.format, &d.clear_rgba);
+    clear_quad_draw(b, fl, d, sh, gpu, dwords as u16);
+    if b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0 {
+        glog!(
+            "pvr_backend: clear of colour attachment {} ({}) from output register {}, program at 0x{:x}",
+            k,
+            gles_surf_name(t.format),
+            reg,
+            gpu
+        );
+    }
+    if record_draw_txn(b, &mut p.scratch, &fl.load_draw, 0, 6, None) != 0 {
+        if !b.warned_load {
+            glog!("pvr_backend: could not record the clear quad of colour attachment {}", k);
+        }
+        b.warned_load = true;
+        return -1;
+    }
+    0
+}
+
+/// [`record_slot_clear_quad`]'s quad in `fl.load_draw`: the full-screen
+/// quad under the clear's scissor, drawn by program `sh` at `gpu` from the
+/// `dwords` packed colour dwords in `fl.clear_pack`. Colour only.
+fn clear_quad_draw(b: &Backend, fl: &mut FbLoad, d: &GlesDraw, sh: *const ShcShader, gpu: u64, dwords: u16) {
     let clear_pack: *const c_void = fl.clear_pack.as_ptr() as *const c_void;
     let vs_sh: *const ShcShader = &fl.vs_sh;
     let ld = &mut fl.load_draw;
@@ -5420,28 +5644,11 @@ fn record_slot_clear_quad(p: &mut Pvr, d: &GlesDraw, k: usize) -> i32 {
     ld.fs = sh;
     ld.fs_usc_gpu = gpu;
     ld.fs_uniform_cpu = clear_pack;
-    ld.fs_uniform_dwords = dwords as u16;
+    ld.fs_uniform_dwords = dwords;
     ld.color_write = true;
     ld.color_mask = 0xf;
     ld.depth_func = GLES_CMP_ALWAYS;
     ld.depth_range[1] = 1.0;
-    if b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.dbg_draws_left != 0 {
-        glog!(
-            "pvr_backend: clear of colour attachment {} ({}) from output register {}, program at 0x{:x}",
-            k,
-            gles_surf_name(t.format),
-            reg,
-            gpu
-        );
-    }
-    if record_draw_txn(b, &mut p.scratch, &fl.load_draw, 0, 6, None) != 0 {
-        if !b.warned_load {
-            glog!("pvr_backend: could not record the clear quad of colour attachment {}", k);
-        }
-        b.warned_load = true;
-        return -1;
-    }
-    0
 }
 
 /// [`record_clear_quad`]'s quad: attachment 0's colour (when `slot0`), the
@@ -7768,8 +7975,9 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   that layout, as for one layout (R32I, R16I, RGBA32UI: `eot3_tb`; RGBA8
 ///   beside RGBA32UI: `eot2_tb1`; RGBA32UI before two others: `eot3_tb12`;
 ///   four targets: `eot4_tb`, `eot4_tb2`, `eot4_tb3`, whose lists have a key
-///   since the budget lift, inv-mrt4-budget step 4; a clear of a spilled
-///   one is refused, [`spilled_clear_refused`]). Four targets within the
+///   since the budget lift, inv-mrt4-budget step 4; the frame load and a
+///   clear of a spilled one write its tile buffer, [`record_tile_load`],
+///   [`record_slot_clear_quad`]). Four targets within the
 ///   registers (dEQP `fragment_out.random.24`, `.94`) are `eot4`'s. A
 ///   GL_NONE draw buffer between two of them is a slot of the key too, one
 ///   register that is stored nowhere, where
@@ -7936,15 +8144,6 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
      * drawn with lost samples. */
     if d.samples > 1 && d.targets[1..ntargets.max(1)].iter().any(|t| t.gpu != 0) {
         glog_once!("yakogl/pvr: draw refused: several colour attachments of a multisampled framebuffer (not built)");
-        return -util::ENOTSUP;
-    }
-    /* A colour clear that names an attachment a four-target mix spills to a
-     * tile buffer (the budget lift): the clear programs write output
-     * registers, which the end-of-tile emit does not read for it. Refused by
-     * name, the clear alone or fused into a draw, before any part of it is
-     * recorded, never stored with the tile buffer's stale pixels. */
-    if spilled_clear_refused(d, p.b.eot_pairs) {
-        glog_once!("{}", super::target_keys::REFUSE_SPILLED_CLEAR);
         return -util::ENOTSUP;
     }
     /* A colour clear of a mix under a mask that keeps some channels of an
@@ -10322,15 +10521,18 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
     }
     /* Tile buffers: a fragment shader with more outputs than the pixel's four
      * registers hold stores the rest to memory, addressed from the shared
-     * registers the compiler placed after everything else it reads. */
+     * registers the compiler placed after everything else it reads. The
+     * load or clear quad of a spilled attachment stores to its tile buffer
+     * 0, which is the attachment's own (`tb_quad`, [`record_tile_quad`]). */
     if fs.num_tile_buffers != 0 {
-        let n = (fs.num_tile_buffers as usize).min(PVR_RENDER_TILE_BUFFERS);
+        let first = usize::from(b.tb_quad.unwrap_or(0)).min(PVR_RENDER_TILE_BUFFERS - 1);
+        let n = (fs.num_tile_buffers as usize).min(PVR_RENDER_TILE_BUFFERS - first);
         let mut addr = [0u32; PVR_RENDER_TILE_BUFFERS * 2];
         let mut addr_gpu = 0u64;
 
         for i in 0..n {
-            addr[i * 2] = b.st.tile_buffer_gpu[i] as u32;
-            addr[i * 2 + 1] = (b.st.tile_buffer_gpu[i] >> 32) as u32;
+            addr[i * 2] = b.st.tile_buffer_gpu[first + i] as u32;
+            addr[i * 2 + 1] = (b.st.tile_buffer_gpu[first + i] >> 32) as u32;
         }
         rc = arena_put_words(&mut b.gen, &addr[..n * 2], 8, None, Some(&mut addr_gpu));
         if rc != 0 {
@@ -10341,7 +10543,12 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             return dma_kicks_full(b);
         }
         shared_dw = shared_dw.max(fs.tile_buffer_sh as u32 + n as u32 * 2);
-        b.frame_tile_buffers = n as u32;
+        /* a spilled attachment's quad: the tile buffers up to its own are
+         * the frame's, whatever the quads before it said */
+        b.frame_tile_buffers = match b.tb_quad {
+            Some(_) => b.frame_tile_buffers.max((first + n) as u32),
+            None => n as u32,
+        };
     }
     if nkicks != 0 {
         let mut ui = PvrPdsRenderColorUploadInfo::default();
@@ -11973,6 +12180,9 @@ pub extern "C" fn pvr_backend_pool_owners() -> u64 {
         statics.add(m);
     }
     for m in b.fbload_fs_at.iter().flatten().chain(b.clear_fs_at.iter().flatten()) {
+        statics.add(m);
+    }
+    for m in b.fbload_tb.iter().chain(b.clear_tb.iter()) {
         statics.add(m);
     }
     let mut ds = OwnerTally::default();

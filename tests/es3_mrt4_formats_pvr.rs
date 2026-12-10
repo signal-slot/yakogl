@@ -773,8 +773,8 @@ enum Outcome {
     /// the list is a mix (its per-target keys differ), complete since the
     /// budget lift (plan #325 item mrt4-budget-lift), and a draw is four PBE
     /// states, attachment 3's from dword 0 of the tile buffer. A clear that
-    /// names attachment 3 is refused by name (`REFUSE_SPILLED_CLEAR`,
-    /// `GL_INVALID_OPERATION` when the pending clear is recorded). From item
+    /// names attachment 3 is drawn (plan #274 item spill-load; refused by
+    /// name, `REFUSE_SPILLED_CLEAR`, until then). From item
     /// pvr-budget-fb (plan #368) until the lift: `GL_FRAMEBUFFER_UNSUPPORTED`
     /// with a draw or clear `GL_INVALID_FRAMEBUFFER_OPERATION`; before it,
     /// RG16F drawn as three targets (attachment 3 not emitted) and RGB10_A2
@@ -1085,9 +1085,10 @@ fn class_of_any(internal: GLenum) -> Class {
 /// RG16F and RGB10_A2 at attachment 3 beside three RGBA8 targets (`Spills`):
 /// the framebuffer is complete and a draw (no clear) is one kick of four PBE
 /// states, 0-2 at their registers and attachment 3 from dword 0 of tile
-/// buffer 0 (`source_pos` 0, `mrt_index` 3) through `eot4_tb`. The glClear
-/// before a draw names attachment 3, so that draw is refused
-/// (`REFUSE_SPILLED_CLEAR`, GL_INVALID_OPERATION) with nothing kicked.
+/// buffer 0 (`source_pos` 0, `mrt_index` 3) through `eot4_tb`. A glClear
+/// before a draw names attachment 3 and is drawn (plan #274 item
+/// spill-load; refused by name, `REFUSE_SPILLED_CLEAR`, until then): the
+/// same four PBE states.
 #[test]
 fn an_attachment_3_past_the_registers_is_drawn_from_a_tile_buffer() {
     let _g = rig();
@@ -1104,10 +1105,12 @@ fn an_attachment_3_past_the_registers_is_drawn_from_a_tile_buffer() {
         let e = frame.emits[3];
         assert_eq!((e.source_pos, e.mrt_index), (0, 3), "{name}: attachment 3 from its tile buffer");
         assert_ne!(e, decode(0), "{name}: attachment 3 is emitted");
-        /* a clear before the draw names the spilled attachment */
-        let err = drawn_with(prog, true).err();
-        assert_eq!(err, Some(GL_INVALID_OPERATION), "{name}: a clear of attachment 3: {:?}", logs());
-        assert!(KICKS.lock().unwrap().is_empty(), "{name}: nothing kicked for the refused clear");
+        /* a clear before the draw names the spilled attachment: drawn, its
+         * colour stored to the tile buffer (plan #274 item spill-load) */
+        let cleared =
+            drawn_with(prog, true).unwrap_or_else(|e| panic!("{name}: a clear of attachment 3: {e:#x}: {:?}", logs()));
+        assert_eq!(cleared.num_rt, 4, "{name}: cleared kick num_rt: {:?}", logs());
+        assert_eq!(cleared.emits, frame.emits, "{name}: the cleared frame's PBE states");
         // SAFETY: plain GL calls.
         unsafe {
             glDeleteProgram(prog);
