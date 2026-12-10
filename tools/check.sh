@@ -3804,7 +3804,9 @@ fi
 #
 # A header row with `quick: no` is not in --quick. One with `gap-unless:
 # <command>` is planned when the command exits 0; otherwise it is a gap whose
-# text is what the command printed, never a pass.
+# text is what the command printed, never a pass. A block with `rows-from:
+# <command>` comes here as the rows check_rows.py made of the command's words
+# (the cts-selftest.sh checks).
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
@@ -3828,21 +3830,6 @@ else
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-  scope tools
-  # tools/cts/cts-selftest.sh: the CTS tools' own checks (refusal parsing,
-  # the image .config check, the tallies, the GLES3 tables, and check 20:
-  # images-selftest.sh, the image builders against a fake west). Host only.
-  # A row per check (`--check <id>`, the ids from `--list`): with the reads
-  # record a change reaches only the checks that read what it changed, where
-  # the one row of all of them was the longest tools row (487 s) and read
-  # every file a check read (issue #25328).
-  if cts_checks=$(bash tools/cts/cts-selftest.sh --list); then
-    for cts_check in $cts_checks; do
-      step "tools   cts-selftest.sh check $cts_check" no_board_env bash tools/cts/cts-selftest.sh --check "$cts_check"
-    done
-  else
-    step "tools   cts-selftest.sh --list" bash tools/cts/cts-selftest.sh --list
-  fi
   scope tools
   # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
   # tools/check_selftests.py prints them and each gets a row here, labelled
