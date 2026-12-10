@@ -127,6 +127,16 @@ const LOWERED: &[&str] = &[
     "op_binary_mul_fs_mediump",
     "op_binary_sub_assign_fs_mediump",
     "op_unary_incdec_fs_mediump",
+    /* plan #402 lower-mixprec-old: `sin`, `cos`, `tan`, `log`, `log2` and
+     * `pow` of highp varying lanes in a mediump shader, the highp island's
+     * fp32 kernels narrowed where the mediump variable takes them (nir_fs.rs
+     * `hp32_op`, `hp_pow32_of`) */
+    "op_angle_cos_fs_highp",
+    "op_angle_sin_fs_highp",
+    "op_angle_tan_fs_highp",
+    "op_exponential_log2_fs_highp",
+    "op_exponential_log_fs_highp",
+    "op_exponential_pow_fs_highp",
     /* plan #402 lower-fraglane: `mod` of highp lanes in a mediump shader,
      * its `ffma` taken into the highp island with the negation on the
      * first factor (`FMA.f32 r0, r1^.neg, r2^, r0^`, nir_fs.rs
@@ -152,16 +162,15 @@ const ARITH_CONST: &str = "Valhall: a constant product in a shape Mesa's algebra
 /// `MaliError::ColourForm`: `smoothstep`'s `ffma` likewise, met at the
 /// colour's lane.
 const FORM: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `MaliError::MixedPrecision`: the highp `sin cos tan log2 log pow` of a
-/// highp varying's lane past the kernel's operand rule (arith step 1b):
-/// the fp32 result beside the mediump `color` is the highp island's
-/// (`mali-mixcol-lowering.md` M3), not this family's.
-const MIXED: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 /// `MaliError::ControlFlow`: `other_bany_vs_none` once the `if`s Mesa
 /// leaves no trace of are gone (cfdead.rs).
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 /// `MaliError::TexKind`: `random_fexp2_fs_mediump` likewise.
 const TEX_KIND: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
+/// `MaliError::FsVaryingLoad`: `other_fsin_fs_none` once the highp island
+/// takes `sin` of a highp lane (a highp local holding a mediump varying,
+/// `sin` applied ten times).
+const VARYING_LOAD: &str = "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet";
 /// `MaliError::Rebalance`.
 const CHAIN: &str = "Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet";
 
@@ -217,17 +226,14 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.angle.atan fs mediump: 4 cases of shaders.operator.angle_and_trigonometry.atan.mediump_float_fragment */
     ("op_angle_atan_fs_mediump", ARITH),
     /* op.angle.cos fs highp: 4 cases of shaders.operator.angle_and_trigonometry.cos.highp_float_fragment */
-    ("op_angle_cos_fs_highp", MIXED),
     /* op.angle.cos fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.cos.mediump_float_fragment */
     /* op.angle.cos vs highp: 4 cases of shaders.operator.angle_and_trigonometry.cos.highp_float_vertex */
     /* op.angle.cos vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.cos.mediump_float_vertex */
     /* op.angle.sin fs highp: 4 cases of shaders.operator.angle_and_trigonometry.sin.highp_float_fragment */
-    ("op_angle_sin_fs_highp", MIXED),
     /* op.angle.sin fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.sin.mediump_float_fragment */
     /* op.angle.sin vs highp: 4 cases of shaders.operator.angle_and_trigonometry.sin.highp_float_vertex */
     /* op.angle.sin vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.sin.mediump_float_vertex */
     /* op.angle.tan fs highp: 4 cases of shaders.operator.angle_and_trigonometry.tan.highp_float_fragment */
-    ("op_angle_tan_fs_highp", MIXED),
     /* op.angle.tan fs mediump: 8 cases of shaders.operator.angle_and_trigonometry.tan.mediump_float_fragment */
     /* op.angle.tan vs highp: 4 cases of shaders.operator.angle_and_trigonometry.tan.highp_float_vertex */
     /* op.angle.tan vs mediump: 8 cases of shaders.operator.angle_and_trigonometry.tan.mediump_float_vertex */
@@ -289,18 +295,15 @@ const REFUSED: &[(&str, &str)] = &[
     /* op.exponential.exp vs mediump: 4 cases of shaders.operator.exponential.exp.mediump_float_vertex */
     ("op_exponential_exp_vs_mediump", ARITH),
     /* op.exponential.log2 fs highp: 4 cases of shaders.operator.exponential.log2.highp_float_fragment */
-    ("op_exponential_log2_fs_highp", MIXED),
     /* op.exponential.log2 fs mediump: 4 cases of shaders.operator.exponential.log2.mediump_float_fragment */
     /* op.exponential.log2 vs highp: 4 cases of shaders.operator.exponential.log2.highp_float_vertex */
     /* op.exponential.log2 vs mediump: 4 cases of shaders.operator.exponential.log2.mediump_float_vertex */
     /* op.exponential.log fs highp: 4 cases of shaders.operator.exponential.log.highp_float_fragment */
-    ("op_exponential_log_fs_highp", MIXED),
     /* op.exponential.log fs mediump: 4 cases of shaders.operator.exponential.log.mediump_float_fragment */
     /* op.exponential.log vs highp: 4 cases of shaders.operator.exponential.log.highp_float_vertex */
     /* op.exponential.log vs mediump: 4 cases of shaders.operator.exponential.log.mediump_float_vertex */
     ("op_exponential_log_vs_mediump", ARITH),
     /* op.exponential.pow fs highp: 4 cases of shaders.operator.exponential.pow.highp_float_fragment */
-    ("op_exponential_pow_fs_highp", MIXED),
     /* op.exponential.pow fs mediump: 4 cases of shaders.operator.exponential.pow.mediump_float_fragment */
     /* op.exponential.pow vs highp: 4 cases of shaders.operator.exponential.pow.highp_float_vertex */
     /* op.exponential.pow vs mediump: 4 cases of shaders.operator.exponential.pow.mediump_float_vertex */
@@ -344,7 +347,7 @@ const REFUSED: &[(&str, &str)] = &[
     /* other.frcp fs none: 3 cases of shaders.builtin_variable.fragcoord_w */
     ("other_frcp_fs_none", ARITH),
     /* other.fsin fs none: 5 cases of flush_finish.finish */
-    ("other_fsin_fs_none", ARITH),
+    ("other_fsin_fs_none", VARYING_LOAD),
     /* other.storeoutput fs mediump: 10 cases of shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_fragment */
     ("other_storeoutput_fs_mediump", OPERAND),
     /* other.storeoutput fs none: 9 cases of attribute_location.bind.vec2 */
@@ -544,7 +547,6 @@ fn op_angle_atan_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.cos, fs, highp; 4 cases)"]
 fn op_angle_cos_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_cos_fs_highp");
 }
@@ -565,7 +567,6 @@ fn op_angle_cos_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.sin, fs, highp; 4 cases)"]
 fn op_angle_sin_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_sin_fs_highp");
 }
@@ -586,7 +587,6 @@ fn op_angle_sin_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.angle.tan, fs, highp; 4 cases)"]
 fn op_angle_tan_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_angle_tan_fs_highp");
 }
@@ -899,7 +899,6 @@ fn op_exponential_exp_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.exponential.log2, fs, highp; 4 cases)"]
 fn op_exponential_log2_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_log2_fs_highp");
 }
@@ -920,7 +919,6 @@ fn op_exponential_log2_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.exponential.log, fs, highp; 4 cases)"]
 fn op_exponential_log_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_log_fs_highp");
 }
@@ -942,7 +940,6 @@ fn op_exponential_log_vs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: mixed precision (op.exponential.pow, fs, highp; 4 cases)"]
 fn op_exponential_pow_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_exponential_pow_fs_highp");
 }
@@ -1085,7 +1082,7 @@ fn other_frcp_fs_none() {
 }
 
 #[test]
-#[ignore = "refused: arith (other.fsin, fs, none; 5 cases)"]
+#[ignore = "refused: varying load (other.fsin, fs, none; 5 cases)"]
 fn other_fsin_fs_none() {
     mali_ref::assert_matches("deqp_arith_other_fsin_fs_none");
 }

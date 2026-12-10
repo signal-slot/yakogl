@@ -203,6 +203,14 @@ as their byte-compares too.
   highp island for `sqrt fract length` and the highp binary operators. HF1
   should be that item's sibling and land after it, or with it, in one
   commit order. It must not be a second implementation of `hp32`.
+- **Status (plan #402 `lower-mixprec-old`).** `hp_sin_vec{2,3,4}`,
+  `hp_cos_vec3`, `hp_tan_vec3`, `hp_log2_vec3`, `hp_log_vec3` and
+  `hp_pow_vec3` are byte-equal (`LOWERED`), and so are
+  `deqp_arith_op_{angle_{sin,cos,tan},exponential_{log2,log,pow}}_fs_highp`.
+  `sin`, `cos`, `log2` and `pow`'s `exp2` are operations of the highp
+  island (nir_fs.rs `hp32_op`, `Fs::hp_pow32_of`): the fp32 kernel on the
+  load's word, narrowed where the mediump variable takes it. `exp`, `sign`
+  and `exp2` alone keep their pins.
 
 ### HF2: highp `exp2`, `mod`, `smoothstep` lanes in the colour (16 cases, + 2 for opform)
 
