@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-sized32-pre-planes-refused: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# Cause: at images 9bc82915 and 05769bf2 GL_RGB32I/RGB32UI/RGBA32I/RGBA32UI had no storage class on the GC (src/gl/es3_formats.rs U32_ST / I32_ST hold only RGBA32UI / RGBA32I, not in backend::GC_SAMPLED_TEXFMTS), so glTexImage2D/3D refused them by name with GL_INVALID_OPERATION (es3_storage_or_refuse; the host's upload refusals of 2026-10-22, docs/es3/gc-formats.md section 5). Fixed on main after the image by 8f019daec (RGBA32UI/I join the mask, sampled as two G32R32I planes, docs/notes/gc-128bit-texture-sampling.md); host dEQP at 27112fac1 shows no upload or compile refusal for them (HOST-ONLY). Unmeasured on the board.
+# issue: #24
+dEQP-GLES3.functional.texture.format.sized.*.rgb32i_*
+dEQP-GLES3.functional.texture.format.sized.*.rgb32ui_*
+dEQP-GLES3.functional.texture.format.sized.*.rgba32i_*
+dEQP-GLES3.functional.texture.format.sized.*.rgba32ui_*
