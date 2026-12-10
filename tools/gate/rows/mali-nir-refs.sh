@@ -14,4 +14,4 @@ set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-printf '%s\n' "$out" | grep -q '^Ran 19 tests in ' || { echo "nir_refs: not the 19 planned tests"; exit 1; }
+grep -q '^Ran 19 tests in ' <<<"$out" || { echo "nir_refs: not the 19 planned tests"; exit 1; }
