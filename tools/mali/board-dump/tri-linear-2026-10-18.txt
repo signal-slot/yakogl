@@ -3,7 +3,7 @@
 #
 # An excerpt of a board trace: Mesa's own descriptors for one GLES2 triangle
 # on the NanoPC-T6 in the linear layout, decoded by Mesa (pandecode) and as
-# raw memory and command-stream words. Read by src/mali/genxml/board_tests.rs,
+# raw memory and command-stream words. Read by src/mali/genxml_board_tests.rs,
 # which packs the decoded values with src/mali/genxml/v10.rs and requires the
 # raw bytes. It adds to tri-2026-10-18.txt what that run did not show: the
 # Framebuffer Parameters, the RGB Render Target, the Blend, Depth/Stencil,

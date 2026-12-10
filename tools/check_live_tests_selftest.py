@@ -116,7 +116,11 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("wants_osal without them", "wants_osal" in empty_of(root, "a", default=False), True)
     # cannot tell: every target is built
     check("a feature Cargo.toml lacks", empty_of(root, "a,nosuch"), [])
-    check("a dependency's feature", empty_of(tree(tmp, MANIFEST + 'dep = ["dep:x"]\n'), "dep"), [])
+    check("a dependency's feature", empty_of(tree(tmp, MANIFEST + 'dep = ["x/y"]\n'), "dep"), [])
+    check("an optional dependency's", empty_of(tree(tmp, MANIFEST + 'dep = ["x?/y"]\n'), "dep"), [])
+    # `dep:x` turns on a dependency and no feature: `dep` is `a` and nothing else
+    check("a feature that turns on a dependency",
+          sorted(empty_of(tree(tmp, MANIFEST + 'dep = ["a", "dep:x"]\n'), "dep")), sorted(empty_of(root, "a")))
     check("no Cargo.toml", empty_of(tree(tmp, "not toml ["), "a"), [])
     check("a [[test]] table", empty_of(tree(tmp, MANIFEST + '[[test]]\nname = "t"\n'), "a"), [])
     check("a [[bin]] table", empty_of(tree(tmp, MANIFEST + '[[bin]]\nname = "t"\n'), "a"), [])

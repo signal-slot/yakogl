@@ -56,7 +56,9 @@ pub mod emit;
 pub mod fau;
 pub mod flow;
 pub mod glsl;
-pub mod isa;
+/// A crate of its own (`yakogl-mali-isa`, isa/ here), under its old name:
+/// it reads nothing of this crate.
+pub use yakogl_mali_isa as isa;
 pub mod link;
 pub mod motion;
 pub mod nir;

@@ -24,7 +24,9 @@ pub mod backend;
 pub mod blend;
 pub mod cs;
 pub mod frame;
-pub mod genxml;
+/// A crate of its own (`yakogl-mali-genxml`, src/mali/genxml/), under its
+/// old name: it reads nothing of this crate.
+pub use yakogl_mali_genxml as genxml;
 pub mod model;
 pub mod program;
 
@@ -80,5 +82,9 @@ mod frame_ubo_tests;
 mod frame_uniarray_tests;
 #[cfg(test)]
 mod frame_zs_tests;
+/// The genxml crate's board-trace test: it reads [`trace`], so it is a test
+/// of this crate.
+#[cfg(test)]
+mod genxml_board_tests;
 #[cfg(test)]
 mod trace;

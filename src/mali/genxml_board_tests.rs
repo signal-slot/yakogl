@@ -21,11 +21,11 @@
 //! preload is the `R48-R63` mask, whose bits pandecode also prints as the
 //! one-register flags.
 
-use super::v10::*;
+use super::genxml::v10::*;
 use crate::mali::trace::{bytes as board_bytes, memory};
 
-const EXCERPT: &str = include_str!("../../../tools/mali/board-dump/tri-2026-10-18.txt");
-const LINEAR_EXCERPT: &str = include_str!("../../../tools/mali/board-dump/tri-linear-2026-10-18.txt");
+const EXCERPT: &str = include_str!("../../tools/mali/board-dump/tri-2026-10-18.txt");
+const LINEAR_EXCERPT: &str = include_str!("../../tools/mali/board-dump/tri-linear-2026-10-18.txt");
 
 #[test]
 fn mesa_s_descriptors_from_the_board_pack_to_the_board_s_bytes() {

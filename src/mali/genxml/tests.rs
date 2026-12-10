@@ -267,7 +267,7 @@ type XmlStruct = (String, bool, Vec<(String, String, bool)>);
 /// packer's list of fields it refuses at zero: the list is not typed.
 #[test]
 fn the_unset_enum_leaves_are_the_ones_v10_xml_has() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = super::repo_root();
     let xml = std::fs::read_to_string(root.join("third_party/mesa-26.2.1/src/panfrost/genxml/v10.xml"))
         .expect("the vendored v10.xml");
     let attr = |tag: &str, name: &str| -> Option<String> {
