@@ -3051,6 +3051,49 @@ check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), n
 check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
     eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
 
+echo "== 7b. the reTerminal's console file (BOARD_UART=file:<path>) grows while board.sh runs"
+# the farm's reterminal-console is read by the agent's tool layer, which appends
+# to a file as the board prints. The file already holds an old end line and an
+# old 'verdict=done' (an earlier run): neither may satisfy this run; the run
+# starts from the file's end. The writer appends CRLF chunks, one of them twice.
+mkdir -p "$S/rtstub" "$S/rtcon2"
+sed -e 's/^\*vcgencmd\*)/*lsblk*) echo 0; exit 0 ;;\n*vcgencmd*)/' "$S/p5stub/ssh" | sed 's/FAKE_P5/FAKE_RT/' > "$S/rtstub/ssh"
+chmod +x "$S/rtstub/ssh"
+rt_run() { # rt_run NAME FEED BOUND: the run in the background (RT_PID), a fresh fake board
+    rm -rf "$S/rtb" "$S/rtlogs-$1"; mkdir -p "$S/rtb/fw" "$S/rtb/tmp"; echo fake-boot-id-1 > "$S/rtb/bootid"
+    env BOARD_HOST=tester@rt-fake.example RETERMINAL_CONSOLE_LOG="$2" LOCK="$S/rt.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 \
+        RUN_BOUND="$3" RETURN_BOUND=30 FAKE_RT="$S/rtb" PATH="$S/rtstub:$PATH" \
+        "$B" reterminal run "$S/img/reterminal.bin" "$S/rtlogs-$1" "$1" > "$S/rt-$1.out" 2>&1 &
+    RT_PID=$!
+}
+rt_wait_reboot() { for _ in $(seq 1 300); do grep -qx rebooted "$S/rtb/log" 2>/dev/null && break; kill -0 "$RT_PID" 2>/dev/null || break; sleep 0.1; done; }
+stale='v3d_gl_test RECORD end verdict=done (stale, from an earlier run)'
+# (a) nothing new is written: the old end line must not end the run
+feed="$S/rtcon2/a.console"
+printf 'rt-fake login:\r\n%s\r\n' "$stale" > "$feed"
+rt_run RTA "$feed" 6; rt_wait_reboot
+wait "$RT_PID"; rta_rc=$?
+RTA_RD=$(ls -d "$S/rtlogs-RTA"/*/ 2>/dev/null | head -1); RTA_RD=${RTA_RD%/}
+check "reterminal console file: an old end line and verdict=done before the run do not satisfy it (end_seen=0, console.txt empty of them)" \
+    eval '[ -n "$RTA_RD" ] && grep -qx "end_seen=0" "$RTA_RD/meta.txt" && ! grep -aq "stale" "$RTA_RD/console.txt" && ! grep -q "verdict=done" "$S/rt-RTA.out"'
+# (b) a writer appends CRLF chunks in the background, one chunk twice, the new end last
+feed="$S/rtcon2/b.console"
+printf 'rt-fake login:\r\n%s\r\n' "$stale" > "$feed"
+rt_run RTB "$feed" 60; rt_wait_reboot
+( sleep 1; printf 'board: PM watchdog resets\r\nv3d: starting\r\n' >> "$feed"
+  sleep 1; printf 'v3d: chunk, repeated\r\n' >> "$feed"; printf 'v3d: chunk, repeated\r\n' >> "$feed"
+  sleep 1; printf 'v3d_gl_test RECORD en' >> "$feed"; sleep 1; printf 'd verdict=done (new)\r\n' >> "$feed" ) &
+wpid=$!
+wait "$RT_PID"; rtb_rc=$?; wait "$wpid"
+RTB_RD=$(ls -d "$S/rtlogs-RTB"/*/ 2>/dev/null | head -1); RTB_RD=${RTB_RD%/}
+check "reterminal console file: the new end line (split across two appends, CRLF) ends the run: rc 0, end_seen=1, verdict done, the reboot sent" \
+    eval '[ "$rtb_rc" = 0 ] && grep -qx rebooted "$S/rtb/log" && grep -qx "end_seen=1" "$RTB_RD/meta.txt" && grep -q "board.sh reterminal RTB rc=0 verdict=done " "$S/rt-RTB.out"'
+check "reterminal console file: console.txt holds the new lines (CRs dropped, the repeated chunk twice, the split line whole) and not the old text" \
+    eval '! grep -aq "stale" "$RTB_RD/console.txt" && ! grep -aq "login" "$RTB_RD/console.txt" && [ "$(grep -ac "v3d: chunk, repeated" "$RTB_RD/console.txt")" = 2 ] &&
+          grep -aq "v3d_gl_test RECORD end verdict=done (new)$" "$RTB_RD/console.txt" && ! grep -aq "$(printf "\r")" "$RTB_RD/console.txt"'
+check "reterminal console file: the path and the host are in neither the output nor the record" \
+    eval '! grep -rqF "$S/rtcon2" "$S/rt-RTB.out" "$RTB_RD" && ! grep -rq "rt-fake.example\|tester@" "$S/rt-RTB.out" "$RTB_RD"'
+
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
 # its own stubs: any of them running is a failure of --dry-run
 mkdir -p "$S/x2u/stub"
