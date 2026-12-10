@@ -6,7 +6,7 @@
     python3 -I tools/cts/mp2-deqp-compare.py [--strict] [--imx8mp FILE]
                                              [--quiet] DK_RESULT...
 
-Both GPUs are the same Vivante family (src/vivante/profile.rs), so a case that
+Both GPUs are the same Vivante family (src/core/gpu/vivante/profile.rs), so a case that
 fails only on the DK stands out. Prints three sorted lists with counts:
 DK-only failures, i.MX8MP-only failures, common failures. Last line:
 "mp2-deqp-compare: dk-only N, imx8mp-only M, common K". Exit 0; with --strict

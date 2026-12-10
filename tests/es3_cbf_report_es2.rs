@@ -231,7 +231,7 @@ fn listed(name: &str) -> bool {
 
 /// `GL_EXT_color_buffer_float` is listed by no build, this surface among
 /// them (the decision's per-GPU lines; the constant is named nowhere in a
-/// GL_EXTENSIONS string, `src/gl/state.rs`). ES 2.0 4.4.3: no claimed
+/// GL_EXTENSIONS string, `src/core/gl_extensions.rs`). ES 2.0 4.4.3: no claimed
 /// extension adds a float renderbuffer format without it.
 #[test]
 fn color_buffer_float_is_not_listed() {

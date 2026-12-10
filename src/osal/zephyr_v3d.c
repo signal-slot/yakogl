@@ -1529,7 +1529,7 @@ static int z_wait(int64_t fence, int64_t timeout_us)
 
 /* ---- queries -------------------------------------------------------------- */
 
-/* src/osal/mod.rs OsalV3dCpuOf / OsalV3dBinPool pin the same sizes */
+/* src/core/osal/mod.rs OsalV3dCpuOf / OsalV3dBinPool pin the same sizes */
 BUILD_ASSERT(sizeof(struct osal_v3d_cpu_of) == 24, "struct osal_v3d_cpu_of");
 BUILD_ASSERT(sizeof(struct osal_v3d_bin_pool) == 40, "struct osal_v3d_bin_pool");
 BUILD_ASSERT(sizeof(struct osal_v3d_tfu) == 40, "struct osal_v3d_tfu");

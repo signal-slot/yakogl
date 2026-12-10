@@ -668,24 +668,12 @@ fn emit_stage_uniforms(
     }
 }
 
-/// The vec4 registers a shader's constant file takes: its dword count
-/// rounded up, because the fragment stage starts on a whole register.
-pub fn constant_registers(sh: &ShcShader) -> u32 {
-    (sh.viv.const_count as u32).div_ceil(4)
-}
+pub use yakogl_core::gpu::vivante::constant_registers;
 
-/// Do the two stages' constant files fit the one file they share
-/// ([`GC_NUM_CONSTANTS`] registers, the vertex stage's first)? `Err` holds
-/// the two register counts. The link asks (shaderc/online/backend.rs);
-/// nothing else stops a program whose literals push it past the file, since
-/// the GL's uniform limits count uniforms only.
-pub fn constant_files_fit(vs: &ShcShader, fs: &ShcShader) -> Result<(), (u32, u32)> {
-    let (v, f) = (constant_registers(vs), constant_registers(fs));
-    if v + f > GC_NUM_CONSTANTS {
-        return Err((v, f));
-    }
-    Ok(())
-}
+pub use yakogl_core::gpu::vivante::constant_files_fit;
+/* the file the link checks against (yakogl-core's) is the one this back end
+ * programs */
+const _: () = assert!(GC_NUM_CONSTANTS == yakogl_core::gpu::vivante::GC_NUM_CONSTANTS);
 
 pub fn emit_uniforms(c: &mut GcCmd, d: &GcDraw) {
     /*

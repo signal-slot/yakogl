@@ -955,7 +955,7 @@ fn window_ds_id(c: &GlContext) -> Option<u32> {
 }
 
 /// Whether the back end has the `depth_resolve` entry: without it the
-/// window's depth cannot be read (src/backend.rs has no accessor for it).
+/// window's depth cannot be read (src/core/backend.rs has no accessor for it).
 fn can_depth_resolve() -> bool {
     // SAFETY: g_backend is null or points at a static table.
     unsafe { backend::g_backend.as_ref() }.is_some_and(|t| t.depth_resolve.is_some())

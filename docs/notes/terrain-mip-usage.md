@@ -213,8 +213,8 @@ consumer in magnification, so no chain level above 0 is read; three (rows 4,
   backend's chain then).
 - **What yakogl does.** `glGenerateMipmap` (`src/gl/texture.rs:4141`) validates
   and, for an RGBA8 2D chain, offers it to the backend at once
-  (`:4268-4296`, `backend::generate_mipmap`, `src/backend.rs:2169`,
-  `YakoglBackend::generate_mipmap`, `src/backend.h:652`, `src/backend.rs:1540`):
+  (`:4268-4296`, `backend::generate_mipmap`, `src/core/backend.rs:2169`,
+  `YakoglBackend::generate_mipmap`, `src/backend.h:652`, `src/core/backend.rs:1540`):
   `Whole` marks `chain_in_backend` and returns; `Prefix(n)` and `None` filter on
   the CPU in place (`:4342-4429`, after `settle_texture`, `:900`, which waits
   for the kicks using the texture). The backend is told the chain length and

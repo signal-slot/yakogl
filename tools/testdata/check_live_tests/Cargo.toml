@@ -5,7 +5,12 @@ name = "yakogl-fixture"
 [features]
 default = ["osal"]
 osal = []
-host-test = []
-gpu-vivante = []
-gpu-powervr = []
+# As the library's: a feature a crate of the library reads is forwarded to
+# it, and that crate is in every build.
+host-test = ["yakogl-fixture-core/host-test"]
+gpu-vivante = ["yakogl-fixture-core/gpu-vivante"]
+gpu-powervr = ["yakogl-fixture-core/gpu-powervr"]
 shaderc-online = []
+
+[dependencies]
+yakogl-fixture-core = { path = "core" }

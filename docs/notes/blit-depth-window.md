@@ -121,10 +121,10 @@ No new handle is needed: the GL core builds the id itself. A helper beside
 Not if the four board checks answer "top-down". The mirror is a function of
 `default_y_up`, like the colour blit's. A flag is needed only if a check finds a
 back end that keeps the window bottom-up (or depth and stencil in different
-orders). Then it is a field of `YakoglBackend` in `src/backend.rs` (plan #368's
+orders). Then it is a field of `YakoglBackend` in `src/core/backend.rs` (plan #368's
 file, so only described here), for example `window_ds_top_down: bool` (true:
 reverse the rows; false: do not), read through a `backend::` accessor like
-`can_ds_write` (`src/backend.rs:2134`). The default `false` keeps the refusal.
+`can_ds_write` (`src/core/backend.rs:2134`). The default `false` keeps the refusal.
 
 Every struct literal to update (`grep -rn 'YakoglBackend {' tests src`, 163
 lines at `b5f882ea`; re-run both greps on the latest main when the field is

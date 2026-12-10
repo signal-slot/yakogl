@@ -7,7 +7,7 @@
  * and pvr/pvr_backend.h describe the #[repr(C)] structs and the #[no_mangle]
  * helpers it exports, for C code that looks inside the library: the on-silicon
  * test suite, the samples' glue and diagnostics. Keep them in step with
- * src/gl/context.rs, src/backend.rs and src/pvr/backend.rs.
+ * src/gl/context.rs, src/core/backend.rs and src/pvr/backend.rs.
  *
  * NOT a public header: apps only ever see <GLES2/gl2.h>.
  */

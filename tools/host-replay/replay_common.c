@@ -10,7 +10,7 @@
 
 #include "replay.h"
 
-/* src/backend.rs: draws the back end refused (logged each), and
+/* src/core/backend.rs: draws the back end refused (logged each), and
  * src/gl/draw.rs: draws that sampled an incomplete texture (logged once per
  * process, counted every time). Both count since the process started; the
  * replay reads them as differences, per frame. */

@@ -90,9 +90,9 @@ cause as `draw_buffers_indexed`), `state_query.integers.*` 17 and
 `shader.program_active_uniform_types` 1, `shader.program_binary` 1.
 
 - **Cause**: GL core. The limit rows are ES 3.0 minimums the core does not
-  reach: `GL_MAX_VARYING_VECTORS` is 8 on the V3D (`src/gl/context.rs:131-133`;
+  reach: `GL_MAX_VARYING_VECTORS` is 8 on the V3D (`src/core/gl_limits.rs`;
   ES 3.0 asks 15, Mesa's v3d has 16), `DRAW_TARGETS` is 3
-  (`src/backend.rs:765-775`; ES 3.0 asks 4, the V3D TLB and compiler take 4,
+  (`src/core/backend.rs:765-775`; ES 3.0 asks 4, the V3D TLB and compiler take 4,
   its comment says only "no board has drawn four"), the uniform component and
   block-size limits, and the compressed-format list. The `*_getfloat` /
   `*_getinteger64` rows fail on limits whose integer query is right too (e.g.
@@ -197,7 +197,7 @@ exists; one case per row needs only the GL API).
 | # | Group | Rows | Where | Fix |
 | ---: | --- | ---: | --- | --- |
 | 1 | G1 early stops (rerun after e883be8f; `-ENOTSUP` for the rest) | 101 | `src/v3d`, rerun #320 | already in; item `v3d-refuse-enotsup` |
-| 2 | G3 limits and queries (its `program_binary` row is counted in G7) | 45 | `src/gl`, `src/backend.rs` | caps and query forms |
+| 2 | G3 limits and queries (its `program_binary` row is counted in G7) | 45 | `src/gl`, `src/core/backend.rs` | caps and query forms |
 | 3 | G2 multisample (4x) | 50 of 66 | `src/gl` + `src/v3d` | `v3d-msaa-es3.md` |
 | 4 | G4 mixed_max_attributes | 20 | `src/shaderc` | T4(b), tests already written |
 | 5 | G6 samplers 3D | 14 (+ unrun) | `src/shaderc/online/v3d` | 3D look-up and `textureSize` |

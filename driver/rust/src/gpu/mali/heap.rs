@@ -11,7 +11,7 @@
 //! the board as 0x800000015000; driver/docs/nanopc-t6-mali.md, "What L1
 //! must provide", the bullets "A queue-init stream" and "Inputs only the
 //! OSAL has"). The backend reads the context, the first chunk and the chunk
-//! size through `OSAL_QUERY_MALI_TILER_HEAP` (src/osal/mali.rs,
+//! size through `OSAL_QUERY_MALI_TILER_HEAP` (src/core/osal/mali.rs,
 //! `OsalMaliHeap`; mirrored here as [`OsalMaliHeap`]). Under Zephyr nobody
 //! else makes that heap.
 //!
@@ -590,7 +590,7 @@ pub struct HeapParts {
     pub chunk_count: u32,
 }
 
-/// `OsalMaliHeap` of src/osal/mali.rs:46-56 (`struct osal_mali_heap`), which
+/// `OsalMaliHeap` of src/core/osal/mali.rs:46-56 (`struct osal_mali_heap`), which
 /// this crate cannot import: the same fields at the same offsets, 24 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn the_osal_shape_is_src_osal_s() {
-        // src/osal/mali.rs:51-56: u64 @0, u64 @8, u32 @16, u32 @20; 24 bytes
+        // src/core/osal/mali.rs:51-56: u64 @0, u64 @8, u32 @16, u32 @20; 24 bytes
         assert_eq!(core::mem::size_of::<OsalMaliHeap>(), 24);
         assert_eq!(core::mem::align_of::<OsalMaliHeap>(), 8);
         assert_eq!(

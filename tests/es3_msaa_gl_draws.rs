@@ -7,7 +7,7 @@
 //! stand-in is). Here the stand-in also records the `samples` of every
 //! application `GlesDraw` it receives in `ALL`, and the `(target_id,
 //! target_gen)` of each in `IDS`; the tests at the end pin the documented
-//! contract of those two fields (src/backend.rs): the id of the colour
+//! contract of those two fields (src/core/backend.rs): the id of the colour
 //! renderbuffer, stable across redraws, the generation moved by every
 //! glRenderbufferStorage*, both 0 for the window and a texture.
 //!

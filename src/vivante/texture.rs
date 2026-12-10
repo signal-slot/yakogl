@@ -14,15 +14,15 @@
 //! its own start.
 
 use crate::backend::{
-    gles_texfmt_bit, gles_texfmt_bytes, swizzle_source, GlesTextureBind, GLES_TEXFMT_A8, GLES_TEXFMT_ETC2_RGB,
-    GLES_TEXFMT_ETC2_RGBA, GLES_TEXFMT_ETC2_RGB_PT, GLES_TEXFMT_ETC2_SRGB_RGB, GLES_TEXFMT_ETC2_SRGB_RGBA,
-    GLES_TEXFMT_L8, GLES_TEXFMT_LA8, GLES_TEXFMT_R11G11B10F, GLES_TEXFMT_R16F, GLES_TEXFMT_R16I, GLES_TEXFMT_R16UI,
-    GLES_TEXFMT_R32F, GLES_TEXFMT_R32I, GLES_TEXFMT_R32UI, GLES_TEXFMT_R8I, GLES_TEXFMT_R8UI, GLES_TEXFMT_R8_SNORM,
-    GLES_TEXFMT_RG16I, GLES_TEXFMT_RG16UI, GLES_TEXFMT_RG32I, GLES_TEXFMT_RG32UI, GLES_TEXFMT_RG8I, GLES_TEXFMT_RG8UI,
-    GLES_TEXFMT_RG8_SNORM, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGB10A2UI, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGB9E5,
-    GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA16I, GLES_TEXFMT_RGBA16UI, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I,
-    GLES_TEXFMT_RGBA32UI, GLES_TEXFMT_RGBA8I, GLES_TEXFMT_RGBA8UI, GLES_TEXFMT_RGBA8_SNORM, GLES_TEXFMT_SRGB8_A8,
-    GLES_TEXTYPE_2D_ARRAY, GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_MIRRORED_REPEAT,
+    gles_texfmt_bytes, swizzle_source, GlesTextureBind, GLES_TEXFMT_A8, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_ETC2_RGBA,
+    GLES_TEXFMT_ETC2_RGB_PT, GLES_TEXFMT_ETC2_SRGB_RGB, GLES_TEXFMT_ETC2_SRGB_RGBA, GLES_TEXFMT_L8, GLES_TEXFMT_LA8,
+    GLES_TEXFMT_R11G11B10F, GLES_TEXFMT_R16F, GLES_TEXFMT_R16I, GLES_TEXFMT_R16UI, GLES_TEXFMT_R32F, GLES_TEXFMT_R32I,
+    GLES_TEXFMT_R32UI, GLES_TEXFMT_R8I, GLES_TEXFMT_R8UI, GLES_TEXFMT_R8_SNORM, GLES_TEXFMT_RG16I, GLES_TEXFMT_RG16UI,
+    GLES_TEXFMT_RG32I, GLES_TEXFMT_RG32UI, GLES_TEXFMT_RG8I, GLES_TEXFMT_RG8UI, GLES_TEXFMT_RG8_SNORM,
+    GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGB10A2UI, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGB9E5, GLES_TEXFMT_RGBA16F,
+    GLES_TEXFMT_RGBA16I, GLES_TEXFMT_RGBA16UI, GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
+    GLES_TEXFMT_RGBA8I, GLES_TEXFMT_RGBA8UI, GLES_TEXFMT_RGBA8_SNORM, GLES_TEXFMT_SRGB8_A8, GLES_TEXTYPE_2D_ARRAY,
+    GLES_TEXTYPE_3D, GLES_TEXTYPE_CUBE, GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_MIRRORED_REPEAT,
 };
 use crate::shaderc::{ShcShader, SHC_UNIFORM_NO_BLOCK};
 use crate::util::{Global, ENOMEM, ENOTSUP};
@@ -183,12 +183,7 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
     f
 }
 
-/// Is `format` a class of 128-bit texels (RGBA32F, RGBA32UI, RGBA32I)? The
-/// TE has no format for one; Mesa samples it as two G32R32 planes
-/// (etnaviv_format.h:86-96, `format_is_128bit`).
-pub fn is_wide128(format: u8) -> bool {
-    matches!(format, GLES_TEXFMT_RGBA32F | GLES_TEXFMT_RGBA32UI | GLES_TEXFMT_RGBA32I)
-}
+pub use yakogl_core::gpu::vivante::is_wide128;
 
 /// The format both G32R32 planes of a 128-bit class take: EXT_G32R32F for
 /// RGBA32F and EXT_G32R32I for the two integer ones (etnaviv_format.c:
@@ -212,31 +207,11 @@ pub fn wide128_plane_format(format: u8) -> Option<GcTexfmt> {
     })
 }
 
-/// Is `t` sampled as two G32R32 planes? A 128-bit class, complete, that the
-/// sampled mask holds. GC_SAMPLED_TEXFMTS holds all three (gc-wide128-flip;
-/// the compiler joins the two look-ups, docs/notes/gc-128bit-texture-sampling.md);
-/// a host test that hides them (`TEST_HIDDEN_SAMPLED`) makes this false, and
-/// such a binding samples the black texel, by name.
-pub fn wide128_sampled(t: &GlesTextureBind) -> bool {
-    t.incomplete == 0 && is_wide128(t.format) && crate::backend::sampled_texfmts() & gles_texfmt_bit(t.format) != 0
-}
+pub use yakogl_core::gpu::vivante::wide128_sampled;
 
-/// The descriptor slots the hardware has: one 32-entry array the two stages
-/// share (`VS_SAMPLER_BASE`; Mesa etnaviv_texture.c:434-438).
-pub const GC_HW_SAMPLER_SLOTS: u32 = 32;
+pub use yakogl_core::gpu::vivante::GC_HW_SAMPLER_SLOTS;
 
-/// The slot of the companion sampler of a stage's `rank`-th 128-bit binding
-/// (in unit order), the stage's slots starting at `base` and its units
-/// taking `count` of them: Mesa's unified packing, the companions right after
-/// the stage's own slots (`etna_pack_unified_companions`, etnaviv_texture.c:
-/// 301-322, `comp = nr` counting up). No GL unit can be there, so no binding
-/// is ever displaced. `None` past the 32-slot array: the binding has no
-/// companion and samples the black texel, by name (Mesa's `~0U`, with which
-/// it skips the pair, etnaviv_texture_desc.c:505).
-pub fn companion_slot(base: u32, count: u32, rank: u32) -> Option<u32> {
-    let slot = base + count + rank;
-    (slot < GC_HW_SAMPLER_SLOTS).then_some(slot)
-}
+pub use yakogl_core::gpu::vivante::companion_slot;
 
 /// Do a draw's own sampler slots fit the 32-entry array? The fragment stage
 /// owns slots `0..fs_count`, its `fs_wide` companions follow, and the vertex

@@ -2346,7 +2346,7 @@ pub enum TargetOut {
 }
 
 /// Where [`build_fragment_shader_targets`] puts one attachment's dwords: the
-/// placement `src/pvr/mrt_layout.rs` gives it.
+/// placement `src/core/gpu/pvr/mrt_layout.rs` gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetPlace {
     /// Pixel output registers `first..`.
@@ -2360,7 +2360,7 @@ pub enum TargetPlace {
 /// A fragment shader writing several colour attachments of different
 /// classes: output (`place`, out) is packed for its own target
 /// and written where the end-of-tile program emits that attachment from
-/// (`src/pvr/mrt_layout.rs`): pixel output registers `first..`, or a tile
+/// (`src/core/gpu/pvr/mrt_layout.rs`): pixel output registers `first..`, or a tile
 /// buffer the end-of-tile program loads back (`TileStores`). Each output
 /// works in its own six temporaries from `free + 6j`: the colour moved into
 /// the first four (only red for R16F and R32F) and packed into the fifth and

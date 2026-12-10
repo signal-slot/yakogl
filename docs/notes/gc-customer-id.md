@@ -50,7 +50,7 @@ apart (below). Only a read of register 0x30 settles it ("The exact read").
   (`hw.rs:90,120`); the test says so (`driver/rust/src/gpu/vivante/tests.rs:478`,
   it pokes 0x15 into the register of both parts and still identifies).
   `driver/docs/vivante-kernel-rust.md:229` lists "customer and eco ids not
-  recorded" for the product-id match. `src/vivante/profile.rs:32-37` says the
+  recorded" for the product-id match. `src/core/gpu/vivante/profile.rs:32-37` says the
   lookup does not match eco and customer and that no board's customer id was
   read; the only readers of `ChipProfile::customer` are the two assertions in
   `tests/vivante_profile.rs:22,40`.
@@ -61,7 +61,7 @@ row on their own.
 
 ### 2. Where 0x11 comes from
 
-`src/vivante/profile.rs:107` (`customer: 0x11 // :18845`),
+`src/core/gpu/vivante/profile.rs:107` (`customer: 0x11 // :18845`),
 `src/vivante/backend.rs:768-771` (a doc comment: "CustomerID 0x11, both named
 `gc7000ULN_v123`, at :18841 and :19735"), `docs/es2-cts-failures.md:88`,
 `docs/es3/backend-caps.md:91`, `docs/notes/gc-tiled-targets.md:100`,
@@ -258,7 +258,7 @@ Verdin's. That the X2's value equals the Verdin's is an assumption (same SoC and
 **Title:** `GC7000UL customer id was never read: the Mesa golden uses 0, the code 0x11`
 
 **Text:** Our code takes the i.MX8MP's hwdb row as `gc7000ULN_v123`
-(customer 0x11: `src/vivante/profile.rs:107`, `backend.rs:768`), while
+(customer 0x11: `src/core/gpu/vivante/profile.rs:107`, `backend.rs:768`), while
 `tools/vivante/mesa-cs-golden.patch:84` gives Mesa customer 0, which selects
 `gc7000UL_6200` (revision 0x6202; V4Compression 1, REG_ZCompression 1,
 Streams 8). No record or test carries the register's value; the passing

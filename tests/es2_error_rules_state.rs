@@ -14,7 +14,7 @@
 //! - Row 15, glIsEnabled: the same two (returns GL_FALSE with the error).
 //! - Row 16, glGetBooleanv/Integerv/Floatv/Integer64v: the same two as pnames.
 //! - Row 17, glBlendEquation(Separate): GL_MIN and GL_MAX. GL_EXT_blend_minmax
-//!   is not in ALL_EXTENSION_NAMES (src/gl/state.rs), so the row applies; the
+//!   is not in ALL_EXTENSION_NAMES (src/core/gl_extensions.rs), so the row applies; the
 //!   extension string is checked below.
 //! - Row 19, glPixelStorei: the eight ES 3.0 names.
 //! - Row 20, glGet*: the ES 3.0 pnames of the row.

@@ -14,8 +14,8 @@
 //! dumps for `panthor-replay`; [`l1`] builds YakoGL's own triangle frame
 //! (src/mali/frame.rs) at the VAs of the buffers it is given, with the
 //! board's shader programs ([`tri_shaders`]), for `panthor-frame`;
-//! [`osal`] is the `OsalOps` table (src/osal/mod.rs, the Mali part in
-//! src/osal/mali.rs) the library's `gpu-mali` backend runs on, for
+//! [`osal`] is the `OsalOps` table (src/core/osal/mod.rs, the Mali part in
+//! src/core/osal/mali.rs) the library's `gpu-mali` backend runs on, for
 //! `panthor-gl` (L2) and `panthor-gltest` (L3: gl_test.c, the suite every
 //! board runs, which `build.rs` compiles as its Mali arm).
 //!

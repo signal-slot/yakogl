@@ -88,7 +88,7 @@ would not be the all-GPU picture, so the tail must reproduce the GPU sample.
    `2 + n` only after the wait. `YakoglBackend` gains no field, so no struct
    literal in `tests/` changes (`grep -rl 'YakoglBackend {' tests src`).
 3. GL core, `src/gl/texture.rs`:
-   - `backend::generate_mipmap` (`src/backend.rs:2041`) returns an enum
+   - `backend::generate_mipmap` (`src/core/backend.rs:2041`) returns an enum
      (`None`, `Whole`, `Prefix(n)`) instead of a bool: the `== 1` becomes a
      match on 0, 1 and `2 + n`.
    - `Whole` is the branch at texture.rs:4019-4028 as today, including
@@ -160,7 +160,7 @@ Path B as designed above, points 1 to 3 and 5:
   `pvr_generate_mipmap` answers `2 + n`. A chain whose every level is large
   is drawn whole and not waited for, as before. `Backend::mip_gpu_all`
   keeps the all-GPU arm for the host tests of the per-level kicks.
-- `src/backend.rs`: `generate_mipmap` returns `MipChain` (`None`, `Whole`,
+- `src/core/backend.rs`: `generate_mipmap` returns `MipChain` (`None`, `Whole`,
   `Prefix(n)`); an answer past the chain is `None`.
 - `src/gl/texture.rs`: `Prefix(n)` leaves `chain_in_backend` false and the
   CPU loop starts at level n + 1 with `mip_step_gpu_sample`, the GPU's

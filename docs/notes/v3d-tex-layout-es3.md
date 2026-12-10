@@ -45,10 +45,10 @@ count (`prsc->array_size`).
   count (`:649-698`).
 
 What the GL core gives the back end: `GlesTextureBind::type_`
-(`GLES_TEXTYPE_2D_ARRAY` = 2, `src/backend.rs:807`), `layers` (the layer
+(`GLES_TEXTYPE_2D_ARRAY` = 2, `src/core/backend.rs:807`), `layers` (the layer
 count, `:838`), and `width`/`height` of ONE layer (`:840-841`), with the
 layers stacked plainly because the V3D table sets `native_layered_textures`
-(`src/backend.rs:1385-1393`, `src/v3d/backend.rs:6356-6358`). A level holds its
+(`src/core/backend.rs:1385-1393`, `src/v3d/backend.rs:6356-6358`). A level holds its
 layers one after the other (`src/v3d/texture.rs:56-65`, `gl_level_layered`).
 
 Current state (yakogl today): the 2D-array arm is refused,
@@ -100,7 +100,7 @@ refusal; the layer layout has no 3D arm.
   depth; the hardware minifies it itself.
 
 What the GL core gives the back end for a 3D texture: `type_ = GLES_TEXTYPE_3D`
-(`src/backend.rs:808`), `layers` = the depth of level 0 (`:838`), `width` and
+(`src/core/backend.rs:808`), `layers` = the depth of level 0 (`:838`), `width` and
 `height` of one slice. In GL storage the 3D texture is stacked with
 `native_layered_textures` (`src/gl/texture.rs:1412-1431`): `depth` slots of the
 level's size at EVERY level, level `l` holding its `depth >> l` slices (at
@@ -227,7 +227,7 @@ whole number of utiles. A compressed resource is tiled like any other
 (`should_tile` has no compressed arm, `:814-852`).
 
 **What `compressed_blocks_in_rows` means for the V3D.** The flag
-(`src/backend.rs:1383-1385`, doc `:1376-1385`) says how the GL core writes a
+(`src/core/backend.rs:1383-1385`, doc `:1376-1385`) says how the GL core writes a
 compressed level: `true` is raster rows of `ceil(w/4)` blocks, one row after
 the next, at a row pitch of `row_aligned(blocks, block_bytes,
 linear_row_align)` (`src/gl/texture.rs:3445-3452`, `level_block_grid`
@@ -271,7 +271,7 @@ block, so the texel entry points (`v3d_tex_store_level/_box`,
 stride or padded height, which is what they would do to a compressed
 layout. `tools/v3d/tex_check.c` part 12 checks all of it against Mesa. The
 Rust back end samples the four ETC2 block classes since plan #354
-(`455c3bb5`: `V3D_SAMPLED_TEXFMTS` in `src/backend.rs`, host draws
+(`455c3bb5`: `V3D_SAMPLED_TEXFMTS` in `src/core/backend.rs`, host draws
 `tests/es3_etc2_v3d.rs`); the six EAC and punch-through formats are decoded
 by the GL core at upload (`docs/notes/etc2-eac.md`), so their TMU rows have
 no class yet.

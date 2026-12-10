@@ -4324,7 +4324,7 @@ fn full_table_drawn(rig: &Rig) {
     ds_words(ds_key((100, 1), (100, 1))).fill(0x5a5a_5a07);
 }
 
-/// The refusal (src/ds_retention.rs): with every surface holding a live
+/// The refusal (src/core/ds_retention.rs): with every surface holding a live
 /// plane, the first pair past the table's first depth-tested draw is refused (-ENOMEM, which
 /// the GL core reports as GL_OUT_OF_MEMORY) with one named line, and pair
 /// 0's depth and stencil are intact and drawn with again.

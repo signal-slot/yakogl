@@ -292,7 +292,7 @@ switch the resolve-engine clear off.
   core gives it, up to four (`mrt_targets`): RT0 is the colour surface,
   RT1..3 the 8-RT bank, PS_OUTPUT_REG names each target's shader register,
   and GL_MAX_DRAW_BUFFERS is every colour attachment: 3 (`DRAW_TARGETS`,
-  `src/backend.rs`; no board has drawn four).
+  `src/core/backend.rs`; no board has drawn four).
 - *The integer filter.* SAMP_CTRL0's INT_FILTER is set on every sampler of
   a UNORM, non-3D texture, in both stages (`texture.rs` `int_filter_wanted`),
   by Mesa's texture_use_int_filter rule.
@@ -920,7 +920,7 @@ instruction reads; both put the descriptor in slot 0.
 ## What the hardware has to answer
 
 1. **Channel order of a colour target read back by the CPU.** *Answered:
-   the backend sets `rt_rgba8888_is_bgra` (`YakoglBackend::rt_rgba8888_is_bgra` in `src/backend.rs`; the GL
+   the backend sets `rt_rgba8888_is_bgra` (`YakoglBackend::rt_rgba8888_is_bgra` in `src/core/backend.rs`; the GL
    core's read-back and blit paths read it through `backend::rt_rgba8888_is_bgra()`,
    `src/gl/blit.rs`), so the GL
    core swaps on read-back; see "The alpha a read-back threw away".* The pixel engine
@@ -1082,7 +1082,7 @@ now" above), and gl_test 106 `mrt3` and 163 `drawbuf0` run on the i.MX8MP from
 that commit on (`RESULTS.md` at 275bb1519, "i.MX8MP: the GC7000 debug knobs leave
 the product"). The backend takes four targets (`mrt_targets`,
 `backend.rs`) but the caps stay at 3 (`DRAW_TARGETS`,
-`src/backend.rs`: "no board has drawn four"; `docs/notes/gc-mrt4-board-check.md`).
+`src/core/backend.rs`: "no board has drawn four"; `docs/notes/gc-mrt4-board-check.md`).
 The plan below is kept as it was written, so its "1 -> 4" is not today's cap.
 
 **What the core allows.** HALTI5 (`REG_Halti5`, so Mesa classifies it halti

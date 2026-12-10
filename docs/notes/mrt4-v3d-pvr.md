@@ -6,7 +6,7 @@ Design note of plan #368, item `note`, for the items that follow it (`knob`,
 `pvr-render`, `v3d-*`, `pvr-*`, `gltest`, `issues`) and the Pi 4 and AM62P
 board sessions. RC14 (`docs/es3-cts-failures.md`, "RC14. MRT: three draw
 buffers"): the GL core caps the draw-buffer count at the back end's
-`DRAW_TARGETS`, 3 on every GPU (`src/backend.rs`, the `DRAW_TARGETS` const),
+`DRAW_TARGETS`, 3 on every GPU (`src/core/backend.rs`, the `DRAW_TARGETS` const),
 where ES 3.0 asks for 4 (Table 6.34). The V3D's TLB and the PowerVR's
 end-of-tile programs already reach four; what is missing is the proof that
 four targets are *drawn*, and on the PowerVR the fourth render-target slot of
@@ -29,7 +29,7 @@ Mesa — `gallium/drivers/v3d/v3dx_rcl.c`, `broadcom/compiler/nir_to_vir.c`,
 `gc-mrt4-board-check.md` it was read from the same release's tree in the deps
 cache (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1/src/`) and is cited with the
 26.2.1 line numbers. Own code is cited at the tip `0ab3ca11`. Items running
-alongside edit `src/backend.rs`, `src/v3d/backend.rs`, `src/pvr/**` and
+alongside edit `src/core/backend.rs`, `src/v3d/backend.rs`, `src/pvr/**` and
 `src/gl/**`, so **line numbers there can drift**: own code in those files is
 given with its function name, which is the address.
 
@@ -49,7 +49,7 @@ knob this one copies).
 |---|---|---|
 | GL core (`GL_MAX_DRAW_BUFFERS`, `GL_MAX_COLOR_ATTACHMENTS`, `gl_MaxDrawBuffers`, attachment checks) | reads `backend::draw_targets()`; `tests/es3_mrt_gl.rs` walks four with `HOST_DRAW_TARGETS = 4` | same |
 | job / render layer | four RTs fit: `V3dJobTarget::rts` up to 4 with `rt: [V3dJobRt; 3]` (RT 1-3), `v3d_job_begin` refuses `rts > 4` (`driver/src/v3d/v3d_job.c`), `v3d_job_clear` has `load_rt[3]`, `rgba8_rt[3]`, `clear_rt[4][4]` (`v3d_job.h`) | **three**: `PVR_RENDER_MAX_RT` 3 (`driver/src/pvr_render.h:57`, `src/core/osal_render.rs:20`, `driver/rust/src/gpu/pvr/render.rs` `MAX_RT`); the EOT programs and the kick's `pbe_word` already reach four (`PVR_RENDER_EOT_MAX_RT` 4) |
-| shader compiler | writes four TLB colours: `MAX_RTS` 4 (`src/shaderc/online/v3d/prepare.rs`, `FragColor(rt)` guard) | `pco_shc` and the mixed-key compiler place outputs by `src/pvr/mrt_layout.rs` (up to four); `src/target_key.rs` `SHC_MIXED_MAX_TARGETS` is 3 (plan #361's) |
+| shader compiler | writes four TLB colours: `MAX_RTS` 4 (`src/shaderc/online/v3d/prepare.rs`, `FragColor(rt)` guard) | `pco_shc` and the mixed-key compiler place outputs by `src/core/gpu/pvr/mrt_layout.rs` (up to four); `src/core/target_key.rs` `SHC_MIXED_MAX_TARGETS` is 3 (plan #361's) |
 | back end | `extra_targets` (`src/v3d/backend.rs`) walks up to `GLES_MAX_TARGETS`; clear quad `clear_mrt_source` writes up to `clear_mrt::MAX_RTS` (4) | `PVR_BACKEND_MAX_RT` = `PVR_RENDER_MAX_RT` (`src/pvr/backend.rs`): the draw, the PDS pixel-event data and the emit loop clamp to it |
 | proof | tests stand a job builder in (`tests/es3_four_rt_v3d.rs`); **nothing pins four targets through the recorded job words or the read-back** | nothing |
 | silicon | no board has drawn four | no board has drawn four |
@@ -194,7 +194,7 @@ tile-buffer forms). `pvr_render_static_get` hands the back end
 `eot_doutu_src0_n[n]` and `event_pixel_pds_info_n[n]` for n up to four, and
 the back end picks the program by the emitted count
 (`event_pixel_pds_info_n[nrt]`, `eot_doutu_src0_n[nrt]`, `tb_n`/`tb4_k` for a
-spilled layout; `src/pvr/mrt_layout.rs` `EotProgram::doutu`/`pds_info`). So
+spilled layout; `src/core/gpu/pvr/mrt_layout.rs` `EotProgram::doutu`/`pds_info`). So
 the four-emit program, its DOUTU and its REG words exist. Three things still
 carry the count three:
 
@@ -303,7 +303,7 @@ has it, `bxs-4-64.h:53`), at an **even** register
 that does not fit goes to a tile buffer (`USC_MRT_RESOURCE_TYPE_MEMORY`,
 `pvr_arch_mrt.c:137-195`) and the EOT program loads it back. Mesa's Vulkan
 driver advertises `maxColorAttachments` 4 on this core
-(`pvr_physical_device.c:739`). This is exactly the rule `src/pvr/mrt_layout.rs`
+(`pvr_physical_device.c:739`). This is exactly the rule `src/core/gpu/pvr/mrt_layout.rs`
 ("layout B") implements and the compiler and the back end share:
 
 * a target takes its format's dwords (`surf_out_dwords`, `src/pvr/backend.rs`:
@@ -341,7 +341,7 @@ selectable by `mrt_layout` but **not yet wired into the emit loop**; item
 `pvr-pack`/`pvr-backend` takes that. Integer and sRGB mixes keep their own
 refusals (`docs/notes/pvr-int-mixed-targets.md` sections 5-6: a `GL_NONE`
 slot between an integer target and another, sRGB in a mixed key, `SHC_MIXED_MAX_TARGETS` 3 in
-`src/target_key.rs`, which plan #361 owns and which must reach four before a
+`src/core/target_key.rs`, which plan #361 owns and which must reach four before a
 mixed-class four-target draw can be keyed — `pvr-int-mixed-targets.md` §2.3
 reserves the fourth slot at bits [26:30]); a plain RGBA8 set with a `GL_NONE`
 hole is not a mix and works the way three-target case 106 does (the emit
@@ -363,8 +363,8 @@ context is created, with a C setter. What landed (item `knob`, after the
 PowerVR half in 0a740915):
 
 * **The shared static.** `#[cfg(feature = "test-knobs")] pub static
-  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/backend.rs`, the `KNOB_DRAW_TARGETS` static), 0 while
-  unset. `backend::draw_targets()` (`src/backend.rs`, the `draw_targets()` function) reads
+  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/core/backend.rs`, the `KNOB_DRAW_TARGETS` static), 0 while
+  unset. `backend::draw_targets()` (`src/core/backend.rs`, the `draw_targets()` function) reads
   `HOST_DRAW_TARGETS` first (host tests' stand-in, `host-test` only; it
   **wins**), then `KNOB_DRAW_TARGETS`, each non-zero value clamped to
   `GLES_MAX_TARGETS`, and else the `DRAW_TARGETS` const. The gating is on
@@ -657,7 +657,7 @@ satisfied`). Lines are `deqp: Pass|Fail|NotSupported|… <case>`
 The dEQP sample selects `YAKOGL_TEST_KNOBS` and "sets none of them"
 (`driver/samples/zephyr/deqp/Kconfig`), so **it has no draw-target knob in
 this plan's items**: the probe image either (a) is built from a scratch tree
-with `DRAW_TARGETS = 4` in `src/backend.rs` for that GPU (not merged;
+with `DRAW_TARGETS = 4` in `src/core/backend.rs` for that GPU (not merged;
 #335's route), or (b) gets the same two `CONFIG_*_MRT4` symbols and calls in
 `driver/samples/zephyr/deqp` (`main.cpp`), a small follow-up to the
 `gltest` item, which the planner should add. Expected, with four drawn:
@@ -674,7 +674,7 @@ defect without checking its format against G1-G4.
 
 ## 5. What must hold before DRAW_TARGETS goes to 4
 
-Per GPU, the arm of `src/backend.rs` (`DRAW_TARGETS`) alone; the three move
+Per GPU, the arm of `src/core/backend.rs` (`DRAW_TARGETS`) alone; the three move
 independently (GC7000UL is plan #335's).
 
 1. **A board drew four.** Case 245 `PASS` on that GPU, with the commit and

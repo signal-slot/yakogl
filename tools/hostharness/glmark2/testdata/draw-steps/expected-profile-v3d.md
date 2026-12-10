@@ -11,7 +11,7 @@ Run: glmark2 `fixture`, `--size 800x600`, 11 frames per entry, one process per e
 | `glDrawElements` | 200.0 | 2.000 | 2.000 | 90.9% | - |
 | `eglSwapBuffers` | 1.0 | 0.200 | 0.200 | 9.1% | - |
 
-Draw steps (src/draw_steps.rs laps over the counted frames): 2000 timed draws, 200.0 a frame; 5.000 us a draw in all.
+Draw steps (src/core/draw_steps.rs laps over the counted frames): 2000 timed draws, 200.0 a frame; 5.000 us a draw in all.
 
 | step | us a draw | share |
 |---|---|---|

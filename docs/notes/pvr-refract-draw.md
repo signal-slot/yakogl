@@ -211,7 +211,7 @@ Estimates are of the draw call's host CPU time; the board's will be larger.
    halved a 1024 x 1024 resolve (1.10 to 0.56 ms best); expect 1.5 to 2 ms of
    the 3.3 ms here (about 45 to 60% of the draw call); after fix 1 landed, that
    is the gain on the resolve paths fix 1 leaves — `shadow` and `refract` no
-   longer resolve on main. Files: `src/pvr/backend.rs`, `src/ds_retention.rs`,
+   longer resolve on main. Files: `src/pvr/backend.rs`, `src/core/ds_retention.rs`,
    `tests/depth_resolve_pvr_rows.rs` (on main: bit-exact against the old loop,
    the pitch, padding, 1 x 1 and oversized-request cases). Risk: low,
    bit-exact by construction of the test. The unorm24 conversion is unchanged.
@@ -221,7 +221,7 @@ Estimates are of the draw call's host CPU time; the board's will be larger.
 3. **A faster unorm24 conversion** (reciprocal multiply: `gc-unorm24-fix`, in
    review). Gain on the PowerVR host: none measured (see above), so it is not
    a PowerVR fix on its own; it only helps once fix 2 removes the closure.
-   Files: `src/ds_retention.rs`. Risk: low (exhaustive check exists). After
+   Files: `src/core/ds_retention.rs`. Risk: low (exhaustive check exists). After
    fix 1 landed the loop it speeds is reached on main only on the fallback
    paths named in the status.
 4. **Narrow the resolve to the region the sampling draw reads.** glmark2's

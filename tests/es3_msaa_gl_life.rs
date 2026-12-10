@@ -729,7 +729,7 @@ fn respecify_changes_the_gen_keeps_the_id() {
     program();
     let a = draw();
     assert_eq!(a.samples, 4);
-    /* only a storage call moves the gen: a redraw keeps it (src/backend.rs) */
+    /* only a storage call moves the gen: a redraw keeps it (src/core/backend.rs) */
     GONE.lock().unwrap().clear();
     let again = draw();
     assert_eq!((again.id, again.gen), (a.id, a.gen), "a redraw changes nothing");
