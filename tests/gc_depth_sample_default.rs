@@ -52,6 +52,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
 
