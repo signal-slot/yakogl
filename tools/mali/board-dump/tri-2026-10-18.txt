@@ -3,7 +3,7 @@
 #
 # An excerpt of a board trace: Mesa's own descriptors for one GLES2 triangle
 # on the NanoPC-T6, decoded by Mesa (pandecode) and as raw memory. Read by
-# src/mali/genxml/board_tests.rs, which packs the decoded values with
+# src/mali/genxml_board_tests.rs, which packs the decoded values with
 # src/mali/genxml/v10.rs and requires the raw bytes.
 #
 # Board: NanoPC-T6 (RK3588, Mali-G610, GPU_ID 0xa8670005), Armbian 26.8.10,

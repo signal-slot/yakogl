@@ -177,6 +177,12 @@ mod inner {
 #[test]
 fn five() {}
 EOF2
+# A directory with a Cargo.toml is another package: its tests are in its
+# own binary, and a source above it does not declare them.
+mkdir -p "$td/src/pkg/inner"
+printf '[package]\nname = "pkg"\n' > "$td/src/pkg/Cargo.toml"
+printf '#[test]\nfn own() {}\n' > "$td/src/pkg/mod.rs"
+printf '#[test]\nfn own_inner() {}\n' > "$td/src/pkg/inner/c.rs"
 echo "fn no_test_here() {}" > "$td/bad/empty.rs"
 printf '#[test]\n#[allow(dead_code)]\n' > "$td/bad/cut.rs"
 dlog=$cache/declared.log
@@ -234,6 +240,13 @@ expect "declared: the source with no test is named" 'empty\.rs: no #\[test\]' "$
 declared "$(ok 1)" sub::b::five -- "$td/src/gone.rs" "$td/src/sub/b.rs#five"
 drc_is "a source that does not exist" 1
 expect "declared: the missing source is named" 'gone\.rs: no such file or directory' "$out"
+# The package's tests are its own source's: its directory, named, has them
+# all (an inner directory without a Cargo.toml is still the package's).
+declared "$(ok 2)" own inner::c::own_inner -- "$td/src/pkg"
+drc_is "a package's directory" 0
+declared "$(ok 7)" "${all6[@]}" own -- "$td/src"
+drc_is "a test of the package below the source" 1
+expect "declared: the package's test is not the source's" '^ran, no listed source declares it: own$' "$out"
 declared "$(ok 1)" sub::b::five -- "$td/bad/cut.rs" "$td/src/sub/b.rs#five"
 drc_is "a #[test] with no function" 1
 expect "declared: the #[test] without a function is named" 'cut\.rs:1: ' "$out"

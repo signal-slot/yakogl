@@ -6,7 +6,13 @@
 # `yakogl-drivers` (driver/rust/; its path is also named once in
 # driver/zephyr/CMakeLists.txt, YAKOGL_DRIVERS_CRATE_DIR) and the gl_test
 # runner `yakogl-gltest-runner` (driver/tools/pvrlab/runner, an rlib the
-# archive takes behind `gl-test-runner`). Host tools join as further members:
+# archive takes behind `gl-test-runner`). Parts of the library that read
+# nothing else of it are crates of their own, dependencies of `yakogl` named
+# under their old module paths (docs/notes/crate-split-plan.md): the Mali's
+# instruction set `yakogl-mali-isa` (src/shaderc/online/mali/isa) and
+# descriptor packers `yakogl-mali-genxml` (src/mali/genxml), both taken by
+# `gpu-mali`. Their unit tests are not the library's: `cargo test -p <name>`
+# (tools/check.sh, the Mali rows). Host tools join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
 # so a plain `cargo build` / `cargo test` / `cargo check` here never builds the
 # archive crate or a host tool; the C builds (CMakeLists.txt, baremetal.mk,
@@ -27,6 +33,8 @@ members = [
     "tools/yakogl-tools",
     "tools/precompile",
     "tools/mali/panthor",
+    "src/shaderc/online/mali/isa",
+    "src/mali/genxml",
 ]
 default-members = ["."]
 resolver = "2"
@@ -115,8 +123,9 @@ gpu-v3d71 = ["gpu-v3d"]
 # (driver/docs/nanopc-t6-mali.md). As on the V3D, the only shader back end
 # is the in-process compiler: it needs `shaderc-online` and takes no table
 # (`no-shader-table` in the host tests; src/lib.rs refuses a `gpu-mali`
-# build without the compiler or with a table).
-gpu-mali = []
+# build without the compiler or with a table). The instruction set and the
+# packers are crates of their own (`dep:`: they read no feature).
+gpu-mali = ["dep:yakogl-mali-isa", "dep:yakogl-mali-genxml"]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
 # passes and selection, transcribed. With it the link compiles a program
@@ -256,6 +265,9 @@ mesa-reference-table = []
 no-shader-table = []
 
 [dependencies]
+# The Mali's instruction set and descriptor packers (`gpu-mali`).
+yakogl-mali-isa = { path = "src/shaderc/online/mali/isa", optional = true }
+yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
 
 # build.rs compiles Mesa's QPU packer (third_party/mesa-26.2.1/src/broadcom/qpu)
 # for a `gpu-v3d` build and the PowerVR backend's csbgen packer wrappers

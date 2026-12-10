@@ -9,6 +9,7 @@
 // Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. NOTICE lists this file from the Upstream lines above.
+#![cfg_attr(not(test), no_std)]
 //! The Valhall v10 (Mali-G610) instruction set: a 64-bit word per
 //! instruction, encoded, decoded and disassembled.
 //!

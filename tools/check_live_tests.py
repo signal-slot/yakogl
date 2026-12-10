@@ -27,8 +27,9 @@ The reading can only err towards building a target:
   module or in a string, is never seen.
 - A predicate is `all`, `any`, `not` and `feature = "..."` over the feature
   set, closed over Cargo.toml's [features] (a feature that names others
-  turns them on). Anything else (`target_os`, `unix`, `debug_assertions`,
-  a `cfg_attr`, a name this tool has never seen) is unknown, and a target
+  turns them on; a `dep:` entry turns on a dependency, no feature).
+  Anything else (`target_os`, `unix`, `debug_assertions`, a `cfg_attr`, a
+  name this tool has never seen, a `x/y` entry) is unknown, and a target
   is left out only when its predicate is false whatever the unknowns are.
 - A file that cannot be read or parsed is built.
 
@@ -61,8 +62,13 @@ def closure(names, table):
         n = todo.pop()
         if n in out:
             continue
-        # `dep:x`, `x/y` and `x?/y` name dependencies: not this crate's shape
-        if n.startswith("dep:") or "/" in n:
+        # `dep:x` turns on the optional dependency x and no feature of this
+        # crate: a dependency a `dep:` names has no feature of its name
+        # (cargo's rule), so no `cfg(feature = ...)` of a test file reads it
+        if n.startswith("dep:"):
+            continue
+        # `x/y` and `x?/y` may turn on x's implicit feature: cannot be told
+        if "/" in n:
             return None
         if n not in table:
             return None

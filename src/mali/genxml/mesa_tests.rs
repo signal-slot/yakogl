@@ -126,7 +126,7 @@ fn mesa_bytes(root: &Path, dir: &Path) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn every_struct_packs_to_the_bytes_of_mesa_s_own_packer() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = super::repo_root();
     /* the test's own scratch (written, not read as input), as
      * yakogl-precompile's tests name theirs */
     let dir = PathBuf::from(format!("{}/build/test-tmp/mali-genxml-{}", root.display(), std::process::id()));

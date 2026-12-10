@@ -2582,7 +2582,11 @@ for line in sys.stdin:
 
 # declared_tests <source>...: the name of every #[test] function the sources
 # declare, one per line. A source is
-#   <dir>              every .rs file under it,
+#   <dir>              every .rs file under it, but those of a directory
+#                      under it that has a Cargo.toml: that is another
+#                      package, whose tests are in its own binary (the
+#                      library's parts that are crates of their own,
+#                      docs/notes/crate-split-plan.md),
 #   <file.rs>          the file,
 #   <file.rs>#<item>   one item of the file: the inline `mod <item> {` block
 #                      (its nested modules too) or the `#[test] fn <item>`.
@@ -2611,7 +2615,8 @@ declared_tests() {
       return 1
     fi
     [ -e "$file" ] || { echo "$s: no such file or directory" >&2; return 1; }
-    names=$(find "$file" -type f -name '*.rs' | LC_ALL=C sort | while IFS= read -r f; do
+    names=$(find "$file" \( -type d ! -path "$file" -exec test -e '{}/Cargo.toml' \; -prune \) -o \
+      \( -type f -name '*.rs' -print \) | LC_ALL=C sort | while IFS= read -r f; do
       awk -v item="$item" -v src="$s" '
         function fail(msg) { print msg > "/dev/stderr"; bad = 1 }
         {
@@ -3590,8 +3595,15 @@ MALI_GATE_ENV=tools/mali/gate.env
 MALI_TEST_SOURCES=()
 # shellcheck source=tools/mali/gate.env
 [ -r "$MALI_GATE_ENV" ] && . "$MALI_GATE_ENV"
+# mali_lib_tests, the row below. A directory under those sources that has a
+# Cargo.toml is a part of the Mali code that is a crate of its own
+# (docs/notes/crate-split-plan.md): its tests are not the library's binary's
+# (declared_tests leaves them out of the library's sources) but its own
+# `--lib` binary's, which this row runs too, with the package's directory as
+# its declared source. The crates read no feature, so they are built without
+# one.
 mali_lib_tests() {
-  local out
+  local out s m dir pkg bad=0
   [ "${#MALI_TEST_SOURCES[@]}" -gt 0 ] ||
     { echo "no MALI_TEST_SOURCES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
   out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
@@ -3600,6 +3612,20 @@ mali_lib_tests() {
   printf '%s\n' "$out" | grep -E '^test result'
   printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
     { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
+  for s in "${MALI_TEST_SOURCES[@]}"; do
+    [ -d "$s" ] || continue
+    while IFS= read -r m; do
+      dir=${m%/Cargo.toml}
+      pkg=$(sed -n 's/^name = "\([^"]*\)"$/\1/p' "$m" | head -1)
+      [ -n "$pkg" ] || { echo "$m: no package name"; bad=1; continue; }
+      out=$(cargo_test --libtest --no-fail-fast -p "$pkg" --lib 2>&1) ||
+        { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; bad=1; continue; }
+      printf '%s\n' "$out" | grep -E '^test result' | sed "s/^/$pkg: /"
+      printf '%s\n' "$out" | tests_as_declared "$dir" ||
+        { echo "the tests of $pkg that passed are not the tests declared in $dir"; bad=1; }
+    done < <(find "$s" -mindepth 2 -name Cargo.toml | LC_ALL=C sort)
+  done
+  return "$bad"
 }
 # mali_known_failures <set> <cargo_test argument>...: run cargo_test (libtest)
 # and judge its log by the lines of <set> in tools/mali/known-failures.txt
@@ -3615,6 +3641,10 @@ mali_known_failures() {
 scope mali local
 step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
+# The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml: the
+# packages under MALI_TEST_SOURCES), linted with every target; they read no
+# feature.
+step "clippy  yakogl-mali-isa yakogl-mali-genxml" cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
 # The rest of the library in the Mali feature set: the GL core's tests on the
 # Mali back end and the shader compiler's. The `mali::` tests and the triangle
 # sample's Mali test are left to the row above, so none runs twice (libtest's
