@@ -187,6 +187,10 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
+# The tree's `git describe`, for the "build" lines. Taken at most once per
+# process, when a line prints it (${BOARD_BUILD_ID:=...}); a caller that runs
+# this script many times exports BOARD_BUILD_ID once (as board.sh does).
+build_describe() { git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown; }
 TOOLS="$REPO/tools"
 # Which of the board's `who` sessions are this run's own (prechecks).
 # shellcheck source=tools/board-session-lib.sh
@@ -927,7 +931,7 @@ cmd_run() {
     meta image "$(basename "$img")"; meta image_sha256 "$IMG_SHA"; meta image_size "$IMG_SIZE"
     meta footprint "$FOOTPRINT"; meta image_zephyr "$IMG_ZEPHYR"; meta script "$SCR_NAME"
     meta started "$(date '+%F %T')"; meta wait_bound "$WAIT_BOUND"
-    note "$name: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown) boot $BOOT image sha256 ${IMG_SHA:0:16} size $IMG_SIZE footprint $FOOTPRINT"
+    note "$name: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT image sha256 ${IMG_SHA:0:16} size $IMG_SIZE footprint $FOOTPRINT"
     # 2. the lock, the pre-checks, the "before"
     console_probe
     take_lock

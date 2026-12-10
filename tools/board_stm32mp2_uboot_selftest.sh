@@ -138,6 +138,9 @@ line_of() { grep -n -m1 -e "$1" <<<"$out" | cut -d: -f1; }
 before() { local a b; a=$(line_of "$1"); b=$(line_of "$2"); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]; }
 
 echo "board_stm32mp2_uboot_selftest"
+# one describe for every runner call below (it takes it from BOARD_BUILD_ID)
+BOARD_BUILD_ID=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
+export BOARD_BUILD_ID
 echo "== 1. --dry-run (stubs record any board access)"
 for verb in status disarm; do
     for boot in uboot-mmc uboot-tftp; do
