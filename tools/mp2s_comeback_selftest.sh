@@ -13,7 +13,7 @@
 # target, its user or a fake address.
 #
 # Every host and address fixture is assembled at run time (the idiom of
-# tests/redaction_scan.rs and tools/mp2_uboot_record_check.py): no host name
+# tools/release/redaction-scan.py's self-test and tools/mp2_uboot_record_check.py): no host name
 # and no address literal sits in this file, so the tree's redaction scan
 # stays clean. The host fixture uses the reserved .invalid name (RFC 2606).
 #

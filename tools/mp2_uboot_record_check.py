@@ -617,7 +617,7 @@ def self_test():
 
         # 6 redaction. The private-looking values are built at run time: this
         # file is in the tree tools/release/redaction-scan.py scans
-        # (tests/redaction_scan.rs), and a literal would be its finding.
+        # (the gate row `tools   redaction scan`), and a literal would be its finding.
         ip_a = ".".join(("10", "1", "2", "3"))
         ip_b = ".".join(("10", "9", "8", "7"))
         link6 = "fe" + "80::1ff:fe23:4567:890a"

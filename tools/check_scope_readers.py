@@ -519,7 +519,7 @@ class Reach:
                 got = self.mod.main([path]) or "ALL"
             except Exception:
                 got = "ALL"
-        return got if got in ("ALL", "WIDEN") else set(got.split()) | {"redaction_scan"}
+        return got if got in ("ALL", "WIDEN") else set(got.split())
 
     def test_targets(self, path):
         if path not in self.targets:
