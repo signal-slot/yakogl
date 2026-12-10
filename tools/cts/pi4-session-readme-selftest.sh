@@ -93,6 +93,46 @@ bout=$(python3 -I "$PY" --board reterminal --commit "$SHA" --tree "$D/tree.txt" 
 printf '%s\n' "$bout" | grep -qxF -- "$RL" && ok "--board reterminal on a Pi 4 named dir" || bad "--board reterminal"
 python3 -I "$PY" --self-test >/dev/null 2>&1 && ok "python --self-test" || bad "python --self-test"
 
+# --slice: a records directory of synthetic consoles becomes a slice
+# <date>-pi4-gles3-<sha8>-<session>/ that slices.py check accepts; a console of
+# another commit or with no build line is refused and leaves nothing behind.
+con() { # con <label> <build id> <case>: a one-case dEQP console
+    printf '10:00:01 v3d_deqp: build %s\n10:00:02 Test case '"'"'%s'"'"'..\n10:00:02 deqp: Pass %s\n  Pass (Pass)\n10:00:04 deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings, complete=1 | deqp: summary: 1 cases begun, 1 with a result, 0 without\n10:00:04 v3d_deqp: build %s DONE: 1 cases, P 1 F 0 R 0 N 0 other 0\n' "$2" "$3" "$3" "$2"
+}
+SR=$T/rec
+mkdir "$SR"
+con S1b 01234567 dEQP-GLES3.functional.a.one > "$SR/S1b.console.txt"
+printf 'ssh://x@192.0.2.7 /dev/ttyUSB3\n' >> "$SR/S1b.console.txt"
+con S1c 01234567 dEQP-GLES3.functional.a.two > "$SR/S1c.console.txt"
+printf 'cycle S1b\n' > "$SR/cycles.txt"
+LOG=$T/log
+mkdir "$LOG"
+SL="python3 -I $PY --slice --commit $SHA --date 2026-12-08 --session fixed-a --tree $D/tree.txt --out $LOG"
+$SL --labels S1b,S1c "$SR" >"$T/o" 2>&1 && ok "slice written" || bad "slice: $(cat "$T/o")"
+SD=$LOG/2026-12-08-pi4-gles3-01234567-fixed-a
+[ -d "$SD" ] && ok "slice directory is <date>-pi4-gles3-<sha8>-<session>" || bad "slice directory name"
+python3 -I "$HERE/slices.py" check "$SD" >"$T/o" 2>&1 && ok "slices.py check accepts it" || bad "check: $(cat "$T/o")"
+grep -qx 'board=pi4' "$SD/slice.txt" && grep -qx 'set=gles3' "$SD/slice.txt" \
+    && grep -qx "commit=$SHA" "$SD/slice.txt" && grep -qx 'result=cases' "$SD/slice.txt" \
+    && grep -qx 'listed=all' "$SD/slice.txt" && grep -q '^scope=.*S1b S1c' "$SD/slice.txt" \
+    && ok "slice.txt keys" || bad "slice.txt keys"
+grep -q 'dEQP-GLES3.functional.a.one	Pass' "$SD/cases.tsv" && grep -q 'dEQP-GLES3.functional.a.two	Pass' "$SD/cases.tsv" \
+    && ok "cases.tsv has the consoles' cases" || bad "cases.tsv"
+grep -qx "commit: $SHA" "$SD/README.md" && [ -f "$SD/cycles.txt" ] && ok "README commit line, cycles.txt" || bad "README or cycles.txt"
+grep -Eq '/dev/tty|192\.0\.2\.7' "$SD"/*.txt && bad "consoles are redacted" || ok "consoles are redacted"
+$SL --labels S1b,S1c "$SR" >"$T/o" 2>&1 && bad "an existing slice is refused" || ok "an existing slice is refused"
+con S1b 89abcdef dEQP-GLES3.functional.a.one > "$SR/S1b.console.txt"
+$SL --session other --labels S1b "$SR" >"$T/o" 2>&1 \
+    && bad "a console of another commit is refused" \
+    || { grep -q 'not the commit 01234567' "$T/o" && [ ! -e "$LOG/2026-12-08-pi4-gles3-01234567-other" ] \
+         && ok "console of another commit refused, nothing left" || bad "another-commit refusal"; }
+printf 'deqp: Pass dEQP-GLES3.functional.a.one\n' > "$SR/S1b.console.txt"
+$SL --session other --labels S1b "$SR" >"$T/o" 2>&1 \
+    && bad "a console without a build line is refused" \
+    || { grep -q 'names no build' "$T/o" && ok "console without a build line refused" || bad "no-build refusal"; }
+$SL --session other --labels Q7 "$SR" >"$T/o" 2>&1 \
+    && bad "a label not in the tree is refused" || ok "a label not in the tree is refused"
+
 printf '%s\n' "$out" | grep -Eq '/home/|/Users/|/dev/tty|\.ts\.net|([0-9]{1,3}\.){3}[0-9]{1,3}' \
     && bad "README names a private detail" || ok "README names no home path, address or tty"
 

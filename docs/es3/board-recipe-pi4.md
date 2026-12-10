@@ -826,6 +826,22 @@ refusals, by step 5 with `--refuse-file`.
    directories are read). `tools/cts/pi4-session-readme-selftest.sh` is its
    test.
 
+   A session's result is its slice (`tools/cts/log/README.md`, "The slice
+   format"), not the README alone. Give the records directory, the commit,
+   the run date and the labels that ran:
+
+   ```sh
+   python3 -I tools/cts/pi4-session-readme.py --slice --commit <full 40-hex sha> \
+       --date <YYYY-MM-DD> --session <word, e.g. fixed-a> \
+       --labels <LABEL>,<LABEL>... records/pi4/<session dir>
+   ```
+
+   It makes `tools/cts/log/<date>-pi4-gles3-<sha8>-<session>/` with the
+   redacted consoles, `cycles.txt`, a short README, `slice.txt` and
+   `cases.tsv` (`slices.py cases`), runs `slices.py check`, and fails (nothing
+   left behind) if a console names another commit or none, a label is not in
+   the tree, or the check fails.
+
    ```sh
    python3 tools/cts/check-pi4-gles3-log.py --commit <full 40-hex sha> \
        --tree tools/cts/pi4-gles3-tree.txt tools/cts/log/<session> ...
