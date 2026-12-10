@@ -14,7 +14,8 @@
 #   tools/check.sh --local <base>    the same, but a diff that reaches everything
 #                                    runs the local set only (what tools/land.sh
 #                                    runs before a push: about ten minutes)
-#   tools/check.sh --quick           the short gate (about 147 rows), for a
+#   tools/check.sh --quick           the short gate (its rows: YAKOGL_CHECK_PLAN=1
+#                                    tools/check.sh --quick prints the plan), for a
 #                                    tight edit loop: fmt, the no_std capi
 #                                    build, clippy in every GPU configuration,
 #                                    the full test suite in the PowerVR
@@ -130,7 +131,9 @@ set -u
 # YAKOGL_CHECK_ROOT: the checkout, for a copy of this script kept elsewhere
 # (the merge base's, which --changed runs to list its rows: row_defs below).
 SELF=$(realpath -- "$0")
-cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
+cd -P "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
+# One locale on every host: a locale the host does not have makes tools fail.
+export LC_ALL=C
 
 # YAKOGL_CHECK_READS_RECORD=<dir>: a recording run (the nightly on main,
 # issue #25328). Every process of the run, this script's own shells

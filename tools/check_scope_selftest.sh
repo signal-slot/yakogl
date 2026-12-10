@@ -800,6 +800,19 @@ expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
 out=$(cat "$pl/script.machinery_rows")
 expect "rows and engine: every row" "^      every row: tools/check.sh \(outside the row definitions: " "$out"
 expect "rows and engine: the heavy row runs" "$heavy" "$out"
+# The root is the physical path and the locale is C: the --quick plan is the
+# same from a symlink to the checkout and under a locale the host lacks.
+plan_rows() { grep -E '^(plan|skip|gap)  '; }
+qp_real=$(YAKOGL_CHECK_PLAN=1 tools/check.sh --quick 2>&1 | plan_rows)
+qp_link=$(mktemp -d)
+ln -s "$PWD" "$qp_link/yk"
+qp_sym=$(cd "$qp_link/yk" && YAKOGL_CHECK_PLAN=1 tools/check.sh --quick 2>&1 | plan_rows)
+qp_loc=$(LANG=xx_XX.UTF-8 LC_ALL= YAKOGL_CHECK_PLAN=1 tools/check.sh --quick 2>&1 | plan_rows)
+rm -rf "$qp_link"
+checks=$((checks + 1))
+[ -n "$qp_real" ] || { echo "FAIL plan --quick: empty"; fails=$((fails + 1)); }
+same "plan --quick: from a symlinked path, the same plan" "$qp_real" "$qp_sym"
+same "plan --quick: under an uninstalled locale, the same plan" "$qp_real" "$qp_loc"
 check_wants
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
