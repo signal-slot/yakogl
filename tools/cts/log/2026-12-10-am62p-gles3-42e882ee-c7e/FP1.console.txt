@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row FP1 at 42e882ee: Zephyr boot to reset as relayed (abridged: render register dumps and per-draw texture lines left out); times are the host's (UTC) relay times
+09:01:11 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:01:11 deqp: case filter 'dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_alpha8_lowp_vec3,dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3,dEQP-GLES3.functional.fragment_out.random.27,dEQP-GLES3.functional.fragment_out.random.46,dEQP-GLES3.functional.fragment_out.random.64'
+09:01:11 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:01:11   target implementation = 'YakoGL-Zephyr'
+09:01:11 
+09:01:11 Test case 'dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_alpha8_lowp_vec3'..
+09:01:11 deqp: Pass dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_alpha8_lowp_vec3
+09:01:11   Pass (Pass)
+09:01:11 
+09:01:11 Test case 'dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3'..
+09:01:11 deqp: Pass dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3
+09:01:11   Pass (Pass)
+09:01:11 
+09:01:11 Test case 'dEQP-GLES3.functional.fragment_out.random.27'..
+09:01:11 I: yakogl/pvr: frame load: colour attachment 2 (RG32I) is not restored (no output registers for it)
+09:01:11 deqp: Pass dEQP-GLES3.functional.fragment_out.random.27
+09:01:11   Pass (Pass)
+09:01:11 
+09:01:11 Test case 'dEQP-GLES3.functional.fragment_out.random.46'..
+09:01:11 deqp: NotSupported dEQP-GLES3.functional.fragment_out.random.46
+09:01:11   NotSupported (Unsupported attachment format)
+09:01:11 
+09:01:11 Test case 'dEQP-GLES3.functional.fragment_out.random.64'..
+09:01:11 deqp: Pass dEQP-GLES3.functional.fragment_out.random.64
+09:01:11   Pass (Pass)
+09:01:11 
+09:01:11 DONE!
+09:01:11 
+09:01:11 Test run totals:
+09:01:11 deqp: done: 4 passed, 0 failed, 1 not supported, 0 warnings, complete=1
+09:01:11 deqp: summary: 5 cases begun, 5 with a result, 0 without
+09:01:11 I: sample done (0): resetting the SoC

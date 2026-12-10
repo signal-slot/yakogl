@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-10-am62p-gles3-42e882ee-c7e: one line per case, read from dEQP consoles (6) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_alpha8_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec2	Pass	-	
+dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.array.int.rgba8i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.0	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.1	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.17	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.2	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.21	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.27	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.46	NotSupported	-	Unsupported attachment format
+dEQP-GLES3.functional.fragment_out.random.64	Pass	-	
+dEQP-GLES3.functional.fragment_out.random.8	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_color_attachments	Pass	-	
+dEQP-GLES3.functional.implementation_limits.max_draw_buffers	Pass	-	
+dEQP-GLES3.functional.rasterization.flatshading.line_loop_wide	Pass	-	
+dEQP-GLES3.functional.rasterization.flatshading.lines	Pass	-	
+dEQP-GLES3.functional.rasterization.flatshading.triangle_fan	Pass	-	
+dEQP-GLES3.functional.rasterization.flatshading.triangle_strip	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16	Pass	-	
+dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f	Pass	-	
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16	Pass	-	
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16	Pass	-	
+dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16	Pass	-	
+dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16	Pass	-	
+dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16	Pass	-	

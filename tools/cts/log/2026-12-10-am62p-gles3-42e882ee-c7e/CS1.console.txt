@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row CS1 at 42e882ee: Zephyr boot to reset as relayed (abridged: render register dumps and per-draw texture lines left out); times are the host's (UTC) relay times
+09:04:36 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:04:36 deqp: case filter 'dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16,dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16'
+09:04:36 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:04:36   target implementation = 'YakoGL-Zephyr'
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16'..
+09:04:36 deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16
+09:04:36   Pass (Pass)
+09:04:36 
+09:04:36 DONE!
+09:04:36 
+09:04:36 Test run totals:
+09:04:36 deqp: done: 7 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+09:04:36 deqp: summary: 7 cases begun, 7 with a result, 0 without
+09:04:36 I: sample done (0): resetting the SoC

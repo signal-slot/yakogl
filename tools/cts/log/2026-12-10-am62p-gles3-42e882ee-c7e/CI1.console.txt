@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row CI1 at 42e882ee: Zephyr boot to reset as relayed (abridged: render register dumps and per-draw texture lines left out); times are the host's (UTC) relay times
+09:06:29 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:06:29 deqp: case filter 'dEQP-GLES3.functional.fragment_out.array.int.rgba8i_highp_ivec4,dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec2,dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec3,dEQP-GLES3.functional.fragment_out.random.2,dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4,dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4'
+09:06:29 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:06:29   target implementation = 'YakoGL-Zephyr'
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec2'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec2
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec3'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec3
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.array.int.rgba8i_highp_ivec4'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.array.int.rgba8i_highp_ivec4
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 Test case 'dEQP-GLES3.functional.fragment_out.random.2'..
+09:06:29 deqp: Pass dEQP-GLES3.functional.fragment_out.random.2
+09:06:29   Pass (Pass)
+09:06:29 
+09:06:29 DONE!
+09:06:29 
+09:06:29 Test run totals:
+09:06:29 deqp: done: 6 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+09:06:29 deqp: summary: 6 cases begun, 6 with a result, 0 without
+09:06:29 I: sample done (0): resetting the SoC

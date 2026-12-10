@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# board-c7e's dEQP-GLES3 rows (tools/cts/am62p-deqp-images.sh's labelled form), as built and run
+# board-c7e: dEQP-GLES3 single cases (plan #274 item board-c7e), labelled rows as tools/cts/am62p-pixel-cases.txt
+# image FO1:
+dEQP-GLES3.functional.fragment_out.random.1
+# probes of random.1 (RGBA8I ivec4 highp @0; vec3 lowp[2] @1-2 into SRGB8_ALPHA8 and RGB10_A2)
+# image FP1:
+dEQP-GLES3.functional.fragment_out.basic.fixed.rgb10_a2_lowp_vec3,dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_alpha8_lowp_vec3,dEQP-GLES3.functional.fragment_out.random.46,dEQP-GLES3.functional.fragment_out.random.27,dEQP-GLES3.functional.fragment_out.random.64
+# c7: flat shading (PF1), swizzle and wrap R (PS1), ETC2/EAC (PE1)
+# image CF1:
+dEQP-GLES3.functional.rasterization.flatshading.triangle_strip,dEQP-GLES3.functional.rasterization.flatshading.triangle_fan,dEQP-GLES3.functional.rasterization.flatshading.lines,dEQP-GLES3.functional.rasterization.flatshading.line_loop_wide,dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot,dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot,dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror,dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror,dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot,dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot,dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot,dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat
+# c7: 2D-array mipmap PCF (PM1) and cube PCF (PC1)
+# image CS1:
+dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.always_depth_component16,dEQP-GLES3.functional.texture.shadow.2d_array.linear.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16
+# c7: partial integer mask (PI1) and integer beside another (PB1 without random.1)
+# image CI1:
+dEQP-GLES3.functional.fragment_out.array.int.rgba8i_highp_ivec4,dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec2,dEQP-GLES3.functional.fragment_out.array.int.r16i_highp_ivec3,dEQP-GLES3.functional.fragment_out.random.2,dEQP-GLES3.functional.fragment_out.basic.uint.rgba8ui_highp_uvec4,dEQP-GLES3.functional.fragment_out.basic.int.rgba8i_highp_ivec4
+# c7: four draw buffers (PQ1 and PN1)
+# image CQ1: (with CONFIG_PVR_DEQP_MRT4=y)
+dEQP-GLES3.functional.fragment_out.random.0,dEQP-GLES3.functional.fragment_out.random.8,dEQP-GLES3.functional.fragment_out.random.17,dEQP-GLES3.functional.fragment_out.random.21,dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments

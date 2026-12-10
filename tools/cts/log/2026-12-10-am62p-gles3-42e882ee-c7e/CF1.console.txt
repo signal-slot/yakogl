@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row CF1 at 42e882ee: Zephyr boot to reset as relayed (abridged: render register dumps and per-draw texture lines left out); times are the host's (UTC) relay times
+09:02:53 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:02:53 deqp: case filter 'dEQP-GLES3.functional.rasterization.flatshading.triangle_strip,dEQP-GLES3.functional.rasterization.flatshading.triangle_fan,dEQP-GLES3.functional.rasterization.flatshading.lines,dEQP-GLES3.functional.rasterization.flatshading.line_loop_wide,dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot,dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot,dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror,dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror,dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot,dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot,dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot,dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat'
+09:02:53 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:02:53   target implementation = 'YakoGL-Zephyr'
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.rasterization.flatshading.line_loop_wide'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.rasterization.flatshading.line_loop_wide
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.rasterization.flatshading.lines'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.rasterization.flatshading.lines
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.rasterization.flatshading.triangle_fan'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.rasterization.flatshading.triangle_fan
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.rasterization.flatshading.triangle_strip'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.rasterization.flatshading.triangle_strip
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 Test case 'dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot'..
+09:02:53 deqp: Pass dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot
+09:02:53   Pass (Pass)
+09:02:53 
+09:02:53 DONE!
+09:02:53 
+09:02:53 Test run totals:
+09:02:53 deqp: done: 12 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+09:02:53 deqp: summary: 12 cases begun, 12 with a result, 0 without
+09:02:53 I: sample done (0): resetting the SoC
