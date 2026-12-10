@@ -197,6 +197,12 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
 script_case command 's.replace("""step "test    yakogl-boot-stage2" cargo test --no-fail-fast""", """step "test    yakogl-boot-stage2" cargo test -q --no-fail-fast""")' "tools/check.sh src/mali/x.rs"
+# PR #25403 (issue #25422): a planned reader of a lane plans the lane's
+# writer when the plan skipped it. The reader here is planned only by its
+# changed definition (the command of "no Mesa reference in the artefact"),
+# and the writer of the lane it reads (tier-tables, "gen precompiled tables
+# for the tier configurations") has scopes the change does not reach
+script_case lane_pull 's.replace("step \"no Mesa reference in the artefact\" check_no_mesa_reference\n", "step \"no Mesa reference in the artefact\" check_no_mesa_reference extra\n", 1)' "tools/check.sh src/mali/x.rs"
 # A change of a check.rows file (rows_changed_by_script, claim_changes): the
 # merge base is this work tree with one check.rows file edited, made as a
 # commit in an object directory of its own (the repository's objects are
@@ -724,11 +730,12 @@ expect "script, command: the row runs" '^plan  test    yakogl-boot-stage2$' "$ou
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a planned reader of a lane plans the lane's skipped writer before it
-out=$(cat "$pl/script.pr25403")
-capi='plan  build   yakogl-capi (no_std)'
-order "script, PR #25403's paths: the capi build before the api coverage that reads its archive" "$capi" \
-  'plan  tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress' "$out"
-expect "script, PR #25403's paths: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
+out=$(cat "$pl/script.lane_pull")
+expect "script, lane pull: the reader is planned by its changed definition" "^      changed: no Mesa reference in the artefact$" "$out"
+expect "script, lane pull: the writer's scopes are not the plan's" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
+expect "script, lane pull: the line names the reader and the lane" "^      \(planned for 'no Mesa reference in the artefact': it reads lane tier-tables, which that row writes\)$" "$out"
+order "script, lane pull: the tables are made before the row that reads them" \
+  'plan  gen     precompiled tables for the tier configurations' 'plan  no Mesa reference in the artefact' "$out"
 # and in every plan check.sh made here: each planned row that reads a lane
 # (r:NAME) comes after a planned row that writes it (the plans from the
 # listing leave the tier tables' writer out, as the runner's own row)
