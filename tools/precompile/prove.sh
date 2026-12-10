@@ -21,6 +21,37 @@
 # prove.sh --artefacts FEATURES builds the tool and prints the paths of the
 # tool and of the rlib it links, and stops: tools/check.sh keys the row by
 # their bytes.
+#
+# The gate's rows, one per build. Not in --quick: the tool's build for each
+# feature set takes minutes on a warm tree. Their input key is key_prove
+# (tools/check.sh).
+# gate-row: row: gen     precompiled table gpu-powervr: deterministic, rows == fresh compiles, counts pinned, compiles
+# gate-row: run: tools/precompile/prove.sh gpu-powervr
+# gate-row: scope: pvr precompile
+# gate-row: uses: w:precompile-bin
+# gate-row: rowkey: key_prove gpu-powervr
+# gate-row: quick: no
+#
+# gate-row: row: gen     precompiled table gpu-vivante: deterministic, rows == fresh compiles, counts pinned, compiles
+# gate-row: run: tools/precompile/prove.sh gpu-vivante
+# gate-row: scope: vivante precompile
+# gate-row: uses: w:precompile-bin
+# gate-row: rowkey: key_prove gpu-vivante
+# gate-row: quick: no
+#
+# gate-row: row: gen     precompiled table gpu-powervr,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
+# gate-row: run: tools/precompile/prove.sh gpu-powervr,report-es2
+# gate-row: scope: pvr precompile
+# gate-row: uses: w:precompile-bin
+# gate-row: rowkey: key_prove gpu-powervr,report-es2
+# gate-row: quick: no
+#
+# gate-row: row: gen     precompiled table gpu-vivante,report-es2: deterministic, rows == fresh compiles, counts pinned, compiles
+# gate-row: run: tools/precompile/prove.sh gpu-vivante,report-es2
+# gate-row: scope: vivante precompile
+# gate-row: uses: w:precompile-bin
+# gate-row: rowkey: key_prove gpu-vivante,report-es2
+# gate-row: quick: no
 set -euo pipefail
 
 ARTEFACTS=0
