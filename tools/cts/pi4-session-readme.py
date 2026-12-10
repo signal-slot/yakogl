@@ -6,7 +6,27 @@
 Usage:
   tools/cts/pi4-session-readme.py --commit <full sha> [--tree FILE]
       [--times TSV] [--causes TSV] [--note TEXT]... [-o README.md] SESSION_DIR
+  tools/cts/pi4-session-readme.py --slice --commit <full sha> --date YYYY-MM-DD
+      --session WORD --labels LABEL[,LABEL...] [--user NAME] [--variant WORD]
+      [--replaces SLICE[,SLICE...]] [--tree FILE] [--out DIR] RECORDS_DIR
   tools/cts/pi4-session-readme.py --self-test
+
+--slice writes the session as a slice (tools/cts/log/README.md, "The slice
+format"), the form a board result takes. RECORDS_DIR is the records/pi4/<...>
+directory of the session (gitignored) with a <LABEL>.console.txt per label
+that ran, and, where kept, <LABEL>.tally.txt and cycles.txt. The tool makes
+tools/cts/log/<date>-pi4-gles3-<sha8>-<session>/ (--out moves the root): those
+files, each read through console-redact.py's redact() with the login name of
+--user (default $BOARD_USER; without a name its rule g is off, as in
+console-redact.py) and given the two SPDX lines and a title; a short README
+with the 'commit:' line; slice.txt (board=pi4, set=gles3, commit, date,
+result=cases, listed=all, variant and replaces if given, scope = the session
+word and the labels in tree order); cases.tsv from `slices.py cases`. Then it
+runs `slices.py check` and `check-redaction.py --files` on the slice.
+Refused (exit 1; nothing is left behind): a console that names no
+'v3d_deqp: build <id>' line or a build of another commit, a label that is not
+in the tree, given twice or has no console, a slice directory that exists, and
+a slice that `slices.py` or `check-redaction.py` rejects.
 
 SESSION_DIR is tools/cts/log/<date>-pi4-gles3-<sha8>-rowsAA-BB/ with a
 <LABEL>.tally.txt (deqp-uart-tally.py --label LABEL) and a
@@ -271,6 +291,159 @@ def build(sessdir, commit, tree, times, notes, others=(), mustpass=None, causes=
     return text
 
 
+# ------------------------------------------------------------------ --slice
+
+LICENCE = ("# SPDX-License-Identifier: Apache-2.0",
+           "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.")
+MD_LICENCE = ("<!-- SPDX-License-Identifier: Apache-2.0 -->",
+              "<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->")
+WORD = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+BUILD = re.compile(r"v3d_deqp: build ([0-9a-f]{6,40})\b")
+
+
+class Refuse(Exception):
+    pass
+
+
+def load_tool(fname, modname):
+    spec = importlib.util.spec_from_file_location(modname, os.path.join(HERE, fname))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def with_header(text, title):
+    """the text with the two SPDX lines and a '# ' title on top (kept if there)"""
+    lines = text.split("\n")
+    if tuple(lines[:2]) == LICENCE and len(lines) > 2 and lines[2].startswith("# "):
+        return text
+    return "\n".join(LICENCE + ("# " + title,)) + "\n" + text
+
+
+class Source:
+    """The records directory of a session, read only through redacted():
+    every byte that reaches the slice passes console-redact.py's rules, the
+    login name's rule g) included when a name is given."""
+
+    def __init__(self, recdir, user):
+        if not os.path.isdir(recdir):
+            raise Refuse("%s: not a directory" % recdir)
+        self.recdir = recdir
+        self.user = user.encode("utf-8") if user else None
+        self.redact = load_tool("console-redact.py", "console_redact").redact
+
+    def has(self, fname):
+        return os.path.isfile(os.path.join(self.recdir, fname))
+
+    def raw(self, fname):
+        with open(os.path.join(self.recdir, fname), "rb") as f:
+            # a serial capture may carry NUL bytes (line noise); they are no text
+            return f.read().replace(b"\0", b"")
+
+    def redacted(self, fname):
+        return self.redact(self.raw(fname), None, self.user).decode(
+            "utf-8", "replace").replace("\r", "")
+
+
+def check_builds(text, fname, sha):
+    ids = sorted(set(BUILD.findall(text)))
+    if not ids:
+        raise Refuse("%s names no build (no 'v3d_deqp: build <id>' line): "
+                     "its commit is unknown" % fname)
+    for i in ids:
+        if len(i) < 8 or not sha.startswith(i):
+            raise Refuse("%s names build %s, not the commit %s" % (fname, i, sha[:8]))
+
+
+def run_tool(args):
+    r = subprocess.run([sys.executable, "-I"] + args, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def write_slice(src, sha, date, session, labels, out_root, replaces=(), variant=None):
+    """Make <out_root>/<date>-pi4-gles3-<sha8>-<session>/ from the records
+    directory `src` (a Source): the redacted consoles of `labels` (tree order),
+    their tallies and cycles.txt if kept, a README, slice.txt and cases.tsv
+    (slices.py cases); then slices.py check and check-redaction.py --files.
+    Returns the slice directory. Refuse (nothing written) on bad input; on a
+    failed step the directory is removed and Refuse says why."""
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d", date):
+        raise Refuse("--date: YYYY-MM-DD")
+    if not WORD.match(session):
+        raise Refuse("--session: lower case letters, digits and '-'")
+    if variant is not None and not WORD.match(variant):
+        raise Refuse("--variant: lower case letters, digits and '-'")
+    for r in replaces:
+        if not re.fullmatch(r"\d{4}-\d\d(?:-\d\d)?-[a-z0-9][a-z0-9-]*", r):
+            raise Refuse("--replaces: %r is not a slice directory name" % r)
+    if not labels:
+        raise Refuse("--labels: name the images that ran")
+    files = {}
+    for lab in labels:
+        cname = lab + ".console.txt"
+        if not src.has(cname):
+            raise Refuse("no %s in the records directory" % cname)
+        check_builds(src.raw(cname).decode("utf-8", "replace"), cname, sha)
+        files[cname] = with_header(
+            src.redacted(cname), "Pi 4 dEQP-GLES3 image %s at %s: the console of the run "
+            "(README.md)" % (lab, sha[:8]))
+        tname = lab + ".tally.txt"
+        if src.has(tname):
+            files[tname] = with_header(
+                src.redacted(tname), "Pi 4 dEQP-GLES3 image %s: the tally of %s" % (lab, cname))
+    if src.has("cycles.txt"):
+        files["cycles.txt"] = with_header(src.redacted("cycles.txt"),
+                                          "Pi 4 session %s: boot cycles" % session)
+    name = "%s-pi4-gles3-%s-%s" % (date, sha[:8], session)
+    d = os.path.join(out_root, name)
+    if os.path.exists(d):
+        raise Refuse("%s exists: a slice is never overwritten" % d)
+    images = " ".join(labels)
+    readme = "\n".join(MD_LICENCE + (
+        "# %s: Pi 4 dEQP-GLES3 %s at %s" % (name, session, sha[:8]), "",
+        "commit: %s" % sha, "",
+        "Measured on the Raspberry Pi 4 (BCM2711 / V3D 4.2).", "",
+        "Session `%s`: images %s of `tools/cts/pi4-gles3-tree.txt`, written as a slice "
+        "by `tools/cts/pi4-session-readme.py --slice` from the session's records "
+        "(redacted by `tools/cts/console-redact.py`). Files: `<LABEL>.console.txt`, "
+        "`<LABEL>.tally.txt` and `cycles.txt` where the session kept them. `cases.tsv` "
+        "is read from the consoles by `tools/cts/slices.py cases`." % (session, images))) + "\n"
+    keys = [("board", "pi4"), ("set", "gles3"), ("commit", sha), ("date", date),
+            ("result", "cases"), ("listed", "all")]
+    if variant:
+        keys.append(("variant", variant))
+    if replaces:
+        keys.append(("replaces", ",".join(replaces)))
+    keys.append(("scope", "%s: images %s of tools/cts/pi4-gles3-tree.txt" % (session, images)))
+    slice_txt = "\n".join(LICENCE + (
+        "# %s: what ran, against which commit, when (tools/cts/log/README.md, "
+        "\"The slice format\")" % name,) + tuple("%s=%s" % kv for kv in keys)) + "\n"
+    os.makedirs(d)
+    try:
+        for fn, text in files.items():
+            with open(os.path.join(d, fn), "w", encoding="utf-8") as f:
+                f.write(text if text.endswith("\n") else text + "\n")
+        for fn, text in (("README.md", readme), ("slice.txt", slice_txt)):
+            with open(os.path.join(d, fn), "w", encoding="utf-8") as f:
+                f.write(text)
+        slices = os.path.join(HERE, "slices.py")
+        for verb in ("cases", "check"):
+            rc, out = run_tool([slices, verb, d])
+            if rc:
+                raise Refuse("slices.py %s failed:\n%s" % (verb, out))
+        # the last guard: what console-redact.py's rules let through (a class
+        # they lack) fails here; the output names classes, never the values
+        rc, out = run_tool([os.path.join(HERE, "check-redaction.py"), "--files"]
+                           + sorted(os.path.join(d, f) for f in os.listdir(d)))
+        if rc:
+            raise Refuse("check-redaction.py --files found a private detail in the "
+                         "slice:\n%s" % out)
+    except BaseException:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    return d
+
+
 def self_test():
     sha = "ab" * 20
     fails = []
@@ -417,11 +590,25 @@ def main():
     ap.add_argument("--board", choices=("pi4", "reterminal", "cm4"),
                     help="board of the session (default: from the dir name; "
                     "reterminal/cm4 name the reTerminal (CM4) in the README)")
+    ap.add_argument("--slice", action="store_true",
+                    help="write the session as a slice tools/cts/log/<date>-pi4-gles3-"
+                    "<sha8>-<session>/ (DIR is the records/pi4 directory)")
+    ap.add_argument("--date", help="--slice: the run day YYYY-MM-DD")
+    ap.add_argument("--session", help="--slice: the suffix word (e.g. fixed-a)")
+    ap.add_argument("--labels", help="--slice: the tree labels that ran, comma-separated")
+    ap.add_argument("--user", metavar="NAME", default=os.environ.get("BOARD_USER") or None,
+                    help="--slice: login user name redacted to <user> (default: $BOARD_USER)")
+    ap.add_argument("--variant", help="--slice: slice.txt's variant word (not the default build)")
+    ap.add_argument("--replaces", help="--slice: slice names this one reruns, comma-separated")
+    ap.add_argument("--out", default=os.path.join(HERE, "log"),
+                    help="--slice: where the slice directory is made (default tools/cts/log)")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("dir", nargs="?")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
+    if a.slice:
+        return main_slice(ap, a)
     if not a.dir or not a.commit:
         ap.error("SESSION_DIR and --commit are required")
     sha = a.commit.lower()
@@ -434,6 +621,34 @@ def main():
     else:
         with open(a.output or os.path.join(a.dir, "README.md"), "w", encoding="utf-8") as f:
             f.write(text)
+    return 0
+
+
+def main_slice(ap, a):
+    if not a.dir or not a.commit or not a.date or not a.session or not a.labels:
+        ap.error("--slice needs RECORDS_DIR, --commit, --date, --session and --labels")
+    sha = a.commit.lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        ap.error("--commit needs a full 40-digit sha")
+    try:
+        known = tree_labels(a.tree)
+        given = [x for x in a.labels.split(",") if x]
+        twice = sorted({x for x in given if given.count(x) > 1})
+        if twice:
+            raise Refuse("labels given twice: %s" % " ".join(twice))
+        bad = [x for x in given if x not in known]
+        if bad:
+            raise Refuse("labels not in the tree: %s" % " ".join(bad))
+        labels = sorted(given, key=known.index)
+        if not a.user:
+            print("pi4-session-readme: no --user or $BOARD_USER: the login name rule "
+                  "of console-redact.py is off", file=sys.stderr)
+        src = Source(a.dir, a.user)
+        replaces = [x for x in (a.replaces or "").split(",") if x]
+        print(write_slice(src, sha, a.date, a.session, labels, a.out, replaces, a.variant))
+    except Refuse as e:
+        print("pi4-session-readme: refused: %s" % e, file=sys.stderr)
+        return 1
     return 0
 
 
