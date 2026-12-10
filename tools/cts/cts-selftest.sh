@@ -52,13 +52,22 @@
 # firmware-header step from PVR_FW_BLOB), by exit status.
 # Check 77 runs board-stage-dated-selftest.sh (board-stage.sh's dated_record:
 # the dated, citable twin of a common record directory), by exit status.
+#
+# The gate runs each check as a row of its own (`--check <id>`, the ids from
+# `--list`), so that with the reads record a change reaches only the checks
+# that read what it changed; without the board and image variables an
+# operator's shell exports (no_board_env, tools/check.sh). When `--list`
+# fails, the gate's one row is `--list` itself, red with its output.
+# gate-row: row: tools   cts-selftest.sh check {}
+# gate-row: run: no_board_env bash tools/cts/cts-selftest.sh --check {}
+# gate-row: rows-from: bash tools/cts/cts-selftest.sh --list
+# gate-row: scope: tools
 set -u
 
 HERE=$(dirname "$0")
 # The checks, in the order they run (check_<id> below; a `.` in an id is a
-# `_` in its function's name). `--check <id>` runs one: tools/check.sh gives
-# each its own row, so that a change reaches only the checks that read what
-# it changed (issue #25328). `--list` prints the ids and runs nothing.
+# `_` in its function's name). `--check <id>` runs one (each is a gate row,
+# the header above). `--list` prints the ids and runs nothing.
 CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76 77)
 if [ "${1-}" = --list ]; then printf '%s\n' "${CHECKS[@]}"; exit 0; fi
 fail=0

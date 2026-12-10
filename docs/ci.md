@@ -356,12 +356,19 @@ script of its own, under `tools/gate/rows/`. A change of the script, its
 header included, reaches the
 scopes of the script's path, and the collector refuses a header row whose
 scope shares none of them, so a changed header row always runs. That is
-why the two keys only a header has are not part of a row's definition:
+why the keys only a header has are not part of a row's definition:
 `gap-unless: <command>` (the row is a gap, with the command's output as its
-text, unless the command exits 0 when the row is planned) and `quick: no`
-(the row is not in `--quick`). A row's script shares the gap marker and
-the pruned directories with check.sh through `tools/gate/lib.sh`
-(`row_gap`, `row_private`).
+text, unless the command exits 0 when the row is planned), `quick: no`
+(the row is not in `--quick`) and `rows-from: <command>` (one row for each
+word the command prints when the rows are listed, the word in place of
+`{}`; when the command fails, one row that runs it, red with its output).
+A row's script shares the gap marker and the pruned directories with
+check.sh through `tools/gate/lib.sh` (`row_gap`, `row_private`), and
+check.sh's `cargo` and its target directories through
+`tools/gate/cargo.sh`. The merge base's script, listing its definitions,
+sources the merge base's copies of these two files, so a change of them is
+a change of the definitions or of the machinery, as the same edit inside
+check.sh is.
 
 It verifies the same as running every row because a row's verdict depends
 on its definition and on the files it reads, and the diff changed neither
@@ -480,7 +487,7 @@ directory or ran tests. The gate compiled on one core of eight. Now
 check.sh's GNU make jobserver (a FIFO in a directory of its own under
 TMPDIR, or /tmp when TMPDIR is inside the checkout) holds one token per core and is only for the compilers' threads
 (cargo `-j`, rustc's parallel code generation), and each feature set builds
-in a target directory of its own under `$CARGO_TARGET_DIR/set/` (check.sh,
+in a target directory of its own under `$CARGO_TARGET_DIR/set/` (tools/gate/cargo.sh,
 `cargo_build`), so rows of different sets compile at the same time and rows
 of one set share their units. A compiler that waits for memory lends its
 token back meanwhile. Each row prints under its line when it started and
