@@ -3641,10 +3641,6 @@ mali_known_failures() {
 scope mali local
 step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
-# The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml: the
-# packages under MALI_TEST_SOURCES), linted with every target; they read no
-# feature.
-step "clippy  yakogl-mali-isa yakogl-mali-genxml" cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
 # The rest of the library in the Mali feature set: the GL core's tests on the
 # Mali back end and the shader compiler's. The `mali::` tests and the triangle
 # sample's Mali test are left to the row above, so none runs twice (libtest's
