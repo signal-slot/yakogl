@@ -2657,6 +2657,39 @@ pub fn build_clear_attach(dwords: u16, buf: &mut [u8]) -> Result<usize, BuildErr
     )
 }
 
+/// The shared register of the tile-buffer address pair [`build_clear_tile`]
+/// stores through: after the four colour dwords the largest clear takes.
+pub const CLEAR_TILE_SH: u16 = 4;
+
+/// The temporaries [`build_clear_tile`]'s program takes (the record's
+/// `temps`): one target's six and the tile-buffer stores' six.
+pub const CLEAR_TILE_TEMPS: u16 = 12;
+
+/// The clear of a colour attachment that is spilled to a tile buffer, for
+/// `dwords` packed colour dwords: shared registers 0..dwords (the packed
+/// clear colour the driver DMAs, as for [`build_clear_attach`]) stored to
+/// the tile buffer whose address pair is in shared registers
+/// [`CLEAR_TILE_SH`], `+ 1`, dword k to the pixel's dword k
+/// ([`build_fragment_shader_targets`]'s tile-buffer stores), then a `nop`
+/// ending the program. It writes no pixel output register. Returns the bytes
+/// written; the program takes [`CLEAR_TILE_TEMPS`] temporaries.
+pub fn build_clear_tile(dwords: u16, buf: &mut [u8]) -> Result<usize, BuildError> {
+    use super::sel::Bank;
+    if !(1..=4).contains(&dwords) {
+        return Err(BuildError::Unsupported("a tile-buffer clear of other than 1..=4 dwords"));
+    }
+    let mut src = [(Bank::Shared, 0u16); 4];
+    for (k, s) in src.iter_mut().enumerate() {
+        *s = (Bank::Shared, k as u16);
+    }
+    let outs = [(TargetPlace::TileBuffer { sh: CLEAR_TILE_SH }, TargetOut::Packed { dwords: src, n: dwords as u8 })];
+    let (len, temps) = build_fragment_shader_targets(&[], &[], &outs, None, None, 0, buf)?;
+    if temps != CLEAR_TILE_TEMPS {
+        return Err(BuildError::Unsupported("a tile-buffer clear whose temporaries moved"));
+    }
+    Ok(len)
+}
+
 /// The vertex program of the VDM sync (pco's `vs_nop_common`): the end of
 /// task alone, closed to the shader alignment. Returns the bytes written.
 pub fn build_vs_nop(buf: &mut [u8]) -> Result<usize, BuildError> {

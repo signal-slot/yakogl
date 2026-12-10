@@ -54,11 +54,13 @@ fn attach(dwords: u32) -> Result<Vec<u32>, String> {
 #[cfg(not(feature = "gpu-vivante"))]
 fn built(b: Built) -> Result<(String, Vec<u32>), String> {
     use yakogl::shaderc::online::powervr::assemble as a;
-    let mut buf = [0u8; 256];
+    /* a four-dword tile-buffer clear is the largest */
+    let mut buf = [0u8; 1024];
     let (what, n) = match b {
         Built::Eot(k) => (format!("eot:{k}"), a::build_eot(k, &mut buf)),
         Built::VsNop => ("vs_nop".to_string(), a::build_vs_nop(&mut buf)),
         Built::VsPassthrough => ("vs_passthrough".to_string(), a::build_vs_passthrough(&mut buf)),
+        Built::TileClear(k) => (format!("tile_clear:{k}"), a::build_clear_tile(k as u16, &mut buf)),
     };
     let n = n.map_err(|e| format!("{what}: {e:?}"))?;
     Ok((what, buf[..n].chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()))
@@ -98,10 +100,21 @@ pub fn generate(list: &List, list_name: &str) -> Result<String, String> {
             }
             InternalFrom::Source { path, blend_key, spec } => {
                 let text = std::fs::read_to_string(list.abs(path)).map_err(|e| format!("{path}: {e}"))?;
-                let source = match sources.iter().position(|s| &s.name == path) {
+                /* `spill@RT`: the source's colour output moved to location 1,
+                 * which the variant's two-target list spills to tile buffer 0 */
+                let spill = spec.as_deref().is_some_and(|s| s.starts_with("spill@"));
+                let (name, text) = if spill {
+                    if text.matches(crate::list::SPILL_FROM).count() != 1 {
+                        return Err(format!("{path}: spill@: needs exactly one `{}`", crate::list::SPILL_FROM));
+                    }
+                    (format!("{path}@location1"), text.replacen(crate::list::SPILL_FROM, crate::list::SPILL_TO, 1))
+                } else {
+                    (path.clone(), text)
+                };
+                let source = match sources.iter().position(|s| s.name == name) {
                     Some(k) => k,
                     None => {
-                        sources.push(Source { name: path.clone(), text: text.clone() });
+                        sources.push(Source { name, text: text.clone() });
                         sources.len() - 1
                     }
                 };

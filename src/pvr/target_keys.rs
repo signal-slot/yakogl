@@ -59,15 +59,6 @@ pub const REFUSE_MIX_BLEND: &str =
 /// colour mask.
 pub const REFUSE_MIX_MASK: &str =
     "yakogl/pvr: draw refused: a colour mask that keeps some channels with an integer colour attachment beside another (not built)";
-/// A colour clear (glClear or glClearBuffer, alone or fused into a draw) that
-/// names an attachment of a four-target mix which the layout spills to a
-/// tile buffer ([`draw_spilled_slots`]). The clear programs write output
-/// registers, and the end-of-tile program stores a spilled attachment from
-/// its tile buffer, which no clear fills: refused by name rather than
-/// stored with the pixels the tile buffer held.
-pub const REFUSE_SPILLED_CLEAR: &str =
-    "yakogl/pvr: clear refused: a colour attachment of four that is spilled to a tile buffer (not built)";
-
 /// The slots (bit `i`: draw buffer `i`) of a four-target mix that its layout
 /// spills to tile buffers (`ShcMixedLayout::spilled_slots`, the budget lift);
 /// 0 for every other list (fewer targets, not a mix, nothing spilled, or

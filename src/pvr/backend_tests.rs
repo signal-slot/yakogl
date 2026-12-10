@@ -3607,10 +3607,16 @@ fn a_change_of_the_other_attachments_starts_a_new_frame() {
     assert_eq!((kicks[0].0.frag.num_rt, kicks[1].0.frag.num_rt), (3, 2));
 }
 
+/// A pixel has four output registers and an RGBA16F attachment takes two,
+/// so the third does not fit (upstream 99f6c1d). It was not emitted at all,
+/// its clear lost. Since plan #274 item spill-load the frame keeps it in
+/// tile buffer 0: the draw's clear of every attachment is per-target quads
+/// over the frame's load ([`clear_by_target_quads`]), the third attachment
+/// restored into tile buffer 0 ([`record_tile_load`]) and cleared there
+/// ([`record_slot_clear_quad`]), and the end-of-tile emit stores it from
+/// the tile buffer ([`attachment_tile_buffer`]).
 #[test]
-fn an_attachment_past_the_pixel_output_registers_is_not_emitted() {
-    /* upstream 99f6c1d: a pixel has four output registers and an RGBA16F
-     * attachment takes two, so the third does not fit. */
+fn an_attachment_past_the_pixel_output_registers_is_kept_in_a_tile_buffer() {
     let rig = Rig::new();
     let mut d = rig.draw(3);
     d.target_format = GLES_SURF_RGBA16F;
@@ -3626,11 +3632,25 @@ fn an_attachment_past_the_pixel_output_registers_is_not_emitted() {
     }
     d.target_gpu = d.targets[0].gpu;
 
+    assert!(d.do_clear, "the rig's draw clears");
+    assert_eq!(draw_target_out_reg(&d, 2), None, "past the registers");
     assert_eq!(draw(&d), 0);
+    /* the tile buffer's address reaches the load's and the clear's pair */
+    let tb_sh =
+        [u32::from(internal(FBLOAD_TB_ROWS[fbload_row(GLES_SURF_RGBA16F)]).tile_buffer_sh), u32::from(CLEAR_TB_SH)];
+    let pairs: Vec<(u32, u64)> = rig
+        .dma_kicks()
+        .iter()
+        .flatten()
+        .filter(|k| k.1 == 2 && tb_sh.contains(&k.2))
+        .map(|k| (k.2, rig.gpu_u32(k.0) as u64 | ((rig.gpu_u32(k.0 + 4) as u64) << 32)))
+        .collect();
+    assert_eq!(pairs, [(tb_sh[0], TILE_BUFFER_GPU), (tb_sh[1], TILE_BUFFER_GPU)], "load, then clear");
     assert_eq!(pvr_backend_flush(), 0);
     let (k, _) = rig.kicks()[0];
-    assert_eq!(k.frag.num_rt, 2, "two RGBA16F attachments fill the four registers");
-    assert!(rig.logs().iter().any(|l| l.contains("needs output register 4 of 4")), "{:?}", rig.logs());
+    assert_eq!(k.frag.num_rt, 3, "the third attachment is emitted from its tile buffer");
+    assert_eq!(k.frag.event_pixel_pds_info, 0x73, "the tile-buffer end-of-tile program");
+    assert!(!rig.logs().iter().any(|l| l.contains("needs output register 4 of 4")), "{:?}", rig.logs());
 }
 
 #[test]
