@@ -768,6 +768,30 @@ mod tests {
         assert!(!log(dst).is_empty());
     }
 
+    /// The last holder of a share group takes the kept binaries of its
+    /// programs with it: STORE keeps a heap block per program slot, and a
+    /// group index is reused by the next group (`group_release_with`).
+    #[test]
+    fn releasing_a_group_frees_the_binaries_it_kept() {
+        let (gl, _be) = fresh();
+        let (p, _, _) = linked(&gl);
+        let group = gl.ctx().group;
+        assert!(kept(group, p).is_some(), "a link keeps its binary");
+        /* a second holder: the first release leaves the group and its binary */
+        assert_eq!(crate::gl::context::gl_group_alloc(group), group);
+        crate::gl::context::gl_group_release(group);
+        assert!(kept(group, p).is_some(), "a holder is left: the binary stays");
+        /* the context's own reference goes; the group is released */
+        crate::gl::context::gl_group_release(group);
+        assert!(kept(group, p).is_none(), "the released group's binary is freed");
+        /* the group index comes back as a fresh group: its program of the
+         * same name has no binary and no loss to report */
+        assert_eq!(crate::gl::context::gl_group_alloc(crate::gl::context::GROUP_NONE), group);
+        let (g, h) = slot(group, p);
+        assert!(!unsafe { STORE.get() }.lost[g][h]);
+        crate::gl::context::gl_group_release(group);
+    }
+
     /// The errors of design (d).
     #[test]
     fn errors_of_the_binary_calls() {

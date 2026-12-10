@@ -1973,6 +1973,10 @@ pub fn group_release_with(group: u8, release_external: &mut dyn FnMut(&OsalGpuMe
         s.compiled_shader = ShcShader::ZERO;
     }
     for i in 0..MAX_PROGRAMS {
+        /* the kept binary is a heap block of its own, and the next group
+         * to take this index starts with none: every slot, used or not */
+        #[cfg(not(feature = "report-es2"))]
+        super::program_binary::forget(group, obj_name(i, OBJ_PROGRAM));
         if objects(group).programs[i].used {
             /* the GPU side keys on the group, not on a context: the last
              * context of the group may be gone already */
