@@ -664,6 +664,7 @@ fn tex_image_2d_formats() {
         ("DEPTH_COMPONENT / UNSIGNED_SHORT", GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT),
         ("DEPTH_COMPONENT / UNSIGNED_INT", GL_DEPTH_COMPONENT, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_COMPONENT16", GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT),
+        ("DEPTH_COMPONENT24", GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_STENCIL_OES / UNSIGNED_INT_24_8", GL_DEPTH_STENCIL_OES, GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8),
     ] {
         assert_eq!(name_of(tex_image(internal, format, type_)), name_of(GL_NO_ERROR), "glTexImage2D({n})");
@@ -682,7 +683,6 @@ fn tex_image_2d_formats() {
         ("RGB10_A2", GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_BYTE),
         ("R11F_G11F_B10F", GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_BYTE),
         ("RGB9_E5", GL_RGB9_E5, GL_RGB, GL_UNSIGNED_BYTE),
-        ("DEPTH_COMPONENT24", GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH_COMPONENT32F", GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
         ("DEPTH32F_STENCIL8", GL_DEPTH32F_STENCIL8, GL_DEPTH_STENCIL_OES, GL_UNSIGNED_INT_24_8),
     ] {
@@ -696,6 +696,48 @@ fn tex_image_2d_formats() {
     /* GL_OES_texture_float's upload, not claimed: refused (the error word is
      * es3_only_pixel_types_are_invalid_enum's question) */
     assert_ne!(tex_image(GL_RGBA, GL_RGBA, GL_FLOAT), GL_NO_ERROR, "glTexImage2D(RGBA / FLOAT)");
+}
+
+/// GL_OES_depth24 is listed beside GL_OES_depth_texture and
+/// GL_OES_required_internalformat, so a GL_DEPTH_COMPONENT24 depth texture
+/// (format DEPTH_COMPONENT, type UNSIGNED_INT) is created, and a framebuffer
+/// with it as the depth attachment is complete (dEQP
+/// fbo.completeness.renderable.texture.{color0,depth,stencil}.depth_component24;
+/// 014f681df listed the extension but left glTexImage2D refusing it).
+#[test]
+fn depth_component24_texture_is_a_complete_depth_attachment() {
+    let _g = context();
+    // SAFETY: names are generated here and deleted at the end; null pixels allocate.
+    unsafe {
+        let (mut t, mut fb) = (0, 0);
+        glGenTextures(1, &mut t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        let _ = err();
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            GL_DEPTH_COMPONENT24 as GLint,
+            4,
+            4,
+            0,
+            GL_DEPTH_COMPONENT,
+            GL_UNSIGNED_INT,
+            core::ptr::null(),
+        );
+        assert_eq!(name_of(err()), name_of(GL_NO_ERROR), "glTexImage2D(DEPTH_COMPONENT24)");
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t, 0);
+        assert_eq!(name_of(err()), name_of(GL_NO_ERROR), "glFramebufferTexture2D(depth)");
+        assert_eq!(
+            name_of(glCheckFramebufferStatus(GL_FRAMEBUFFER)),
+            name_of(GL_FRAMEBUFFER_COMPLETE),
+            "depth-only framebuffer with a DEPTH_COMPONENT24 texture"
+        );
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &fb);
+        glDeleteTextures(1, &t);
+    }
 }
 
 /// ES 2.0 3.7.1 / 3.6.2: a type that is not one of table 3.4's (or a
