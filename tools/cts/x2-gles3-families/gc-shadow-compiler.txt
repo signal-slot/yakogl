@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-shadow-compiler: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), from the X2 slice 2026-11-imx8mp-gles3-x2-05769bf2-rows86-90.
+# Cause: the GC7000UL online compiler refuses every shadow look-up (sampler2DShadow, sampler2DArrayShadow, samplerCubeShadow): src/shaderc/online/select.rs Op::Tex arm, Unsupported("an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is not selected yet"), so glsTextureTestUtil.cpp:411 reports "Failed to compile shader program". Host-reproduced at d0645e1ba with `GPU=vivante MODULE=gles3 tools/cts/host-deqp-run.sh dEQP-GLES3.functional.texture.shadow` (HOST-ONLY; compile outcomes are real): every texture.shadow case Fails at compile with that one refusal, bucketed by tools/cts/cts-refusals.py. The sampler half (7f58523dd) landed after the board image; the compiler half is the gc-shadow-compiler step of docs/notes/gc-shadow-compare.md.
+# issue: #24
+dEQP-GLES3.functional.texture.shadow.2d.*
+dEQP-GLES3.functional.texture.shadow.2d_array.*
+dEQP-GLES3.functional.texture.shadow.cube.*
