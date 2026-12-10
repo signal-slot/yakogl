@@ -381,7 +381,7 @@ expect "--only: the clippy rows stay --no-clippy's" '^left  clippy  .* \(clippy:
 expect "--only: counted apart" \
   ", $(printf '%s\n' "$only_left" | grep -c .) rows left out by --only '\\^run \+v3d" "$out"
 checks=$((checks + 1))
-! printf '%s\n' "$nc_out" | grep -qE ' \(--only\)$|left out by --only' ||
+! grep -qE ' \(--only\)$|left out by --only' <<<"$nc_out" ||
   { echo "FAIL without --only: a line names --only"; fails=$((fails + 1)); }
 # A MESA_V3D_TREE that is not a Mesa tree (no build-v3d) is a missing input:
 # one gap naming it, not three failing rows.
