@@ -1,0 +1,440 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# Splitting the `yakogl` crate into a workspace: the stages, each one pull request that keeps every gate build green
+
+The owner decided on 2026-12-10 to split the library along candidates B and
+C of `docs/notes/crate-split-study.md`: a `core` crate that breaks the
+cycles, then `shaderc`, `gl`, one crate per back end and a facade that keeps
+the name `yakogl`, and the Mali code generator as a crate of its own.
+Candidate D (no GPU feature in the shared layers) is not approved and is not
+part of any stage. This note fixes the conventions every stage follows and
+the order of the stages: what each moves, what becomes `pub`, how features,
+`host-test`, the mocks, build.rs and `cfg(mesa_reference)` are carried, what
+the gate needs, the memory and CPU each is expected to give, and the risks.
+
+## 1. Conventions for every stage
+
+### 1.1 A crate is the directory its code is in today
+
+Each new package's `Cargo.toml` is put in the directory that already holds
+the code (`src/mali/genxml/Cargo.toml`, later `src/gl/Cargo.toml`,
+`src/shaderc/Cargo.toml`, `src/pvr/Cargo.toml`, ...), with `[lib] path` set
+to the existing file. Files do not move, with two exceptions: the `core`
+crate, which collects files from several places (stages 2 and 3), and a test
+that has to stay with another crate (stage 1's genxml board test). So:
+
+- the generated files (`src/pvr/internal.rs`, `src/vivante/internal.rs`,
+  `src/mali/genxml/v10.rs`, `src/shaderc/online/mali/isa/v10.rs`, the snir
+  tables) keep their paths, and the gate's regenerate-and-compare rows do not
+  change;
+- an open pull request on a moved crate's file rebases with no conflict when
+  the file itself is unchanged;
+- every path that documents, comments, `include_str!`s and tools name stays
+  valid.
+
+`Cargo.toml` at the root stays the facade's manifest and the workspace's. A
+parent package never builds a nested package's files: its `mod` line is
+replaced by a re-export (`pub use yakogl_mali_genxml as genxml;`).
+
+### 1.2 Module paths and test names
+
+- A leaf crate (one whose files name nothing outside their directory, only
+  `super::`) has its `mod.rs` as the crate root. Its unit tests lose the
+  module prefix they had in the library binary (`mali::genxml::tests::x`
+  becomes `tests::x` in `yakogl-mali-genxml`); each stage that does this
+  lists the renames.
+- A layer crate (`gl`, `shaderc`, the back ends) gets a new `lib.rs` next to
+  its `mod.rs` that declares the old module, `#[path = "mod.rs"] pub mod gl;`,
+  and imports the other crates under the names its files use
+  (`pub use yakogl_core::{util, backend, osal};`,
+  `pub use yakogl_shaderc::shaderc;`). The files keep their `crate::gl::...`,
+  `crate::util::...` paths byte for byte, and the unit tests keep their full
+  names (`gl::draw::tests::x`); only the binary they are in changes. This was
+  checked on a scratch workspace with cargo 1.100.1: a test in
+  `inner/gl/draw.rs` of such a crate lists as `gl::draw::tests::t`, and
+  `crate::gl::draw::one()` resolves inside it.
+- The facade re-exports every old top-level module (`pub use
+  yakogl_gl::gl;`, ...), so `yakogl::gl::...`, `yakogl::mali::genxml::...`
+  and the C symbols are what they were for `capi/`, `tests/`, the examples
+  and the tools.
+
+### 1.3 Visibility
+
+An item used across a new boundary becomes `pub`; nothing else changes
+visibility. Each stage's pull request lists them. An item that is internal
+(used by another crate of the library, not meant for an application) is
+marked `#[doc(hidden)]`; where a group of them is internal, it goes into a
+`#[doc(hidden)] pub mod __private` of the crate rather than widening the
+module it lives in. The list is the compiler's: a stage makes the move,
+builds every feature set, and makes `pub` exactly what the errors name.
+
+### 1.4 Features
+
+Each crate declares the features its code reads (the `cfg(feature = ...)`
+grep of its directory), with the same names, and the facade forwards each
+of its features to every crate that reads it:
+
+```toml
+gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "yakogl-gl/gpu-mali",
+            "dep:yakogl-mali", "dep:yakogl-shaderc-mali"]
+```
+
+A crate that reads no feature is a `dep:` of the feature that needs it (stage
+1). The back-end crates are optional dependencies of the facade, taken by
+their GPU's feature. The rules of `src/lib.rs` (exactly one GPU, a shader
+back end, the V3D and Mali refusals) move to `core`, the lowest crate that
+reads every feature they name, so every build still stops with the same
+sentence. Feature unification is per build and every product build names one
+package (`-p yakogl-capi`), as the workspace header of `Cargo.toml` already
+arranges.
+
+### 1.5 `host-test`, the mocks, build.rs, `cfg(mesa_reference)`
+
+- `host-test` is a feature of every crate that reads it, forwarded by the
+  facade. Each crate root repeats
+  `#![cfg_attr(any(not(feature = "host-test"), target_os = "none"), no_std)]`
+  (a leaf crate that reads no feature: `#![cfg_attr(not(test), no_std)]`).
+  The compile-time refusals (`host-test` on a bare-metal target, unit tests
+  without `host-test`) go to `core`.
+- `g_backend`: declared in `core`, defined where the GPU is known. Under
+  `host-test` it is defined in `core`, null, as today; in every other build
+  `core` declares it `extern` (`unsafe extern "C" { static mut g_backend:
+  *const YakoglBackend; }`) and the facade defines it `#[no_mangle]` with the
+  GPU's table, which is the symbol C code already reads. `g_shaderc` the
+  same way: its three candidates (offline, online, precompiled) are all in
+  `shaderc`, so it may also be defined there; which of the two is the
+  owner's call (section 4).
+- `testutil` (2,838 lines: the mock back ends, `TestGl`): its mocks name
+  `GlContext`, so it cannot be a crate below `gl`, and a test-support crate
+  above `gl` that `gl`'s own tests use would put two copies of `gl` in one
+  unit-test binary (a dev-dependency cycle: two sets of globals, two
+  `GlContext` types). It stays a module of `gl`, compiled under
+  `cfg(any(test, feature = "testutil"))` as `#[doc(hidden)] pub mod
+  testutil`; a back-end crate's tests take `yakogl-gl` as a dev-dependency
+  with `features = ["testutil"]`. The few mocks that need only `core` types
+  (the heap constants, the recorded memory events) move to `core` under the
+  same pattern if `shaderc`'s tests need them.
+- build.rs: each part goes to the crate that compiles the code it serves.
+  The V3D's QPU packer (Mesa's C) to `src/v3d/build.rs`, the PowerVR's
+  csbgen wrappers to `src/pvr/build.rs`, `precompiled_table()` to
+  `src/shaderc/build.rs` (it writes `shaderc::precompiled::table`). The
+  `cargo:rustc-link-lib` lines then come from those crates, and the final
+  link takes them as before.
+- `cfg(mesa_reference)` is read in `src/lib.rs`, `pvr`, `shaderc`,
+  `shaderc::online`, `online::powervr`, `online::vivante` and `vivante`. It
+  is a build-script cfg (`mesa-reference-table`, or `host-test` without
+  `no-shader-table`), so each crate that reads it needs the same build-script
+  function. It is one shared file that each of those build scripts
+  `include!`s, so the rule exists once; the alternative, a `cfg(any(...))`
+  written out at each use, repeats the rule about 40 times and is not
+  proposed.
+
+### 1.6 The gate
+
+- `cargo test --features F` in the root builds the default member only (the
+  facade). A crate's unit tests run only in a row that names it (`-p`). Each
+  stage adds the rows for its crates' unit tests in the scopes of the
+  directories it moves, and their clippy rows (nightly, like every clippy
+  row).
+- Per-file machinery: `declared_tests` (tools/check.sh) leaves out the files
+  of a directory with its own `Cargo.toml` (stage 1), so a `tests_as_declared`
+  row names one binary's tests. `tools/check_live_tests.py` reads the root
+  `Cargo.toml`'s features; a `dep:` entry turns on no feature (stage 1), and
+  a crate's own tests are under `src/`, never a `tests/` target, so its
+  reading of `tests/` is unchanged. `tools/check_tests_reach.py` reads only
+  `tests/`. `tools/check_scope_readers.py` does not read `-p` rows or `--lib`
+  rows (their sources are under `src/`, which the scope map sends to the
+  GPU's rows or to every row). The reads record (`tools/check_reads.py`)
+  takes the dep-info of every `path+` package and treats any new
+  `Cargo.toml` as a wide path, so it needs no change.
+- From stage 4 on, a crate that reads GPU features has unit tests that
+  differ per feature set, as the library's do today. Their rows are the
+  whole-suite rows' companions: one row per feature set that today has a
+  `--lib` row, running `cargo test -p <crate>... --lib` with the facade's
+  feature set spelled per crate. Whether they join the whole-suite row's
+  cargo invocation (one build directory, shared units) or get rows of their
+  own (`cargo_build` puts a different `-p` list in a different target
+  directory, so the lower crates would be compiled again there) is decided
+  in stage 4 by measuring both on one feature set; `live_test_targets`
+  gives up on any row with `-p` today and would have to learn the library's
+  package list for the first form.
+- Compiler slots: `tools/check_rustc_slot.py` books a whole slot (3 GiB) for
+  every crate and unit-test rustc. The booking stays until a stage has made
+  every library rustc of a feature set smaller; the last stage measures the
+  peaks per crate and sets the booking from them (the wrapper knows the
+  crate name), as a design change of its own.
+
+### 1.7 The expected effect, read against the gate's directories
+
+The study's memory model (section 4 there) holds for one rustc and is used
+below. Its CPU model counted a crate once per distinct value of the features
+it reads, across the 36 feature sets. The gate does not share units across
+feature sets: `cargo_build` in tools/check.sh gives every build (kind,
+profile, features, packages, target) its own target directory (issue
+#25313), so a crate that reads fewer features is still compiled once per
+directory. In the gate as it is configured the split therefore gives:
+
+- memory: the largest rustc of each feature set falls (the numbers below),
+  which is what lets more compilers run at once on a runner;
+- wall time: the crates of one feature set compile in parallel where today
+  one rustc's serial front end holds about half the build's wall time (study,
+  2.3), and each crate's unit-test binary starts when its dependencies have
+  their metadata;
+- CPU on a cold build: about the same as today, a little more for the
+  generic code each crate instantiates again (study, 2.4);
+- CPU on a warm cache (a pull request on a runner whose cache has main's
+  units): only the changed crate and the crates above it are compiled, so a
+  change under `src/mali/` no longer recompiles the compiler's front end or
+  `gl`.
+
+The study's -22% to -28% of compile CPU comes only with target directories
+shared across feature sets, which cargo's per-directory lock is why the
+gate stopped doing (section 4).
+
+## 2. The stages
+
+Each stage is one pull request. It keeps every build of the gate green and
+every test: a test that moves keeps its name or the pull request lists the
+rename, and the test-name lists (`cargo test -- --list`) of every feature set
+before and after are compared in the pull request. The order makes each
+stage useful on its own and keeps the later ones cheap to rebase: the moves
+that touch many files (the `core` cycle-breakers) come before the crates
+that only add a manifest and a `lib.rs`.
+
+### Stage 1: the workspace's first library crates, the two clean cuts
+
+- Moves: `src/shaderc/online/mali/isa/` becomes `yakogl-mali-isa`,
+  `src/mali/genxml/` becomes `yakogl-mali-genxml` (study 3.4: no path out of
+  either, no feature). Their manifests are in place, `[lib] path = "mod.rs"`,
+  `#![cfg_attr(not(test), no_std)]` at the root; `gpu-mali` takes them
+  (`dep:`); the parents re-export them under the old names. The genxml board
+  test reads `crate::mali::trace`, so it moves to
+  `src/mali/genxml_board_tests.rs`, a test module of `mali` in the library.
+  The genxml tests that read the vendored XML and run the generator found
+  the repository through `CARGO_MANIFEST_DIR`; they take the root three
+  levels up (`repo_root()`).
+- `pub`: none. Test renames: `shaderc::online::mali::isa::tests::*` to
+  `tests::*` of `yakogl-mali-isa`, `mali::genxml::{tests, mesa_tests}::*` to
+  `{tests, mesa_tests}::*` of `yakogl-mali-genxml`,
+  `mali::genxml::board_tests::*` to `mali::genxml_board_tests::*`.
+- Features: `gpu-mali = ["dep:yakogl-mali-isa", "dep:yakogl-mali-genxml"]`.
+- host-test, mocks, build.rs, `mesa_reference`: none read by these crates.
+- Gate: the Mali lib row (`mali_lib_tests`) also runs each package found
+  under `MALI_TEST_SOURCES` (`-p <name> --lib`), its tests declared by the
+  package's directory; `declared_tests` leaves nested packages out of a
+  directory source; a clippy row for the two crates;
+  `tools/check_live_tests.py` reads a `dep:` entry as no feature (before, a
+  feature with a `dep:` made it unable to tell, which would have built all
+  907 empty `tests/` targets in every Mali row).
+- Effect: the study's prototype of exactly this cut, on the Mali set: rlib
+  peak -241 MiB (-9%), unit test -356 MiB (-8%), CPU within the noise; the
+  two crates' unit tests are 317 and 388 MiB. No slot changes (4.2 GiB is
+  still above 3 GiB). Its value is the conventions and the gate machinery
+  every later stage needs, on a cut with no `pub` and no feature change.
+
+### Stage 2: `yakogl-core`, the leaves
+
+- Moves (into `src/core/`, a new directory, `git mv`): `gl/consts.rs`,
+  `gl/types.rs`, `util.rs`, `msaa_store.rs`, `osal/render.rs` (none names
+  anything outside itself today), with `core`'s `lib.rs`. The library
+  re-exports them under their old paths (`pub use yakogl_core::util;`;
+  `gl/mod.rs`'s `pub mod consts;` becomes `pub use yakogl_core::gl_consts
+  as consts;`). `util.rs`'s `#[path]` to driver/rust/src/errno_numbers.rs
+  gains one `../`.
+- `pub`: what the facade's files name of them that is `pub(crate)` today.
+- Features: `osal-zephyr` only (`util::ERRNO`), forwarded.
+- Gate: `core`'s unit tests (few) run in every feature set's whole-suite
+  row's companion (1.6); the scope map gives `src/core/` to every row, as
+  the moved files had.
+- Effect: under 0.1 GiB per rustc; the value is that every later crate can
+  depend on `core` and the enums are no longer part of the cycle.
+
+### Stage 3: `yakogl-core`, the cycle-breakers
+
+- Moves, into `core`: the backend contract (`backend.rs`, `YakoglBackend`,
+  `GlesDraw`, the per-GPU constants it re-exports: `FRAGMENT_HIGHP`,
+  `GLES_VS_TEX_UNITS`, `GLES_MAX_TARGETS`, ...), the shader interface
+  (`ShcShader`, `ShcBackend`, `SHC_*`, `release_shader`, from
+  `shaderc/mod.rs`), the GL limits of `gl::context` that the compiler and the
+  back ends read (`MAX_VARYING_VECTORS`, `MAX_*_UNIFORM_VECTORS`,
+  `CAP_SAMPLERS`, ...), the extension list of `gl::state`
+  (`EXTENSION_NAMES`, `advertises`), the OSAL's Rust half (`osal/mod.rs`,
+  `osal/mali.rs`; the C files stay in `src/osal/`), `draw_steps`,
+  `ds_retention`, `target_key`, `msaa_hw`, `abi_layout`. The constants and
+  test knobs the compiler and `gl` read from the back ends
+  (`vivante::regs::GC_NUM_CONSTANTS`, `vivante::knobs_lane_z`,
+  `vivante::backend::READS_LANE_Z_LITERALS`, `LINE_WIDTH_RANGE`,
+  `mali::backend::POINT_SIZE_MAX`, the PowerVR's target-key and MRT layout
+  helpers, the GC7000's 128-bit companions: study 3.2, edges 2 and 5) move
+  to `core::gpu::<gpu>` and the back ends re-export them, so their files
+  keep their paths. `g_backend` is declared in `core` (1.5) and defined in
+  the facade. The OSAL's `#[macro_export]` macros (`glog!`, `glog_once!`)
+  already name `$crate::util` and `$crate::osal`, which are `core`'s; each
+  root re-exports them (`pub use yakogl_core::{glog, glog_once};`) so the
+  `crate::glog!` calls resolve unchanged.
+- `pub`: the moved items that are `pub(crate)` today, doc-hidden.
+- Features: `core` reads every GPU feature, `report-es2`, `test-knobs`,
+  `msaa-fbo`, `color-buffer-float`, `pvr-instance-divisor`, `host-test`.
+- host-test: the null `g_backend` and the compile-time refusals move here.
+- Gate: as stage 2. The ABI checks (`src/abi_layout.rs`, the C side
+  `abi_layout_check.c`) run where the layouts now are.
+- Effect: 20,000 to 30,000 lines out of every library rustc, about 0.15 to
+  0.2 GiB off each peak; after it `shaderc` reaches only `core`.
+
+### Stage 4: `yakogl-shaderc`
+
+- Moves: `src/shaderc/` (the table, link, record keys, the precompiled tier,
+  the online compiler with every code generator) becomes a crate in place,
+  with `src/shaderc/lib.rs` (1.2) and `src/shaderc/build.rs`
+  (`precompiled_table`, `mesa_reference`). The tests of
+  `shaderc::precompiled` that call the GL entry points move to the facade's
+  unit tests (named in the pull request).
+- `pub`: what `gl`, the back ends and the facade name of `shaderc` that is
+  `pub(crate)` (79 `pub(crate)` items in `shaderc` today; the list is the
+  compiler's). `gl::tf_capture` keeps calling the evaluator directly (`gl`
+  is above `shaderc`), so `online::{ir, eval, lower, store, arena, fmath}`
+  are part of it.
+- Features: `shaderc` reads the GPU features, `report-es2`,
+  `shaderc-online`, `precompiled-shaders`, `no-shader-table`,
+  `mesa-reference-table`, `host-test`, `color-buffer-float`.
+- Gate: the compiler's unit tests (22,000 lines of the front end, the
+  code generators') run per feature set (1.6, decided here by measurement);
+  the Mali row's `shaderc::online::mali::` tests keep their names (1.2) but
+  are in `yakogl-shaderc`'s binary: the row groups `MALI_TEST_SOURCES` by
+  the package that holds each entry (the nearest `Cargo.toml` above it)
+  and runs one `--lib` binary per package with that package's entries,
+  which generalises stage 1's rule (packages below an entry); and
+  `tools/mali/known-failures.txt`'s lines name the new binary.
+- Effect (study, candidate A): the largest rustc of the PowerVR, GC7000 and
+  V3D sets becomes `shaderc`'s unit test at about 1.6 GiB (V3D 1.9) and the
+  library's at about 1.7 GiB, from 2.6 to 3.0; the Mali's is `shaderc` at
+  about 3.3 GiB. `gl` and the back end compile in parallel with `shaderc`'s
+  unit test.
+
+### Stage 5: `yakogl-shaderc-mali` (candidate C)
+
+- Moves: `src/shaderc/online/mali/` (234,663 lines, `snir` included; the
+  `isa` crate of stage 1 becomes its dependency) into a crate above
+  `shaderc`. First, in the same pull request, the front end's direct calls
+  into the Mali code generator (`online::backend`, the
+  `MAT_TIMES_VEC_ORDER` constant and the other `cfg(feature = "gpu-mali")`
+  references of `shaderc::online`) become calls through a table of function
+  pointers that `shaderc` declares and the Mali crate defines (the same
+  `extern` symbol pattern as `g_backend`, 1.5). Not generics: a generic
+  entry instantiated in the facade would compile the code generator in the
+  facade's rustc and undo the cut (risk 3.2).
+- `pub`: the front end's IR and pass entry points the code generator uses
+  (50 files reach `shaderc::online`; study 3.2, edge 8), doc-hidden, and
+  `online::powervr::{unroll, abi}`.
+- Features: `gpu-mali` takes it (`dep:`), `mali-shader-nir` is forwarded to
+  it.
+- Gate: `MALI_TEST_SOURCES`' `src/shaderc/online/mali` entry is a package
+  directory and runs as its own binary (stage 1's rule); the known-failures
+  list names the binary.
+- Effect: the Mali's largest rustc about 2.4 GiB (study, candidate C),
+  under the 3 GiB slot for the first time; the Mali code generator's 58,420
+  test lines build in their own binary.
+
+### Stage 6: `yakogl-gl`
+
+- Moves: `src/gl/` in place, `src/gl/lib.rs` (1.2), `testutil` into it
+  (1.5). Its tests that use a real back end (`gl -> vivante` in 5 test files,
+  `-> pvr` in 2; study 4) move to the back end's crate as dev-dependency
+  tests, or to the facade's.
+- `pub`: what the back ends and the facade name (112 `pub(crate)` in `gl`
+  today; the compiler's list), and `testutil` behind its feature.
+- Features: the GPU features, `report-es2`, `msaa-fbo`, `test-knobs`,
+  `color-buffer-float`, `host-test`, `shaderc-online`.
+- Effect (candidate B): `gl`'s unit test about 1.5 GiB; `gl` and each back
+  end compile in parallel.
+
+### Stage 7: one crate per back end (7a PowerVR, 7b GC7000, 7c V3D, 7d Mali)
+
+- Moves: `src/pvr/`, `src/vivante/`, `src/v3d/`, `src/mali/` in place, each
+  with its `lib.rs` and its part of build.rs (1.5). Four pull requests, in
+  any order, independent of each other.
+- `pub`: what the facade names (the tables `yakogl_backend_*` and the
+  `#[no_mangle]` entry points keep their names; `#[no_mangle]` works the
+  same in any crate of the final link).
+- Features: the back end's GPU feature (forwarded), its own
+  (`vivante-depth-guard`, `vivante-st`, `pvr-instance-divisor`,
+  `mali-shader-nir`), `test-knobs`, `msaa-fbo`, `host-test`.
+- Gate: the back end's unit tests run in its GPU's rows; the C archive
+  rows (`no test knob`, `no Mesa reference`, `no table`) read the
+  archives, which LTO still makes one object, and their dep-info check
+  (`RELEASE_KEY_PATHS` already holds `src` and every `Cargo.toml`).
+- Effect: each back end's rustc is its own; the facade is small.
+
+### Stage 8: the facade, and the booking
+
+- `src/lib.rs` holds the re-exports, the definitions of `g_backend` (and
+  `g_shaderc` if the owner puts it here) and nothing else. The compiler
+  slots are re-measured per crate class and the booking set from the
+  measurement (1.6).
+
+## 3. Risks
+
+### 3.1 Cross-crate inlining in the test profile
+
+`[profile.test]` has no LTO, so a call into another crate is inlined only
+when the callee is generic or `#[inline]`. The hot calls between layers are
+already through function pointers (`g_backend`, `g_shaderc`, the
+`ShcBackend` entries) and are not inlined today either. The ones that are
+not: `gl::tf_capture` into the evaluator (stage 4), the small accessors of
+`core` the back ends call per draw (`util`, `backend` helpers; stage 3). The
+test run times of the compiler-heavy rows (docs/ci.md, 3.4) are compared
+before and after stages 3 and 4; a measured slowdown is fixed by `#[inline]`
+on the named function, not by a profile change. The release archives
+(`lto = true`, `codegen-units = 1`) inline across crates as today.
+
+### 3.2 Generics
+
+A generic function is compiled in the crate that instantiates it. A third of
+today's LLVM IR is library generics over yakogl types (study 2.4); after the
+split each crate instantiates its own, so the sum of the crates' CPU is
+above today's single crate. A generic entry point of a low crate
+instantiated by a high one moves that compile up (stage 5 uses function
+pointers for this reason).
+
+### 3.3 Compile time
+
+Each crate adds a fixed cost (metadata, its own codegen units, its own LTO
+step in the test profile's thin local LTO), and the per-directory target
+layout of the gate means no unit is shared across feature sets (1.7). Each
+stage's pull request reports the Mali set's and one other set's rlib and
+unit-test CPU and peak before and after, by the study's method.
+
+### 3.4 no_std and the C ABI
+
+- Each crate root carries the no_std attribute (1.5); the bare-metal rows
+  (`cargo clippy -p yakogl --target aarch64-unknown-none`, the five
+  `TARGET_CONFIGS`) check every crate a product build takes.
+- `yakogl-capi` depends on the facade only. The C symbols are
+  `#[no_mangle]` items wherever they live; a staticlib exports those of
+  every crate it links. Each stage compares the global symbol list of a
+  release `yakogl-capi` archive for its GPU before and after (stage 1: the
+  Mali archive for `aarch64-unknown-none`).
+- `capi/assemble.cmake` needs one LTO object (`release`, `dev-lto`); the
+  number of crates does not change that.
+- Zephyr builds go through `yakogl-capi` with `-p` (driver/zephyr names only
+  the driver crate), so they see the feature plumbing and nothing else.
+  `Cargo.lock` gains each new path package and is committed with it.
+
+## 4. Open questions for the owner
+
+1. `g_shaderc`: defined in the facade with `g_backend` (the decision's
+   wording), or in `shaderc`, where its three candidates are (1.5)?
+2. The test renames of leaf crates (1.2, stage 1): acceptable as listed in
+   each stage, or should a leaf crate also rebuild its old module path in a
+   `lib.rs`, as the layer crates do, so its tests keep their full names?
+3. Sharing units across feature sets (1.7): the study's CPU saving needs
+   target directories shared by builds whose lower crates have the same
+   features. The gate split them because cargo locks a directory per build.
+   Whether cargo's newer build-directory layout or locking allows sharing
+   again is outside this plan; it decides whether the split also saves gate
+   CPU or only memory and wall time.
+4. The unit-test rows of the feature-reading crates (1.6): part of the
+   whole-suite row's cargo invocation, or rows of their own; decided in
+   stage 4 by measurement unless the owner prefers one.
+5. `core`'s directory: `src/core/` (stage 2) is proposed here; it is the one
+   new directory of the plan.
