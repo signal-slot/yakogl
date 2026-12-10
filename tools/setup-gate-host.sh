@@ -627,8 +627,8 @@ check_pvr_fw_blob() {
 # The capture_spm_load of the Mesa build PCO_SHC came from, which check.sh's
 # "gen tools/pco_shc/spm_load == gen_spm_load.py capture" row regenerates the
 # partial render's load shader with and compares byte for byte; without a
-# program the row is a gap naming the build. Printed the way check.sh resolves
-# one (spm_load_capture): the PCO_SPM_LOAD_CAPTURE variable, then beside the
+# program the row is a gap naming the build. Printed the way
+# tools/gate/rows/pvr-spm-load.sh resolves one (--capture): the PCO_SPM_LOAD_CAPTURE variable, then beside the
 # resolved PCO_SHC (the tools/README.md form: PCO_SHC in the build directory,
 # or a link into it), then the deps layout's Mesa tree at <PCO_SHC's
 # directory>.src. A host prepared before tools/cts/deps.toml's entry has

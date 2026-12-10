@@ -22,3 +22,15 @@ scope: licence tools
 
 paths: host-replay.sh
 scope: samples
+
+paths: v3d71-*
+scope: v3d71
+
+paths: vivante-*
+scope: vivante
+
+paths: drivers-*
+scope: drivers
+
+paths: tools-*
+scope: tools
