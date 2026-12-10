@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
 
 # The gate's arguments, on this tree (nothing is built).
 def gate_args(*args, mode=None):
-    env = dict(os.environ)
+    env = dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=GATE_ROOT)
     env.pop("YAKOGL_CHECK_EMPTY_TARGETS", None)
     if mode:
         env["YAKOGL_CHECK_EMPTY_TARGETS"] = mode
@@ -153,9 +153,12 @@ def gate_args(*args, mode=None):
     return out.returncode, lines
 
 
-real = sorted(live.targets(ROOT))
+# The tree check.sh reads is a fixture (tools/testdata/check_live_tests/): the
+# live tests/ grows by itself, and a test added there must not move this check.
+GATE_ROOT = os.path.join(HERE, "testdata", "check_live_tests")
+real = sorted(live.targets(GATE_ROOT))
 for feats in ("host-test,gpu-vivante,shaderc-online", "host-test,gpu-powervr"):
-    names, gone = live.split(ROOT, feats, False)
+    names, gone = live.split(GATE_ROOT, feats, False)
     head = ["--no-default-features", "--features", feats]
     rc, got = gate_args(*head)
     want = head + ["--lib"] + [x for t in names for x in ("--test", t)]
@@ -168,11 +171,11 @@ for feats in ("host-test,gpu-vivante,shaderc-online", "host-test,gpu-powervr"):
     rc, got = gate_args(*head, mode="prove")
     check("check.sh, prove: the arguments as given", got[:3], head)
     check("check.sh, prove: the empty targets are named", got[3:], ["prove: " + " ".join(gone) + " "] if gone else [])
-    check("live and empty are the targets of tests/", sorted(names + gone), real)
+    check("live and empty are the targets of the fixture tests/", sorted(names + gone), real)
 # This tree has feature-gated tests: a reading that left none out would pass
 # every check above while the rows built everything.
-check("this tree: a GPU's row leaves targets out",
-      len(live.split(ROOT, "host-test,gpu-powervr", False)[1]) > 0, True)
+check("fixture tree: a GPU's row leaves targets out",
+      len(live.split(GATE_ROOT, "host-test,gpu-powervr", False)[1]) > 0, True)
 # a row that names its package, its targets or every feature is left alone
 for row in (["-p", "yakogl-tools"],
             ["--no-default-features", "--features", "host-test,gpu-powervr", "--test", "sha256"],
