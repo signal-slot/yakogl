@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Self-test of tools/env/gate-warm-check.sh on the fixtures of
-# tools/testdata/gate_warm_check/, with GAMMA as the entry the environment
-# step builds: a warm layout (exit 0, one line); GAMMA missing (an image
-# older than the entry: a warning, exit 0); BETA missing (nothing builds it:
-# an error, exit 1); no layout at all; an ENTRY that is no board-less entry
-# and no deps.toml (exit 2).
+# tools/testdata/gate_warm_check/, where deps.toml marks GAMMA job_built (the
+# entry the environment step builds): a warm layout (exit 0, one line); GAMMA
+# missing (an image older than the entry: a warning, exit 0); BETA missing
+# (nothing builds it: an error, exit 1); no layout at all; an ENTRY that is
+# no board-less entry and no deps.toml (exit 2); with --base-toml, an entry
+# the change adds or moves told from the image's fault; and gate.yml reading
+# the marks from the tree, never a list of its own.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 check_sh=$here/gate-warm-check.sh
@@ -23,10 +25,9 @@ has() { # <what> <expected substring> <text>
 hasnt() { # <what> <unwanted substring> <text>
   case "$3" in *"$2"*) bad "$1: did not want '$2' in:" "$3" ;; *) ok "$1" ;; esac
 }
-run() { # <layout> [deps.toml [ENTRY...]]: sets out, rc, sum
+run() { # <layout> [deps.toml [ARG...]]: sets out, rc, sum
   local layout=$1 toml=${2-$fix/deps.toml}
   shift; [ $# -gt 0 ] && shift
-  [ $# -gt 0 ] || set -- GAMMA
   : > "$tmp/summary.md"
   out=$(env -u CCFARM_DEPS_DIR CONNECTED_DEPS_DIR="$layout" DEPS_TOML="$toml" \
     GITHUB_STEP_SUMMARY="$tmp/summary.md" "$check_sh" "$@" 2>&1)
@@ -92,7 +93,8 @@ run "$tmp/nowhere"
   bad "no layout: wanted three ::error:: lines" "$out"
 has "no layout: one built in the job" "1 of 5 entries are missing" "$out"
 
-# 6. an ENTRY that is not a board-less entry: exit 2
+# 6. an ENTRY that is not a board-less entry: exit 2 (a workflow file from
+# before the marks passes its list as ENTRY...)
 run "$tmp/warm" "$fix/deps.toml" GAMMA NOSUCH BOARD_ONLY
 [ "$rc" = 2 ] && ok "bad ENTRY: exit 2" || bad "bad ENTRY: exit $rc, wanted 2" "$out"
 has "bad ENTRY: named" "NOSUCH BOARD_ONLY: not a board-less entry" "$out"
@@ -102,16 +104,59 @@ run "$tmp/warm" "$tmp/no-such/deps.toml"
 [ "$rc" = 2 ] && ok "no deps.toml: exit 2" || bad "no deps.toml: exit $rc, wanted 2" "$out"
 has "no deps.toml: says so" "no readable deps.toml at $tmp/no-such/deps.toml" "$out"
 
-# 8. the real deps.toml takes the list gate.yml passes (every name a board-less entry)
-list=$(sed -n 's/^ *GATE_STEP_BUILDS: *//p' "$here/../../.github/workflows/gate.yml" | tr -d '"')
-if [ -z "$list" ]; then
-  bad "gate.yml: no GATE_STEP_BUILDS line"
-else
-  # shellcheck disable=SC2086  # the list is words
-  run "$tmp/warm" "$here/../cts/deps.toml" $list
-  [ "$rc" != 2 ] && ok "gate.yml's GATE_STEP_BUILDS are board-less entries of deps.toml" ||
-    bad "gate.yml's GATE_STEP_BUILDS: exit 2" "$out"
-fi
+# 8. ENTRY... are job-built too: BETA named (a workflow file's own list) is a warning
+layout named
+rm "$tmp/named/beta/bin/beta"
+run "$tmp/named" "$fix/deps.toml" BETA
+[ "$rc" = 0 ] && ok "named ENTRY: exit 0 (built in the job)" || bad "named ENTRY: exit $rc, wanted 0" "$out"
+has "named ENTRY: BETA a warning" "::warning title=gate image older than its entries::BETA" "$out"
+
+# 9. --base-toml: BETA, which the change adds and nothing builds, is the change's
+# to fix (exit 1, named as such); GAMMA, added and marked, stays a warning
+layout added
+rm "$tmp/added/beta/bin/beta" "$tmp/added/gamma/ready"
+run "$tmp/added" "$fix/deps.toml" --base-toml "$fix/base-deps.toml"
+[ "$rc" = 1 ] && ok "added: exit 1" || bad "added: exit $rc, wanted 1" "$out"
+has "added: ::error:: names BETA as the change's" \
+  "::error title=entry the image lacks::BETA is added by this change" "$out"
+has "added: says to mark it" "Mark each \`job_built = true\`" "$out"
+hasnt "added: not the image's fault" "the image's fault" "$out"
+has "added: GAMMA (marked) a warning" "::warning title=gate image older than its entries::GAMMA" "$out"
+has "added: step summary lists BETA" "- \`BETA\`: \`$tmp/added/beta/bin/beta\`" "$sum"
+# an entry the change moves to a new marker counts as the change's too
+layout moved
+rm "$tmp/moved/alpha/ready"
+run "$tmp/moved" "$fix/deps.toml" --base-toml "$fix/base-deps.toml"
+[ "$rc" = 1 ] && has "moved: ALPHA (a new marker) is the change's" \
+  "::error title=entry the image lacks::ALPHA" "$out" || bad "moved: exit $rc, wanted 1" "$out"
+# an entry the base has at the same marker is the image's fault
+layout same
+rm "$tmp/same/beta/bin/beta"
+run "$tmp/same" "$fix/deps.toml" --base-toml "$fix/deps.toml"
+[ "$rc" = 1 ] && has "same marker in the base: the image's fault" \
+  "::error title=cold gate machine::BETA" "$out" || bad "same: exit $rc, wanted 1" "$out"
+# a warm layout passes with a base too, and an unreadable base is exit 2
+run "$tmp/warm" "$fix/deps.toml" --base-toml "$fix/base-deps.toml"
+[ "$rc" = 0 ] && ok "warm with a base: exit 0" || bad "warm with a base: exit $rc" "$out"
+run "$tmp/warm" "$fix/deps.toml" --base-toml "$tmp/no-such-base.toml"
+[ "$rc" = 2 ] && has "no base file: exit 2, says so" "--base-toml needs a readable file" "$out" ||
+  bad "no base file: exit $rc, wanted 2" "$out"
+
+# 10. gate.yml keeps no list of its own: its warm checks and builds read the
+# marks of the tree being tested (a workflow file older than the tree then
+# cannot disagree with it, Land #26259), and the real deps.toml's marks load
+gy=$here/../../.github/workflows/gate.yml
+gate=$(cat "$gy")
+hasnt "gate.yml: no GATE_STEP_BUILDS list" "GATE_STEP_BUILDS" "$gate"
+grep -q 'deps-env\.sh --build ' "$gy" && bad "gate.yml: a --build with its own names" "$(grep -n 'deps-env\.sh --build ' "$gy")" ||
+  ok "gate.yml: no --build with its own names"
+[ "$(grep -c 'tools/cts/deps-env\.sh --build-job$' "$gy")" -ge 2 ] &&
+  ok "gate.yml: check and image build the marked entries" || bad "gate.yml: wanted --build-job in check and image"
+grep -Eq 'tools/env/gate-warm-check\.sh( --base-toml "\$RUNNER_TEMP/base-deps\.toml")?$' "$gy" &&
+  ! grep -Eq 'gate-warm-check\.sh [^-]' "$gy" &&
+  ok "gate.yml: the warm check is given no list" || bad "gate.yml: the warm check is given a list" "$(grep -n gate-warm-check.sh "$gy")"
+run "$tmp/warm" "$here/../cts/deps.toml"
+[ "$rc" != 2 ] && ok "the real deps.toml's job_built marks load" || bad "the real deps.toml: exit 2" "$out"
 
 if [ "$fail" = 0 ]; then echo "gate_warm_check_selftest: PASS"; else echo "gate_warm_check_selftest: FAIL"; fi
 exit "$fail"

@@ -111,7 +111,7 @@ PY
 )
 check "MP2_QEMU unpacks exactly its pinned sources" "same" "$out"
 # UBOOT_V2023_10_SRC (the U-Boot source of the QEMU rows) is a gate entry:
-# --check has it, its build unpacks its one pinned tarball, gate.yml builds it,
+# --check has it, its build unpacks its one pinned tarball, the gate job builds it (job_built),
 # and the build scripts that read it fetch nothing themselves.
 out=$("$ENV_SH" --check 2>&1)
 check "--check has the UBOOT_V2023_10_SRC entry" "missing  UBOOT_V2023_10_SRC  $L/u-boot-v2023.10/Makefile" "$out"
@@ -125,10 +125,8 @@ pinned = [i["url"].rsplit("/", 1)[1] for i in d["inputs"]]
 used = re.findall(r"[\w.+-]+\.tar\.bz2", d["build"])
 if pinned != ["u-boot-2023.10.tar.bz2"] or used != pinned:
     bad.append(f"pinned {pinned} unpacked {used}")
-gate = (root / ".github/workflows/gate.yml").read_text()
-m = re.search(r'^\s*GATE_STEP_BUILDS:\s*"([^"]*)"', gate, re.M)
-if not m or d["name"] not in m.group(1).split():
-    bad.append("gate.yml does not build it")
+if d.get("job_built") is not True:
+    bad.append("not marked job_built (the gate job does not build it)")
 for s in ("driver/tools/uboot-mp2/qemu/build-uboot.sh", "driver/tools/mp2-standalone/qemu/build-uboot.sh"):
     t = (root / s).read_text()
     if re.search(r"git (clone|fetch)|curl |wget |https?://", t):
@@ -138,7 +136,7 @@ for s in ("driver/tools/uboot-mp2/qemu/build-uboot.sh", "driver/tools/mp2-standa
 print("; ".join(bad) or "same")
 PY
 )
-check "UBOOT_V2023_10_SRC unpacks its pinned tarball, gate.yml builds it, the build scripts never fetch" "same" "$out"
+check "UBOOT_V2023_10_SRC unpacks its pinned tarball, the gate job builds it, the build scripts never fetch" "same" "$out"
 # HOST_DEQP_CTS (host-deqp-run.sh's CTS): a board-set entry of its own
 # directory, marked by the target file host-deqp-run.sh checks, at the commit
 # DEQP_WORK and DEQP_GLES3_TEST_DIR pin, applying the patch cts-build.sh applies.
@@ -186,10 +184,9 @@ check "HOST_DEQP_CTS pins 93bca01 in its own directory, applies the yakogl targe
 out=$("$ENV_SH" --check 2>&1)
 check "--check has the DEQP_GLES2_TEST_DIR entry" "missing  DEQP_GLES2_TEST_DIR  $L/VK-GL-CTS-gles2-data/data/gles2/shaders/conditionals.test" "$out"
 check "--check has the DEQP_ES2_PROGRAMS entry" "missing  DEQP_ES2_PROGRAMS  $L/deqp-es2-programs-da11eb6b/index.tsv" "$out"
-out=$(python3 -I - "$HERE/deps.toml" "$HERE/../../.github/workflows/gate.yml" <<'PY' 2>&1
+out=$(python3 -I - "$HERE/deps.toml" <<'PY' 2>&1
 import re, sys, tomllib
 deps = {e["name"]: e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"]}
-gate = open(sys.argv[2]).read()
 pin = lambda e: set(re.findall(r"\b[0-9a-f]{40}\b", e["build"]))
 bad = []
 g2 = deps["DEQP_GLES2_TEST_DIR"]
@@ -201,17 +198,14 @@ if any(n != g2["name"] and e.get("path", "").split("/", 1)[0] == top for n, e in
 pr = deps["DEQP_ES2_PROGRAMS"]
 if pr.get("requires") != ["HOST_DEQP_CTS"] or "board" in pr:
     bad.append("DEQP_ES2_PROGRAMS: not a gate entry requiring HOST_DEQP_CTS")
-# gate.yml's environment step builds the job's GATE_STEP_BUILDS list
-# (`deps-env.sh --build $GATE_STEP_BUILDS`, the list the warm check reads too)
-m = re.search(r'^\s*GATE_STEP_BUILDS:\s*"([^"]*)"', gate, re.M)
-builds = set(m.group(1).split()) if m and re.search(r"deps-env\.sh --build \$GATE_STEP_BUILDS\b", gate) else set()
+# the gate job builds the entries marked job_built (`deps-env.sh --build-job`)
 for n in ("DEQP_GLES2_TEST_DIR", "DEQP_ES2_PROGRAMS"):
-    if n not in builds:
-        bad.append(f"gate.yml does not build {n}")
+    if deps[n].get("job_built") is not True:
+        bad.append(f"{n} is not marked job_built")
 print("; ".join(bad) or "same")
 PY
 )
-check "the dEQP-GLES2 corpora: pinned like DEQP_GLES3_TEST_DIR, in the gate's set, built by gate.yml" "same" "$out"
+check "the dEQP-GLES2 corpora: pinned like DEQP_GLES3_TEST_DIR, in the gate's set, built by the gate job" "same" "$out"
 out=$("$ENV_SH" nosuchboard 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "an unknown board exits 2" || bad "an unknown board: rc $rc"
 
@@ -286,6 +280,7 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 
 [[dep]]
 name = "G"
+job_built = true
 path = "g"
 marker = "g"
 build = 'mkdir -p "\$DEPS/g"'
@@ -352,6 +347,22 @@ out=$("$ENV_SH" --build NOSUCH 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "--build of an unknown entry exits 2" || bad "--build NOSUCH: rc $rc"
 out=$("$ENV_SH" --build W 2>&1); rc=$?
 [ "$rc" -eq 2 ] && check "a per-board entry needs a board" "per board" "$out" || bad "--build W: rc $rc"
+
+# --build-job builds the entries marked job_built (G) and nothing else
+rm -rf "$L/g"
+out=$("$ENV_SH" --build-job 2>&1); rc=$?
+[ "$rc" -eq 0 ] && check "--build-job builds the marked entry" "built    G  $L/g" "$out" || bad "--build-job: rc $rc: $out"
+absent "--build-job leaves an unmarked entry alone" "D" "$out"
+out=$("$ENV_SH" --build-job am62p 2>&1); rc=$?
+[ "$rc" -eq 2 ] && ok "--build-job takes no board" || bad "--build-job am62p: rc $rc"
+# job_built only on a board-less entry with a build
+for bad_entry in 'board = "*"
+build = "true"' 'note = "no build"' ; do
+  printf '[[dep]]\nname = "J"\njob_built = true\npath = "j"\nmarker = "j"\n%s\n' "$bad_entry" > "$T/job.toml"
+  out=$(DEPS_TOML=$T/job.toml "$ENV_SH" --check 2>&1); rc=$?
+  [ "$rc" -eq 2 ] && check "job_built refused: ${bad_entry%%$'\n'*}" "job_built needs a board-less entry with a build" "$out" ||
+    bad "job_built with ${bad_entry%%$'\n'*}: rc $rc: $out"
+done
 
 out=$(BOARD_NAME=am62p "$ENV_SH" --build-missing am62p 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "--build-missing exits 1 while an entry cannot be made" || bad "--build-missing: rc $rc"

@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 TOML = Path(os.environ.get("DEPS_TOML") or HERE / "deps.toml")
 KEYS = {"name", "aliases", "path", "command", "marker", "board", "create", "requires",
-        "build", "note", "inputs", "packages", "rustup_target"}
+        "build", "note", "inputs", "packages", "rustup_target", "job_built"}
 INPUT_KEYS = {"url", "sha256", "sha256_from"}
 FAMILIES = ("apt", "portage", "brew")
 # Seconds before the second, third and fourth try of a download that was cut.
@@ -75,6 +75,11 @@ def load():
                 die(f"{TOML}: {name}: an input needs a url and one of sha256, sha256_from")
         if bad := set(d.get("packages", {})) - set(FAMILIES):
             die(f"{TOML}: {name}: unknown package family {sorted(bad)}")
+        if "job_built" in d:
+            if d["job_built"] is not True:
+                die(f"{TOML}: {name}: job_built is true or absent")
+            if "board" in d or "build" not in d:
+                die(f"{TOML}: {name}: job_built needs a board-less entry with a build")
     by_name = {d["name"]: d for d in deps}
     for d in deps:
         for r in d.get("requires", []):
@@ -102,6 +107,12 @@ def layout():
     home = Path.home() / HOME_LAYOUT
     old = Path.home() / OLD_HOME_LAYOUT
     return old if not home.is_dir() and old.is_dir() else home
+
+
+def job_built(deps):
+    """The entries the gate job builds when its machine lacks them (`job_built
+    = true`): `--build-job`'s set and the warm check's (gate-warm-check.sh)."""
+    return [d for d in deps if d.get("job_built")]
 
 
 def in_set(d, board):
@@ -296,6 +307,8 @@ def main(argv):
             mode = "build"
         elif a == "--build-missing":
             mode = "build-missing"
+        elif a == "--build-job":
+            mode = "build-job"
         elif a == "--packages":
             mode = "packages"
             if not args:
@@ -338,7 +351,7 @@ def main(argv):
     if mode == "layout":
         print(deps)
         return 0
-    if mode in ("build", "build-missing"):
+    if mode in ("build", "build-missing", "build-job"):
         deps.mkdir(parents=True, exist_ok=True)
     elif not deps.is_dir():
         die(f"no dependency layout at {deps} on {socket.gethostname()}", 1)
@@ -349,7 +362,11 @@ def main(argv):
             sel = [by_name[n] for n in names]
         except KeyError as e:
             die(f"unknown entry {e.args[0]}")
-    if mode in ("build", "build-missing"):
+    if mode == "build-job":
+        if board:
+            die("--build-job takes no board: its entries are board-less")
+        sel = job_built(all_deps)
+    if mode in ("build", "build-missing", "build-job"):
         done = {}
         bad = [d["name"] for d in sel if not build(d, by_name, deps, board, done)]
         if bad:

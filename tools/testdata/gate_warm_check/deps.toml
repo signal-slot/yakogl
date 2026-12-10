@@ -3,8 +3,8 @@
 #
 # Fixture of tools/env/gate_warm_check_selftest.sh: a deps.toml in the form of
 # tools/cts/deps.toml. The self-test makes a layout where every entry the image
-# prepares is present (its layout()), and names GAMMA as the one entry the gate's
-# environment step builds itself (gate.yml's GATE_STEP_BUILDS).
+# prepares is present (its layout()). GAMMA is the one entry the gate's
+# environment step builds itself (job_built, as `deps-env.sh --build-job` reads it).
 
 [[dep]]
 name = "ALPHA"
@@ -27,8 +27,10 @@ marker = "."
 
 [[dep]]
 name = "GAMMA"
+job_built = true
 path = "gamma"
 marker = "gamma/ready"
+build = 'mkdir -p "$DEPS/gamma" && touch "$DEPS/gamma/ready"'
 
 # A board's entry: not in the image's set, absent from warm/.
 [[dep]]

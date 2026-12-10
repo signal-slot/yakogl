@@ -52,16 +52,25 @@
 #             packages.apt, packages.portage, packages.brew (brew only when
 #             known). A host or image recipe installs them before building:
 #             tools/setup-gate-host.sh, `deps-env.sh --packages apt`.
+#   job_built true: the gate job builds the entry when its machine lacks it
+#             (`deps-env.sh --build-job` in .github/workflows/gate.yml), and
+#             tools/env/gate-warm-check.sh then warns instead of stopping the
+#             job. Only on a board-less entry with a build, and only for one
+#             that is cheap and made from pinned inputs alone.
 #
 # deps-env.sh --check is what every host and image is judged by. --build is
-# for hosts and images, run on purpose; the gate never builds these, but for
-# MALI_CSFFW (one pinned file), LZ4 (one small program), MP2_QEMU (one QEMU
-# binary from pinned sources), UBOOT_V2023_10_SRC (one pinned source
-# tarball, unpacked), DEQP_GLES3_TEST_DIR and DEQP_GLES2_TEST_DIR
-# (one directory each at a pinned commit) and DEQP_ES2_PROGRAMS (a host
-# dEQP-GLES2 harvest at a pinned commit, with the HOST_DEQP_CTS tree it
-# requires), fetched or made by .github/workflows/gate.yml when a runner
-# lacks them (their notes).
+# for hosts and images, run on purpose; the gate builds only the entries
+# marked job_built (today one pinned file, one small program, one QEMU binary
+# and one source tarball from pinned sources, two corpora and one harvest at
+# pinned commits). The marks are the one list of them: the gate's build step
+# and its warm check both read it from the tree being tested.
+#
+# A new board-less entry the gate needs is marked job_built, unless the
+# image already carries it. The gate image is captured only from a green job
+# on main (tools/env/yakogl-gate.yaml, refresh: main), so an unmarked entry
+# that the image lacks would stop every gate job before any row and main
+# could never turn green to carry it. The warm check refuses such an entry
+# in the pull request that adds it (it compares with the base's deps.toml).
 
 [[dep]]
 name = "ZEPHYR_WS"
@@ -156,6 +165,7 @@ sha256_from = "third_party/mesa-26.2.1/UPSTREAM:tarball-sha256"
 
 [[dep]]
 name = "PCO_SPM_LOAD_CAPTURE"
+job_built = true
 path = "PCO_SHC/capture_spm_load"
 marker = "PCO_SHC/capture_spm_load"
 requires = ["PCO_SHC"]
@@ -256,6 +266,7 @@ packages.portage = ["dev-vcs/git"]
 
 [[dep]]
 name = "DEQP_GLES3_TEST_DIR"
+job_built = true
 path = "VK-GL-CTS-gles3/data/gles3/shaders"
 marker = "VK-GL-CTS-gles3/data/gles3/shaders/arrays.test"
 note = "the dEQP GLES3 shader corpus (*.test) of VK-GL-CTS at 93bca01, the commit DEQP_WORK pins: the corpus part of tests/es3_shaderc_corpus.rs runs only when this names it. A sparse checkout of data/gles3/shaders alone (no external/fetch_sources.py), in a directory of its own: DEQP_WORK takes any $DEPS/VK-GL-CTS/.git as a complete tree, so a partial one there would break the board build. DEQP_WORK's clone is the source when it has the commit (no network), else one blobless commit from GitHub. Test data: read it, never run anything from it"
@@ -279,6 +290,7 @@ packages.portage = ["dev-vcs/git"]
 
 [[dep]]
 name = "DEQP_GLES2_TEST_DIR"
+job_built = true
 path = "VK-GL-CTS-gles2-data/data/gles2/shaders"
 marker = "VK-GL-CTS-gles2-data/data/gles2/shaders/conditionals.test"
 note = "the dEQP GLES2 shader library (*.test) of VK-GL-CTS at 93bca01, the commit DEQP_WORK pins: tests/shaderc71_es2_corpus.rs (check.sh's shaderc71_es2_corpus row) compiles its expect-pass version 100 programs at V3D 7.1, and tools/cts/es2lib-ref71.sh reads the same directory (its $CONNECTED_DEPS_DIR/VK-GL-CTS-gles2-data default). DEQP_GLES3_TEST_DIR's recipe with the gles2 directory: a sparse checkout of data/gles2/shaders alone, in a directory of its own (DEQP_WORK takes any $DEPS/VK-GL-CTS/.git as a complete tree); DEQP_WORK's clone is the source when it has the commit, else one blobless commit from GitHub. Test data: read it, never run anything from it"
@@ -302,6 +314,7 @@ packages.portage = ["dev-vcs/git"]
 
 [[dep]]
 name = "DEQP_ES2_PROGRAMS"
+job_built = true
 path = "deqp-es2-programs-da11eb6b"
 marker = "deqp-es2-programs-da11eb6b/index.tsv"
 requires = ["HOST_DEQP_CTS"]
@@ -333,6 +346,7 @@ packages.portage = ["dev-vcs/git", "dev-lang/python", "dev-build/cmake", "dev-bu
 
 [[dep]]
 name = "LZ4"
+job_built = true
 path = "lz4/bin/lz4"
 marker = "lz4/bin/lz4"
 note = "the lz4 command of the am62p second-stage LZ4 vectors (tools/am62p-mkboot.py reads $LZ4, else lz4 on PATH), built from the upstream v1.10.0 release without root; the distribution package (ZEPHYR_WS packages) is the other way to have it"
@@ -355,6 +369,7 @@ sha256 = "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b"
 
 [[dep]]
 name = "MP2_QEMU"
+job_built = true
 path = "mp2-qemu/bin/qemu-system-aarch64"
 marker = "mp2-qemu/bin/qemu-system-aarch64"
 note = "the qemu-system-aarch64 of the uboot-mp2 qemu row of tools/check.sh (driver/tools/uboot-mp2/qemu/run.sh reads $MP2_QEMU; without it the row is a gap): upstream QEMU 10.0.2, the version that row was first tested with, aarch64-softmmu only, with the virt machine, sdhci-pci, sd-card, e1000 and user-mode networking (slirp, TFTP). Built without root and without a distribution package beyond the gate's own build tools: glib 2.84.1 (with pcre2 10.45 and libffi 3.4.8 linked in) and libslirp 4.9.1 are built from their pinned sources, with QEMU's own bundled meson (the host's may be older than glib's minimum). What stays is bin/qemu-system-aarch64, the two libraries it loads in lib/ (found through an $ORIGIN rpath, so the directory can be moved) and e1000's option ROM in share/qemu/, 35 MB; the build fails unless the binary has the devices drive.py asks for. The bundled dtc builds with -Werror, and the const-preserving memchr of a newer glibc (2.43, checked 2026-11-23) makes two of its lines warn, so that one warning stays a warning. About 7 minutes on 4 cores (431 s, 2026-11-23), once. The gate workflow builds this entry when it is absent"
@@ -433,6 +448,7 @@ sha256 = "3970542143b7c11e6a09a4d2b50f30a133473c41f15ed0bdcc3b7a1c450d9a5c"
 
 [[dep]]
 name = "UBOOT_V2023_10_SRC"
+job_built = true
 path = "u-boot-v2023.10"
 marker = "u-boot-v2023.10/Makefile"
 note = "the U-Boot v2023.10 source tree the QEMU rows build from (driver/tools/uboot-mp2/qemu/build-uboot.sh for the uboot-mp2 qemu row of tools/check.sh, driver/tools/mp2-standalone/qemu/build-uboot.sh and its siblings; without it they skip and the row is a gap, they never fetch). Read only: every build is out of tree (O=). The release tarball u-boot-2023.10.tar.bz2 of ftp.denx.de/pub/u-boot/, fetched from Fedora's lookaside cache, which keeps upstream's file under its sha512 (ftp.denx.de did not answer on 2026-12-10). Its tree is the same file for file as the v2023.10 tag, commit 4459ed60cb1e0562bc5b40405e2b4b9bbf766d57 (diff -r against source.denx.de's archive of the tag, 2026-12-10). A few seconds. The gate workflow makes this entry when it is absent"
@@ -461,6 +477,7 @@ note = "not reproducible: the header is made from the board's PowerVR firmware f
 
 [[dep]]
 name = "MALI_CSFFW"
+job_built = true
 path = "mali-csffw/mali_csffw.bin"
 marker = "mali-csffw/mali_csffw.bin"
 note = "the Mali-G610's CSF firmware (Arm's, LICENCE.mali_csffw of linux-firmware): the NanoPC-T6's Armbian file /lib/firmware/arm/mali/arch10.8/mali_csffw.bin is byte for byte linux-firmware's at 930ef904 (282624 bytes, the sha256 below, checked 2026-10-28), so it is fetched from there; it is the Mali-G310's (i.MX 95, arch 10.12) too: linux-firmware's arm/mali/arch10.12/mali_csffw.bin is the same bytes (f9919c7a, docs/notes/pre-study-imx95.md section 2), so the Verdin iMX95 image embeds this file; never committed; driver/tools/mkmalifw.sh makes the header; without it the firmware rows of tools/check.sh (the NanoPC-T6's and the Verdin iMX95's images) are gaps. The gate workflow builds this one entry when it is absent (a single pinned file, no tree)"
