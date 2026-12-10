@@ -111,6 +111,15 @@ in the check.rows file of the directory of what it checks:
   every plan). The script itself answers it, by convention with
   `--probe`, so the condition and the gap's text sit beside the row.
 - `quick:` (a script's header only) `no`: the row is not in `--quick`.
+- `rows-from:` (a script's header only) a command, plain words as for
+  `gap-unless:`, that runs the script itself. The block is then one row for
+  each word the command prints: its label and its command hold `{}`, which
+  the word replaces, and its other keys are each row's. --blocks runs the
+  command from the top of the checkout. When it fails, or cannot start,
+  --blocks prints one row in their place that runs the command, labelled
+  with the block's kind, the script's file name and the words after the
+  script's path, so the failure is a red row with its output. A command
+  that exits 0 and prints no word is refused (no row would run).
 - A line that starts with a blank continues the line above it.
 
 A row of the `zephyr` kind builds a Zephyr image:
@@ -165,9 +174,12 @@ than those, a row without `run:`, a label that is not a kind and a text, a
 label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, a `gap-unless:` or `quick:` in a check.rows file, a `gap-unless:`
-whose words have a blank or whose first word with a `/` is not a tracked
-file, a `quick:` other than `no`, a weight that is not a count, and every reason --scopes refuses the claims for. In a script's
+how, a `gap-unless:`, `quick:` or `rows-from:` in a check.rows file, a
+`gap-unless:` or `rows-from:` whose words have a blank or whose first word
+with a `/` is not a tracked file, a `quick:` other than `no`, a
+`rows-from:` that does not run the script, or whose row has no `{}` in its
+label or in its command, or that prints no word, a label it makes that is
+declared already, a weight that is not a count, and every reason --scopes refuses the claims for. In a script's
 header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
 a `scope:` that shares no scope with the script's own path (a change of
@@ -214,11 +226,13 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from")
 # the keys only a script's header row has (check.sh does not carry them in
 # a row's definition: a change of the header is a change of the script,
 # which reaches the row by the script's scopes)
-HEADER_ONLY_KEYS = ("gap-unless", "quick")
+HEADER_ONLY_KEYS = ("gap-unless", "quick", "rows-from")
+# a rows-from block's word in its label and command
+EACH = "{}"
 US = "\x1f"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
@@ -481,8 +495,9 @@ def scopes_of(path, claims):
         d = os.path.dirname(d)
 
 
-def row_blocks(files, claims, bad):
-    """The rows of the blocks with `row:`, as --blocks prints them."""
+def row_blocks(files, claims, bad, expand=False):
+    """The rows of the blocks with `row:`, as --blocks prints them. A
+    rows-from block's rows are made (its command run) only with expand."""
     # the programs named by a path: asked for by name, not by listing the tree
     named = set()
     for blocks in files.values():
@@ -494,13 +509,14 @@ def row_blocks(files, claims, bad):
                     continue
                 if words and "/" in words[0]:
                     named.add(words[0])
-            if "row" in b and "gap-unless" in b:
-                try:
-                    words = shlex.split(b["gap-unless"][1])
-                except ValueError:
-                    continue
-                if words and "/" in words[0]:
-                    named.add(words[0])
+            for k in ("gap-unless", "rows-from"):
+                if "row" in b and k in b:
+                    try:
+                        words = shlex.split(b[k][1])
+                    except ValueError:
+                        continue
+                    if words and "/" in words[0]:
+                        named.add(words[0])
     paths = set(tracked(*sorted(named))) if named else set()
     got, labels = [], {}
     for path, blocks in files.items():
@@ -599,8 +615,51 @@ def row_blocks(files, claims, bad):
                 quick = "no"
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch
             branch = "zephyr" if m.group(1) == "zephyr" else "row"
-            got.append(US.join([branch, path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how,
-                                gap_unless, quick, weight] + words))
+            fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight]
+            if "rows-from" not in b:
+                got.append(US.join([branch, path, label] + fields + words))
+                continue
+            fn, fv = b["rows-from"]
+            try:
+                fw = shlex.split(fv)
+            except ValueError as e:
+                bad.append("%s:%d: the rows-from command does not split into words: %s" % (path, fn, e))
+                continue
+            if not fw or any(re.search(r"\s", w) or US in w or not w for w in fw):
+                bad.append("%s:%d: a rows-from command is words without blanks or quotes" % (path, fn))
+                continue
+            if "/" in fw[0] and fw[0] not in paths:
+                bad.append("%s:%d: '%s' is not a tracked file" % (path, fn, fw[0]))
+                continue
+            if path not in fw:
+                bad.append("%s:%d: the rows-from command does not run %s" % (path, fn, path))
+                continue
+            if EACH not in label or not any(EACH in w for w in words):
+                bad.append("%s: a rows-from row has '%s' in its label and in its command" % (where, EACH))
+                continue
+            if not expand:
+                continue
+            # the command's words, each a row; when it fails, one row that
+            # runs it, labelled by the script's name and its arguments
+            try:
+                out = subprocess.run(fw, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+                each = out.stdout.split() if out.returncode == 0 else None
+            except OSError:
+                each = None
+            if each is None:
+                made = [(label[:8] + " ".join([os.path.basename(path)] + fw[fw.index(path) + 1:]), fw)]
+            elif not each:
+                bad.append("%s:%d: the rows-from command printed no word: it declares no row" % (path, fn))
+                continue
+            else:
+                made = [(label.replace(EACH, w), [x.replace(EACH, w) for x in words]) for w in each]
+            for made_label, made_words in made:
+                if made_label in labels:
+                    bad.append("%s: the row '%s' is declared a second time (first at %s)"
+                               % (where, made_label, labels[made_label]))
+                    continue
+                labels[made_label] = where
+                got.append(US.join([branch, path, made_label] + fields + made_words))
     return got
 
 
@@ -657,7 +716,7 @@ def main():
         files, bad = read_files()
         claims = owners(files, bad)
         if mode == "--blocks":
-            got = row_blocks(files, claims, bad)
+            got = row_blocks(files, claims, bad, expand=True)
         else:
             # the claims alone decide a path's scopes: a refused row block
             # is the --blocks row's to report

@@ -440,6 +440,71 @@ header_refused "a header: a gap-unless program that is not tracked" 'GR: row: to
   "t/r.sh:3: 't/missing.sh' is not a tracked file"
 header_refused "a header: a line below the header" '#!/bin/sh\nset -u\nGR: row: tools   r\nGR: run: t/r.sh\n' \
   "t/r.sh:3: a '# gate-row:' line below the file's header declares no row"
+header_refused "a header: rows-from without {} in its label" \
+  'GR: row: tools   r\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh --list\n' "t/r.sh:1: a rows-from row has '{}' in its label"
+header_refused "a header: rows-from without {} in its command" \
+  'GR: row: tools   r {}\nGR: run: t/r.sh\nGR: rows-from: t/r.sh --list\n' "t/r.sh:1: a rows-from row has '{}' in its label and in its command"
+header_refused "a header: a rows-from command that does not run the script" \
+  'GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/a.sh --list\n' 't/r.sh:3: the rows-from command does not run t/r.sh'
+header_refused "a header: a rows-from word with a blank" \
+  "GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh 'a b'\n" 't/r.sh:3: a rows-from command is words without blanks or quotes'
+block_refused "rows-from in a check.rows file" 'row: tools   z {}\nrun: true {}\nrows-from: true\n' \
+  "t/z/check.rows:3: 'rows-from:' is a key of a script's header row"
+# rows-from: a row for each word the command prints, the word in the label
+# and the command and the block's other keys in each; when the command
+# fails, one row that runs it, labelled by the script's name and its
+# arguments; no word at all, or a word twice, is refused
+rf=$tmp/rowsfrom
+rm -rf "$rf" && mkdir -p "$rf/t" && cp -a "$hdr/t/check.rows" "$rf/t/" || exit 1
+hdr_write "$rf/t/g.sh" 'GR: row: tools   g check {}\nGR: run: no_board_env sh t/g.sh --check {}\nGR: rows-from: sh t/g.sh --list\nGR: uses: w:lane\n'
+cat >> "$rf/t/g.sh" <<'EOF'
+[ "${1-}" = --list ] || exit 0
+: > t/ran
+[ ! -e t/fail ] || { echo "the list cannot be made" >&2; exit 3; }
+[ ! -e t/none ] || exit 0
+echo a
+echo 'b c'
+[ ! -e t/twice ] || echo a
+EOF
+git -C "$rf" init -q && git -C "$rf" add t || exit 1
+rf_row() { printf 'row%st/g.sh%s%s%sone%sw:lane%s%s%s%s%s%s%s%s' "$us" "$us" "$1" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$2"; }
+want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}true
+$(rf_row 'tools   g check a' "no_board_env${us}sh${us}t/g.sh${us}--check${us}a")
+$(rf_row 'tools   g check b' "no_board_env${us}sh${us}t/g.sh${us}--check${us}b")
+$(rf_row 'tools   g check c' "no_board_env${us}sh${us}t/g.sh${us}--check${us}c")"
+got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "$want" ] && ok "rows-from: a row for each word the command prints, with the block's keys" ||
+  { bad "rows-from: the rows of the words"; diff <(echo "$want") <(echo "$got") | tr "$us" '|'; cat "$tmp/err"; }
+touch "$rf/t/fail"
+want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}true
+$(rf_row 'tools   g.sh --list' "sh${us}t/g.sh${us}--list")"
+got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "$want" ] && ok "rows-from: a command that fails is one row that runs it" ||
+  { bad "rows-from: a failing command"; diff <(echo "$want") <(echo "$got") | tr "$us" '|'; cat "$tmp/err"; }
+rm "$rf/t/fail"
+touch "$rf/t/none"
+if (cd "$rf" && python3 -I "$tool" --blocks > "$tmp/out" 2> "$tmp/err"); then
+  bad "rows-from: a command that prints no word is accepted"
+elif [ ! -s "$tmp/out" ] && grep -qF 't/g.sh:3: the rows-from command printed no word' "$tmp/err"; then
+  ok "rows-from: a command that prints no word is refused"
+else
+  bad "rows-from: no word, refused without its reason"; cat "$tmp/err"
+fi
+rm "$rf/t/none"
+touch "$rf/t/twice"
+if (cd "$rf" && python3 -I "$tool" --blocks > "$tmp/out" 2> "$tmp/err"); then
+  bad "rows-from: a word printed twice is accepted"
+elif [ ! -s "$tmp/out" ] && grep -qF "the row 'tools   g check a' is declared a second time" "$tmp/err"; then
+  ok "rows-from: a word printed twice is refused"
+else
+  bad "rows-from: a word twice, refused without its reason"; cat "$tmp/err"
+fi
+rm "$rf/t/twice"
+rm -f "$rf/t/ran"
+got=$(cd "$rf" && python3 -I "$tool" --claims 2> "$tmp/err")
+[ "$got" = "t	y/*	two
+t	*	one" ] && [ ! -e "$rf/t/ran" ] && ok "--claims: a rows-from command is not run" ||
+  { bad "--claims with a rows-from block: $got"; cat "$tmp/err"; }
 # a script whose path no claim reaches is `all`: every scope reaches it
 rm -rf "$tmp/hdrall" && mkdir -p "$tmp/hdrall/t" && cp -a "$hdr/t/a.sh" "$tmp/hdrall/t/" || exit 1
 git -C "$tmp/hdrall" init -q && git -C "$tmp/hdrall" add t || exit 1
