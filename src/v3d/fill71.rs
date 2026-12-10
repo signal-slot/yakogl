@@ -11,7 +11,7 @@
 //! as `super::{admit71, attr71, clearplan71, draw71, ffi71, prim71,
 //! record71, rt71, uniform71, zskeep71}` (and admit71's own `format71`,
 //! `ident71`, `limits71`): the same names when a test includes them with
-//! `#[path]` at its crate root (tests/v3d71_fill.rs).
+//! `#[path]` at its crate root (src/v3d/tests71/v3d71_fill.rs).
 //!
 //! # What it does
 //!

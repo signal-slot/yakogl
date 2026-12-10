@@ -69,7 +69,7 @@
 //!
 //! Pure, no `crate::` import: its siblings are reached through `super::`, so
 //! a test includes it with `#[path]` next to `texstate71.rs` and
-//! `format71.rs` (tests/v3d71_gl_tex.rs). Not in `src/v3d/mod.rs` yet.
+//! `format71.rs` (src/v3d/tests71/v3d71_gl_tex.rs). Not in `src/v3d/mod.rs` yet.
 
 #![allow(dead_code)]
 

@@ -10,7 +10,7 @@
 //! 7.1.10, docs/notes/v3d71-gl-table.md item 4).
 //!
 //! Pure consts and functions; no `crate::` import, so a test includes this
-//! file with `#[path]` (tests/v3d71_limits.rs). Nothing hooks it into
+//! file with `#[path]` (src/v3d/tests71/v3d71_limits.rs). Nothing hooks it into
 //! `src/v3d/mod.rs` yet: the 7.1 table (`backend71.rs`) does that. The 4.2
 //! answers stay where they are (`backend.rs` `MAX_TARGET`, `MAX_JOB_TILES`;
 //! `clear_mrt.rs` `V3D_MAX_DRAW_BUFFERS`) and are not read here.

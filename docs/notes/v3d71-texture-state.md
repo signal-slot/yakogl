@@ -35,7 +35,7 @@ and the `SAMPLER_STATE` (P1). The 7.1 layouts are Mesa 26.2.1's
 | Composition | `src/v3d/texture71.rs:472` (`compose`) | one GL texture to the record's values and the level layout (`v3d_setup_slices`, 4 KiB, UIF/UB-linear/LT per level) |
 | Sampler values | `src/v3d/sampler71.rs` (`Input`, `:139-143` the cube and seamless fields) | wraps, filters, LOD clamps, compare, border colour mode |
 | GL glue | `src/v3d/texglue71.rs:528` (`gl_tex`), `:600` (`sampler_input`), `:691` (`glue`) | the GL core's binding (`GlesTextureBind`) to the two modules' inputs, one named refusal each |
-| C structs | `src/v3d/texfill71.rs:69` (`state_of`), `:91` (`sampler_of`), `:123` (`fill`) | those values into the `v3d_tex71_*` structs; the packed records are checked against Mesa in `tests/v3d71_texfill.rs` |
+| C structs | `src/v3d/texfill71.rs:69` (`state_of`), `:91` (`sampler_of`), `:123` (`fill`) | those values into the `v3d_tex71_*` structs; the packed records are checked against Mesa in `src/v3d/tests71/v3d71_texfill.rs` |
 | Table | `src/v3d/table71tex.rs:430` (`Textures::bind`) | copies the texels, calls `glue`, then `fill`; returns the two records for the job |
 | Uniforms | `src/v3d/texuni71.rs:85` (`tmu_p0`), `:99` (`tmu_p1`); `src/v3d/backend71tex.rs:284-296`, `:307` (`resolve`) | place the records and write the compiler's TMU config uniforms (unit in bits 24..31) |
 
@@ -103,7 +103,7 @@ not used by the GL path; the Vulkan form that does set it is Mesa's
 row's constant fields (`texture71.rs:483-488`, "fix 4" of `texture71.rs:62-65`)
 and the hub identity comes from `ident71` through the table
 (`table71.rs:2555` passes `ident.ver`/`ident.iprev`). The host checks are
-`tests/v3d71_texfix.rs:178` (`fix4_transfer_and_rb_swap_per_revision`) and
+`src/v3d/tests71/v3d71_texfix.rs:178` (`fix4_transfer_and_rb_swap_per_revision`) and
 `tests/v3d71_gl_texfmt.rs:293` (every GL format through the GL core: Mesa's
 type, swizzle and transfer, no R/B swap). A per-revision test of its own is
 the open item `texrev71` (`tests/v3d71_tex_rev.rs`): the code today knows
@@ -251,7 +251,7 @@ data format; the sampler has none), a cube look-up (`TMUSCM`) is seamless at
 * The look-up in the shader is the compiler's: a cube look-up at an explicit
   level uses `TMU_P2_CUBE_LOD` (`select.rs:134`).
 
-**Evidence.** Host: `tests/v3d71_cube.rs` (state against `gl_cube.clif`) and
+**Evidence.** Host: `src/v3d/tests71/v3d71_cube.rs` (state against `gl_cube.clif`) and
 `tests/v3d71_gl_cube.rs:191-192` (a seamless cube draw through the GL core has
 Mesa's texture and sampler state). Board: `rpi5_tex` PASS `v3d_cube: PASS
 seamless=yes 0 of 54 samples wrong` (4x4 cube LINEAR at face centres, edges and
