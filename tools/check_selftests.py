@@ -136,8 +136,7 @@ def row_scripts():
 
 def unnamed():
     paths = selftests()
-    runners = "
-".join([code(r) for r in RUNNERS + tuple(row_scripts())] + [row_blocks()])
+    runners = "\n".join([code(r) for r in RUNNERS + tuple(row_scripts())] + [row_blocks()])
     count = ends(paths)
     return [p for p in paths if not named(name_of(p, count), runners)]
 
