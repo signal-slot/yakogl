@@ -1140,7 +1140,9 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
       # The owner holds a lock on this file for as long as it runs (below); a
       # directory whose lock can be taken has no owner. A pid check alone
       # would take a recycled pid for a live run.
-      (flock -n 8) 8< "$d/lock" 2>/dev/null && rm -rf "$d"
+      # stderr first: another sweep may remove the directory between the test
+      # and the open, and the failed open must not report into the log.
+      (flock -n 8) 2>/dev/null 8< "$d/lock" && rm -rf "$d"
     else
       # Made before the owner took the lock, or by a check.sh that had none.
       d_pid=${d##*/yakogl-check-js.}
