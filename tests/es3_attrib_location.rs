@@ -470,4 +470,56 @@ mod cases {
         let got = locations(p, 2);
         assert_eq!(got, vec![6, 2], "a_0 is qualified 6; a_1 is bound to 2 and the commented 8 is not its own");
     }
+
+    /// Link `vs` with `FS`, a_1 bound to 2 and a_0 bound to 7.
+    fn linked_with_bindings(vs: &str) -> GLuint {
+        // SAFETY: plain GL calls; NUL-terminated names.
+        let p = unsafe {
+            let p = glCreateProgram();
+            glAttachShader(p, shader(GL_VERTEX_SHADER, vs));
+            glAttachShader(p, shader(GL_FRAGMENT_SHADER, FS));
+            glBindAttribLocation(p, 7, c"a_0".as_ptr());
+            glBindAttribLocation(p, 2, c"a_1".as_ptr());
+            p
+        };
+        link(p);
+        p
+    }
+
+    /// A qualifier in a group the preprocessor leaves out is not the input's:
+    /// a_0 is at the live branch's location, not the dead one's.
+    #[test]
+    fn qualifiers_in_dead_groups_are_not_read() {
+        let _g = context();
+        let vs = "#version 300 es\n\
+            #ifdef NOT_DEFINED\n\
+            layout(location = 3) in vec4 a_0;\n\
+            #elif defined(ALSO_NOT_DEFINED)\n\
+            layout(location = 4) in vec4 a_0;\n\
+            #else\n\
+            layout(location = 5) in vec4 a_0;\n\
+            #endif\n\
+            in vec4 a_1;\n\
+            void main() { gl_Position = a_0 + a_1; }\n";
+        let p = linked_with_bindings(vs);
+        let got = locations(p, 2);
+        assert_eq!(got, vec![5, 2], "a_0 is qualified 5 in the live group; a_1 is bound to 2");
+        draw_and_check(p, &got);
+    }
+
+    /// A location written through a macro is the qualifier's (GLSL ES 3.00
+    /// 3.4: macros are expanded before the declaration is read).
+    #[test]
+    fn a_macro_written_qualifier_wins_over_the_binding() {
+        let _g = context();
+        let vs = "#version 300 es\n\
+            #define LOC 4\n\
+            layout(location = LOC) in vec4 a_0;\n\
+            in vec4 a_1;\n\
+            void main() { gl_Position = a_0 + a_1; }\n";
+        let p = linked_with_bindings(vs);
+        let got = locations(p, 2);
+        assert_eq!(got, vec![4, 2], "a_0 is qualified LOC = 4, its binding 7 is ignored; a_1 is bound to 2");
+        draw_and_check(p, &got);
+    }
 }

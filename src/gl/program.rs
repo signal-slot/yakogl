@@ -18,6 +18,7 @@
 
 use core::ffi::{c_char, c_ulong};
 use core::fmt::Write as _;
+use core::iter::Peekable;
 
 use super::consts::*;
 use super::context::{
@@ -1494,49 +1495,31 @@ impl ExplicitAttribs {
     }
 
     /// Read `layout(location = N) in <type> name` declarations out of a
-    /// vertex shader's NUL-terminated source. Comments and preprocessor
-    /// lines are skipped; a location written through a macro is not seen
-    /// (the input then counts as unqualified). ES 2.0 has no layout
-    /// qualifier, so nothing is read there and its answers cannot change.
+    /// vertex shader's NUL-terminated source, as the preprocessor leaves it
+    /// ([`with_live_tokens`]). ES 2.0 has no layout qualifier, so nothing is
+    /// read there and its answers cannot change.
     fn scan(src: *const c_char) -> ExplicitAttribs {
-        let mut out = ExplicitAttribs::NONE;
         if crate::REPORT_ES2 || src.is_null() {
-            return out;
+            return ExplicitAttribs::NONE;
         }
         // SAFETY: the shader object's NUL-terminated copy of its source.
         let text = unsafe { util::cstr_bytes(src) };
         /* the rule is GLSL ES 3.00's: a `#version 450` source (the test
          * suite's SPIR-V-style fixtures) is not read */
         if !is_glsl_es300(text) {
-            return out;
+            return ExplicitAttribs::NONE;
         }
-        let mut toks = AttribTokens { text, pos: 0 };
-        while let Some(t) = toks.next() {
-            if t != b"layout" || toks.next() != Some(&b"("[..]) {
-                continue;
-            }
-            let mut location = None;
-            let mut depth = 1;
-            while let Some(t) = toks.next() {
-                match t {
-                    b"(" => depth += 1,
-                    b")" => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    b"location" if toks.next() == Some(&b"="[..]) => {
-                        location = toks.next().and_then(parse_decimal);
-                    }
-                    _ => {}
-                }
-            }
+        with_live_tokens(text, |toks| ExplicitAttribs::scan_tokens(&mut toks.peekable()))
+    }
+
+    fn scan_tokens<'t>(toks: &mut Peekable<impl Iterator<Item = &'t [u8]>>) -> ExplicitAttribs {
+        let mut out = ExplicitAttribs::NONE;
+        while let Some(location) = layout_location(toks) {
             /* the rest of the declaration: it is an input when `in` comes
              * before the type, and the first identifier after the type is
              * the name */
             let (mut is_in, mut seen_type) = (false, false);
-            while let Some(t) = toks.next() {
+            for t in toks.by_ref() {
                 match t {
                     b";" | b"{" | b"=" | b"out" | b"uniform" => break,
                     b"in" => is_in = true,
@@ -1558,14 +1541,77 @@ impl ExplicitAttribs {
     }
 }
 
-/// Tokens of GLSL source for [`ExplicitAttribs::scan`]: identifiers and
+/// Advance `toks` past the next `layout( ... )` and give its `location = N`,
+/// `Some(None)` when it has none; `None` when no layout qualifier is left.
+fn layout_location<'t>(toks: &mut Peekable<impl Iterator<Item = &'t [u8]>>) -> Option<Option<u32>> {
+    loop {
+        if toks.next()? == b"layout" && toks.next_if_eq(&&b"("[..]).is_some() {
+            break;
+        }
+    }
+    let mut location = None;
+    let mut depth = 1;
+    while let Some(t) = toks.next() {
+        match t {
+            b"(" => depth += 1,
+            b")" => {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            b"location" if toks.next() == Some(&b"="[..]) => {
+                location = toks.next().and_then(parse_decimal);
+            }
+            _ => {}
+        }
+    }
+    Some(location)
+}
+
+/// Run `scan` over the token spellings of a GLSL ES 3.00 `text` that the
+/// preprocessor keeps: the groups a conditional leaves out are not there and
+/// a macro is expanded, so a location written through one is read.
+///
+/// That is the in-process compiler's own preprocessor ([`pp::preprocess`]),
+/// run in its scratch. A build without it links only the fixed sources of
+/// its offline table, and reads them raw ([`AttribTokens`]): comments and
+/// directive lines are skipped, but both sides of a conditional are read and
+/// a macro-written location is not seen. The raw reading is also what a
+/// source the preprocessor refuses, or a link while the scratch is lent out,
+/// gets.
+///
+/// [`pp::preprocess`]: crate::shaderc::online::pp::preprocess
+fn with_live_tokens<R>(text: &[u8], mut scan: impl FnMut(&mut dyn Iterator<Item = &[u8]>) -> R) -> R {
+    #[cfg(feature = "shaderc-online")]
+    if let Some(r) = preprocessed(text, &mut scan) {
+        return r;
+    }
+    scan(&mut AttribTokens { text, pos: 0 })
+}
+
+/// [`with_live_tokens`] through the preprocessor; `None` when it cannot run.
+#[cfg(feature = "shaderc-online")]
+fn preprocessed<R>(text: &[u8], scan: &mut impl FnMut(&mut dyn Iterator<Item = &[u8]>) -> R) -> Option<R> {
+    use crate::shaderc::online::{lexer::Tok, pp, store};
+    let src = core::str::from_utf8(text).ok()?;
+    store::with_scratch(|a| {
+        let src = a.alloc_str(src).ok()?;
+        let p = pp::preprocess(a, src).ok()?;
+        Some(scan(&mut p.tokens.iter().take_while(|t| t.kind != Tok::Eof).map(|t| t.text.as_bytes())))
+    })?
+}
+
+/// Tokens of raw GLSL source for [`with_live_tokens`]: identifiers and
 /// numbers whole, any other byte alone, no whitespace, comments or `#` lines.
 struct AttribTokens<'a> {
     text: &'a [u8],
     pos: usize,
 }
 
-impl<'a> AttribTokens<'a> {
+impl<'a> Iterator for AttribTokens<'a> {
+    type Item = &'a [u8];
+
     fn next(&mut self) -> Option<&'a [u8]> {
         let t = self.text;
         loop {
@@ -1644,9 +1690,10 @@ fn output_type_slots(ty: &[u8]) -> u32 {
 /// ES 3.0 3.9.2 / GLSL ES 3.00 4.3.8.2: the fragment shader's explicit
 /// `layout(location = N) out` declarations must not share a location and
 /// must lie below GL_MAX_DRAW_BUFFERS (`backend::draw_targets()`). Read from
-/// the source, as the vertex inputs' qualifiers are (the compile's record
-/// does not keep them). Err: the log line. Outputs without a location are
-/// placed by the compiler and not seen here; ES 2.0 has no such qualifier.
+/// the source as the preprocessor leaves it ([`with_live_tokens`]), as the
+/// vertex inputs' qualifiers are (the compile's record does not keep them).
+/// Err: the log line. Outputs without a location are placed by the compiler
+/// and not seen here; ES 2.0 has no such qualifier.
 fn check_fragment_output_locations(src: *const c_char, log: &mut [u8; INFO_LOG_SIZE]) -> Result<(), ()> {
     if crate::REPORT_ES2 || src.is_null() {
         return Ok(());
@@ -1657,30 +1704,17 @@ fn check_fragment_output_locations(src: *const c_char, log: &mut [u8; INFO_LOG_S
         return Ok(());
     }
     let limit = crate::backend::draw_targets() as u32;
+    with_live_tokens(text, |toks| check_output_tokens(&mut toks.peekable(), limit, log))
+}
+
+fn check_output_tokens<'t>(
+    toks: &mut Peekable<impl Iterator<Item = &'t [u8]>>,
+    limit: u32,
+    log: &mut [u8; INFO_LOG_SIZE],
+) -> Result<(), ()> {
     let mut taken: [(u32, u32); 32] = [(0, 0); 32];
     let mut n = 0;
-    let mut toks = AttribTokens { text, pos: 0 };
-    while let Some(t) = toks.next() {
-        if t != b"layout" || toks.next() != Some(&b"("[..]) {
-            continue;
-        }
-        let mut location = None;
-        let mut depth = 1;
-        while let Some(t) = toks.next() {
-            match t {
-                b"(" => depth += 1,
-                b")" => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
-                    }
-                }
-                b"location" if toks.next() == Some(&b"="[..]) => {
-                    location = toks.next().and_then(parse_decimal);
-                }
-                _ => {}
-            }
-        }
+    while let Some(location) = layout_location(toks) {
         let (mut is_out, mut slots, mut seen_type) = (false, 1u32, false);
         let mut count = 1u32;
         while let Some(t) = toks.next() {
@@ -1694,11 +1728,8 @@ fn check_fragment_output_locations(src: *const c_char, log: &mut [u8; INFO_LOG_S
                 }
                 id if is_ident(id) => {
                     /* the name; an array size follows it */
-                    let mark = toks.pos;
-                    if toks.next() == Some(&b"["[..]) {
+                    if toks.next_if_eq(&&b"["[..]).is_some() {
                         count = toks.next().and_then(parse_decimal).unwrap_or(1).max(1);
-                    } else {
-                        toks.pos = mark;
                     }
                     break;
                 }
@@ -5463,6 +5494,51 @@ mod tests {
         assert!(scan(&format!("#version 450\n{q}")).is_empty());
         assert!(scan(&format!("#version 100\n{q}")).is_empty());
         assert!(scan(q).is_empty());
+    }
+
+    /// With the in-process preprocessor the scan reads what it keeps: the
+    /// live group of a conditional, and a location a macro writes.
+    #[test]
+    #[cfg(feature = "shaderc-online")]
+    fn scan_reads_the_preprocessed_source() {
+        if crate::REPORT_ES2 {
+            return;
+        }
+        let src = "#version 300 es\n\
+            #define LOC 6\n\
+            #ifdef NOT_DEFINED\n\
+            layout(location = 1) in vec4 a_0;\n\
+            #else\n\
+            layout(location = 2) in vec4 a_0;\n\
+            #endif\n\
+            layout(location = LOC) in vec4 a_1;\n";
+        assert_eq!(scan(src), [("a_0".into(), 2), ("a_1".into(), 6)]);
+    }
+
+    /// The fragment output check reads the live group only: one location in
+    /// each alternative group passes, two in the live one fail.
+    #[test]
+    #[cfg(feature = "shaderc-online")]
+    fn output_check_reads_the_live_group() {
+        if crate::REPORT_ES2 {
+            return;
+        }
+        let check = |outs: &str| {
+            let src =
+                CString::new(format!("#version 300 es\nprecision mediump float;\n{outs}\nvoid main() {{}}\n")).unwrap();
+            let mut log = [0u8; INFO_LOG_SIZE];
+            let r = check_fragment_output_locations(src.as_ptr(), &mut log);
+            (r, String::from_utf8_lossy(log_text(&log)).into_owned())
+        };
+        let alternatives = "#ifdef DUAL_SOURCE_BLENDING\n\
+            layout(location=0,index=0) out vec4 c;layout(location=0,index=1) out vec4 c1;\n\
+            #else\n\
+            layout(location=0) out vec4 c;\n\
+            #endif";
+        assert_eq!(check(alternatives).0, Ok(()));
+        let (r, log) = check("#if 1\nlayout(location = 0) out vec4 a;\nlayout(location = 0) out vec4 b;\n#endif");
+        assert_eq!(r, Err(()));
+        assert_eq!(log, "link error: fragment outputs at location 0 and 0 overlap: one location, two outputs");
     }
 
     /* ---- pure helpers ---- */
