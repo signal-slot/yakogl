@@ -65,6 +65,7 @@ RC3-transform-feedback-oom	dEQP-GLES3.functional.transform_feedback.*	OUT_OF_MEM
 # ---- shaders: compile failures ----
 v3d-texfunc-texturesize	dEQP-GLES3.functional.shaders.texture_functions.texturesize.*		8ae0a44be
 v3d-texfunc-compile	dEQP-GLES3.functional.shaders.texture_functions.*		06bd7bc5b
+RC14-builtin-matrix-draw-buffers	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x3,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x3,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x3
 v3d-builtin-compile	dEQP-GLES3.functional.shaders.builtin_functions.*
 v3d-compile-small-fragdepth	dEQP-GLES3.functional.shaders.fragdepth.*		8a5da05e4
 v3d-compile-small-samplers-3d	dEQP-GLES3.functional.samplers.*		8ae0a44be
