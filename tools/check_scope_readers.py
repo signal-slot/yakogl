@@ -72,10 +72,15 @@ nothing is stale as well. A written file (`> <path>`), a path under a
 variable assigned from mktemp, TMPDIR or /tmp, a relative path after a `cd`
 into one, and a Python docstring are not readers in the first place.
 
+            A `--lib` row of the root package reads the same way the files of
+            the library's test trees: the .rs files under a `tests*`
+            directory of src/ (src/v3d/tests71/), which hold `include_str!`
+            and string-literal paths of files outside src/. The rest of
+            src/ is not read: the map sends it to every row or to the GPU's.
+
 Not read: clippy rows, `cargo test` rows of other packages (`-p`,
-`--manifest-path`) and `--lib` rows (their sources are under src/, which the
-map sends to every row or to the GPU's), scripts a script starts, and paths a
-script builds from pieces. Exit 2: check.sh could not list its rows or its
+`--manifest-path`), the sources of a `--lib` row outside the test trees,
+scripts a script starts, and paths a script builds from pieces. Exit 2: check.sh could not list its rows or its
 scopes.
 """
 import importlib.util
@@ -373,6 +378,52 @@ def target_reads(tree, target, cache):
     return seen
 
 
+def lib_test_reads(tree):
+    """{(required, forbidden features): {path: where}}: what the library's
+    test trees (src/**/tests*/*.rs) read, by the feature set the `mod` line of
+    the tree is compiled in (`feature = "x"` required, `not(feature = "x")`
+    forbidden)."""
+    outs = {}
+    for f in sorted(tree.files):
+        parts = f.split("/")
+        if parts[0] != "src" or not f.endswith(".rs") or not any(d.startswith("tests") for d in parts[1:-1]):
+            continue
+        key = tree_cfg(tree, os.path.dirname(f))
+        if key is None:
+            continue
+        out = outs.setdefault(key, {})
+        text = RS_COMMENT.sub("", tree.text(f))
+        cands = [(norm(os.path.join(os.path.dirname(f), m.group(1))), m.start())
+                 for rx in (RS_PATH_ATTR, RS_INCLUDE) for m in rx.finditer(text)]
+        cands += [(norm(m.group(1).lstrip("/")), m.start()) for m in RS_STRING.finditer(text)
+                  if "/" in m.group(1).strip("/") or "." in m.group(1)]
+        for c, at in cands:
+            if c in tree.files:
+                pass
+            elif c in tree.dirs and "/" in c:
+                c += "/"
+            else:
+                continue
+            out.setdefault(c, "%s:%d" % (f, text.count("\n", 0, at) + 1))
+    return outs
+
+
+def tree_cfg(tree, d):
+    """(required, forbidden) features of the `mod` line that declares test
+    directory <d> in its parent's mod.rs, or None when it has none."""
+    parent, name = os.path.split(d)
+    for decl in (os.path.join(parent, "mod.rs"), parent + ".rs"):
+        text = RS_COMMENT.sub("", tree.text(decl)) if decl in tree.files else ""
+        m = re.search(r"((?:#\[[^\n]*\]\s*)+)(?:pub(?:\([^)]*\))?\s+)?mod\s+%s\s*;" % re.escape(name), text)
+        if not m:
+            continue
+        attrs = m.group(1)
+        forbidden = set(re.findall(r'not\(\s*feature\s*=\s*"([^"]+)"\s*\)', attrs))
+        required = set(re.findall(r'feature\s*=\s*"([^"]+)"', attrs)) - forbidden
+        return frozenset(required), frozenset(forbidden)
+    return None
+
+
 def live_targets(tree, argv, targets, cache):
     """The targets a whole-suite row builds: those holding code in its feature
     set (tools/check_live_tests.py, as check.sh's cargo_test asks it), or
@@ -415,6 +466,7 @@ def find_readers(tree, rows, not_read):
         return script_cache[key]
 
     root = os.path.realpath(tree.root) + os.sep
+    lib_reads = None
     for row in rows:
         for n, arg in enumerate(row.argv):
             rel = arg[len(root):] if arg.startswith(root) else arg
@@ -437,6 +489,14 @@ def find_readers(tree, rows, not_read):
         if cargo_test and not row.tests and not CARGO_NOT_SUITE.intersection(argv):
             row.suite = True
             run = live_targets(tree, argv, targets, live_cache)
+        if cargo_test and "--lib" in argv and not ({"-p", "--package", "--manifest-path"} & set(argv)):
+            if lib_reads is None:
+                lib_reads = lib_test_reads(tree)
+            feats = {f for a, b in zip(argv, argv[1:]) if a in ("--features", "-F") for f in b.split(",")}
+            for (req, forb), reads in lib_reads.items():
+                if req <= feats and not forb & feats:
+                    for p, where in reads.items():
+                        row.read(p, where)
         for t in run:
             for p, where in target_reads(tree, t, target_cache).items():
                 row.read(p, where, t)
