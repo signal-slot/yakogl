@@ -45,7 +45,7 @@
 //!
 //! Pure, no `crate::` import: its siblings are reached through `super::`, so
 //! a test includes it with `#[path]` next to `ffi71.rs`, `format71.rs`,
-//! `texstate71.rs`, `texture71.rs` and `tfuplan71.rs` (tests/v3d71_mip.rs).
+//! `texstate71.rs`, `texture71.rs` and `tfuplan71.rs` (src/v3d/tests71/v3d71_mip.rs).
 //! Not in `src/v3d/mod.rs` yet: the 7.1 table wiring is a later item.
 
 #![allow(dead_code)]

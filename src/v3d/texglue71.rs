@@ -43,7 +43,7 @@
 //! * a cube map is sampled seamlessly (sampler71: 7.1 cannot turn that off)
 //!   with wrap S, T and R all CLAMP_TO_EDGE, as Mesa's state tracker forces
 //!   them and the gl_cube references show (wrap R 1 though GL left it at
-//!   REPEAT; tests/v3d71_compose3.rs, `texfill71::sampler_input_for`);
+//!   REPEAT; src/v3d/tests71/v3d71_compose3.rs, `texfill71::sampler_input_for`);
 //! * the depth compare is applied to a depth texture only (the GL core's
 //!   R32F class, 4.2's `compare_op`), ES 3.0.6 3.8.15 bypasses it otherwise;
 //! * the size words are the base level's width and height minified
@@ -60,7 +60,7 @@
 //!
 //! Pure: the siblings are reached through `super::`, so a test includes this
 //! with `#[path]` next to `format71.rs`, `texstate71.rs`, `texture71.rs`,
-//! `sampler71.rs` and `texuni71.rs` (tests/v3d71_texglue.rs). Not in
+//! `sampler71.rs` and `texuni71.rs` (src/v3d/tests71/v3d71_texglue.rs). Not in
 //! `src/v3d/mod.rs` yet.
 //!
 //! How the 7.1 table calls it:
