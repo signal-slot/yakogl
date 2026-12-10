@@ -8892,7 +8892,15 @@ fn vs_kept_begin(
     if deep {
         vs_visit(m, nodes, None, &mut store);
     } else {
-        nodes.iter().for_each(&mut store);
+        for nd in nodes {
+            store(nd);
+            /* a kept loop in this one ([`walk`]'s `outer_kept`): its stores
+             * are this loop's too (deqp_loops2_vs_for_uni_nested's `res =
+             * res.yzwx`, the outer phi's latch the inner exit's) */
+            if let IrNode::Loop { body, .. } = *nd {
+                vs_visit(m, m.nodes_of(body), None, &mut store);
+            }
+        }
     }
     if let Some(e) = refused {
         return Err(e);
@@ -9185,6 +9193,7 @@ fn vs_kept_end(
     s: &mut KeptLoop,
     locals: &mut [[Val; 4]; MAX_LOCALS],
     split: bool,
+    nested: bool,
 ) -> Result<(), MaliError> {
     if s.next == Val::Undef {
         return Err(MaliError::LoopVertex);
@@ -9213,7 +9222,7 @@ fn vs_kept_end(
      * body's last store, as a `for`'s step does, so the `vec2`s go before
      * it (deqp_vsloop3_wh_uni_function_call_inout) */
     if split {
-        vs_split_alu_of_phi(vs, s, latch, locals)?;
+        vs_split_alu_of_phi(vs, s, latch, locals, nested)?;
     }
     /* a pair's `vec2` at the latch, the later pair's first
      * (deqp_loops_vs_for_uni: `MKVEC.v2i16 r1, r3.h1, r0.h0` of `res.zw`
@@ -9761,7 +9770,23 @@ fn vs_split_alu_of_phi(
     s: &mut KeptLoop,
     latch: u8,
     locals: &mut [[Val; 4]; MAX_LOCALS],
+    nested: bool,
 ) -> Result<(), MaliError> {
+    /* a loop of a nested kept pair ([`walk`]'s `outer_kept`) stepping its
+     * counter in the header (`while (i++ < n)`): Mesa's step and copies
+     * there are of another form (deqp_loops2_vs_wh_uni_nested: `ICMP_OR
+     * .s32.ge.m1 r3, r2, u5.w1` then `IADD_IMM.i32 r2, r2^, #0x1` before
+     * the `BRANCHZ`, the other pair copied around the inner loop in
+     * deqp_loops2_vs_wh_dyn_nested), no reference of ours yet */
+    if nested
+        && (s.first..vs.n).any(|j| {
+            vs.block[j] == s.header
+                && matches!(vs.nodes[j], NirNode { kind: Kind::Alu(Alu::Iadd), src: [Val::Lane(p, 0), Val::Const(_), _], .. }
+                    if s.phis[..s.nphi].iter().any(|q| q.0 == p && q.2 & VS_PAIR == 0))
+        })
+    {
+        return Err(MaliError::LoopVertex);
+    }
     let work = (s.first..vs.n).any(|j| {
         vs.block[j] == latch
             && !matches!(vs.nodes[j].kind, Kind::Phi | Kind::Alu(Alu::Vec2))
@@ -10065,6 +10090,13 @@ fn walk<'s>(
     let mut outer = [VsLoop::None; 4];
     let mut nouter = 0;
     let mut kept_loop: Option<KeptLoop> = None;
+    /* the kept loop around `kept_loop`: a kept loop in a kept loop, each
+     * with no jumps (deqp_loops2_vs_for_uni_nested) */
+    let mut outer_kept: Option<KeptLoop> = None;
+    /* a kept loop in `outer_kept` was walked: the outer one is of a pair */
+    let mut nested_seen = false;
+    /* the body of the kept loop with no jumps being walked */
+    let mut kept_body: Option<ir::Range> = None;
     /* the kept loop is one with jumps ([`Kj`]) */
     let mut kj: Option<Kj> = None;
     /* the product of compare results the walk is in ([`vs_chain_step`]) */
@@ -10206,6 +10238,35 @@ fn walk<'s>(
                         }
                     }
                 }
+                /* a kept loop in a kept loop, neither with jumps, the
+                 * outer's head test taken: the outer's state set aside
+                 * until the inner one ends */
+                if matches!(lp, VsLoop::Kept)
+                    && !counted
+                    && kj.is_none()
+                    && outer_kept.is_none()
+                    && kept_loop.as_ref().is_some_and(|s| s.next != Val::Undef)
+                {
+                    /* the outer body storing a float local besides the
+                     * inner loop (deqp_loops2_vs_for_uni_nested_tricky_dataflow_1's
+                     * `res = coords;`): Mesa's words differ in form (its
+                     * `U16_TO_U32` copies), no reference of ours */
+                    let stores_float = kept_body.is_some_and(|b| {
+                        m.nodes_of(b).iter().any(|nd| match *nd {
+                            IrNode::Instr(id) => matches!(m.instr(id),
+                                Some(IrOp::StoreLocal { local, .. })
+                                    if m.locals.get(local.0 as usize).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32)),
+                            _ => false,
+                        })
+                    });
+                    if stores_float {
+                        return Err(MaliError::LoopVertex);
+                    }
+                    outer_kept = kept_loop.take();
+                    nested_seen = true;
+                    vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                    continue;
+                }
                 /* a loop in a loop: both unrolled, or no reference */
                 if !matches!(lp, VsLoop::None) {
                     if matches!(lp, VsLoop::Kept) || !counted || nouter == outer.len() {
@@ -10218,6 +10279,7 @@ fn walk<'s>(
                     VsLoop::Unroll { end: end as usize, pass: 0, first: vs.n, guess }
                 } else {
                     vs_kept_begin(&mut vs, m, body, w.locals, false, &mut kept_loop)?;
+                    kept_body = Some(body);
                     /* a counted loop kept past the limit with no fp16 pair
                      * carried (a highp one) has no vertex reference
                      * (mali_int_loops.rs `a_counted_loop_of_33_passes_stays_refused`) */
@@ -10445,7 +10507,7 @@ fn walk<'s>(
                     continue;
                 }
                 vs_kj_flush(&mut vs, s, j)?;
-                vs_kept_end(&mut vs, s, w.locals, false)?;
+                vs_kept_end(&mut vs, s, w.locals, false, false)?;
                 kept_loop = None;
                 lp = VsLoop::None;
                 kj = None;
@@ -10497,8 +10559,18 @@ fn walk<'s>(
                     }
                     VsLoop::Kept => {
                         let mut s = kept_loop.take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                        vs_kept_end(&mut vs, &mut s, w.locals, true)?;
+                        /* a loop of a nested pair whose `i + 1` the split
+                         * would make a phi of its own (`while (i++ < n)`):
+                         * Mesa keeps the step in the header there, no
+                         * reference of ours yet (deqp_loops2_vs_wh_uni_nested) */
+                        vs_kept_end(&mut vs, &mut s, w.locals, true, nested_seen)?;
                         lp = VsLoop::None;
+                        if outer_kept.is_some() {
+                            kept_loop = outer_kept.take();
+                            lp = VsLoop::Kept;
+                        } else {
+                            nested_seen = false;
+                        }
                     }
                     VsLoop::None => return Err(MaliError::Defect(Defect::IrIndex)),
                 }

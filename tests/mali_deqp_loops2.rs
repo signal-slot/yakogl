@@ -109,9 +109,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_do_uni_nested", LOOP_VERTEX),
     ("vs_fn_after_seq", LOOP_VERTEX),
     ("vs_fn_mixed", LOOP_VERTEX),
-    ("vs_for_dyn_nested", LOOP_VERTEX),
-    ("vs_for_uni_nested", LOOP_VERTEX),
-    ("vs_for_uni_nested_sequence", LOOP_VERTEX),
     ("vs_for_uni_nested_tricky_dataflow_1", LOOP_VERTEX),
     ("vs_for_uni_nested_tricky_dataflow_2", LOOP_VERTEX),
     ("vs_idx_mat4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
@@ -170,7 +167,14 @@ const REFUSALS: &[(&str, &str)] = &[
 /// Mesa's words with the cap's. The three vertex `sequence` loops (LP7)
 /// compile since plan #402 `lower-vsloop-seq`: the second loop enters on
 /// the first loop's fp16 pairs (nir.rs `vs_pair_groups`); all three are
-/// Mesa's words with the cap's, each loop's.
+/// Mesa's words with the cap's, each loop's. The four vertex `for` nests
+/// (LP7: a kept loop in a kept loop, or two in sequence in one) compile
+/// since plan #402 `lower-vsloop-old`: the vertex walk sets the outer kept
+/// loop aside while the inner one is walked (nir.rs `walk`'s `outer_kept`)
+/// and the inner one's phis take the outer one's fp16 pairs as they are
+/// (`vs_pair_groups`' carried pairs); all four are Mesa's words with one
+/// cap per loop. The `while (i++ < n)` nests (`vs_split_alu_of_phi`), the
+/// `do_while` ones and the `tricky_dataflow` ones stay refused.
 const COMPILED: &[(&str, bool)] = &[
     ("fs_disc_texture", false),
     ("fs_do_con_select_iteration_count", true),
@@ -213,9 +217,13 @@ const COMPILED: &[(&str, bool)] = &[
     ("vs_do_uni_basic_mediump_float", true),
     ("vs_do_uni_function_call_inout", true),
     ("vs_for_dyn_basic_mediump_float", true),
+    ("vs_for_dyn_nested", true),
+    ("vs_for_dyn_nested_sequence", true),
     ("vs_for_dyn_sequence", true),
     ("vs_for_uni_basic_lowp_float", true),
     ("vs_for_uni_function_call_inout", true),
+    ("vs_for_uni_nested", true),
+    ("vs_for_uni_nested_sequence", true),
     ("vs_wh_con_101_iterations", false),
     ("vs_wh_dyn_basic_highp_float", true),
     ("vs_wh_dyn_function_call_inout", true),
@@ -408,7 +416,8 @@ const CONTROL_FLOW: &str = "control flow (if, a loop, a return before the end)";
 /// [`DIFFERS`] with plan #402's `lower-vsloop`; the LP6 vertex
 /// `function_call_inout` ones left it for [`COMPILED`] with
 /// `lower-vsloop3`, the LP7 vertex `sequence` ones (not the nested ones)
-/// with `lower-vsloop-seq`.
+/// with `lower-vsloop-seq`, `vs_for_dyn_nested_sequence` with
+/// `lower-vsloop-old`.
 const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_for_uni_unconditional_continue", "LP1", CONTROL_FLOW),
     ("fs_for_dyn_unconditional_continue", "LP1", CONTROL_FLOW),
@@ -436,7 +445,6 @@ const OPEN_STEPS: &[(&str, &str, &str)] = &[
     ("fs_do_uni_nested_tricky_dataflow_1", "LP3", CONTROL_FLOW),
     ("fs_do_uni_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
     ("fs_do_dyn_nested_tricky_dataflow_2", "LP3", CONTROL_FLOW),
-    ("vs_for_dyn_nested_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_uni_nested_sequence", "LP7", LOOP_VERTEX),
     ("vs_wh_dyn_nested", "LP7", LOOP_VERTEX),
     ("vs_do_dyn_nested", "LP7", LOOP_VERTEX),

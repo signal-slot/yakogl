@@ -362,6 +362,28 @@ each one to `mali-loops-lowering.md`.
   `vs_wh_dyn_nested_tricky_dataflow_1`, `vs_for_dyn_nested_tricky_dataflow_2`.
   Pinned before: `vs_{for,do}_uni_nested`, `vs_for_dyn_nested`, `vs_for_uni_nested_*`,
   `vs_do_dyn_nested_sequence` and the `deqp_vsloop*` ones.
+- **Taken so far:**
+  - The three `sequence` references: plan #402 `lower-vsloop-seq`
+    (`mali-deqp-vsloop3.md`).
+  - The four `for` nests `vs_for_{uni,dyn}_nested` and
+    `vs_for_{uni,dyn}_nested_sequence`: plan #402 `lower-vsloop-old`.
+    In the vertex walk (`nir.rs` `walk`), a kept loop with no jumps
+    inside another one with no jumps is walked with the outer loop's
+    `KeptLoop` set aside (`outer_kept`) and restored at the inner loop's
+    end. The outer loop's phis include the inner loop's stores
+    (`vs_kept_begin` visits a nested loop body). The inner loop's phis
+    take the outer loop's fp16 pairs as they are (`vs_pair_groups`'
+    carried pairs, the `sequence` path). Each loop has its own cap.
+    Four `CapEdit` unit tests in `src/shaderc/online/mali/tests.rs`
+    check Mesa's words plus 3 cap words per loop.
+- **Still refused on purpose (no reference of that form):**
+  - The `while (i++ < n)` nests: Mesa keeps the step in the header after
+    the compare and copies the other pair (`vs_split_alu_of_phi`'s
+    `nested` refusal).
+  - `tricky_dataflow_1`: the outer body also stores a float local
+    (`res = coords;`), and Mesa uses `U16_TO_U32` copies there (`walk`).
+  - `tricky_dataflow_2`.
+  - The `do_while` nests.
 
 ### LP8 (vertex, 36): `break`, `continue` and `if` in a kept vertex loop
 

@@ -223,6 +223,8 @@ item 3 (the second loop entering on the first loop's fp16 pairs):
   `local_init` is left empty by `powervr/unroll.rs` and
   `vivante/wide128.rs`, which keeps their old behaviour.
 - **Left.** LP7's nested half (`vs_*_nested_sequence`, `vs_*_nested`, the
-  `tricky_dataflow` ones) stays in `OPEN_STEPS`.
+  `tricky_dataflow` ones) stays in `OPEN_STEPS`. Plan #402
+  `lower-vsloop-old` later took its four `for` nests (see
+  `mali-loops2-lowering.md` LP7).
 
 For criterion c4, all 12 cases of this note leave the VS loop refusal.
