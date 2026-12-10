@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row CQ1 at 42e882ee: Zephyr boot to reset as relayed (abridged: render register dumps and per-draw texture lines left out); times are the host's (UTC) relay times
+09:08:19 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:08:19 deqp: case filter 'dEQP-GLES3.functional.fragment_out.random.0,dEQP-GLES3.functional.fragment_out.random.8,dEQP-GLES3.functional.fragment_out.random.17,dEQP-GLES3.functional.fragment_out.random.21,dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments'
+09:08:19 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:08:19   target implementation = 'YakoGL-Zephyr'
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.fragment_out.random.0'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.fragment_out.random.0
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.fragment_out.random.17'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.fragment_out.random.17
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.fragment_out.random.21'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.fragment_out.random.21
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.fragment_out.random.8'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.fragment_out.random.8
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.implementation_limits.max_color_attachments'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.implementation_limits.max_color_attachments
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 Test case 'dEQP-GLES3.functional.implementation_limits.max_draw_buffers'..
+09:08:19 deqp: Pass dEQP-GLES3.functional.implementation_limits.max_draw_buffers
+09:08:19   Pass (Pass)
+09:08:19 
+09:08:19 DONE!
+09:08:19 
+09:08:19 Test run totals:
+09:08:19 deqp: done: 6 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+09:08:19 deqp: summary: 6 cases begun, 6 with a result, 0 without
+09:08:19 I: sample done (0): resetting the SoC

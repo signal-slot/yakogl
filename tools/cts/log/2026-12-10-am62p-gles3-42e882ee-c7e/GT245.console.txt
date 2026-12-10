@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, gl_test 245,89,200,102,106,218 (MRT4 knob on) at 42e882ee: the Zephyr run from its boot line to the reset; times are the host's (UTC) relay times; U-Boot and Linux left out
+08:29:02 *** Booting Zephyr OS build af17c0c8aa2a ***
+08:29:02 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+08:29:02 Secondary CPU core 1 (MPID:0x1) is up
+08:29:02 Secondary CPU core 2 (MPID:0x2) is up
+08:29:02 Secondary CPU core 3 (MPID:0x3) is up
+08:29:02 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+08:29:02 gl_test: pvr_debug_set_draw_targets(4)=4 (the 4-target knob on)
+08:29:02 gl_test: the list 245,89,200,102,106,218 (6 cases) on one context
+08:29:02 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+08:29:02 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+08:29:02 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+08:29:02 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+08:29:02 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+08:29:02 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+08:29:02 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+08:29:02 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+08:29:02 I: osal(zephyr): ready (regs=0xfd80000)
+08:29:02 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+08:29:02 I: render: hc dwords: 00000000 003f003f 00000088 00000000 00000088 00000000 00000000 00000080 00003003 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+08:29:02 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+08:29:02 I: render: hrt[24]: 00000000 00000000 00ea4000 00000080 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ea0000 00000080 00eb6000 00000080
+08:29:02 I: render: hrt[40]: 00ea6000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: HWRT 64x64 x1 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+08:29:02 gl_test:   mrt4 clear attachment 0 = 0xff808080  want 0xff808080
+08:29:02 gl_test:   mrt4 clear attachment 1 = 0xff8080ff  want 0xff8080ff
+08:29:02 gl_test:   mrt4 clear attachment 2 = 0xff80ff80  want 0xff80ff80
+08:29:02 gl_test:   mrt4 clear attachment 3 = 0xffff8080  want 0xffff8080
+08:29:02 I: render: hc dwords: 00000000 003f003f 00000088 00000000 00000088 00000000 00000000 00000080 00003003 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+08:29:02 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+08:29:02 I: render: hrt[24]: 00000000 00000000 00ebf000 00000080 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ebb000 00000080 00ed1000 00000080
+08:29:02 I: render: hrt[40]: 00ec1000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: HWRT 64x64 x1 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+08:29:02 gl_test:   mrt4 draw attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt4 draw attachment 1 = 0xff00ff00  want 0xff00ff00
+08:29:02 gl_test:   mrt4 draw attachment 2 = 0xffff0000  want 0xffff0000
+08:29:02 gl_test:   mrt4 draw attachment 3 = 0xff00ffff  want 0xff00ffff
+08:29:02 gl_test:   mrt4 none-slot draw attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt4 none-slot draw attachment 1 = 0xff8080ff  want 0xff8080ff
+08:29:02 gl_test:   mrt4 none-slot draw attachment 2 = 0xffff0000  want 0xffff0000
+08:29:02 gl_test:   mrt4 none-slot draw attachment 3 = 0xff00ffff  want 0xff00ffff
+08:29:02 gl_test:   mrt4 scissor clear attachment 3 inside = 0xffff00ff  want 0xffff00ff
+08:29:02 gl_test:   mrt4 scissor clear attachment 3 outside = 0xff00ffff  want 0xff00ffff
+08:29:02 gl_test:   mrt4 scissor clear attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+08:29:02 gl_test:   mrt4 pair 16F+8+8 attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt4 pair 16F+8+8 attachment 1 = 0xff00ff00  want 0xff00ff00
+08:29:02 gl_test:   mrt4 pair 16F+8+8 attachment 2 = 0xffff0000  want 0xffff0000
+08:29:02 gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cd5  want 0x8cdd (PowerVR)
+08:29:02 gl_test:   mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor, 15-23 register budget) = 524288  want 0  MISMATCH  [check 1]
+08:29:02 gl_test: case 245 mrt4: FAIL
+08:29:02 gl_test:   flatlast: the last vertex's flat colour and uint (32,32) = 0xbfff0000  want 0xbfff0000  ok  [check 1]
+08:29:02 gl_test:   flatlast: the last vertex's flat colour and uint ( 4, 4) = 0xbfff0000  want 0xbfff0000  ok  [check 2]
+08:29:02 gl_test:   flatlast: the last vertex's flat colour and uint (59,59) = 0xbfff0000  want 0xbfff0000  ok  [check 3]
+08:29:02 gl_test: case 89 flatlast: PASS
+08:29:02 I: render: hc dwords: 00000000 00070007 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+08:29:02 I: render: hrt[0]: 00014000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[16]: 00000000 400ea000 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+08:29:02 I: render: hrt[24]: 00000000 00000000 00ee2000 00000080 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ede000 00000080 00ef4000 00000080
+08:29:02 I: render: hrt[40]: 00ee4000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: HWRT 8x8 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+08:29:02 gl_test:   rgba8ui cleared              (1,1) = 7 8 9 10  want 7 8 9 10  ok  [check 1]
+08:29:02 gl_test:   rgba8ui cleared              (7,6) = 7 8 9 10  want 7 8 9 10  ok  [check 2]
+08:29:02 I: render: hc dwords: 00000000 00070007 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+08:29:02 I: render: hrt[0]: 00018000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[16]: 00000000 400ea180 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+08:29:02 I: render: hrt[24]: 00000000 00000000 00ef9000 00000080 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ef5000 00000080 00f0b000 00000080
+08:29:02 I: render: hrt[40]: 00efb000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+08:29:02 I: render: HWRT 8x8 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+08:29:02 gl_test:   rgba8ui drawn                (0,3) = 200 17 3 0  want 200 17 3 0  ok  [check 3]
+08:29:02 gl_test:   rgba8ui drawn                (5,3) = 200 17 3 5  want 200 17 3 5  ok  [check 4]
+08:29:02 gl_test:   rgba8ui left drawn           (2,4) = 200 17 3 2  want 200 17 3 2  ok  [check 5]
+08:29:02 gl_test:   rgba8ui right kept clear     (6,4) = 7 8 9 10  want 7 8 9 10  ok  [check 6]
+08:29:02 gl_test:   rgba8ui loaded, left redrawn (1,5) = 3 200 17 1  want 3 200 17 1  ok  [check 7]
+08:29:02 gl_test:   rgba8ui loaded, right kept   (5,5) = 7 8 9 10  want 7 8 9 10  ok  [check 8]
+08:29:02 gl_test:   rgba32ui cleared             (1,1) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 9]
+08:29:02 gl_test:   rgba32ui cleared             (7,6) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 10]
+08:29:02 gl_test:   rgba32ui drawn               (0,3) = 2147483649 70000 5 0  want 2147483649 70000 5 0  ok  [check 11]
+08:29:02 gl_test:   rgba32ui drawn               (5,3) = 2147483649 70000 5 5  want 2147483649 70000 5 5  ok  [check 12]
+08:29:02 gl_test:   rgba32ui left drawn          (2,4) = 2147483649 70000 5 2  want 2147483649 70000 5 2  ok  [check 13]
+08:29:02 gl_test:   rgba32ui right kept clear    (6,4) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 14]
+08:29:02 gl_test:   rgba32ui loaded, left redrawn (1,5) = 5 2147483649 70000 1  want 5 2147483649 70000 1  ok  [check 15]
+08:29:02 gl_test:   rgba32ui loaded, right kept  (5,5) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 16]
+08:29:02 gl_test: case 200 intrt: PASS
+08:29:02 gl_test:   R+A: (1,0,0,0.5)             0 of 4096 pixels wrong  ok
+08:29:02 gl_test:   G, scissored                 0 of 4096 pixels wrong  ok
+08:29:02 gl_test:   B, fused; quad yellow        0 of 4096 pixels wrong  ok
+08:29:02 gl_test: case 102 maskclear: PASS
+08:29:02 gl_test:   mrt3 clear   attachment 0 = 0xff808080  want 0xff808080
+08:29:02 gl_test:   mrt3 clear   attachment 1 = 0xff808080  want 0xff808080
+08:29:02 gl_test:   mrt3 clear   attachment 2 = 0xff808080  want 0xff808080
+08:29:02 gl_test:   mrt3 draw    attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt3 draw    attachment 1 = 0xff00ff00  want 0xff00ff00
+08:29:02 gl_test:   mrt3 draw    attachment 2 = 0xffff0000  want 0xffff0000
+08:29:02 gl_test:   mrt3 hole clear attachment 0 = 0xff000000  want 0xff000000
+08:29:02 gl_test:   mrt3 hole clear attachment 1 = 0xff00ff00  want 0xff00ff00
+08:29:02 gl_test:   mrt3 hole clear attachment 2 = 0xff000000  want 0xff000000
+08:29:02 gl_test:   mrt3 hole draw  attachment 0 = 0xff0000ff  want 0xff0000ff
+08:29:02 gl_test:   mrt3 hole draw  attachment 1 = 0xff00ff00  want 0xff00ff00
+08:29:02 gl_test:   mrt3 hole draw  attachment 2 = 0xffff0000  want 0xffff0000
+08:29:02 gl_test:   mrt3 fail mask (0-2 clear, 3-5 draw, 6-8 NONE draw, 9-11 NONE clear) = 0  want 0  ok  [check 1]
+08:29:02 gl_test: case 106 mrt3: PASS
+08:29:02 gl_test:   LESS nearest (0,0)           ( 4,56) = 0xff000000  want 0xff000000  ok  [check 2]
+08:29:02 gl_test:   GEQUAL linear (0,0)          (36,56) = 0xffbfbfbf  want 0xffbfbfbf  ok  [check 3]
+08:29:02 gl_test:   LESS nearest (1,0)           (12,56) = 0xff000000  want 0xff000000  ok  [check 4]
+08:29:02 gl_test:   GEQUAL linear (1,0)          (44,56) = 0xff808080  want 0xff808080  ok  [check 5]
+08:29:02 gl_test:   LESS nearest (2,0)           (20,56) = 0xffffffff  want 0xffffffff  ok  [check 6]
+08:29:02 gl_test:   GEQUAL linear (2,0)          (52,56) = 0xff808080  want 0xff808080  ok  [check 7]
+08:29:02 gl_test:   LESS nearest (3,0)           (28,56) = 0xff000000  want 0xff000000  ok  [check 8]
+08:29:02 gl_test:   GEQUAL linear (3,0)          (60,56) = 0xff808080  want 0xff808080  ok  [check 9]
+08:29:02 gl_test:   LESS nearest (0,1)           ( 4,40) = 0xff000000  want 0xff000000  ok  [check 10]
+08:29:02 gl_test:   GEQUAL linear (0,1)          (36,40) = 0xff808080  want 0xff808080  ok  [check 11]
+08:29:02 gl_test:   LESS nearest (1,1)           (12,40) = 0xffffffff  want 0xffffffff  ok  [check 12]
+08:29:02 gl_test:   GEQUAL linear (1,1)          (44,40) = 0xff808080  want 0xff808080  ok  [check 13]
+08:29:02 gl_test:   LESS nearest (2,1)           (20,40) = 0xff000000  want 0xff000000  ok  [check 14]
+08:29:02 gl_test:   GEQUAL linear (2,1)          (52,40) = 0xff404040  want 0xff404040  ok  [check 15]
+08:29:02 gl_test:   LESS nearest (3,1)           (28,40) = 0xffffffff  want 0xffffffff  ok  [check 16]
+08:29:02 gl_test:   GEQUAL linear (3,1)          (60,40) = 0xff000000  want 0xff000000  ok  [check 17]
+08:29:02 gl_test:   LESS nearest (0,2)           ( 4,24) = 0xffffffff  want 0xffffffff  ok  [check 18]
+08:29:02 gl_test:   GEQUAL linear (0,2)          (36,24) = 0xff808080  want 0xff808080  ok  [check 19]
+08:29:02 gl_test:   LESS nearest (1,2)           (12,24) = 0xff000000  want 0xff000000  ok  [check 20]
+08:29:02 gl_test:   GEQUAL linear (1,2)          (44,24) = 0xff808080  want 0xff808080  ok  [check 21]
+08:29:02 gl_test:   LESS nearest (2,2)           (20,24) = 0xffffffff  want 0xffffffff  ok  [check 22]
+08:29:02 gl_test:   GEQUAL linear (2,2)          (52,24) = 0xff404040  want 0xff404040  ok  [check 23]
+08:29:02 gl_test:   LESS nearest (3,2)           (28,24) = 0xffffffff  want 0xffffffff  ok  [check 24]
+08:29:02 gl_test:   GEQUAL linear (3,2)          (60,24) = 0xff808080  want 0xff808080  ok  [check 25]
+08:29:02 gl_test:   LESS nearest (0,3)           ( 4, 8) = 0xffffffff  want 0xffffffff  ok  [check 26]
+08:29:02 gl_test:   GEQUAL linear (0,3)          (36, 8) = 0xff808080  want 0xff808080  ok  [check 27]
+08:29:02 gl_test:   LESS nearest (1,3)           (12, 8) = 0xff000000  want 0xff000000  ok  [check 28]
+08:29:02 gl_test:   GEQUAL linear (1,3)          (44, 8) = 0xff808080  want 0xff808080  ok  [check 29]
+08:29:02 gl_test:   LESS nearest (2,3)           (20, 8) = 0xffffffff  want 0xffffffff  ok  [check 30]
+08:29:02 gl_test:   GEQUAL linear (2,3)          (52, 8) = 0xff808080  want 0xff808080  ok  [check 31]
+08:29:02 gl_test:   LESS nearest (3,3)           (28, 8) = 0xff000000  want 0xff000000  ok  [check 32]
+08:29:02 gl_test:   GEQUAL linear (3,3)          (60, 8) = 0xffffffff  want 0xffffffff  ok  [check 33]
+08:29:02 gl_test: case 218 shadowcmp: PASS
+08:29:02 gl_test: all: 1 of 6 cases failed (5 passed; 0 timed out; first failure case 245 at index 0; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 25
+08:29:02 gl_test: done
+08:29:02 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+08:29:02 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 26; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+08:29:02 I: render pool summary: 59200 KiB, bump 18880 KiB now, 18880 KiB high-water; top 4096 KiB now, 4096 KiB high-water
+08:29:02 I: render pool general: free 124 KiB in 3 ranges, largest 96 KiB; 23 reused, 32 bumped, 0 refused; 24 frees (508 KiB)
+08:29:02 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+08:29:02 I: render pool usc: free 24 KiB in 4 ranges, largest 8 KiB; 9 reused, 53 bumped, 0 refused; 15 frees (64 KiB)
+08:29:02 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+08:29:02 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+08:29:02 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+08:29:02 osal(zephyr): ds slots peak 1/32, ds bytes peak 16384, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+08:29:02 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+08:29:02 gl_test: FAILED (rc=-1)
+08:29:02 I: dss stats before hold t=1945 ms: vsyncs 98 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+08:29:22 I: dss stats after hold t=21957 ms: vsyncs 1276 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+08:29:22 I: sample done (-1): resetting the SoC

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, dEQP-GLES3 row FO1 (fragment_out.random.1) at 42e882ee, rerun: Zephyr boot to reset as relayed (abridged: render register dumps left out); times are the host's (UTC) relay times
+09:10:18 *** Booting Zephyr OS build af17c0c8aa2a ***
+09:10:18 deqp: case filter 'dEQP-GLES3.functional.fragment_out.random.1'
+09:10:18 dEQP Core vulkan-cts-192.0.2.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+09:10:18   target implementation = 'YakoGL-Zephyr'
+09:10:18 
+09:10:18 Test case 'dEQP-GLES3.functional.fragment_out.random.1'..
+09:10:18 I: yakogl/pvr: frame load: colour attachment 2 (RGB10_A2) is not restored (no output registers for it)
+09:10:18 deqp: Pass dEQP-GLES3.functional.fragment_out.random.1
+09:10:18   Pass (Pass)
+09:10:18 
+09:10:18 DONE!
+09:10:18 
+09:10:18 Test run totals:
+09:10:18 deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+09:10:18 deqp: summary: 1 cases begun, 1 with a result, 0 without
+09:10:18 I: sample done (0): resetting the SoC

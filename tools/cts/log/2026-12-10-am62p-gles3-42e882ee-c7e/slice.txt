@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-10-am62p-gles3-42e882ee-c7e: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=42e882ee48ec8b6711533fb9151e94afb013ab09
+date=2026-12-10
+result=cases
+variant=c7e
+scope=single cases (plan #274 item board-c7e): fragment_out.random.1 and five probes, the c7 cases, gl_test 245,89,200,102,106,218
