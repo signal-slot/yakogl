@@ -328,8 +328,8 @@ impl K {
         let k32 = k as u32;
         let n = usize::from(self.dwords());
         match self {
-            K::I1 | K::I2 | K::I4 => (0..n as u32).map(|c| 0xdead_0000u32 ^ 0x1111 * (k32 + 1) ^ c << 20).collect(),
-            K::U1 | K::U2 | K::U4 => (0..n as u32).map(|c| 0xc0de_0000 | (k32 + 1) << 8 | c).collect(),
+            K::I1 | K::I2 | K::I4 => (0..n as u32).map(|c| 0xdead_0000u32 ^ (0x1111 * (k32 + 1)) ^ (c << 20)).collect(),
+            K::U1 | K::U2 | K::U4 => (0..n as u32).map(|c| 0xc0de_0000 | ((k32 + 1) << 8) | c).collect(),
             K::F1 => vec![(-(k as f32) - 1.5).to_bits()],
             K::H4 => {
                 let v = [k as f32 + 0.5, -(k as f32 + 1.0), 0.25 * k as f32, 2.0 + k as f32];

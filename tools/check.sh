@@ -950,8 +950,8 @@ unset YAKOGL_CHECK_TIMES # this run's file only: a check.sh a row starts has its
 # again from any run's artifact.
 COMPILERS=${TIMES%.tsv}.compilers.tsv
 mkdir -p build/check-times "$(dirname "$TIMES")" && for d in build/check-times/*.tsv; do
-  b=${d##*/}
-  [ -e "$d" ] && [ "$d" != "$TIMES" ] && [ "$d" != "$COMPILERS" ] && ! kill -0 "${b%%.*}" 2>/dev/null && rm -f "$d"
+  d_pid=${d##*/}
+  [ -e "$d" ] && [ "$d" != "$TIMES" ] && [ "$d" != "$COMPILERS" ] && ! kill -0 "${d_pid%%.*}" 2>/dev/null && rm -f "$d"
 done
 : > "$COMPILERS"
 printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"
