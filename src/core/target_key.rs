@@ -200,7 +200,7 @@ pub struct ShcMixedLayout {
 }
 
 /// Whether an end-of-tile program was captured for `targets` targets whose
-/// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`
+/// last `spilled` come from tile buffers (`src/core/gpu/pvr/mrt_layout.rs`
 /// `program_for`: two targets with the last spilled is `eot2_tb1`, three
 /// with the last `eot3_tb`, three with the last two `eot3_tb12`, four with
 /// the last one, two or three `eot4_tb`, `eot4_tb2`, `eot4_tb3`). Every
@@ -234,7 +234,7 @@ impl ShcMixedLayout {
 }
 
 /// The layout of a per-target list (section 3, and the spill of
-/// `src/pvr/mrt_layout.rs`): each target at the next free pixel output
+/// `src/core/gpu/pvr/mrt_layout.rs`): each target at the next free pixel output
 /// register, one of two dwords or more on an even one; the first that
 /// passes the pixel's four registers and every target after it spilled to
 /// tile buffers 0.., in order. `None` when `targets` is empty or longer than
