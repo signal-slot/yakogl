@@ -1,0 +1,75 @@
+board-stm32mp2.sh <board-host>: shard-0000: build 66fcaa3a boot uboot-sd image sha256 b1f62b393c50c932 footprint 200151040
+deqp: slot filter, 7549 bytes
+deqp: case filter 'dEQP-GLES2.functional.attribute_location.bind.float,dEQP-GLES2.functional.attribute_location.bind.mat2,dEQP-GLES2.functional.attribute_location.bind.mat3,dEQP-GLES2.functional.attribute_location.bind.mat4,dEQP-GLES2.functional.attribute_location.bind.vec2,dEQP-GLES2.functional.attribute_location.bind.vec3,dEQP-GLES2.functional.attribute_location.bind.vec4,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3,dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3,dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4,dEQP-GLES2.functional.attribute_location.bind_hole.float,dEQP-GLES2.functional.attribute_location.bind_hole.mat2,dEQP-GLES2.functional.attribute_location.bind_hole.mat3,dEQP-GLES2.functional.attribute_location.bind_hole.mat4,dEQP-GLES2.functional.attribute_location.bind_hole.vec2,dEQP-GLES2.functional.attribute_location.bind_hole.vec3,dEQP-GLES2.functional.attribute_location.bind_hole.vec4,dEQP-GLES2.functional.attribute_location.bind_max_attributes.float,dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2,dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3,dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4,dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2,dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3,dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4,dEQP-GLES2.functional.attribute_location.bind_relink_hole.float,dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2,dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3,dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4,dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2,dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3,dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4,dEQP-GLES2.functional.attribute_location.bind_time.post_link,dEQP-GLES2.functional.attribute_location.bind_time.pre_attach,dEQP-GLES2.functional.attribute_location.bind_time.pre_link,dEQP-GLES2.functional.attribute_location.bind_time.reattach,dEQP-GLES2.functional.attribute_location.bind_time.relink,dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw,dEQP-GLES2.functional.buffer.write.basic.array_static_draw,dEQP-GLES2.functional.buffer.write.basic.array_stream_draw,dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw,dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw,dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw,dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw,dEQP-GLES2.functional.buffer.write.partial_specify.high_1,dEQP-GLES2.functional.buffer.write.partial_specify.high_2,dEQP-GLES2.functional.buffer.write.partial_specify.high_3,dEQP-GLES2.functional.buffer.write.partial_specify.low_1,dEQP-GLES2.functional.buffer.write.partial_specify.low_2,dEQP-GLES2.functional.buffer.write.partial_specify.low_3,dEQP-GLES2.functional.buffer.write.partial_specify.middle_1,dEQP-GLES2.functional.buffer.write.partial_specify.middle_2,dEQP-GLES2.functional.buffer.write.partial_specify.middle_3,dEQP-GLES2.functional.buffer.write.partial_specify.whole_1,dEQP-GLES2.functional.buffer.write.partial_specify.whole_2,dEQP-GLES2.functional.buffer.write.partial_specify.whole_3,dEQP-GLES2.functional.buffer.write.partial_specify.whole_4,dEQP-GLES2.functional.buffer.write.random.0,dEQP-GLES2.functional.buffer.write.random.1,dEQP-GLES2.functional.buffer.write.random.2,dEQP-GLES2.functional.buffer.write.random.3,dEQP-GLES2.functional.buffer.write.random.4,dEQP-GLES2.functional.buffer.write.random.5,dEQP-GLES2.functional.buffer.write.random.6,dEQP-GLES2.functional.buffer.write.random.7,dEQP-GLES2.functional.buffer.write.random.8,dEQP-GLES2.functional.buffer.write.random.9,dEQP-GLES2.functional.buffer.write.recreate_store.different_size,dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1,dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2,dEQP-GLES2.functional.buffer.write.recreate_store.different_usage,dEQP-GLES2.functional.buffer.write.recreate_store.identical_1,dEQP-GLES2.functional.buffer.write.recreate_store.identical_2,dEQP-GLES2.functional.buffer.write.recreate_store.random_1,dEQP-GLES2.functional.buffer.write.recreate_store.random_2,dEQP-GLES2.functional.buffer.write.recreate_store.random_3,dEQP-GLES2.functional.buffer.write.recreate_store.random_4,dEQP-GLES2.functional.buffer.write.use.index_array.array,dEQP-GLES2.functional.buffer.write.use.index_array.element_array,dEQP-GLES2.functional.buffer.write.use.vertex_array.array,dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array,dEQP-GLES2.functional.clip_control.depth_mode_one_to_one,dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one,dEQP-GLES2.functional.clip_control.errors,dEQP-GLES2.functional.clip_control.face_culling,dEQP-GLES2.functional.clip_control.initial,dEQP-GLES2.functional.clip_control.modify_get,dEQP-GLES2.functional.clip_control.origin,dEQP-GLES2.functional.clip_control.viewport_bounds,dEQP-GLES2.functional.clipping.line.line_attrib_clip,dEQP-GLES2.functional.clipping.line.line_clip_viewport_center,dEQP-GLES2.functional.clipping.line.line_clip_viewport_corner,dEQP-GLES2.functional.clipping.line.line_z_clip,dEQP-GLES2.functional.clipping.line.line_z_clip_viewport_center,dEQP-GLES2.functional.clipping.line.line_z_clip_viewport_corner,dEQP-GLES2.functional.clipping.line.long_line_clip,dEQP-GLES2.functional.clipping.point.point_clip_viewport_center,dEQP-GLES2.functional.clipping.point.point_clip_viewport_corner,dEQP-GLES2.functional.clipping.point.point_z_clip,dEQP-GLES2.functional.clipping.point.point_z_clip_viewport_center'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 65152 KiB free
+I: osal(gc): ready
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+  Pass (Pass)
+
