@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# tools/cts/mali-testdata-ref71.sh: its refusals (a missing v3d_shc exits 3
+# naming V3D_SHC). Needs no Mesa tree. Host only.
+# gate-row: row: tools   mali-testdata-ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
+# gate-row: run: no_board_env bash tools/cts/mali-testdata-ref71-selftest.sh
+#
 # Host self-test of mali-testdata-ref71.sh's refusals: a missing or unusable
 # v3d_shc exits 3 and names V3D_SHC; an unknown option is usage, exit 2.
 # Needs no Mesa tree.
