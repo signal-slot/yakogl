@@ -63,10 +63,6 @@ test host-test,gpu-powervr reads src/v3d/rt71.rs	plan #425, item scope-readers-f
 test host-test,gpu-powervr reads src/v3d/uniform71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads src/v3d/zskeep71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tests/gc_unorm24_exhaustive.rs	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads src/v3d/admit71.rs	plan #425, item scope-readers-fix
@@ -86,15 +82,6 @@ test host-test,gpu-powervr,report-es2 reads src/v3d/rt71.rs	plan #425, item scop
 test host-test,gpu-powervr,report-es2 reads src/v3d/uniform71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads src/v3d/zskeep71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tests/gc_unorm24_exhaustive.rs	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online (tests/pvr_mip_formats.rs) reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online (tests/pvr_mip_shapes.rs) reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online (tests/pvr_mip_three_levels.rs) reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online (tests/pvr_mip_ties.rs) reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online (tests/pvr_refract_lod.rs) reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
@@ -120,50 +107,8 @@ test host-test,gpu-powervr,shaderc-online reads tools/cts/gles2-mustpass.txt	pla
 test host-test,gpu-powervr,shaderc-online reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/databreak.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/hdrcolor.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/matattr2.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/matattr3.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/matattr4.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/divloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/divnest.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/idxtex.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/idxtex.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/ishr.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/texfetch.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/texoffset.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/uniloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/es300/uops.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/femtovg/fill_color.nodiscard.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gl_test_es100/color_uv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/blendonce_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/es3trunc_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/es3trunc_vsc.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/fsat_fs_ctrl.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/fsat_fs_folded.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/intrt.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/mulone_fs_half.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/mulone_fs_mods.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/mulone_fs_one.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/predif_fs_coord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/predif_fs_uni.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/predlive_fs_coord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/predlive_fs_uni.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/gltest/varyfma_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/internal/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/offarm/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/offarm/fill_color.nodiscard.offarm128.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/offarm/fill_color.nodiscard.offarm32.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/shaders/offarm/fill_color.nodiscard.offarm8.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
@@ -191,9 +136,6 @@ test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/gen_of
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
@@ -218,50 +160,8 @@ test host-test,gpu-powervr,shaderc-online,report-es2 reads tests/gc_unorm24_exha
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/gles2-mustpass.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/databreak.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/hdrcolor.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/matattr2.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/matattr3.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/matattr4.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/divloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/divnest.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/idxtex.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/idxtex.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/ishr.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/texfetch.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/texoffset.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/uniloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es300/uops.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/femtovg/fill_color.nodiscard.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gl_test_es100/color_uv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/blendonce_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/es3trunc_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/es3trunc_vsc.vert	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/fsat_fs_ctrl.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/fsat_fs_folded.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/intrt.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/mulone_fs_half.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/mulone_fs_mods.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/mulone_fs_one.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/predif_fs_coord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/predif_fs_uni.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/predlive_fs_coord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/predlive_fs_uni.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/gltest/varyfma_fs.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/internal/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/offarm/	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/offarm/fill_color.nodiscard.offarm128.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/offarm/fill_color.nodiscard.offarm32.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/offarm/fill_color.nodiscard.offarm8.frag	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_mrt4_pvr.rs) reads driver/src/pvr_render.h	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/src/vivante/hw/state_3d.xml.h	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
@@ -270,43 +170,21 @@ test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) read
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/gles3-mustpass.txt	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/mali/testdata/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.vert	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/deqp_es2_gen_counts_71.tsv	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/deqp_es2_lib_counts_71.tsv	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/es100/contloops.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/color_uv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/color_uv.vert	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/interp_color.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/passthrough.vert	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/texture.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/gl_test_es100/uv.vert	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/glmark2_counts_71.tsv	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d71-deqp-gen.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d71-es2.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/known-uncompilable-v3d71-mali.txt	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/v3d/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/v3d/gltest-shaders71-tex/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/v3d/gltest-shaders71-tex/README.md	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/vivante/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_count_bounds.rs) reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_deqp_repro.rs) reads tools/shaders/es100/contloops.frag	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_determinism.rs) reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_lists.rs) reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_mali_testdata.rs) reads tools/mali/testdata/	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_mali_testdata.rs) reads tools/shaders/known-uncompilable-v3d71-mali.txt	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_prims.rs) reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_ref_tables.rs) reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_ref_tables.rs) reads tools/v3d/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (tests/shaderc71_tree_corpus.rs) reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (tests/v3d71_gl_table.rs) reads tools/shaders/gl_test_es100/color_uv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (tests/v3d71_gl_table.rs) reads tools/shaders/gl_test_es100/color_uv.vert	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (tests/v3d71_table_tex.rs) reads tools/v3d/pi5/README.md	plan #425, item scope-readers-fix
 test host-test,gpu-vivante (tests/gc_tiled_regs_mesa.rs, every declared test) reads driver/src/vivante/hw/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads docs/es3/gc-formats.md	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads driver/src/vivante/hw/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads src/v3d/admit71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads src/v3d/attr71.rs	plan #425, item scope-readers-fix
@@ -325,12 +203,6 @@ test host-test,gpu-vivante reads src/v3d/rt71.rs	plan #425, item scope-readers-f
 test host-test,gpu-vivante reads src/v3d/uniform71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads src/v3d/zskeep71.rs	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tests/reference/vivante_blobs_st.rs	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/gltest-mesa71-tex/cube.json	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/gltest-mesa71-tex/texture.json	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/gltest-mesa71/clear.json	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads docs/es3/gc-formats.md	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads driver/src/v3d/generated/v3d_packet_v42_pack.h	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads driver/src/v3d/v3d_frame.c	plan #425, item scope-readers-fix
@@ -371,43 +243,8 @@ test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/	plan #425
 test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/affectand.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/anyall.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/branchlane.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/branchquad.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/contloops.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/deadloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/deriv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/dynvec4.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/fragcoord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/idiv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/ifloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/ifoutput.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/ifoutput2.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/immneg.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/immneg.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/intlit.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/ioswap.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/loopcarry.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/matvary.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/matvary.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/mvstruct.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/transc.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/uniidx_d.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/uniidx_j.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/varyings15.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/varyings15.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/vtransc.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/es300/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/gltest/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/internal/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/shaders/offarm/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads docs/es3/gc-formats.md	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads driver/src/v3d/generated/v3d_packet_v42_pack.h	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads driver/src/v3d/v3d_frame.c	plan #425, item scope-readers-fix
@@ -449,11 +286,6 @@ test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/we
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads driver/src/v3d/v3d_tex.c	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads driver/src/v3d/v3d_tiling_mesa.c	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads driver/src/vivante/hw/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads src/v3d/admit71.rs	plan #425, item scope-readers-fix
@@ -486,56 +318,9 @@ test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/we
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/affectand.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/anyall.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/branchlane.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/branchquad.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/contloops.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/deadloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/deriv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/dynvec4.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/fragcoord.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/idiv.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/ifloop.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/ifoutput.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/ifoutput2.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/immneg.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/immneg.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/intlit.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/ioswap.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/loopcarry.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/matvary.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/matvary.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/mvstruct.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/transc.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/uniidx_d.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/uniidx_j.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/varyings15.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/varyings15.vert	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/vtransc.frag	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es300/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/gltest/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/internal/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/offarm/	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/v3d/gltest-shaders71/ours_clear.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/v3d/gltest-shaders71/ours_color_uv.h	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/v3d/pi5/gl_instanced.clif	plan #425, item scope-readers-fix
-tools am62p netboot TFTP server reads docs/standalone-boot.md	plan #425, item scope-readers-fix
 tools board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/probes/stm32mp257f_dk/verdict/testdata/	plan #425, item scope-readers-fix
-tools board-stm32mp2.sh dry-run matrix, env edits and replays reads tools/testdata/mp2-env-yk-record/	plan #425, item scope-readers-fix
-tools board-sudo-setup.sh --dry-run runs from a clean environment reads driver/docs/vivante-kernel-rust.md	plan #425, item scope-readers-fix
-tools board-sudo-setup.sh --dry-run runs from a clean environment reads driver/tools/kexec-zephyr/board-sudo-setup.sh	plan #425, item scope-readers-fix
-tools board-sudo-setup.sh --dry-run runs from a clean environment reads driver/tools/kexec-zephyr/kexec_run.sh	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads docs/es3/board-recipe-imx8mp.md	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads driver/rust/tests/gm-record/glmark2-pages.txt	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads driver/samples/zephyr/deqp/boards/verdin_am62p_am62p54_a53.conf	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads driver/samples/zephyr/deqp/boards/verdin_imx8mp_mimx8ml8_a53.conf	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads driver/tools/kexec-zephyr/testdata/	plan #425, item scope-readers-fix
-tools board.sh dry-run matrix and replays reads tools/testdata/	plan #425, item scope-readers-fix
 tools check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones) reads docs/es3-cts-failures.md	plan #425, item scope-readers-fix
 tools check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones) reads docs/es3/am62p-gles3-notpass.tsv	plan #425, item scope-readers-fix
 tools check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones) reads tools/cts/testdata/check-gles3-results/results-retired-31-image.md	plan #425, item scope-readers-fix
@@ -550,91 +335,30 @@ tools driver/tools/mp2-standalone/selftest.sh reads docs/notes/stm32mp257f-dk-st
 tools driver/tools/mp2-standalone/selftest.sh reads tools/uboot_script.py	plan #425, item scope-readers-fix
 tools fault-record decoder self-test reads driver/tools/kexec-zephyr/board-sudo-setup.sh	plan #425, item scope-readers-fix
 tools fault-record matches its writer reads driver/tools/kexec-zephyr/board-sudo-setup.sh	plan #425, item scope-readers-fix
-tools glmark2 compare-selftest.sh (before/after profile table) reads tools/hostharness/glmark2/testdata/compare/	plan #425, item scope-readers-fix
-tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/cts/testdata/glmark2-mali-e2e/	plan #425, item scope-readers-fix
-tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/cts/testdata/mali-glmark2-run/	plan #425, item scope-readers-fix
 tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/mali/panthor-gles/build.sh	plan #425, item scope-readers-fix
 tools glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end) reads tools/mali/panthor-gles/check.sh	plan #425, item scope-readers-fix
-tools glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair) reads tools/cts/testdata/glmark2-mali-symbols/	plan #425, item scope-readers-fix
 tools glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees) reads tools/cts/testdata/glmark2-one-commit-acceptance/	plan #425, item scope-readers-fix
-tools imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check) reads README.md	plan #425, item scope-readers-fix
-tools imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map) reads docs/es3/am62p-gles3-notpass.tsv	plan #425, item scope-readers-fix
-tools imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign) reads tools/cts/testdata/imx8mp-gles3-e2e/	plan #425, item scope-readers-fix
-tools imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists) reads docs/es3/imx8mp-gles3-compare-9bc82915.tsv	plan #425, item scope-readers-fix
-tools imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists) reads docs/es3/imx8mp-gles3-notpass.tsv	plan #425, item scope-readers-fix
-tools imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads docs/es3/board-recipe-imx8mp.md	plan #425, item scope-readers-fix
-tools imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads docs/notes/gc-ubo-const-limit.md	plan #425, item scope-readers-fix
 tools imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output) reads src/vivante/texture.rs	plan #425, item scope-readers-fix
-tools imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture) reads README.md	plan #425, item scope-readers-fix
-tools imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture) reads tools/cts/testdata/imx8mp-gles3-slice/	plan #425, item scope-readers-fix
-tools mali-deqp-selftest.sh (NanoPC-T6 dEQP-GLES2 runner, fake board) reads tools/cts/testdata/mali-deqp-run/	plan #425, item scope-readers-fix
-tools mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/cts/testdata/mali-glmark2-build/	plan #425, item scope-readers-fix
 tools mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/mali/panthor-gles/build.sh	plan #425, item scope-readers-fix
 tools mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run) reads tools/mali/panthor-gles/check.sh	plan #425, item scope-readers-fix
 tools mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh) reads tools/mali/panthor/board-profile.sh	plan #425, item scope-readers-fix
-tools mali-glmark2-selftest.sh (NanoPC-T6 glmark2-es2 runner, fake board) reads tools/cts/testdata/mali-glmark2-run/	plan #425, item scope-readers-fix
-tools mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board) reads tools/cts/testdata/mali-glmark2-run/	plan #425, item scope-readers-fix
 tools one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records) reads tools/cts/RESULTS.md	plan #425, item scope-readers-fix
 tools one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records) reads tools/cts/STATUS.md	plan #425, item scope-readers-fix
-tools shader-table generator guards reads tools/shaders/precompiled.list	plan #425, item scope-readers-fix
-tools shader-table generator guards reads tools/vivante/README.md	plan #425, item scope-readers-fix
-tools tools/board_stm32mp2_standalone_selftest.sh reads tools/testdata/mp2s-env/	plan #425, item scope-readers-fix
-tools tools/board_stm32mp2_uboot_selftest.sh reads tools/testdata/mp2-uboot-yk-record/	plan #425, item scope-readers-fix
 tools tools/check_selftests_selftest.sh reads driver/tools/kexec-zephyr/board_lock_selftest.sh	plan #425, item scope-readers-fix
-tools tools/cts/am62p-gles3-acceptance-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv	plan #425, item scope-readers-fix
-tools tools/cts/am62p-gles3-acceptance-selftest.sh reads docs/notes/pvr-3d-mipmap-hang.md	plan #425, item scope-readers-fix
-tools tools/cts/am62p-gles3-e2e-selftest.sh reads tools/cts/testdata/am62p-gles3-e2e/	plan #425, item scope-readers-fix
-tools tools/cts/am62p-gles3-e2e-selftest.sh reads tools/cts/testdata/am62p-gles3-e2e/report-expected.md	plan #425, item scope-readers-fix
 tools tools/cts/check-x2-signoff-selftest.sh reads tools/cts/RESULTS.md	plan #425, item scope-readers-fix
 tools tools/cts/check-x2-signoff-selftest.sh reads tools/cts/STATUS.md	plan #425, item scope-readers-fix
 tools tools/cts/forcedpr-expected-selftest.sh reads driver/tools/pvrlab/gl_test.c	plan #425, item scope-readers-fix
-tools tools/cts/gles3-issue-drafts-selftest.sh reads docs/es3-cts-failures.md	plan #425, item scope-readers-fix
 tools tools/cts/gles3-issue-drafts-selftest.sh reads src/pvr/backend.rs	plan #425, item scope-readers-fix
-tools tools/cts/gles3-notpass-diff-selftest.sh reads docs/es3/am62p-gles3-notpass.tsv	plan #425, item scope-readers-fix
-tools tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads ROADMAP.md	plan #425, item scope-readers-fix
-tools tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/testdata/imx8mp-glmark2-issue-texts/	plan #425, item scope-readers-fix
-tools tools/cts/imx8mp-glmark2-issue-texts-selftest.sh reads tools/cts/testdata/imx8mp-glmark2-verdicts/skeleton.md	plan #425, item scope-readers-fix
-tools tools/cts/imx95-gles2-accept-selftest.sh reads docs/es2-cts-failures.md	plan #425, item scope-readers-fix
-tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/README.md	plan #425, item scope-readers-fix
-tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/RESULTS.md	plan #425, item scope-readers-fix
-tools tools/cts/imx95-gles2-accept-selftest.sh reads tools/cts/STATUS.md	plan #425, item scope-readers-fix
-tools tools/cts/imx95-uart-slice-selftest.sh reads tools/cts/testdata/mali-fail-triage/	plan #425, item scope-readers-fix
-tools tools/cts/mali-deqp-run-selftest.sh reads tools/cts/testdata/mali-deqp-run/	plan #425, item scope-readers-fix
-tools tools/cts/mali-sweep-record-check-selftest.sh reads README.md	plan #425, item scope-readers-fix
-tools tools/cts/mp2_gltest_diff_selftest.sh reads tools/cts/testdata/mp2-p9-gltest/RESULTS-glmark2-quotes-gltest.md	plan #425, item scope-readers-fix
-tools tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh reads README.md	plan #425, item scope-readers-fix
-tools tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh reads tools/cts/testdata/pi4-gles3-aborts2-acceptance/root/	plan #425, item scope-readers-fix
-tools tools/cts/pi4-session-readme-selftest.sh reads tools/cts/testdata/pi4-session-readme/	plan #425, item scope-readers-fix
-tools tools/cts/pr-c3-check-selftest.sh reads tools/cts/testdata/pr-c3-check/	plan #425, item scope-readers-fix
-tools tools/cts/pr-c7-check-selftest.sh reads tools/cts/testdata/pr-c7-check/	plan #425, item scope-readers-fix
-tools tools/cts/pr-configs/selftest.sh reads README.md	plan #425, item scope-readers-fix
 tools tools/cts/pr-pin-audit-selftest.sh reads driver/rust/src/gpu/pvr/render.rs	plan #425, item scope-readers-fix
-tools tools/cts/pr-verdict-selftest.sh reads docs/notes/pvr-pr-atmax.md	plan #425, item scope-readers-fix
-tools tools/cts/pvr-cmd3d-decode-selftest.sh reads tools/cts/testdata/	plan #425, item scope-readers-fix
 tools tools/cts/readme-glmark2-verdicts-selftest.sh reads tools/cts/testdata/readme-glmark2/	plan #425, item scope-readers-fix
 tools tools/cts/t6-deqp-images-selftest.sh reads driver/tools/uboot-t6/preflight.sh	plan #425, item scope-readers-fix
-tools tools/cts/t6-lease-transcript-selftest.sh reads tools/cts/testdata/t6-lease-transcript/	plan #425, item scope-readers-fix
-tools tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/draw-steps/	plan #425, item scope-readers-fix
-tools tools/hostharness/glmark2/report-selftest.sh reads tools/hostharness/glmark2/testdata/gc-cost/	plan #425, item scope-readers-fix
 tools tools/mali/panthor/run-on-board-cc-selftest.sh reads tools/cts/deps-env.sh	plan #425, item scope-readers-fix
-tools tools/mp2s_fixture_matrix_selftest.sh reads tools/testdata/mp2s-env/	plan #425, item scope-readers-fix
-tools tools/mp2s_guard_selftest.sh reads tools/testdata/mp2s-env/	plan #425, item scope-readers-fix
-tools tools/mp2s_note_undo_selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md	plan #425, item scope-readers-fix
 tools tools/mp2s_selftest_all_selftest.sh reads driver/tools/mp2-standalone/selftest.sh	plan #425, item scope-readers-fix
-tools tools/mp2s_tree_redact_selftest.py reads docs/notes/stm32mp257f-dk-standalone-boot.md	plan #425, item scope-readers-fix
-tools tools/mp2s_tree_redact_selftest.py reads docs/notes/stm32mp257f-dk-standalone.md	plan #425, item scope-readers-fix
-tools tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu-card/README.md	plan #425, item scope-readers-fix
-tools tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu-product/README.md	plan #425, item scope-readers-fix
-tools tools/mp2s_tree_redact_selftest.py reads driver/tools/mp2-standalone/qemu/README.md	plan #425, item scope-readers-fix
 tools tools/mp2s_wdt_facts_check_selftest.sh reads tools/probes/stm32mp257f_dk/mp2_wdt/src/mp2_wdtr.h	plan #425, item scope-readers-fix
-tools tools/mp2s_written_vars_selftest.sh reads docs/notes/stm32mp257f-dk-standalone.md	plan #425, item scope-readers-fix
 tools tools/probes/stm32mp257f_dk/env_read/selftest.sh reads README.md	plan #425, item scope-readers-fix
 tools tools/probes/stm32mp257f_dk/ramlog/selftest.sh reads tools/board-stm32mp2.sh	plan #425, item scope-readers-fix
-tools tools/setup-gate-host_selftest.sh reads tools/v3d/README.md	plan #425, item scope-readers-fix
 tools tools/vivante/gate_st_tree_selftest.sh reads tools/check_selftests.py	plan #425, item scope-readers-fix
 tools tools/vivante/mesa-etna-build_selftest.sh reads tools/cts/deps-env.sh	plan #425, item scope-readers-fix
-tools tools/website_check_selftest.sh reads README.md	plan #425, item scope-readers-fix
-tools uboot-mp2 selftest.sh: one-shot scripts and mkimage step reads README.md	plan #425, item scope-readers-fix
 zephyr am62p examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr am62p gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr imx8mp examples/triangle image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
@@ -651,23 +375,6 @@ zephyr stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C f
 zephyr stm32mp257f_dk mp2_identify image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads docs/notes/pre-study-rpi5.md	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/docs/rpi5-v3d71-facts.md	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/common/sample.cmake	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/Kconfig	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/boards/rpi_5.conf	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/boards/rpi_5.overlay	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/prj.conf	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/src/v3d71_board.c	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/src/v3d_board.c	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/boards/rpi_5.conf	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/boards/rpi_5.overlay	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/src/main_rpi4.c	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/src/main_rpi5.c	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_4b.conf	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_5.conf	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_5.overlay	plan #425, item scope-readers-fix
-test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/prj.conf	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/board.sh	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
 test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
