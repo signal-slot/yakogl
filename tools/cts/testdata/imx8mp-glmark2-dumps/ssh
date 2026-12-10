@@ -2,6 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# A stub ssh for imx8mp-glmark2-dumps.sh --self-test: a board that never
-# answers (no ConnectTimeout, no keepalive can end it; only a bound can).
+# A stub ssh for imx8mp-glmark2-dumps.sh --self-test. STUB_SSH:
+#   silent (default)  a board that never answers (no ConnectTimeout, no
+#                     keepalive can end it; only a bound can)
+#   refused           the lease key is gone: ssh's own refusal, exit 255
+#   hostkey           the host key changed: ssh's own refusal, exit 255
+#   noroute           the board is not up yet: no route, exit 255
+# The crash-route jump's own ssh (a "--crash" argument) succeeds with
+# refused, hostkey and noroute: the key goes with the reset that follows.
+case "${STUB_SSH:-silent} $*" in silent*) ;; *--crash*) exit 0 ;; esac
+case ${STUB_SSH:-silent} in
+refused) echo "stub@board.invalid: Permission denied (publickey)." >&2; exit 255 ;;
+hostkey) echo "Host key verification failed." >&2; exit 255 ;;
+noroute) echo "ssh: connect to host board.invalid port 22: No route to host" >&2; exit 255 ;;
+esac
 exec sleep 86400

@@ -117,5 +117,101 @@ bash -n "$HERE/board.sh" && ok "bash -n board.sh" || bad "bash -n board.sh"
 rc=0; out=$(X2_SSH_TIMEOUT=abc PATH="$T/bin:$PATH" bash "$HERE/board.sh" --dry-run x2 stage "$T/none.bin" "$T/rec" 2>&1) || rc=$?
 [ "$rc" = 2 ] && grep -q "X2_SSH_TIMEOUT='abc'" <<< "$out" && ok "X2_SSH_TIMEOUT=abc refused, rc 2" || bad "bad limit: rc $rc, $out"
 
+# 8. the ssh guard (tools/cts/x2-common.sh --ssh-guard; hang-cause, plan #345):
+# a refused ssh (key gone, host key changed) is not "not back yet". A stub ssh
+# answers by STUB_SSH as the real one does; the guard goes first on PATH.
+mkdir "$T/gbin" "$T/g"
+cat > "$T/gbin/ssh" << 'STUB'
+#!/bin/bash
+echo "$*" >> "${STUB_ARGS:-/dev/null}"
+case "${STUB_SSH:-ok} $*" in *--crash*) exit 0 ;; esac
+case ${STUB_SSH:-ok} in
+refused) echo "stub@board.invalid: Permission denied (publickey)." >&2; exit 255 ;;
+toomany) echo "Received disconnect from 192.0.2.1 port 22:2: Too many authentication failures" >&2; exit 255 ;;
+hostkey) printf '@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n' >&2; echo "Host key verification failed." >&2; exit 255 ;;
+noroute) echo "ssh: connect to host board.invalid port 22: No route to host" >&2; exit 255 ;;
+timeout) echo "ssh: connect to host board.invalid port 22: Connection timed out" >&2; exit 255 ;;
+remote) echo "cat: /var/x: Permission denied (os error 13)" >&2; exit 1 ;;
+ok) echo "boot-id-new"; exit 0 ;;
+esac
+STUB
+chmod +x "$T/gbin/ssh"
+PATH="$T/gbin:$PATH" bash "$HERE/cts/x2-common.sh" --ssh-guard "$T/g" && [ -x "$T/g/ssh" ] &&
+    ok "guard: x2-common.sh --ssh-guard writes DIR/ssh" || bad "guard: --ssh-guard wrote no DIR/ssh"
+grep -q 'board.invalid\|stub@' "$T/g/ssh" && bad "guard: the guard names a host" || ok "guard: no host in the guard"
+GP="$T/g:$T/gbin:$T/bin:$PATH"
+# gcls MODE WANT-RC REFUSED(0|1) [LINE-PATTERN]: one guarded ssh against a
+# sleeper standing in for board.sh (DIR/pid); a refusal writes DIR/refused,
+# says the line on stderr and ends the sleeper; anything else leaves both
+gcls() {
+    local mode=$1 want=$2 ref=$3 pat=${4:-} rc=0 sp
+    rm -f "$T/g/refused" "$T/g/jumped"
+    sleep 30 & sp=$!
+    echo "$sp" > "$T/g/pid"
+    STUB_SSH=$mode PATH=$GP ssh stub@board.invalid true > /dev/null 2> "$T/gerr" < /dev/null || rc=$?
+    sleep 0.2
+    if [ "$ref" = 1 ]; then
+        [ "$rc" = 255 ] && grep -q -- "$pat" "$T/g/refused" 2> /dev/null && grep -q -- "$pat" "$T/gerr" && ! kill -0 "$sp" 2> /dev/null &&
+            ok "guard: $mode is a refusal: rc 255, the line, board.sh stopped" ||
+            bad "guard: $mode: rc $rc, refused '$(cat "$T/g/refused" 2> /dev/null)', stderr $(tr '\n' ' ' < "$T/gerr")"
+    else
+        [ "$rc" = "$want" ] && [ ! -e "$T/g/refused" ] && kill -0 "$sp" 2> /dev/null &&
+            ok "guard: $mode is passed on (rc $rc), board.sh keeps waiting" || bad "guard: $mode: rc $rc, refused '$(cat "$T/g/refused" 2> /dev/null)'"
+    fi
+    grep -q . "$T/gerr" || [ "$mode" = ok ] || bad "guard: $mode: ssh's own stderr was not passed on"
+    kill "$sp" 2> /dev/null; wait "$sp" 2> /dev/null
+}
+gcls refused 255 1 '^x2: ssh refused before any jump (authentication refused): the board takes no lease key'
+gcls toomany 255 1 '(authentication refused)'
+gcls hostkey 255 1 '(host key changed)'
+gcls noroute 255 0
+gcls timeout 255 0
+gcls remote 1 0
+gcls ok 0 0
+# after the jump's own ssh the line says so; the first refusal only kills once
+rm -f "$T/g/refused" "$T/g/pid"
+STUB_SSH=refused PATH=$GP ssh stub@board.invalid "sync; /tmp/x/kexec_zephyr /tmp/x/zephyr.bin 0x1 --crash" < /dev/null > /dev/null 2>&1
+[ -e "$T/g/jumped" ] && ok "guard: the jump's ssh marks the jump" || bad "guard: no jump mark after the jump's ssh"
+STUB_SSH=refused PATH=$GP ssh stub@board.invalid true < /dev/null > /dev/null 2>&1
+grep -qx 'x2: ssh refused after jump (authentication refused): lease key lost, needs the farm to reinstall keys or a person' "$T/g/refused" &&
+    ok "guard: a refusal after the jump: 'lease key lost, needs the farm to reinstall keys or a person'" || bad "guard: after-jump line: $(cat "$T/g/refused")"
+# board.sh's own kexec_wait_back (x2: no ping, so a boot_id over ssh every
+# 2 s) and lease_take, with the guard: a refusal ends them at once
+sed -n '/^lease_try() {/,/^}$/p; /^lease_take() {/,/^}$/p; /^lease_release() {/,/^}$/p' "$HERE/board.sh" > "$T/lease.sh"
+grep -q '^lease_take() {' "$T/lease.sh" || bad "lease_take was not found in board.sh"
+cat >> "$T/lease.sh" << 'EOF'
+note() { echo "board.sh x2: $*"; }
+die() { echo "die: $1" >&2; exit "${2:-3}"; }
+LEASE=/tmp/yakogl-board.lease LEASE_HELD=0 LEASE_ME=selftest:1 VERB=run
+EOF
+cat "$T/waitback.sh" >> "$T/lease.sh"
+grun() { # MODE CMD...: board.sh's functions, guarded, its pid for the guard
+    local mode=$1
+    shift
+    rm -f "$T/g/refused" "$T/g/pid"
+    STUB_SSH=$mode PATH=$GP bash -c 'echo $$ > "$0"; exec "$@"' "$T/g/pid" bash "$T/run.sh" "$T/x2block.sh" "$T/lease.sh" "$@"
+}
+: > "$META"; touch "$T/g/jumped"; s=$(date +%s); rc=0
+X2_WAIT_BACK_MAX=60 X2_PROBE_TIMEOUT=5 grun refused kexec_wait_back "$(date +%s)" > /dev/null 2>&1 || rc=$?
+e=$(($(date +%s) - s))
+[ "$rc" = 143 ] && [ "$e" -le 10 ] && grep -q '^x2: ssh refused after jump (authentication refused): lease key lost' "$T/g/refused" &&
+    ok "wait-back: a refused ssh after the jump ends the wait at once (${e}s of X2_WAIT_BACK_MAX 60)" ||
+    bad "wait-back refused: rc $rc after ${e}s, refused '$(cat "$T/g/refused" 2> /dev/null)'"
+: > "$META"; s=$(date +%s); rc=0
+X2_WAIT_BACK_MAX=60 X2_PROBE_TIMEOUT=5 grun hostkey kexec_wait_back "$(date +%s)" > /dev/null 2>&1 || rc=$?
+e=$(($(date +%s) - s))
+[ "$rc" = 143 ] && [ "$e" -le 10 ] && grep -q '(host key changed): lease key lost' "$T/g/refused" &&
+    ok "wait-back: a changed host key ends the wait at once (${e}s)" || bad "wait-back hostkey: rc $rc after ${e}s"
+: > "$META"; s=$(date +%s); rc=0
+X2_WAIT_BACK_MAX=3 X2_PROBE_TIMEOUT=5 grun noroute kexec_wait_back "$(date +%s)" > /dev/null 2>&1 || rc=$?
+e=$(($(date +%s) - s))
+[ "$rc" = 0 ] && [ "$e" -ge 3 ] && [ ! -e "$T/g/refused" ] && grep -q '^meta timeline .*ssh back ?s' "$META" &&
+    ok "wait-back: no route still waits until X2_WAIT_BACK_MAX (${e}s), not back" || bad "wait-back noroute: rc $rc after ${e}s, meta $(cat "$META")"
+rm -f "$T/g/jumped"; s=$(date +%s); rc=0
+X2_SSH_TIMEOUT=5 LOCK_WAIT=2700 grun refused lease_take > /dev/null 2>&1 || rc=$?
+e=$(($(date +%s) - s))
+[ "$rc" = 143 ] && [ "$e" -le 10 ] && grep -q '^x2: ssh refused before any jump' "$T/g/refused" &&
+    ok "lease: a refused ssh ends lease_take at once (${e}s of LOCK_WAIT 2700)" || bad "lease refused: rc $rc after ${e}s"
+
 [ "$fail" = 0 ] && echo "board-x2-selftest: all ok" || echo "board-x2-selftest: FAILED"
 exit "$fail"
