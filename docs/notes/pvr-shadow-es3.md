@@ -4,6 +4,14 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`, `da14d65e`, `d7b2cf8b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+> Status update, 2026-12-10, read at `9fc92e5a`: the fix section 4 designs
+> has landed. `cc7e87483` wrote Mesa's gather sampler for the native 2D
+> array's descriptor alone, and `66d2faafe` wrote it for every texture type
+> and made every gather read it, so G-POINT and G-MIP are fixed on the
+> host. Sections 1, 3 and 4 say so. Nothing is measured: no AM62P slice
+> under `tools/cts/log/` names a `texture.shadow` case at a build carrying
+> `66d2faafe`, and the board run of section 6 is still to come.
+
 The AM62P `texture.shadow` not-pass lines (T-SHADOW): 198 lines at
 `b25997e4` (192 Fail, 6 QualityWarning) by target and filter, the PCF gather
 that reads the texture's sampler words instead of a gather sampler, the fix
@@ -44,16 +52,16 @@ Sources read:
 
 ## 1. Result in short
 
-| sub-cause | family | filter | verdict | lines | status at `7183f671` |
+| sub-cause | family | filter | verdict | lines | status at `9fc92e5a` |
 |---|---|---|---|---:|---|
 | A-STACK | 2d_array | nearest, linear, linear_mipmap_nearest | Fail | 54 | **fixed at `02c5c9af`** (native 2D array by default); host only, not yet measured on the board |
-| A-STACK + G-POINT | 2d_array | nearest_mipmap_nearest | Fail | 18 | open: `02c5c9af` removes the stacked cause, G-POINT remains. Fix: section 4 |
-| A-STACK + G-MIP | 2d_array | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open: `02c5c9af` removes the stacked cause, G-MIP remains. Fix: section 4 |
-| G-POINT | 2d | nearest_mipmap_nearest | Fail | 18 | open. Fix: section 4 |
-| G-POINT + G-MIP | 2d | nearest_mipmap_linear | Fail 12, QualityWarning 6 | 18 | open. Fix: section 4 |
-| G-MIP | 2d | linear_mipmap_linear | Fail | 18 | open. Fix: section 4 |
-| G-MIP | cube | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | open. Fix: section 4 |
-| **total** | | | 192 Fail, 6 QualityWarning | **198** | 54 fixed, 144 open |
+| A-STACK + G-POINT | 2d_array | nearest_mipmap_nearest | Fail | 18 | **fixed at `66d2faafe`** over `02c5c9af`; host only, not yet measured on the board |
+| A-STACK + G-MIP | 2d_array | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | **fixed at `66d2faafe`** over `02c5c9af`; host only, not yet measured on the board |
+| G-POINT | 2d | nearest_mipmap_nearest | Fail | 18 | **fixed at `66d2faafe`**; host only, not yet measured on the board |
+| G-POINT + G-MIP | 2d | nearest_mipmap_linear | Fail 12, QualityWarning 6 | 18 | **fixed at `66d2faafe`**; host only, not yet measured on the board |
+| G-MIP | 2d | linear_mipmap_linear | Fail | 18 | **fixed at `66d2faafe`**; host only, not yet measured on the board |
+| G-MIP | cube | nearest_mipmap_linear, linear_mipmap_linear | Fail | 36 | **fixed at `66d2faafe`**; host only, not yet measured on the board |
+| **total** | | | 192 Fail, 6 QualityWarning | **198** | every line fixed on the host (`02c5c9af`, `66d2faafe`); none measured on the board |
 
 The three causes:
 
@@ -70,16 +78,19 @@ The three causes:
 
 G-POINT and G-MIP are one defect with one fix (section 4): give each
 descriptor Mesa's gather sampler words and make the gathers read them.
-The fix needs no `src/gl` change.
+**Landed at `66d2faafe`** (`cc7e87483` did the native 2D array's descriptor
+alone). The fix needs no `src/gl` change.
 
 G-POINT and G-MIP are **read from the code and from the board's pass/fail
 pattern; they are not measured**. Section 3.3 shows that the pattern fits
 every one of the 18 family-by-filter rows, and section 3.4 says what
 remains unexplained.
 
-Expected at the tip with the default switches, if the reading holds on the
-board: 144 lines (2d 54, cube 36, 2d_array 54). After the fix of
-section 4: 0 `Fail`; a `QualityWarning` remains possible (section 4.4).
+Expected on the board with the default switches, if the reading holds:
+144 lines (2d 54, cube 36, 2d_array 54) at a build that holds `02c5c9af`
+and not `66d2faafe`. After `66d2faafe`: 0 `Fail`; a `QualityWarning`
+remains possible (section 4.4). Neither has been read on the board: no AM62P
+slice names a `texture.shadow` case at a build carrying `66d2faafe`.
 
 ## 2. How the 198 split
 
@@ -187,12 +198,20 @@ minfilter: filter(t.min_linear)
 mipfilter: levels > 1 && t.mip_filter == 2
 ```
 
-The descriptor's gather words 16..19 are never written
+At `7183f671` the descriptor's gather words 16..19 were never written
 (`src/pvr/backend.rs:6853-6855` and `:9091`: "gather sampler 16..19
-(unused)"). `docs/notes/pvr-pcf.md` section 4 states the choice: "The
+(unused)"), and `docs/notes/pvr-pcf.md` section 4 stated the choice: "The
 gather reads the texture's own sampler words (8..11): the descriptor's
 gather words 16..19 stay unused, as Mesa's gather sampler copies the main
 sampler's address modes anyway".
+
+**That is the state section 4 changes, and it has changed.** `cc7e87483`
+wrote the gather words for the native 2D array's descriptor alone;
+`66d2faafe` wrote them for every texture type (`tex_desc_gather`,
+`src/pvr/backend.rs`) and made every gather name them
+(`GATHER_SAMPLER_DWORD`, `src/shaderc/online/powervr/chain.rs`). The
+`pvr-pcf.md` quote above and `docs/es3/pvr-2darray.md` section 7.2 still
+describe `7183f671`; neither moved with `66d2faafe`.
 
 **What Mesa does.** The gather sampler copies more than the address
 modes. `pvr_arch_sampler.c:220-232`:
@@ -214,8 +233,8 @@ sampler state and metadata", an offset of 4 + 4 dwords past the sampler
 words, which is dword 16 of the combined descriptor). So the only raw-data
 `smp` Mesa attests is one whose sampler is LINEAR both ways with
 `mipfilter` clear. A raw-data `smp` through a POINT filter or with
-`mipfilter` set is outside what Mesa drives, and this back end issues
-exactly those.
+`mipfilter` set is outside what Mesa drives, and at `7183f671` this back
+end issued exactly those; `66d2faafe` stopped that (section 4).
 
 **Why the filter chosen matters.** The TPU picks between `minfilter` and
 `magfilter` from the clamped LOD: at most 0 magnifies, above 0 minifies
@@ -279,7 +298,7 @@ constant.
 
 - It is not measured. No record says what a raw-data `smp` returns
   through a POINT filter or with `mipfilter` set. The proof is the board
-  run after the fix of section 4.
+  run at a build carrying `66d2faafe` (section 6), which has not happened.
 - The 6 `QualityWarning` lines (`2d.nearest_mipmap_linear`, `equal` and
   `not_equal`): why these two functions pass dEQP's low-precision check
   while the same functions fail under `2d.nearest_mipmap_nearest` is not
@@ -287,11 +306,14 @@ constant.
   1.0 can match the reference (`es3fTextureShadowTests.cpp:275-276`), so
   far fewer pixels depend on which texel was read; that is a likely
   reason, not a derived one.
-- The host tests cannot see this cause. The byte model returns four
-  texels for any raw-data `smp` without reading the sampler words
-  (`tests/usc_exec/mod.rs:969`, `gather_model` `:1833`), so
-  `tests/es3_pvr_pcf.rs` and `tests/es3_pvr_pcf_cube.rs` pass for every
-  filter word. Section 5 closes that gap.
+- At `7183f671` the host tests could not see this cause. The byte model
+  returned four texels for any raw-data `smp` without reading the sampler
+  words (`tests/usc_exec/mod.rs:969`, `gather_model` `:1833`), so
+  `tests/es3_pvr_pcf.rs` and `tests/es3_pvr_pcf_cube.rs` passed for every
+  filter word. Section 5 closes that gap, and `66d2faafe` closes it on the
+  host with `tests/pvr_shadow_gather.rs`: the test hands the byte model the
+  descriptor `src/pvr/backend.rs` writes, and refuses a gather whose sampler
+  words are not Mesa's gather sampler.
 
 ### 3.5 A-STACK: the stacked 2D array
 
@@ -334,10 +356,15 @@ This is host-only: `tests/pvr_array_native_cases.rs` covers
 has not run 2d_array shadows on the native arm in a record that is in the
 tree at `7183f671`.
 
-## 4. Fix design (G-POINT and G-MIP; one change)
+## 4. Fix design (G-POINT and G-MIP; one change) — landed at `66d2faafe`
 
 Do what Mesa does: a gather sampler in dwords 16..19, read by every
 gather.
+
+**Landed at `66d2faafe`**, with `cc7e87483` before it for the native 2D
+array's descriptor alone. What follows is the design as written at
+`7183f671`; the commit built it as designed, on the host, and nothing here
+is measured on the board yet.
 
 ### 4.1 `src/pvr/backend.rs`: write the gather words
 
@@ -394,14 +421,19 @@ linear_mipmap_nearest), so `cube.nearest_mipmap_nearest` keeps passing.
 
 - `docs/notes/pvr-pcf.md` section 4 ("The gather is a `smp`") and
   `docs/es3/pvr-2darray.md` section 7.2 state that the gather reads words
-  8..11; they follow the change.
+  8..11; they were to follow the change. `66d2faafe` did not move them: at
+  `9fc92e5a` both still say the gather reads 8..11 and that dwords 16..19
+  stay unused. They are a docs item of their own.
 - Pinned programs and fixtures that list a shadow program's `smp` sources
-  are regenerated in the same commit (CLAUDE.md, generated files).
+  are regenerated in the same commit (CLAUDE.md, generated files). None
+  moved with `66d2faafe`: its message says no `tests/reference` or
+  `tests/fixtures` file moves (`tests/reference/blobs.rs` is pco_shc's
+  output, and the online corpus was unchanged).
 - **`src/gl`: no change.** `GlesTextureBind` already carries
   `linear_filter`, `min_linear`, `mip_filter`, `mip_levels`, the wraps and
   `compare_op`; the fix uses nothing else.
 
-### 4.4 What to expect after it
+### 4.4 What to expect after `66d2faafe`
 
 - The 144 open lines become Pass or `QualityWarning`. A `QualityWarning`
   is possible where the program's level of detail differs from dEQP's by
@@ -417,11 +449,12 @@ linear_mipmap_nearest), so `cube.nearest_mipmap_nearest` keeps passing.
 
 No design is needed beyond section 4 and `02c5c9af`:
 
-- A-STACK alone (54): fixed at `02c5c9af`; the board run confirms it.
+- A-STACK alone (54): fixed at `02c5c9af`; the board run is still to
+  confirm it.
 - A-STACK + G-POINT (18), A-STACK + G-MIP (36): the fix of sections 4.1
-  and 4.2 covers the native array's gathers, which go through the same
-  `chain.rs` group. The stacked arm stays as it is (it is not the
-  default).
+  and 4.2, landed at `66d2faafe`, covers the native array's gathers, which
+  go through the same `chain.rs` group. The stacked arm stays as it is (it
+  is not the default).
 
 ## 5. Host tests to add
 
@@ -438,15 +471,35 @@ for the three files below).
 | A-STACK + G-POINT, A-STACK + G-MIP | `tests/pvr_array_native_cases.rs`: the `texture.shadow.2d_array` case over the six dEQP filters | On the native arm, with the stricter model: 32x64x8, REPEAT both ways, coordinates outside [0, 1], the result against `texref.rs` `sample_layer_compare` for each filter. |
 | A-STACK (fixed) | none to add | `tests/pvr_array_native_cases.rs` already covers the native shadow look-up; `tests/es3_pvr_shadow.rs` the stacked one. |
 
+What `66d2faafe` landed, and where it differs from the table above. The
+revert check is `tests/pvr_shadow_gather.rs`, not the model: the test hands
+the byte model the descriptor `src/pvr/backend.rs` writes, refuses a gather
+whose sampler words are not Mesa's gather sampler
+(`tpu_gather_sampler`) and checks the pixel against the percentage-closer
+value; `tests/usc_exec/mod.rs` only accepts a gather's sampler state at
+dword 16 and does not read the words. `src/pvr/backend_csbgen_tests.rs`
+builds the same words by hand and compares. `tests/es3_pvr_pcf.rs` pins
+dwords 16..19 on the native array's and the native cube's descriptor
+(`a_native_array_descriptor_carries_the_gather_sampler`,
+`a_native_cube_descriptor_carries_the_gather_sampler`), and
+`tests/es3_pvr_shadow.rs` and `tests/pvr_tex_lod_words.rs` carry the pinned
+descriptors. Of the table's rows, the `src/pvr/backend.rs` unit test, the
+two shape tests and the 2d_array case over the six dEQP filters are not
+there: `tests/pvr_array_native_cases.rs` has the 2d_array compare with
+NEAREST and LINEAR only, no mipmap filter.
+
 The stricter byte model is the test that would have caught this before
 the board did. It encodes a rule of evidence, not of hardware: a raw-data
 `smp` is only trusted in the one sampler configuration Mesa drives.
 
 ## 6. Board check
 
-After the fix, run the tree row that holds `texture.shadow` (row 39 at
-`7183f671`; item gen-resplit may split it) and compare per filter with
-section 2.2. The expectations to check, in order:
+Still to come. Run the tree rows that hold `texture.shadow` (row 39 at
+`7183f671`; rows 40 and 41 of the 49-image tree at `9fc92e5a`, counted
+from 0; item gen-resplit may split them) at a build carrying `66d2faafe`,
+and compare per filter with section 2.2. No AM62P slice under
+`tools/cts/log/` names a `texture.shadow` case at such a build today. The
+expectations to check, in order:
 
 1. 2d_array nearest, linear, linear_mipmap_nearest pass at any build that
    holds `02c5c9af`, before the fix (A-STACK alone). A build at `472630df`
