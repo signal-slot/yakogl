@@ -162,6 +162,11 @@ row: tools   check.sh order runs: shuffled, on threads, each test alone
 run: tools/check_order_selftest.sh
 scope: tools local
 
+# A test row naming a target that holds no test is red (bb08f1a4a7's shape).
+row: tools   check.sh: a named test target with 0 tests is a red row
+run: tools/check_zero_tests_selftest.sh
+scope: tools local
+
 # The row pool (--jobs): the same log with one job and four, and a lane
 # that orders a writer before its reader.
 row: tools   check.sh --jobs: the log in order, the counts, a lane

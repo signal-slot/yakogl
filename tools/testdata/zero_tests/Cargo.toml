@@ -1,0 +1,14 @@
+# A fixture modelled on bb08f1a4a7: tests/msaa.rs needs a feature
+# (test-knobs) that one row's list lacks. tools/check_zero_tests_selftest.sh.
+[package]
+name = "zero-tests-fixture"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[features]
+host-test = []
+test-knobs = []
+msaa-fbo = []
