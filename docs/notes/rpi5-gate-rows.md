@@ -394,3 +394,18 @@ No step adds a `full`-scope path or an `all` path; none touches `.github/**`.
 After each step, the next nightly's `[Ns]` figures replace the estimates
 above, and a nightly with "0 failed, 0 gap(s)" on a runner that has
 `ZEPHYR_WS`, `GLMARK2_SRC`, `dtc` and an aarch64 compiler is P12's close.
+
+### 6.4 Where each row of 6.2 lives under the rule of 2026-12-07
+
+A new row goes into the `check.rows` file of the directory it checks
+(`tools/check_rows.py --blocks`), and `tools/check.sh` is not edited to add a
+row. Read against that rule, the rows of 6.2 stand as follows. This part
+only places them; it adds no row.
+
+| Row | Where it lives | Why |
+|---|---|---|
+| R1, R2 (the gl_test and glmark2 image rows) | **Not a `check.rows` row yet.** They belong beside the Pi 4 rows in the `ZEPHYR_WS` block of `tools/check.sh` (the `zephyr_werror_image` calls beside `zephyr_rpi5_probe_images`), with `scope v3d gltest drivers samples` (R1) and `scope v3d drivers samples` (R2) | A block row runs its command at the point where `check.sh` reads the block rows, and `zephyr_werror_image` is a function defined further down the script, so the row would not find it. The block rows also cannot name a directory input: `needs:` is a file, and without `ZEPHYR_WS` the row would fail where the Zephyr block says gap. `selftest_row` drops `ZEPHYR_*`, so a script run through it cannot build either. The missing mechanism is a gap for a missing `ZEPHYR_WS` that a block row can declare; moving it is a change of `tools/check.sh`, plan #384's holder, and is not made here |
+| R3 | none | Left out on purpose: it needs the rpi_5 dEQP stage-1 tree (`DEQP_WORK`) on the runner, which the runner's layout does not carry. Adding the tree to the runner (`tools/env/yakogl-gate.yaml`) or leaving the dEQP images to the board-stage path is a planner decision |
+| R4, R5, R6 | `tools/check.sh` (`V3D71_CONFIG` and the clippy and `--lib` rows, `TARGET_CONFIGS`, `check_knobs_absent`) | Each is one entry in a table the script owns, not a row of its own; there is no block to declare |
+| R7 | `tools/setup-gate-host.sh` (reached as `tools` by `tools/check.rows`) | Not a gate row: a host check line |
+| R8 | the runner's environment | Not a repository change |
