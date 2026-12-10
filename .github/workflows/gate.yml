@@ -108,13 +108,12 @@ jobs:
     # gets `outside` above; its head.repo is null when the fork is gone, and
     # null is not this repository either.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    # Any runner with the label yakogl-gate (runners A, B and C), so the
-    # gate never waits on one machine: on 2026-10-13 runner C, the only runner
-    # then, hung out of memory and every pull request queued for hours behind
-    # it. A slower runner is still a runner (user, 2026-10-14). Each run sizes
-    # its compilers to the host's free memory (tools/check.sh, compiler slots),
-    # so a runner that shares its machine with farm agents is safe to use.
-    runs-on: [self-hosted, Linux, X64, yakogl-gate]
+    # A yakogl-gate runner that connected made for this run: the run-bound
+    # label keeps GitHub from handing the runner to another queued job, so
+    # connected's order (red-main fix, runs on main, then the oldest approved
+    # work) is the order the runners serve. Each run sizes its compilers to
+    # the host's free memory (tools/check.sh, compiler slots).
+    runs-on: [self-hosted, Linux, X64, yakogl-gate, "connected-run-${{ github.run_id }}"]
     # The full set (a diff that reaches every scope) takes about 2 h 45 min
     # on a runner VM with 8 cores and 3 compiler slots when its host is quiet
     # (run 42599974888, 2026-11-09) and ran past 3 h when the host was busy
