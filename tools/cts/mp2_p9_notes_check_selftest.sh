@@ -10,9 +10,11 @@
 # missing not 0, a build sha8 that differs between the two notes, a prefix
 # sha8 that does not, a Q11 line without a record name, one without a width,
 # a Q11 line missing from the pre-study row, no Board verdicts section),
-# --only, and the exit codes. The real notes are only read to check that a
-# default run prints the summary line; its verdict depends on the tree and
-# is not asserted. Nothing here is a real capture.
+# --only, and the exit codes. A default --docs-p9 run reads frozen excerpts
+# of the three notes (tools/cts/testdata/mp2-p9-tree/) and must print the
+# summary line; its verdict is not asserted. The acceptance verdict of the
+# real tree (exit 0, nothing failed) is the one check of the live notes.
+# Nothing here is a real capture.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -195,8 +197,13 @@ python3 -I "$TOOL" --docs-p9 --bringup "$D/nope.md" >"$D/err.out" 2>&1
 chk "missing note exits 2" test $? -eq 2
 chk "error line" grep -q '^mp2-p9-notes-check: ' "$D/err.out"
 
-# the real notes: the summary line prints whatever the tree holds
-python3 -I "$TOOL" --docs-p9 >"$D/real.out" 2>&1
+# the default notes: the live tool in a scratch tree whose notes are the
+# frozen excerpts of testdata/mp2-p9-tree/; the summary line prints whatever
+# they hold (no live note is read here)
+R=$D/root
+mkdir -p "$R/tools/cts" && cp -r "$HERE/testdata/mp2-p9-tree/." "$R/" &&
+  cp "$TOOL" "$HERE/mp2-p9-diff.py" "$HERE/deqp-uart-tally.py" "$R/tools/cts/" || exit 2
+python3 -I "$R/tools/cts/mp2-p9-notes-check.py" --docs-p9 >"$D/real.out" 2>&1
 tail -1 "$D/real.out" >"$D/real.last"
 chk "real notes: summary line" grep -Eqx 'mp2-p9-notes-check: [0-9]+ ok, [0-9]+ missing' "$D/real.last"
 
@@ -327,7 +334,10 @@ chk "accept --only c3: one line, summary" grep -qx 'mp2-p9-notes-accept: 1 ok, 0
 chk "accept --only c3: no c2 line" nogrep "$out" '^c2:'
 arun "$w" --only c1 >/dev/null; chk "accept --only c1 exits 2" test $? -eq 2
 
-# the real tree: pending, not failed
+# the real tree: pending, not failed. The one check here of the live notes
+# and the live shard logs (docs/notes/, tools/cts/log/*-mp2-gles2-*): no
+# other row runs the acceptance verdict, so it stays until a checker row of
+# its own takes it over.
 python3 -I "$TOOL" >"$D/acc-real.out" 2>&1; rc=$?
 chk "real tree: exit 0 (pending is not failed)" test $rc -eq 0
 chk "real tree: no failed" grep -Eqx 'mp2-p9-notes-accept: [0-9]+ ok, 0 failed, [0-9]+ pending' <(tail -1 "$D/acc-real.out")

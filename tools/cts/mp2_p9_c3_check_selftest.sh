@@ -8,7 +8,10 @@
 # mustpass list, UART shard logs and notes files in a temporary directory:
 # the equal line, the last quoted line winning, a stale quote, no quote, no
 # log, missing cases with and without their cause, the ", excluded E" form,
-# and the usage errors. Nothing here is a real capture. No board.
+# and the usage errors. Nothing here is a real capture. No board. The
+# default run reads frozen copies (tools/cts/testdata/mp2-p9-tree/: an excerpt
+# of the P9 note, one trimmed shard log of the 2026-11 sweep, the baseline
+# slice and trimmed lists), never the live note or the growing log tree.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -93,8 +96,12 @@ chk "unknown option: exit 2" test $rc -eq 2
 out=$(bash "$TOOL" --notes 2>&1); rc=$?
 chk "--notes without a file: exit 2" test $rc -eq 2
 
-# the defaults run against the tree (logs and note in the repository)
-out=$(bash "$TOOL" 2>&1); rc=$?
+# the defaults: the live tools in a scratch tree whose note and logs are the
+# frozen copies of testdata/mp2-p9-tree/ (no live note or log is read)
+R=$D/root
+mkdir -p "$R/tools/cts" && cp -r "$HERE/testdata/mp2-p9-tree/." "$R/" &&
+  cp "$TOOL" "$HERE/mp2-p9-diff.py" "$HERE/deqp-uart-tally.py" "$R/tools/cts/" || exit 2
+out=$(bash "$R/tools/cts/mp2-p9-c3-check.sh" 2>&1); rc=$?
 chk "defaults: a verdict line" last_is "$out" 'mp2-p9-c3: \(ok\|failed: .*\)'
 
 echo "mp2_p9_c3_check_selftest: $pass ok, $fail failed"
