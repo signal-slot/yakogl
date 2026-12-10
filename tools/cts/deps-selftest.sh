@@ -352,7 +352,7 @@ out=$("$ENV_SH" --build W 2>&1); rc=$?
 rm -rf "$L/g"
 out=$("$ENV_SH" --build-job 2>&1); rc=$?
 [ "$rc" -eq 0 ] && check "--build-job builds the marked entry" "built    G  $L/g" "$out" || bad "--build-job: rc $rc: $out"
-absent "--build-job leaves an unmarked entry alone" "D" "$out"
+absent "--build-job leaves an unmarked entry alone" "    D" "$out"
 out=$("$ENV_SH" --build-job am62p 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "--build-job takes no board" || bad "--build-job am62p: rc $rc"
 # job_built only on a board-less entry with a build
