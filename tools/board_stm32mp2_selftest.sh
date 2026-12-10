@@ -183,7 +183,10 @@ same() { # same DESCRIPTION FILE-A FILE-B
 unset BOARD_HOST BOARD_UART MP2_NO_CONSOLE MP2_NO_WATCHDOG MP2_SUDO MP2_ENV_OFFSET MP2_ENV_OFFSET2 MP2_ENV_SIZE \
     MP2_BACKUP_DIR RUN_BOUND RETURN_BOUND BOARD_END_RE LOCK BOARD_LOCK LOCK_WAIT HOLD_MAX
 
-echo "board_stm32mp2_selftest: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+# one describe for every runner call below (they take it from BOARD_BUILD_ID)
+BOARD_BUILD_ID=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
+export BOARD_BUILD_ID
+echo "board_stm32mp2_selftest: build $BOARD_BUILD_ID"
 # the record decoder the runner calls for a yk-record line (as tools/board_selftest.sh builds it)
 if [ -z "${YAKOGL_TOOLS:-}" ]; then
     (cd "$REPO" && cargo build -q -p yakogl-tools) || { echo "board_stm32mp2_selftest: cannot build yakogl-tools"; exit 1; }

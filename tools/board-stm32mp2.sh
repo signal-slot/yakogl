@@ -393,6 +393,10 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
+# The tree's `git describe`, for the "build" lines. Taken at most once per
+# process, when a line prints it (${BOARD_BUILD_ID:=...}); a caller that runs
+# this script many times exports BOARD_BUILD_ID once (as board.sh does).
+build_describe() { git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown; }
 # Which of the board's `who` sessions are this run's own (common_prechecks).
 # shellcheck source=tools/board-session-lib.sh
 . "$HERE/board-session-lib.sh"
@@ -1317,7 +1321,7 @@ write_index() {
     local dir=$1 f
     {
         echo "# tools/board-stm32mp2.sh run record (records/README.md)"
-        echo "runner: tools/board-stm32mp2.sh build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+        echo "runner: tools/board-stm32mp2.sh build ${BOARD_BUILD_ID:=$(build_describe)}"
         echo "board: $BOARD"
         echo "boot: $BOOT (one-shot from the card's U-Boot)"
         echo "name: $(mget name "$dir")"
@@ -1824,7 +1828,7 @@ cmd_run() {
         note "live: record $RD"
         note "live: console $RD/console.ts (epoch-stamped rows, flushed per line; a serial device: console.txt, HH:MM:SS)"
     fi
-    note "$NAME: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown) boot $BOOT image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
+    note "$NAME: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
     [ "$BLIND" = 1 ] || console_check
     take_lock
     # after the lock: on_exit (the EXIT trap again) does the lock's own
