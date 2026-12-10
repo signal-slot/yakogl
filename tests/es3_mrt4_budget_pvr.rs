@@ -66,9 +66,11 @@
 //! RGBA16F, RGBA32UI beside RGBA8; [`lifted`]) are GL_FRAMEBUFFER_COMPLETE
 //! again and drawn with the targets past the registers spilled to tile
 //! buffers (`mrt_layout::layout`: `eot4_tb`, `eot4_tb2`, `eot4_tb3`), every
-//! target emitted; a clear that names a spilled target is refused by name
-//! (`REFUSE_SPILLED_CLEAR`, GL_INVALID_OPERATION, no kick), one of a target
-//! in the registers is drawn. RGBA16F x4 (one float class, no mixed key)
+//! target emitted; a clear of any target is drawn, every target emitted
+//! (plan #274 item spill-load: the frame load restores the spilled ones to
+//! their tile buffers and a clear of one stores there; until then a clear
+//! that named a spilled target was refused by name). RGBA16F x4 (one float
+//! class, no mixed key)
 //! stays GL_FRAMEBUFFER_UNSUPPORTED.
 //!
 //! A clear of a fitting float frame reaches every target today (its frame
@@ -1393,29 +1395,24 @@ fn lifted_mixes_are_drawn_spilled() {
     assert_eq!(rows, 11);
 }
 
-/// A per-buffer clear of a lifted mix: of a target in the registers it is
-/// drawn, one kick that emits the targets in the registers (a clear frame
-/// runs no program that fills a tile buffer, so the spilled attachments are
-/// not stored and keep their pixels); of a spilled one it is refused by name
-/// (`REFUSE_SPILLED_CLEAR`): GL_INVALID_OPERATION when the pending clear is
-/// recorded, and nothing kicked.
+/// A per-buffer clear of a lifted mix is drawn, of a target in the
+/// registers and of a spilled one alike (plan #274 item spill-load; a clear
+/// of a spilled one was refused by name, `REFUSE_SPILLED_CLEAR`, until
+/// then): one kick that emits every target, because the frame's load
+/// restores the spilled attachments into their tile buffers and the clear
+/// of a spilled one stores its colour there.
 #[test]
-fn lifted_mixes_clear_only_the_targets_in_the_registers() {
+fn lifted_mixes_clear_every_target() {
     let _g = rig();
     for row in OVER.iter().filter(|r| lifted(r)) {
         let _f = Fbo::new(&row.fmts);
         let (_, spilled) = spilled_layout(&row.fmts);
+        assert!(spilled.iter().any(|s| *s), "{}: past the registers", row.label);
         for k in 0..4 {
             let class = if row.fmts[k] == U4 { Class::Uint } else { Class::Float };
             let c = cleared(k, class);
-            if spilled[k] {
-                assert_eq!(c.err, GL_INVALID_OPERATION, "{}: clear {k}: {:?}", row.label, c.log);
-                assert!(c.kicks.is_empty() && c.emits.is_empty(), "{}: clear {k}: no kick: {c:?}", row.label);
-            } else {
-                assert_eq!(c.err, GL_NO_ERROR, "{}: clear {k}: {:?}", row.label, c.log);
-                let in_regs = spilled.iter().filter(|s| !**s).count() as u32;
-                assert_eq!(c.one(&format!("{}: clear {k}", row.label)).0, in_regs, "{}: clear {k}", row.label);
-            }
+            assert_eq!(c.err, GL_NO_ERROR, "{}: clear {k}: {:?}", row.label, c.log);
+            assert_eq!(c.one(&format!("{}: clear {k}", row.label)).0, 4, "{}: clear {k}", row.label);
         }
     }
 }

@@ -33,7 +33,8 @@
 //! - four-target mixes past the registers (plan #325 item mrt4-budget-lift,
 //!   inv-mrt4-budget step 4): complete, drawn with the last targets spilled
 //!   to tile buffers (`eot4_tb`, `eot4_tb2`, `eot4_tb3`), and a clear that
-//!   names a spilled target is refused by name (`REFUSE_SPILLED_CLEAR`).
+//!   names a spilled target is drawn (item spill-load of plan #274; it was
+//!   refused by name until then).
 //!   Four targets of ONE float class past the registers (four RGBA16F) are
 //!   no mix and stay GL_FRAMEBUFFER_UNSUPPORTED.
 //!
@@ -1079,19 +1080,18 @@ fn four_target_mixes_past_the_registers_are_drawn_spilled() {
 }
 
 /// A clear of a four-target mix that spills (RGBA16F, RGBA16F, RGBA8, RGBA8:
-/// attachments 2 and 3 in tile buffers) is refused by name
-/// (`REFUSE_SPILLED_CLEAR`) when it names a spilled attachment: glClear of
-/// every draw buffer, or glClearBufferfv of draw buffer 3. The pending clear
-/// is not recorded (GL_INVALID_OPERATION when it is flushed) and nothing is
-/// kicked for it. A glClearBufferfv of draw buffer 0, which sits in the
-/// registers, is drawn.
+/// attachments 2 and 3 in tile buffers) is drawn, also when it names a
+/// spilled attachment (plan #274 item spill-load: the clear quad stores the
+/// packed colour to the attachment's tile buffer; tests/es3_pvr_spill_load.rs
+/// holds what it records): glClear of every draw buffer, glClearBufferfv of
+/// draw buffer 3 and of draw buffer 0, which sits in the registers. Each
+/// raises no error and is kicked; no clear is refused.
 #[test]
-fn a_clear_of_a_spilled_target_is_refused_by_name() {
-    use yakogl::pvr::target_keys::REFUSE_SPILLED_CLEAR;
+fn a_clear_of_a_spilled_target_is_drawn() {
     let _g = rig(4);
     let formats = [GL_RGBA16F, GL_RGBA16F, GL_RGBA8, GL_RGBA8];
     assert_eq!(try_fbo(&formats), GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
-    let refused = |f: &dyn Fn()| {
+    let cleared = |f: &dyn Fn()| {
         with_platform(|p| p.log.clear());
         let mut err = GL_NO_ERROR;
         let fr = frame_of(|| {
@@ -1102,33 +1102,19 @@ fn a_clear_of_a_spilled_target_is_refused_by_name() {
             unsafe { glFinish() };
             err = error();
         });
-        (err, fr.kicks.len(), logs().iter().any(|l| l.contains(REFUSE_SPILLED_CLEAR)))
+        (err, fr.kicks.len(), logs().iter().any(|l| l.contains("refused") || l.contains("not cleared")))
     };
     // SAFETY: plain GL calls.
-    let (err, kicks, named) = refused(&|| unsafe {
+    let (err, kicks, refused) = cleared(&|| unsafe {
         glClearColor(C[0], C[1], C[2], C[3]);
         glClear(GL_COLOR_BUFFER_BIT);
     });
-    assert_eq!(err, GL_INVALID_OPERATION, "glClear of every draw buffer: {:?}", logs());
-    assert_eq!(kicks, 0, "glClear: nothing kicked");
-    assert!(named, "glClear: {:?}", logs());
-    // SAFETY: plain GL calls; four floats.
-    let (err, kicks, named) = refused(&|| unsafe { yakogl::gl::es3::glClearBufferfv(GL_COLOR, 3, C.as_ptr()) });
-    assert_eq!(err, GL_INVALID_OPERATION, "glClearBufferfv(3): {:?}", logs());
-    assert_eq!(kicks, 0, "glClearBufferfv(3): nothing kicked");
-    /* the refusal line is logged once (`glog_once!`): the clear's own
-     * failure (-95, ENOTSUP) is logged each time */
-    let _ = named;
-    assert!(
-        logs().iter().any(|l| l.contains("pending clear was not recorded (-95)")),
-        "glClearBufferfv(3): {:?}",
-        logs()
-    );
-    // SAFETY: plain GL calls; four floats.
-    let (err, kicks, named) = refused(&|| unsafe { yakogl::gl::es3::glClearBufferfv(GL_COLOR, 0, C.as_ptr()) });
-    assert_eq!(err, GL_NO_ERROR, "glClearBufferfv(0): {:?}", logs());
-    assert_eq!(kicks, 1, "glClearBufferfv(0) is drawn");
-    assert!(!named, "glClearBufferfv(0): {:?}", logs());
+    assert_eq!((err, kicks, refused), (GL_NO_ERROR, 1, false), "glClear of every draw buffer: {:?}", logs());
+    for buf in [3, 0] {
+        // SAFETY: plain GL calls; four floats.
+        let (err, kicks, refused) = cleared(&|| unsafe { yakogl::gl::es3::glClearBufferfv(GL_COLOR, buf, C.as_ptr()) });
+        assert_eq!((err, kicks, refused), (GL_NO_ERROR, 1, false), "glClearBufferfv({buf}): {:?}", logs());
+    }
 }
 
 /// What a four-output draw into `formats` with the output type each format

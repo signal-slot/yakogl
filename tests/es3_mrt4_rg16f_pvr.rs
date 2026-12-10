@@ -16,8 +16,9 @@
 //! was GL_FRAMEBUFFER_UNSUPPORTED. Since the budget lift (plan #325 item
 //! mrt4-budget-lift) the list is a mix (RGBA8 beside RGBA16F's halves) and
 //! complete again: attachment 3 is spilled to a tile buffer and emitted from
-//! it (four PBE states), and a clear that names it is refused by name
-//! (`REFUSE_SPILLED_CLEAR`). Before pvr-budget-fb the framebuffer was
+//! it (four PBE states), and a clear that names it is drawn (plan #274 item
+//! spill-load; refused by name, `REFUSE_SPILLED_CLEAR`, until then). Before
+//! pvr-budget-fb the framebuffer was
 //! COMPLETE and the draw short (three PBE states, the kick's `num_rt` 3,
 //! attachment 3 not emitted). The `#[ignore]`d case states what Mesa's
 //! layout gives (one register, no spill).
@@ -799,8 +800,9 @@ fn rg16f_at_attachment_3_is_placed_with_width_2() {
 /// Since the budget lift a draw (no clear) kicks four PBE states, 0-2 on
 /// registers 0-2 and attachment 3 from dword 0 of tile buffer 0
 /// (`source_pos` 0, `mrt_index` 3, `eot4_tb`). A draw after a glClear of
-/// every draw buffer is refused (the clear names the spilled attachment,
-/// `REFUSE_SPILLED_CLEAR`: GL_INVALID_OPERATION), nothing kicked. From item
+/// every draw buffer is drawn too, the same four PBE states (plan #274 item
+/// spill-load; the clear names the spilled attachment and was refused by
+/// name, `REFUSE_SPILLED_CLEAR`, until then). From item
 /// pvr-budget-fb until the lift both were GL_INVALID_FRAMEBUFFER_OPERATION;
 /// before it the draw was short: three PBE states, `num_rt` 3, the fourth
 /// pair zero.
@@ -809,9 +811,11 @@ fn rg16f_at_attachment_3_is_drawn_from_a_tile_buffer() {
     let _g = rig();
     let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
     assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE);
-    assert_eq!(drawn(Class::Float).err(), Some(GL_INVALID_OPERATION), "{:?}", logs());
-    assert!(KICKS.lock().unwrap().is_empty(), "no kick: {:?}", logs());
+    let cleared = drawn(Class::Float).unwrap_or_else(|e| panic!("clear and draw: {e:#x}: {:?}", logs()));
+    assert_eq!(cleared.num_rt, 4, "cleared kick num_rt: {:?}", logs());
+    assert_eq!((cleared.emits[3].source_pos, cleared.emits[3].mrt_index), (0, 3), "cleared: attachment 3");
     EMITS.lock().unwrap().clear();
+    KICKS.lock().unwrap().clear();
     let prog = CLASSES.iter().position(|c| *c == Class::Float).unwrap();
     // SAFETY: plain GL calls; POS is a static.
     unsafe {

@@ -255,16 +255,49 @@ pub enum Gpu {
     Gc7000,
 }
 
-/// `eot:N`, `vs_nop` or `vs_passthrough` as a [`Built`]; `None` for anything else.
+/// `eot:N`, `vs_nop`, `vs_passthrough` or `tile_clear:N` as a [`Built`]; `None` for anything else.
 fn built_of(s: &str) -> Option<Result<Built, String>> {
     match s {
         "vs_nop" => Some(Ok(Built::VsNop)),
         "vs_passthrough" => Some(Ok(Built::VsPassthrough)),
-        _ => s.strip_prefix("eot:").map(|k| match k.parse::<u32>() {
-            Ok(k @ 1..=3) => Ok(Built::Eot(k)),
-            _ => Err(format!("eot:{k}: the end-of-tile program is of 1 to 3 surfaces")),
-        }),
+        _ => {
+            if let Some(k) = s.strip_prefix("tile_clear:") {
+                return Some(match k.parse::<u32>() {
+                    Ok(k @ 1..=4) => Ok(Built::TileClear(k)),
+                    _ => Err(format!("tile_clear:{k}: the tile-buffer clear program is of 1 to 4 dwords")),
+                });
+            }
+            s.strip_prefix("eot:").map(|k| match k.parse::<u32>() {
+                Ok(k @ 1..=3) => Ok(Built::Eot(k)),
+                _ => Err(format!("eot:{k}: the end-of-tile program is of 1 to 3 surfaces")),
+            })
+        }
     }
+}
+
+/// The colour output a `spill@RT` variant moves: the source's one output at
+/// location 0 ...
+pub const SPILL_FROM: &str = "layout(location = 0) out";
+/// ... to location 1, behind an RGBA32I target that takes the pixel's four
+/// output registers.
+pub const SPILL_TO: &str = "layout(location = 1) out";
+
+/// `spill@RT`'s blend key: the two-target list (RGBA32I, RT) as the GL
+/// core keys a mix (`target_key::shc_blend_key_mixed`), RT a class (rgba8,
+/// f16x4, f16, f32) or an integer target. The first target takes the four
+/// output registers, so the second -- the source's output, moved to location
+/// 1 ([`SPILL_TO`]) -- is stored to tile buffer 0 (`mrt_layout::layout`).
+pub fn spill_key(spec: &str) -> Result<u32, SpecError> {
+    let rt = spec.strip_prefix("spill@").ok_or(SpecError::RtClass { rt: spec.to_string() })?;
+    let target = match (int_rt_of(rt), lookup(RT_CLASSES, rt)) {
+        (Some(r), _) => abi::shc_blend_key_int_rt(r),
+        (None, Some(c)) if !rt.is_empty() => abi::shc_blend_key_target(c, 0),
+        _ => return Err(SpecError::RtClass { rt: rt.to_string() }),
+    };
+    /* RGBA32I, not RGBA32UI: two RGBA32UI targets would be no mix but one
+     * integer layout, which wants its outputs from location 0 */
+    let first = abi::shc_blend_key_int_rt(int_rt(4, 32, true));
+    yakogl::target_key::shc_blend_key_mixed(&[first, target]).ok_or(SpecError::RtClass { rt: rt.to_string() })
 }
 
 /// What an `internal` program is made from.
@@ -276,10 +309,11 @@ pub enum InternalFrom {
     /// `attach:N`: the PowerVR's clear-attach program of N dwords
     /// (`powervr::assemble::build_clear_attach`).
     Attach(u32),
-    /// `eot:N`, `vs_nop`, `vs_passthrough`: the PowerVR's end-of-tile program
-    /// of N surfaces, the VDM-sync vertex program, the self-test's passthrough
-    /// vertex shader (`powervr::assemble::build_eot`, `build_vs_nop`,
-    /// `build_vs_passthrough`).
+    /// `eot:N`, `vs_nop`, `vs_passthrough`, `tile_clear:N`: the PowerVR's
+    /// end-of-tile program of N surfaces, the VDM-sync vertex program, the
+    /// self-test's passthrough vertex shader, the clear of a spilled colour
+    /// attachment (`powervr::assemble::build_eot`, `build_vs_nop`,
+    /// `build_vs_passthrough`, `build_clear_tile`).
     Built(Built),
 }
 
@@ -289,6 +323,9 @@ pub enum Built {
     Eot(u32),
     VsNop,
     VsPassthrough,
+    /// `tile_clear:N`: shared registers 0..N stored to tile buffer 0
+    /// (`powervr::assemble::build_clear_tile`).
+    TileClear(u32),
 }
 
 /// One `internal` line: a program a back end binds itself.
@@ -494,6 +531,12 @@ impl List {
                             return Err(format!("{n}: {path}: a variant SPEC is a fragment shader's"));
                         }
                         let blend_key = match &spec {
+                            Some(s) if s.starts_with("spill@") => {
+                                if gpu != Gpu::Powervr {
+                                    return Err(format!("{n}: {s}: a tile-buffer spill is the PowerVR's"));
+                                }
+                                spill_key(s).map_err(|e| format!("{n}: internal {}", spec_message(s, &e)))?
+                            }
                             Some(s) => blend_key(s).map_err(|e| format!("{n}: internal {}", spec_message(s, &e)))?,
                             None => 0,
                         };

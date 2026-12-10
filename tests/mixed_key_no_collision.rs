@@ -9,6 +9,11 @@
 //! sRGB-encoded key, the V3D sentinel, the single-class and integer-target
 //! keys, the pins of tests/gl_blend_key_pin.rs), is not claimed by the
 //! integer-target or sRGB decoders, and no existing key reads as mixed.
+//! The precompiled rows that are compiled for a mix themselves -- the frame
+//! load of a colour attachment spilled to a tile buffer (`spill@RT` in
+//! tools/shaders/precompiled.list: the list RGBA32I, RT) -- carry that
+//! mix's own key: each must decode as such a list, and is not counted as an
+//! existing key.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test mixed_key_no_collision
@@ -36,7 +41,7 @@ fn mixes() -> Vec<(Vec<u32>, u32)> {
 }
 
 /// The `blend_key` literals of the precompiled rows.
-fn internal_keys() -> BTreeSet<u32> {
+fn internal_literals() -> BTreeSet<u32> {
     let text = include_str!("../src/pvr/internal.rs");
     let mut keys = BTreeSet::new();
     for line in text.lines() {
@@ -45,6 +50,16 @@ fn internal_keys() -> BTreeSet<u32> {
         keys.insert(u32::from_str_radix(&hex, 16).unwrap());
     }
     keys
+}
+
+/// The precompiled rows' keys that are not a mix ([`spill_keys`] are).
+fn internal_keys() -> BTreeSet<u32> {
+    internal_literals().into_iter().filter(|&k| !shc_blend_key_is_mixed(k)).collect()
+}
+
+/// The precompiled rows' mixed keys: the `spill@RT` rows'.
+fn spill_keys() -> BTreeSet<u32> {
+    internal_literals().into_iter().filter(|&k| shc_blend_key_is_mixed(k)).collect()
 }
 
 /// Every key already in use.
@@ -129,6 +144,21 @@ fn no_existing_key_is_mixed() {
     for k in existing() {
         assert!(!shc_blend_key_is_mixed(k), "{k:#x}");
         assert_eq!(shc_blend_key_mixed_targets(k), None, "{k:#x}");
+    }
+}
+
+/// Every mixed key of a precompiled row is a `spill@RT` row's: the list
+/// (RGBA32I, RT), whose first target takes the pixel's four output
+/// registers, so RT is stored to tile buffer 0.
+#[test]
+fn internal_mixed_keys_are_spill_lists() {
+    let spill = spill_keys();
+    assert!(!spill.is_empty(), "no spill@RT row in src/pvr/internal.rs");
+    let first = shc_blend_key_int_rt(ShcIntRt { channels: 4, bits: 32, signed: true });
+    for k in spill {
+        let (t, n) = shc_blend_key_mixed_targets(k).unwrap_or_else(|| panic!("{k:#x}"));
+        assert_eq!(n, 2, "{k:#x}: {:x?}", &t[..n]);
+        assert_eq!(t[0], first, "{k:#x}: {:x?}", &t[..n]);
     }
 }
 
