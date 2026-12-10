@@ -12,6 +12,9 @@
 //! The expected values come from a model written apart from the module:
 //! `v3d_depth_resolve` reads a word's depth as `(word >> 8) as f32 /
 //! 16777215.0`, so a depth written must read back as the nearest 24-bit word.
+// Only the host-test,gpu-v3d,shaderc-online,no-shader-table set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-v3d", not(feature = "gpu-v3d71"), not(feature = "report-es2")))]
 
 #[path = "../src/v3d/ds_plane.rs"]
 mod ds_plane;

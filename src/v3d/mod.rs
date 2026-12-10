@@ -23,7 +23,7 @@
 //! `gpu-v3d`) adds the 7.1 table `table71` (`yakogl_backend_v3d71`, the
 //! build's `g_backend`) and the pure 7.1 modules its glue (`glue71`) maps the
 //! GL core's draws onto (docs/notes/v3d71-table71.md). Each of them is also
-//! host-tested on its own through `#[path]` (tests/v3d71_*.rs).
+//! host-tested on its own, by the library's tests in `tests71`.
 //!
 //! The pure 7.1 modules and `backend71` are in every `gpu-v3d71` build: their
 //! recording forms are core-only (no allocator, as the product library is
@@ -95,3 +95,15 @@ pub mod tfuplan71;
 pub mod uniform71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod zskeep71;
+
+/// The 7.1 frame-level packets: only the tests build them until backend71
+/// emits its frame through them.
+#[cfg(all(test, feature = "gpu-v3d71"))]
+mod frame71;
+
+/// The host tests of the pure 7.1 modules. Those modules hold no
+/// `feature = ...` other than `host-test`, so the tests give the same result
+/// in every feature set: they run in the plain `gpu-v3d71` set, not again
+/// beside `report-es2`.
+#[cfg(all(test, feature = "gpu-v3d71", feature = "host-test", not(feature = "report-es2")))]
+mod tests71;

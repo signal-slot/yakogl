@@ -3,7 +3,7 @@
 //! The V3D 7.1 per-draw state packets (roadmap P9; the Pi 5's V3D 7.1.10).
 //!
 //! A pure module over plain integers, floats and bools; no `crate::` import,
-//! so a test includes this file with `#[path]` (tests/v3d71_draw.rs). Nothing
+//! so a test includes this file with `#[path]` (src/v3d/tests71/v3d71_draw.rs). Nothing
 //! hooks it into `src/v3d/mod.rs` yet: the 7.1 table (backend71) does that and
 //! calls [`translate`].
 //!
