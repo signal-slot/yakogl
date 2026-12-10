@@ -42,6 +42,17 @@ waiting compiler would otherwise keep a CPU token from the compilers that
 run (their code generation threads take tokens). It takes a token again
 before it starts the compiler, so the count stays cargo's.
 
+Waiting for the queue lock is done by flock(1), not by this program: cargo
+starts another compiler for every token lent back, so every unit of work
+that is ready waits at once (over a thousand in a gate run), and what waits
+has to cost next to nothing. A Python process costs about 5 MB of its own,
+flock(1) about 0.1 MB. So this program lends its token and replaces itself
+with `flock -F -x queue <this program> ...` (YAKOGL_CHECK_SLOT_QUEUED
+carries when it started and whether it lent a token); flock waits, then
+runs this program again with the lock held on a descriptor it inherits,
+and only that one process, the head of the queue, polls for its units.
+Without flock(1) this program waits for the queue lock itself.
+
 Each compiler leaves a line in YAKOGL_CHECK_RUSTC_LOG (check.sh's row file),
 tab separated: start time, seconds waiting for memory, seconds compiling,
 peak memory in kB, units, crate, kind, exit status, class, MB the class
@@ -179,23 +190,66 @@ def jobserver_fifo():
     return None
 
 
-def take_units(slots_dir, total, need):
-    """Wait for `need` units; return their fds."""
-    got = try_units(slots_dir, total, need)
-    if got is not None:
-        return got
+# Set for the program flock(1) runs once it has the queue lock:
+# "<start time>:<1 when a jobserver token was lent, else 0>".
+QUEUED = "YAKOGL_CHECK_SLOT_QUEUED"
+
+
+def inherited_fd(path):
+    """The descriptor this process has open on `path`, or None."""
+    try:
+        want = os.stat(path)
+        names = os.listdir("/proc/self/fd")
+    except OSError:
+        return None
+    for name in names:
+        fd = int(name)
+        if fd <= 2:
+            continue
+        try:
+            st = os.fstat(fd)
+        except OSError:
+            continue  # the descriptor listdir itself had open
+        if (st.st_dev, st.st_ino) == (want.st_dev, want.st_ino):
+            return fd
+    return None
+
+
+def take_units(slots_dir, total, need, t0, queued):
+    """Wait for `need` units; return their fds. `queued` is QUEUED's value
+    when flock(1) started this process with the queue lock held."""
+    path = os.path.join(slots_dir, "queue")
     fifo = jobserver_fifo()
-    js = None
-    if fifo:
-        js = os.open(fifo, os.O_RDWR)
-        os.write(js, b"+")
-    queue = os.open(os.path.join(slots_dir, "queue"), os.O_RDWR | os.O_CREAT, 0o600)
-    fcntl.flock(queue, fcntl.LOCK_EX)
+    queue = None
+    if queued:
+        lent = queued.endswith(":1")
+        queue = inherited_fd(path)
+    else:
+        got = try_units(slots_dir, total, need)
+        if got is not None:
+            return got
+        lent = bool(fifo)
+        if lent:
+            js = os.open(fifo, os.O_RDWR)
+            os.write(js, b"+")
+            os.close(js)
+        os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+        os.environ[QUEUED] = "%r:%d" % (t0, lent)
+        try:
+            os.execvp("flock", ["flock", "-F", "-x", path, sys.executable, "-I", "-S", os.path.abspath(__file__)]
+                      + sys.argv[1:])
+        except OSError:
+            del os.environ[QUEUED]  # no flock(1): wait here
+    if queue is None:
+        queue = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(queue, fcntl.LOCK_EX)
+    got = try_units(slots_dir, total, need)
     while got is None:
         time.sleep(0.1)
         got = try_units(slots_dir, total, need)
     os.close(queue)
-    if js is not None:
+    if lent and fifo:
+        js = os.open(fifo, os.O_RDWR)
         while True:
             try:
                 if os.read(js, 1):
@@ -254,8 +308,9 @@ def main():
     total = budget_units()
     # A class larger than the whole budget runs alone.
     need = min(need, total)
-    t0 = time.time()
-    held = take_units(slots_dir, total, need)
+    queued = os.environ.pop(QUEUED, "")
+    t0 = float(queued.split(":")[0]) if queued else time.time()
+    held = take_units(slots_dir, total, need, t0, queued)
     t1 = time.time()
     # The compiler inherits the unit locks, so they are held while it runs
     # even if this process is killed.
