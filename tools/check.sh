@@ -398,8 +398,10 @@ if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
   PRUNE=1
   export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" YAKOGL_CHECK_PRUNE=0
 fi
-# row_private <dir>...: the directories only this row reads.
-row_private() { [ -z "${ROW_SEQ-}" ] || printf '%s\n' "$@" >> "$ROWS/$ROW_SEQ.prune"; }
+# row_private <dir>... (the directories only this row reads) and row_gap
+# (the row could not run) are tools/gate/lib.sh's, which a row's script
+# sources too.
+. tools/gate/lib.sh || exit 2
 # row_prune <n>: remove what row <n> listed (run_row, after it passed).
 row_prune() {
   local n=$1 p
@@ -1415,7 +1417,7 @@ run_row() (
   echo "ready $EPOCHREALTIME" >> "$ROWS/$n.sched"
   echo "start $EPOCHREALTIME" >> "$ROWS/$n.sched"
   t0=$SECONDS
-  export ROW_SEQ=$n YAKOGL_CHECK_RUSTC_LOG="$ROWS_ABS/$n.rustc"
+  export ROW_SEQ=$n ROWS_ABS YAKOGL_CHECK_RUSTC_LOG="$ROWS_ABS/$n.rustc"
   # `env NAME=value... <function>`: env cannot run a shell function, so the
   # assignments are exported in the row's own process first, as cargo_test
   # does with its own (the tier rows' table, which the build of the row's
@@ -4146,14 +4148,26 @@ fi
 # beside what it runs, and a helper the row needs is a script beside it. A change of a check.rows file runs the rows
 # whose block it changed (rows_changed_by_script). When the collector
 # refuses the tree, it runs as a row of its own: red, with its reasons.
+#
+# A header row with `quick: no` is not in --quick. One with `gap-unless:
+# <command>` is planned when the command exits 0; otherwise it is a gap whose
+# text is what the command printed, never a pass.
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
+    [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
     scope "${block[3]}"
+    if [ -n "${block[8]}" ]; then
+      read -r -a gap_unless <<< "${block[8]}"
+      if ! gap_text=$("${gap_unless[@]}" 2>/dev/null); then
+        gap "${gap_text:-${block[2]}: '${block[8]}' failed and printed no reason}"
+        continue
+      fi
+    fi
     [ -z "${block[4]}" ] || uses "${block[4]}"
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
     [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-    step "${block[2]}" "${block[@]:8}"
+    step "${block[2]}" "${block[@]:10}"
   done <<< "$block_rows"
 else
   scope all
