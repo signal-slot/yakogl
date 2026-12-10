@@ -4,6 +4,7 @@
 #
 #   tools/cts/x2-common.sh --commit <rev> [--rows gm|gt|gm,gt] [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue]
 #   tools/cts/x2-common.sh --self-test
+#   tools/cts/x2-common.sh --ssh-guard <dir>
 #
 # The i.MX8MP common set (GM = glmark2-es2 800x600, 33 scenes; GT = gl_test,
 # tools/cts/common-tree.txt) on the Armadillo-X2, in the record format of
@@ -67,6 +68,14 @@
 #     board.sh's tree skips the finished GM run by its image hash), the GT row
 #     into the same record, then the dated copy.
 # --continue needs the record and both built images of an earlier run.
+#
+# A refused ssh (authentication refused, or the host key changed) is not "not
+# back yet": board.sh runs with the ssh guard first on PATH (ssh_guard, below;
+# --ssh-guard <dir> writes it for imx8mp-glmark2-dumps.sh), which stops
+# board.sh at the first refusal. This script then prints the guard's one line
+# ("x2: ssh refused after jump (...): lease key lost, needs the farm to
+# reinstall keys or a person"), redacts the partial record if there is one and
+# exits 6. No later row is run; the key needs the farm or a person.
 #
 # Environment (nothing defaults to a machine, address or device):
 #   ZEPHYR_WS     the west workspace (required)
@@ -137,7 +146,7 @@ ZBOARD=armadillo_x2/mimx8ml8/a53
 MARKER='gc_wdog_arm: armed'
 
 die() { echo "x2-common: $1" >&2; exit "${2:-2}"; }
-usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--rows gm|gt|gm,gt] [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue] | --self-test"; }
+usage() { die "usage: tools/cts/x2-common.sh --commit <rev> [--rows gm|gt|gm,gt] [--boot kexec-dev|uboot-mmc] [--own] [--dry-run] [--continue] | --self-test | --ssh-guard <dir>"; }
 
 # ---- the record steps (also what the self-test runs against stubs) -------------
 # write_marker DIR
@@ -307,6 +316,76 @@ ping_shim() {
     chmod +x "$1/ping"
     export X2C_PING_SSH=$BOARD_HOST PATH=$1:$PATH
     echo "x2-common: the board host answers no ping: the return check asks ssh instead ($1/ping)"
+}
+
+# ssh_guard DIR: DIR/ssh, to go first on PATH for one board.sh x2 run (this
+# script's tree, imx8mp-glmark2-dumps.sh's run). Why (hang-cause, plan #345,
+# 2026-12-10): after a crash-route jump the lease key, kept in the rootfs's
+# tmpfs overlay, is gone and the host key may change, so ssh can never return;
+# board.sh's kexec_wait_back and lease_take read that refusal as "not back
+# yet" and waited out X2_WAIT_BACK_MAX and LOCK_WAIT/the watchdog, scene after
+# scene, for days. The guard runs the real ssh (the one on PATH when the guard
+# is made) with the same arguments, stdin and stdout, and passes its stderr
+# and exit status on, and classifies a failure from ssh's own stderr:
+#   - refused: exit 255 with "Permission denied (", "Too many authentication
+#     failures", "Host key verification failed" or "REMOTE HOST IDENTIFICATION
+#     HAS CHANGED". The key cannot come back without the farm reinstalling it
+#     or a person: the first refusal writes one line to DIR/refused and to
+#     stderr,
+#       x2: ssh refused after jump (<authentication refused|host key changed>): lease key lost, needs the farm to reinstall keys or a person
+#     ("before any jump" when DIR/jumped does not exist) and sends TERM to the
+#     pid in DIR/pid (the board.sh process; its EXIT trap stops the console
+#     capture and gives the lease back). The caller reads DIR/refused and ends
+#     with exit 6.
+#   - anything else (no route, a timeout, a remote command's own failure):
+#     passed on as it is; board.sh waits as before.
+# An ssh whose command is the crash-route jump (kexec_zephyr/kexec-zephyr ...
+# --crash) creates DIR/jumped first (removed again when that ssh is refused).
+# Nothing is written to the board, no key is installed, no retry is added and
+# no limit is changed. Status 0: DIR/ssh written (the caller puts DIR first on
+# PATH and writes DIR/pid); 1: no ssh on PATH, no guard (board.sh as before).
+ssh_guard() {
+    local g=$1 real
+    real=$(command -v ssh) || real=
+    if [ -z "$real" ] || [ "$real" = "$g/ssh" ]; then
+        echo "x2-common: no ssh on PATH: board.sh runs without the ssh guard" >&2
+        return 1
+    fi
+    mkdir -p "$g" || die "cannot create $g"
+    {
+        echo '#!/bin/bash'
+        echo '# x2 ssh guard, written by tools/cts/x2-common.sh (ssh_guard; its comment says why)'
+        printf 'G=%q REAL=%q\n' "$g" "$real"
+        cat << 'GUARD'
+jump=
+case "$*" in *kexec[_-]zephyr*--crash*) jump=1; : > "$G/jumped" ;; esac
+e=$(mktemp "$G/err.XXXXXX") || exec "$REAL" "$@"
+rc=0
+"$REAL" "$@" 2> "$e" || rc=$?
+cat "$e" >&2
+kind=
+if [ "$rc" = 255 ]; then
+    if grep -Eq 'Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED' "$e"; then kind="host key changed"
+    elif grep -Eq 'Permission denied \(|Too many authentication failures' "$e"; then kind="authentication refused"; fi
+fi
+rm -f "$e"
+[ -n "$kind" ] || exit "$rc"
+[ -z "$jump" ] || rm -f "$G/jumped"
+if [ -e "$G/jumped" ]; then
+    line="x2: ssh refused after jump ($kind): lease key lost, needs the farm to reinstall keys or a person"
+else
+    line="x2: ssh refused before any jump ($kind): the board takes no lease key of this machine, needs the farm to reinstall keys or a person"
+fi
+if (set -C; echo "$line" > "$G/refused") 2> /dev/null; then
+    echo "$line" >&2
+    p=$(cat "$G/pid" 2> /dev/null)
+    [ -z "$p" ] || kill -TERM "$p" 2> /dev/null
+fi
+exit 255
+GUARD
+    } > "$g/ssh" || die "cannot write $g/ssh"
+    chmod +x "$g/ssh"
+    rm -f "$g/refused" "$g/jumped" "$g/pid"
 }
 
 # ---- the self-test ---------------------------------------------------------------
@@ -509,6 +588,7 @@ COMMIT= DRY=0 CONT=0 BOOT=kexec-dev OWN=0 ROWS=gm,gt
 while [ $# -gt 0 ]; do
     case $1 in
     --self-test) [ $# -eq 1 ] || usage; self_test ;;
+    --ssh-guard) [ $# -eq 2 ] || usage; ssh_guard "$2"; exit $? ;;
     --commit) [ $# -ge 2 ] || die "--commit needs a revision"; COMMIT=$2; shift 2 ;;
     --rows)
         [ $# -ge 2 ] || die "--rows needs gm, gt or gm,gt"
@@ -641,10 +721,21 @@ if [ "$TOOLS" != "$WT/driver/tools/kexec-zephyr" ]; then
 fi
 mkdir -p "$RD" || die "cannot create $RD"
 ping_shim "$WORK/ping-shim"
+GUARD=$WORK/ssh-guard
+if ssh_guard "$GUARD"; then PATH=$GUARD:$PATH; else GUARD=; fi
 echo "x2-common: board.sh x2 tree ${TABLE##*/} $REC (rows $LABELS, BOARD_BOOT=$BOOT)"
-env -u TREE_PREV -u TREE_IMAGE -u TREE_ROWS -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
+# bash -c: board.sh's pid into the guard's pid file (env and bash exec it)
+bash -c '[ -z "$0" ] || echo $$ > "$0"; exec "$@"' "${GUARD:+$GUARD/pid}" \
+    env -u TREE_PREV -u TREE_IMAGE -u TREE_ROWS -u SEL -u NETBOOT_NO_WATCHDOG BOARD_BOOT="$BOOT" TREE_IMAGE_DIR="$IMGS" X2_TOOLS="$TOOLS" \
     "$BOARD_SH" x2 tree "$TABLE" "$REC" < /dev/null 2>&1 | tee "$RD/.x2-common-$S8${ROW:+-$ROW}.log"
 rc=${PIPESTATUS[0]}
+if [ -n "$GUARD" ] && [ -s "$GUARD/refused" ]; then
+    if [ -d "$REC" ]; then
+        cat "$RD/.x2-common-$S8${ROW:+-$ROW}.log" >> "$REC/x2-common.log" && rm -f "$RD/.x2-common-$S8${ROW:+-$ROW}.log"
+        redact_rec "$REC"
+    fi
+    die "$(head -n1 "$GUARD/refused") (board.sh stopped, rc $rc; a partial record, if any, is in $REC; no later row was run)" 6
+fi
 if [ -d "$REC" ]; then
     if [ "$CONT" = 1 ] && [ -f "$REC/x2-common.log" ]; then
         { echo "=== x2-common --continue $(date '+%F %T')"; cat "$RD/.x2-common-$S8${ROW:+-$ROW}.log"; } >> "$REC/x2-common.log" &&

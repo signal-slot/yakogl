@@ -176,7 +176,26 @@
 # the session writes "wrong: no picture" with that record's path; the scenes
 # after it are not run (a silent board stays silent) and are named. Exit
 # statuses of run: 0 every picture decoded, 1 a damaged dump or a failed run,
-# 2 a refusal before the board, 4 a bound reached.
+# 2 a refusal before the board, 4 a bound reached, 6 no ssh after a jump (below).
+#
+# A refused ssh (x2; hang-cause, 2026-12-10). After a crash-route jump the
+# lease key, kept in the X2 rootfs's tmpfs overlay, is gone (and the host key
+# may change): ssh can never return, and board.sh read the refusal as "not
+# back yet" (its whole wait for the return, then the next scene's lease, scene
+# after scene). Now board.sh runs with the ssh guard of
+# `tools/cts/x2-common.sh --ssh-guard` first on PATH: the first ssh refused
+# for its key ("Permission denied (...)") or for a changed host key stops
+# board.sh at once and prints one line,
+#   x2: ssh refused after jump (...): lease key lost, needs the farm to reinstall keys or a person
+# A no-route or timed-out ssh still waits as before. After the refusal no ssh
+# is made again: the record gets ssh_refused=; after the jump its picture is
+# taken from the UART console only (console.txt made from console.ts if
+# board.sh had no time to, return=console ...), when the console shows the
+# image's own end; the scenes after it are not run (each needs ssh to stage
+# its image) and are named; exit 6. A refusal before the jump runs nothing
+# and names that scene too. The same holds for a jump whose ssh did not come
+# back and whose record was taken from the console
+# (IMX8MP_DUMP_X2_CONSOLE_RETURN=1): exit 6 after that scene, the rest named.
 #
 # --self-test is hermetic: it re-runs itself once without any variable this
 # script reads, so its expected lines hold whatever the caller has exported
@@ -459,7 +478,7 @@ bound_reached() {
 
 cmd_run() {
     [ $# -ge 2 ] || die "usage: $0 [--dry-run] run <img-dir> <records-dir> [SCENE...]"
-    local img=$1 rec=$2 sel rc=0 l arg r c rn brc before steps t0 el bstep bwhy i=0
+    local img=$1 rec=$2 sel rc=0 l arg r c rn brc before steps t0 el bstep bwhy i=0 guard= from=
     shift 2
     sel=$(selected "$@") || exit 2
     if [ "$SET" = 1 ]; then set_apply "$sel"; sel=$SEL; fi
@@ -475,6 +494,12 @@ cmd_run() {
             exit 2
         fi
     done <<< "$sel"
+    # x2: board.sh runs with the ssh guard first on PATH (the header's "A
+    # refused ssh"); no ssh on this machine, no guard
+    if [ "$BTARGET" = x2 ] && [ "$DRY" != 1 ]; then
+        guard=$(mktemp -d "${TMPDIR:-/tmp}/imx8mp-dumps-guard.XXXXXX") || die "mktemp failed"
+        bash "$HERE/x2-common.sh" --ssh-guard "$guard" || { rm -rf "$guard"; guard=; }
+    fi
     while IFS=$'\t' read -r l arg; do
         c=$(stored_commit "$img" "$l")
         rn=${RNAME:-$l}
@@ -483,6 +508,7 @@ cmd_run() {
             echo "timeout -k $KILL_S $BOUND_S env ${BENV[*]} BOARD_STEP_LOG=<tmp> ${X2ENV:+$X2ENV }BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND tools/board.sh $BTARGET run $img/$l/zephyr/zephyr.bin $rec $rn   # BOARD_UART${X2ENV:+ and BOARD_HOST} from the environment"
             echo "# bound $BOUND_S s = PREP_S $PREP_S + wait $WAIT_S ($([ "$BTARGET" = x2 ] && echo "RUN_BOUND, as X2_WAIT_BACK_MAX" || echo "RUN_BOUND + RETURN_BOUND")) + FINISH_S $FINISH_S; reached: exit 4, the step named, the record kept with bound_reached="
             [ "$CONSRET" != 1 ] || echo "# IMX8MP_DUMP_X2_CONSOLE_RETURN=1: ssh not back (jump=ok, rc_cycle=5) is taken when the console shows 'board: resetting the SoC' and then 'login:'"
+            [ "$BTARGET" != x2 ] || echo "# x2: ssh through the guard of tools/cts/x2-common.sh --ssh-guard: a refused ssh stops board.sh at once (exit 6); after a jump without ssh's return no later scene is run"
             echo "echo commit=$c >> $rec/<record of $l>/meta.txt"
             [ "$BTARGET" = x2 ] && echo "# board.sh writes board=x2 and board_measured=Armadillo-X2 ... into meta.txt itself"
             if [ "$SET" = 1 ]; then
@@ -500,17 +526,28 @@ cmd_run() {
         before=$(ls -d "$rec"/*-"$rn"-* 2> /dev/null)
         brc=0
         steps=$(mktemp "${TMPDIR:-/tmp}/imx8mp-dumps-steps.XXXXXX") || die "mktemp failed"
+        [ -z "$guard" ] || rm -f "$guard/jumped" "$guard/pid"
         t0=$(date +%s)
         # the one board wait of this script, bounded as the header says;
-        # timeout signals board.sh's whole process group (ssh, the capture)
+        # timeout signals board.sh's whole process group (ssh, the capture);
+        # bash -c writes board.sh's pid for the ssh guard (env and bash exec it)
         timeout -k "$KILL_S" "$BOUND_S" env "${BENV[@]}" "BOARD_STEP_LOG=$steps" ${X2ENV:+"$X2ENV"} \
-            BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND \
+            ${guard:+"PATH=$guard:$PATH"} BOARD_BOOT=$BBOOT RUN_BOUND=$RUN_BOUND RETURN_BOUND=$RETURN_BOUND \
+            bash -c '[ -z "$0" ] || echo $$ > "$0"; exec "$@"' "${guard:+$guard/pid}" \
             "$TREE/tools/board.sh" "$BTARGET" run "$img/$l/zephyr/zephyr.bin" "$rec" "$rn" || brc=$?
         el=$(($(date +%s) - t0))
         r=$(ls -d "$rec"/*-"$rn"-* 2> /dev/null | tail -1)
         # only this run's own record
         if [ -n "$r" ] && grep -Fxq -- "$r" <<< "$before"; then r=; fi
         [ -z "$r" ] || [ ! -s "$steps" ] || cp "$steps" "$r/board-steps.log"
+        # a refused ssh: the guard stopped board.sh; nothing more over ssh
+        if [ -n "$guard" ] && [ -s "$guard/refused" ]; then
+            rm -f "$steps"
+            refused_run "$r" "$l" "$arg" "$c" "$img" "$guard/refused"
+            rc=6
+            if [ -n "$r" ] && grep -q '^jump=ok$' "$r/meta.txt" 2> /dev/null; then from=$((i + 1)); else from=$i; fi
+            break
+        fi
         bstep=; bwhy=
         if [ "$brc" = 124 ] || [ "$brc" = 137 ]; then
             bstep=$(open_step "$steps")
@@ -538,11 +575,67 @@ cmd_run() {
             break
         fi
         after_run "$r" "$l" "$arg" "$c" "$img" || rc=1
+        # x2: a jump whose ssh did not return (a console return): the next
+        # image cannot be staged without ssh, so no later scene is run
+        if [ "$BTARGET" = x2 ] && [ -n "$r" ] && not_back "$r"; then
+            echo "$l: ssh did not return after the jump: the picture is the console's; no later scene is staged (staging needs ssh)" >&2
+            rc=6
+            from=$((i + 1))
+            break
+        fi
     done <<< "$sel"
+    [ -z "$guard" ] || rm -rf "$guard"
     if [ "$rc" = 4 ] && [ "$i" -lt "$(wc -l <<< "$sel")" ]; then
         echo "not run after the bound: $(tail -n +$((i + 1)) <<< "$sel" | cut -f1 | paste -sd' ' -)" >&2
     fi
+    if [ "$rc" = 6 ] && [ "$from" -le "$(wc -l <<< "$sel")" ]; then
+        echo "not run (no ssh to stage them; the lease key needs the farm or a person): $(tail -n +"$from" <<< "$sel" | cut -f1 | paste -sd' ' -)" >&2
+    fi
     return $rc
+}
+
+# console_derive RECORD: console.txt ("HH:MM:SS line") from console.ts, as
+# board.sh makes it after its capture, when board.sh was stopped before that
+# (the ssh guard's TERM); from console.raw when there is no console.ts. A
+# console.txt that exists is kept as it is.
+console_derive() {
+    local r=$1
+    [ ! -s "$r/console.txt" ] || return 0
+    if [ -s "$r/console.ts" ]; then
+        python3 -I -c '
+import re, sys, time
+out = sys.stdout.buffer
+for row in sys.stdin.buffer:
+    row = row.rstrip(b"\n")
+    m = re.match(rb"\s*([0-9.]+) ?", row)
+    t = int(float(m.group(1))) if m else 0
+    out.write(time.strftime("%H:%M:%S", time.localtime(t)).encode() + b" " + (row[m.end():] if m else row) + b"\n")
+' < "$r/console.ts" > "$r/console.txt" || return 1
+        echo "console=console.txt made by imx8mp-glmark2-dumps.sh from console.ts (board.sh was stopped by the ssh guard)" >> "$r/meta.txt"
+    elif [ -s "$r/console.raw" ]; then
+        LC_ALL=C tr -d '\r\000' < "$r/console.raw" > "$r/console.txt" || return 1
+        echo "console=console.txt made by imx8mp-glmark2-dumps.sh from console.raw (board.sh was stopped by the ssh guard)" >> "$r/meta.txt"
+    fi
+}
+
+# refused_run RECORD LABEL ARG COMMIT IMG-DIR REFUSED-FILE: the guard's line,
+# and the record of a run whose ssh was refused: ssh_refused= in meta.txt;
+# after the jump (jump=ok) the picture from the UART console only, when it
+# shows the image's own end ("board: resetting the SoC"). Status 1: no picture.
+refused_run() {
+    local r=$1 l=$2 line
+    line=$(head -n1 "$6")
+    echo "$line" >&2
+    [ -n "$r" ] && [ -s "$r/meta.txt" ] || { echo "$l: board.sh left no record: no picture" >&2; return 1; }
+    echo "ssh_refused=$line" >> "$r/meta.txt"
+    grep -q '^jump=ok$' "$r/meta.txt" || { echo "$l: ssh refused before the jump: not run, no picture; the record is kept: $r" >&2; return 1; }
+    console_derive "$r"
+    if ! LC_ALL=C tr -d '\000' < "$r/console.txt" 2> /dev/null | grep -q 'board: resetting the SoC'; then
+        echo "$l: the console has no end of the image ('board: resetting the SoC'): no picture; the record is kept: $r (write 'wrong: no picture' with it)" >&2
+        return 1
+    fi
+    echo "return=console (ssh refused after the jump: the frame dump is the UART console's)" >> "$r/meta.txt"
+    after_run "$r" "$l" "$3" "$4" "$5"
 }
 
 # after_run RECORD LABEL ARG COMMIT IMG-DIR: what run does with the record
@@ -861,6 +954,66 @@ bound_test() {
     return $rc
 }
 
+# guard_test: the x2 runs whose ssh is refused (the header's "A refused ssh"),
+# against the stub board.sh and the stub ssh of the testdata (STUB_SSH): a
+# refusal ends the run within seconds, far inside its bound, with the guard's
+# line and exit 6, the later scenes named and not run; a no-route ssh still
+# waits until the bound; a console return ends the run after its scene
+guard_test() {
+    local d rc=0 td=$HERE/testdata/imx8mp-glmark2-dumps cm=0123456789abcdef0123456789abcdef01234567 s
+    d=$(mktemp -d "${TMPDIR:-/tmp}/imx8mp-dumps-guard-test.XXXXXX") || return 1
+    mkdir -p "$d/tree/driver/samples/zephyr/glmark2" "$d/tree/tools" "$d/rec"
+    ln -s "$td/board.sh" "$d/tree/tools/board.sh"
+    for s in gm05-texture gm33-loop; do
+        mkdir -p "$d/img/$s/zephyr"
+        echo "$s" > "$d/img/$s/zephyr/zephyr.bin"
+        echo "$cm" > "$d/img/$s.commit"
+    done
+    # gcase NAME BOARD-STUB SSH-STUB RUN_BOUND EXPECT-RC MAX-SECONDS STDERR-PATTERN [ENV...] (scenes 5 33;
+    # the stub ssh first on PATH, as the machine's ssh the guard runs)
+    gcase() {
+        local name=$1 stub=$2 ssh=$3 rb=$4 want=$5 max=$6 pat=$7 t0 got el
+        shift 7
+        rm -rf "${d:?}/rec" && mkdir "$d/rec"
+        t0=$(date +%s)
+        env "$@" PATH="$td:$PATH" IMX8MP_DUMP_BOARD=x2 STUB_BOARD=$stub STUB_SSH=$ssh IMX8MP_DUMP_TREE=$d/tree BOARD_UART=stub \
+            IMX8MP_DUMP_PREP_S=1 IMX8MP_DUMP_FINISH_S=1 RUN_BOUND=$rb RETURN_BOUND=1 \
+            bash "$0" run "$d/img" "$d/rec" 5 33 > "$d/out" 2> "$d/err" < /dev/null
+        got=$?
+        el=$(($(date +%s) - t0))
+        [ "$got" = "$want" ] || { echo "self-test: guard $name: exit $got, expected $want: $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+        [ "$el" -le "$max" ] || { echo "self-test: guard $name: took $el s, more than $max" >&2; rc=1; }
+        grep -q -- "$pat" "$d/err" || { echo "self-test: guard $name: stderr lacks '$pat': $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+    }
+    local r
+    # the run's bound is 1 + 120 + 1 s: the refusal must end it long before
+    gcase "refused after the jump" jump-wait refused 120 6 15 \
+        "^x2: ssh refused after jump (authentication refused): lease key lost, needs the farm to reinstall keys or a person$"
+    grep -q "^not run (no ssh to stage them; the lease key needs the farm or a person): gm33-loop$" "$d/err" ||
+        { echo "self-test: guard refused after the jump: the later scene is not named: $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+    ls -d "$d/rec"/*-gm33-loop-* > /dev/null 2>&1 && { echo "self-test: guard: a scene ran after the refusal" >&2; rc=1; }
+    r=$(ls -d "$d/rec"/*-gm05-texture-* 2> /dev/null | head -1)
+    [ -n "$r" ] && grep -q '^ssh_refused=x2: ssh refused after jump' "$r/meta.txt" && grep -q '^return=console ' "$r/meta.txt" &&
+        grep -q 'board: resetting the SoC' "$r/console.txt" && grep -q '^console=console.txt made by' "$r/meta.txt" ||
+        { echo "self-test: guard: the refused run's record lacks ssh_refused=, return=console or the console from console.ts" >&2; rc=1; }
+    grep '^x2: ssh refused' "$d/err" | grep -q 'board.invalid\|stub@' && { echo "self-test: guard: the guard's line names the host" >&2; rc=1; }
+    gcase "host key changed after the jump" jump-wait hostkey 120 6 15 \
+        "^x2: ssh refused after jump (host key changed): lease key lost"
+    gcase "refused before the jump" lease-wait refused 120 6 15 "^x2: ssh refused before any jump (authentication refused)"
+    grep -q "^not run (no ssh to stage them; the lease key needs the farm or a person): gm05-texture gm33-loop$" "$d/err" ||
+        { echo "self-test: guard refused before the jump: the scenes are not named: $(tr '\n' ' ' < "$d/err")" >&2; rc=1; }
+    # no route is not a refusal: board.sh waits as before, until the bound (1 + 1 + 1 s)
+    gcase "no route still waits" jump-wait noroute 1 4 $((4 + KILL_S + 3)) "step=wait-back reached its bound"
+    grep -q 'ssh refused' "$d/err" && { echo "self-test: guard: no route read as a refusal" >&2; rc=1; }
+    # a console return: the picture is the console's, no later scene is staged
+    gcase "console return ends the run" not-back-console silent 1 6 15 \
+        "^not run (no ssh to stage them; the lease key needs the farm or a person): gm33-loop$" IMX8MP_DUMP_X2_CONSOLE_RETURN=1
+    grep -q "gm05-texture: ssh did not return after the jump" "$d/err" || { echo "self-test: guard: console return without its line" >&2; rc=1; }
+    rm -rf "$d"
+    [ "$rc" = 0 ] && echo "self-test: a refused ssh ends an x2 run at once (exit 6, later scenes named); no route still waits"
+    return $rc
+}
+
 self_test() {
     local n out all
     n=$(scene_rows | wc -l)
@@ -975,6 +1128,7 @@ self_test() {
     python3 "$HERE/glmark2-fb.py" --self-test > /dev/null || return 1
     dump_test || return 1
     bound_test || return 1
+    guard_test || return 1
     echo "imx8mp-glmark2-dumps self-test: ok"
 }
 
