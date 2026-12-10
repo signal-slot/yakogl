@@ -130,6 +130,46 @@ if python3 -I "$tool" --check "$tmp/x2ok" >/dev/null 2>&1; then ok "legitimate X
 if grep -rEIn '/dev/tty(USB|ACM)|([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' "$tmp/x2" >/dev/null; then
     bad "c8 grep finds a hit after --fix of X2 samples"; else ok "c8 grep clean after --fix of X2 samples"; fi
 
+# check c8 ($acc above), alternative by alternative: for each sample the c8 grep and --check agree, a hit is
+# reported under its pattern's name and the c8 grep finds nothing after --fix; the 'none' samples are version
+# strings, device names and fragments c8 itself does not flag. Documentation ranges and example.invalid only,
+# concatenated like the samples above.
+mkdir -p "$tmp/c8"
+c8case() {  # want name text
+    rm -f "$tmp/c8"/*
+    printf '%s\n' "$3" > "$tmp/c8/s.txt"
+    grep -EIq -- "$acc" "$tmp/c8/s.txt"; local g=$?
+    local out p
+    out=$(python3 -I "$tool" --check "$tmp/c8" 2>&1); p=$?
+    if [ "$1" = hit ]; then
+        if [ $g -eq 0 ] && [ $p -eq 1 ] && grep -q ":1: $2\$" <<<"$out"; then ok "c8 $2 flagged: $3"; else bad "c8 $2 not flagged (g=$g p=$p): $3"; fi
+        python3 -I "$tool" --fix "$tmp/c8" >/dev/null 2>&1
+        if grep -EIq -- "$acc" "$tmp/c8/s.txt"; then bad "c8 $2: grep still hits after --fix"; else ok "c8 $2: clean after --fix"; fi
+    else
+        if [ $g -ne 0 ] && [ $p -eq 0 ]; then ok "c8 not flagged: $3"; else bad "c8 flagged by grep or tool (g=$g p=$p): $3"; fi
+    fi
+}
+d="/dev/"; at="@"; doc="192.0.2"
+c8case hit tty "a ${d}ttyUSB0 b"
+c8case hit tty "a ${d}ttyACM12 b"
+c8case hit tty "${d}ttyUSB"
+c8case hit addr "host $doc.7 up"
+c8case hit addr "host $doc.7:2222 up"
+c8case hit addr "$doc.7:1"
+c8case hit addr "version 1.2.3"".4 here"
+c8case hit addr "ip 999.999.999"".999"
+c8case hit addr "x$doc.7y"
+c8case hit addr "me$at$doc.7"
+c8case hit login "me${at}example.invalid"
+c8case hit login "ssh -o X=1 me${at}host.example.invalid"
+c8case hit login "a.b-c_d${at}e-f.gh"
+c8case hit login "<me${at}host.example.invalid>"
+c8case none none "version 1.2.3 and 1.2 and 4.6.0"
+c8case none none "${d}ttyS0 ${d}null ${d}tty"
+c8case none none "user$at and ${at}host and 1$at and $at"
+c8case none none "$doc and $doc.x and 1.2.3."
+c8case none none "commit 6dd73c16f029 sha 0123456789abcdef"
+
 # a glmark2 frame dump: 600 rows of 1600 base64 characters are checked in seconds (they were quadratic in the
 # row's length: 0.17 s a row), and a hit beside or after such rows is still found
 mkdir -p "$tmp/dump" "$tmp/dumphit"
