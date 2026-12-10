@@ -18,7 +18,7 @@
 //! YAKOGL_REPORT_ES2 on, and the CMake option YAKOGL_COLOR_BUFFER_FLOAT
 //! (default OFF, CMakeLists.txt) is set by none of them. Besides, the claim is
 //! `cfg!(feature = "color-buffer-float") && !REPORT_ES2 && ...`
-//! (src/gl/state.rs COLOR_BUFFER_FLOAT_EXTENSION), so no ES 2.0 report lists
+//! (src/core/gl_extensions.rs COLOR_BUFFER_FLOAT_EXTENSION), so no ES 2.0 report lists
 //! it, with the feature on or off.
 //!
 //! The expected answers are the ES 2.0 spec (4.4.5 completeness, with

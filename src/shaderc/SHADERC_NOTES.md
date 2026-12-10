@@ -187,7 +187,7 @@ reflection in `resolve_shader` reads exactly the text that was compiled — a
 reflection of different text would disagree with the binary.
 
 The limits glslang is given are this implementation's own: `es100::limits_conf()`
-builds them from `src/gl/context.rs` and `src/backend.rs`, i.e. from the numbers
+builds them from `src/gl/context.rs` and `src/core/backend.rs`, i.e. from the numbers
 `glGetIntegerv(GL_MAX_*)` answers, on top of `glslangValidator -c` (a
 configuration file *replaces* glslang's table rather than amending it, so the
 defaults have to be the starting point or glslang cannot parse its own built-ins).
@@ -328,7 +328,7 @@ row; this does not. Each class is fed from where its types are known:
   `check_uniform_packing`) packs each stage's uniform reflection
   (`gl_type`, `array_len`, a table's flattened struct-array rows as one
   variable per outer element) against `MAX_VERTEX_UNIFORM_VECTORS` /
-  `MAX_FRAGMENT_UNIFORM_VECTORS` (`src/gl/context.rs`, which `glGetIntegerv` and
+  `MAX_FRAGMENT_UNIFORM_VECTORS` (`src/core/gl_limits.rs`, which `glGetIntegerv` and
   the shader's `gl_Max*UniformVectors` read too). Samplers take texture units,
   not rows (`check_sampler_counts`). Literal constants are not counted: the
   algorithm is a minimum, and counting fewer only accepts more.

@@ -186,7 +186,7 @@ pub extern "C" fn gl_test_case_result(_c: c_int, rc: c_int) {
     CASE_RC.store(rc, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The OSAL's log line limit (src/osal/mod.rs `OSAL_LOG_LINE_MAX`, with
+/// The OSAL's log line limit (src/core/osal/mod.rs `OSAL_LOG_LINE_MAX`, with
 /// its NUL): a string this long may have been cut.
 const LOG_LINE_FULL: usize = yakogl::osal::OSAL_LOG_LINE_MAX - 1;
 const RESULT: &str = "panthor-gltest: result ";

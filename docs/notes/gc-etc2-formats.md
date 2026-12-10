@@ -180,7 +180,7 @@ then.
 | 6 | `texture.rs:165-172` | `ETC2_RGBA` ext 2, `ETC2_RGB_PT` ext 1, both `compressed` | same words (`F:245-246`) | none in the words. But the GL core cannot reach `_PT`: `compressed_format_info` (`src/gl/texture.rs:3374-3384`) has no `GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2`, and no sRGB twin class exists |
 | 7 | `texture.rs:228` | `no_alpha` forces swizzle A to 1 for `ETC2_RGB` | none (the format gives alpha 1) | redundant, same value |
 | 8 | `texture.rs` | no R11 / RG11 EAC class | ext 3, 4, 5, 0x0d; `int_filter` off (`F:332-333`) | out of this plan's items: no GL-core class (`compressed_block_bytes` knows the sizes only) |
-| 9 | `GC_SAMPLED_TEXFMTS` (`src/backend.rs`) | linear ETC2 classes only | HALTI0 for sRGB and ext (`S:406-410`), met | etc2-srgb-gc adds the two sRGB bits |
+| 9 | `GC_SAMPLED_TEXFMTS` (`src/core/backend.rs`) | linear ETC2 classes only | HALTI0 for sRGB and ext (`S:406-410`), met | etc2-srgb-gc adds the two sRGB bits |
 
 Every other word agrees: ext 1 and 2, the field positions of 2.1 and
 `GC_SAMP_CTRL1_SRGB` = 0x4.

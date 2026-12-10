@@ -65,7 +65,7 @@ pub struct Planes {
     /// `swizzle[u]`: what the look-up on unit `u` returns in each lane, a
     /// lane of the joined (R,G,B,A) 0..=3, [`ZERO`] or [`ONE`]: the GL
     /// texture swizzle composed onto the binding (`wide128_lane_sources` in
-    /// src/backend.rs; docs/notes/gc-128bit-swizzle.md section 4). Read only
+    /// src/core/backend.rs; docs/notes/gc-128bit-swizzle.md section 4). Read only
     /// for the units in `mask`; [`IDENTITY`] is the join as it always was.
     /// Where it names lane 3 on a unit in `no_alpha`, the lane reads [`ONE`].
     pub swizzle: [[u8; 4]; UNITS],

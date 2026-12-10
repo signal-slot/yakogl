@@ -3,7 +3,7 @@
 # GC7000UL: the texture descriptor of every storage class (formats-gc)
 
 Item formats-gc of plan #19 (ES 3.0). For each `GLES_TEXFMT_*` storage class
-of `src/backend.rs`: the texture-engine (TE) format the GC7000UL's texture
+of `src/core/backend.rs`: the texture-engine (TE) format the GC7000UL's texture
 descriptor names it with, the swizzle, whether this core samples it and from
 which HALTI level, how an integer sampler reads it, sRGB and border handling,
 and what Mesa's etnaviv does where the hardware has no direct format. The
@@ -64,7 +64,7 @@ in CONFIG0, `TEXTURE_FORMAT_EXT_*` in CONFIG1, `none` where the descriptor
 decodes nothing); the swizzle the descriptor writes for a texture that has
 alpha (four of `R G B A 0 1`); CONFIG2's sign bit; INT_FILTER; whether the
 GC7000UL samples the format and the HALTI gate (`S:`); whether the class is
-in `GC_SAMPLED_TEXFMTS` (`src/backend.rs`, the mask the GL core stores
+in `GC_SAMPLED_TEXFMTS` (`src/core/backend.rs`, the mask the GL core stores
 natively by; the linear ETC block classes are not in any back end's mask, the GL
 core's compressed upload picks them, and the sRGB ones are in the PowerVR's and this one's); the integer sampler; sRGB and border; Mesa's fallback; Mesa's
 row.
@@ -200,7 +200,7 @@ Built (host only; nothing here has run on the GPU):
    as RGBA16F is (`tiled_copy.rs` `wide_texels`, by size).
 2. Integer look-ups select (section 3).
 
-**In `GC_SAMPLED_TEXFMTS`** (`src/backend.rs`): the eight classes above and
+**In `GC_SAMPLED_TEXFMTS`** (`src/core/backend.rs`): the eight classes above and
 R32UI, R32I, RG32UI, RG32I (`b5e04b14`) are in the mask, so the GL core
 stores them natively on this back end; `GLES_TEXFMT_RGB10A2` stays out for
 the reason `PVR_SAMPLED_TEXFMTS` gives. RGBA32F, RGBA32UI and RGBA32I are

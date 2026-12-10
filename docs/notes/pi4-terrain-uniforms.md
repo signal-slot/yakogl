@@ -107,7 +107,7 @@ Each item is in the lap (`draw.rs:3381`-`3486`) or called by it.
    `FS_DUMP_BUDGET` = 24, `draw.rs:1959`, per run). For an FS block of 8
    dwords or less in a shader of more than 900 USC dwords it prints one
    `glog!` line per dword (`draw.rs:1954`). `glog!` goes to the OSAL log
-   (`src/osal/mod.rs:546`), which on Zephyr is the console UART: a synchronous
+   (`src/core/osal/mod.rs:546`), which on Zephyr is the console UART: a synchronous
    byte-by-byte write. The host writes the same lines to stderr (a memory
    pipe), so it does not pay for them. Terrain draws 4 blur or noise passes
    a frame whose FS block is 4 dwords, so the 24-block budget is spent in the
@@ -120,7 +120,7 @@ Each item is in the lap (`draw.rs:3381`-`3486`) or called by it.
    (`src/osal/zephyr_v3d.c:393`) maps GPU memory Normal non-cacheable;
    `z_cache_flush` (`zephyr_v3d.c:533`) does nothing for it. Per draw it is
    a `copy_nonoverlapping` of the VS block and the FS block, capped at
-   `MAX_UNIFORM_DWORDS` = 1536 (`src/gl/context.rs:83`). **Dead work on the
+   `MAX_UNIFORM_DWORDS` = 1536 (`src/core/gl_limits.rs`). **Dead work on the
    V3D:** the V3D back end never reads `vs_uniform_gpu` / `fs_uniform_gpu`
    (`grep uniform_gpu src/v3d`: no hit; only `src/pvr/backend.rs:6241`, `6271`
    and the test double `testutil.rs:630`); it reads the host arrays
@@ -194,7 +194,7 @@ loop and has no business in a timed lap of a benchmark run.
 Independent dead work, to do after the TFU item merges (it owns `src/v3d`):
 stop the V3D from paying the NC upload (item 2).
 
-- `src/backend.rs`: a capability on the backend table, "reads uniform blocks
+- `src/core/backend.rs`: a capability on the backend table, "reads uniform blocks
   from the host arrays only", set by the V3D back end. When adding the field,
   grep `tests/` for every literal of the table
   (`grep -rl 'YakoglBackend {' tests src`), as `CLAUDE.md` says.
@@ -221,7 +221,7 @@ Pi 4) is for the next board session. Commit: `git log -- tests/gl_fs_dump_switch
 
 ## Done: the V3D skips the NC uniform upload
 
-`YakoglBackend::uniforms_host_only` (`src/backend.rs`), set by the V3D table
+`YakoglBackend::uniforms_host_only` (`src/core/backend.rs`), set by the V3D table
 (`src/v3d/backend.rs`): with it set, `draw::draw` skips `staging_reserve` and
 the `put` calls for the VS and FS blocks and still sets `vs_uniform_dwords`,
 `fs_uniform_dwords`, the `*_uniform_gpu` addresses and the `*_uniform_cpu`

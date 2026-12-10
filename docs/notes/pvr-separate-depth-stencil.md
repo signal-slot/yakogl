@@ -244,7 +244,7 @@ Not proposed.
 - `src/gl/framebuffer.rs` `check_status` (`:969-981`): the same-image
   refusal applies only when `GL_EXT_separate_depth_stencil` is not listed.
 - `src/gl/state.rs`: the extension string, listed per back end (a new
-  back-end constant in `src/backend.rs` in the style of
+  back-end constant in `src/core/backend.rs` in the style of
   `DEPTH_ONLY_TARGETS`), so that a back end that has not done its own
   step 1 keeps the refusal. The V3D can already hold the two halves apart
   (`docs/notes/v3d-fbo-blit.md` 3.5).

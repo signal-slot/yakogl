@@ -130,7 +130,7 @@ static inline uint8_t gles_surf_texfmt(uint8_t format)
 #define GLES_MAX_VS_TEX_BINDS 16 /* the capacity; the per-GPU limit is backend.rs GLES_VS_TEX_UNITS */
 
 /* Colour attachments one draw may write (attachment 0 plus GL_CAP_COLOR_ATTACHMENTS - 1); a back
- * end writes its own count of them (src/backend.rs DRAW_TARGETS), at most this. */
+ * end writes its own count of them (src/core/backend.rs DRAW_TARGETS), at most this. */
 #define GLES_MAX_TARGETS      4
 /* occlusion query handles are 1 .. GLES_QUERY_HANDLES - 1 (gles_draw.occlusion_query) */
 #define GLES_QUERY_HANDLES    64
@@ -214,7 +214,7 @@ struct gles_texture_bind {
 	 * from its own depth buffer instead of the texels: the GL object id of
 	 * that depth (gles_draw.depth_id's form, the texture's serial with bit
 	 * 30). The GL core sets it only after the backend answered that it
-	 * samples the depth of this id itself (src/backend.rs
+	 * samples the depth of this id itself (src/core/backend.rs
 	 * samples_rendered_depth), and then leaves the texels as they are. 0:
 	 * the texels are the texture. */
 	uint32_t depth_id;
@@ -572,7 +572,7 @@ struct yakogl_backend {
 	 *   other   the platform failed (submit, wait, no CPU mapping)
 	 * Never positive. gl/draw.rs turns every negative value into one log
 	 * line and GL_OUT_OF_MEMORY, so return a negative value only for a
-	 * draw that was not recorded. See src/backend.rs `draw`. */
+	 * draw that was not recorded. See src/core/backend.rs `draw`. */
 	int  (*draw)(const struct gles_draw *draw);
 	/* submit the current frame; does not wait for it */
 	int  (*flush)(void);
@@ -590,7 +590,7 @@ struct yakogl_backend {
 	bool (*kick_pending)(uint32_t kick_id);
 	/* device-VA base of a heap the core allocates in. Optional: NULL on a
 	 * backend with no heap layout (the Mali), read as 0, as
-	 * backend::heap_base does (src/backend.rs). */
+	 * backend::heap_base does (src/core/backend.rs). */
 	uint64_t (*heap_base)(enum gles_heap heap);
 	/* frames submitted / blocking waits so far (optional, diagnostics) */
 	void (*counters)(uint32_t *kicks, uint32_t *waits);
@@ -657,7 +657,7 @@ struct yakogl_backend {
 	 * 30, 0x80000000 | page for a window surface): the object was freed,
 	 * its storage specified again, or its surface destroyed. A backend that
 	 * keeps a depth/stencil buffer for it frees that slot; it never gives
-	 * away a buffer that holds contents otherwise (src/ds_retention.rs).
+	 * away a buffer that holds contents otherwise (src/core/ds_retention.rs).
 	 * Optional: NULL on a backend that keeps none. */
 	void (*attachment_gone)(uint32_t id);
 	/* Write the depth plane kept for GL object `id` (gles_draw.depth_id's

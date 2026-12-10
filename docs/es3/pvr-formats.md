@@ -254,7 +254,7 @@ The AM62P core (`bxs-4-64.h`): `has_pbe_filterable_f16` (`:54`),
 (`:77`, value 2 at `:104`), `max_multisample` = 4 (`:47`, `:92`).
 `has_eight_output_registers` is not set, so the USC has 4 PIXOUT registers
 per pixel — enough for RGBA32UI (4 dwords) and matching yakogl's
-`GLES_MAX_TARGETS = 4` (`src/backend.rs:288`).
+`GLES_MAX_TARGETS = 4` (`src/core/backend.rs:288`).
 
 ## 2. ES 3.0 table 3.13, format by format
 
@@ -559,7 +559,7 @@ zink's `X8`→`A8` emulation, not from Vulkan).
 
 (The plan, against the tree it was written on; section 10 is what was built.)
 
-### 4.1 `src/backend.rs` — the format layer
+### 4.1 `src/core/backend.rs` — the format layer
 
 - `GLES_TEXFMT_*` (`:84-101`): RGBA8, ETC2×3, RGB565, RGBA16F, R16F, R32F,
   L8, A8, LA8. `gles_texfmt_bytes` (`:104-114`) sizes them.
@@ -623,7 +623,7 @@ or X,0,0,1 form — `pbe_swizzle` gains the per-format table.
 
 ### 4.4 `src/shaderc` — fragment output
 
-- `SHC_RT_RGBA8/F16X4/F16/F32` (`src/shaderc/mod.rs:100-110`, blend-key
+- `SHC_RT_RGBA8/F16X4/F16/F32` (`src/core/shaderc.rs`, blend-key
   bits at [30:32]) select the output tail in
   `src/shaderc/online/powervr/assemble.rs`: packs = F16X4→2, F32→0, else 1
   (`:1388-1392`); PCK u8888 for RGBA8, f16f16 rpt2/rpt1 for the half
@@ -844,7 +844,7 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
 
 ### 10.1 Sampling
 
-- `PVR_SAMPLED_TEXFMTS` (`src/backend.rs`) holds every ES 3.0 storage class
+- `PVR_SAMPLED_TEXFMTS` (`src/core/backend.rs`) holds every ES 3.0 storage class
   of `docs/es3/sized-formats.md`: R11G11B10F, RGB9E5, RGB10A2, RGB10A2UI,
   RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I, RGBA32UI/I, RGBA32F. The GL core
   stores each format in its own class there (R8UI as RGBA8UI with zeros,
@@ -866,7 +866,7 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
     A2R10B10G10, F16)`, `arch-formats.c:223`; `job-common.c:72-73`, channel
     0 is 10 bits wide); REG_WORD0 the identity swizzle, no gamma.
   - Layout: two output dwords (`surf_out_dwords`), so an even register pair
-    (`src/pvr/mrt_layout.rs`), as Mesa's R16G16B16A16_FLOAT pixel
+    (`src/core/gpu/pvr/mrt_layout.rs`), as Mesa's R16G16B16A16_FLOAT pixel
     (`pvfio.c:103-104`).
   - Shader class (`pvr::backend::rt_class`): the sRGB class `SHC_RT_SRGB`,
     i.e. the key `shc_blend_key_target(SHC_RT_SRGB, masked)` (with
@@ -880,7 +880,7 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
     two-dword background program, and the frame load samples the
     `GLES_TEXFMT_RGB10A2` class (`gles_surf_texfmt`).
   - Beside other attachments (item rgb10a2-mrt): its own per-target key
-    `SHC_TARGET_KEY_RGB10A2` (slot code 0x08, `src/target_key.rs`, PowerVR
+    `SHC_TARGET_KEY_RGB10A2` (slot code 0x08, `src/core/target_key.rs`, PowerVR
     builds only) makes every list with it a mix, RGB10_A2 alone included;
     the mixed key's program writes its halves at two registers on an even
     one (RGBA16F's output, no clamp, as Mesa), and three of them spill the

@@ -98,7 +98,7 @@ struct osal_v3d_cpu_of {
 /* out = uint64_t: a monotonic clock in nanoseconds (every Zephyr OSAL: the
  * 64-bit cycle counter, zephyr_timing.c). The V3D backend times its CPU
  * texture tiling with it (v3d_tiling_time), the GL core and the GC7000
- * backend the steps of a draw (src/draw_steps.rs); without an answer each
+ * backend the steps of a draw (src/core/draw_steps.rs); without an answer each
  * counts its time as not measured, never as zero. */
 #define OSAL_QUERY_CLOCK_NS 10u
 /* out = uint32_t: the smallest tiled image, in bytes, the V3D backend hands
@@ -118,14 +118,14 @@ struct osal_v3d_cpu_of {
 #define OSAL_QUERY_V3D_S8_STENCIL 13u
 /* in = struct osal_draw_stats (passed through the out pointer): the time one
  * timed scope of the library spent in each step of a draw
- * (src/draw_steps.rs: the GL core's build of a draw, a backend's draw),
+ * (src/core/draw_steps.rs: the GL core's build of a draw, a backend's draw),
  * added to the OSAL's totals, which an application reads with
  * osal_draw_stats. -ENOTSUP where the OSAL keeps none. */
 #define OSAL_QUERY_DRAW_STATS 14u
 /* The Mali-G610's two (a gpu-mali OSAL only): out = struct osal_mali_gpu,
  * the device's counts, and out = struct osal_mali_heap, the tiler heap the
  * OSAL made. submit() takes a struct osal_mali_kick on that build. The Rust
- * side is src/osal/mali.rs; abi_layout_check.c pins both. */
+ * side is src/core/osal/mali.rs; abi_layout_check.c pins both. */
 #define OSAL_QUERY_MALI_GPU 15u
 #define OSAL_QUERY_MALI_TILER_HEAP 16u
 /* in = uint32_t (out pointer, 4 bytes): nonzero while the Mali backend
@@ -149,11 +149,11 @@ struct osal_v3d_cpu_of {
 #define OSAL_QUERY_V3D_TFU_QUEUE 17u
 /* out = two uint32_t (8 bytes): the V3D 7.1 hub's HUB_IDENT1, then
  * HUB_IDENT3, as read at init. Only the 7.1 OSAL answers; -ENOTSUP elsewhere.
- * The Rust side is OSAL_QUERY_V3D_HUB_IDENT in src/osal/mod.rs. */
+ * The Rust side is OSAL_QUERY_V3D_HUB_IDENT in src/core/osal/mod.rs. */
 #define OSAL_QUERY_V3D_HUB_IDENT 20u
 /* in = uint32_t (out pointer, 4 bytes): the site of the next wait(), one of
  * OSAL_WAIT_SITE_*: the render service's 20 ms re-post line names it. Only the
- * log differs. The Rust side is OSAL_WAIT_SITE_* in src/osal/mod.rs. */
+ * log differs. The Rust side is OSAL_WAIT_SITE_* in src/core/osal/mod.rs. */
 #define OSAL_QUERY_WAIT_SITE 18u
 #define OSAL_WAIT_SITE_SHUTDOWN 1u
 #define OSAL_WAIT_SITE_VIS_SLOT 2u
@@ -167,7 +167,7 @@ struct osal_v3d_cpu_of {
 /* The OSAL's own waits (C only): the pending frees' full queue, a reclaim. */
 #define OSAL_WAIT_SITE_PENDING 10u
 #define OSAL_WAIT_SITE_RECLAIM 11u
-/* The steps, in src/draw_steps.rs Step order; record.rs numbers them from
+/* The steps, in src/core/draw_steps.rs Step order; record.rs numbers them from
  * CHECK_RUN_STEP_GL_PROGRAM. */
 #define OSAL_DRAW_STEPS 12u
 struct osal_draw_stats {
@@ -298,7 +298,7 @@ void osal_gc_wait_stats(uint32_t *waits, uint32_t *timeouts, uint64_t *wait_us, 
  * flight), and the driver's GPU busy time and completed kicks
  * (gc_render_perf), so far. */
 void osal_gc_gpu_stats(uint64_t *submit_us, uint64_t *gpu_busy_us, uint32_t *kicks);
-/* The library's glog_once! counts (src/osal/mod.rs) into buf[cap],
+/* The library's glog_once! counts (src/core/osal/mod.rs) into buf[cap],
  * NUL-terminated: "log: C causes logged once, R repeats not printed". Each
  * Zephyr OSAL's close print prints it. */
 void yakogl_log_repeats_report(char *buf, size_t cap);
@@ -331,7 +331,7 @@ uint32_t osal_v3d_bin_oom_jobs(void);
 #define OSAL_L0_PM_META_PROTECT  0x4000000000000000ULL
 #define OSAL_L0_FLAGS_DATA       OSAL_L0_SLC_BYPASS
 
-/* ---- g_osal selection glue (defined in src/osal/mod.rs) ---------------------- */
+/* ---- g_osal selection glue (defined in src/core/osal/mod.rs) ---------------------- */
 void osal_set_ops(const struct osal_ops *ops);
 
 /* Per-platform ops tables + registrars (each defined in its own TU). Only the

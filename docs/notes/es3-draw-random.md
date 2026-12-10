@@ -209,7 +209,7 @@ stand-in back end replaces the real one. The real back ends differ only in
 The Vivante back end claims `BYTE`, `UBYTE`, `SHORT`, `USHORT` and `FIXED`
 as native (`yakogl_backend_vivante`, `src/vivante/backend.rs` line 3493).
 So a full-width `glVertexAttribIPointer` array of those types in a buffer is
-fetched in place. `GlesAttrib` (`src/backend.rs`) carries `format` and
+fetched in place. `GlesAttrib` (`src/core/backend.rs`) carries `format` and
 `normalized` but **no integer flag**, so the back end cannot tell an integer
 input from a float one. `emit_vertex_elements` (`src/vivante/backend.rs` line
 1303) writes `NFE_GENERIC_ATTRIB_SCALE = 1.0f` for every element. Mesa's
@@ -245,7 +245,7 @@ The code citations below are unchanged.
   integer rows. That is one place, and it costs CPU on the GC only. (ii) Add
   an `integer: u8` to `GlesAttrib`, set it from `ga.integer`, and have the
   Vivante write the integer 1 to `NFE_GENERIC_ATTRIB_SCALE` for it. That
-  matches etnaviv and keeps the in-place fetch. It changes `src/backend.rs`,
+  matches etnaviv and keeps the in-place fetch. It changes `src/core/backend.rs`,
   `src/backend.h`, `src/abi_layout*` and every back end's reading of
   `GlesAttrib`. Option (i) is the smaller change. Take option (ii) only if a
   board shows that the fetch cost matters.
@@ -258,7 +258,7 @@ The code citations below are unchanged.
   back end and expects 1 for that element and `0x3f800000` for a float
   array.
 - **Paths and holders:** `src/gl/draw.rs` (#335) for (i); `src/vivante/**`
-  (#333/#328), `src/backend.rs` (#333/#328 and #339), and `src/backend.h` and
+  (#333/#328), `src/core/backend.rs` (#333/#328 and #339), and `src/backend.h` and
   `src/abi_layout*` (#339) for (ii). It
   waits for those plans. It needs a GC board check before it is called a
   defect.

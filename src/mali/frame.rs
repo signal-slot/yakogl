@@ -1310,7 +1310,7 @@ pub struct TextureLevel {
 
 /// The textures (and samplers) one stage's tables hold
 /// ([`DrawCall::textures`]): GL_MAX_TEXTURE_IMAGE_UNITS, the GL core's
-/// `CAP_SAMPLERS` (src/gl/context.rs).
+/// `CAP_SAMPLERS` (src/core/gl_limits.rs).
 pub const MAX_STAGE_TEXTURES: usize = 16;
 
 /// The layers of a 2D array texture: ES 3.0's GL_MAX_ARRAY_TEXTURE_LAYERS

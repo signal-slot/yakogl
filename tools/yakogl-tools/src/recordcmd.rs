@@ -893,7 +893,7 @@ mod tests {
         CaseList::from_text(&py::read_text(&py::join(&repo_root(), "tools/cts/gles2-mustpass.txt")).unwrap())
     }
 
-    /// The library's draw steps (src/draw_steps.rs) are record.rs's
+    /// The library's draw steps (src/core/draw_steps.rs) are record.rs's
     /// CHECK_RUN_STEP_* from CHECK_RUN_STEP_GL_PROGRAM, in order and all of
     /// them: the cluster copies the library's totals into the record by
     /// number, so a step added or moved on one side only would be named

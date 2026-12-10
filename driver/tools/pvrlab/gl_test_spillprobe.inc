@@ -8,7 +8,7 @@
  *
  * A colour output past the PowerVR's four output registers is stored to a
  * tile buffer by the fragment shader and loaded back by the end-of-tile
- * program (src/pvr/mrt_layout.rs). The case draws the spilling layouts, each
+ * program (src/core/gpu/pvr/mrt_layout.rs). The case draws the spilling layouts, each
  * output dword naming itself, and reads every pixel back.
  *
  * Output dword c of target k at pixel (x, y) is 0x5 << 28 | c << 24 | k << 16

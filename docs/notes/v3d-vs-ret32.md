@@ -9,7 +9,7 @@ drift; the function names are the address.
 
 The 32-bit classes are R32F, RGBA32F, RGBA32UI and RGBA32I, and the depth
 textures, which the GL core stores as R32F (`gles_texfmt_return_32`,
-`src/backend.rs:253-255`). The TMU returns these at 32 bits a channel: TMU
+`src/core/backend.rs:253-255`). The TMU returns these at 32 bits a channel: TMU
 Config Parameter 1 bit 0, "Output Type 32-bit"
 (`third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:1543`), and one
 `ldtmu` per channel. A fragment look-up of such a texture is built end to end

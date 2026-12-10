@@ -224,7 +224,7 @@ the resolve decimate 4X.
 
 ## (4) What the GL core needs (the GL-core part)
 
-All of it is `src/gl` and `src/backend.rs`, which this note's item leaves
+All of it is `src/gl` and `src/core/backend.rs`, which this note's item leaves
 read-only; it is the second issue draft.
 
 - A backend capability `max_samples` (0 = single-sampled only) in the

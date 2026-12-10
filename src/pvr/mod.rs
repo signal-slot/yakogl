@@ -40,7 +40,7 @@ pub mod ds_stage;
 pub mod ffi;
 /// Where up to four colour targets go: output registers or tile buffers, and
 /// the end-of-tile program that emits them (RC14, pure, not wired in yet).
-pub mod mrt_layout;
+pub use yakogl_core::gpu::pvr::mrt_layout;
 /// The partial render's depth/stencil words (docs/notes/pvr-pr-zs.md).
 pub mod pr_zs;
 /// The partial render's SPM scratch size and PBE store words (Mesa's
@@ -48,7 +48,7 @@ pub mod pr_zs;
 pub mod spm;
 /// The per-target key list of a draw's colour targets and its mixed key
 /// (docs/notes/pvr-int-mixed-targets.md, sections 2.1, 3 and 5).
-pub mod target_keys;
+pub use yakogl_core::gpu::pvr::target_keys;
 /// GL_TEXTURE_BASE_LEVEL, MAX_LEVEL, MIN_LOD and MAX_LOD in the texture
 /// state words (texstate.xml's baselevel, minlod and maxlod).
 pub mod texture;

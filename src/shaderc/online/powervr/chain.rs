@@ -618,7 +618,7 @@ impl MultiKey {
             if code == 0 {
                 continue;
             }
-            /* the slot codes of src/target_key.rs: an integer layout's key
+            /* the slot codes of src/core/target_key.rs: an integer layout's key
              * bits [5:9], or 0x10 | class << 2 */
             let target = if code & 3 != 0 {
                 TargetPack::Int(crate::shaderc::ShcIntRt::of_key(code << 5)?)
@@ -1645,7 +1645,7 @@ fn insert_int_channels(
 
 /// The most colour attachments a per-target list ([`TargetPack`]) names:
 /// one per draw buffer, the pixel's four output registers shared among them
-/// (RC14: the four draw buffers of `src/pvr/mrt_layout.rs`, four one-dword
+/// (RC14: the four draw buffers of `src/core/gpu/pvr/mrt_layout.rs`, four one-dword
 /// targets at registers 0..3).
 pub const MAX_PACK_TARGETS: usize = crate::backend::GLES_MAX_TARGETS;
 
@@ -1731,7 +1731,7 @@ pub struct TargetLayout {
     pub tile_buffers: u8,
 }
 
-/// Where each target of `targets` takes its dwords: `src/pvr/mrt_layout.rs`
+/// Where each target of `targets` takes its dwords: `src/core/gpu/pvr/mrt_layout.rs`
 /// `layout` ("layout B", the rule the end-of-tile programs and the back end
 /// read; the copy here is the compiler's, built without the back end, and
 /// `tests/es3_pvr_mrt4.rs` holds it to `layout` for every list). The targets
@@ -3316,7 +3316,7 @@ mod tests {
         .unwrap()
     }
 
-    /// The slot codes of `src/target_key.rs` (docs/notes/pvr-blend-multi.md
+    /// The slot codes of `src/core/target_key.rs` (docs/notes/pvr-blend-multi.md
     /// 3.2) and a slot with its disabled channels.
     #[cfg(not(feature = "report-es2"))]
     const RGBA8: u32 = 0x10;

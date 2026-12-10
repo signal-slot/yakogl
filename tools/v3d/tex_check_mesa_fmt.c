@@ -38,7 +38,7 @@ static enum pipe_format pipe_of(const char *name)
 		 * (d)): Mesa's rows for Z32_FLOAT (our Z32F row) and Z16_UNORM (no
 		 * row of ours: tex_check reads it for the gap check only) */
 		{ "Z32F", PIPE_FORMAT_Z32_FLOAT }, { "Z16", PIPE_FORMAT_Z16_UNORM },
-		/* the GL core's ES 3.0 storage classes (src/backend.rs) */
+		/* the GL core's ES 3.0 storage classes (src/core/backend.rs) */
 		{ "R16F", PIPE_FORMAT_R16_FLOAT },
 		{ "RGBA16F", PIPE_FORMAT_R16G16B16A16_FLOAT },
 		{ "R11G11B10F", PIPE_FORMAT_R11G11B10_FLOAT },

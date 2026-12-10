@@ -250,7 +250,7 @@ stage, and the vertex stage fills the same tables the fragment stage does.
   `src/mali/frame.rs:2433-2434`, `src/mali/frame.rs:2189-2195`), and
   `TABLE_TEXTURE` in `vs_res`.
 - **Backend.** The draw's vertex binds are `GlesDraw::vs_textures` /
-  `num_vs_textures` (`src/backend.rs:991-994`); the backend reads only the
+  `num_vs_textures` (`src/core/backend.rs:991-994`); the backend reads only the
   fragment ones (`sampled_bind`, `src/mali/backend.rs:1363-1374`), and the
   shader record holds one fragment sampler binding (`MaliShader::sampler`,
   `src/shaderc/online/mali/mod.rs:478-481`). The vertex record needs its
@@ -389,9 +389,9 @@ never reaches the texels.
 
 ### The `depth_resolve` contract (`YakoglBackend`)
 
-The entry is `src/backend.rs:1351-1354`, the C form `src/backend.h:603`, the
+The entry is `src/core/backend.rs:1351-1354`, the C form `src/backend.h:603`, the
 offset checked at 160 (`src/abi_layout.rs:386`); the GL core calls it through
-`backend::depth_resolve` (`src/backend.rs:1785-1804`):
+`backend::depth_resolve` (`src/core/backend.rs:1785-1804`):
 
 ```
 depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32
@@ -401,7 +401,7 @@ depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32
   `GlesDraw::depth_id` form: the serial with bit 30 for a texture, without
   it for a renderbuffer (`ds_object_id`, `src/gl/context.rs:488-490`).
 - **`dst`**: `h` rows of `pitch` floats, `w <= pitch`
-  (`src/backend.rs:1796-1797`).
+  (`src/core/backend.rs:1796-1797`).
 - **Callers.** `texture::resolve_depth` with a depth texture's level: `w`,
   `h` the level's size, `pitch = level_pitch_at(level)`
   (`src/gl/texture.rs:695-731`, the call at `src/gl/texture.rs:721`); it runs
@@ -419,18 +419,18 @@ depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32, pitch: u32) -> i32
   (`src/gl/texture.rs:722-726`). `1`: the backend holds nothing for `id`
   (never written, or undefined); the texels stay. A negative errno: logged,
   the texels stay (`src/gl/texture.rs:727-728`). A table without the entry
-  answers 1 (`src/backend.rs:1798-1804`).
+  answers 1 (`src/core/backend.rs:1798-1804`).
 - **Values.** Depth in [0, 1] as the R32F texel holds it; a 24-bit unorm
   is `(word & 0xffffff) / 16777215` (`unorm24_depth`,
-  `src/ds_retention.rs:133-137`), and `write_depth_texels` writes a
+  `src/core/ds_retention.rs:133-137`), and `write_depth_texels` writes a
   closure's value per texel, `None` leaving it
-  (`src/ds_retention.rs:139-154`).
+  (`src/core/ds_retention.rs:139-154`).
 - **One way only.** Depth the CPU writes into a texture is never loaded into
   the backend's buffer (`src/gl/texture.rs:692-694`).
 - **The direct path** is separate: `backend::samples_rendered_depth` lets a
-  backend sample its own buffer instead (`src/backend.rs:1651-1688`); only
+  backend sample its own buffer instead (`src/core/backend.rs:1651-1688`); only
   the V3D answers yes, and its doc names the Mali as keeping the CPU
-  resolve (`src/backend.rs:1667-1669`).
+  resolve (`src/core/backend.rs:1667-1669`).
 
 ### How the other back ends implement it
 
@@ -500,7 +500,7 @@ PowerVR's with the Mali's buffer:
    (`M:mesa/main/teximage.c:792-828`), composed into the texture object's
    swizzle (`M:mesa/main/texobj.c:310-311`), `GL_LUMINANCE` the default
    outside desktop core profiles (`M:mesa/main/texobj.c:395`). Our
-   `depth_luminance` (`src/backend.rs:806-811`) is exactly that choice; no
+   `depth_luminance` (`src/core/backend.rs:806-811`) is exactly that choice; no
    shader change is involved.
 3. **The descriptor.** Linear, 16x16 u-interleaved and 64K-interleaved
    images use a `GENERIC_PLANE`: clump ordering from the modifier,
@@ -642,12 +642,12 @@ Two ways to give a draw the depth, as on the V3D:
   169 needs only the R32F row; steps 2 and 3 need the hook. Whether R32F
   joins `SAMPLED_TEXFMTS` (`src/mali/backend.rs:84-87`) is a separate
   choice: the mask decides the storage of ES 3.0 sized formats
-  (`src/backend.rs:221-227`, used at `src/gl/es3_formats.rs:189`), and the
+  (`src/core/backend.rs:221-227`, used at `src/gl/es3_formats.rs:189`), and the
   depth formats are R32F whatever it says (`src/gl/texture.rs:5305-5309`).
 - **B, later (performance): sample the zs buffer.** `samples_rendered_depth`
-  answering for the Mali (`src/backend.rs:1678-1688`), and the backend
+  answering for the Mali (`src/core/backend.rs:1678-1688`), and the backend
   building the preload's `Z24X8_UNORM` descriptor over the buffer for a
-  binding with `GlesTextureBind::depth_id` (`src/backend.rs:821-829`). The
+  binding with `GlesTextureBind::depth_id` (`src/core/backend.rs:821-829`). The
   limit: the texture unit reads a linear row stride only at a multiple of
   64 bytes (`TEXTURE_ROW_ALIGN`, `src/mali/backend.rs:219-228`), and the zs
   buffer's stride is `4 * w`, so only widths that are a multiple of 16 could
@@ -700,7 +700,7 @@ the function.
 Read from its diff, `git diff b914d5699 a0aff40b6 -- src` (the merge base
 with main and the tip of `work/mali-row-align`); not run.
 
-- It adds `YakoglBackend::linear_row_align` (`a0aff40b6:src/backend.rs:1388-1402`),
+- It adds `YakoglBackend::linear_row_align` (`a0aff40b6:src/core/backend.rs:1388-1402`),
   64 on the Mali, and the GL core then lays every linear row it allocates
   at that multiple: texture levels through `chain_layout_npot`'s chain pitch
   (`a0aff40b6:src/gl/texture.rs:1495-1501`), compressed raster rows,

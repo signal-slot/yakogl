@@ -112,7 +112,7 @@ struct SeenDraw {
 
 static SEEN: Mutex<Vec<SeenDraw>> = Mutex::new(Vec::new());
 /// The ids the GL core ever reported through `attachment_gone`
-/// (src/ds_retention.rs); an invalidation must report nothing.
+/// (src/core/ds_retention.rs); an invalidation must report nothing.
 static GONE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 /// Records every draw; a clear fills every target it names with the clear

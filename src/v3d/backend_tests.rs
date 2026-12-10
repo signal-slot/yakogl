@@ -3908,7 +3908,7 @@ fn a_draw_on_a_4x_surface_is_a_4x_job_whose_samples_are_kept() {
 
 /// What a 4x draw cannot be yet is refused by name: a sample count the V3D
 /// has no mode for (-EINVAL), and alpha-to-coverage (MSAA step 4), which is
-/// legal GL state and so a backend gap (-ENOTSUP, src/backend.rs `draw`).
+/// legal GL state and so a backend gap (-ENOTSUP, src/core/backend.rs `draw`).
 /// The alpha-to-coverage refusal is logged once, with its own reason, and
 /// counted each time.
 #[test]
@@ -6384,7 +6384,7 @@ fn every_slot_depth_ids(rig: &Rig) -> Vec<V3dJobClear> {
     (0..ZS_BUFS as u32).map(|i| fbo_depth_job(rig, i, true)).collect()
 }
 
-/// The refusal (src/ds_retention.rs): with every slot holding stored depth,
+/// The refusal (src/core/ds_retention.rs): with every slot holding stored depth,
 /// the next id's (the 33rd's) first depth-tested draw is refused (-ENOMEM, which the GL
 /// core reports as GL_OUT_OF_MEMORY) with one named line; no buffer is
 /// given up, and id 0's next job loads the depth it stored from the same

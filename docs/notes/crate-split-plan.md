@@ -269,35 +269,93 @@ that only add a manifest and a `lib.rs`.
 
 ### Stage 3: `yakogl-core`, the cycle-breakers
 
-- Moves, into `core`: the backend contract (`backend.rs`, `YakoglBackend`,
-  `GlesDraw`, the per-GPU constants it re-exports: `FRAGMENT_HIGHP`,
-  `GLES_VS_TEX_UNITS`, `GLES_MAX_TARGETS`, ...), the shader interface
-  (`ShcShader`, `ShcBackend`, `SHC_*`, `release_shader`, from
-  `shaderc/mod.rs`), the GL limits of `gl::context` that the compiler and the
-  back ends read (`MAX_VARYING_VECTORS`, `MAX_*_UNIFORM_VECTORS`,
-  `CAP_SAMPLERS`, ...), the extension list of `gl::state`
-  (`EXTENSION_NAMES`, `advertises`), the OSAL's Rust half (`osal/mod.rs`,
-  `osal/mali.rs`; the C files stay in `src/osal/`), `draw_steps`,
-  `ds_retention`, `target_key`, `msaa_hw`, `abi_layout`. The constants and
-  test knobs the compiler and `gl` read from the back ends
-  (`vivante::regs::GC_NUM_CONSTANTS`, `vivante::knobs_lane_z`,
-  `vivante::backend::READS_LANE_Z_LITERALS`, `LINE_WIDTH_RANGE`,
-  `mali::backend::POINT_SIZE_MAX`, the PowerVR's target-key and MRT layout
-  helpers, the GC7000's 128-bit companions: study 3.2, edges 2 and 5) move
-  to `core::gpu::<gpu>` and the back ends re-export them, so their files
-  keep their paths. `g_backend` is declared in `core` (1.5) and defined in
-  the facade. The OSAL's `#[macro_export]` macros (`glog!`, `glog_once!`)
-  already name `$crate::util` and `$crate::osal`, which are `core`'s; each
-  root re-exports them (`pub use yakogl_core::{glog, glog_once};`) so the
-  `crate::glog!` calls resolve unchanged.
-- `pub`: the moved items that are `pub(crate)` today, doc-hidden.
-- Features: `core` reads every GPU feature, `report-es2`, `test-knobs`,
-  `msaa-fbo`, `color-buffer-float`, `pvr-instance-divisor`, `host-test`.
-- host-test: the null `g_backend` and the compile-time refusals move here.
-- Gate: as stage 2. The ABI checks (`src/abi_layout.rs`, the C side
-  `abi_layout_check.c`) run where the layouts now are.
-- Effect: 20,000 to 30,000 lines out of every library rustc, about 0.15 to
-  0.2 GiB off each peak; after it `shaderc` reaches only `core`.
+- Moves, into `core` (`git mv` where the whole file moves): the backend
+  contract (`backend.rs`: `YakoglBackend`, `GlesDraw`, the per-GPU constants
+  it re-exports: `FRAGMENT_HIGHP`, `GLES_VS_TEX_UNITS`, `GLES_MAX_TARGETS`,
+  ...), the shader interface (`src/core/shaderc.rs`, cut from
+  `shaderc/mod.rs`: the `SHC_*` constants and blend keys, `ShcShader` with
+  its per-GPU halves, `ShcProgram`, `ShcUniform`, `ShcBlocks`,
+  `ShcBackend`), the GL limits of `gl::context` that the compiler and the
+  back ends read (`src/core/gl_limits.rs`: `MAX_VERTEX_ATTRIBS`,
+  `MAX_UNIFORM_DWORDS`, `MAX_VARYING_VECTORS`, `MAX_*_UNIFORM_VECTORS`,
+  `CAP_SAMPLERS`, `CAP_TEXTURE_UNITS`, `max_draw_buffers`, ...), the
+  extension list of `gl::state` (`src/core/gl_extensions.rs`:
+  `EXTENSION_NAMES`, `advertises`, the string), the OSAL's Rust half
+  (`osal/mod.rs`, `osal/mali.rs`; the C files stay in `src/osal/`),
+  `draw_steps`, `ds_retention`, `target_key`, `msaa_hw`. The constants and
+  test knobs the compiler, `gl` and the contract read from the back ends
+  (study 3.2, edges 2 and 5) are `core::gpu::<gpu>` (`src/core/gpu/`): the
+  GC7000's `GC_NUM_CONSTANTS`, `GC_MAX_VERTEX_ELEMENTS`, `GC_MAX_SAMPLERS`,
+  integer render target masks, `READS_LANE_Z_LITERALS`, `LINE_WIDTH_RANGE`,
+  `constant_registers`, `constant_files_fit`, the 128-bit companions
+  (`is_wide128`, `wide128_sampled`, `companion_slot`) and the files
+  `profile.rs` and `knobs_lane_z.rs`; the PowerVR's `RGBA32F_LANES`,
+  `raw_layout`, `surf_out_dwords`, `rt_class` and the files `target_keys.rs`
+  and `mrt_layout.rs`; the Mali's `SAMPLED_TEXFMTS`, `INTEGER_RT_FORMATS`,
+  `DRAW_TARGETS`, `VS_TEX_UNITS`, `POINT_SIZE_MAX`; every back end's
+  `DRAWS_WITHOUT_COLOUR`. The back ends re-export them, so every old path
+  keeps working (`vivante::profile`, `pvr::target_keys`,
+  `vivante::backend::LINE_WIDTH_RANGE`, ...). `GC_NUM_CONSTANTS` is in both
+  `core::gpu::vivante` and `vivante::regs`, because tests compile regs.rs on
+  its own in every GPU's build (`#[path]`); src/vivante/shader.rs refuses a
+  build where the two differ.
+- What stays in the library, with the reason:
+  - `src/backend.rs` is now the library's: `pub use
+    yakogl_core::backend::*;`, the definition of `g_backend` (1.5: declared
+    in `core`, defined here, where the back ends' tables are visible) and
+    the four questions the GL core asks a back end outside the table
+    (`narrow_la_texels`, `samples_rendered_depth`, `defers_depth_storage`,
+    `storage_current`), which call back-end functions directly. They become
+    entries of the table, or hooks, before the back ends are crates
+    (stage 6): `gl` cannot name a back end then.
+  - `release_shader` and `retain_shader`, `g_shaderc` and `backend()`, the
+    compile knobs and the precompiled records stay in `shaderc/mod.rs`:
+    they call `online::backend` directly, not through `ShcBackend`. They
+    move with stage 4.
+  - `abi_layout.rs` (generated) stays: it names structs of `gl::context`
+    and of the V3D and GC7000 back ends beside `core`'s, and every path in
+    it resolves through the library's re-exports. `yakogl-tools abi-layout`
+    reads the moved structs from `src/core/`.
+  - `vivante::state::GC_MAX_VARYINGS`, the kick knobs, `msaa_on` and the
+    Mali's `renderer()` stay in their back ends: `core` reads none of them.
+- The OSAL's `#[macro_export]` macros (`glog!`, `glog_once!`) name
+  `$crate::util` and `$crate::osal`, which are `core`'s; the library
+  re-exports them (`pub use yakogl_core::{glog, glog_once};`) for the
+  `crate::glog!` calls and has `#[macro_use] extern crate yakogl_core;` for
+  the calls without a path.
+- `pub`: `MipChain::from_answer`, `gpu::vivante::int_rt_bit`,
+  `gpu::pvr::unorm_halves`, and of the extension list `EXTENSION_NAMES`,
+  `ALL_EXTENSION_NAMES`, `UNLISTED_NAMES`, `EXTENSION_COUNT`,
+  `EXTENSION_STRING`, `NPOT_EXTENSION`, `DEPTH_TEXTURE_EXTENSIONS`,
+  `extension_listed`, `advertises`; doc-hidden.
+- Test renames: the tests of the two PowerVR files under `gpu/` gain that
+  prefix (`pvr::target_keys::tests::*` is
+  `gpu::pvr::target_keys::tests::*`, `pvr::mrt_layout::tests::*` is
+  `gpu::pvr::mrt_layout::tests::*`); the two GC7000 files have none. Every
+  other moved test keeps its name and is in `yakogl-core`'s binary.
+- Features: `core` reads `gpu-powervr`, `gpu-vivante`, `gpu-v3d`,
+  `gpu-mali`, `vivante-st`, `report-es2`, `test-knobs`,
+  `color-buffer-float`, `host-test` and the three OSAL features, each
+  forwarded (`gpu-mali = ["yakogl-core/gpu-mali", ...]`). It does not read
+  `gpu-v3d71` (which implies `gpu-v3d`), `msaa-fbo` or
+  `pvr-instance-divisor`: nothing that moved names them.
+  `tools/check_live_tests.py` reads an `x/y` entry on a dependency that is
+  not optional as no feature of the library.
+- host-test: the null `g_backend` and the compile-time refusals that are
+  about `core`'s own features (LP64, one OSAL, one GPU, host-test on a bare
+  target) are `core`'s; the library keeps the ones about its own (the
+  shader back end, the V3D and Mali rules).
+- Gate: `core`'s unit tests differ per GPU now, so `src/core/check.rows` has
+  a test row and a clippy row per GPU (`cargo test -p yakogl-core --features
+  host-test,gpu-...`), and a test row per GPU with `report-es2` and one
+  with `vivante-st`, the sets the library's unit tests run under that
+  change what `core`'s tests read; `src/core/gpu/pvr*` and `src/core/gpu/vivante*` are
+  their GPU's scope, the rest of `src/core/` every row's. The Mali row's
+  list (`tools/mali/gate.env`) loses `osal/mali.rs` and `msaa_hw/mali.rs`,
+  whose tests `core`'s Mali row runs.
+- Effect: to be measured on the gate; the plan's estimate was 20,000 to
+  30,000 lines out of every library rustc, about 0.15 to 0.2 GiB off each
+  peak.
 
 ### Stage 4: `yakogl-shaderc`
 

@@ -7,7 +7,7 @@
 Design note of plan #310, item gc-sampler-note (part 1; part 2 is
 `gc-shadow-compare.md`). The GC7000UL back end (`src/vivante`) ignores two
 pieces of ES 3.0 sampler state that the GL core already hands it in
-`GlesTextureBind` (`src/backend.rs:939` `swizzle`, `:907` `wrap_r`): it builds
+`GlesTextureBind` (`src/core/backend.rs:939` `swizzle`, `:907` `wrap_r`): it builds
 CONFIG1's four swizzle fields from the format alone and it sends the S wrap
 mode on the W axis. This note fixes the words Mesa writes for both, the
 mapping from `GlesSwizzle` to `GC_SWIZZLE_*`, the exact lines to change, the
@@ -32,7 +32,7 @@ those of `gc-formats.md` plus three:
 
 Own code is cited at the tip of this note's baseline, `1949cd0c`. Two items
 running at the same time edit `src/vivante/texture.rs` (etc2-srgb-desc) and
-`src/backend.rs` (r32-core), so the **line numbers of those two files will
+`src/core/backend.rs` (r32-core), so the **line numbers of those two files will
 drift**; every one below is given with the function that holds it.
 
 ## 2. What Mesa writes
@@ -150,12 +150,12 @@ the GC7000UL ("`texdesc_swizzle_*` and `samp_wwrap`").
 
 ## 4. The mapping `GlesSwizzle` -> `GC_SWIZZLE_*`
 
-`GlesTextureBind::swizzle` (`src/backend.rs:939`) is in the texture's **own
+`GlesTextureBind::swizzle` (`src/core/backend.rs:939`) is in the texture's **own
 base-format terms**: R, G, B, A are the components the base-format rule gives
 before any swizzle, so an L8's G is L and an RGB texture's A is 1, "whatever
-the storage holds". `GlesSwizzle` (`src/backend.rs:955-962`): 0 `SAME`
+the storage holds". `GlesSwizzle` (`src/core/backend.rs:955-962`): 0 `SAME`
 (itself), 1 `RED`, 2 `GREEN`, 3 `BLUE`, 4 `ALPHA`, 5 `ZERO`, 6 `ONE`.
-`swizzle_source(k, s)` (`src/backend.rs:968`) turns a component into the
+`swizzle_source(k, s)` (`src/core/backend.rs:968`) turns a component into the
 channel it reads: `SAME` -> `k`, `RED..ONE` -> `s - 1`, i.e. **0-3 a channel,
 4 the constant zero, 5 the constant one**. Those last two numbers are exactly
 `GC_SWIZZLE_0 = 4` and `GC_SWIZZLE_1 = 5` (`regs.rs:997-998`), and 0-3 are
@@ -190,7 +190,7 @@ except R8 and DXT1, and it gives the same answer for them:
 | texture / storage | what the TE returns | `base` | note |
 |---|---|---|---|
 | RGBA8, RGBA16F, ... (`no_alpha` 0) | (r,g,b,a) | R,G,B,A | identity row |
-| GL_RGB, GL_RG, GL_RED on RGBA8 storage, ETC2 RGB (`fmt.no_alpha`) | (r,g,b,x) | R,G,B,**1** | a view that reads ALPHA gets 1, as GL says (alpha base channel is 1); one that reads GREEN/BLUE of a GL_RED/GL_RG texture reads the storage's G/B, which the GL core stores as 0 (`src/backend.rs` "missing ones stored as (0,0,0,1)") |
+| GL_RGB, GL_RG, GL_RED on RGBA8 storage, ETC2 RGB (`fmt.no_alpha`) | (r,g,b,x) | R,G,B,**1** | a view that reads ALPHA gets 1, as GL says (alpha base channel is 1); one that reads GREEN/BLUE of a GL_RED/GL_RG texture reads the storage's G/B, which the GL core stores as 0 (`src/core/backend.rs` "missing ones stored as (0,0,0,1)") |
 | L8 / A8 / LA8 narrow (`GC_TEX_FORMAT_L8/A8/A8L8`) | (l,l,l,1), (0,0,0,a), (l,l,l,a) | R,G,B,A (+1 for alpha when `no_alpha`) | the hardware format carries the replication, as Mesa's L8_UNORM/A8_UNORM/L8A8_UNORM rows do with an identity swizzle |
 | depth, `depth_luminance` | (d,0,0,1) | R,R,R,1 | green and blue read red; a user swizzle on top reads these |
 | the integer classes | (r,g,b,a) integer | as RGBA8 | see "integer" below |
@@ -279,7 +279,7 @@ _b(s[2]) | _a(s[3]) | ...`. Three notes:
 * A `const _: () = assert!(GC_SWIZZLE_0 == 4 && GC_SWIZZLE_1 == 5)` next to it
   states what the `c => c as u32` arm relies on. `use crate::backend::swizzle_source`.
 * `(compare_op & 16) == 0` is the "compare is on" test of
-  `GlesTextureBind::compare_op` (`src/backend.rs:895`: 16 = no compare). A zeroed
+  `GlesTextureBind::compare_op` (`src/core/backend.rs:895`: 16 = no compare). A zeroed
   `compare_op` (0, which the host tests' `bind()` leaves) means GL_NEVER *with*
   compare on; the rule `(& 16) == 0` would then take the identity branch for
   every hand-built bind in `src/vivante/backend_tests.rs`. That is harmless for
@@ -334,7 +334,7 @@ board run of the item should print the 2D-array cases with both values.
 ### 5.4 Files
 
 Edit: `src/vivante/texture.rs` (the two spots above, plus the doc comment on
-`format_words`), `src/backend.rs` (a sentence in `GlesTextureBind::swizzle`'s
+`format_words`), `src/core/backend.rs` (a sentence in `GlesTextureBind::swizzle`'s
 doc: a 128-bit class ignores it on the GC7000). Add `tests/es3_tex_swizzle_gc.rs`.
 `tests/gc_npot_repeat.rs` must still pass unchanged (2D and cube keep
 `WWRAP == UWRAP`). Docs: `docs/es3-cts-failures.md:70` and RC18
@@ -460,7 +460,7 @@ there). Logs were kept outside the working tree (the task's `$TMPDIR`,
 `host/run-<filter>/`, with each chunk's `.qpa`). The case lists are the union
 of `android/cts/main/gles3-main-*.txt` of that checkout. The main tip at the
 time of writing, `68e7e129`, differs from `1949cd0c` in no file of
-`src/vivante`, `src/shaderc`, `src/backend.rs`, `src/gl/draw.rs` or
+`src/vivante`, `src/shaderc`, `src/core/backend.rs`, `src/gl/draw.rs` or
 `tests/gc_npot_repeat.rs` (`git diff --stat` empty), so every line cited here
 holds there too.
 
@@ -517,7 +517,7 @@ Two small items; both edit `src/vivante/texture.rs`, so they follow
 **gc-swizzle** (host work only; no board item).
 * Files: `src/vivante/texture.rs` (`format_words`: add `descriptor_swizzle`,
   use it for the four `texdesc_swizzle_*` terms; the exact code is in 5.1),
-  `src/backend.rs` (one sentence in the `swizzle` doc: a 128-bit class ignores it
+  `src/core/backend.rs` (one sentence in the `swizzle` doc: a 128-bit class ignores it
   on the GC7000), `tests/es3_tex_swizzle_gc.rs` and `tests/es3_wide128_swizzle_gc.rs`
   (cases 1-8, 10, 11 of section 6, case 3 beside the 128-bit join),
   docs: `docs/es3-cts-failures.md` (`:70` and RC18 `:357-370`),

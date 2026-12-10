@@ -166,7 +166,7 @@ at the call (`:4727-4786`).
    core's own CPU readers (`settle_texture` -> `chain_back`,
    `src/gl/texture.rs:889-933`, the native cube/array/3D copies of the
    PowerVR, `src/gl/draw.rs:4920-5027`, the depth resolve).
-   `return_mipmap_chain` (`src/backend.rs:2402`) is already the hook every
+   `return_mipmap_chain` (`src/core/backend.rs:2402`) is already the hook every
    one of these passes through: it must build and then wait.
 4. Attaching **a level > 0** of the texture to a framebuffer.
    `glFramebufferTexture2D` takes any level in yakogl, also in an ES 2.0
@@ -267,7 +267,7 @@ same image. The GL core only supplies the magnification proof.
 | `src/gl/draw.rs` | the per-draw proof: `tb.mip_filter = 0` for a sampler whose coordinate is proven to have rho < 1 over the draw (`:4980`) | #325, #310 |
 | `src/shaderc` (reflection, e.g. `src/shaderc/online/reflect.rs`, `link.rs`) | classify "`texture2D` coordinate = an affine function of a varying that is an affine function of an attribute, `gl_Position` a pass-through, no `Lod`/`bias`" (`terrain-mip-usage.md`, "Candidate 1, the bound") | #325 |
 | `src/gl/texture.rs` | none for rule S in the backend. A GL-core-side variant would change `glGenerateMipmap` (`:4722`) and every CPU path, and cannot see the backend's early submits, so it is not recommended | #310 |
-| `src/backend.rs`, `src/backend.h` | the `generate_mipmap` doc comment: "Whole" may now mean "pending". The ABI is the same | #325, #310 |
+| `src/core/backend.rs`, `src/backend.h` | the `generate_mipmap` doc comment: "Whole" may now mean "pending". The ABI is the same | #325, #310 |
 | `tests/pvr_terrain_kicks.rs` | pin 51 -> 43 in the same commit | - |
 | `tests/v3d_terrain_jobs.rs` | TFU chains a frame 5 -> 4 | - |
 | new `tests/lazy_mip_*.rs` | one host test per row of the unsafe-case table, on both doubles | - |

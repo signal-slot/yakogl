@@ -28,7 +28,7 @@
 //! the draw.
 //!
 //! A surface that holds a live plane is never given to another pair: with
-//! every surface holding one, the draw is refused (src/ds_retention.rs).
+//! every surface holding one, the draw is refused (src/core/ds_retention.rs).
 
 use super::backend::{g, heap_data};
 use super::depth_format::{self, PeDepthFormat};
@@ -128,7 +128,7 @@ struct Cache {
     entries: [Option<Surface>; ENTRIES],
     clock: u32,
     /// Planes whose surface went to another pair while they held a clear
-    /// value only (src/ds_retention.rs).
+    /// value only (src/core/ds_retention.rs).
     parked: Parked<PlaneKey, Plane, PARKED>,
     /// For the line a run ends with ([`report`]); they survive
     /// [`release_all`], so a process-wide line counts the whole run.

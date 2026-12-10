@@ -127,7 +127,7 @@ turn it into a header with `driver/tools/mkfwblob.sh`.
   draw resolver (`draw.rs`) that hands one `struct gles_draw` (`GlesDraw`) to the
   backend. `consts.rs` and `egl_consts.rs` are generated from the Khronos headers by
   `yakogl-tools gl-consts`.
-- `src/backend.rs` the backend contract, a function table.
+- `src/core/backend.rs` the backend contract, a function table.
 - `src/pvr/` the PowerVR backend (`backend.rs`): per-frame arenas, VDM/PPP/PDS
   streams, one GEOM+FRAG kick per frame. It calls the driver's OS-free command
   generators (C, in `driver/src/`) through the FFI declared in `ffi.rs`;

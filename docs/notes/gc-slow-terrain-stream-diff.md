@@ -22,7 +22,7 @@ Host only. No board was run and no code was changed. Code is cited as
   `tools/vivante/mesa-cs-golden.patch` gives it customer id 0. With that id,
   Mesa's hwdb lookup finds NXP's informal row `gc7000UL_6200` (revision
   0x6202), not `gc7000ULN_v123` (0x6204, customer 0x11), which is the row
-  `src/vivante/profile.rs:101-107` and `backend.rs:760-768` take for the
+  `src/core/gpu/vivante/profile.rs:101-107` and `backend.rs:760-768` take for the
   board. The two rows differ in 27 fields, among them `V4Compression` (1 /
   0), `REG_ZCompression` (1 / 0) and `Streams` (8 / 16). This note ran Mesa
   twice, once with each row:
@@ -400,7 +400,7 @@ Against Mesa's stream, by the rank numbers above:
   destination under COMPONENTS 0x7, or the depth surface under ALWAYS
   without a write, is the hardware's choice and was not measured.
 - Which customer id the board's GC7000UL reports was not read here. The
-  code takes 0x11 (`src/vivante/profile.rs:107`, `backend.rs:768`,
+  code takes 0x11 (`src/core/gpu/vivante/profile.rs:107`, `backend.rs:768`,
   `docs/es2-cts-failures.md:88`). The patch's comment says its entry is
   "as the Verdin iMX8M Plus reports it", with 0. `driver/rust/src/gpu/vivante/hw.rs:176`
   reads the register on the board. New issue 1 asks for that read.

@@ -274,7 +274,7 @@ core to tell the back end which channels each draw target lacks: the new
 `resolve_targets` into the new `GlesDraw::target_missing_channels` (bit 0 R ..
 bit 3 A). That field is appended to `struct gles_draw` at offset 3604, in the
 padding after `depth_texels_pitch`, with `sizeof` still 3608, so
-`src/backend.h`, `src/backend.rs`, `src/abi_layout.rs` and
+`src/backend.h`, `src/core/backend.rs`, `src/abi_layout.rs` and
 `src/abi_layout_check.c` change too. The read-back fix is `cde7a137`'s
 `src/gl/framebuffer.rs` `read_pixels` change. The PowerVR back end cannot do
 this alone: `GlesDraw` carries only the surface class

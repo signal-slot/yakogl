@@ -39,22 +39,22 @@ added SPDX line, so its line numbers are `X`'s plus one, and both are given.
 
 ## 1. Where the masks and the class numbers are used (what mask-u64 changes)
 
-### 1.1 The definitions (src/backend.rs)
+### 1.1 The definitions (src/core/backend.rs)
 
 | file:line | what | mask-u64 |
 |---|---|---|
-| `src/backend.rs:83-141` | `GLES_TEXFMT_*` (`u8`, 0..=25) | unchanged: class numbers stay `u8` |
-| `src/backend.rs:150-152` | `gles_texfmt_bit(f) -> u32 { 1u32 << f }` | `-> u64 { 1u64 << f }` |
-| `src/backend.rs:154-163` | `const fn texfmts(&[u8]) -> u32` | `-> u64` (the body's `let mut m = 0` follows) |
-| `src/backend.rs:166` | `const BASE_SAMPLED_TEXFMTS: u32` | `u64` |
-| `src/backend.rs:190` | `pub const PVR_SAMPLED_TEXFMTS: u32` | `u64` (the value does not change) |
-| `src/backend.rs:211` | `pub const GC_SAMPLED_TEXFMTS: u32` | `u64` |
-| `src/backend.rs:233` | `pub const V3D_SAMPLED_TEXFMTS: u32` | `u64` |
-| `src/backend.rs:260` | `#[cfg(test)] TEST_EXTRA_SAMPLED: AtomicU32` | `AtomicU64` (host tests only) |
-| `src/backend.rs:265` | `#[cfg(test)] TEST_HIDDEN_SAMPLED: AtomicU32` | `AtomicU64` |
-| `src/backend.rs:273-286` | `pub fn sampled_texfmts() -> u32`, one arm per GPU feature | `-> u64`; the Mali arm (`:281`) becomes `crate::mali::backend::SAMPLED_TEXFMTS as u64` (see 1.2) |
-| `src/backend.rs:289-301` | `gles_texfmt_bytes(f) -> u32`: 16 / 8 / 2 / 1, **default 4** | unchanged by mask-u64; the class items add their arms (section 2) |
-| `src/backend.rs:145-147`, `:253-255`, `:549-559` | `gles_texfmt_is_rgba8_bytes`, `gles_texfmt_return_32`, `gles_surf_texfmt` | unchanged; no new class is RGBA8 bytes, 32-bit return (a V3D key) or a surface's sampled form |
+| `src/core/backend.rs:83-141` | `GLES_TEXFMT_*` (`u8`, 0..=25) | unchanged: class numbers stay `u8` |
+| `src/core/backend.rs:150-152` | `gles_texfmt_bit(f) -> u32 { 1u32 << f }` | `-> u64 { 1u64 << f }` |
+| `src/core/backend.rs:154-163` | `const fn texfmts(&[u8]) -> u32` | `-> u64` (the body's `let mut m = 0` follows) |
+| `src/core/backend.rs:166` | `const BASE_SAMPLED_TEXFMTS: u32` | `u64` |
+| `src/core/backend.rs:190` | `pub const PVR_SAMPLED_TEXFMTS: u32` | `u64` (the value does not change) |
+| `src/core/backend.rs:211` | `pub const GC_SAMPLED_TEXFMTS: u32` | `u64` |
+| `src/core/backend.rs:233` | `pub const V3D_SAMPLED_TEXFMTS: u32` | `u64` |
+| `src/core/backend.rs:260` | `#[cfg(test)] TEST_EXTRA_SAMPLED: AtomicU32` | `AtomicU64` (host tests only) |
+| `src/core/backend.rs:265` | `#[cfg(test)] TEST_HIDDEN_SAMPLED: AtomicU32` | `AtomicU64` |
+| `src/core/backend.rs:273-286` | `pub fn sampled_texfmts() -> u32`, one arm per GPU feature | `-> u64`; the Mali arm (`:281`) becomes `crate::mali::backend::SAMPLED_TEXFMTS as u64` (see 1.2) |
+| `src/core/backend.rs:289-301` | `gles_texfmt_bytes(f) -> u32`: 16 / 8 / 2 / 1, **default 4** | unchanged by mask-u64; the class items add their arms (section 2) |
+| `src/core/backend.rs:145-147`, `:253-255`, `:549-559` | `gles_texfmt_is_rgba8_bytes`, `gles_texfmt_return_32`, `gles_surf_texfmt` | unchanged; no new class is RGBA8 bytes, 32-bit return (a V3D key) or a surface's sampled form |
 
 mask-u64 should also add a compile-time check that the highest class number
 is below 64 (`const _: () = assert!(GLES_TEXFMT_<last> < 64);`), next to
@@ -65,10 +65,10 @@ is below 64 (`const _: () = assert!(GLES_TEXFMT_<last> < 64);`), next to
 
 | file:line | use | mask-u64 |
 |---|---|---|
-| `src/backend.rs:166, 190, 211, 233` | the four definitions | as 1.1 |
-| `src/backend.rs:275, 277, 279, 281` | `sampled_texfmts()` picks one per feature | as 1.1 |
-| `src/backend.rs:1792` | comment ("The Mali samples nothing yet") | none |
-| `src/mali/backend.rs:96` | `pub const SAMPLED_TEXFMTS: u32 = 0` | **leave it `u32`** and widen it at `src/backend.rs:281` with `as u64`. This file belongs to plans #154/#156 (Mali), and the value is 0 |
+| `src/core/backend.rs:166, 190, 211, 233` | the four definitions | as 1.1 |
+| `src/core/backend.rs:275, 277, 279, 281` | `sampled_texfmts()` picks one per feature | as 1.1 |
+| `src/core/backend.rs:1792` | comment ("The Mali samples nothing yet") | none |
+| `src/mali/backend.rs:96` | `pub const SAMPLED_TEXFMTS: u32 = 0` | **leave it `u32`** and widen it at `src/core/backend.rs:281` with `as u64`. This file belongs to plans #154/#156 (Mali), and the value is 0 |
 | `src/vivante/texture.rs:408` | comment in `emit_slot` | none |
 | `src/gl/state.rs:3299` | doc comment on a test | none |
 | `src/v3d/texture.rs:109` | `V3D_SAMPLED_TEXFMTS & gles_texfmt_bit(b.format) == 0` (`refusal_for`) | **none**: both sides become `u64` together, so the V3D file (plan #155) needs no edit |
@@ -100,7 +100,7 @@ The other users of the mask functions, from `grep -rn 'sampled_texfmts\|gles_tex
 
 ### 1.3 FFI, C headers, arrays sized by the class count
 
-* **No mask crosses FFI.** `GlesTextureBind::format` (`src/backend.rs:833-834`)
+* **No mask crosses FFI.** `GlesTextureBind::format` (`src/core/backend.rs:833-834`)
   and `GlTexture::texfmt` (`src/gl/context.rs:394`, mirrored as `uint8_t texfmt`
   at `src/gl_context.h:100`) stay `u8`, and their layout
   (`tools/yakogl-tools/src/abilayout.rs`) does not change.
@@ -117,7 +117,7 @@ The other users of the mask functions, from `grep -rn 'sampled_texfmts\|gles_tex
   them (it would overflow for `u32` and `u64` alike).
 * **Arrays and lists sized by the class count:**
   * `tests/es3_formats_gc.rs:50-77` (`CLASSES: [(&str, u8); 26]`). Its test at
-    `:136-146` parses every `pub const GLES_TEXFMT_` line of `src/backend.rs`
+    `:136-146` parses every `pub const GLES_TEXFMT_` line of `src/core/backend.rs`
     and requires the list to equal it, and `:147-` requires one row per class
     in `docs/es3/gc-formats.md` section 2.
   * `tests/es3_caps.rs:565-591` (the name list above).
@@ -166,7 +166,7 @@ Notes on the table:
   with RGBA32F/RGBA16F (wide128 work), and GL_R32F already has its class.
 * **Classes 26-29 fit in a `u32` mask** (bits 26-29), so r32-rg32-classes does
   not strictly need mask-u64. Classes 30-39 do not.
-* **`gles_texfmt_bytes` (`src/backend.rs:289-301`) gets an arm for every class
+* **`gles_texfmt_bytes` (`src/core/backend.rs:289-301`) gets an arm for every class
   whose size is not 4.** Without one it would answer 4 (the default) and every
   layout would be wrong:
   * 8: RG32UI/I
@@ -259,7 +259,7 @@ paths:
    * R8UI .. RG16I -> the matching `GLES_SURF_*`
 
    The packed integer surfaces have exactly the native classes' layout
-   (`src/backend.rs:314-346`). That step is a separate follow-up (section 4,
+   (`src/core/backend.rs:314-346`). That step is a separate follow-up (section 4,
    step 4), because it edits `src/gl/framebuffer.rs` (plan #155) and changes
    completeness.
 2. **Attachment queries** (`GL_FRAMEBUFFER_ATTACHMENT_*_SIZE`,
@@ -288,7 +288,7 @@ Re-measured at commit `36bc1f13`. Line numbers of `src/gl/texture.rs` in this
 note were shifted (+63 below line 5600) to that commit; the function names are
 the stable anchors.
 
-**(1) Names, ids, mask bits.** `src/backend.rs`, one `pub const` per line after
+**(1) Names, ids, mask bits.** `src/core/backend.rs`, one `pub const` per line after
 `GLES_TEXFMT_ETC2_SRGB_RGBA` (`:141`):
 
 | id | name | bit in `GC_SAMPLED_TEXFMTS` (`:211`) | other masks |
@@ -361,7 +361,7 @@ format by name.
 
 `tests/es3_formats_gc.rs` (held by wide128-backend; edit after it lands):
 * `CLASSES` (`:50-77`) grows by four rows (`R32UI`..`RG32I`, ids 26-29); the
-  existing tests then also demand matching `src/backend.rs` constants and
+  existing tests then also demand matching `src/core/backend.rs` constants and
   `docs/es3/gc-formats.md` section 2 rows. Add four rows there, with `in mask`
   yes for the GC.
 * New tests, per the list in step 2 of section 5: native class on the GC mask;
@@ -389,7 +389,7 @@ items. Verdicts of render are meaningless on the host.
 
 Re-measured at commit `5ee474d3`. The list comes from `docs/es3/gc-formats.md`
 section 4, item 5 ("R8, RG8 and the R/RG snorm and integer formats in their own
-narrow classes: memory only") and the masks at `src/backend.rs:211-222`, where
+narrow classes: memory only") and the masks at `src/core/backend.rs:211-222`, where
 `GC_SAMPLED_TEXFMTS` holds RGBA8_SNORM, RGBA8UI/I and RGBA16UI/I and no R or RG
 class. Items 3 (ETC2) and 4 (R32/RG32, RGBA32) of that list are other items.
 Of item 5, GL_R8 and GL_RG8 are **not declared** (3.3); the other ten classes
@@ -417,7 +417,7 @@ mask holds.
 * Bits 32..39 need mask-u64, so this item lands **after** mask-u64. Bits 30 and
   31 alone would fit a `u32` (31 is its sign bit), but the item is one commit.
 * The bits go into the `texfmts(&[...])` list of `GC_SAMPLED_TEXFMTS`
-  (`src/backend.rs:211-222`) only, never `BASE_SAMPLED_TEXFMTS`, `PVR_` or
+  (`src/core/backend.rs:211-222`) only, never `BASE_SAMPLED_TEXFMTS`, `PVR_` or
   `V3D_`. Update the doc comment above it (`:209-210`, "Not RGB10A2, RGBA32*,
   R32I/UI, RG32I/UI or ETC2"): the narrow classes leave the first clause, and
   only the R32/RG32 words are r32-rg32-classes'.
@@ -427,7 +427,7 @@ mask holds.
   declared class in `CLASSES`; if narrow-classes lands before
   r32-rg32-classes, 26-29 are holes, which that parse does not forbid, but the
   numbers 30-39 must not change.
-* `gles_texfmt_bytes` (`src/backend.rs:289-301`): `R16UI | R16I | RG8UI | RG8I |
+* `gles_texfmt_bytes` (`src/core/backend.rs:289-301`): `R16UI | R16I | RG8UI | RG8I |
   RG8_SNORM` join the 2 arm (`:294`, today `R16F | RGB565 | LA8`); `R8UI | R8I |
   R8_SNORM` join the 1 arm (`:296`, today `L8 | A8`). `RG16UI | RG16I` fall to
   the default 4.
@@ -498,7 +498,7 @@ default, `:139`). `X` line numbers are Mesa's; the in-tree header is one more.
 * **Unmeasured (board):** what the TE returns in the channels a class lacks
   (section 4, last note). The same board item as for R32/RG32.
 
-**(4) Other back ends.** None of `PVR_SAMPLED_TEXFMTS` (`src/backend.rs:190`),
+**(4) Other back ends.** None of `PVR_SAMPLED_TEXFMTS` (`src/core/backend.rs:190`),
 `V3D_SAMPLED_TEXFMTS` (`:233`) or Mali's mask (`src/mali/backend.rs:96`, 0)
 gains a bit, so `storage_in` hands them the later entry of each list, **which is
 today's class**: PowerVR and V3D store GL_R8UI in RGBA8UI, GL_R16I in RGBA16I and
@@ -554,12 +554,12 @@ The rule: **a back end whose mask lacks the new class stores the format in
 exactly the class it stores it in today.** It sees no new class number, so
 its texture code is not touched.
 
-* **PowerVR** (`PVR_SAMPLED_TEXFMTS`, `src/backend.rs:190-206`). It samples
+* **PowerVR** (`PVR_SAMPLED_TEXFMTS`, `src/core/backend.rs:190-206`). It samples
   every RGBA integer, RGBA8_SNORM and RGBA32 class, so GL_R32UI stays
   RGBA32UI, GL_R8UI stays RGBA8UI, and so on. `es3_tex_format`
   (`src/pvr/backend.rs:1250-1266`) and its caller (`:4980`) are unchanged. A
   new class would hit `_ => return None` there, but none reaches it.
-* **V3D** (`V3D_SAMPLED_TEXFMTS`, `src/backend.rs:233-246`). It has the same
+* **V3D** (`V3D_SAMPLED_TEXFMTS`, `src/core/backend.rs:233-246`). It has the same
   fallbacks as the PowerVR. `refusal_for` (`src/v3d/texture.rs:109-113`)
   refuses by name any class not in its mask before `tmu_format`'s
   `_ => RGBA8` default (`:217`) could misread one.
@@ -709,24 +709,24 @@ Notes for the code (`src/vivante/texture.rs`):
 ### Step 1: mask-u64 (no behaviour change)
 
 * **Touches:**
-  * `src/backend.rs:150-166, 190, 211, 233, 260, 265, 273-286`
+  * `src/core/backend.rs:150-166, 190, 211, 233, 260, 265, 273-286`
   * `src/gl/es3_formats.rs:183`
   * `src/gl/es3_format_tests.rs:27, 33`
   * `tests/es3_sized_formats.rs:19, 23, 568`
   * `tests/es3_formats_v3d.rs:232, 235`
-* **Must not touch:** `src/mali/backend.rs` (widen at `src/backend.rs:281`),
+* **Must not touch:** `src/mali/backend.rs` (widen at `src/core/backend.rs:281`),
   `src/v3d/**`, `src/pvr/**`, `src/gl/texture.rs` and `src/gl/framebuffer.rs`.
   None of them needs an edit (1.2).
 * **Overlap with plan #155:** `tests/es3_sized_formats.rs` and
   `tests/es3_formats_v3d.rs` are plan #155's files. The edits are type tokens
   only. Land it as one small commit so connected can order it against #155.
 * **Tests:**
-  * Add a `src/backend.rs` unit test that the four masks have no bit at or
+  * Add a `src/core/backend.rs` unit test that the four masks have no bit at or
     above `GLES_TEXFMT_ETC2_SRGB_RGBA + 1`, and that their values equal the
     `u32` values before the change (pin them as literals). That proves the
     change moved no class.
   * Add the `< 64` const assertion (1.1).
-  * The pull request's CI gate runs every row, because `src/backend.rs` is in
+  * The pull request's CI gate runs every row, because `src/core/backend.rs` is in
     scope `all` (CLAUDE.md).
 * **Host dEQP:** `tools/cts/host-deqp-run.sh --gpu=vivante --module=gles3`
   (`texture.format`, `texture.specification`). The failure lists must be
@@ -735,10 +735,10 @@ Notes for the code (`src/vivante/texture.rs`):
 ### Step 2: r32-rg32-classes (classes 26-29, after mask-u64)
 
 It could land without step 1, because bits 26-29 fit in a `u32`. Keep the
-order anyway, so `src/backend.rs` is edited by one item at a time.
+order anyway, so `src/core/backend.rs` is edited by one item at a time.
 
 * **Touches:**
-  * `src/backend.rs`: four `pub const`, `gles_texfmt_bytes` (RG32 = 8),
+  * `src/core/backend.rs`: four `pub const`, `gles_texfmt_bytes` (RG32 = 8),
     `GC_SAMPLED_TEXFMTS` += the four, and its doc comment, which today reads
     "Not ... R32I/UI, RG32I/UI".
   * `src/gl/es3_formats.rs`: four storage lists and the `encode` arms.

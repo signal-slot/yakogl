@@ -138,7 +138,7 @@ every line has the same outcome.
 
 The layout column shows where the bits go. "r0-3" means output registers 0-3;
 "tb N" means tile buffer N. "Program" is the end-of-tile program that layout
-needs (`src/pvr/mrt_layout.rs` `program_for`).
+needs (`src/core/gpu/pvr/mrt_layout.rs` `program_for`).
 
 | group | sizes | attachments (dwords) | layout past 4 registers | program | TSV outcome, message | cases |
 |---|---|---|---|---|---|---|
@@ -198,7 +198,7 @@ The lowerings section 1 asked about, and why each is ruled out:
 
 ### 4.2 G1, at b25997e4: the link refused a fourth draw buffer (54 Fail)
 
-- `src/backend.rs:910-913` at `b25997e4` set the PowerVR arm of
+- `src/core/backend.rs:910-913` at `b25997e4` set the PowerVR arm of
   `DRAW_TARGETS` to `3`.
 - A four-column result declares `layout(location = 3)`. The link refuses it in
   `src/gl/program.rs:1709` at `b25997e4` ("fragment output at location 3 ends
@@ -206,13 +206,13 @@ The lowerings section 1 asked about, and why each is ruled out:
 - `executor->isOk()` is false, which gives Fail.
 
 This is **fixed at the tip** by `c72c90f8` ("pvr: DRAW_TARGETS is 4 in the ES
-3.0 report"; `src/backend.rs:914-921` at `14e7a742`). `c72c90f8` is not in
+3.0 report"; `src/core/backend.rs:914-921` at `14e7a742`). `c72c90f8` is not in
 `472630df`, the build of board-a/b/c/d.
 `tests/pvr_mat4_precision.rs` `the_54_cases_compile_and_link_at_four_targets`
 pins the link (it passes at `14e7a742`, 4 of 4 tests).
 
 Past the link, G1 meets the cause of G2-G4. Its layout (4, 2) or (4, 3) already
-has a program at the tip (`program_for`, `src/pvr/mrt_layout.rs:193-200`).
+has a program at the tip (`program_for`, `src/core/gpu/pvr/mrt_layout.rs:193-200`).
 
 ### 4.3 G2-G4, and G1 at the tip: several attachments of one integer layout past four registers are refused (90 QualityWarning)
 
@@ -226,9 +226,9 @@ with that one layout's key. The PowerVR then refuses it at three points:
 2. **The back end.** `int_targets_drawn` refuses the draw with
    `REFUSE_ONE_LAYOUT_PAST_FOUR`: `src/pvr/backend.rs:7465` at `14e7a742`
    (`:6708` at `b25997e4`). The message is defined at
-   `src/pvr/target_keys.rs:29`.
+   `src/core/gpu/pvr/target_keys.rs:29`.
 3. **The end-of-tile programs.** Even past those two refusals, two layouts
-   have no program. `program_for` (`src/pvr/mrt_layout.rs:193-200`) knows
+   have no program. `program_for` (`src/core/gpu/pvr/mrt_layout.rs:193-200`) knows
    (3, 1) and (4, 1..3) but not:
    - (2, 1), needed by G2;
    - (3, 2), needed by G4.
@@ -264,7 +264,7 @@ output registers spill to tile buffers", in review). Its file set, in order:
    table slots, and a new `pvr_usc_eot_tb_n_spills[]` says how many tile-buffer
    addresses each program has. `driver/src/pvr_render.c` patches that many
    addresses on upload. `struct pvr_render_static` is unchanged.
-2. **The layout table.** In `src/pvr/mrt_layout.rs`, `program_for` gains
+2. **The layout table.** In `src/core/gpu/pvr/mrt_layout.rs`, `program_for` gains
    (2, 1) → `Eot2Tb1` and (3, 2) → `Eot3Tb12`. Every layout of up to four
    targets then has a program.
 3. **The compiler.** In `src/shaderc/online/powervr/chain.rs`, a layout key
@@ -278,8 +278,8 @@ output registers spill to tile buffers", in review). Its file set, in order:
    the record's `num_tile_buffers`. The end-of-tile emit sources each
    attachment after a spilled one from its tile buffer, and picks the program
    by (emitted, spilled).
-5. **Shared keying.** In `src/target_key.rs`, `shc_mixed_out_places` and
-   `shc_spill_has_program` are added, and `src/pvr/target_keys.rs` accepts
+5. **Shared keying.** In `src/core/target_key.rs`, `shc_mixed_out_places` and
+   `shc_spill_has_program` are added, and `src/core/gpu/pvr/target_keys.rs` accepts
    them. This matters for mixes such as fragment_out. The SH-PREC-MAT lists
    are all one layout and do not need it.
 
@@ -292,7 +292,7 @@ already on main.
 unchanged, so Vivante, V3D and Mali compiler output and their
 `tests/reference/*.rs` do not move.
 
-The one shared file is `src/target_key.rs`. It is GL-core target keying, not
+The one shared file is `src/core/target_key.rs`. It is GL-core target keying, not
 compiler lowering. With it, the other GPUs key a float-and-integer list that
 spills past four registers as a mix, as they already keyed a mix inside four
 registers. `5bcab1fc2` pins that change:
