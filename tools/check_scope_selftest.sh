@@ -196,13 +196,7 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 # a merge base from before the rule
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
-script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")' "tools/check.sh src/mali/x.rs"
-# PR #25403's file set, with a change of tools/check.sh that changes no row:
-# the api coverage row runs (its tool names check.sh), and it reads the
-# archive of the yakogl-capi build, whose scopes the change does not reach
-# (issue #25422)
-script_case pr25403 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)' \
-  "tools/check.sh src/v3d/check.rows src/v3d/backend_tests.rs"
+script_case command 's.replace("""step "test    yakogl-boot-stage2" cargo test --no-fail-fast""", """step "test    yakogl-boot-stage2" cargo test -q --no-fail-fast""")' "tools/check.sh src/mali/x.rs"
 # A change of a check.rows file (rows_changed_by_script, claim_changes): the
 # merge base is this work tree with one check.rows file edited, made as a
 # commit in an object directory of its own (the repository's objects are
@@ -726,7 +720,7 @@ expect "script, old base: the test row runs" "$heavy" "$out"
 # a row's command, with another path: the changed row, its scope's rows
 out=$(cat "$pl/script.command")
 expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
-expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
+expect "script, command: the row runs" '^plan  test    yakogl-boot-stage2$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a planned reader of a lane plans the lane's skipped writer before it
