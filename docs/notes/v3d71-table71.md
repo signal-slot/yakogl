@@ -334,7 +334,7 @@ Yes, for the six cases, given section 2.1's choices:
   (`fill71.rs:506`). Draws do not write alpha and clears write 1
   (`fill71.rs:58-62`). The GL core reads alpha 1, as GL requires. The
   host shapes test lists the clear value against Mesa's as the allowed
-  difference `RGBALPHA` (`tests/v3d71_backend71_shapes.rs:1240`).
+  difference `RGBALPHA` (`src/v3d/tests71/v3d71_backend71_shapes.rs:1240`).
 - Depth and stencil are never read back by the six cases. Their buffers
   are the table's own UIF D24S8, which the CPU does not read
   (`depth_resolve` and `stencil_resolve` are `None`).
@@ -358,11 +358,11 @@ one that fits:
    `V3dJob71Target`, each `V3dJob71Draw`, the `V3dJob71Clear`, the kicks,
    the refusal log lines (`logs_with`, `:1382`). Use this for
    `table71-draw`.
-2. **The real C builder, out of process**: `tests/v3d71_backend71_shapes.rs`
+2. **The real C builder, out of process**: `src/v3d/tests71/v3d71_backend71_shapes.rs`
    (the six shapes through `fill71::fill` and
    `backend71::assemble_filled` against Mesa's
    `tools/v3d/pi5/gl_*.clif`, with the C builder in a child process,
-   `tests/v3d71_backend71_harness.c`). It already shows the six cases'
+   `src/v3d/tests71/v3d71_backend71_harness.c`). It already shows the six cases'
    jobs build with only named differences (`ALLOW`, `:1240-1245`). Use it
    for `table71-cases`, extended to drive the shapes through the table's
    `GlesDraw` mapping (the `glue71` module) instead of its own GL model

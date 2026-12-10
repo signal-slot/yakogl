@@ -21,6 +21,9 @@
 //! 4.3, level 3).
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+// Only the host-test,gpu-mali,shaderc-online,no-shader-table set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-mali", not(feature = "report-es2")))]
 
 #[path = "../src/shaderc/online/fmath.rs"]
 mod fmath;

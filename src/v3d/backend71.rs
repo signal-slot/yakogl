@@ -12,7 +12,7 @@
 //! rt71, uniform71, zskeep71}` (and, through admit71 and fill71, `format71`,
 //! `limits71`, `draw71` and `prim71`):
 //! the same names a test gives them when it includes the files with
-//! `#[path]` at its crate root (tests/v3d71_backend71.rs). Nothing hooks this
+//! `#[path]` at its crate root (src/v3d/tests71/v3d71_backend71.rs). Nothing hooks this
 //! module into `src/v3d/mod.rs` yet; that, the `gpu-v3d71` feature and the
 //! table glue are the next item (backend71).
 //!
@@ -77,7 +77,7 @@
 //! [`DrawPlan71`], [`Built71`], [`Builder71`]. Each runs the lent core over
 //! storage of the job's own size; [`Lend71`] runs a [`Builder71`] as a
 //! [`LentBuilder71`]. The six gl_test shapes and the 4- and 8-target clears
-//! assemble this way (tests/v3d71_backend71_shapes.rs against
+//! assemble this way (src/v3d/tests71/v3d71_backend71_shapes.rs against
 //! tools/v3d/pi5/gl_*.clif); tests/v3d71_backend71_lent.rs checks that the
 //! lent form writes the same bytes.
 //!

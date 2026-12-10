@@ -13,7 +13,7 @@
 //! `src/v3d/ffi71_layout_check.c` (compiled against the REAL headers with
 //! `-DV3D_CL_VER=71`) checks the same sizes, offsets and constants. The
 //! numbers are LP64 numbers (every type fixed-width, pointers 8 bytes): the
-//! aarch64 ones, which the Pi 5's Zephyr image is. `tests/v3d71_ffi.rs`
+//! aarch64 ones, which the Pi 5's Zephyr image is. `src/v3d/tests71/v3d71_ffi.rs`
 //! compiles both.
 //!
 //! Self-contained on purpose: nothing from the crate is imported, only
