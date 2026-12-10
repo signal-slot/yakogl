@@ -356,7 +356,13 @@ one shared file. A row whose check is more than one command is such a
 script of its own, under `tools/gate/rows/`. A change of the script, its
 header included, reaches the
 scopes of the script's path, and the collector refuses a header row whose
-scope shares none of them, so a changed header row always runs.
+scope shares none of them, so a changed header row always runs. That is
+why the two keys only a header has are not part of a row's definition:
+`gap-unless: <command>` (the row is a gap, with the command's output as its
+text, unless the command exits 0 when the row is planned) and `quick: no`
+(the row is not in `--quick`). A row's script shares the gap marker and
+the pruned directories with check.sh through `tools/gate/lib.sh`
+(`row_gap`, `row_private`).
 
 It verifies the same as running every row because a row's verdict depends
 on its definition and on the files it reads, and the diff changed neither
