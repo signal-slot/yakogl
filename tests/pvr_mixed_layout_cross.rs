@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The merged mixed-key functions of `src/target_key.rs` against
+//! The merged mixed-key functions of `src/core/target_key.rs` against
 //! `pvr::mrt_layout::layout` (the placement the end-of-tile emit uses), for
 //! every colour format the key covers and every ordered list of 1 to
 //! `SHC_MIXED_MAX_TARGETS` of them (docs/notes/pvr-int-mixed-targets.md,

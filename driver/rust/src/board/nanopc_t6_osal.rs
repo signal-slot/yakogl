@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Zephyr Mali OSAL's logic on the NanoPC-T6 (K1): what
 //! src/osal/zephyr_mali.c's `osal_zephyr_ops` forwards to, through the C
-//! entries `yd_t6_osal_*` (ffi::rk3588). The ops are src/osal/mali.rs's
+//! entries `yd_t6_osal_*` (ffi::rk3588). The ops are src/core/osal/mali.rs's
 //! contract: GPU memory at a GPU VA, the two Mali queries, a submit of an
 //! `osal_mali_kick` and its fence, the waits.
 //!
@@ -163,7 +163,7 @@ const _: () = assert!(INIT_VA + 8 * z4::QUEUE_INIT.len() as u64 <= QUEUE_VA + QU
 const _: () = assert!(HEAP_POOL_VA + HEAP_POOL_SIZE <= HEAP_CHUNK_VA);
 const _: () = assert!(QUEUE_VA + QUEUE_VM_BYTES <= HEAP_POOL_VA);
 
-/// `OsalMaliGpu` of src/osal/mali.rs (`struct osal_mali_gpu`), which this
+/// `OsalMaliGpu` of src/core/osal/mali.rs (`struct osal_mali_gpu`), which this
 /// crate cannot import: the same fields at the same offsets, 20 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

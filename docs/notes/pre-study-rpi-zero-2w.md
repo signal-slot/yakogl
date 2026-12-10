@@ -229,7 +229,7 @@ carries over is the layer above the back ends and the method.
 Carries over unchanged:
 
 - The GL core, EGL, the state model and gl_test, through the `YakoglBackend`
-  table (`repo:src/backend.rs:1341`).
+  table (`repo:src/core/backend.rs:1341`).
 - The shader front end: preprocessor, parser, sema and IR
   (`repo:src/shaderc/online/`) and the `ShcShader` reflection. A program is
   three shaders as on V3D (`repo:docs/online-shaderc/v3d-backend.md`): Mesa's

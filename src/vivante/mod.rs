@@ -61,7 +61,7 @@ pub mod early_z;
 /// --internal` from the list's `internal gc7000` lines.
 pub mod internal;
 pub mod kick;
-pub mod knobs_lane_z;
+pub use yakogl_core::gpu::vivante::knobs_lane_z;
 pub mod layout;
 /// Etnaviv's clear shaders (etna_shc, gen_shader_table.py), which the host
 /// tests hold ours to: reference material, in no product image.
@@ -72,7 +72,7 @@ pub mod mipmap;
 pub mod msaa_fbo;
 pub mod pe_overwrite;
 pub mod pe_zs;
-pub mod profile;
+pub use yakogl_core::gpu::vivante::profile;
 pub mod regs;
 pub mod rs_clear;
 /// A model of the resolve engine over captured streams: host tests only.

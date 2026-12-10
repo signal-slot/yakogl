@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The ST row's line width (P9, Q11)
 
-The STM32MP257F-DK's GPU is the GCNANOULTRA31_VIP2 row (`src/vivante/profile.rs`,
+The STM32MP257F-DK's GPU is the GCNANOULTRA31_VIP2 row (`src/core/gpu/vivante/profile.rs`,
 the ST table). This note states what line width that row supports, what our GL
 core reports and programs today, which cases depend on it, and the decision for
 P9 (`docs/notes/pre-study-stm32mp257f-dk.md`, Q11 at :876 and the P9 row at
@@ -11,24 +11,24 @@ P9 (`docs/notes/pre-study-stm32mp257f-dk.md`, Q11 at :876 and the P9 row at
 Sources: Mesa 26.2.1's `etnaviv_screen.c:366-368` was read (fetched from the
 `mesa-26.2.1` tag): `max_line_width` and `max_line_width_aa` are
 `VIV_FEATURE(screen, ETNA_FEATURE_WIDELINE_TRIANGLE_EMU) ? 1.0f : 8192.0f`.
-The hwdb lines are cited from `src/vivante/profile.rs` and
+The hwdb lines are cited from `src/core/gpu/vivante/profile.rs` and
 `tools/vivante/README.md`, not re-read. The dEQP sources were not opened;
 what dEQP requires of the range is stated as unread below.
 
 ## 1. What the row supports
 
 - The ST row has the feature bit `WIDELINE_TRIANGLE_EMU` set
-  (`src/vivante/profile.rs:152`, hwdb `:5182`); the i.MX8MP's GC7000UL has it
+  (`src/core/gpu/vivante/profile.rs:152`, hwdb `:5182`); the i.MX8MP's GC7000UL has it
   clear (hwdb `:19297`).
 - The bit means the driver draws wide lines as triangles, so Mesa reports a
-  line width of 1.0 at most (`src/vivante/profile.rs:61-63`, citing
+  line width of 1.0 at most (`src/core/gpu/vivante/profile.rs:61-63`, citing
   `etnaviv_screen.c:366-368`: 1.0 with the bit, 8192.0 without).
 - Mesa on a drm-shim run reports 1..1 on the ST row and 1..8192 on the
   i.MX8MP; for `glLineWidth(4)` `PA_LINE_WIDTH` and `PA_WIDE_LINE_WIDTH0/1`
   hold 0.5 on the ST row (clamped to 1.0, registers hold half the width) and
   2.0 on the i.MX8MP (`tools/vivante/README.md:744-751`).
 - The profile's range is `[1.0, 1.0]` "until a board test says what the
-  wide-line registers do on this part" (`src/vivante/profile.rs:163-165`); the
+  wide-line registers do on this part" (`src/core/gpu/vivante/profile.rs:163-165`); the
   i.MX8MP row is `[1.0, 16.0]` (`:128-130`).
 
 What the hardware does with a wide-line register value above 0.5 is the one
@@ -105,7 +105,7 @@ dEQP-GLES2 (the DK's sweep list leaves these out as "pending Q11",
 the DK's stream then equals Mesa's golden stream for the part
 (`tools/vivante/README.md:748-751`) and no untested wide-line register value
 reaches the silicon. The i.MX8MP stays at 1..16 and unchanged because its
-profile says so (`src/vivante/profile.rs:130`).
+profile says so (`src/core/gpu/vivante/profile.rs:130`).
 
 The cost, stated: the 17 dEQP-GLES2 wide-line cases and `gl_test` case 10's
 "3 px wide" check stay expected differences on the DK (the exclude file's

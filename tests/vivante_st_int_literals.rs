@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The lane-z literal knob's integer mode (src/vivante/knobs_lane_z.rs,
+//! The lane-z literal knob's integer mode (src/core/gpu/vivante/knobs_lane_z.rs,
 //! `LANE_Z_LITERALS_CONSTANT_FILE_INT`, mode 3 of the test knob
 //! `gc_debug_set_lane_z_literals`): the STM32MP257F-DK misreads an f20 float
 //! immediate in lane z (docs/notes/stm32mp257f-dk-p9.md, "Cause of the

@@ -474,7 +474,7 @@ Why it was not reached before: the i.MX8MP image does not link
 `src/osal/zephyr.c`. The GC7000 build takes `src/osal/zephyr_gc.c` as its
 OSAL instead (`zephyr/CMakeLists.txt:86-90`), and its ops table,
 `osal_zephyr_ops`, had no `.wait_vblank`, so `osal::wait_vblank` answered
--ENOTSUP from the NULL op (`src/osal/mod.rs`, `wait_vblank`). EGL's loop
+-ENOTSUP from the NULL op (`src/core/osal/mod.rs`, `wait_vblank`). EGL's loop
 stopped there, and the link map of the GM image listed
 `.text.yakogl_zephyr_wait_vblank` under "Discarded input sections". "The
 frame path" above credits the -ENOTSUP to zephyr.c's weak default; it came

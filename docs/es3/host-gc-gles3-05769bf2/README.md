@@ -225,7 +225,7 @@ the groups that changed:
 
 The 65 commits `5454be1b..05769bf2` changed nothing under `src/vivante`
 (`git diff --stat 5454be1b 05769bf2 -- src/vivante` is empty). They did change
-shared code the vivante back end runs through (`src/gl`, `src/backend.rs`)
+shared code the vivante back end runs through (`src/gl`, `src/core/backend.rs`)
 and other back ends, but no GC7000UL host verdict moved. Each of the 74 part
 files here differs from its 5454be1b twin only in its first line (the commit),
 so every tip count and every not-pass row is the same, group by group:

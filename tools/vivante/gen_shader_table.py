@@ -360,7 +360,7 @@ NIR_INTERP = {0: INTERP_SMOOTH, 1: INTERP_SMOOTH, 2: INTERP_FLAT, 3: INTERP_NONP
 # enum shc_viv_const == Mesa's enum etna_uniform_contents, so the tool's
 # numbers go into the table unchanged. Only these are expected here.
 CONST_UNUSED, CONST_LITERAL, CONST_UNIFORM = 0, 1, 2
-# Mesa's ETNA_UNIFORM_UBO0_ADDR == SHC_VIV_CONST_UBO_ADDR (src/shaderc/mod.rs)
+# Mesa's ETNA_UNIFORM_UBO0_ADDR == SHC_VIV_CONST_UBO_ADDR (src/core/shaderc.rs)
 CONST_UBO_ADDR = 11
 CONST_NAMES = {0: "UNUSED", 1: "LITERAL", 2: "UNIFORM", 3: "TEXRECT_SCALE_X",
                4: "TEXRECT_SCALE_Y", 5: "TEXTURE_WIDTH", 6: "TEXTURE_HEIGHT",

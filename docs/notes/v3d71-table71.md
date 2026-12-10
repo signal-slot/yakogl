@@ -34,7 +34,7 @@ Its file name and its `mod` line belong to `feat71`.
 The 4.2 table is `src/v3d/backend.rs:7265-7318`. "Same" means the 7.1 entry
 copies the 4.2 function's contract word for word, over the 7.1 job.
 
-| Entry (`src/backend.rs`) | 4.2 function | 7.1 entry: what differs |
+| Entry (`src/core/backend.rs`) | 4.2 function | 7.1 entry: what differs |
 |---|---|---|
 | `name` `:1550` | `"Broadcom V3D 4.2 (Raspberry Pi 4)"` `:7266` | `"Broadcom V3D 7.1 (Raspberry Pi 5)"` |
 | `native_attrib_formats` `:1553` | float32 only `:7268` | Same. fill71 refuses every non-float record (`REF_FLOAT_ATTRS`, `fill71.rs:120`, check `:755-757`) |
@@ -69,14 +69,14 @@ first. 4.2 does the same with `g.j.target != target` (`backend.rs:6923-6928`).
 
 ### 2.1 `Framebuffer` (`fill71.rs:178-189`) and its key
 
-| `Framebuffer` / `ColorBuffer` / `DsBuffer` field | from `GlesDraw` (`src/backend.rs`) | Note |
+| `Framebuffer` / `ColorBuffer` / `DsBuffer` field | from `GlesDraw` (`src/core/backend.rs`) | Note |
 |---|---|---|
 | `width`, `height` | `target_w` `:1186`, `target_h` `:1187`, intersected with each `targets[k]` written (4.2 `extra_targets`, `backend.rs:6752-6780`) | The six cases have one target |
 | `flip_y` | `flip_y` `:1315` | A window is flipped, an FBO is not (`fill71.rs:184-186`) |
 | `tile_alloc` | not from the draw: the table's tile-allocation pool (section 4) | 64-byte aligned |
 | `colors[0].gl_format` | `target_format` `:1188` with `target_alpha_bits` `:1204`: `GLES_SURF_RGBA8888` with 8 alpha bits gives `GL_RGBA8`, with 0 alpha bits (GL_RGB, case 67's frame) `GL_RGB8`, `GLES_SURF_SRGB8_A8` gives `GL_SRGB8_ALPHA8` | Every other surface format is refused by name before fill71 (fill71 maps only these three, `fill71.rs:217-224`). `XRGB8888` and `RGB565` would need `r_b_swap` or a 565 row, which fill71 does not set: refused as `"V3D 7.1: ..."`. gl_test's surface is RGBA8888 |
 | `colors[0].address` | `gpu32(target_gpu)` `:1185` (4.2 `gpu32`, `backend.rs:3572`) | 0 (`DRAWS_WITHOUT_COLOUR`, `backend.rs:57`) is refused by name in the first cut: fill71 has no frame without a colour buffer |
-| `colors[0].memory_format`, `height_in_ub_or_stride` | `V3D_MEMORY_FORMAT_RASTER`, `draw_pitch(d) * 4` (`src/backend.rs:1433-1439`, `target_pitch` `:1394`) | Raster, at the GL core's pitch: the store goes straight into the GL core's storage (section 4.3) |
+| `colors[0].memory_format`, `height_in_ub_or_stride` | `V3D_MEMORY_FORMAT_RASTER`, `draw_pitch(d) * 4` (`src/core/backend.rs:1433-1439`, `target_pitch` `:1394`) | Raster, at the GL core's pitch: the store goes straight into the GL core's storage (section 4.3) |
 | `colors[1..]` | `targets[1..num_targets]` `:1294-1295` | Not reached by the six cases |
 | `ds` | `None` unless `ds_persist` `:1231`. With it: `gl_format` from the identities `depth_id` `:1241` and `stencil_id` `:1247`: both non-zero gives `GL_DEPTH24_STENCIL8`, depth only `GL_DEPTH_COMPONENT24`, stencil only `GL_STENCIL_INDEX8`. `address` = the D24S8 buffer the table keeps for `ds_id` `:1232`, `V3D_MEMORY_FORMAT_UIF_NO_XOR` with its padded height in UIF blocks (4.2 `zs_layout`, `backend.rs:1622`) | `GlesDraw` does not carry the depth format, so `GL_DEPTH_COMPONENT16` is kept as D24 (D24S8 image). 4.2 does the same, one D24S8 per `ds_id` (`zs_buf`, `backend.rs:1643`). Mesa's reference keeps D16 (`gl_fbods.clif`); a byte-exact D16 needs a new `GlesDraw` field (F3) |
 
@@ -96,12 +96,12 @@ must end the frame (4.2: `Target::ds`, `backend.rs:6851`).
 |---|---|
 | `state.viewport` | `viewport` `:1313` as f32 |
 | `state.depth_range` | `depth_range` `:1314` |
-| `state.depth_test`, `depth_write`, `depth_func` | `depth_test` `:1316`, `depth_write` `:1318`, `depth_func` `:1317`. The `GLES_CMP_*` values (`src/backend.rs:33-40`) are `draw71::Compare`'s, 0 NEVER to 7 ALWAYS (`draw71.rs:360-369`), so the conversion is a checked cast |
+| `state.depth_test`, `depth_write`, `depth_func` | `depth_test` `:1316`, `depth_write` `:1318`, `depth_func` `:1317`. The `GLES_CMP_*` values (`src/core/backend.rs:33-40`) are `draw71::Compare`'s, 0 NEVER to 7 ALWAYS (`draw71.rs:360-369`), so the conversion is a checked cast |
 | `state.stencil_test`, `stencil_two_sided` | `stencil` `:1343`. Two-sided when any back field differs from its front field (`:1352-1358` against `:1345-1351`) |
-| `state.stencil_front` (`StencilFace`, `draw71.rs:936-944`) | `func` from `stencil_func`; `sfail`, `zfail`, `zpass` from `stencil_sfail`, `stencil_dpfail`, `stencil_dppass` through `state::stencil_op` (`state.rs:354`, GLES_SOP to the hardware code), then to `draw71::StencilOp` by value (the hardware order, `draw71.rs:442-451`; GLES_SOP is not that order, `src/backend.rs:68-75`); `reference` `stencil_ref`, `value_mask` `stencil_cmp_mask`, `write_mask` `stencil_write_mask` |
+| `state.stencil_front` (`StencilFace`, `draw71.rs:936-944`) | `func` from `stencil_func`; `sfail`, `zfail`, `zpass` from `stencil_sfail`, `stencil_dpfail`, `stencil_dppass` through `state::stencil_op` (`state.rs:354`, GLES_SOP to the hardware code), then to `draw71::StencilOp` by value (the hardware order, `draw71.rs:442-451`; GLES_SOP is not that order, `src/core/backend.rs:68-75`); `reference` `stencil_ref`, `value_mask` `stencil_cmp_mask`, `write_mask` `stencil_write_mask` |
 | `state.stencil_back` | the `stencil_back_*` fields, the same way |
 | `state.polygon_offset`, `offset_factor`, `offset_units`, `offset_clamp` | `polygon_offset` `:1319`, `polygon_offset_factor` `:1320`, `polygon_offset_units` `:1321`; clamp 0 |
-| `state.front_cw`, `cull` | `front_cw` `:1344`. `cull` `:1340` is the culled winding (`GLES_CULL_CW`/`CCW`, `src/backend.rs:44-46`), turned into a face as `state::job_state` does (`state.rs:654-665`): culling CW with `front_cw` true is `Cull::Front`, otherwise `Cull::Back` |
+| `state.front_cw`, `cull` | `front_cw` `:1344`. `cull` `:1340` is the culled winding (`GLES_CULL_CW`/`CCW`, `src/core/backend.rs:44-46`), turned into a face as `state::job_state` does (`state.rs:654-665`): culling CW with `front_cw` true is `Cull::Front`, otherwise `Cull::Back` |
 | `state.scissor` | `scissor.then(scissor_rect)` `:1341-1342`, in GL coordinates. draw71's `scissor_box` flips it (`draw71.rs:1204`) |
 | `state.targets[0]` (`TargetState`, `draw71.rs:984-989`) | `blend_enable` from `blend` `:1329`. `blend` from `blend_eq_*` and `blend_src/dst_*` `:1330-1335` (the `shc_blend_*` codes) mapped to `BlendMode`/`BlendFactor`. `color_mask`: `color_write ? color_mask : 0` (`:1360`, `:1339`). `has_alpha` is overwritten by fill71 (`fill71.rs:658-660`) |
 | `state.samples` | 1. `samples` `:1189` above 1 is refused (no MSAA at 7.1 in the first cut) |
@@ -109,7 +109,7 @@ must end the frame (4.2: `Target::ds`, `backend.rs:6851`).
 | `state.target_w/h`, `flip_y`, `nr_targets`, `polygon`, `frag` | overwritten by fill71 (`fill71.rs:653-663`) |
 | `line_width` | `line_width` `:1259` |
 | `blend_color` | `blend_color` `:1337`, clamped to 0..1 |
-| `program` (`Program`, `fill71.rs:269-286`) | from `fs` `:1274` (the linked `ShcShader`; `ShcV3d` `src/shaderc/mod.rs:1278-1290`, the same record at 7.1: `abi71.rs:1-40`). `desc.fs/vs/cs.prog.code` = `fs_usc_gpu` `:1276` + `code_off` (the checks of 4.2 `programs`, `backend.rs:3712-3723`); `threads`, `single_seg`, `vpm_*`, `uses_vid/iid/base_instance`, the varying flags, `writes_z`, `disable_ez`, `uses_center_w`, `lock_scoreboard_on_first_thrsw`, `uses_implicit_point_line_varyings`, `uses_pid` field by field from `ShcV3dFs`/`ShcV3dVs` (`src/shaderc/mod.rs:1223-1271`); `min_input_segments` 1, `min_output_segments` 0, `propagate_nans` false, `sample_rate_shading` false (what fill71 requires, `REF_RECORD_FIXED`, `fill71.rs:744-749`); `point_size` = `vs.writes_psiz`; `cs_reads`/`vs_reads` = `vattr_sizes`; `*_vcm_cache_size`, `separate_segments` as named; `discards` = `fs.disable_ez != 0` (ShcShader has no discard flag; disable_ez is the compiler's answer for a discarding program); `*_uniforms` = the `ShcV3dUniform` lists as `uniform71::Word` (`contents`, `data`), **copied** (see 2.5) |
+| `program` (`Program`, `fill71.rs:269-286`) | from `fs` `:1274` (the linked `ShcShader`; `ShcV3d` `src/core/shaderc.rs`, the same record at 7.1: `abi71.rs:1-40`). `desc.fs/vs/cs.prog.code` = `fs_usc_gpu` `:1276` + `code_off` (the checks of 4.2 `programs`, `backend.rs:3712-3723`); `threads`, `single_seg`, `vpm_*`, `uses_vid/iid/base_instance`, the varying flags, `writes_z`, `disable_ez`, `uses_center_w`, `lock_scoreboard_on_first_thrsw`, `uses_implicit_point_line_varyings`, `uses_pid` field by field from `ShcV3dFs`/`ShcV3dVs` (`src/core/shaderc.rs`); `min_input_segments` 1, `min_output_segments` 0, `propagate_nans` false, `sample_rate_shading` false (what fill71 requires, `REF_RECORD_FIXED`, `fill71.rs:744-749`); `point_size` = `vs.writes_psiz`; `cs_reads`/`vs_reads` = `vattr_sizes`; `*_vcm_cache_size`, `separate_segments` as named; `discards` = `fs.disable_ez != 0` (ShcShader has no discard flag; disable_ez is the compiler's answer for a discarding program); `*_uniforms` = the `ShcV3dUniform` lists as `uniform71::Word` (`contents`, `data`), **copied** (see 2.5) |
 | `attrs` (`attr71::Attr`, `attr71.rs:169-191`), index = location | for each `attribs[i]` `:1278-1279`: index `vi_reg`; `enabled` true; `components`; `gl_type` GL_FLOAT (float32 only, `native_attrib_formats`); `normalized`; `integer` false; `stride`; `offset` 0 and `buffer_addr` = the staged copy of `cpu`/`cpu_bytes` in the data arena (4.2 `stage`, `backend.rs:3512`), or `buffer_gpu` + `offset` for a buffer object; `divisor` from `per_instance`/`divisor` |
 | `dummy_addr` | the data arena's first byte (GFXH-930, `attr71.rs`; `v3d_job71.c:692-696`) |
 | `prim` (`prim71::Draw`, `prim71.rs:114-122`) | `mode` = the GL mode of `prim` `:1258` (`GLES_PRIM_*` to GL_TRIANGLES etc.); `first` 0 (the GL core puts the first vertex into the array offsets, 4.2 `backend.rs:3954`); `count` `index_count` `:1260`; `indices` from `index_buf_gpu`/`index_cpu`/`index_size` `:1262-1269` (refused by backend71 `REF_INDEXED` in the first cut); `instances` `max(instance_count, 1)` `:1281`; `base_vertex`, `base_instance` 0 |
@@ -171,7 +171,7 @@ keeps `ZsBuf::z/s`. A new address starts from `History::NEW`.
 Decision (fill at flush, dry run at draw):
 
 1. `v3d71_draw` maps the `GlesDraw` into **owned** ops. The `GlesDraw`
-   pointers are valid only for the call (`src/backend.rs:1627`; the 4.2
+   pointers are valid only for the call (`src/core/backend.rs:1627`; the 4.2
    table records into the C job at draw time). Owned means the uniform
    words, the `Program`'s uniform lists, and the array data staged into the
    job's data arena.
@@ -184,7 +184,7 @@ Decision (fill at flush, dry run at draw):
    split is at the new clear. The table flushes the queued ops first
    (their jobs are submitted, `kicks` moves) and starts the queue with the
    clear. So `kick_id` after the call names the kick that holds the draw,
-   the contract at `src/backend.rs:1634-1639`. 4.2 flushes before a TLB
+   the contract at `src/core/backend.rs:1634-1639`. 4.2 flushes before a TLB
    clear for the same reason (`backend.rs:6958-6965`).
 4. `v3d71_flush` runs `fill71::fill` for real. Each `FilledJob` goes through
    `backend71::assemble_filled` (`backend71.rs:743-757`) with the
@@ -241,7 +241,7 @@ the planner, and this plan changes none of them:
 4.2-only assumptions in shared files that a 7.1 build passes through (all in
 files this plan does not change):
 
-- **F1, `src/osal/mod.rs` and `src/osal/zephyr_v3d71.c`.** No OSAL query
+- **F1, `src/core/osal/mod.rs` and `src/osal/zephyr_v3d71.c`.** No OSAL query
   returns `HUB_IDENT1`/`HUB_IDENT3`. `zephyr_v3d71.c` reads them
   (`s.id.hub_ident[]`, `:228`; `struct v3d_identity`,
   `driver/src/v3d/v3d.h:69-79`) but answers only the VPM size (`:770-772`).
@@ -258,7 +258,7 @@ files this plan does not change):
   `ffi.rs:749`). That is `feat71`'s cfg pick. It must also make sure the
   7.1 image does not need `v3d_job.c` at link time (gate the 4.2 static, or
   link the 4.2 builder too). Owner: `feat71`/`gltest71`.
-- **F3, `src/backend.rs` `GlesDraw`.** There is no depth/stencil GL format,
+- **F3, `src/core/backend.rs` `GlesDraw`.** There is no depth/stencil GL format,
   only identities (`:1232-1253`). The 7.1 table keeps every depth buffer as
   D24S8 (section 2.1). Byte equality with Mesa's D16 frames
   (`gl_fbods.clif`) needs a field. That is not needed for a pass.
@@ -272,7 +272,7 @@ files this plan does not change):
   offers no 4x config while the 4.2 table is not initialised
   (`backend.rs:2224-2228`, `:4593-4594`). That is the right answer for the
   7.1 first cut, and nothing needs changing until 7.1 samples depth or
-  keeps render images. `DEPTH_ONLY_TARGETS` (`src/backend.rs:859-861`) is
+  keeps render images. `DEPTH_ONLY_TARGETS` (`src/core/backend.rs:859-861`) is
   4.2's `true`, so the GL core sends `target_gpu` 0 draws, which the 7.1
   table refuses by name (section 2.1).
 

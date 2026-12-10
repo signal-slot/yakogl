@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Mali backend over a mock of its OSAL interface (src/osal/mali.rs):
+//! The Mali backend over a mock of its OSAL interface (src/core/osal/mali.rs):
 //! every buffer at a GPU VA of the mock's choosing, far from any CPU
 //! address, so a frame that used a CPU address as a VA would show; each
 //! submit's stream read back from the buffer its VA names, as a GPU would.

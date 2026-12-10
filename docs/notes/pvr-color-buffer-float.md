@@ -6,7 +6,7 @@ PowerVR: what it takes to claim GL_EXT_color_buffer_float (334 AM62P
 NotSupported, NS-FLOAT-RT and NS-PBO-FLOAT): the per-format state of R16F to
 R11F_G11F_B10F (pack mode, PBE source format, output dwords, frame load,
 clear, blend, read-back), where the claim is decided (`FLOAT_RT_FORMATS`),
-the PowerVR design, the `src/gl`, `src/backend.rs`, `src/target_key.rs` and
+the PowerVR design, the `src/gl`, `src/core/backend.rs`, `src/core/target_key.rs` and
 Zephyr changes it needs, the host tests and the expected effect per dEQP
 group. Design only, nothing run.
 
@@ -38,7 +38,7 @@ tile-buffer spill defect).
    `_R11F_G11F_B10F`), the read-back, the 32F blend refusal and the
    `color-buffer-float` feature. On the PowerVR the claim is off for one
    reason: `FLOAT_RT_FORMATS` is 0 for every GPU but the V3D
-   (`src/backend.rs:603-612`).
+   (`src/core/backend.rs:603-612`).
 2. **The PowerVR draws one of the four extension-only formats, and that one
    has a known doubt.** R32F draws, but with the PBE source format
    `F16_PER_CHANNEL`. Mesa uses `8_PER_CHANNEL` (raw) for any 32-bit
@@ -49,8 +49,8 @@ tile-buffer spill defect).
    raw 2- and 4-dword output, frame load and clear already exist for
    RG32UI and RGBA32UI. R11F_G11F_B10F is three halves in two dwords, which
    is the RGBA16F shader class.
-4. **The claim needs work outside `src/pvr/**`.** In `src/backend.rs`: the
-   capability bits and the R11F_G11F_B10F shader class. In `src/target_key.rs`:
+4. **The claim needs work outside `src/pvr/**`.** In `src/core/backend.rs`: the
+   capability bits and the R11F_G11F_B10F shader class. In `src/core/target_key.rs`:
    the per-target key. In `src/gl/draw.rs`: one branch of the variant key. In
    `src/gl/blit.rs`: the CPU blit has no decode or encode for the three
    surfaces, and 134 of the 334 cases are `fbo.blit`. In `zephyr/`: a Kconfig
@@ -119,8 +119,8 @@ blend, and the 32F formats must refuse a blended draw with
 | RG16F | the RGBA16F surface (`renderbuffer_surf_format`; RG channels masked) | yes, as RGBA16F | yes | yes | nothing for the claim. `fbo.render.shared_colorbuffer.tex2d_rg16f*` fail on content, a separate defect |
 | RGBA16F | `GLES_SURF_RGBA16F` | yes: `F16F16F16F16`, 2 dwords (`:1202`, `surf_out_dwords` `:1124`) | yes, `SHC_RT_F16X4` | yes | nothing (FO-ARRAY-FLOAT: three of them spill, `pvr-fragout-array-float.md`) |
 | R32F | `GLES_SURF_R32F` | **doubtful**: pack `F32` (`:1204`) but source `F16_PER_CHANNEL` (`:1215-1216`, every float class). Mesa: `8_PER_CHANNEL` for any 32-bit component (`vulkan/pvr_arch_job_common.c:51-53`) over accum `F32` (`vulkan/pvr_arch_formats.c` `R32_FLOAT` row). The shader writes the raw float to output 0 (`src/shaderc/online/powervr/assemble.rs:2035`). No board case has rendered it: dEQP excused every R32F target case | the 32F refusal is in the GL core | yes, raw floats (`framebuffer.rs` `read_float_row` `_` arm; `blit.rs:629`, `:691`) | the source format `8_PER_CHANNEL`, then a board check |
-| RG32F | `GLES_SURF_RG32F`, 8 bytes, for a renderbuffer (`framebuffer.rs:737`, `:870-872`). A texture is stored in the RGBA32F class and drawn as `GLES_SURF_RGBA32F` with B and A masked (`ext_float_texture` `:764-771`) | **no**: `gles_surf_is_float` is false for it (`src/backend.rs:716-718`), so `pbe_emit_words` gives `U8U8U8U8`, normalised, `8_PER_CHANNEL`. `surf_out_dwords` gives 1. `gles_surf_rt_class` gives `SHC_RT_RGBA8`, so the shader packs bytes. Frame load: `gles_surf_texfmt` gives RGBA8 | must refuse (GL core does) | `read_float_row`: yes. CPU blit: **no**, `decode_float`/`encode_float` have no arm and fall to RGBA8 bytes (`blit.rs:631-648`, `:697`) | pack mode `F32F32`, source `8_PER_CHANNEL`, 2 raw output dwords, raw frame load (`PVR_TEXFMT_RAW64`), raw clear, the variant key, the blit arms |
-| RGBA32F | `GLES_SURF_RGBA32F`, 16 bytes. The texture is in its own class on the PowerVR (`texture.rs` `rgba32f_own_class` `:6618`, `GLES_TEXFMT_RGBA32F` in `PVR_SAMPLED_TEXFMTS` `src/backend.rs:215`). Full floats are sampled (`tests/` `rgba32f-cube3d-test`) | **no**: same fall-through as RG32F | must refuse (GL core does) | `read_float_row`: yes. CPU blit: **no**, and a texture attachment has no `attachment_image` surface at all (`blit.rs:179-197`: `GLES_TEXFMT_RGBA32F` goes to `integer_store_surface`, which returns `None`) | pack mode `F32F32F32F32`, `8_PER_CHANNEL`, 4 raw dwords (the RGBA32UI shape), `PVR_TEXFMT_RAW128` frame load, raw 4-dword clear, the key, the blit arms, the absent-lane swizzle for an RG32F texture (`pbe_four_lanes` `:971`) |
+| RG32F | `GLES_SURF_RG32F`, 8 bytes, for a renderbuffer (`framebuffer.rs:737`, `:870-872`). A texture is stored in the RGBA32F class and drawn as `GLES_SURF_RGBA32F` with B and A masked (`ext_float_texture` `:764-771`) | **no**: `gles_surf_is_float` is false for it (`src/core/backend.rs:716-718`), so `pbe_emit_words` gives `U8U8U8U8`, normalised, `8_PER_CHANNEL`. `surf_out_dwords` gives 1. `gles_surf_rt_class` gives `SHC_RT_RGBA8`, so the shader packs bytes. Frame load: `gles_surf_texfmt` gives RGBA8 | must refuse (GL core does) | `read_float_row`: yes. CPU blit: **no**, `decode_float`/`encode_float` have no arm and fall to RGBA8 bytes (`blit.rs:631-648`, `:697`) | pack mode `F32F32`, source `8_PER_CHANNEL`, 2 raw output dwords, raw frame load (`PVR_TEXFMT_RAW64`), raw clear, the variant key, the blit arms |
+| RGBA32F | `GLES_SURF_RGBA32F`, 16 bytes. The texture is in its own class on the PowerVR (`texture.rs` `rgba32f_own_class` `:6618`, `GLES_TEXFMT_RGBA32F` in `PVR_SAMPLED_TEXFMTS` `src/core/backend.rs:215`). Full floats are sampled (`tests/` `rgba32f-cube3d-test`) | **no**: same fall-through as RG32F | must refuse (GL core does) | `read_float_row`: yes. CPU blit: **no**, and a texture attachment has no `attachment_image` surface at all (`blit.rs:179-197`: `GLES_TEXFMT_RGBA32F` goes to `integer_store_surface`, which returns `None`) | pack mode `F32F32F32F32`, `8_PER_CHANNEL`, 4 raw dwords (the RGBA32UI shape), `PVR_TEXFMT_RAW128` frame load, raw 4-dword clear, the key, the blit arms, the absent-lane swizzle for an RG32F texture (`pbe_four_lanes` `:971`) |
 | R11F_G11F_B10F | `GLES_SURF_R11F_G11F_B10F`, a 4-byte word (`framebuffer.rs:739`, `:768`). The texture class `GLES_TEXFMT_R11G11B10F` is sampled (`TEXF_R11G11B10F`, `src/pvr/backend.rs:1406`) | **no**: same fall-through, `U8U8U8U8` | **no** (it must blend: `fbo.color.blend.r11f_g11f_b10f_src_over`) | `read_float_row`: yes (`float_pack::r11g11b10f_row_to_rgba_f32`, `framebuffer.rs:3676`). CPU blit: **no**, as RG32F | pack mode `F10F11F11`, source `F16_PER_CHANNEL`, accum F16 (Mesa `R11G11B10_FLOAT` row). The USC writes it as `R16G16B16_FLOAT` (`pco/pco_nir_pvfio.c:106-107`): 2 dwords of halves, which is the `SHC_RT_F16X4` class. Frame load: the F16X4 load over the R11G11B10F texel. Clear: halves. The key, the blit arms |
 
 Two facts the table rests on:
@@ -146,20 +146,20 @@ Two facts the table rests on:
 
 The extension name is listed when **all** of these hold:
 
-1. `src/backend.rs:603-612` `FLOAT_RT_FORMATS`: the bits for RG32F,
+1. `src/core/backend.rs:603-612` `FLOAT_RT_FORMATS`: the bits for RG32F,
    RGBA32F and R11F_G11F_B10F. Today they are
    `#[cfg(all(feature = "gpu-v3d", feature = "color-buffer-float"))]` → 7
    and otherwise 0. **This is the PowerVR claim point.**
-2. `src/backend.rs:619-622` `color_buffer_float_capable()`: all three bits
+2. `src/core/backend.rs:619-622` `color_buffer_float_capable()`: all three bits
    are set.
-3. `src/gl/state.rs:192-193` `COLOR_BUFFER_FLOAT_EXTENSION =
+3. `src/core/gl_extensions.rs` `COLOR_BUFFER_FLOAT_EXTENSION =
    cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2 &&
    backend::color_buffer_float_capable()`. That puts the name
    (`state.rs:133`) in `EXTENSION_NAMES` and in the string (`state.rs:291`).
 4. The GL core then makes R32F colour-renderable (`framebuffer.rs:716-722`,
    `r32f_color_renderable` reads the listed name). RG32F, RGBA32F and
    R11F_G11F_B10F become colour-renderable where `rt_format_drawable` is
-   also true (`framebuffer.rs:749-752`; `src/backend.rs:661-668` reads
+   also true (`framebuffer.rs:749-752`; `src/core/backend.rs:661-668` reads
    `FLOAT_RT_FORMATS`).
 
 The feature reaches a build through `Cargo.toml:171` (`color-buffer-float`),
@@ -210,7 +210,7 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
   (`src/shaderc/mod.rs:100-110`) has none free. Blending never applies (the
   GL core refuses it). A colour mask uses the integer key's mask bits
   (`shc_blend_key_mask_off`), as for RG32UI.
-  - New in `src/backend.rs`: `pub const fn gles_surf_raw_f32_layout(format: u8) -> Option<GlesIntLayout>`.
+  - New in `src/core/backend.rs`: `pub const fn gles_surf_raw_f32_layout(format: u8) -> Option<GlesIntLayout>`.
     It gives `Some((2, 32, false))` for `GLES_SURF_RG32F` and
     `Some((4, 32, false))` for `GLES_SURF_RGBA32F` under
     `cfg(feature = "gpu-powervr")`, and `None` otherwise. The V3D, GC7000
@@ -219,7 +219,7 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
   - `src/gl/draw.rs:1508`: `gles_surf_int_layout(fmt)` becomes
     `gles_surf_int_layout(fmt).or(backend::gles_surf_raw_f32_layout(fmt))`
     (section 5, G1).
-  - `src/target_key.rs:64-72` `gles_surf_target_key`: the same `.or(...)`
+  - `src/core/target_key.rs:64-72` `gles_surf_target_key`: the same `.or(...)`
     before the `fmt > GLES_SURF_RGB10_A2` return, and R11F_G11F_B10F to the
     F16X4 class key. Without this, every mixed-target draw that has a 32F or
     R11F_G11F_B10F target is refused "not a mix" (several
@@ -228,7 +228,7 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
     must accept a raw-32F target whose key is the U32 layout. The
     `num_outputs == dwords` test (`:7470`) holds as for RG32UI and RGBA32UI.
 - R11F_G11F_B10F takes the `SHC_RT_F16X4` class. That means
-  `src/backend.rs:704-712` `gles_surf_rt_class`:
+  `src/core/backend.rs:704-712` `gles_surf_rt_class`:
   `GLES_SURF_R11F_G11F_B10F => SHC_RT_F16X4` (gated on `gpu-powervr`, or
   ungated: only the PowerVR and the GC7000 read it, and the GC7000 never
   gets the surface). Blending then is the F16X4 shader blend over the
@@ -241,7 +241,7 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
   `int_load_texfmt` (by bytes: RAW64, RAW128). R11F_G11F_B10F goes to the
   F16X4 row, bound as `TEXF_R11G11B10F`. The texel there is decoded to
   floats and packed as halves by the F16X4 program. `gles_surf_texfmt`
-  already maps it (`src/backend.rs:732`).
+  already maps it (`src/core/backend.rs:732`).
 - `clear_uniform` (`:4571`): RG32F and RGBA32F give the raw
   `c.map(f32::to_bits)`, 2 or 4 dwords, as `pack_clear_int` does for
   32-bit lanes. R11F_G11F_B10F gives the four halves of `pack_clear_float`
@@ -258,7 +258,7 @@ checks it (`src/pvr/backend.rs:7451` `int_targets_drawn`, `:7500-7518`).
   format-specific. Pin which of the three frames get the state (section 6,
   test 2).
 
-**P5. Capability** (`src/backend.rs:603-612`). Add
+**P5. Capability** (`src/core/backend.rs:603-612`). Add
 `#[cfg(all(feature = "gpu-powervr", feature = "color-buffer-float"))]` → all
 three bits. Update the doc comments of `FLOAT_RT_FORMATS`,
 `color_buffer_float_capable` and `GLES_SURF_RG32F`, which say "the V3D"
@@ -295,8 +295,8 @@ it.
 | G1 | `src/gl/draw.rs:1508` (`current_blend_key`) | `if let Some(l) = gles_surf_int_layout(fmt).or(backend::gles_surf_raw_f32_layout(fmt))`, with the rest of the branch unchanged. Optional, same file `:4495-4499`: in the stencil-only-discard key, a raw-32F target needs the raw key, not `gles_surf_rt_class` (an integer target has the same pre-existing gap there) | the GL core picks the shader variant. The back end receives the binary already compiled (`d.fs`) |
 | G2 | `src/gl/blit.rs:179-197` (`attachment_image`) | texture arms `backend::GLES_TEXFMT_RGBA32F => GLES_SURF_RGBA32F` (it holds RG32F too) and `GLES_TEXFMT_R11G11B10F => GLES_SURF_R11F_G11F_B10F`, taken only where `framebuffer::ext_float_texture` gives a surface | the CPU blit is the GL core's |
 | G3 | `src/gl/blit.rs:620-660` (`decode_float`) and `:670-710` (`encode_float`) | arms for `GLES_SURF_RG32F` (2 f32 LE), `GLES_SURF_RGBA32F` (4 f32 LE) and `GLES_SURF_R11F_G11F_B10F` (`float_pack::unpack_r11g11b10f` / `pack_r11g11b10f`, `src/gl/float_pack.rs:94`, `:100`) | as G2. This is a defect of the V3D build with the feature on, too: its `fbo.blit` 32F rows go through the same CPU copy |
-| B1 | `src/backend.rs` | `gles_surf_raw_f32_layout` (P3), the `gles_surf_rt_class` arm for R11F_G11F_B10F (P3), the `FLOAT_RT_FORMATS` arm (P5) | shared tables, not GL core |
-| B2 | `src/target_key.rs:64-72` | `gles_surf_target_key` for the three surfaces (P3) | crate-level key table, shared by `src/gl/target_keys.rs` and `src/pvr/target_keys.rs` |
+| B1 | `src/core/backend.rs` | `gles_surf_raw_f32_layout` (P3), the `gles_surf_rt_class` arm for R11F_G11F_B10F (P3), the `FLOAT_RT_FORMATS` arm (P5) | shared tables, not GL core |
+| B2 | `src/core/target_key.rs:64-72` | `gles_surf_target_key` for the three surfaces (P3) | crate-level key table, shared by `src/gl/target_keys.rs` and `src/core/gpu/pvr/target_keys.rs` |
 | Z1 | `zephyr/Kconfig`, `zephyr/CMakeLists.txt` | `YAKOGL_COLOR_BUFFER_FLOAT` (P7) | the image build |
 
 No `YakoglBackend` field is added, so no struct literal in `tests/` moves.

@@ -246,7 +246,7 @@ allocator's classes are contiguous runs of any start
 at the next free register and save the padding register.
 
 *How the compiler names it* (§8.4 gives the field's exact place).
-- A new record field `ubo_addr_off1: u16` on `ShcShader` (`src/shaderc/mod.rs`,
+- A new record field `ubo_addr_off1: u16` on `ShcShader` (`src/core/shaderc.rs`,
   0 = the stage reads no block member). The
   `UscProgram` mirror `ubo_addr_off: Option<u16>` goes in `abi.rs`.
 - The chain computes it like `meta_off` (`chain.rs:758`:
@@ -616,7 +616,7 @@ The claims checked:
 
   Reading in place would move every one of those rules into the selector.
   It would also need what Study C lists: per-stage address arrays in
-  `GlesDraw` (`src/backend.rs:1091` ff., held by plan #366), a `mem.gpu ==
+  `GlesDraw` (`src/core/backend.rs:1091` ff., held by plan #366), a `mem.gpu ==
   0` fallback, a `draw_stamp(StampAt::Buffer)` per block buffer, and a
   larger `DRAW_STAMPS_CAP` (`src/gl/draw.rs:473-476`, held by plan #361).
   The snapshot needs none of that. `fill_uniform_blocks`
@@ -696,9 +696,9 @@ wherever the layout puts it
   convention such as "the pair sits after the prefix" cannot tell a stage
   that reads members from one whose trailing default rows are unread, since
   both report `uniform_sh_dwords < uniform_dwords`.
-- *Holds.* `src/shaderc/mod.rs`, `src/vivante/**` and `src/backend.rs` are
+- *Holds.* `src/shaderc/mod.rs`, `src/vivante/**` and `src/core/backend.rs` are
   held by plan #366, so the field lands after #366 releases `mod.rs` and
-  `src/vivante/**`, or in a commit coordinated with it. `src/backend.rs`
+  `src/vivante/**`, or in a commit coordinated with it. `src/core/backend.rs`
   (`GlesDraw`) is **not** changed: §8.2 needs no new draw field.
 - *The literal ripple* (CLAUDE.md, the 2026-10-14 breakage). Every full
   `ShcShader { .. }` literal must name the field.
@@ -799,7 +799,7 @@ The blend-constant guard (`chain.rs:776-780`) then tests the prefix, not
   (§7 step 5). Its `MAX_STAGE_UNIFORM_DWORDS` arm sizes the arrays in
   `src/gl/program.rs` (`block_dwords`, `:1881`) and `src/gl/draw.rs`
   without a code change there. `src/gl/draw.rs` only gains the
-  `ShcShader` literal field. `src/backend.rs` (`GlesDraw`) and
+  `ShcShader` literal field. `src/core/backend.rs` (`GlesDraw`) and
   `DRAW_STAMPS_CAP` are not reached.
 - **PDS generator:** `driver/src/pvr_pds_render_gen.{c,h}` is **not**
   reached. The pair is one more DOUTD kick in the existing program

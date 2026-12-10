@@ -1013,7 +1013,7 @@ new list and a new `<img-dir>`.
 **Case 245 (`mrt4`) is left out of the list; it waits for the 4-draw-target
 (mrt4) work, because it fails to link against V3D's 3 draw buffers.** It needs four draw buffers, and
 the Pi 4's V3D answers `GL_MAX_DRAW_BUFFERS` 3 (`DRAW_TARGETS` in
-`src/backend.rs`). The knob that would make it run, `V3D_GL_TEST_MRT4` (it
+`src/core/backend.rs`). The knob that would make it run, `V3D_GL_TEST_MRT4` (it
 depends on `YAKOGL_TEST_KNOBS`), calls `v3d_debug_set_draw_targets(4)`, which
 does not exist in `src/v3d` yet (the mrt4 work), so an image built with the
 knob would not link. Without the knob the case prints `SKIP`: if 245 is in the

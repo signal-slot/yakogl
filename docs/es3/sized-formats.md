@@ -10,7 +10,7 @@ end must do to sample them. Under `report-es2` nothing here exists
 to the upload calls as before).
 
 Code: `src/gl/es3_formats.rs` (tables and conversions, no context),
-`src/gl/texture.rs` (the wiring), `src/backend.rs` (the storage classes and
+`src/gl/texture.rs` (the wiring), `src/core/backend.rs` (the storage classes and
 the back end's mask). Tests: `tests/es3_sized_formats.rs` (tables, per-GPU
 accept/refuse matrix, conversions against hand-computed values,
 completeness) and `src/gl/es3_format_tests.rs` (the GL entry points on the
@@ -83,7 +83,7 @@ the `RGB10A2` class (10/10/10/2 surface, field-wise CPU `glGenerateMipmap`;
 
 **To make a back end sample a class**: make its texture state decode the class
 (`GlesTextureBind::format` carries the `GLES_TEXFMT_*`), then add the class to
-its mask in `src/backend.rs`. The GL core then stores natively, with no other
+its mask in `src/core/backend.rs`. The GL core then stores natively, with no other
 change; the tests state the expectation per mask.
 
 ## Rules implemented
@@ -156,9 +156,9 @@ core's, the same for all three GPUs):
   `GLES_SURF_R32F` (`src/gl/framebuffer.rs:743-747`); the texture arm does the
   same by texture format (`src/gl/framebuffer.rs:965-967`), and the
   attachment lookup by internal format (`src/gl/framebuffer.rs:1279-1281`).
-  Only these three float classes exist (`src/backend.rs:364-366`).
+  Only these three float classes exist (`src/core/backend.rs:364-366`).
 * `rt_format_drawable` is true for every class that is not sRGB, `RGB10_A2`
-  or integer (`src/backend.rs:569-590`), so the three float classes pass it on
+  or integer (`src/core/backend.rs:569-590`), so the three float classes pass it on
   every GPU.
 
 The set each back end draws today, from its class mapping:
@@ -250,7 +250,7 @@ R11, 8x for the others.
   the query stays as `b9b2ac00` leaves it):
   `es3_formats::Es3Format::storage_here()` is the question a caller asks.
 * sRGB is no longer stored as plain `RGBA8`: `SRGB8`/`SRGB8_ALPHA8` are their
-  own class (`GLES_TEXFMT_SRGB8_A8`, `src/backend.rs`) since `3c433ed2` (merged
+  own class (`GLES_TEXFMT_SRGB8_A8`, `src/core/backend.rs`) since `3c433ed2` (merged
   in `c4dce9125`), decoded by every sampler (`docs/es3/srgb.md`). The 32-bit-float filterability of `R32F`/`RGBA32F` is not
   modelled (it predates the table and is not identifiable from the storage
   class). `RGB5_A1` from `UNSIGNED_INT_2_10_10_10_REV` takes the 10-bit word

@@ -117,7 +117,7 @@ including the sRGB 6-bit one.
 what the build stores (`stored_compressed_formats`):
 
 - PowerVR and GC under ES 3.0: 11 (ETC1 plus the ten).
-- The V3D: 11, since `V3D_SAMPLED_TEXFMTS` (`src/backend.rs`) holds the
+- The V3D: 11, since `V3D_SAMPLED_TEXFMTS` (`src/core/backend.rs`) holds the
   linear and sRGB ETC2 classes (before it a linear ETC2 upload was stored and
   its draw refused as "a texel format the V3D does not sample", and the sRGB
   pair was not stored).

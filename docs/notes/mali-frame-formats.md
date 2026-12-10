@@ -170,7 +170,7 @@ sizes 128..4, a `GL_TEXTURE_CUBE_MAP` of `glTexImage2D(face, 0, GL_RGBA16F, n, n
 quad (`glDrawArrays(GL_TRIANGLES, 0, 6)`), no blend, nothing read back. The
 sweep-1 log has 36 refused draws (6 sizes x 6 faces); nothing else is refused.
 The GL core already hands `GlesDraw.target_format = GLES_SURF_RGBA16F`
-(`src/backend.rs:299`). Only `RGBA16F` is needed for the case; the other
+(`src/core/backend.rs:299`). Only `RGBA16F` is needed for the case; the other
 `GLES_SURF_*` (R16F, R32F, the integers, sRGB8_A8) stay refused.
 
 **Mesa's descriptors** (RGBA16F is a blendable format on v9+:

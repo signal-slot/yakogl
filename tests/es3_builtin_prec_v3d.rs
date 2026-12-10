@@ -13,7 +13,7 @@
 //! check, `link error: fragment output at location 3 ends at 4, beyond the 3
 //! draw buffers` (src/gl/program.rs). The shader executor writes a result
 //! with four columns as four `uvecN` outputs at locations 0..3, and V3D
-//! answers three draw targets (`DRAW_TARGETS`, src/backend.rs). That limit is
+//! answers three draw targets (`DRAW_TARGETS`, src/core/backend.rs). That limit is
 //! plan #368's (the mrt4 work, docs/notes/v3d-refusals.md section G); this
 //! file holds the compiler's side of the same 54 programs so that, once V3D
 //! answers four targets, nothing else stands between them and a Pass:

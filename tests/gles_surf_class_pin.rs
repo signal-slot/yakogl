@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The colour format -> target class and integer layout map, pinned as a
 //! literal table: for every format value 0..=255, `gles_surf_rt_class` and
-//! `gles_surf_int_layout` (src/backend.rs) held against one row.
+//! `gles_surf_int_layout` (src/core/backend.rs) held against one row.
 //!
 //! The GL core's `current_blend_key` (src/gl/draw.rs) and the PowerVR back
 //! end each build the per-target key of one colour attachment from its
@@ -16,7 +16,7 @@
 //! same commit as the two functions move.
 //!
 //! The walk covers every value the `u8` format can hold, not only the
-//! defined ones. Each format src/backend.rs names (`gles_surf_name` not
+//! defined ones. Each format src/core/backend.rs names (`gles_surf_name` not
 //! "unknown": today the constants `GLES_SURF_RGBA8888` ..
 //! `GLES_SURF_R11F_G11F_B10F`, values 0..=29) has exactly one row pinning its
 //! class and its layout (channels, bits a channel, signed, or `None`);
@@ -55,7 +55,7 @@ use yakogl::shaderc::{SHC_RT_F16, SHC_RT_F16X4, SHC_RT_F32, SHC_RT_RGBA8, SHC_RT
 
 /// One pinned row of the map.
 struct Pin {
-    /// The format value, named by its src/backend.rs constant.
+    /// The format value, named by its src/core/backend.rs constant.
     format: u8,
     /// What `gles_surf_rt_class` must answer for it.
     rt_class: u32,
@@ -70,7 +70,7 @@ const fn layout(channels: u8, bits: u8, signed: bool) -> GlesIntLayout {
     GlesIntLayout { channels, bits, signed }
 }
 
-/// The whole map, one row for each colour surface format src/backend.rs
+/// The whole map, one row for each colour surface format src/core/backend.rs
 /// defines, in the order of the format values. What each row says:
 ///
 /// - the integer formats answer the class `SHC_RT_RGBA8` from
@@ -119,7 +119,7 @@ const PINS: &[Pin] = &[
     Pin { format: GLES_SURF_R11F_G11F_B10F, rt_class: SHC_RT_RGBA8, int_layout: None },
 ];
 
-/// Walk 0..=255: every value src/backend.rs names as a colour format is
+/// Walk 0..=255: every value src/core/backend.rs names as a colour format is
 /// pinned exactly once, to the class and layout the two functions answer;
 /// every value it does not name answers the fallback.
 #[test]
@@ -155,7 +155,7 @@ fn pinned_table_is_the_whole_map() {
         } else {
             assert_eq!(
                 pinned_rows, 0,
-                "value {format} has a pinned row but src/backend.rs names no colour format for it"
+                "value {format} has a pinned row but src/core/backend.rs names no colour format for it"
             );
             assert_eq!(
                 gles_surf_rt_class(format),
@@ -172,7 +172,7 @@ fn pinned_table_is_the_whole_map() {
     assert_eq!(
         named_count,
         PINS.len(),
-        "the colour formats src/backend.rs names and the pinned table are not the same set"
+        "the colour formats src/core/backend.rs names and the pinned table are not the same set"
     );
 }
 
@@ -228,5 +228,5 @@ fn no_srgb_format_maps_to_an_integer_layout() {
         );
         assert!(!gles_surf_is_integer(format), "the sRGB colour format {name} ({format}) sits in the integer bracket");
     }
-    assert_eq!(srgb_count, 1, "src/backend.rs must name exactly one sRGB colour format");
+    assert_eq!(srgb_count, 1, "src/core/backend.rs must name exactly one sRGB colour format");
 }

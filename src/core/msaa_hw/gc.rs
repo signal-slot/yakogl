@@ -65,8 +65,8 @@
 use crate::backend::{
     GLES_SURF_RGB565, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888, GLES_TEXFMT_RGB565, GLES_TEXFMT_RGBA8,
 };
-use crate::gl::consts::*;
-use crate::gl::types::GLenum;
+use crate::gl_consts::*;
+use crate::gl_types::GLenum;
 use crate::msaa_store::SampleSize;
 
 /// Samples of a 4x framebuffer object.

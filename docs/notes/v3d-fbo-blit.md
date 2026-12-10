@@ -214,7 +214,7 @@ like the PowerVR's (`pvr_backend_ds_write`, `pvr_backend_stencil_resolve`),
 not a GPU blit.
 
 `YakoglBackend::ds_write(id, plane, src, x, y, w, h, pitch) -> i32`
-(`src/backend.rs:1592`, contract at `:2056-2093`): write a rectangle of the
+(`src/core/backend.rs:1592`, contract at `:2056-2093`): write a rectangle of the
 depth plane (f32 in [0, 1]) or the stencil plane (u8) the back end keeps for
 GL object `id`, rows top-down in the layout `depth_resolve`/`stencil_resolve`
 read; 0 written, 1 "the back end holds nothing for the plane", negative errno;

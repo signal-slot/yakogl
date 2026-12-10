@@ -15,7 +15,7 @@
  * 2. The longest line the core makes (OSAL_LOG_LINE_MAX - 1 bytes) comes out
  *    whole. The 192-byte buffer the Zephyr OSALs had is asserted to cut the
  *    same line, so the case is a real one.
- * 3. The PowerVR depth/stencil refusal line (src/ds_retention.rs, as the
+ * 3. The PowerVR depth/stencil refusal line (src/core/ds_retention.rs, as the
  *    AM62P's Linux harness printed it in batch 81: 201 bytes) comes out
  *    whole, ending in "(GL_OUT_OF_MEMORY)". The old buffer kept 191 bytes,
  *    which end in "(GL_OUT_": the cut line the Zephyr image printed.

@@ -238,7 +238,7 @@ bool v3d_tex_layer_offset(const struct v3d_tex_layout *l, uint32_t level, uint32
  * Z32_FLOAT row, v3dx_format_table.c:152) */
 #define V3D_TEXTURE_DATA_FORMAT_DEPTH_COMP32F 23
 #define V3D_TEXTURE_DATA_FORMAT_R32F  29
-/* the ES 3.0 storage classes (src/backend.rs GLES_TEXFMT_*), each the type
+/* the ES 3.0 storage classes (src/core/backend.rs GLES_TEXFMT_*), each the type
  * of Mesa's row for the same memory layout (v3dx_format_table.c) */
 #define V3D_TEXTURE_DATA_FORMAT_RGBA8_SNORM 5
 #define V3D_TEXTURE_DATA_FORMAT_RGB565      6
@@ -274,7 +274,7 @@ bool v3d_tex_layer_offset(const struct v3d_tex_layout *l, uint32_t level, uint32
 
 /* The source formats a GL ES 2.0 upload can name, with the GL format/type
  * pair and Mesa's pipe format of the same memory layout, then the GL core's
- * ES 3.0 storage classes (src/backend.rs GLES_TEXFMT_*, every one four
+ * ES 3.0 storage classes (src/core/backend.rs GLES_TEXFMT_*, every one four
  * components wide). RGB8, RGBA4 and RGB5_A1 are refused by
  * v3d_tex_format_get (the GL core stores them as RGBA8), and
  * v3d_tex_format_name names each for the refusal. */

@@ -335,7 +335,7 @@ fn array(w: u32, h: u32, layers: u32, levels: u32) -> GlesTextureBind {
     }
 }
 
-/// A 3D texture of RGBA8, `depth` deep (`layers`, src/backend.rs), `levels`
+/// A 3D texture of RGBA8, `depth` deep (`layers`, src/core/backend.rs), `levels`
 /// levels.
 fn vol(w: u32, h: u32, depth: u32, levels: u32) -> GlesTextureBind {
     GlesTextureBind { type_: GLES_TEXTYPE_3D, ..array(w, h, depth, levels) }

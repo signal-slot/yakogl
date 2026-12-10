@@ -141,7 +141,7 @@ non-identity swizzle on an RGBA32 texture is rare, and the cache of
 `w128_var` (`PROG_MAX_W128_VARIANTS`) already bounds variants.
 
 **The composed swizzle for a keyed unit** (computed from the binding, same
-table as the other back ends, `swizzle_source` in `src/backend.rs:983`):
+table as the other back ends, `swizzle_source` in `src/core/backend.rs:983`):
 
 ```
 base[c] = c for c in 0..=2;  base[3] = ONE if t.no_alpha != 0 else 3
@@ -167,13 +167,13 @@ addresses (unchanged).
 
 ## 5. The exact changes
 
-### 5.1 gc-wide128-flip (`src/backend.rs`, `tests/es3_wide128_gc.rs`)
+### 5.1 gc-wide128-flip (`src/core/backend.rs`, `tests/es3_wide128_gc.rs`)
 
 The flip must not make a non-identity swizzle silently wrong. The compiler
 change (5.2) is a separate, later item held by plan #328's files; so the flip
 lands with an **interim guard**, removed by that item:
 
-1. `src/backend.rs`: next to `swizzle_source` add
+1. `src/core/backend.rs`: next to `swizzle_source` add
    ```rust
    /// What a 128-bit (two-plane) binding's look-up returns in each lane:
    /// a lane of the joined (R,G,B,A) 0..=3, 4 zero, 5 one. no_alpha: lane 3
@@ -204,7 +204,7 @@ lands with an **interim guard**, removed by that item:
      ALPHA]` (explicit identity) do not;
    - **no_alpha:** a `GL_RGB32F` texture (`no_alpha = 1`) is not refused and
      keys the same variant as RGBA32F (the interim, because float storage
-     alpha is 1: `src/backend.rs` "missing ones stored as (0,0,0,1)"); a
+     alpha is 1: `src/core/backend.rs` "missing ones stored as (0,0,0,1)"); a
      `GL_RGB32I`/`UI` texture needs the stored alpha to be 1: pin what the
      core stores (the test reads the level texels after `glTexImage2D(...
      GL_RGB_INTEGER ...)`), and if it is 0, either fix `texture_has_no_alpha`

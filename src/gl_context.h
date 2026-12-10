@@ -199,7 +199,7 @@ struct gl_attachment {
 /* Colour attachment points a framebuffer object stores (GLES_MAX_TARGETS,
  * src/backend.h). What the GL reports as GL_MAX_COLOR_ATTACHMENTS and
  * GL_MAX_DRAW_BUFFERS is the back end's count, at most this
- * (src/gl/context.rs max_color_attachments, src/backend.rs DRAW_TARGETS). */
+ * (src/gl/context.rs max_color_attachments, src/core/backend.rs DRAW_TARGETS). */
 #define GL_CAP_COLOR_ATTACHMENTS 4
 
 struct gl_framebuffer {
