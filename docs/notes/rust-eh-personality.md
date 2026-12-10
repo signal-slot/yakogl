@@ -66,8 +66,8 @@ archive (or the toolchain's `compiler_builtins` rlib) with `nm`.
   accepts `rust_eh_personality` or `_R...rust_eh_personality`, and dies if
   there are several), and compiles `capi/eh_personality.c` with
   `-DYAKOGL_EH_PERSONALITY=<that name>`.
-- **The pvr check rows**: in `tools/check.sh`, `pvr_eh_personality_alias`
-  (about line 1915) reads the `_R...rust_eh_personality` symbol off the
+- **The pvr check rows**: in `tools/gate/rows/pvr-rgx.sh` (the script of
+  both rows), `eh_personality_alias` reads the `_R...rust_eh_personality` symbol off the
   `libyakogl_drivers.a` with `nm -u` and prints
   `-Wl,--defsym=<it>=rust_eh_personality`. The `rgxlayer_check` and
   `km_check` rows add it to their `cc` line; the C harnesses
@@ -89,7 +89,7 @@ archive (or the toolchain's `compiler_builtins` rlib) with `nm`.
   target) must use one of the three mechanisms above: rename and forward
   (`capi/assemble.cmake`), define under the name read off the archive
   (`capi/eh_personality.c` with `YAKOGL_EH_PERSONALITY`), or `--defsym`
-  (`pvr_eh_personality_alias`). It must work on both the plain and the
+  (`eh_personality_alias` in `tools/gate/rows/pvr-rgx.sh`). It must work on both the plain and the
   mangled name.
 - A forwarder has to be a real personality (`__gcc_personality_v0`), not an
   empty function: a foreign unwind through a Rust frame calls it, and the
