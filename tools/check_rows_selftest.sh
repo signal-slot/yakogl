@@ -210,6 +210,10 @@ cat > "$blk/t/y/check.rows" <<'EOF2'
 # rows only: the scope is the claim above (two)
 row: gen     y == its generator
 run: no_board_env bash t/y/gen.sh --check
+
+# a zephyr image row: check.sh's ZEPHYR_WS branch runs it
+row: zephyr  y image, -Werror on our C files
+run: zephyr_werror_image some_board t/y y-image -DCONFIG_Y=y
 EOF2
 : > "$blk/t/tool.py"
 : > "$blk/t/x/check.sh"
@@ -218,10 +222,11 @@ git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
 want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
 row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}t/x/check.sh${us}two words${us}--flag
-row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check"
+row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check
+zephyr${us}t/y/check.rows${us}zephyr  y image, -Werror on our C files${us}two${us}${us}${us}${us}${us}zephyr_werror_image${us}some_board${us}t/y${us}y-image${us}-DCONFIG_Y=y"
 got=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
-  ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them"
+  ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them, a zephyr-kind row marked zephyr (check.sh's ZEPHYR_WS branch)"
 else
   bad "--blocks on the stand-in rows"
   diff <(echo "$want" | tr "$us" '|') <(echo "$got" | tr "$us" '|')
@@ -338,6 +343,7 @@ block_refused "a key a row does not have" 'row: tools   z\nrun: true\nreads: z\n
 block_refused "a row without run" 'row: tools   z\n' 't/z/check.rows:1: a row without'
 block_refused "a label without its kind" 'row: z check\nrun: true\n' "t/z/check.rows:1: 'z check' is not a kind padded to eight columns"
 block_refused "a kind not padded to eight columns" 'row: tools z\nrun: true\n' "is not a kind padded to eight columns"
+block_refused "a zephyr kind not padded to eight columns" 'row: zephyr z image\nrun: true\n' "is not a kind padded to eight columns"
 block_refused "a label declared twice" "row: tools   a tool's self-test\nrun: true\n" "is declared a second time"
 block_refused "a command the shell cannot split" "row: tools   z\nrun: echo 'open\n" 't/z/check.rows:2: the command does not split'
 block_refused "a program path that is not tracked" 'row: tools   z\nrun: t/z/missing.sh\n' "t/z/check.rows:2: 't/z/missing.sh' is not a tracked file"
