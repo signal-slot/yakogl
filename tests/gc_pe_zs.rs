@@ -4,6 +4,14 @@
 //! (`DISABLE_ZS`), against Mesa 26.2.1 etnaviv and against today's inline
 //! code in backend.rs `emit_pe_state` for every target with a depth or
 //! stencil attachment.
+// Only the host-test,gpu-vivante,shaderc-online set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(
+    feature = "gpu-vivante",
+    feature = "shaderc-online",
+    not(feature = "report-es2"),
+    not(feature = "precompiled-shaders")
+))]
 
 #[path = "../src/vivante/pe_zs.rs"]
 mod pe_zs;

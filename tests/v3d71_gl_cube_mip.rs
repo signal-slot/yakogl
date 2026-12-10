@@ -16,6 +16,7 @@
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
+#[path = "../src/v3d/tests71/v3d71_clif.rs"]
 mod v3d71_clif;
 mod v3d71_table_rig;
 
