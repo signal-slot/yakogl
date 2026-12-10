@@ -18,7 +18,10 @@
 FUNC_NORETURN void verdin_imx95_reset(const char *why);
 
 /* WDOG3's timeout as armed at boot (verdin_imx95_wdog.c), 0 if the arming
- * refused (the image then resets at once). Any context. */
+ * refused (the image then resets at once). The arming is written at
+ * PRE_KERNEL_1 and confirmed some tens of ms later: a thread with interrupts
+ * on waits for the confirmation; an ISR or a caller with interrupts locked
+ * gets 0 until then. Any context. */
 uint32_t verdin_imx95_wdog_timeout_ms(void);
 
 /* The board layer's last record into the BBM GPRs if it is still pending
@@ -27,10 +30,12 @@ uint32_t verdin_imx95_wdog_timeout_ms(void);
 void verdin_imx95_record_flush(void);
 
 struct yd_wdog32_arm;
-/* WDOG3's arming as it ran at PRE_KERNEL_1 (yakogl_drivers.h struct
- * yd_wdog32_arm: CS and TOVAL as found and as left, whether it was
- * running, the refusal) and its return code (0 armed). For the probes'
- * record; any context after POST_KERNEL. */
+/* WDOG3's arming, started at PRE_KERNEL_1 and confirmed after it
+ * (yakogl_drivers.h struct yd_wdog32_arm: CS and TOVAL as found and as
+ * left, whether it was running, the refusal) and its return code (0 armed,
+ * -EAGAIN not confirmed yet). For the probes' record; a thread with
+ * interrupts on waits for the confirmation, as
+ * verdin_imx95_wdog_timeout_ms(). */
 const struct yd_wdog32_arm *verdin_imx95_wdog_arm(int *rc);
 
 #endif /* YAKOGL_VERDIN_IMX95_H */

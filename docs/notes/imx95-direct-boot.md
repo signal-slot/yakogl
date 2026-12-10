@@ -207,7 +207,7 @@ There are four ways to fill the slot; two are kept.
   nothing bounds. The glue also feeds WDOG3 while the loader runs. Its 60 s
   lifetime then takes a PSCI reset, and `bs2_jump` stops the timers. The
   payload arms WDOG3 again at its own `PRE_KERNEL_1`, now finding it running
-  (`yd_wdog32_arm` reconfigures a running WDOG32; host-tested in
+  (`yd_wdog32_start` reconfigures a running WDOG32; host-tested in
   `ip::wdog32`, not yet seen on the board).
 - (a3) Relinking the image at 0x90200000: rejected. Everything from
   0x93200000 is SPL's heap during the load and OP-TEE's overlay afterwards,
