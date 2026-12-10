@@ -20,6 +20,8 @@ ok() { echo "ok: $*"; nok=$((nok + 1)); }
 bad() { echo "FAIL: $*" >&2; nfail=$((nfail + 1)); }
 
 acc='\b([0-9]{1,3}\.){3}[0-9]{1,3}\b|/dev/''tty|/home''/'
+# A BVNC GPU ID is kept on purpose (it is no address), so the clean check leaves those lines out.
+bvnc_ctx='(bvnc|gpu[ _]id|pvr)[^0-9A-Za-z]{0,4}[0-9]'
 mac='([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}'
 
 # The .in files hold @HOME@ where the home path goes, so no tracked file carries one for the
@@ -44,7 +46,7 @@ for n in "${names[@]}"; do
     python3 -I "$tool" - < "$in" > "$tmp/$n.out"; rc=$?
     if [ $rc -eq 0 ] && cmp -s "$tmp/$n.out" "$want"; then ok "$n: redacted output equals expected"
     else bad "$n: output differs (rc=$rc)"; diff "$want" "$tmp/$n.out" >&2; fi
-    if grep -Eq -- "$acc|$mac" "$tmp/$n.out"; then bad "$n: output still has an address, UART, home or MAC"; else ok "$n: output clean"; fi
+    if grep -viE -- "$bvnc_ctx" "$tmp/$n.out" | grep -Eq -- "$acc|$mac"; then bad "$n: output still has an address, UART, home or MAC"; else ok "$n: output clean"; fi
     python3 -I "$tool" - < "$tmp/$n.out" | cmp -s - "$tmp/$n.out" && ok "$n: idempotent" || bad "$n: second pass changed the output"
     if [ "$(wc -l < "$in")" = "$(wc -l < "$tmp/$n.out")" ]; then ok "$n: line count kept"; else bad "$n: line count changed"; fi
     # in-place mode gives the same bytes
@@ -64,7 +66,10 @@ chk uboot 'bootfile=<home>'
 chk uboot 'TFTP from server <addr>; our IP address is <addr>'
 chk uboot 'Hit any key to stop autoboot:  0'
 chk zephyr 'MAC <mac> link up'
-chk zephyr 'BVNC <addr> fw ready'
+chk zephyr "BVNC 36.53.104"'.796 fw ready'
+chk zephyr "BVNC 33.15.11"'.3 fw ready'
+chk zephyr 'peer <addr> up'
+chk gltest 'GPU server <addr> reset'
 chk zephyr 'rti_arm: fed for 150 s'
 chk deqp 'vulkan-cts-<1.4.6-2>-555-g'
 chk deqp 'Writing <home>'
