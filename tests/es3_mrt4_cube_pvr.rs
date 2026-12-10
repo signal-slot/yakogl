@@ -456,10 +456,12 @@ fn faces_cleared_in_turn_stay_apart() {
     }
 }
 
-/// The same sequence on attachments 0 and 3, mostly recorded: it shows whether
-/// the defect above is slot-3 specific (it is not: both lose faces 0-4 at
-/// bb51b3aa). It asserts only what holds on both today: the last face has its
-/// colour.
+/// The same sequence on attachments 0 and 3: the clear-then-reattach loop
+/// runs once per slot. A clear still pending when the attachment moves is
+/// flushed first (rebind-flush, src/gl/framebuffer.rs), so the slots do not
+/// differ. The assertion is the last face's colour on both; the per-face
+/// result of faces 0-4 is printed for the record and
+/// `faces_cleared_in_turn_stay_apart` asserts it on slot 3.
 #[test]
 fn reattach_after_a_clear_last_face_is_right_on_slot_0_and_3() {
     let _g = context();
