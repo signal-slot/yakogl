@@ -56,7 +56,7 @@ note settles.
 | place | limit | why it is there |
 |---|---|---|
 | `src/shaderc/online/lexer.rs:543` | identifier > 1024 characters: compile error | GLSL ES 3.00 §3.8, a language rule; the only name limit any spec puts on us |
-| `src/shaderc/online/reflect.rs:1154` | row names are copied with `util::set_name` into `ShcUniform.name`: at most 63 characters stored, silently cut (`src/util.rs:201-213`) | the place the long instance name is actually lost |
+| `src/shaderc/online/reflect.rs:1154` | row names are copied with `util::set_name` into `ShcUniform.name`: at most 63 characters stored, silently cut (`src/core/util.rs:201-213`) | the place the long instance name is actually lost |
 | `src/shaderc/mod.rs:719` (`SHC_UNIFORM_NAME_MAX = 64`), `:921`; `include/gles_shaderc.h:128` (whose comment sizes the field from Qt Quick 3D: longest 39), `:144` | the 64-byte field itself | C ABI across the shaderc seam; offsets pinned at `src/abi_layout.rs:126-133` (size 74, `name` at 0) and `src/abi_layout_check.c:135-142` |
 | `src/shaderc/mod.rs:735`, `:750`, `:772`, `:1021`; `include/gles_shaderc.h:89`, `:98`, `:109`, `:193`; pinned `src/abi_layout.rs:104-122` | 32-byte `name` in `ShcVarying`, `ShcAttrib`, `ShcAttribBinding`, `ShcVivIo` | same ABI seam; these names are PAIRED across stages at link, so a cut one is wrong, not just ugly |
 | GC online: `src/shaderc/online/abi.rs:375` (`NAME_MAX = 31`), `:377-379` | io name > 31: `AbiError::NameTooLong` (`:350`) | refuses before the cut |
@@ -81,7 +81,7 @@ team-lead, 2026-09-24). That is the precedent for the whole decision.
 - Queries hand out the **whole** name. `glGetActiveUniform` and
   `glGetActiveUniformBlockName` copy at most `bufSize - 1` bytes plus a NUL,
   and `length` receives the bytes written without the NUL; that is exactly
-  `util::copy_out_str` (`src/util.rs:227-241`, tests `:482-538`), which
+  `util::copy_out_str` (`src/core/util.rs:227-241`, tests `:482-538`), which
   `glGetActiveUniformBlockName` already uses for the full block name
   (`src/gl/program.rs:610-639`). Truncation is the caller's buffer decision,
   taken at the copy — never a reason to store less.
@@ -195,7 +195,7 @@ reference):
   - the whole row name through the truncation edges of the copy-out contract:
     `bufSize` exactly `len + 1` (whole name + NUL, `length == len`), `bufSize 1`
     (empty + NUL, `length 0`), `bufSize 0` / NULL buffer (nothing written,
-    `length 0`) — the `util::copy_out_str` semantics (`src/util.rs:227-241`);
+    `length 0`) — the `util::copy_out_str` semantics (`src/core/util.rs:227-241`);
   - `GL_ACTIVE_UNIFORM_MAX_LENGTH` equals the longest reported name + 1,
     `GL_ACTIVE_UNIFORM_BLOCK_MAX_NAME_LENGTH` equals 13 (`UniformBlock` + NUL),
     and both stay `GL_INVALID_ENUM` under `REPORT_ES2`

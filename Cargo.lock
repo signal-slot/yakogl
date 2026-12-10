@@ -439,6 +439,7 @@ name = "yakogl"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "yakogl-core",
  "yakogl-mali-genxml",
  "yakogl-mali-isa",
 ]
@@ -454,6 +455,10 @@ dependencies = [
  "yakogl",
  "yakogl-gltest-runner",
 ]
+
+[[package]]
+name = "yakogl-core"
+version = "0.1.0"
 
 [[package]]
 name = "yakogl-drivers"

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! PowerVR: the render layer at four colour targets (RC14,
 //! docs/es3-cts-failures.md; plan item pvr-render). `PVR_RENDER_MAX_RT` is 4
-//! in driver/src/pvr_render.h, src/osal/render.rs and
+//! in driver/src/pvr_render.h, src/core/osal_render.rs and
 //! driver/rust/src/gpu/pvr/render.rs; the static end-of-tile PDS program
 //! the firmware runs for every render moves a fourth PBE state only with the
 //! driver's `pvr_render_eot_four_rt` (off by default).

@@ -947,5 +947,5 @@ fn h_pvr_render_max_rt_is_four_in_c_and_in_the_rust_mirror() {
         .find(|l| l.trim_start().starts_with("#define PVR_RENDER_MAX_RT"))
         .expect("the C header defines PVR_RENDER_MAX_RT");
     assert_eq!(line.split_whitespace().nth(2), Some("4"), "{line}");
-    assert_eq!(yakogl::osal::render::PVR_RENDER_MAX_RT, 4, "src/osal/render.rs");
+    assert_eq!(yakogl::osal::render::PVR_RENDER_MAX_RT, 4, "osal::render::PVR_RENDER_MAX_RT");
 }

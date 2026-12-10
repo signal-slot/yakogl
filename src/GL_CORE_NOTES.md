@@ -19,7 +19,7 @@ Portable GL ES 2.0 state machine that records into `struct gl_context`
 |-----------------|----------------|
 | `gl_internal.h`, `gl_context.h` | The C view of the core's internals: the `#[repr(C)]` structs of `gl/context.rs` and the `#[no_mangle]` helpers (object-table lookups, default-surface accessor, render target, per-program GPU cache hooks) for C code that looks inside the library (the on-silicon test suite, the samples' glue). Must be kept in step with the Rust structs (pinned by `abi_layout.rs` / `abi_layout_check.c`, see "Rust conventions"). Not public headers. |
 | `gl/mod.rs`     | Module list and the conventions shared by the modules (see "Rust conventions"). |
-| `gl/types.rs`, `gl/consts.rs`, `gl/egl_consts.rs` | The Khronos scalar types; the GL (`u32`) and EGL (`i32`) tokens, **generated** by `yakogl-tools gl-consts` from the headers under `include/`. |
+| `core/gl_types.rs`, `core/gl_consts.rs`, `gl/egl_consts.rs` | The Khronos scalar types; the GL (`u32`) and EGL (`i32`) tokens, **generated** by `yakogl-tools gl-consts` from the headers under `include/`. |
 | `gl/context.rs`  | Context lifecycle (`gl_context_create`/`gl_context_destroy`), the `gl_ctx` active pointer, `gl_set_error`, default color surface, object lookup helpers. |
 | `gl/buffer.rs`   | `glGenBuffers`/`glBindBuffer`/`glBufferData`/`glBufferSubData`/`glDeleteBuffers`/`glIsBuffer`/`glGetBufferParameteriv`. GPU-resident storage via `g_osal->gpu_alloc`. |
 | `gl/texture.rs`  | `glGenTextures`/`glBindTexture`/`glTexImage2D`/`glTexSubImage2D`/`glCopyTex{,Sub}Image2D`/`glTexParameter{i,f,iv,fv}`/`glGetTexParameter{iv,fv}`/`glIsTexture`/`glActiveTexture`/`glDeleteTextures`. Converts uploads to linear RGBA8888 in GPU mem. |
@@ -737,7 +737,7 @@ Deviations, each logged by name:
 
 - **Single current context** (`gl_ctx`), static storage (the context pool lives in
   `.bss`); no malloc for the context or object tables. The host heap (the platform's
-  `malloc`/`free`, declared in `src/util.rs`) is used only for `glShaderSource`'s
+  `malloc`/`free`, declared in `src/core/util.rs`) is used only for `glShaderSource`'s
   source copy and draw-time staging in `gl/draw.rs`. Object handles are 1-based
   indices; handle 0 is the reserved/invalid GL name.
 - **GL error semantics:** `GlContext::set_error` (C: `gl_set_error_at`) keeps the first error; `glGetError`

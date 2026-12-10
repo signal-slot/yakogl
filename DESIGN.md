@@ -164,7 +164,11 @@ yakogl/
   include/gles_osal.h           platform interface (portability contract)
   include/gles_shaderc.h        shader-backend interface
   include/gles_offline.h        the offline shader table's source texts
-  Cargo.toml  src/lib.rs  src/util.rs          the workspace + the crate `yakogl` (no_std rlib)
+  Cargo.toml  src/lib.rs        the workspace + the crate `yakogl` (no_std rlib)
+  src/core/                     `yakogl-core`, the base every part reads: util.rs (helpers),
+                                gl_consts.rs, gl_types.rs, msaa_store.rs, osal_render.rs;
+                                the library names them util, gl::consts, gl::types,
+                                msaa_store, osal::render
   capi/                         `yakogl-capi`: the staticlib (panic handler) and its
                                 post-processing (assemble.cmake) -> libyakogl.a
   src/gl/{context,buffer,texture,shader,program,state,vertex,vao,draw,framebuffer,egl}.rs
@@ -199,7 +203,7 @@ yakogl/
                                 program, blend, backend, genxml/ (the descriptor packers
                                 generated from Mesa's v10.xml); src/osal/mali.rs its part of
                                 the OSAL contract
-  src/osal/mod.rs               g_osal + osal_set_ops; src/osal/render.rs the kick descriptor types
+  src/osal/mod.rs               g_osal + osal_set_ops; src/core/osal_render.rs the kick descriptor types
   src/osal/{zephyr,zephyr_gc,zephyr_v3d,zephyr_v3d71,zephyr_mali,baremetal,linux}.c the OSALs (C;
                                 zephyr_gc is the GC7000's, zephyr_v3d the V3D 4.2's,
                                 zephyr_v3d71 the V3D 7.1's, zephyr_mali the

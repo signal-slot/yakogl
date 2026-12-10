@@ -276,9 +276,9 @@ next limit after candidate 1 is fixed.
   (`:73`, `:1682-1694`).
 - The EGL vertical-sync loop: interval 0 from glmark2; and the hook is not
   wired on the i.MX8MP, see "The frame path". With interval 1 the weak
-  default's -134 equals -ENOTSUP (`src/util.rs:17-29` reads Zephyr's
+  default's -134 equals -ENOTSUP (`src/core/util.rs:17-29` reads Zephyr's
   numbers in Zephyr builds; host test `zephyr_osal_reads_zephyr_numbers`,
-  `src/util.rs:376-384`), so the loop stops after its first call to the
+  `src/core/util.rs:376-384`), so the loop stops after its first call to the
   hook and does not wait.
 
 ## Comparison with the other drivers

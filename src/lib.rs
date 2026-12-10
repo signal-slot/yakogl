@@ -88,8 +88,7 @@ pub const HOST_TEST: bool = cfg!(feature = "host-test");
 ///    (`gl::texture::NPOT_RESTRICTED`).
 pub const REPORT_ES2: bool = cfg!(feature = "report-es2");
 
-#[macro_use]
-pub mod util;
+pub use yakogl_core::util;
 #[macro_use]
 pub mod osal;
 mod abi_layout;
@@ -105,9 +104,7 @@ pub mod mali;
 /// Each back end's pure 4x multisample framebuffer words (no backend uses
 /// them yet).
 pub mod msaa_hw;
-/// The samples every backend keeps for a multisample colour attachment
-/// between jobs, keyed by the GL object (no backend uses it yet).
-pub mod msaa_store;
+pub use yakogl_core::msaa_store;
 /// The PowerVR BXS-4-64 backend (only in a `gpu-powervr` build).
 pub mod pvr;
 pub mod shaderc;

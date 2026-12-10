@@ -33,7 +33,7 @@
 //!   and turns with the claim.
 //!
 //! The `GL_EXT_color_buffer_float` arm and the `R32F` arm hold: the name is
-//! listed nowhere (it is a constant only, `src/gl/consts.rs`), and `R32F`
+//! listed nowhere (it is a constant only, `src/core/gl_consts.rs`), and `R32F`
 //! is not in a `report-es2` build's advertised storage formats. Those two
 //! are ordinary passing tests; the ignored two flip if the claim ever
 //! leaves the ES 2.0 list. All four `#[test]`s exist in every `report-es2`

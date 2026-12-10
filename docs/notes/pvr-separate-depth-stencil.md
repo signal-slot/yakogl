@@ -86,7 +86,7 @@ if !crate::REPORT_ES2
 
 The extension string list (`src/gl/state.rs`) does not name
 `GL_EXT_separate_depth_stencil`; the only other mention in `src/` is the
-constant `src/gl/consts.rs:1493`.
+constant `src/core/gl_consts.rs:1493`.
 
 **dEQP** (VK-GL-CTS at `93bca01`, the commit `tools/cts/deps.toml` pins;
 the files were read from that commit, **read**):

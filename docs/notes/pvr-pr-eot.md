@@ -104,11 +104,11 @@ Scope: colour only, one PR emit, no tile buffers, no depth/stencil
   (tools/pco_shc/usc_blobs.txt:7, temps 0), `eot2` 8 and `eot3` 12 (:8-9).
   The driver uploads them at init (driver/src/pvr_render.c:479-488) and
   keeps each one's DOUTU `src0` (`eot_doutu_n[n]`), reporting them as
-  `eot_doutu_src0_n` (src/osal/render.rs:45).
+  `eot_doutu_src0_n` (src/core/osal_render.rs:45).
 - **read, the PDS side.** The PDS CODE is one program, generated once for
   the largest count and copied to the fixed heap offset the firmware runs
   (`PVR_RENDER_EOT_PDS_CODE_OFF` 0x80; driver/src/pvr_render.c:572-582;
-  src/osal/render.rs:15). It moves `PVR_RENDER_MAX_RT` (3) pairs by DOUTW
+  src/core/osal_render.rs:15). It moves `PVR_RENDER_MAX_RT` (3) pairs by DOUTW
   into shared registers 2i, 2i+1, then DOUTU
   (driver/src/pvr_pds_pixel_event_gen.c:34-60, Mesa's
   `pvr_pds_generate_pixel_event`, third_party/mesa-26.2.1/.../pds/pvr_pds.c:535-607).

@@ -156,7 +156,7 @@ struct pvr_render_frag_regs {
  * commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is not
  * zero; pds_pr_bgnd is written only at a probe placement
  * (pvr_render_pr_bgnd_placement), not by default. Fixed-width fields with
- * explicit padding (120 bytes), mirrored by src/osal/render.rs and
+ * explicit padding (120 bytes), mirrored by src/core/osal_render.rs and
  * driver/rust/src/gpu/pvr/render.rs. */
 struct pvr_render_frag_pr {
 	/* The SPM colour scratch the PR EOT stores the tiles to and the

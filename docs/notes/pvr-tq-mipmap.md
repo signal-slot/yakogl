@@ -259,7 +259,7 @@ Work, after a go from arm 1 (an estimate):
    primitive block a level), and the background PDS program that runs the
    sampling USC program: Mesa's `pvr_job_transfer.c` is the reference and
    is not vendored (a `third_party/` decision first).
-4. `src/pvr/backend.rs` `mip_chain_gpu` on the TQ, `src/osal/render.rs` and
+4. `src/pvr/backend.rs` `mip_chain_gpu` on the TQ, `src/core/osal_render.rs` and
    `driver/src/pvr_render.*` for the new submit, the fences between render
    and transfer, `src/pvr/backend_tests.rs` rigs.
 5. Board: the capture, arm 2, then glmark2 with pictures against column
@@ -275,7 +275,7 @@ exact"); and the gain itself, which arm 1 bounds before any of this.
 Ownership: every file of steps 2 and 4 is held by another plan while this
 one runs. `src/pvr/backend.rs`, `src/pvr/backend_tests.rs`,
 `src/pvr/internal.rs`, `driver/src/pvr_render.*`, `driver/rust/src/gpu/pvr/**`,
-`src/osal/render.rs`, `tools/check.sh` belong to plan #325 (PowerVR ES 3.0
+`src/core/osal_render.rs`, `tools/check.sh` belong to plan #325 (PowerVR ES 3.0
 host work); `src/pvr/**` (partial render) and `driver/rust/src/gpu/pvr/**`
 also to plan #301. Arm 1 touches `driver/rust/src/gpu/pvr/kick_times.rs`
 and `driver/src/pvr_render.*` (both #325's and #301's) and

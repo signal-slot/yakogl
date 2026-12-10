@@ -48,7 +48,7 @@ knob this one copies).
 | layer | V3D 4.2 | PowerVR BXS-4-64 |
 |---|---|---|
 | GL core (`GL_MAX_DRAW_BUFFERS`, `GL_MAX_COLOR_ATTACHMENTS`, `gl_MaxDrawBuffers`, attachment checks) | reads `backend::draw_targets()`; `tests/es3_mrt_gl.rs` walks four with `HOST_DRAW_TARGETS = 4` | same |
-| job / render layer | four RTs fit: `V3dJobTarget::rts` up to 4 with `rt: [V3dJobRt; 3]` (RT 1-3), `v3d_job_begin` refuses `rts > 4` (`driver/src/v3d/v3d_job.c`), `v3d_job_clear` has `load_rt[3]`, `rgba8_rt[3]`, `clear_rt[4][4]` (`v3d_job.h`) | **three**: `PVR_RENDER_MAX_RT` 3 (`driver/src/pvr_render.h:57`, `src/osal/render.rs:20`, `driver/rust/src/gpu/pvr/render.rs` `MAX_RT`); the EOT programs and the kick's `pbe_word` already reach four (`PVR_RENDER_EOT_MAX_RT` 4) |
+| job / render layer | four RTs fit: `V3dJobTarget::rts` up to 4 with `rt: [V3dJobRt; 3]` (RT 1-3), `v3d_job_begin` refuses `rts > 4` (`driver/src/v3d/v3d_job.c`), `v3d_job_clear` has `load_rt[3]`, `rgba8_rt[3]`, `clear_rt[4][4]` (`v3d_job.h`) | **three**: `PVR_RENDER_MAX_RT` 3 (`driver/src/pvr_render.h:57`, `src/core/osal_render.rs:20`, `driver/rust/src/gpu/pvr/render.rs` `MAX_RT`); the EOT programs and the kick's `pbe_word` already reach four (`PVR_RENDER_EOT_MAX_RT` 4) |
 | shader compiler | writes four TLB colours: `MAX_RTS` 4 (`src/shaderc/online/v3d/prepare.rs`, `FragColor(rt)` guard) | `pco_shc` and the mixed-key compiler place outputs by `src/pvr/mrt_layout.rs` (up to four); `src/target_key.rs` `SHC_MIXED_MAX_TARGETS` is 3 (plan #361's) |
 | back end | `extra_targets` (`src/v3d/backend.rs`) walks up to `GLES_MAX_TARGETS`; clear quad `clear_mrt_source` writes up to `clear_mrt::MAX_RTS` (4) | `PVR_BACKEND_MAX_RT` = `PVR_RENDER_MAX_RT` (`src/pvr/backend.rs`): the draw, the PDS pixel-event data and the emit loop clamp to it |
 | proof | tests stand a job builder in (`tests/es3_four_rt_v3d.rs`); **nothing pins four targets through the recorded job words or the read-back** | nothing |
@@ -226,7 +226,7 @@ carry the count three:
    pvr/render.rs`, written only with the partial-render knob).
 
 **The change** (item `pvr-render`): `PVR_RENDER_MAX_RT` goes **3 → 4** in the
-three places, `driver/src/pvr_render.h:57`, `src/osal/render.rs:20` and
+three places, `driver/src/pvr_render.h:57`, `src/core/osal_render.rs:20` and
 `driver/rust/src/gpu/pvr/render.rs` (`MAX_RT`); `PVR_RENDER_EOT_MAX_RT` was
 already 4 (after it the two are equal, and the comment "one more than a draw
 writes yet" goes). The static PDS CODE, the info words and the arrays then

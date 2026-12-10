@@ -15,7 +15,7 @@ use core::ffi::{c_char, c_void};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 pub mod mali;
-pub mod render;
+pub use yakogl_core::osal_render as render;
 
 /// A chunk of GPU-visible memory (`struct osal_gpu_mem`). `cpu` may be null
 /// if the platform cannot CPU-map it (then use `gpu_write`/`gpu_read`).

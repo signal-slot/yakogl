@@ -30,7 +30,7 @@ not yet emit.
 
 ## (a) Whether the build advertises it, and what dEQP does
 
-- `src/gl/consts.rs` defines `GL_OES_draw_buffers_indexed` and
+- `src/core/gl_consts.rs` defines `GL_OES_draw_buffers_indexed` and
   `GL_EXT_draw_buffers_indexed` (both `0x1`), but those constants come from
   the registry header list; they are not the extension string. The string is
   `ALL_EXTENSION_NAMES` in `src/gl/state.rs` (`extension_listed`), and neither

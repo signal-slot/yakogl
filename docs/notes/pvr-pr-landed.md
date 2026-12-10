@@ -136,7 +136,7 @@ today.
 
 1. **The 3D_PR is no longer always a byte copy: closed in part, two pieces
    open.** Closed: `PvrRenderKick` has the `frag_pr` block (`62b08d4b`:
-   src/osal/render.rs:111-157, driver/src/pvr_render.h:147, render.rs:124
+   src/core/osal_render.rs:111-157, driver/src/pvr_render.h:147, render.rs:124
    with the offset asserts :221-229, test
    `g2_the_frag_pr_block_is_the_last_field_and_fixed_width`). With the knob
    and a filled block the 3D_PR takes the PR PBE words (the whole array) and

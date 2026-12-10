@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-core: the parts of the library that every other part reads and that
+# read nothing of it (docs/notes/crate-split-plan.md, stage 2): the GL tokens
+# and Khronos scalar types, the shared helpers, the multisample store and the
+# PowerVR render service's types. The library takes it in every build and
+# names its modules under their old paths (`util`, `msaa_store`,
+# `gl::consts`, `gl::types`, `osal::render`). no_std outside its own tests.
+[package]
+name = "yakogl-core"
+description = "The shared base of YakoGL: GL tokens and types, helpers, the multisample store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# The Zephyr OSALs' errno numbering (`util::ERRNO`); the library's feature of
+# the same name turns it on.
+osal-zephyr = []

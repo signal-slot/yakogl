@@ -8,11 +8,14 @@
 # runner `yakogl-gltest-runner` (driver/tools/pvrlab/runner, an rlib the
 # archive takes behind `gl-test-runner`). Parts of the library that read
 # nothing else of it are crates of their own, dependencies of `yakogl` named
-# under their old module paths (docs/notes/crate-split-plan.md): the Mali's
-# instruction set `yakogl-mali-isa` (src/shaderc/online/mali/isa) and
-# descriptor packers `yakogl-mali-genxml` (src/mali/genxml), both taken by
-# `gpu-mali`. Their unit tests are not the library's: `cargo test -p <name>`
-# (tools/check.sh, the Mali rows). Host tools join as further members:
+# under their old module paths (docs/notes/crate-split-plan.md): the shared
+# base `yakogl-core` (src/core: the GL tokens and types, the helpers, the
+# multisample store, the PowerVR render service's types), taken by every
+# build, and the Mali's instruction set `yakogl-mali-isa`
+# (src/shaderc/online/mali/isa) and descriptor packers `yakogl-mali-genxml`
+# (src/mali/genxml), both taken by `gpu-mali`. Their unit tests are not the
+# library's: `cargo test -p <name>` (src/core/check.rows; tools/check.sh, the
+# Mali rows). Host tools join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
 # so a plain `cargo build` / `cargo test` / `cargo check` here never builds the
 # archive crate or a host tool; the C builds (CMakeLists.txt, baremetal.mk,
@@ -35,6 +38,7 @@ members = [
     "tools/mali/panthor",
     "src/shaderc/online/mali/isa",
     "src/mali/genxml",
+    "src/core",
 ]
 default-members = ["."]
 resolver = "2"
@@ -71,7 +75,7 @@ default = ["osal-linux"]
 # application calls `osal_set_ops()` before the first GL call. The OSALs are C
 # (src/osal/<name>.c) and are linked by the build system, not by cargo.
 osal-linux = []
-osal-zephyr = []
+osal-zephyr = ["yakogl-core/osal-zephyr"]
 osal-baremetal = []
 # Report OpenGL ES 2.0 instead of ES 3.0: glGetString(GL_VERSION) says
 # "OpenGL ES 2.0", GL_SHADING_LANGUAGE_VERSION "OpenGL ES GLSL ES 1.00", the
@@ -265,6 +269,8 @@ mesa-reference-table = []
 no-shader-table = []
 
 [dependencies]
+# The shared base, in every build (`osal-zephyr` is forwarded to it).
+yakogl-core = { path = "src/core" }
 # The Mali's instruction set and descriptor packers (`gpu-mali`).
 yakogl-mali-isa = { path = "src/shaderc/online/mali/isa", optional = true }
 yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }

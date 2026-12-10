@@ -234,18 +234,36 @@ that only add a manifest and a `lib.rs`.
 
 ### Stage 2: `yakogl-core`, the leaves
 
-- Moves (into `src/core/`, a new directory, `git mv`): `gl/consts.rs`,
-  `gl/types.rs`, `util.rs`, `msaa_store.rs`, `osal/render.rs` (none names
-  anything outside itself today), with `core`'s `lib.rs`. The library
+- Moves (into `src/core/`, a new directory, `git mv`): `gl/consts.rs` to
+  `gl_consts.rs`, `gl/types.rs` to `gl_types.rs`, `util.rs`,
+  `msaa_store.rs`, `osal/render.rs` to `osal_render.rs` (none names
+  anything outside itself), with `core`'s `lib.rs`
+  (`#![cfg_attr(not(test), no_std)]`, and the library's
+  `allow(non_upper_case_globals)` for the extension tokens). The library
   re-exports them under their old paths (`pub use yakogl_core::util;`;
   `gl/mod.rs`'s `pub mod consts;` becomes `pub use yakogl_core::gl_consts
-  as consts;`). `util.rs`'s `#[path]` to driver/rust/src/errno_numbers.rs
-  gains one `../`.
-- `pub`: what the facade's files name of them that is `pub(crate)` today.
-- Features: `osal-zephyr` only (`util::ERRNO`), forwarded.
-- Gate: `core`'s unit tests (few) run in every feature set's whole-suite
-  row's companion (1.6); the scope map gives `src/core/` to every row, as
-  the moved files had.
+  as consts;`, `osal/mod.rs`'s `pub mod render;` `pub use
+  yakogl_core::osal_render as render;`). `util.rs`'s `#[path]` to
+  driver/rust/src/errno_numbers.rs gains one `../`. `yakogl-tools
+  gl-consts` writes `src/core/gl_consts.rs` and `abi-layout` reads
+  `src/core/osal_render.rs`.
+- `pub`: none (the five files had no `pub(crate)` item). Test renames:
+  none; `util::tests::*`, `util::errno_numbers::tests::*` and
+  `msaa_store::tests::*` keep their names and are in `yakogl-core`'s
+  binary instead of the library's.
+- Features: `osal-zephyr` only (`util::ERRNO`), forwarded
+  (`osal-zephyr = ["yakogl-core/osal-zephyr"]`); `yakogl-core` is a
+  dependency of every build, not optional.
+- Gate: `core` reads no GPU feature, so its unit tests do not differ per
+  feature set and run once, in a row of their own (`cargo test -p
+  yakogl-core`, with a clippy row, `src/core/check.rows`) instead of a
+  companion of each whole-suite row; the scope map gives `src/core/` to
+  every row, as the moved files had. `tools/check_live_tests.py` cannot
+  tell the features of a set that names `osal-zephyr` now (an `x/y`
+  entry), which costs nothing today: no test row names it. Stage 3
+  forwards the GPU features the same way and has to teach the tool that
+  `x/y` on a dependency that is not optional turns on no feature of the
+  library.
 - Effect: under 0.1 GiB per rustc; the value is that every later crate can
   depend on `core` and the enums are no longer part of the cycle.
 
