@@ -3050,6 +3050,36 @@ check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), n
 check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
     eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
 
+# reterminal, console file grown by a background writer (the farm's
+# reterminal-console transcript): an old end line in the file before the run
+# must not satisfy it, a new one (CRLF, a chunk repeated, a line split over two
+# appends) must. Same fake-board ssh as the pi5's above.
+mkdir -p "$S/rtb/fw" "$S/rtb/tmp" "$S/rtcon2" "$S/rtstub"
+# the pi5 stub plus the pi4 path's USB-disk check (none)
+sed 's|^\*vcgencmd\*)|*lsblk*) echo 0 ;;\n&|' "$S/p5stub/ssh" > "$S/rtstub/ssh"; chmod +x "$S/rtstub/ssh"
+echo fake-boot-id-1 > "$S/rtb/bootid"
+rtfeed="$S/rtcon2/feed.console"
+printf 'rt-fake login: \r\ndeqp: summary: 1 pass 0 fail (stale, before the run)\r\nverdict=done\r\n' > "$rtfeed"
+env BOARD_HOST=tester@rt-fake.example RETERMINAL_CONSOLE_LOG="$rtfeed" LOCK="$S/rt.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 \
+    RUN_BOUND=60 RETURN_BOUND=30 FAKE_P5="$S/rtb" PATH="$S/rtstub:$PATH" \
+    "$B" cm4 run "$S/img/reterminal.bin" "$S/rtlogs" rtcon > "$S/rt.out" 2>&1 &
+rtpid=$!
+for _ in $(seq 1 300); do grep -qx rebooted "$S/rtb/log" 2>/dev/null && break; kill -0 "$rtpid" 2>/dev/null || break; sleep 0.1; done
+# a still-stale file must not end the run
+sleep 4
+check "reterminal file mode: the old 'deqp: summary:' and 'verdict=done' lines before the run do not end it" \
+    eval 'kill -0 "$rtpid" 2>/dev/null'
+printf 'board: PM watchdog res' >> "$rtfeed"; sleep 1
+printf 'ets\r\nrt: probe line\r\n' >> "$rtfeed"; sleep 1
+printf 'rt: probe line\r\ndeqp: summary: 3 pass 0 fail\r\n' >> "$rtfeed"
+wait "$rtpid"; rtrc=$?
+RT_RD=$(ls -d "$S/rtlogs"/*/ 2>/dev/null | head -1); RT_RD=${RT_RD%/}
+check "reterminal file mode: the new end line ends the run (rc 0, end_seen=1, verdict done), the stale text not read" \
+    eval '[ "$rtrc" = 0 ] && grep -qx "end_seen=1" "$RT_RD/meta.txt" && grep -q "board.sh reterminal rtcon rc=0 verdict=done .*result=legacy:deqp_summary" "$S/rt.out" &&
+          ! grep -aq stale "$RT_RD/console.txt" && grep -aq "^[0-9:]* deqp: summary: 3 pass 0 fail$" "$RT_RD/console.txt" && ! grep -aq "$(printf "\r")" "$RT_RD/console.txt"'
+check "reterminal file mode: firmware put back, nothing unknown sent, no path or host in the output" \
+    eval '[ -z "$(ls -A "$S/rtb/fw")" ] && ! grep -q "^unknown" "$S/rtb/log" && ! grep -rqF "$S/rtcon2" "$S/rt.out" "$RT_RD" && ! grep -rq "rt-fake\|tester@" "$S/rt.out" "$RT_RD"'
+
 echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
 # its own stubs: any of them running is a failure of --dry-run
 mkdir -p "$S/x2u/stub"
