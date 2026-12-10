@@ -1,9 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
-# gate-row: run: tools/check_order_selftest.sh
-# gate-row: scope: tools local
 #
 # Self-test of tools/check.sh's order runs (cargo_test, order_runs; issue
 # #25448): a target of tests/ that a change edits runs again in shuffled
