@@ -59,43 +59,43 @@ Run: glmark2 `22c527cb0556f3a1ac4445aaa52cc532760928d5`, the default benchmark l
 
 ### GPU memory
 
-The V3D carve-out modelled by `src/osal/linux.c` (the Zephyr V3D OSAL's allocator and free rule), settings: `YAKOGL_V3D_CARVEOUT_BYTES=100663296`, `YAKOGL_V3D_TILED_COPIES_BYTES=25165824`. Per entry (one process): the most bytes allocated at once, the carve-out's allocatable bytes, the longest free run at exit, and the allocations refused.
+The V3D carve-out modelled by `src/osal/linux.c` (the Zephyr V3D OSAL's allocator and free rule), settings: `YAKOGL_V3D_CARVEOUT_BYTES=100663296`, `YAKOGL_V3D_TFU=1`, `YAKOGL_V3D_TILED_COPIES_BYTES=25165824`. Per entry (one process): the most bytes allocated at once, the carve-out's allocatable bytes, the longest free run at exit, and the allocations refused.
 
 | # | entry | v3d: high-water, of, longest free at exit, refused |
 |---|---|---|
-| 0 | `build:use-vbo=false` | 17831424, 100134912, 82292480, 0 |
-| 1 | `build:use-vbo=true` | 17831424, 100134912, 84756736, 0 |
-| 2 | `texture:texture-filter=nearest` | 19767296, 100134912, 84758016, 0 |
-| 3 | `texture:texture-filter=linear` | 19767296, 100134912, 84758016, 0 |
-| 4 | `texture:texture-filter=mipmap` | 20119552, 100134912, 84758016, 0 |
-| 5 | `shading:shading=gouraud` | 18348032, 100134912, 84756736, 0 |
-| 6 | `shading:shading=blinn-phong-inf` | 18348032, 100134912, 84758016, 0 |
-| 7 | `shading:shading=phong` | 18348544, 100134912, 84758016, 0 |
-| 8 | `shading:shading=cel` | 18348544, 100134912, 84758016, 0 |
-| 9 | `bump:bump-render=high-poly` | 20770816, 100134912, 84758016, 0 |
-| 10 | `bump:bump-render=normals` | 27134720, 100134912, 84758016, 0 |
-| 11 | `bump:bump-render=height` | 27170304, 100134912, 84758016, 0 |
-| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | 21158912, 100134912, 84758016, 0 |
-| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | 21159168, 100134912, 84758016, 0 |
-| 14 | `pulsar:quads=5:texture=false:light=false` | 17315328, 100134912, 84756224, 0 |
-| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | 29613824, 100134912, 84756992, 0 |
-| 16 | `desktop:windows=4:effect=shadow` | 28782592, 100134912, 84756992, 0 |
-| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | 19619584, 100134912, 84758016, 0 |
-| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | 19619584, 100134912, 84758016, 0 |
-| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | 19619584, 100134912, 84758016, 0 |
-| 20 | `ideas:speed=duration` | 17380096, 100134912, 84758016, 0 |
-| 21 | `jellyfish` | 29829888, 100134912, 84758016, 0 |
-| 22 | `terrain` | 61208576, 100134912, 84758016, 0 |
-| 23 | `shadow` | 40908544, 100134912, 82830080, 0 |
-| 24 | `refract` | 69093376, 100134912, 84758016, 0 |
-| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | 17388032, 100134912, 84758016, 0 |
-| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | 17388544, 100134912, 84758016, 0 |
-| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | 17388544, 100134912, 84758016, 0 |
-| 28 | `function:fragment-steps=5:fragment-complexity=low` | 17388288, 100134912, 84758016, 0 |
-| 29 | `function:fragment-steps=5:fragment-complexity=medium` | 17388544, 100134912, 84758016, 0 |
-| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | 17388544, 100134912, 84758016, 0 |
-| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | 17388544, 100134912, 84758016, 0 |
-| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | 17388544, 100134912, 84758016, 0 |
+| 0 | `build:use-vbo=false` | 22550016, 100134912, 77573888, 0 |
+| 1 | `build:use-vbo=true` | 22550016, 100134912, 80038144, 0 |
+| 2 | `texture:texture-filter=nearest` | 24485632, 100134912, 80039424, 0 |
+| 3 | `texture:texture-filter=linear` | 24485632, 100134912, 80039424, 0 |
+| 4 | `texture:texture-filter=mipmap` | 24837888, 100134912, 80039424, 0 |
+| 5 | `shading:shading=gouraud` | 23066624, 100134912, 80038144, 0 |
+| 6 | `shading:shading=blinn-phong-inf` | 23066368, 100134912, 80039424, 0 |
+| 7 | `shading:shading=phong` | 23066880, 100134912, 80039424, 0 |
+| 8 | `shading:shading=cel` | 23066880, 100134912, 80039424, 0 |
+| 9 | `bump:bump-render=high-poly` | 25489152, 100134912, 80039424, 0 |
+| 10 | `bump:bump-render=normals` | 31853056, 100134912, 80039424, 0 |
+| 11 | `bump:bump-render=height` | 31888640, 100134912, 80039424, 0 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | 25877504, 100134912, 80039424, 0 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | 25877760, 100134912, 80039424, 0 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | 22033664, 100134912, 80037888, 0 |
+| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | 34331392, 100134912, 80038400, 0 |
+| 16 | `desktop:windows=4:effect=shadow` | 33501184, 100134912, 80038400, 0 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | 24337920, 100134912, 80039424, 0 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | 24337920, 100134912, 80039424, 0 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | 24337920, 100134912, 80039424, 0 |
+| 20 | `ideas:speed=duration` | 22097152, 100134912, 80039424, 0 |
+| 21 | `jellyfish` | 34547968, 100134912, 80039424, 0 |
+| 22 | `terrain` | 65922304, 100134912, 80039424, 0 |
+| 23 | `shadow` | 30262272, 100134912, 80036096, 0 |
+| 24 | `refract` | 58446592, 100134912, 80039424, 0 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | 22106624, 100134912, 80039424, 0 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | 22106880, 100134912, 80039424, 0 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | 22107136, 100134912, 80039424, 0 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | 22106880, 100134912, 80039424, 0 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | 22107136, 100134912, 80039424, 0 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | 22107136, 100134912, 80039424, 0 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | 22107136, 100134912, 80039424, 0 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | 22107136, 100134912, 80039424, 0 |
 
 ### Findings
 
@@ -103,25 +103,133 @@ Every GL error (the library's own line, with the entry point), compile or link f
 
 | # | entry | GPU | kind | finding | count |
 |---|---|---|---|---|---|
+| 0 | `build:use-vbo=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 0 | `build:use-vbo=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 0 | `build:use-vbo=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 0 | `build:use-vbo=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 0 | `build:use-vbo=false` | v3d | other | `glmark2-picture: [build] use-vbo=false: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 1 | `build:use-vbo=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 1 | `build:use-vbo=true` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 1 | `build:use-vbo=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 1 | `build:use-vbo=true` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 1 | `build:use-vbo=true` | v3d | other | `glmark2-picture: [build] use-vbo=true: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 2 | `texture:texture-filter=nearest` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1052672 of 25165824 bytes` | 1 |
+| 2 | `texture:texture-filter=nearest` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 2 | `texture:texture-filter=nearest` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 2 | `texture:texture-filter=nearest` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 2 | `texture:texture-filter=nearest` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 2 | `texture:texture-filter=nearest` | v3d | other | `glmark2-picture: [texture] texture-filter=nearest: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 3 | `texture:texture-filter=linear` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1052672 of 25165824 bytes` | 1 |
+| 3 | `texture:texture-filter=linear` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 3 | `texture:texture-filter=linear` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 3 | `texture:texture-filter=linear` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 3 | `texture:texture-filter=linear` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 3 | `texture:texture-filter=linear` | v3d | other | `glmark2-picture: [texture] texture-filter=linear: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 4 | `texture:texture-filter=mipmap` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1404928 of 25165824 bytes` | 1 |
+| 4 | `texture:texture-filter=mipmap` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 4 | `texture:texture-filter=mipmap` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 4 | `texture:texture-filter=mipmap` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 4 | `texture:texture-filter=mipmap` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 4 | `texture:texture-filter=mipmap` | v3d | other | `glmark2-picture: [texture] texture-filter=mipmap: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 5 | `shading:shading=gouraud` | v3d | no such uniform | `yakogl: program <n> has no uniform 'ModelViewMatrix'` | 1 |
+| 5 | `shading:shading=gouraud` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 5 | `shading:shading=gouraud` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 5 | `shading:shading=gouraud` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 5 | `shading:shading=gouraud` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 5 | `shading:shading=gouraud` | v3d | other | `glmark2-picture: [shading] shading=gouraud: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 6 | `shading:shading=blinn-phong-inf` | v3d | no such uniform | `yakogl: program <n> has no uniform 'ModelViewMatrix'` | 1 |
+| 6 | `shading:shading=blinn-phong-inf` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 6 | `shading:shading=blinn-phong-inf` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 6 | `shading:shading=blinn-phong-inf` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 6 | `shading:shading=blinn-phong-inf` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 6 | `shading:shading=blinn-phong-inf` | v3d | other | `glmark2-picture: [shading] shading=blinn-phong-inf: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 7 | `shading:shading=phong` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 7 | `shading:shading=phong` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 7 | `shading:shading=phong` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 7 | `shading:shading=phong` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 7 | `shading:shading=phong` | v3d | other | `glmark2-picture: [shading] shading=phong: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 8 | `shading:shading=cel` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 8 | `shading:shading=cel` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 8 | `shading:shading=cel` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 8 | `shading:shading=cel` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 8 | `shading:shading=cel` | v3d | other | `glmark2-picture: [shading] shading=cel: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 9 | `bump:bump-render=high-poly` | v3d | no such uniform | `yakogl: program <n> has no uniform 'NormalMap'` | 1 |
 | 9 | `bump:bump-render=high-poly` | v3d | no such uniform | `yakogl: program <n> has no uniform 'HeightMap'` | 1 |
+| 9 | `bump:bump-render=high-poly` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 9 | `bump:bump-render=high-poly` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 9 | `bump:bump-render=high-poly` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 9 | `bump:bump-render=high-poly` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 9 | `bump:bump-render=high-poly` | v3d | other | `glmark2-picture: [bump] bump-render=high-poly: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 10 | `bump:bump-render=normals` | v3d | no such uniform | `yakogl: program <n> has no uniform 'HeightMap'` | 1 |
 | 10 | `bump:bump-render=normals` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 4198400 of 25165824 bytes` | 1 |
+| 10 | `bump:bump-render=normals` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 10 | `bump:bump-render=normals` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 10 | `bump:bump-render=normals` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 10 | `bump:bump-render=normals` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 10 | `bump:bump-render=normals` | v3d | other | `glmark2-picture: [bump] bump-render=normals: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 11 | `bump:bump-render=height` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 4198400 of 25165824 bytes` | 1 |
 | 11 | `bump:bump-render=height` | v3d | no such uniform | `yakogl: program <n> has no uniform 'NormalMap'` | 1 |
+| 11 | `bump:bump-render=height` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 11 | `bump:bump-render=height` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 11 | `bump:bump-render=height` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 11 | `bump:bump-render=height` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 11 | `bump:bump-render=height` | v3d | other | `glmark2-picture: [bump] bump-render=height: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1924096 of 25165824 bytes` | 1 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 12 | `effect2d:kernel=0,1,0;1,-4,1;0,1,0;` | v3d | other | `glmark2-picture: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1924096 of 25165824 bytes` | 1 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 13 | `effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;` | v3d | other | `glmark2-picture: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 14 | `pulsar:quads=5:texture=false:light=false` | v3d | other | `glmark2-picture: [pulsar] light=false:quads=5:texture=false: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1924096 of 25165824 bytes` | 1 |
 | 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 4900864 of 25165824 bytes` | 1 |
+| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | other | `yakogl/v3d: a 800x600 render target is sampled from its render image (1920000 bytes, 1 levels): no tiled copy` | 1 |
+| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 6, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 13, level0-back 0, chain-back 0` | 1 |
+| 15 | `desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true` | v3d | other | `glmark2-picture: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 16 | `desktop:windows=4:effect=shadow` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1924096 of 25165824 bytes` | 1 |
 | 16 | `desktop:windows=4:effect=shadow` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 5248000 of 25165824 bytes` | 1 |
+| 16 | `desktop:windows=4:effect=shadow` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 5, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 16 | `desktop:windows=4:effect=shadow` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 4, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 16 | `desktop:windows=4:effect=shadow` | v3d | other | `yakogl/v3d: a 800x600 render target is sampled from its render image (1920000 bytes, 1 levels): no tiled copy` | 1 |
+| 16 | `desktop:windows=4:effect=shadow` | v3d | other | `glmark2-picture: [desktop] effect=shadow:windows=4: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 17 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false` | v3d | other | `glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 18 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false` | v3d | other | `glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 19 | `buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true` | v3d | other | `glmark2-picture: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 20 | `ideas:speed=duration` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 20 | `ideas:speed=duration` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 20 | `ideas:speed=duration` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 20 | `ideas:speed=duration` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 20 | `ideas:speed=duration` | v3d | other | `glmark2-picture: [ideas] speed=duration: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 21 | `jellyfish` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 266240 of 25165824 bytes` | 1 |
 | 21 | `jellyfish` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 532480 of 25165824 bytes` | 1 |
+| 21 | `jellyfish` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 1, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 21 | `jellyfish` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 21 | `jellyfish` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 2, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 21 | `jellyfish` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 21 | `jellyfish` | v3d | other | `glmark2-picture: [jellyfish] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 22 | `terrain` | v3d | no such uniform | `yakogl: program <n> has no uniform 'fogDensity'` | 1 |
 | 22 | `terrain` | v3d | no such uniform | `yakogl: program <n> has no uniform 'fogNear'` | 1 |
 | 22 | `terrain` | v3d | no such uniform | `yakogl: program <n> has no uniform 'fogFar'` | 1 |
@@ -129,17 +237,69 @@ Every GL error (the library's own line, with the entry point), compile or link f
 | 22 | `terrain` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1404928 of 25165824 bytes` | 1 |
 | 22 | `terrain` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 3076096 of 25165824 bytes` | 1 |
 | 22 | `terrain` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 6152192 of 25165824 bytes` | 1 |
-| 22 | `terrain` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 12433408 of 25165824 bytes` | 1 |
-| 23 | `shadow` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 7684096 of 25165824 bytes` | 1 |
+| 22 | `terrain` | v3d | other | `yakogl/v3d: a 800x600 render target is sampled from its render image (2780160 bytes, 10 levels): no tiled copy` | 1 |
+| 22 | `terrain` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 3, r32f 0, first-sample 7, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 22 | `terrain` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 1, level0-back 0, chain-back 0` | 1 |
+| 22 | `terrain` | v3d | other | `glmark2-picture: [terrain] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 23 | `shadow` | v3d | other | `yakogl/v3d: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy` | 1 |
+| 23 | `shadow` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 23 | `shadow` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
 | 23 | `shadow` | v3d | sampler variant | `yakogl/v3d: sampler variants high-water at frame 1: 1 built, 0 refused (a program and key re-link once)` | 1 |
-| 23 | `shadow` | v3d | tiled copy | `yakogl/v3d: a stale tiled copy of 7684096 bytes given back before the job opened (the first; later ones are counted)` | 1 |
+| 23 | `shadow` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 23 | `shadow` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 23 | `shadow` | v3d | other | `glmark2-picture: [shadow] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 | 24 | `refract` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 1052672 of 25165824 bytes` | 1 |
-| 24 | `refract` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 8736768 of 25165824 bytes` | 1 |
-| 24 | `refract` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 19742720 of 25165824 bytes` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: a 1600x1200 depth texture is sampled from its depth buffer (DEPTH24_X8): no CPU resolve, no tiled copy` | 1 |
+| 24 | `refract` | v3d | tiled copy | `yakogl/v3d: tiled copies high-water 12058624 of 25165824 bytes` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 1, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
 | 24 | `refract` | v3d | sampler variant | `yakogl/v3d: sampler variants high-water at frame 1: 1 built, 0 refused (a program and key re-link once)` | 1 |
-| 24 | `refract` | v3d | tiled copy | `yakogl/v3d: a stale tiled copy of 7684096 bytes given back before the job opened (the first; later ones are counted)` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: a 1600x1200 render target is sampled from its render image (11001856 bytes, 11 levels): no tiled copy` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 1, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 24 | `refract` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 1, arena 0, stamp-replaced 0, stale-given-back 0, image-store 2, level0-back 0, chain-back 0` | 1 |
+| 24 | `refract` | v3d | other | `glmark2-picture: [refract] <default>: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 25 | `conditionals:vertex-steps=0:fragment-steps=0` | v3d | other | `glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 26 | `conditionals:vertex-steps=0:fragment-steps=5` | v3d | other | `glmark2-picture: [conditionals] fragment-steps=5:vertex-steps=0: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 27 | `conditionals:vertex-steps=5:fragment-steps=0` | v3d | other | `glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 28 | `function:fragment-steps=5:fragment-complexity=low` | v3d | other | `glmark2-picture: [function] fragment-complexity=low:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 29 | `function:fragment-steps=5:fragment-complexity=medium` | v3d | other | `glmark2-picture: [function] fragment-complexity=medium:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 30 | `loop:vertex-steps=5:fragment-steps=5:fragment-loop=false` | v3d | other | `glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 31 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false` | v3d | other | `glmark2-picture: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 1, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | v3d | other | `yakogl/v3d: other copies at frame 1: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | v3d | other | `yakogl/v3d: tiled copies for draws at frame 3, by reason: plain 0, r32f 0, first-sample 0, cpu-write 0, relayout 0, not-stored 0, no-chain 0, layout 0, depth-refused 0` | 1 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | v3d | other | `yakogl/v3d: other copies at frame 3: upload 0, arena 0, stamp-replaced 0, stale-given-back 0, image-store 0, level0-back 0, chain-back 0` | 1 |
+| 32 | `loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true` | v3d | other | `glmark2-picture: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 7282, crc16q 7282; mean 0 0 0; black yes` | 1 |
 
-Entries with no finding on any GPU: 0, 1, 7, 8, 14, 17, 18, 19, 20, 25, 26, 27, 28, 29, 30, 31, 32.
+Entries with no finding on any GPU: none.
 
 ### Shaders
 
