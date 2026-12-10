@@ -1203,8 +1203,8 @@ is_run_of() {
 
 # redact_dir DIR STRING...: the copies never carry an address. Every IPv4
 # address outside 192.0.2.0/24 becomes 192.0.2.<n> (one n per address, in the
-# order first seen), every MAC 02:00:00:00:00:<nn>, and each STRING (the board's
-# host name, BOARD_HOST's host part) <board-host>. Binary files included (GNU
+# order first seen; the GPU ID is kept, see below), every MAC
+# 02:00:00:00:00:<nn>, and each STRING (the board's host name, BOARD_HOST's host part) <board-host>. Binary files included (GNU
 # sed in the C locale passes NULs through), pictures (*.jpg, the NanoPC-T6
 # runner's screen captures) not: their bytes are pixels, a run of them that
 # looks like an address is none, and a rewrite would break the picture.
@@ -1215,12 +1215,29 @@ redact_dir() {
     for f in "$dir"/*; do [ -f "$f" ] && [ "${f##*/}" != INDEX.txt ] && [ "${f%.jpg}" = "$f" ] && files+=("$f"); done
     [ ${#files[@]} -gt 0 ] || return 0
     redact_words "$dir" "<board-host>" "$@"
+    # PowerVR's GPU ID (BVNC, 36.53.104.796 or 33.15.11.3) has an address's
+    # shape, and the record must say which GPU it ran on. A dotted number with
+    # a part above 255 is no address: the awk below never collects it. The
+    # dotted number right after "BVNC" or "GPU ID" (any case; a separator of
+    # up to four characters, ": " or "=") is the GPU ID, whatever its parts:
+    # $gpuid turns its dots into newlines, which no line read by sed holds
+    # and no address pattern matches, so neither the collection nor the
+    # rewrite sees it; the rewrite turns them back into dots. Only that one
+    # token is kept: any other address on the same line is rewritten.
+    # An address is a run of digits and dots that is exactly four parts of
+    # one to three digits (the run, not a match around it: a match that eats
+    # the space between "10.0.0.1 10.0.0.2" would miss the second address).
+    local gpuid='s/((bvnc|gpu[ _]id)[^0-9A-Za-z.]{0,4})([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})([^0-9.]|$)/\1\3\n\4\n\5\n\6\7/gI'
     while read -r ip; do
         n=$((n + 1))
-        LC_ALL=C sed -i -E "s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
-            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g" "${files[@]}"
-    done < <(LC_ALL=C grep -aohE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)' "${files[@]}" |
-        LC_ALL=C grep -aoE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^192\.0\.2\.' | awk '!seen[$0]++')
+        LC_ALL=C sed -i -E "$gpuid;
+            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
+            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
+            s/\n/./g" "${files[@]}"
+    done < <(LC_ALL=C sed -E "$gpuid" "${files[@]}" |
+        LC_ALL=C grep -aoE '[0-9.]+' | LC_ALL=C grep -xE '([0-9]{1,3}\.){3}[0-9]{1,3}' |
+        grep -v '^192\.0\.2\.' |
+        awk -F. '$1 <= 255 && $2 <= 255 && $3 <= 255 && $4 <= 255 && !seen[$0]++')
     n=0
     while read -r mac; do
         n=$((n + 1))
