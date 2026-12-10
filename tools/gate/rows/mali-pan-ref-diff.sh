@@ -12,4 +12,4 @@
 set -u
 out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-printf '%s\n' "$out" | grep -q '^Ran 11 tests in ' || { echo "pan_ref_diff: not the 11 planned tests"; exit 1; }
+grep -q '^Ran 11 tests in ' <<<"$out" || { echo "pan_ref_diff: not the 11 planned tests"; exit 1; }

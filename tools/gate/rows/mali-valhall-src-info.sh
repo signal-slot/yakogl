@@ -12,4 +12,4 @@
 set -u
 out=$(python3 -I tools/mali/test_valhall_src_info.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-printf '%s\n' "$out" | grep -q '^Ran 7 tests in ' || { echo "valhall_src_info: not the 7 planned tests"; exit 1; }
+grep -q '^Ran 7 tests in ' <<<"$out" || { echo "valhall_src_info: not the 7 planned tests"; exit 1; }

@@ -12,4 +12,4 @@ set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_route_cells.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-printf '%s\n' "$out" | grep -q '^Ran 8 tests in ' || { echo "route_cells: not the 8 planned tests"; exit 1; }
+grep -q '^Ran 8 tests in ' <<<"$out" || { echo "route_cells: not the 8 planned tests"; exit 1; }
