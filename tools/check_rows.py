@@ -99,6 +99,13 @@ in the check.rows file of the directory of what it checks:
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
   row is a gap naming it).
+- `gap-unless:` (a script's header only) a command, plain words without
+  blanks or quotes, that check.sh runs from the top of the checkout as it
+  plans the row: exit 0 and the row is planned; otherwise the row is a gap,
+  its text the command's output (never a pass, and counted as a gap in
+  every plan). The script itself answers it, by convention with
+  `--probe`, so the condition and the gap's text sit beside the row.
+- `quick:` (a script's header only) `no`: the row is not in `--quick`.
 - A line that starts with a blank continues the line above it.
 
 In a tracked script that HEADER_SPECS names (*.sh, *.py; any executable
@@ -130,14 +137,17 @@ in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
     row US <declaring path> US <label> US <scopes> US <uses> US <rowkey> US
-    <needs file> US <needs how> US <command word> US ...
+    <needs file> US <needs how> US <gap-unless words> US <quick> US
+    <command word> US ...
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
 than those, a row without `run:`, a label that is not a kind and a text, a
 label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, and every reason --scopes refuses the claims for. In a script's
+how, a `gap-unless:` or `quick:` in a check.rows file, a `gap-unless:`
+whose words have a blank or whose first word with a `/` is not a tracked
+file, a `quick:` other than `no`, and every reason --scopes refuses the claims for. In a script's
 header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
 a `scope:` that shares no scope with the script's own path (a change of
@@ -184,7 +194,11 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick")
+# the keys only a script's header row has (check.sh does not carry them in
+# a row's definition: a change of the header is a change of the script,
+# which reaches the row by the script's scopes)
+HEADER_ONLY_KEYS = ("gap-unless", "quick")
 US = "\x1f"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
@@ -454,6 +468,13 @@ def row_blocks(files, claims, bad):
                     continue
                 if words and "/" in words[0]:
                     named.add(words[0])
+            if "row" in b and "gap-unless" in b:
+                try:
+                    words = shlex.split(b["gap-unless"][1])
+                except ValueError:
+                    continue
+                if words and "/" in words[0]:
+                    named.add(words[0])
     paths = set(tracked(*sorted(named))) if named else set()
     got, labels = [], {}
     for path, blocks in files.items():
@@ -520,8 +541,34 @@ def row_blocks(files, claims, bad):
                 if not needs or not how:
                     bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
                     continue
-            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how]
-                               + words))
+            other = [k for k in HEADER_ONLY_KEYS if k in b]
+            if other and path not in SCRIPTS:
+                bad.append("%s:%d: '%s:' is a key of a script's header row, not of a check.rows block"
+                           % (path, b[other[0]][0], other[0]))
+                continue
+            gap_unless = ""
+            if "gap-unless" in b:
+                gn, gv = b["gap-unless"]
+                try:
+                    gw = shlex.split(gv)
+                except ValueError as e:
+                    bad.append("%s:%d: the gap-unless command does not split into words: %s" % (path, gn, e))
+                    continue
+                if not gw or any(re.search(r"\s", w) or US in w or not w for w in gw):
+                    bad.append("%s:%d: a gap-unless command is words without blanks or quotes" % (path, gn))
+                    continue
+                if "/" in gw[0] and gw[0] not in paths:
+                    bad.append("%s:%d: '%s' is not a tracked file" % (path, gn, gw[0]))
+                    continue
+                gap_unless = " ".join(gw)
+            quick = ""
+            if "quick" in b:
+                if b["quick"][1] != "no":
+                    bad.append("%s:%d: 'quick:' is 'no' (a row is in --quick unless it says so)" % (path, b["quick"][0]))
+                    continue
+                quick = "no"
+            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how,
+                                gap_unless, quick] + words))
     return got
 
 
