@@ -62,8 +62,8 @@ if grep -qF -- "$want_version" "$tmp/in/TF2a.console.txt" && ! grep -qF -- "$ver
 if grep -qF -- "$clean2" "$tmp/in/TF2a.console.txt"; then ok "clean line kept byte for byte"; else bad "clean line damaged"; fi
 if grep -qxF -- "<uart>" "$tmp/in/sub/misc.txt" && grep -qxF -- "<home>" "$tmp/in/sub/misc.txt"; then
     ok "dir walked, uart and home replaced whole-line"; else bad "misc.txt: $(cat "$tmp/in/sub/misc.txt")"; fi
-if grep -qF -- "BVNC <addr>" "$tmp/in/dirty.tsv" && grep -qxF -- "<addr>" "$tmp/in/dirty.tsv"; then
-    ok "BVNC-style quad replaced per rule b"; else bad "dirty.tsv: $(cat "$tmp/in/dirty.tsv")"; fi
+if grep -qxF -- "$bvnc" "$tmp/in/dirty.tsv" && grep -qxF -- "<addr>" "$tmp/in/dirty.tsv"; then
+    ok "a BVNC GPU ID is kept, a bare address replaced (rule b)"; else bad "dirty.tsv: $(cat "$tmp/in/dirty.tsv")"; fi
 out=$(python3 -I "$tool" "$tmp/in" 2>&1)
 if grep -qF -- "0 rewritten" <<<"$out"; then ok "idempotent (second run rewrites nothing)"; else bad "not idempotent: $out"; fi
 if ! cmp -s "$tmp/in/clean.txt" <(printf '%s\n' "$clean1"); then bad "clean file changed"; else ok "clean file untouched"; fi
@@ -77,7 +77,7 @@ python3 -I "$tool" "$tmp/in" >/dev/null 2>&1
 if cmp -s "$tmp/bin.orig" "$tmp/in/bin.dat"; then ok "binary skipped"; else bad "binary rewritten"; fi
 
 # --- the tool and the acceptance grep agree: grep hits  <=>  the tool changes the file
-samples=("$version_line" "$want_version" "$testnet" "$want_testnet" "$bare_addr" "$bvnc" "$uart"
+samples=("$version_line" "$want_version" "$testnet" "$want_testnet" "$bare_addr" "$uart"
          "$uartdot" "$uartbare" "x/$uart" "/home" "$homepath" "$clean1" "$clean2" "$half" "1.4.6")
 for s in "${samples[@]}"; do
     printf '%s\n' "$s" > "$tmp/eq/s.txt"
@@ -89,9 +89,15 @@ for s in "${samples[@]}"; do
     elif [ $g -ne 0 ] && [ $c -eq 0 ]; then ok "grep and tool agree (clean, kept)"
     else bad "grep/tool differ (grep=$g changed=$c) on a sample"; fi
 done
-for want in "$want_version" "$want_testnet" "BVNC <addr> <addr>" "<uart> <home>" "<addr>"; do
+for want in "$want_version" "$want_testnet" "<addr> <addr>" "<uart> <home>" "<addr>"; do
     if grep -Eq -- "$acc" <<<"$want"; then bad "a redacted form still trips the grep"; else ok "redacted form clean: <...>"; fi
 done
+
+# --- a BVNC GPU ID is no address: an octet above 255, or a BVNC context word, keeps the quad
+b2='33.15.11'""'.3'
+out=$(printf '%s\n' "$bvnc" "BVNC $b2" "gpu_id $b2" "GPU ID: $b2" "GPU at $bare_addr" "$bare_addr BVNC" | python3 -I "$tool")
+want=$(printf '%s\n' "$bvnc" "BVNC $b2" "gpu_id $b2" "GPU ID: $b2" "GPU at <addr>" "<addr> BVNC")
+if [ "$out" = "$want" ]; then ok "BVNC kept, real addresses blanked beside the word GPU"; else bad "bvnc rule: $out"; fi
 
 # --- user@host and the login user name (rules f and g; fake names only)
 un='ali''ce'
