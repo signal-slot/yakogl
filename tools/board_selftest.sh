@@ -1523,6 +1523,11 @@ redact_dir "$S/red" verdin-imx8mp-00000000 pi4
 same "IPv4 -> 192.0.2.n per address, MAC, host name (>= 6 characters, whole word); 192.0.2.x, versions and 'pi4' kept" \
     "$S/red-want.txt" "$S/red/console.txt"
 check "the binary capture is redacted too, NULs kept" eval '[ "$(tr -dc "\\000" < "$S/red/console.raw" | wc -c)" = 2 ] && grep -aq "192.0.2.1" "$S/red/console.raw"'
+printf '%s\n' 'BVNC 36.53.104.796 on rgx' 'GPU ID: 33.15.11.3' 'bvnc=4.40.2.51 ok' 'bound to 10.1.2.3' \
+    'version 300.1.2.3 kept' > "$S/red/gpuid.txt"
+redact_dir "$S/red"
+check "GPU ID (BVNC) kept (a part above 255, or on a BVNC / GPU ID line); another line's address is still rewritten" \
+    eval '[ "$(tr "\n" "|" < "$S/red/gpuid.txt")" = "BVNC 36.53.104.796 on rgx|GPU ID: 33.15.11.3|bvnc=4.40.2.51 ok|bound to 192.0.2.1|version 300.1.2.3 kept|" ]'
 
 BO=0
 echo "== 2b1. one gl_test case run alone is a result (board.sh single_case)"

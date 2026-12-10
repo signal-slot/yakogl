@@ -1203,7 +1203,10 @@ is_run_of() {
 
 # redact_dir DIR STRING...: the copies never carry an address. Every IPv4
 # address outside 192.0.2.0/24 becomes 192.0.2.<n> (one n per address, in the
-# order first seen), every MAC 02:00:00:00:00:<nn>, and each STRING (the board's
+# order first seen; a dotted number with a part above 255 is no address, and
+# nothing on a line naming BVNC or the GPU ID is touched: PowerVR's GPU ID,
+# 36.53.104.796, has an address's shape and the record must say which GPU it
+# ran on), every MAC 02:00:00:00:00:<nn>, and each STRING (the board's
 # host name, BOARD_HOST's host part) <board-host>. Binary files included (GNU
 # sed in the C locale passes NULs through), pictures (*.jpg, the NanoPC-T6
 # runner's screen captures) not: their bytes are pixels, a run of them that
@@ -1217,10 +1220,12 @@ redact_dir() {
     redact_words "$dir" "<board-host>" "$@"
     while read -r ip; do
         n=$((n + 1))
-        LC_ALL=C sed -i -E "s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
-            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g" "${files[@]}"
-    done < <(LC_ALL=C grep -aohE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)' "${files[@]}" |
-        LC_ALL=C grep -aoE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^192\.0\.2\.' | awk '!seen[$0]++')
+        LC_ALL=C sed -i -E "/bvnc|gpu id/I!{s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g;
+            s/(^|[^0-9.])${ip//./\\.}([^0-9]|$)/\\1192.0.2.$n\\2/g}" "${files[@]}"
+    done < <(LC_ALL=C grep -aihv -e bvnc -e 'gpu id' "${files[@]}" |
+        LC_ALL=C grep -aohE '(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)' |
+        LC_ALL=C grep -aoE '([0-9]{1,3}\.){3}[0-9]{1,3}' | grep -v '^192\.0\.2\.' |
+        awk -F. '$1 <= 255 && $2 <= 255 && $3 <= 255 && $4 <= 255 && !seen[$0]++')
     n=0
     while read -r mac; do
         n=$((n + 1))
