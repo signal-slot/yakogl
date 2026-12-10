@@ -342,6 +342,8 @@ entry in the list stops the run (exit 2) with the same message as before.
 
 When the X2 console reaches a lent task machine only through the lease's console tool, the runner's per-entry `console.txt` can hold parts of its neighbours. `tools/cts/x2-console-split.py <capture> <record-dir>` rebuilds each entry's `console.txt` from one continuous capture (cut at the `sysrq: Trigger a crash` jump lines, matched to the runs by `deqp: selector N`; it refuses on a count or selector mismatch and leaves `meta.txt`, `snvs.txt` and `kexec.log` alone). Its self-test is `tools/cts/x2-console-split-selftest.sh`.
 
+`tools/cts/x2-es2-slice.py --commit <40-hex> RECORD_DIR...` writes (or extends) the Armadillo-X2 ES 2.0 regression slice, one `tools/cts/log/<date>-x2-es2-<sha8>/` filled by several sessions' redacted records of one commit; it refuses a wrong commit, a duplicate entry and a planted address, and a refusal writes nothing. Its self-test is `tools/cts/x2-es2-slice-selftest.sh`.
+
 `board-stage.sh x2` takes the sets `common`, `deqp` and `gles3`. `x2 ms4` is
 refused with exit 2 (the 4x multisample tree is the AM62P's), as is any other
 board or set name (the usage line); `imx8mp gles3` and `pi4 gles3` stay
