@@ -70,3 +70,10 @@ run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
 # Host only.
 row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
 run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
+
+# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
+# regression slice, one directory filled by several sessions) on fake session
+# records: write, extend, wrong commit, duplicate entry and a planted address
+# refused, slices.py check on the result. Host only.
+row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
