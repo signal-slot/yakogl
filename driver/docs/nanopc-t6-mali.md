@@ -678,7 +678,7 @@ milestones (Zephyr booted by U-Boot), as on every board.
   glCompileShader time and linked (`shaderc::online::mali::link::link_shaders_mali`),
   glDrawArrays, glReadPixels. The `gpu-mali` backend builds the frame in the
   OSAL's buffers at their GPU VAs and submits it through the Mali OSAL
-  interface (`src/osal/mali.rs`); the panthor development OSAL
+  interface (`src/core/osal/mali.rs`); the panthor development OSAL
   (`tools/mali/panthor/src/osal.rs`) is that interface over panthor. On the
   board, each twice, 0 kernel messages, group state 0, no GPU work lost: red
   2048 / blue 2048 / other 0 / misplaced 0; tri.frag changed to green before

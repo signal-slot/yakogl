@@ -48,7 +48,7 @@ pub fn refusal(d: &GlesDraw) -> Option<Refusal> {
 /// The draws whose GL state is legal but that this backend cannot render
 /// yet. The backend refuses them with `-ENOTSUP`, not `-EINVAL`. `-EINVAL`
 /// says the draw table is malformed or the core has a bug; `-ENOTSUP` says
-/// the backend has a gap (src/backend.rs `draw`, its return contract).
+/// the backend has a gap (src/core/backend.rs `draw`, its return contract).
 /// Checked after [`refusal`].
 pub fn unsupported(d: &GlesDraw) -> Option<Refusal> {
     /* Alpha-to-coverage (ES 2.0.25 4.1.3) on a 4x target. The V3D 4.2 has

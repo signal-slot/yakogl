@@ -11,10 +11,9 @@ use super::cmd::GcCmd;
 
 /* GPU limits of the i.MX8MP's GC7000UL, from the hardware database entry
  * (model 0x7000, revision 0x6204, product 0x70003). */
-pub const GC_MAX_VERTEX_ELEMENTS: usize = super::profile::ACTIVE.streams as usize;
+pub use yakogl_core::gpu::vivante::GC_MAX_VERTEX_ELEMENTS;
 pub const GC_MAX_VARYINGS: usize = super::profile::ACTIVE.varyings as usize;
-/// Per stage; the two stages share one array.
-pub const GC_MAX_SAMPLERS: usize = 16;
+pub use yakogl_core::gpu::vivante::GC_MAX_SAMPLERS;
 /// The constant register file in dwords: 320 vec4 registers
 /// ([`super::regs::GC_NUM_CONSTANTS`], hwdb NumberOfConstants 0x140) hold
 /// both stages, the vertex stage's first. One stage may take more than 256

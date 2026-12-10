@@ -11,7 +11,7 @@ Plan #400, item `cause-swizzle`. Investigation only: no file under `src/`,
 `tests/` or `tools/` changed, and nothing ran on a board. Checked at
 origin/main `e382b06b35cc` (2026-11-29); the 83-case host run of section 4.1
 was made at `7183f6713b44` (2026-11-28), and no file under `src/gl/`,
-`src/pvr/` or `src/backend.rs` differs between the two commits.
+`src/pvr/` or `src/core/backend.rs` differs between the two commits.
 
 **Verdict: fixed.** All 83 mustpass cases of
 `dEQP-GLES3.functional.texture.swizzle.*` are expected to pass at the tip.
@@ -75,7 +75,7 @@ and of the tip:
 - `src/pvr/backend.rs` `compose_tex_swizzle` (`:6860`), called once for
   every format arm of `build_tex_desc_lod` (`:7009`): component k of the
   descriptor's `swiz` is the format's own `swiz` entry of the channel the
-  bind names (`backend::swizzle_source`, `src/backend.rs:1164`), or the
+  bind names (`backend::swizzle_source`, `src/core/backend.rs:1164`), or the
   TPU's `SRC_ZERO` / `SRC_ONE`. This is how Mesa composes a view's swizzle
   with the format's (`pvr_get_hw_swizzle`).
 - The formats of section 1 on the PowerVR: GL_RGBA8, GL_RGB8, GL_RG8 and
@@ -102,7 +102,7 @@ the PowerVR draw binds and model the NEAREST fetch from them.
 - A scratch test (not committed; built on the stand-in back end of
   `tests/pvr_texsize_base_level.rs`), run at `7183f6713b44` and not run
   again at `e382b06b35cc` (the code it goes through, `src/gl/`, `src/pvr/`
-  and `src/backend.rs`, is byte-identical at both), ran each of the 83 cases
+  and `src/core/backend.rs`, is byte-identical at both), ran each of the 83 cases
   through the GL API: `glTexImage2D` with the case's internal format, format and type on an
   8x8 texture whose four source channels differ in every texel and are never
   0 or 255, the case's filters, wraps and four swizzle parameters, one quad

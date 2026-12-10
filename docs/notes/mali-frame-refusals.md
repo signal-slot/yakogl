@@ -230,7 +230,7 @@ or resource tables.
   `(d.occlusion_query != 0, NOT_BUILT_QUERY)` row of `check()`; fill `query_begin`/`query_end`/`query_result` (`:2366-2368`).
   `begin` zeroes a per-handle block of persistent GPU memory (64 handles,
   `GLES_QUERY_HANDLES`), `result` sums the block (the contract wants the
-  samples, or any non-zero value). `OsalMaliGpu` (`src/osal/mali.rs:35-44`) has
+  samples, or any non-zero value). `OsalMaliGpu` (`src/core/osal/mali.rs:35-44`) has
   no `shader_present`: either extend the query, or size every block for the 64
   possible core ids (512 bytes) and sum all of it; a block the hardware does
   not touch stays zero.
@@ -958,7 +958,7 @@ Attribute and Buffer bytes found in the descriptor arena and the registers
 read off the stream up to RUN_IDVS. Line numbers are at this note's commit.
 
 *The path the board runs today.* `max_instance_divisor` is 0
-(`src/mali/backend.rs:3114`), read as 1 (`src/backend.rs:1948-1950`), so
+(`src/mali/backend.rs:3114`), read as 1 (`src/core/backend.rs:1948-1950`), so
 `draw_instanced` (`src/gl/draw.rs:4879-4957`, the check at `:4904-4911`) does not hand the divisor-2
 draw over: it draws each instance on its own (4 draws of 1 instance), with
 `offs` and `icol` disabled and their element for that instance as the

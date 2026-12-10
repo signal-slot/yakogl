@@ -44,12 +44,12 @@ pub struct ChipProfile {
     /// `gcFEATURE_VALUE_TempRegisters`.
     pub temp_registers: u32,
     /// `gcFEATURE_VALUE_NumberOfConstants`, vec4 registers of both stages
-    /// ([`super::regs::GC_NUM_CONSTANTS`]).
+    /// ([`super::GC_NUM_CONSTANTS`]).
     pub constants: u32,
-    /// `gcFEATURE_VALUE_VaryingCount` ([`super::state::GC_MAX_VARYINGS`]).
+    /// `gcFEATURE_VALUE_VaryingCount` (`vivante::state::GC_MAX_VARYINGS`).
     pub varyings: u32,
     /// `gcFEATURE_VALUE_Streams` (the GL core's `MAX_VERTEX_ATTRIBS`,
-    /// [`super::state::GC_MAX_VERTEX_ELEMENTS`]).
+    /// [`super::GC_MAX_VERTEX_ELEMENTS`]).
     pub streams: u32,
     /// `gcFEATURE_VALUE_NumPixelPipes`.
     pub pixel_pipes: u32,
@@ -59,7 +59,7 @@ pub struct ChipProfile {
     pub threads: u32,
 
     /// `gcFEATURE_BIT_REG_NonPowerOfTwo`: the texture unit samples an NPOT
-    /// texture with any wrap mode ([`super::backend::NON_POWER_OF_TWO`]).
+    /// texture with any wrap mode ([`super::NON_POWER_OF_TWO`]).
     pub non_power_of_two: bool,
     /// `gcFEATURE_BIT_WIDELINE_TRIANGLE_EMU`: wide lines are drawn as
     /// triangles by the driver, so Mesa reports a line width of 1.0 at most

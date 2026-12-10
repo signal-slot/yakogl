@@ -101,7 +101,7 @@ GPU_TIME = re.compile(r"^gm2: gpu-time (\w+) " + " ".join(r"%s=(\d+),(\d+)" % p 
 GL_FRAMES = re.compile(r"^gm2: gl-frames swaps=(\d+) counted=(\d+) wall_ns=(\d+) cpu_ns=(\d+) gl_wall_ns=(\d+)"
                        r"(?: gpu_jobs=(\d+) gpu_ns=(\d+))?$")
 # shim.c's per-step laps of a draw over the counted frames; the step names in
-# src/draw_steps.rs Step order (the library's own, nothing else prints them);
+# src/core/draw_steps.rs Step order (the library's own, nothing else prints them);
 # 12 is the STEPS == 12 assert there
 DRAW_STEPS = re.compile(r"^gm2: draw-steps counted=(\d+) scopes=(\d+) untimed=(\d+) ns=(\d+(?:,\d+){11})$")
 STEP_NAMES = ("GlProgram", "GlUniforms", "GlAttribs", "GlTextures", "GlState", "GcRest", "GcDs",
@@ -407,7 +407,7 @@ def draw_steps_section(d):
     if not total and d["untimed"]:
         return ["", "Draw steps: the clock was refused (GM2_NOCLK=1 or no clock): %d laps over %d draws "
                 "untimed, not measured, not zero." % (d["untimed"], d["scopes"])]
-    o = ["", "Draw steps (src/draw_steps.rs laps over the counted frames): %d timed draws, %.1f a frame; "
+    o = ["", "Draw steps (src/core/draw_steps.rs laps over the counted frames): %d timed draws, %.1f a frame; "
          "%.3f us a draw in all." % (d["scopes"], d["scopes"] / d["counted"], total / d["scopes"] / us)]
     if d["untimed"]:
         o += ["", "%d laps could not read the clock (%.1f a draw): not measured, not zero."

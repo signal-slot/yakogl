@@ -30,7 +30,7 @@
 //! across block edges and the mip selection are board results (the
 //! texture.wrap / texture.format dEQP rows). `etnaviv_format.c` is not
 //! vendored under third_party/; its rows are cited by line as the
-//! `GC_SAMPLED_TEXFMTS` doc comment (src/backend.rs) and
+//! `GC_SAMPLED_TEXFMTS` doc comment (src/core/backend.rs) and
 //! docs/es3/gc-formats.md cite them. Only the two sRGB classes are in
 //! `GC_SAMPLED_TEXFMTS`; the linear pair is stored everywhere and draws
 //! without a mask bit.

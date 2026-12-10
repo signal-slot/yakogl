@@ -116,11 +116,27 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("wants_osal without them", "wants_osal" in empty_of(root, "a", default=False), True)
     # cannot tell: every target is built
     check("a feature Cargo.toml lacks", empty_of(root, "a,nosuch"), [])
-    check("a dependency's feature", empty_of(tree(tmp, MANIFEST + 'dep = ["x/y"]\n'), "dep"), [])
+    check("a dependency's feature, no [dependencies]", empty_of(tree(tmp, MANIFEST + 'dep = ["x/y"]\n'), "dep"), [])
     check("an optional dependency's", empty_of(tree(tmp, MANIFEST + 'dep = ["x?/y"]\n'), "dep"), [])
-    # `dep:x` turns on a dependency and no feature: `dep` is `a` and nothing else
-    check("a feature that turns on a dependency",
-          sorted(empty_of(tree(tmp, MANIFEST + 'dep = ["a", "dep:x"]\n'), "dep")), sorted(empty_of(root, "a")))
+    # `x/y` on a dependency every build has turns on no feature here: `dep`
+    # is `a` and nothing else, whichever way the dependency is written
+    for spec in ('x = "1"', 'x = { path = "x" }', 'x = { path = "x", optional = false }'):
+        root_dep = tree(tmp, MANIFEST + 'dep = ["a", "x/y"]\n[dependencies]\n' + spec + '\n')
+        check("a feature of a dependency that is not optional (%s)" % spec,
+              sorted(empty_of(root_dep, "dep")), sorted(empty_of(root, "a")))
+    # on an optional one it also turns the dependency on: cannot be told
+    check("a feature of an optional dependency",
+          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "x/y"]\n[dependencies]\nx = { path = "x", optional = true }\n'),
+                   "dep"), [])
+    check("`x?/y` on a dependency that is not optional",
+          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "x?/y"]\n[dependencies]\nx = "1"\n'), "dep"), [])
+    check("a feature of a dependency [dependencies] lacks",
+          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "z/y"]\n[dependencies]\nx = "1"\n'), "dep"), [])
+    # the dependency's feature is not this package's feature of that name:
+    # `x/b` leaves `b` off
+    check("a dependency's feature named as one of this package",
+          sorted(empty_of(tree(tmp, MANIFEST + 'xb = ["x/b"]\n[dependencies]\nx = "1"\n'), "xb")),
+          sorted(empty_of(root, "")))
     check("no Cargo.toml", empty_of(tree(tmp, "not toml ["), "a"), [])
     check("a [[test]] table", empty_of(tree(tmp, MANIFEST + '[[test]]\nname = "t"\n'), "a"), [])
     check("a [[bin]] table", empty_of(tree(tmp, MANIFEST + '[[bin]]\nname = "t"\n'), "a"), [])

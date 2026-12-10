@@ -1018,7 +1018,7 @@ int yd_t6_submit(uintptr_t cru, uintptr_t pmu, uintptr_t spi2, uintptr_t qos, ui
 
 /* The Zephyr Mali OSAL's logic (board::nanopc_t6_osal; the C side is
  * src/osal/zephyr_mali.c): one group with one stream, started once by
- * yd_t6_osal_up, then the OSAL ops of src/osal/mali.rs. The group VM's four
+ * yd_t6_osal_up, then the OSAL ops of src/core/osal/mali.rs. The group VM's four
  * regions, each backed by one struct yd_t6_fw_backing of mem (uncached for
  * the CPU): the ring and the sync object's page, the heap's pool (its first
  * slot is HEAP_SET's operand), its chunks (whole 2 MiB chunks,
@@ -1088,7 +1088,7 @@ struct osal_mali_heap;
  * record up to the start, z1 Z1's whole record as yd_t6_fw_up's), -EINVAL for a bad argument or a firmware that
  * does not parse or fit mem->fw. delay_us is kept for the later waits. The
  * other calls are the OSAL ops (one thread, after yd_t6_osal_up): their
- * results are those src/osal/mali.rs and include/gles_osal.h give. */
+ * results are those src/core/osal/mali.rs and include/gles_osal.h give. */
 int yd_t6_osal_up(uintptr_t cru, uintptr_t pmu, uintptr_t spi2, uintptr_t qos, uintptr_t gpu,
 		  size_t gpu_len, const void *blob, size_t blob_len, uint32_t timer_hz,
 		  const struct yd_t6_osal_mem *mem, int (*clean)(uintptr_t addr, size_t len),

@@ -52,7 +52,7 @@ already used (:1668-1673), which yakogl already handles by giving the TLB
 clear a job of its own (`draw_call`: flush when `j.draws > 0`).
 
 Cases, for an integer RT 0 (`gles_surf_is_integer`, `GLES_SURF_R8I` ..
-`GLES_SURF_RGB10_A2UI`, `src/backend.rs:345-346`):
+`GLES_SURF_RGB10_A2UI`, `src/core/backend.rs:345-346`):
 
 | clear | today | after |
 |---|---|---|
@@ -73,7 +73,7 @@ is a whole-channel clear and stays the TLB's. `colour_needs_quad` compares
 with `0xf`, and `tests/v3d_clear.rs: colour_needs_quad_is_the_tlb_decision`
 pins that for RGBA8. The proposal is to leave `colour_needs_quad` alone and
 add the format-aware test for integer targets only (`channels` from
-`GlesIntLayout`, `src/backend.rs:373`): it keeps RGBA8 byte for byte, and an
+`GlesIntLayout`, `src/core/backend.rs:373`): it keeps RGBA8 byte for byte, and an
 `R32I` target with a mask of R alone then costs no quad. It is an
 optimisation, not a need: with it absent the quad still gives the right
 pixels (the masked-off channels do not exist). Pin whichever is chosen.

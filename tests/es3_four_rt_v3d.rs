@@ -5,7 +5,7 @@
 //! stood in for (the harness of tests/es3_int_rt_v3d.rs `gl_api`) and the
 //! tile rule taken from the real driver/src/v3d/v3d_frame.c.
 //!
-//! `backend::DRAW_TARGETS` is 3 for the V3D (src/backend.rs, RC14), so the
+//! `backend::DRAW_TARGETS` is 3 for the V3D (src/core/backend.rs, RC14), so the
 //! GL core reports GL_MAX_DRAW_BUFFERS = GL_MAX_COLOR_ATTACHMENTS = 3 and
 //! refuses a fourth attachment before the back end sees it. The V3D side
 //! walks up to `GLES_MAX_TARGETS` = 4 (`extra_targets`, `Target::rts`,
@@ -25,7 +25,7 @@
 //!   different sizes (docs/notes/v3d-mrt-sizes.md), not by their count.
 //!
 //! So nothing in `src/v3d` refuses a four-target draw. What blocks
-//! DRAW_TARGETS = 4 for the V3D is the constant itself (src/backend.rs, 3 in
+//! DRAW_TARGETS = 4 for the V3D is the constant itself (src/core/backend.rs, 3 in
 //! its V3D arm, "no board has drawn four").
 //! The tests pin the GL core's three-target limit (the build as it is), the
 //! job a draw of three attachments makes (rts, the fragment program's
@@ -860,7 +860,7 @@ mod gl_api {
     /// limits 4, a fourth attachment accepted, and the draw of the job above
     /// (rts 4, rt_mask 0b1111, the 4-RT tile 32x32).
     #[test]
-    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/backend.rs, RC14); plan item for src/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
+    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/core/backend.rs, RC14); plan item for src/core/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
     fn four_attachments_in_the_build() {
         let _g = rig();
         as_built();
@@ -871,7 +871,7 @@ mod gl_api {
 
     /// The same with mixed classes and a 128-bpp target: the 16x16 tile.
     #[test]
-    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/backend.rs, RC14); plan item for src/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
+    #[ignore = "DRAW_TARGETS is 3 for the V3D (src/core/backend.rs, RC14); plan item for src/core/backend.rs (docs/notes/v3d-fragment-out.md piece 4)"]
     fn four_mixed_attachments_in_the_build() {
         let _g = rig();
         as_built();

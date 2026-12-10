@@ -75,7 +75,7 @@ cache's `mesa-pan`, same tag). Paths below are relative to Mesa's `src/`.
 ## 1. What the GL core hands the back end
 
 A glClear or glClearBuffer* becomes one `GlesDraw` with `index_count` 0, or is
-fused into the next draw. The fields, `src/backend.rs` (`GlesDraw`):
+fused into the next draw. The fields, `src/core/backend.rs` (`GlesDraw`):
 
 | field | line | meaning for a clear |
 |---|---|---|

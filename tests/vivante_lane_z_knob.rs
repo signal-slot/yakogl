@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The lane-z literal knob's C setter (src/vivante/knobs_lane_z.rs,
+//! The lane-z literal knob's C setter (src/core/gpu/vivante/knobs_lane_z.rs,
 //! `gc_debug_set_lane_z_literals`, plan #426): it returns the previous mode,
 //! each mode gives its placement of the float literals, an unknown mode and
 //! 0 give the built profile's. What a compile does under each mode is

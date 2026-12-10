@@ -89,7 +89,7 @@ capability-off state, because #339's code part has not landed:
 - What main has of #339 is the design (`docs/notes/es3-msaa-renderbuffers.md`),
   the pure rules (`src/gl/msaa.rs`, "not wired yet") and the `es3_msaa_*`
   pins. `YakoglBackend` has no `max_samples` field and `Cargo.toml` has no
-  `msaa-fbo` feature at this commit (`grep max_samples src/backend.rs`: none).
+  `msaa-fbo` feature at this commit (`grep max_samples src/core/backend.rs`: none).
 
 How c4 ("no `shaders.derivate` case log contains a framebuffer-incomplete
 failure on the host for any GPU") is met: **only by #339's items**
@@ -109,9 +109,9 @@ name, after the framebuffer is complete:
 - `refuse_undrawable_targets` returns `GL_INVALID_OPERATION` for a target
   whose surface `backend::rt_format_drawable` says the back end cannot render
   (`src/gl/draw.rs:2442`, called at `:2775` and `:3697`; the predicate is
-  `src/backend.rs:559-580`).
+  `src/core/backend.rs:559-580`).
 - The integer surfaces a back end renders are `INTEGER_RT_FORMATS`
-  (`src/backend.rs:513-530`). PowerVR and V3D have all 19, so RGBA32UI draws.
+  (`src/core/backend.rs:513-530`). PowerVR and V3D have all 19, so RGBA32UI draws.
   The GC7000UL has 17: RGBA32I and RGBA32UI are `GC_INT_RT_128BPP`
   (`src/vivante/backend.rs:359`, "a hardware limit"). The Mali has 0
   (`src/mali/backend.rs:102`).
@@ -171,7 +171,7 @@ table; the tree is `mesa-pan/mesa-26.2.1` in the deps cache) against ours.
 
 | GPU | Mesa: renders | ours today | to render RGBA32F / RG32F |
 |---|---|---|---|
-| PowerVR BXS-4-64 (AM62P) | all of R16F, RG16F, RGBA16F, R32F, RG32F, RGBA32F: `src/imagination/vulkan/pvr_arch_formats.c` `pvr_pbe_format_table` (line 195), rows at lines 245 (RGBA16F), 248 (R32F), 251 (RG32F), 257 (RGBA32F). Blendable per item `float-caps-pvr` (not re-read here) | RGBA16F (with RGB16F, RG16F as it), R16F, R32F surfaces (`src/pvr/backend.rs:1654`, `:3649`). No RG32F, RGBA32F surface; an RGBA32F texture is stored as halves (`TEXF_RGBA32F` is sampled for shadow compare only, `src/pvr/backend.rs:1240`) | medium-large: new 32-bit RG and RGBA surfaces, four-dword outputs, 32-bit texture storage; `src/pvr/**`, `src/shaderc/online/powervr/**`, `src/backend.rs`, `src/gl/framebuffer.rs`. First verify the R32F PBE source format (we say F16 per channel, Mesa F32, `pvr_arch_formats.c` line 248) |
+| PowerVR BXS-4-64 (AM62P) | all of R16F, RG16F, RGBA16F, R32F, RG32F, RGBA32F: `src/imagination/vulkan/pvr_arch_formats.c` `pvr_pbe_format_table` (line 195), rows at lines 245 (RGBA16F), 248 (R32F), 251 (RG32F), 257 (RGBA32F). Blendable per item `float-caps-pvr` (not re-read here) | RGBA16F (with RGB16F, RG16F as it), R16F, R32F surfaces (`src/pvr/backend.rs:1654`, `:3649`). No RG32F, RGBA32F surface; an RGBA32F texture is stored as halves (`TEXF_RGBA32F` is sampled for shadow compare only, `src/pvr/backend.rs:1240`) | medium-large: new 32-bit RG and RGBA surfaces, four-dword outputs, 32-bit texture storage; `src/pvr/**`, `src/shaderc/online/powervr/**`, `src/core/backend.rs`, `src/gl/framebuffer.rs`. First verify the R32F PBE source format (we say F16 per channel, Mesa F32, `pvr_arch_formats.c` line 248) |
 | V3D 4.2 (Pi 4) | R16F, R32F, RG16F, RG32F, RGBA16F, RGBA32F: `src/gallium/drivers/v3d/v3dx_format_table.c` lines 90-101; RGBA32F uses the 128-bpp internal format (`V3D_INTERNAL_BPP_128`); vertex-format list `v3d_screen.c` lines 432-447 | rows RGBA16F, R16F, R32F only (`src/v3d/state.rs:469-471`, `rt_format`); no RG32F, RGBA32F row though the file already names the 128-bpp class (`B128`, `:437`) | small-medium: a 128-bpp tile buffer row, 32-bit TLB writes in the compiler; `src/v3d/**` (plan #330) |
 | GC7000UL (i.MX8MP) | RGBA32F as the emulated `G32R32F` two-plane format: `src/gallium/drivers/etnaviv/etnaviv_format.c` line 233 | R32F (`GC_PE_FORMAT_R32F`) and RGBA16F (`src/vivante/backend.rs:319-321`); RG32F and RGBA32F not rendered | the full two-plane path of `docs/notes/gc-128bit-render-targets.md`, board first; `src/vivante/**` (#328, #333, #335), `src/gl/framebuffer.rs`, `src/gl/draw.rs` (#335, #339) |
 
@@ -235,7 +235,7 @@ back-end work of #325, #330 and #335, not of this plan.
   RGBA32F, GC7000UL RGBA32F, RG32F, plus R11F_G11F_B10F everywhere
   (nothing renders it; Mesa has the V3D and PowerVR formats, ours does not).
   Also `fbo.msaa` float rows, which wait for #339.
-- Files: `src/gl/state.rs` (extension), `src/backend.rs`/`backend.h`/
+- Files: `src/gl/state.rs` (extension), `src/core/backend.rs`/`backend.h`/
   `abi_layout*` (a capability field, which every `YakoglBackend {` literal
   of `tests/` and `src/` needs), `src/gl/framebuffer.rs`, per back end
   `src/pvr/**`, `src/shaderc/online/powervr/**`, `src/v3d/**`,
@@ -273,7 +273,7 @@ and R32F joins them (A). Reasons:
   (R32F leaves the lists at `:646` and its twin), `attachment_storage` keeps
   RGBA32F and R32F mapped to their sized names (`:550-553`) so the status is
   `INCOMPLETE_ATTACHMENT`, never a silent RGBA16F.
-- No `YakoglBackend` field, no change to `src/backend.rs`, `state.rs` or any
+- No `YakoglBackend` field, no change to `src/core/backend.rs`, `state.rs` or any
   back end. (Should a field become necessary, grep `tests/` and `src/` for
   `YakoglBackend {` and check against the latest main.)
 - Texture side: `R32F` textures stay creatable and sampled; only the colour
@@ -290,7 +290,7 @@ and R32F joins them (A). Reasons:
   (`src/gl/framebuffer.rs:6976`, `:7195`, and `tests/es3_rb_formats_v3d.rs`,
   `es3_clearbuffer_formats_v3d.rs`, `es3_srgb_blit_v3d.rs`,
   `es3_formats_v3d.rs`, `es3_gl_core.rs`: those that render or clear into R32F
-  need a host-only switch like `HOST_SRGB_RT` (`src/backend.rs:562`) for the
+  need a host-only switch like `HOST_SRGB_RT` (`src/core/backend.rs:562`) for the
   extension, which belongs to the item but touches #330's test files).
 - Gate: the pull request's CI (`src/gl` reach means the local set). No
   generated file moves.

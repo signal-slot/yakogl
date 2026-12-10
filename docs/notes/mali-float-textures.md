@@ -46,8 +46,8 @@ How the GL core stores the float formats (`src/gl/texture.rs:5852-5856`):
 `GLES_TEXFMT_R32F` (already sampled). `GL_RGB16F` is `F16_ST` = RGBA16F
 (`src/gl/es3_formats.rs:81`, `:128`), filled (r, g, b, 1); RG16F (r, g, 0, 1).
 Only **two new storage formats** reach the back end: `GLES_TEXFMT_RGBA16F`
-(5, 8 bytes a texel) and `GLES_TEXFMT_R16F` (6, 2 bytes), `src/backend.rs:93-94`,
-`backend::gles_texfmt_bytes` (`src/backend.rs:315`).
+(5, 8 bytes a texel) and `GLES_TEXFMT_R16F` (6, 2 bytes), `src/core/backend.rs:93-94`,
+`backend::gles_texfmt_bytes` (`src/core/backend.rs:315`).
 
 ## 2. The Mesa 26.2.1 reference
 
@@ -296,9 +296,9 @@ numbers were from before it.)
    RGBA/RGB1/BGRA/BGR1/RRR1 from the binding's flags. R16F needs Mesa's R001
    (`0xB20`) to match byte for byte.
 5. Not a refusal: `SAMPLED_TEXFMTS` is 0 (`src/mali/backend.rs:96`, doc
-   `:93-95`; consumed by `backend::sampled_texfmts`, `src/backend.rs:307`);
+   `:93-95`; consumed by `backend::sampled_texfmts`, `src/core/backend.rs:307`);
    the GL core still stores RGBA16F and R16F (the "float trio" is sampled
-   where the back end says nothing, `src/backend.rs:295-299`), so no GL-side
+   where the back end says nothing, `src/core/backend.rs:295-299`), so no GL-side
    change is needed for cases 44 and 91.
 
 The fragment shader needs nothing: the dump's programs are byte-identical for
@@ -340,7 +340,7 @@ All in `src/mali/backend.rs`, plus one line of `src/mali/frame.rs`
 
 1. **`TexelFormat` gains the bytes of a texel** (say `texel_bytes: u32`, 4 for
    RGBA8/sRGB8_A8/R32F, 0 or unused for a block format), or derive it with
-   `backend::gles_texfmt_bytes(t.format)` (`src/backend.rs:315`; 8 for
+   `backend::gles_texfmt_bytes(t.format)` (`src/core/backend.rs:315`; 8 for
    RGBA16F `:318`, 2 for R16F `:325`).
 2. **`texel_format` gains two rows**, from the table of section 2:
    ```text

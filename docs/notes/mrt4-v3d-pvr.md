@@ -6,7 +6,7 @@ Design note of plan #368, item `note`, for the items that follow it (`knob`,
 `pvr-render`, `v3d-*`, `pvr-*`, `gltest`, `issues`) and the Pi 4 and AM62P
 board sessions. RC14 (`docs/es3-cts-failures.md`, "RC14. MRT: three draw
 buffers"): the GL core caps the draw-buffer count at the back end's
-`DRAW_TARGETS` (`src/backend.rs`, the `DRAW_TARGETS` const). It was 3 on every
+`DRAW_TARGETS` (`src/core/backend.rs`, the `DRAW_TARGETS` const). It was 3 on every
 GPU when this note was written; commit `c72c90f8f` (plan #325, item
 `mrt-frameload`) raised the PowerVR arm to 4 unless `report-es2` is set, and
 V3D and GC7000 stay at 3 (`tests/es3_draw_targets_default.rs` pins each).
@@ -33,7 +33,7 @@ Mesa — `gallium/drivers/v3d/v3dx_rcl.c`, `broadcom/compiler/nir_to_vir.c`,
 `gc-mrt4-board-check.md` it was read from the same release's tree in the deps
 cache (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1/src/`) and is cited with the
 26.2.1 line numbers. Own code is cited at the tip `0ab3ca11`. Items running
-alongside edit `src/backend.rs`, `src/v3d/backend.rs`, `src/pvr/**` and
+alongside edit `src/core/backend.rs`, `src/v3d/backend.rs`, `src/pvr/**` and
 `src/gl/**`, so **line numbers there can drift**: own code in those files is
 given with its function name, which is the address.
 
@@ -367,8 +367,8 @@ context is created, with a C setter. What landed (item `knob`, after the
 PowerVR half in 0a740915):
 
 * **The shared static.** `#[cfg(feature = "test-knobs")] pub static
-  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/backend.rs`, the `KNOB_DRAW_TARGETS` static), 0 while
-  unset. `backend::draw_targets()` (`src/backend.rs`, the `draw_targets()` function) reads
+  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/core/backend.rs`, the `KNOB_DRAW_TARGETS` static), 0 while
+  unset. `backend::draw_targets()` (`src/core/backend.rs`, the `draw_targets()` function) reads
   `HOST_DRAW_TARGETS` first (host tests' stand-in, `host-test` only; it
   **wins**), then `KNOB_DRAW_TARGETS`, each non-zero value clamped to
   `GLES_MAX_TARGETS`, and else the `DRAW_TARGETS` const. The gating is on
@@ -662,7 +662,7 @@ satisfied`). Lines are `deqp: Pass|Fail|NotSupported|… <case>`
 The dEQP sample selects `YAKOGL_TEST_KNOBS` and "sets none of them"
 (`driver/samples/zephyr/deqp/Kconfig`), so **it has no draw-target knob in
 this plan's items**: the probe image either (a) is built from a scratch tree
-with the V3D arm of `DRAW_TARGETS` in `src/backend.rs` set to 4 (PowerVR already answers 4; not merged;
+with the V3D arm of `DRAW_TARGETS` in `src/core/backend.rs` set to 4 (PowerVR already answers 4; not merged;
 #335's route), or (b) gets the same two `CONFIG_*_MRT4` symbols and calls in
 `driver/samples/zephyr/deqp` (`main.cpp`), a small follow-up to the
 `gltest` item, which the planner should add. Expected, with four drawn:
@@ -679,7 +679,7 @@ defect without checking its format against G1-G4.
 
 ## 5. What must hold before DRAW_TARGETS goes to 4
 
-Per GPU, the arm of the `DRAW_TARGETS` const in `src/backend.rs` alone; the
+Per GPU, the arm of the `DRAW_TARGETS` const in `src/core/backend.rs` alone; the
 three move independently (GC7000UL is plan #335's). **The PowerVR arm was
 already raised by `c72c90f8f`** (4 in the ES 3.0 report, 3 under `report-es2`),
 so the remaining switch is **V3D only**. The PowerVR items below (1a, 4, 5a)

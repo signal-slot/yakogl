@@ -15,7 +15,7 @@ use core::ffi::{c_char, c_void};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 pub mod mali;
-pub use yakogl_core::osal_render as render;
+pub use crate::osal_render as render;
 
 /// A chunk of GPU-visible memory (`struct osal_gpu_mem`). `cpu` may be null
 /// if the platform cannot CPU-map it (then use `gpu_write`/`gpu_read`).
@@ -262,7 +262,7 @@ pub struct OsalOps {
     /// A non-zero number that names the calling thread, the same number
     /// every time on one thread and different on two live threads; 0 when
     /// the platform cannot tell. The library uses it only to refuse calls
-    /// from a second thread (see [`crate::gl::context::foreign_thread`]).
+    /// from a second thread (see `gl::context::foreign_thread`).
     /// None: the check is off.
     pub thread_id: Option<unsafe extern "C" fn() -> u32>,
     /// Which of a window's `n` colour buffers (their `phys` addresses, n <=
@@ -548,7 +548,7 @@ pub unsafe fn cache_invd(cpu: *mut c_void, n: usize) {
 /// Log one already-formatted line.
 /// Wait for the display to start a new scan-out period. Returns 0 when one
 /// passed, or a negative errno; -ENOTSUP when the platform has no vertical
-/// sync, which is what tells [`egl`](crate::gl::egl) that presentation is
+/// sync, which is what tells `gl::egl` that presentation is
 /// immediate and the swap interval cannot be honoured.
 pub fn wait_vblank(timeout_us: i64) -> i32 {
     match ops().and_then(|o| o.wait_vblank) {
@@ -694,7 +694,7 @@ mod tests {
     /// cut the PowerVR depth/stencil refusal line on the AM62P.
     #[test]
     fn log_line_max_matches_the_c_header() {
-        let header = include_str!("../../include/gles_osal.h");
+        let header = include_str!("../../../include/gles_osal.h");
         let value = header
             .lines()
             .find_map(|l| l.trim().strip_prefix("#define OSAL_LOG_LINE_MAX"))
@@ -709,9 +709,9 @@ mod tests {
     #[test]
     fn each_zephyr_osal_has_its_own_mem_line() {
         let osals = [
-            ("zephyr_v3d.c", include_str!("zephyr_v3d.c"), "osal(v3d) mem:"),
-            ("zephyr.c", include_str!("zephyr.c"), "osal(zephyr) mem:"),
-            ("zephyr_gc.c", include_str!("zephyr_gc.c"), "osal(gc) mem:"),
+            ("zephyr_v3d.c", include_str!("../../osal/zephyr_v3d.c"), "osal(v3d) mem:"),
+            ("zephyr.c", include_str!("../../osal/zephyr.c"), "osal(zephyr) mem:"),
+            ("zephyr_gc.c", include_str!("../../osal/zephyr_gc.c"), "osal(gc) mem:"),
         ];
         for (name, src, prefix) in osals {
             assert_eq!(src.matches("\nvoid osal_mem_line(char *buf, size_t n)\n").count(), 1, "{name} defines it once");
@@ -722,7 +722,7 @@ mod tests {
                 assert!(!body.contains(p), "{name} uses {other}'s prefix {p:?}");
             }
         }
-        let header = include_str!("osal_internal.h");
+        let header = include_str!("../../osal/osal_internal.h");
         assert!(header.contains("void osal_mem_line(char *buf, size_t n);"));
     }
 
@@ -760,7 +760,7 @@ mod tests {
     /// draw step as not measured).
     #[test]
     fn every_zephyr_osal_answers_the_clock_and_the_draw_stats_alike() {
-        let header = include_str!("osal_internal.h");
+        let header = include_str!("../../osal/osal_internal.h");
         for line in [
             format!("#define OSAL_QUERY_CLOCK_NS {}u\n", super::OSAL_QUERY_CLOCK_NS),
             format!("#define OSAL_QUERY_DRAW_STATS {}u\n", super::OSAL_QUERY_DRAW_STATS),
@@ -769,9 +769,9 @@ mod tests {
             assert!(header.contains(&line), "osal_internal.h has {line:?}");
         }
         for (name, src) in [
-            ("zephyr_v3d.c", include_str!("zephyr_v3d.c")),
-            ("zephyr.c", include_str!("zephyr.c")),
-            ("zephyr_gc.c", include_str!("zephyr_gc.c")),
+            ("zephyr_v3d.c", include_str!("../../osal/zephyr_v3d.c")),
+            ("zephyr.c", include_str!("../../osal/zephyr.c")),
+            ("zephyr_gc.c", include_str!("../../osal/zephyr_gc.c")),
         ] {
             let body = &src[src.find("static int z_query(").expect("a query op")..];
             let body = &body[..body.find("\n}\n").expect("the function's end")];

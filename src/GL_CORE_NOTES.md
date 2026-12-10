@@ -8,7 +8,7 @@
 
 Portable GL ES 2.0 state machine that records into `struct gl_context`
 (`GlContext`) and, on draw, resolves to a `struct gles_draw` (`GlesDraw`,
-`src/backend.rs`) and hands it to the backend (`g_backend->draw`). The core is Rust
+`src/core/backend.rs`) and hands it to the backend (`g_backend->draw`). The core is Rust
 (`src/gl/`, part of the crate `yakogl`), ported file for file from the C core
 (each src/gl_NAME.c became src/gl/NAME.rs); the C names below (`struct gl_context`,
 `gl_ctx`, `gl_lookup_*`) are the exported C ABI, still declared in the C-view headers.
@@ -295,7 +295,7 @@ what an FBO binds (per renderbuffer pair, or per object on the PowerVR,
 `split_zs_on`; the GC7000 follows each object's depth and stencil plane by
 plane, `vivante/ds_cache.rs`). Those contents are GL's: a renderbuffer's image
 persists across framebuffer switches (ES 2.0 4.4.3), so a backend never gives
-a buffer that holds them to another target (`src/ds_retention.rs`). The GL
+a buffer that holds them to another target (`src/core/ds_retention.rs`). The GL
 core tells it when they are gone (`backend::attachment_gone`, in the form of
 `GlesDraw::depth_id`): when the object is freed (`free_renderbuffer`,
 `free_texture`, the share group's end), when its storage is specified again

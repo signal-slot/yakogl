@@ -492,7 +492,7 @@ config YAKOGL_MALI_HEAP_INITIAL_CHUNKS
 	  grows on a tiler out-of-memory event.
 
 config YAKOGL_DRAW_STEP_STATS
-	bool "Time every draw's steps (src/draw_steps.rs) and keep the totals"
+	bool "Time every draw's steps (src/core/draw_steps.rs) and keep the totals"
 	default y
 	help
 	  The OSAL keeps the per-step CPU time of every glDraw* (osal_draw_stats;

@@ -25,7 +25,7 @@ plane holds whatever face, layer or level was drawn last.
   `(ds_object_id(t.serial, true), t.storage_gen, w, h)`. The size is that of
   `a.level`, and `a.layer` is not read. `ds_pair_id` (`:2749-2756`), the
   `GlesDraw::ds_id` of an FBO, is built from the two attachments' names
-  only. `GlesDraw` (`src/backend.rs:1141-1162`) has no field for the layer
+  only. `GlesDraw` (`src/core/backend.rs:1141-1162`) has no field for the layer
   of the depth attachment. `target_cpu` (`:1301`) names the colour buffer's
   face or layer, not the depth's.
 - `framebuffer.rs` `attachment_storage` takes the depth-texture branch
@@ -133,13 +133,13 @@ so the next draw hands the new image to the back end through
 `GlesDraw::depth_texels` / `depth_seed`. All four back ends already write
 seeded texels into their plane (`pvr` `ds_seed_depth` `:4466`, `v3d`
 `seed_depth` `:2823`, the GC's `ds_cache::seed_depth` `:603`, `mali` `:2663`).
-The design uses only existing entries and fields, so **`src/backend.rs` does
+The design uses only existing entries and fields, so **`src/core/backend.rs` does
 not change**. No `GlesDraw`, `GlesTextureBind` or `YakoglBackend` field is
 added, so no literal needs updating.
 
 Rejected: one id per face/layer, with the layer encoded in `depth_id` or
 given as a new `GlesDraw::depth_layer`. The serial plus bits 30 and 31 leaves
-no free bits in the id. A new field is a `src/backend.rs` change (plan
+no free bits in the id. A new field is a `src/core/backend.rs` change (plan
 #368's file) and touches every back end's keying. A 6-face cube would also
 take 6 of the 32 `ds_retention::DS_SLOTS`, which makes it more likely that
 `ds_retention::refuse` refuses a draw. Also rejected: a different

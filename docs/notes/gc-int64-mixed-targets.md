@@ -64,9 +64,9 @@ storage and 8 bytes a pixel. The draw then:
    linear storage.
 2. *The CPU view.* The shadow copies on the CPU (`tile_in`, `retire`), and
    `Key` is the target's `target_gpu`/`w`/`h`/pitch (`wide_target.rs:197`).
-   `GlesDrawTarget` (`src/backend.rs:841-853`) carries only `gpu`, `w`, `h`,
+   `GlesDrawTarget` (`src/core/backend.rs:841-853`) carries only `gpu`, `w`, `h`,
    `format`, `out_shift`: targets 1 to 3 have no CPU view and no pitch,
-   only slot 0 has (`GlesDraw::target_cpu`, `src/backend.rs:1269`,
+   only slot 0 has (`GlesDraw::target_cpu`, `src/core/backend.rs:1269`,
    `target_pitch`, filled `src/gl/draw.rs:2334-2349`; the others at
    `draw.rs:2494-2501`). The shadow's pixel size is the constant `BPP` = 8
    (`wide_target.rs:60`).
@@ -173,14 +173,14 @@ defect of the 32-bit mixed path too; the step list covers it.
 `pitch` (the draw's `target_cpu` and `target_pitch` for slot 0 are the
 only ones today). A field added to this struct means every literal changes:
 `grep -rn 'GlesDrawTarget {' src tests` (CLAUDE.md, the 2026-10-14
-failure). Known literals: `src/backend.rs:856` (`ZERO`),
+failure). Known literals: `src/core/backend.rs:856` (`ZERO`),
 `src/gl/draw.rs:2494,2501`, `src/vivante/mipmap.rs:149`,
 `src/v3d/backend_tests.rs:3657,3659,3715,3716` (#330's file),
 `src/pvr/backend.rs:5236`, `tests/es3_pvr_modf.rs:304`. A way to avoid
 touching the V3D and PowerVR literals: a `..GlesDrawTarget::ZERO` in the
 new fields, or a second array on `GlesDraw` (`target_cpus: [*mut c_void; 4]`,
 `target_pitches: [u32; 4]`) that only the GL core and this back end read.
-Prefer the array: `GlesDraw` is built by `GlesDraw::new` (`src/backend.rs:
+Prefer the array: `GlesDraw` is built by `GlesDraw::new` (`src/core/backend.rs:
 1400`), one literal.
 
 ## (3) Smallest implementation sequence
@@ -202,7 +202,7 @@ refusal stays the behaviour.
    for bpp 1, 2, 4, 8 at 17x13; two keys prepared together never evict
    each other with all 8 entries full; `retire` leaves a still-pending
    entry alone.
-2. **A CPU view and pitch for every target** (`src/backend.rs`:
+2. **A CPU view and pitch for every target** (`src/core/backend.rs`:
    `GlesDraw::target_cpus`, `target_pitches`, `GlesDraw::new`;
    `src/gl/draw.rs:2490-2505`, where `targets[]` is filled; `src/gl/
    draw.rs` is held by other plans, so this step waits for the file or

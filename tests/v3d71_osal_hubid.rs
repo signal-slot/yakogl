@@ -4,7 +4,7 @@
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! OSAL_QUERY_V3D_HUB_IDENT (finding F1 of docs/notes/v3d71-table71.md): the
-//! Rust constant in src/osal/mod.rs, the C define in src/osal/osal_internal.h
+//! Rust constant in src/core/osal/mod.rs, the C define in src/osal/osal_internal.h
 //! and the case in the 7.1 Zephyr OSAL agree on the number, and the C case
 //! checks an 8-byte out and writes HUB_IDENT1 then HUB_IDENT3. The number is
 //! also free of every other query's.
@@ -12,7 +12,7 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_osal_hubid`
 
-const MOD_RS: &str = include_str!("../src/osal/mod.rs");
+const MOD_RS: &str = include_str!("../src/core/osal/mod.rs");
 const INTERNAL_H: &str = include_str!("../src/osal/osal_internal.h");
 const V3D71_C: &str = include_str!("../src/osal/zephyr_v3d71.c");
 

@@ -92,7 +92,7 @@ pub fn levels_sampled(b: &GlesTextureBind) -> u32 {
 /// +Y, -Y, +Z, -Z, the order the GL core stacks them in and the V3D's layer
 /// order), the binding's `layers` for a 2D array (its layer count) and for a
 /// 3D texture (the depth of level 0; `GlesTextureBind::layers`,
-/// src/backend.rs), 1 for a 2D texture. It is also the record's Image Depth
+/// src/core/backend.rs), 1 for a 2D texture. It is also the record's Image Depth
 /// ([`state`]: v3dx_state.c:935-939) and the slots the GL core stacks at
 /// every level ([`gl_level_layered`]).
 pub fn layers(b: &GlesTextureBind) -> u32 {
@@ -236,7 +236,7 @@ pub const fn etc2_row(e: Etc2) -> (u32, [u8; 4], u32, bool) {
 
 /// The [`Etc2`] row of a GL core texel format, `None` for an uncompressed
 /// one. The GL core has a class for five of the ten rows today
-/// (`GLES_TEXFMT_ETC2_*`, src/backend.rs; gl::texture::compressed_format_info);
+/// (`GLES_TEXFMT_ETC2_*`, src/core/backend.rs; gl::texture::compressed_format_info);
 /// punch-through sRGB and the four EAC formats have none yet.
 pub const fn etc2_of(format: u8) -> Option<Etc2> {
     match format {
@@ -405,7 +405,7 @@ const RET16_OF_32: Refusal = "a texture of 32-bit channels (R32F, RGBA32F, RGBA3
 
 /// The [`refusal_for`] reasons that are legal GL state this cut cannot
 /// sample yet: the backend refuses them with -ENOTSUP (a backend gap,
-/// src/backend.rs `draw`). Every other reason is a binding the GL core
+/// src/core/backend.rs `draw`). Every other reason is a binding the GL core
 /// should not hand over (a cube without six square faces, a type or size
 /// GL rejects first, a layout unlike the core's), -EINVAL.
 pub const GAPS: [Refusal; 3] = [NOT_SAMPLED, RET32_OF_16, RET16_OF_32];
@@ -1302,7 +1302,7 @@ mod tests {
     }
 
     /// A 3D texture `depth` deep (`layers` carries the level 0 depth,
-    /// src/backend.rs), `levels` levels, RGBA8.
+    /// src/core/backend.rs), `levels` levels, RGBA8.
     fn vol(w: u32, h: u32, depth: u32, levels: u32) -> GlesTextureBind {
         GlesTextureBind { type_: GLES_TEXTYPE_3D, ..array(w, h, depth, levels) }
     }
@@ -1655,7 +1655,7 @@ mod tests {
     /// type and swizzle, the sRGB bit for the two sRGB ones only, a block
     /// for a texel ([`texel_bytes`]: never a TFU byte-copy type), the 16-bit
     /// TMU output (return size 16), and every rule but the sampled set
-    /// passes. V3D_SAMPLED_TEXFMTS (src/backend.rs) lists the four the GL
+    /// passes. V3D_SAMPLED_TEXFMTS (src/core/backend.rs) lists the four the GL
     /// core stores; the one no GL name uses (punch-through, class 3) is
     /// outside it and gets the message every format outside it gets.
     #[test]
