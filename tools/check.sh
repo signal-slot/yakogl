@@ -2020,6 +2020,68 @@ key_host_cc_row() {
 key_perf_page_row() {
   key_toolchain && key_tree "$@" tools/yakogl-tools Cargo.toml Cargo.lock
 }
+# The input key of the table proofs (tools/precompile/prove.sh FEATURES, the
+# rows in its header): the tool and the library's rlib it builds and runs
+# (their bytes hold everything they were compiled from), the toolchain
+# (rustc compiles the table against the rlib), and what the tool reads at
+# run time, measured with strace: the list and its sources (tools/shaders),
+# the pinned counts (tests/fixtures/precompile_counts/) and the refusal
+# lists (tests/fixtures/precompile_*, online_refused_*). Not in the key: the
+# commit and the work tree's state, which the tool writes into the table as
+# its mark. `--verify` does compare marks, but the two it compares are made
+# by the same row from the same checkout, so the commit's value cannot
+# change the verdict; a checkout that changes during the row can, which is
+# why the rows that edit the checkout run alone (`uses w:tree`).
+key_prove() {
+  local out tool rlib
+  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
+    echo "artefacts of $1: not built (YAKOGL_CHECK_INPUT_KEYS)"
+  else
+    out=$(tools/precompile/prove.sh --artefacts "$1") || return 1
+    read -r tool rlib <<< "$out"
+    key_program tool "$tool" && key_exe rlib "$rlib" || return 1
+  fi
+  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
+    ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
+}
+# The input key of the Mesa table (tools/gate/rows/pvr-mesa-table.sh): the
+# yakogl-tools binary tools/glsl2usc.sh runs (`cargo run`, so its bytes),
+# pco_shc and glslang (their bytes), the variables the tool reads, and the
+# files it reads, measured with strace: glsl2usc.sh, the list and its
+# sources (tools/shaders) and the committed table it is compared with. Not
+# in the key: GLSL2USC_CACHE, a memo of pco_shc's output whose entries are
+# keyed by the text, the stage, the variant, the tools' ids and the options
+# (cache_key_material in tools/yakogl-tools/src/glsl2usc.rs), so an entry
+# is what pco_shc makes.
+key_mesa_table() {
+  local exe glslang
+  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
+    echo "yakogl-tools: not built (YAKOGL_CHECK_INPUT_KEYS)"
+  elif [ -n "${YAKOGL_TOOLS-}" ]; then
+    key_program yakogl-tools "$YAKOGL_TOOLS" || return 1
+  else
+    exe=$(cargo build -q -p yakogl-tools --message-format=json | python3 -c '
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "yakogl-tools" and m.get("executable"):
+        print(m["executable"])') || return 1
+    key_program yakogl-tools "$exe" || return 1
+  fi
+  key_program pco_shc "${PCO_SHC-}" || return 1
+  glslang=$(command -v "${GLSLANG:-glslangValidator}") && key_program glslang "$glslang" || return 1
+  env | grep -E '^(PCO_DEBUG|GLSL2USC_OPT|GLSL2USC_UNROLL|GLSL2USC_KEEP|YAKOGL_TOOLS_ROOT)=' | sort
+  key_tree tools/glsl2usc.sh tools/shaders tests/reference/blobs.rs
+}
+# The input key of the load shader's row (tools/gate/rows/pvr-spm-load.sh):
+# the capture_spm_load it runs (its bytes; the script names it), the
+# generator and the committed shader.
+key_spm_load() {
+  local cap
+  cap=$(tools/gate/rows/pvr-spm-load.sh --capture) || return 1
+  key_program capture_spm_load "$cap" || return 1
+  key_tree tools/pco_shc/gen_spm_load.py tools/pco_shc/spm_load
+}
 
 # The target directories: one per build that rows can share.
 #
@@ -3767,106 +3829,6 @@ if command -v cc >/dev/null 2>&1; then
   scope drivers
   step "sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches" \
     carried_zephyr_files_upstream
-  # The TI/Img DDK's RGXStart / RGXStop and firmware image loader
-  # (rgxstartstop.c, rgxfwimageutils.c, compiled through driver/compat exactly
-  # as the board's build does) on our rgxlayer (driver/rust, feature pvr, built
-  # for the host) with a recording register bus (tools/pvr/rgxlayer_check.c):
-  # every feature/erratum/value answer = the configuration headers, the image
-  # placement = the former loader's, and the start sequence's difference from
-  # the one the driver used before = tools/pvr/rgxstart/rgxstart.diff, the stop
-  # sequence = rgxstop.trace (tools/pvr/rgxstart/README.md explains each).
-  # The host's precompiled core names the personality routine, which the two
-  # harnesses define as `rust_eh_personality`. Nightlies from 2026-10 name it
-  # v0-mangled (`_RNv..._7___rustc19rust_eh_personality`, the hash per
-  # toolchain): that name is linked to the harness's routine. $1: the archive.
-  pvr_eh_personality_alias() {
-    local s
-    s=$(nm -u "$1" 2>/dev/null | grep -oE '_R[0-9A-Za-z_]+rust_eh_personality$' | sort -u | head -1)
-    [ -z "$s" ] || echo "-Wl,--defsym=$s=rust_eh_personality"
-  }
-  pvr_rgxlayer_check() {
-    local out d=build/pvr-check/rgxlayer a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a
-    mkdir -p "$d" || return 1
-    cargo build -q -p yakogl-drivers --features pvr --target-dir build/pvr-check/rgx-target || return 1
-    # shellcheck disable=SC2046  # the flags are one word each
-    cc -std=gnu11 -O1 -Wall -Wextra -Werror -DTEE_DDK $(driver/tools/offsetof/ddk-cflags.sh) \
-      -Idriver/rust/include tools/pvr/rgxlayer_check.c driver/compat/pvr_rgxstartstop.c \
-      driver/compat/pvr_rgxfwimageutils.c driver/compat/pvr_rgxlayer_log.c \
-      driver/compat/pvr_rgxlayer_check.c "$a" $(pvr_eh_personality_alias "$a") \
-      -o build/pvr-check/rgxlayer_check || return 1
-    out=$(build/pvr-check/rgxlayer_check "$d") || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^rgxlayer_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "rgxlayer_check exited 0 without its result line"
-      return 1
-    }
-    diff -u --label main-38438f4d.trace --label rgxstart.trace \
-      tools/pvr/rgxstart/main-38438f4d.trace "$d/rgxstart.trace" > "$d/rgxstart.diff"
-    cmp -s tools/pvr/rgxstart/rgxstart.diff "$d/rgxstart.diff" || {
-      echo "RGXStart's sequence moved: its diff from the former one is not tools/pvr/rgxstart/rgxstart.diff"
-      diff tools/pvr/rgxstart/rgxstart.diff "$d/rgxstart.diff" | head -20
-      return 1
-    }
-    cmp -s tools/pvr/rgxstart/rgxstop.trace "$d/rgxstop.trace" || {
-      echo "RGXStop's sequence moved"
-      diff tools/pvr/rgxstart/rgxstop.trace "$d/rgxstop.trace" | head -20
-      return 1
-    }
-  }
-  scope pvr drivers
-  uses w:rgx-target
-  step "run     pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer)" pvr_rgxlayer_check
-  # The PowerVR kernel side in Rust (driver/rust/src/gpu/pvr: mem, mmu, ccb,
-  # freelist, fwinit, render; docs/source-form.md step 7): every layout
-  # number it uses against the vendored DDK headers (km_check pins ->
-  # pins_check, one _Static_assert each, plus the alignment-check table and
-  # the MH tag names), and its scenarios on a recording platform
-  # (tools/pvr/km/scenario.h) whose records must hash to tools/pvr/km/
-  # records.sha256: the records of the C it replaced (record_c.sh, cut out of
-  # origin/main 674ea1cf), and fwinit-step7 for the DDK sizes
-  # (fwinit-step7.diff), and render-pr (the partial-render knob on, Rust
-  # only). tools/pvr/km/README.md explains each.
-  pvr_km_check() {
-    local out d=build/pvr-check/km s a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a
-    mkdir -p "$d" || return 1
-    row_private build/pvr-check/rgx-target # this row is its last reader
-    cargo build -q -p yakogl-drivers --features pvr --target-dir build/pvr-check/rgx-target || return 1
-    # shellcheck disable=SC2046  # the flag is one word
-    cc -std=gnu11 -O1 -Wall -Wextra -Werror -Idriver/rust/include -Itools/pvr/km -Idriver/src \
-      tools/pvr/km/km_check.c "$a" $(pvr_eh_personality_alias "$a") \
-      -o "$d/km_check" || return 1
-    "$d/km_check" pins > "$d/rust_pins.h" || return 1
-    # shellcheck disable=SC2046  # the flags are one word each
-    cc -std=gnu11 -Wall -Wextra -Werror $(driver/tools/offsetof/ddk-cflags.sh) -I"$d" \
-      tools/pvr/km/pins_check.c -o "$d/pins_check" || return 1
-    out=$("$d/pins_check") || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^pins_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "pins_check exited 0 without its result line"
-      return 1
-    }
-    for s in mem ccb; do
-      "$d/km_check" "$s" > "$d/$s-674ea1cf.rec" || return 1
-    done
-    "$d/km_check" fwinit-former > "$d/fwinit-674ea1cf.rec" || return 1
-    "$d/km_check" fwinit > "$d/fwinit-step7.rec" || return 1
-    for s in render render-verbose; do
-      "$d/km_check" "$s" > "$d/$s.rec" || return 1
-      python3 tools/pvr/km/rec_normalize.py < "$d/$s.rec" > "$d/$s-674ea1cf.norm" || return 1
-    done
-    # render-pr: the partial-render knob on, Rust only (no C counterpart)
-    "$d/km_check" render-pr > "$d/render-pr.rec" || return 1
-    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr.rec" > "$d/render-pr.norm" || return 1
-    "$d/km_check" render-pr-zs > "$d/render-pr-zs.rec" || return 1
-    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr-zs.rec" > "$d/render-pr-zs.norm" || return 1
-    cp tools/pvr/km/records.sha256 "$d/" || return 1
-    (cd "$d" && sha256sum --quiet -c records.sha256) || {
-      echo "a kernel-side record moved: tools/pvr/km/README.md says how to diff it against the C"
-      return 1
-    }
-  }
-  uses w:rgx-target
-  step "run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)" pvr_km_check
   # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
   # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
   # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
@@ -3961,161 +3923,6 @@ if command -v cc >/dev/null 2>&1; then
       -lexpat -lz -lzstd -lm -lpthread
   else
     gap "v3d tex_check, cl_golden, job_check: MESA_V3D_TREE='$v3d_mesa_tree' has no build-v3d (see tools/v3d/README.md; unset MESA_V3D_TREE for the reference build): the V3D texture and CL packers were NOT compared with Mesa"
-  fi
-  # The V3D 7.1 (Raspberry Pi 5) host checks: tools/v3d/check71.sh runs each
-  # script of tools/v3d/check71.d (its README is the convention). Exit 77 is a
-  # missing input (it prints `gap: <names>`): the row is a gap, not a pass and
-  # not a failure of the code; the marker file tells run_row.
-  v3d71_checks() {
-    local status
-    tools/v3d/check71.sh
-    status=$?
-    [ "$status" -eq 77 ] && : > "$ROWS/$ROW_SEQ.gap"
-    return "$status"
-  }
-  # The scripts build the same reference (tools/v3d/mesa_ref.sh rewrites
-  # build/v3d-check/mesa in place), so the row is in the v3d rows' lane.
-  scope v3d71
-  uses w:v3d-mesa
-  step "run     v3d71 host checks (tools/v3d/check71.sh)" v3d71_checks
-  # pan_shc, the Mali-G610 reference shader tool (tools/mali/README-pan_shc.md),
-  # built from this checkout inside MESA_PAN_TREE (a Mesa 26.2.1 tree made by
-  # tools/mali/build_pan_shc.sh) and run on the board's two reference programs
-  # (tools/mali/testdata/tri*.vert/.frag). Each program region must be
-  # byte-equal to what Mesa 26.2.1's own GL driver made for the same source on
-  # drm-shim (tools/mali/testdata/*.expect.json, by tools/mali/drm_shim_ref.sh
-  # and pan_ref_diff.py extract). The row requires pan_shc's build line, no
-  # compiler warning in its sources, a build line equal to
-  # `pan_shc: build <git describe of this checkout> mesa 26.2.1`, and
-  # pan_ref_diff's count line for both programs: 5 regions compared, 0 differ. Without MESA_PAN_TREE the row is
-  # a gap. glslangValidator is GLSLANG (default: on PATH).
-  pan_shc_check() {
-    # every variable local: run_row, which calls this, keeps its row number in n
-    local dir=build/mali-check p out n total=0 want got
-    mkdir -p "$dir" || return 1
-    # The tree at MESA_PAN_TREE is shared by every checkout on the host, and
-    # --update copies THIS checkout's pan_shc sources into it and rebuilds
-    # there; two gates at once (two worktrees, 2026-10-19) raced Meson's
-    # regeneration ("Some other Meson process is already using this build
-    # directory") and each other's build line. One gate at a time in it:
-    # the lock is held from the update through the last pan_shc run.
-    exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || return 1
-    flock 8 || { echo "pan_shc: cannot lock $MESA_PAN_TREE/build-pan"; return 1; }
-    if ! tools/mali/build_pan_shc.sh --update "$MESA_PAN_TREE" >"$dir/build.log" 2>&1; then
-      tail -20 "$dir/build.log"
-      return 1
-    fi
-    if grep -E 'pan_shc/[^ ]*\.[ch]:[0-9]+:[0-9]+: (warning|error)' "$dir/build.log"; then
-      echo "pan_shc: the compiler warned on pan_shc's sources"
-      return 1
-    fi
-    for p in tri tri_varying; do
-      PAN_SHC=$MESA_PAN_TREE/build-pan/src/panfrost/pan_shc/pan_shc python3 tools/mali/glsl2pan.py \
-        "tools/mali/testdata/$p.vert" "tools/mali/testdata/$p.frag" >"$dir/$p.json" 2>"$dir/$p.disasm" || {
-        tail -5 "$dir/$p.disasm"
-        return 1
-      }
-      # the build line must name THIS checkout (a stale tree built from another
-      # commit prints another describe) and the Mesa the references come from
-      want="pan_shc: build $(git describe --always --dirty 2>/dev/null || echo unknown) mesa 26.2.1"
-      got=$(head -1 "$dir/$p.json")
-      [ "$got" = "$want" ] || { echo "$p: build line '$got', expected '$want'"; return 1; }
-      echo "$got"
-      out=$(python3 tools/mali/pan_ref_diff.py diff "$dir/$p.json" "$dir/$p.disasm" \
-        --expect "tools/mali/testdata/$p.expect.json") || { printf '%s\n' "$out"; return 1; }
-      printf '%s\n' "$out" | grep -v '^pan_shc: build '
-      n=$(printf '%s\n' "$out" | sed -n 's/^pan_ref_diff: \([0-9]*\) region(s) compared, 0 differ or missing$/\1/p')
-      [ -n "$n" ] || { echo "$p: no pan_ref_diff count line"; return 1; }
-      total=$((total + n))
-    done
-    [ "$total" -eq 5 ] || { echo "pan_shc: $total regions compared, 5 planned"; return 1; }
-    echo "pan_shc: 5 regions compared (planned 5), 0 differ"
-    # The blend shader references (README-pan_shc.md "Blend shaders"):
-    # pan_shc --blend on every key of blend_deqp.words, blend_random.sha,
-    # blend_u32.words and blend_min_f32.words gives their bytes again, and
-    # blend_nir_rules.rs is what gen_blend_nir_rules.py makes from this
-    # tree's NIR algebraic rules.
-    local shc=$MESA_PAN_TREE/build-pan/src/panfrost/pan_shc/pan_shc
-    python3 -I tools/mali/blend_deqp_ref.py list | "$shc" --blend >"$dir/blend_deqp.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py words "$dir/blend_deqp.json" | cmp - tools/mali/testdata/blend_deqp.words ||
-      { echo "pan_shc --blend: not blend_deqp.words"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py random | "$shc" --blend >"$dir/blend_random.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py digest "$dir/blend_random.json" | cmp - tools/mali/testdata/blend_random.sha ||
-      { echo "pan_shc --blend: not blend_random.sha"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py u32 | "$shc" --blend >"$dir/blend_u32.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py u32words "$dir/blend_u32.json" | cmp - tools/mali/testdata/blend_u32.words ||
-      { echo "pan_shc --blend: not blend_u32.words"; return 1; }
-    python3 -I tools/mali/blend_deqp_ref.py min_f32 | "$shc" --blend >"$dir/blend_min_f32.json" 2>/dev/null &&
-      python3 -I tools/mali/blend_deqp_ref.py lines "$dir/blend_min_f32.json" | cmp - tools/mali/testdata/blend_min_f32.words ||
-      { echo "pan_shc --blend: not blend_min_f32.words"; return 1; }
-    echo "pan_shc --blend: blend_deqp.words, blend_random.sha, blend_u32.words and blend_min_f32.words made again, byte-equal"
-    exec 8>&-
-    PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/gen_blend_nir_rules.py "$MESA_PAN_TREE" |
-      cmp - src/shaderc/online/mali/blend_nir_rules.rs ||
-      { echo "blend_nir_rules.rs: not what gen_blend_nir_rules.py makes from MESA_PAN_TREE"; return 1; }
-    echo "blend_nir_rules.rs == gen_blend_nir_rules.py on MESA_PAN_TREE"
-  }
-  scope mali
-  # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
-  # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
-  # nir_eval_const_opcode (its build-pan libraries, so under the pan_shc
-  # row's lock) are the committed tools/mali/testdata/nir_fold_vectors.txt,
-  # byte for byte; the Rust test that folds them all is in the Mali test
-  # row. Then the translator's tests (test_gen_nir_folds.py); `OK` alone, so
-  # none skipped. fold.rs itself is compared by the snir tables row.
-  snir_fold_vectors_check() {
-    local dir=build/mali-check/snir-fold out
-    mkdir -p "$dir" || return 1
-    exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || return 1
-    flock 8 || { echo "nir_fold_vectors: cannot lock $MESA_PAN_TREE/build-pan"; return 1; }
-    TMPDIR=$PWD/$dir tools/mali/nir_fold_vectors.sh "$MESA_PAN_TREE" >"$dir/nir_fold_vectors.txt" || { exec 8>&-; return 1; }
-    exec 8>&-
-    cmp "$dir/nir_fold_vectors.txt" tools/mali/testdata/nir_fold_vectors.txt ||
-      { echo "nir_fold_vectors.txt: not what nir_fold_vectors.sh makes from MESA_PAN_TREE"; return 1; }
-    echo "nir_fold_vectors.txt == nir_fold_vectors.sh on MESA_PAN_TREE ($(grep -vc '^#' "$dir/nir_fold_vectors.txt") cases)"
-    out=$(PYTHONDONTWRITEBYTECODE=1 MESA_PAN_TREE=$MESA_PAN_TREE python3 -I tools/mali/test_gen_nir_folds.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -3
-    grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_folds: not OK, or a test skipped"; return 1; }
-  }
-  # The shader NIR's generated tables (src/shaderc/online/mali/snir/) are
-  # what tools/mali/gen_nir_tables.py makes from MESA_PAN_TREE's Python files
-  # and headers (no build needed), byte for byte and both ways: each file it
-  # writes equals the committed one, and each committed file that names it as
-  # its generator is still written. Then its tests (test_gen_nir_tables.py:
-  # the condition evaluator gives gen_blend_nir_rules.py's hand table its
-  # values, two runs write the same bytes); `OK` alone, so none skipped.
-  snir_tables_check() {
-    local dir=build/mali-check/snir f out
-    rm -rf "$dir" && mkdir -p "$dir" || return 1
-    PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/gen_nir_tables.py "$MESA_PAN_TREE" --out "$dir" || return 1
-    for f in "$dir"/*; do
-      cmp "$f" "src/shaderc/online/mali/snir/${f##*/}" ||
-        { echo "snir/${f##*/}: not what gen_nir_tables.py makes from MESA_PAN_TREE"; return 1; }
-    done
-    for f in $(grep -l '^// [a-z_]*\.rs - GENERATED by tools/mali/gen_nir_tables\.py' src/shaderc/online/mali/snir/*.rs); do
-      [ -f "$dir/${f##*/}" ] || { echo "$f: gen_nir_tables.py no longer makes it"; return 1; }
-    done
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_tables.py 2>&1) ||
-      { printf '%s\n' "$out" | tail -30; return 1; }
-    printf '%s\n' "$out" | tail -3
-    grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
-    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && grep -qx 'OK' <<<"$out" || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
-  }
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
-  else
-    gap "mali pan_shc on the tri pair, the blend references and blend_nir_rules.rs: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
-  fi
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali snir tables == gen_nir_tables.py, its tests (MESA_PAN_TREE)" snir_tables_check
-  else
-    gap "mali snir tables == gen_nir_tables.py: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
-  fi
-  if [ -n "${MESA_PAN_TREE:-}" ]; then
-    step "run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)" snir_fold_vectors_check
-  else
-    gap "mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
   fi
   # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
   # Rust port of the former driver/src/pvr_render_pool.h, which pvr_render.c
@@ -4256,42 +4063,6 @@ fi
 
 if command -v python3 >/dev/null 2>&1; then
   scope tools
-  # The AM62P second stage (the same note, "The second stage"): the images
-  # am62p-mkboot.py writes for the eMMC user area (Python's zlib) decoded by
-  # the loader's own Rust (yakogl-boot-stage2: header, CRC-32, inflate): every
-  # ok-*.img loads, every bad-*.img is refused. The row requires the test's
-  # "verified" line (without BS2_VECTORS it checks nothing).
-  stage2_vectors_check() {
-    local d="$PWD/build/stage2-check" out
-    rm -rf "$d"
-    python3 tools/am62p-mkboot.py stage2-vectors "$d" > /dev/null || return 1
-    out=$(BS2_VECTORS="$d" cargo test -q -p yakogl-boot-stage2 mkboot_vectors -- --nocapture 2>&1) ||
-      { printf '%s\n' "$out" | tail -20; return 1; }
-    grep -qE '^mkboot_vectors: [0-9]+ images verified' <<<"$out" || {
-      echo "mkboot_vectors passed without its verified line"
-      return 1
-    }
-    # The LZ4 vectors come from the lz4 command ($LZ4 first, else lz4 on
-    # PATH); stage2-vectors writes the deflate and uncompressed ones without
-    # it, so their presence is asserted, not assumed from the row's verified
-    # line.
-    [ -f "$d/ok-lz4-mixed.img" ] || {
-      echo "stage2-vectors wrote no LZ4 vectors (ok-lz4-mixed.img): stage2-vectors resolved no lz4 command (it reads \$LZ4 first, else lz4 on PATH)"
-      return 1
-    }
-  }
-  # One row either way, so the plan has the same rows on a host with the lz4
-  # command and on one without: a gap in the row's place names what was not
-  # checked, as the MESA_PAN_TREE row above.
-  # lz4 comes from either side of tools/cts/deps.toml: the LZ4 entry built by
-  # tools/cts/deps-env.sh --build LZ4, exported as $LZ4 and read first (as in
-  # tools/am62p-mkboot.py), or the ZEPHYR_WS entry's packages, brought by
-  # tools/setup-gate-host.sh --install.
-  if { [ -f "${LZ4:-}" ] && [ -x "$LZ4" ]; } || command -v lz4 > /dev/null 2>&1; then
-    step "tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust" stage2_vectors_check
-  else
-    gap "am62p second stage: mkboot images decoded by the loader's Rust: no lz4 command and no \$LZ4 (tools/cts/deps-env.sh --build LZ4; or the ZEPHYR_WS packages Debian lz4, app-arch/lz4 via tools/setup-gate-host.sh --install): the second-stage vectors were NOT decoded"
-  fi
   # tools/cts/cts-selftest.sh: the CTS tools' own checks (refusal parsing,
   # the image .config check, the tallies, the GLES3 tables, and check 20:
   # images-selftest.sh, the image builders against a fake west). Host only.
@@ -4826,30 +4597,6 @@ step "gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)
 uses w:precompile-bin
 step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)" \
   cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
-# The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
-# uboot-mp2/qemu/run.sh). Optional: without qemu-system-aarch64, an aarch64
-# cross compiler or a host tool it prints "run.sh: skip: <why>" and exits 0;
-# the row turns that into a gap (a skip is not a pass), and a run that did not
-# print "run.sh: N ok, 0 failed" fails.
-mp2_qemu_row() {
-  local out status
-  out=$(driver/tools/uboot-mp2/qemu/run.sh 2>&1)
-  status=$?
-  printf '%s\n' "$out"
-  [ "$status" -eq 0 ] || return "$status"
-  if grep -q '^run.sh: skip:' <<<"$out"; then
-    # run_row reads the marker only when the row's command fails (as
-    # v3d71_checks): with `return 0` the skip was counted ok.
-    : > "$ROWS/$ROW_SEQ.gap"
-    return 77
-  fi
-  grep -Eq '^run.sh: [0-9]+ ok, 0 failed' <<<"$out" || {
-    echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
-    return 1
-  }
-}
-scope tools
-step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)" mp2_qemu_row
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
@@ -5601,152 +5348,6 @@ else
   gap "rpi_5 fdt_walk host test: dtc is not on PATH (install device-tree-compiler): the dtc-built tree was NOT tested"
 fi
 
-# The precompiled tables (yakogl-precompile, tools/precompile/prove.sh): for
-# each build, the whole list's table made twice is the same bytes, each of
-# its rows is what the compiler makes for that row alone in a fresh cache,
-# each source's row and code-byte counts in it and in two applications'
-# sublists (femtovg; gl_test's ES 1.00 build) are the run's file under
-# tests/fixtures/precompile_counts/, and it compiles against the library. Measured on a warm tree, the tool's
-# build for each feature set included: 51 s (PowerVR), 164 s (GC7000), 35 s
-# and 5 s (their ES 2.0 builds), so not in --quick.
-#
-# Then the Mesa table from the same list: tools/glsl2usc.sh, which reads its
-# inputs and variants from tools/shaders/precompiled.list, regenerates
-# tests/reference/blobs.rs byte for byte with the toolchain the table records
-# (PCO_SHC; GLSLANG; GLSL2USC_CACHE keeps a rerun at about 3.5 minutes).
-# Without PCO_SHC the row is a gap: the list's PowerVR half was not shown to
-# be the committed table's.
-# The input key of the table proofs (tools/precompile/prove.sh FEATURES): the
-# tool and the library's rlib it builds and runs (their bytes hold everything
-# they were compiled from), the toolchain (rustc compiles the table against
-# the rlib), and what the tool reads at run time, measured with strace on
-# 2026-10-12 (gpu-vivante,report-es2): the list and its sources
-# (tools/shaders), the pinned counts (tests/fixtures/precompile_counts/) and
-# the refusal lists (tests/fixtures/precompile_*, online_refused_*). Not in
-# the key: the commit and `git status`, which the tool writes into the table
-# as its mark. `--verify`
-# does compare marks, but the two it compares are made by the same row from
-# the same checkout, so the commit's value cannot change the verdict; a
-# checkout that changes during the row can (seen 2026-10-12: a file edited
-# while the GC7000 proof ran gave "+dirty" in one mark only), which is why
-# the rows that edit the checkout run alone (`uses w:tree`).
-key_prove() {
-  local out tool rlib
-  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
-    echo "artefacts of $1: not built (YAKOGL_CHECK_INPUT_KEYS)"
-  else
-    out=$(tools/precompile/prove.sh --artefacts "$1") || return 1
-    read -r tool rlib <<< "$out"
-    key_program tool "$tool" && key_exe rlib "$rlib" || return 1
-  fi
-  key_toolchain && key_tree tools/precompile/prove.sh tools/shaders tests/fixtures/precompile_counts \
-    ':(glob)tests/fixtures/precompile_*' ':(glob)tests/fixtures/online_refused_*'
-}
-# The input key of the Mesa table (mesa_table_repro): the yakogl-tools
-# binary tools/glsl2usc.sh runs (`cargo run`, so its bytes), pco_shc and
-# glslang (their bytes), the variables the tool reads, and the files it
-# reads, measured with strace on 2026-10-12: glsl2usc.sh, the list and its
-# sources (tools/shaders) and the committed table it is compared with. Not
-# in the key: GLSL2USC_CACHE, a memo of pco_shc's output whose entries are
-# keyed by the text, the stage, the variant, the tools' ids and the options
-# (cache_key_material in tools/yakogl-tools/src/glsl2usc.rs), so an entry
-# is what pco_shc makes.
-key_mesa_table() {
-  local exe glslang
-  if [ -n "${YAKOGL_CHECK_INPUT_KEYS-}" ]; then
-    echo "yakogl-tools: not built (YAKOGL_CHECK_INPUT_KEYS)"
-  elif [ -n "${YAKOGL_TOOLS-}" ]; then
-    key_program yakogl-tools "$YAKOGL_TOOLS" || return 1
-  else
-    exe=$(cargo build -q -p yakogl-tools --message-format=json | python3 -c '
-import json, sys
-for line in sys.stdin:
-    m = json.loads(line)
-    if m.get("reason") == "compiler-artifact" and m["target"]["name"] == "yakogl-tools" and m.get("executable"):
-        print(m["executable"])') || return 1
-    key_program yakogl-tools "$exe" || return 1
-  fi
-  key_program pco_shc "${PCO_SHC-}" || return 1
-  glslang=$(command -v "${GLSLANG:-glslangValidator}") && key_program glslang "$glslang" || return 1
-  env | grep -E '^(PCO_DEBUG|GLSL2USC_OPT|GLSL2USC_UNROLL|GLSL2USC_KEEP|YAKOGL_TOOLS_ROOT)=' | sort
-  key_tree tools/glsl2usc.sh tools/shaders tests/reference/blobs.rs
-}
-mesa_table_repro() {
-  local out=build/mesa-repro/blobs.rs log=build/mesa-repro/glsl2usc.log
-  mkdir -p build/mesa-repro && rm -f "$out"
-  if ! env -u GLSL2USC_NEW_REFERENCE GLSL2USC_OUT="$PWD/$out" tools/glsl2usc.sh >"$log" 2>&1; then
-    tail -20 "$log"
-    return 1
-  fi
-  # The rows are the reference. The header's `// toolchain:` line names the
-  # pco_shc and glslang BINARIES (the first 12 hex digits of their SHA-256),
-  # and two hosts' builds of one Mesa source differ in that hash while every
-  # USC row is the same (tools/pco_shc/build_pco_shc.sh, 2026-10-07 vs
-  # 2026-10-10). So the ids are printed as provenance and the rows are
-  # compared byte for byte; a pco_shc whose rows differ still fails here.
-  local recorded here
-  recorded=$(grep -m1 '^// toolchain: ' tests/reference/blobs.rs | cut -c15-)
-  here=$(grep -m1 '^// toolchain: ' "$out" | cut -c15-)
-  cmp <(grep -v '^// toolchain: ' "$out") <(grep -v '^// toolchain: ' tests/reference/blobs.rs) || {
-    echo "the table glsl2usc.sh makes from precompiled.list is not tests/reference/blobs.rs (log: $log)"
-    echo "  recorded toolchain: $recorded"
-    echo "  this host:          $here"
-    return 1
-  }
-  echo "$(grep -c '^    ShcBlob {$' "$out") rows, byte for byte (recorded $recorded; this host $here)"
-}
-if [ "$QUICK" -eq 0 ]; then
-  for f in gpu-powervr gpu-vivante gpu-powervr,report-es2 gpu-vivante,report-es2; do
-    config_scopes "$f"
-    scope "$CONFIG_SCOPES" precompile
-    uses w:precompile-bin
-    rowkey key_prove "$f"
-    step "gen     precompiled table $f: deterministic, rows == fresh compiles, counts pinned, compiles" \
-      tools/precompile/prove.sh "$f"
-  done
-  scope pvr precompile
-  if [ -n "${PCO_SHC-}" ] && [ -x "${PCO_SHC-}" ]; then
-    rowkey key_mesa_table
-    step "gen     tests/reference/blobs.rs == tools/glsl2usc.sh on precompiled.list (pco_shc)" mesa_table_repro
-  else
-    gap "tests/reference/blobs.rs from precompiled.list: no pco_shc at PCO_SHC='${PCO_SHC-}' (set PCO_SHC, GLSLANG, GLSL2USC_CACHE): the list was NOT shown to make the committed table"
-  fi
-  # The partial render's load shader (tools/pco_shc/spm_load/) regenerated
-  # with the same Mesa build's capture_spm_load (tools/pco_shc/README.md)
-  # and compared byte for byte. The program is tools/cts/deps.toml's
-  # PCO_SPM_LOAD_CAPTURE (deps-env.sh prints it; `deps-env.sh --check` says
-  # missing on a host prepared before the entry, and `--build
-  # PCO_SPM_LOAD_CAPTURE` makes it beside pco_shc); without the variable it
-  # is looked for beside PCO_SHC: the tools/README.md form (PCO_SHC in the
-  # build directory, or a link into it), then the deps layout's tree at
-  # <PCO_SHC's directory>.src. Without PCO_SHC the row is a gap; with a
-  # PCO_SHC and no program (a host prepared before the entry) the row is a
-  # gap naming the build, never a pass.
-  spm_load_capture() {
-    local p
-    for p in "${PCO_SPM_LOAD_CAPTURE-}" \
-             "$(dirname "$(readlink -f "$PCO_SHC")")/capture_spm_load" \
-             "$(dirname "$PCO_SHC").src/mesa-26.2.1/build/src/imagination/vulkan/capture_spm_load"; do
-      if [ -n "$p" ] && [ -x "$p" ]; then echo "$p"; return 0; fi
-    done
-    return 1
-  }
-  key_spm_load() {
-    key_program capture_spm_load "$1" || return 1
-    key_tree tools/pco_shc/gen_spm_load.py tools/pco_shc/spm_load
-  }
-  scope pvr
-  if [ -z "${PCO_SHC-}" ] || [ ! -x "${PCO_SHC-}" ]; then
-    gap "tools/pco_shc/spm_load from capture_spm_load: no pco_shc at PCO_SHC='${PCO_SHC-}' (set PCO_SHC): the load shader was NOT shown to be what Mesa's pco makes"
-  elif spm_load_cap=$(spm_load_capture); then
-    rowkey key_spm_load "$spm_load_cap"
-    step "gen     tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build)" \
-      python3 tools/pco_shc/gen_spm_load.py capture "$spm_load_cap" --check
-  else
-    gap "tools/pco_shc/spm_load from capture_spm_load: no capture_spm_load at PCO_SPM_LOAD_CAPTURE='${PCO_SPM_LOAD_CAPTURE-}' or beside PCO_SHC='$PCO_SHC' (tools/cts/deps-env.sh --build PCO_SPM_LOAD_CAPTURE, or ninja -C <mesa>/build src/imagination/vulkan/capture_spm_load in a tree built by tools/pco_shc/build_pco_shc.sh): the load shader was NOT shown to be what Mesa's pco makes"
-  fi
-fi
-
 # glmark2's shaders through the online compiler of each back end
 # (tests/glmark2_corpus.rs). The corpus is GPL-3.0 text and never committed:
 # tools/hostharness/glmark2/run.sh generates it from GLMARK2_SRC (glmark2 at
@@ -5892,37 +5493,5 @@ fi
 # ref_tables). The `every tests/ target` row builds them too; these name them,
 # so a change of one reaches its own row.
 scope v3d v3d71
-
-# driver/rust/src/soc/imx8mp/regs.rs is generated from NXP's BSD-3 hal_nxp
-# headers (tools/hal-nxp/gen_regs.py), never edited: regenerate and compare.
-# The generator itself refuses inputs whose sha256 is not the pinned one (hal_nxp
-# 1e91007b), so a different hal_nxp fails here rather than drifting silently.
-# HAL_NXP_DIR is the hal_nxp checkout (Zephyr's modules/hal/nxp); without one
-# the row is a gap.
-hal_nxp_dir=${HAL_NXP_DIR:-$HOME/com/github/zephyrproject-rtos/modules/hal/nxp}
-if command -v python3 >/dev/null 2>&1; then
-  scope vivante
-  if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX8MP/periph" ]; then
-    hal_nxp_regs_regenerate() {
-      python3 tools/hal-nxp/gen_regs.py "$hal_nxp_dir" | cmp - driver/rust/src/soc/imx8mp/regs.rs
-    }
-    scope vivante
-    step "gen     driver/rust imx8mp regs.rs == gen_regs.py on hal_nxp 1e91007b" hal_nxp_regs_regenerate
-  else
-    gap "imx8mp regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
-  fi
-  # driver/rust/src/soc/imx95/regs.rs: the i.MX 95 display's registers
-  # (soc::imx95::dpu, ::display, ::combo_phy), the same generator and pin.
-  scope drivers
-  if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph" ]; then
-    hal_nxp_imx95_regs_regenerate() {
-      python3 tools/hal-nxp/gen_regs.py --soc imx95 "$hal_nxp_dir" | cmp - driver/rust/src/soc/imx95/regs.rs
-    }
-    scope drivers
-    step "gen     driver/rust imx95 regs.rs == gen_regs.py --soc imx95 on hal_nxp 1e91007b" hal_nxp_imx95_regs_regenerate
-  else
-    gap "imx95 regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
-  fi
-fi
 
 summary
