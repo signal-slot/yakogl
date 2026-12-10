@@ -345,7 +345,22 @@ if command -v cargo > /dev/null 2>&1; then
   cache=$(mktemp -d "$top/build/check/reads-cache.XXXXXX") || exit 1
   env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_RECORD=deadbeef \
     tools/check.sh --cargo-test -p yakogl-tools > "$tmp/first" 2>&1
-  out=$(env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_READS_RECORD="$tmp/rec" \
+  # When this self-test is itself a row of a recording run (the gate on
+  # main), a check.sh it starts inherits that run's preload and records
+  # nothing itself (check.sh, READS_DIR). This one is the recording run
+  # under test, so it starts without the outer run's preload and marks; the
+  # run above ran the same binaries under them, so the outer record still
+  # names what they read.
+  own=(-u YAKOGL_CHECK_READS)
+  if [ -n "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
+    preload=
+    for lib in ${LD_PRELOAD-}; do
+      [ "$lib" = "$YAKOGL_CHECK_READS_PRELOADED/rowtrace.so" ] || preload="${preload:+$preload }$lib"
+    done
+    own+=(-u YAKOGL_CHECK_READS_PRELOADED -u YAKOGL_CHECK_READS_OWNER -u ROWTRACE_DIR -u ROWTRACE_ROOT)
+    if [ -n "$preload" ]; then own+=("LD_PRELOAD=$preload"); else own+=(-u LD_PRELOAD); fi
+  fi
+  out=$(env "${own[@]}" YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_READS_RECORD="$tmp/rec" \
     tools/check.sh --cargo-test -p yakogl-tools 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
   rm -rf "$cache"
   grep -qE 'test binaries: [1-9][0-9]* run, 0 skipped' <<<"$out"
