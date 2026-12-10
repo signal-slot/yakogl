@@ -1,0 +1,9 @@
+T6:A
+T6:B console up
+t6_deqp: build 750dec0b9
+*** Booting Zephyr OS build v4
+deqp: Pass dEQP-GLES2.functional.c.one
+deqp: Pass dEQP-GLES2.functional.c.two
+deqp: done: 2 passed, 0 failed, 0 not supported, 0 warnings
+deqp: OK (rc=0)
+t6: done: PSCI SYSTEM_RESET at 30000 ms (50 feeds)

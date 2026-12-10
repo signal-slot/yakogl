@@ -160,11 +160,28 @@ newline is not read, as its name may be cut. `merged.tsv` has `case status row
 capture verdict`; the summary line names the rows whose best capture still has
 no end. Cases that no capture has are not in the file; the tally counts them
 as the cases without a result, as before. The merge reads consoles, not
-`results.tsv`: turning it into the slice files is the slice tools' step.
+`results.tsv`.
 
-Once the tree is complete, the slice tools turn the run directories into
-`results.tsv`/`chunks.tsv` (`tools/cts/mali-deqp-run.sh` and the tally, as
-for the 2026-11-17 run). The slice is the result.
+### Turning the run directories into a slice
+
+```
+python3 -I tools/cts/t6-tree-slice.py --part <name> --commit <full sha> --date <YYYY-MM-DD> \
+    --out tools/cts/log/<date>-t6-gles2-<name>-<sha8> records/nanopc-t6/<tree> [records/nanopc-t6-rerun1 ...]
+```
+
+Per row it takes the capture the merge rule above ranks best (the reruns
+after the earlier directory), redacts it (`console-redact.py`) and writes it
+as `<label>.console.txt`. It then writes `slice.txt` (`board=t6`,
+`set=gles2`, `result=cases`, `scope=rows <labels> of the T6 gles2 tree,
+Zephyr images (kexec)`), runs `slices.py cases` and `slices.py check`, and
+`mali-slice-redact.py` over the slice. `--rows L1,L2,...` names the rows the
+part must cover. A row with no usable capture (none, `noboot`, or a best
+capture with no result line) is named on stderr and the exit code is 1; its
+cases stay out of `cases.tsv` and `slices.py state --mustpass` shows them as
+Unnamed (no Lost status is made up). The image's console carries only
+`deqp: <Status> <case>` lines, not dEQP's `Test case` / `  <Status>
+(<message>)` lines (`CONFIG_DEQP_ECHO_QPA` is off), so the detail column of
+such a slice is empty. Self-test: `tools/cts/t6-tree-slice-selftest.sh`.
 
 ## Self-tests (no board)
 

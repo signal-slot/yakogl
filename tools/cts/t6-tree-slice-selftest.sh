@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Self-test of tools/cts/t6-tree-slice.py on synthetic run directories
+# (tools/cts/testdata/t6-tree-slice/): a clean row, a reset row, a console-lost
+# row whose rerun is a second directory, a row whose console carries board
+# addresses (written into a copy here, never into the tree), and a noboot row.
+# Host only; no board, no pinned count.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+tool="$here/t6-tree-slice.py"
+t=$(mktemp -d "${TMPDIR:-/tmp}/t6-tree-slice.XXXXXX")
+trap 'rm -rf "$t"' EXIT
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+cp -r "$here/testdata/t6-tree-slice" "$t/fx"
+sed -i 's/@ADDR@/192.168.77.5/; s/@ADDR2@/10.77.8.9/' "$t"/fx/records/*R04*/console.txt
+C=0123456789abcdef0123456789abcdef01234567
+out="$t/2026-12-10-t6-gles2-S1x-${C:0:8}"
+run() { python3 -I "$tool" --part S1x --commit "$C" --date 2026-12-10 --out "$out" "$@"; }
+
+python3 -I "$tool" --help >/dev/null && ok "--help" || bad "--help"
+run "$t/fx/records" "$t/fx/rerun" >"$t/o" 2>"$t/e"; rc=$?
+[ "$rc" = 1 ] && ok "a noboot row makes exit 1" || bad "exit code $rc"
+grep -q 'T6S1R05: no usable capture' "$t/e" && ok "the noboot row is named on stderr" || bad "noboot not named"
+[ ! -e "$out/T6S1R05.console.txt" ] && ok "no file for the unusable row" || bad "file for noboot row"
+for l in T6S1R01 T6S1R02 T6S1R03 T6S1R04; do [ -f "$out/$l.console.txt" ] && ok "$l written" || bad "$l missing"; done
+grep -q 'T6S1R03 <- .*1100-T6S1R03.*(done' "$t/o" && ok "the rerun's done capture wins over console-lost" || bad "rerun not chosen"
+grep -q 'dEQP-GLES2.functional.c.two' "$out/cases.tsv" && ok "rerun's case in cases.tsv" || bad "rerun case missing"
+grep -q $'functional.b.two\tCrash' "$out/cases.tsv" && ok "reset row's Crash kept" || bad "Crash lost"
+grep -q 'a.three' "$out/cases.tsv" && grep -q $'a.two\tFail' "$out/cases.tsv" && ok "Fail and NotSupported read" || bad "statuses"
+grep -q '^scope=rows T6S1R01 T6S1R02 T6S1R03 T6S1R04 of the T6 gles2 tree, Zephyr images (kexec)$' "$out/slice.txt" && ok "slice.txt scope" || bad "scope"
+grep -q '^board=t6$' "$out/slice.txt" && grep -q '^set=gles2$' "$out/slice.txt" && grep -q '^result=cases$' "$out/slice.txt" && ok "slice.txt keys" || bad "keys"
+grep -rqE '192\.168\.77|10\.77\.8' "$out" && bad "an address survived" || ok "addresses redacted"
+python3 -I "$here/slices.py" check "$out" >/dev/null && ok "slices.py check passes" || bad "slices.py check"
+printf '%s\n' dEQP-GLES2.functional.d.one dEQP-GLES2.functional.e.one > "$t/mp.txt"
+mkdir "$t/log"; cp -r "$out" "$t/log/"
+python3 -I "$here/slices.py" state --log "$t/log" --board t6 --set gles2 --mustpass "$t/mp.txt" --cases Unnamed | grep -q 'functional.e.one' \
+	&& ok "the unusable row's case is Unnamed" || bad "Unnamed"
+# all rows usable: exit 0
+rm -rf "$out"; rm -rf "$t"/fx/records/*R05*
+run "$t/fx/records" "$t/fx/rerun" >/dev/null 2>&1 && ok "exit 0 when every row is usable" || bad "exit 0 case"
+# --rows naming a row with no capture
+rm -rf "$out"
+run --rows T6S1R01,T6S1R09 "$t/fx/records" >/dev/null 2>"$t/e"; [ $? = 1 ] && grep -q 'T6S1R09: no usable capture' "$t/e" && ok "--rows names a missing row" || bad "--rows"
+[ "$fail" = 0 ] && echo ok || echo "t6-tree-slice-selftest: FAILED"
+exit "$fail"
