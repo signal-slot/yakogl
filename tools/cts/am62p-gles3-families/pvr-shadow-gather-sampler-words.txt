@@ -5,8 +5,18 @@
 # Fail and QualityWarning. PowerVR: src/pvr/backend.rs: the per-texel compare
 # gathers its four texels through the texture's own sampler words (POINT for
 # NEAREST, a mip filter for *_MIPMAP_LINEAR); Mesa gathers through its own
-# LINEAR sampler, words 16..19, unused here (docs/notes/pvr-shadow-es3.md
-# G-POINT, G-MIP). Under #313; G-POINT fixed by ba2cc7d3, after the build of
-# these cases (b25997e4).
+# LINEAR sampler, words 16..19 (docs/notes/pvr-shadow-es3.md G-POINT, G-MIP).
+# Under #313.
+#
+# Fixed on the host by 66d2faafe: every gather names the descriptor's gather
+# sampler (src/shaderc/online/powervr/chain.rs GATHER_SAMPLER_DWORD) and the
+# back end writes Mesa's gather words for every texture type; cc7e87483 did
+# the native 2D array's descriptor alone. ba2cc7d3 moves none of these cases:
+# its word changes only when both filters are NEAREST.
+#
+# Not confirmed on a board. The build these cases ran on (b25997e4) carries
+# neither commit, and no AM62P slice under tools/cts/log/ names a
+# texture.shadow case at a build carrying 66d2faafe. The rules stay until
+# such a slice is read; it is then removed, or narrowed to what still fails.
 dEQP-GLES3.functional.texture.shadow.2d.*	^(Image verification failed|Low-quality result)$
 dEQP-GLES3.functional.texture.shadow.cube.*	^Image verification failed$
