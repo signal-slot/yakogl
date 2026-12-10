@@ -4228,7 +4228,7 @@ fn multisample_contents_gone(c: &mut GlContext, named: impl Iterator<Item = GLen
     let points_of = |i: usize| -> Option<&GlAttachment> {
         match i {
             0 => Some(&fb.color),
-            i if i <= CAP_COLOR_ATTACHMENTS - 1 => fb.color_n.get(i - 1),
+            i if i < CAP_COLOR_ATTACHMENTS => fb.color_n.get(i - 1),
             i if i == CAP_COLOR_ATTACHMENTS => Some(&fb.depth),
             _ => Some(&fb.stencil),
         }
