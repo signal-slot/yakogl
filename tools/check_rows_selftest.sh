@@ -385,7 +385,7 @@ git -C "$hdr" -c user.name=selftest -c user.email=selftest@invalid commit -q -m 
 sed -i 's/a second row/a second row, renamed/' "$hdr/t/a.sh"
 at=$(cd "$hdr" && YAKOGL_CHECK_ROWS_AT=HEAD python3 -I "$tool" --blocks 2> "$tmp/err")
 now=$(cd "$hdr" && python3 -I "$tool" --blocks 2> "$tmp/err")
-[ "$at" = "$want" ] && printf '%s\n' "$now" | grep -qF "a second row, renamed${us}" &&
+[ "$at" = "$want" ] && grep -qF "a second row, renamed${us}" <<<"$now" &&
   ok "YAKOGL_CHECK_ROWS_AT: the headers of the commit; without it, the work tree's" ||
   { bad "YAKOGL_CHECK_ROWS_AT: the headers of the commit are not read"; cat "$tmp/err"; }
 git -C "$hdr" checkout -q -- t/a.sh
