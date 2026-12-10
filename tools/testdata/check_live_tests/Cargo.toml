@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+[package]
+name = "yakogl-fixture"
+[features]
+default = ["osal"]
+osal = []
+host-test = []
+gpu-vivante = []
+gpu-powervr = []
+shaderc-online = []
