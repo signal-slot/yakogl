@@ -689,3 +689,28 @@ zephyr rpi_zero_2w hello_world image (board and SoC carried from upstream), buil
 zephyr stm32mp257f-dk gl_test image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
 zephyr stm32mp257f_dk mp2_identify image, -Werror on our C files reads tools/cts/zephyr-modules.sh	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads docs/notes/pre-study-rpi5.md	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/docs/rpi5-v3d71-facts.md	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/common/sample.cmake	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/CMakeLists.txt	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/Kconfig	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/boards/rpi_5.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/boards/rpi_5.overlay	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/prj.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/src/v3d71_board.c	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/deqp/src/v3d_board.c	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/boards/rpi_5.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/boards/rpi_5.overlay	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/src/main_rpi4.c	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/gl_test/src/main_rpi5.c	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/CMakeLists.txt	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_4b.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_5.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/boards/rpi_5.overlay	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads driver/samples/zephyr/glmark2/prj.conf	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/board.sh	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/deqp-uart-tally.py	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/pi4-full-tree.txt	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
+test host-test,gpu-v3d71,shaderc-online,no-shader-table (--lib) reads tools/v3d/pi5/README.md	plan #425, item scope-readers-fix
