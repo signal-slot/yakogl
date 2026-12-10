@@ -52,6 +52,13 @@ is persisted, the run behaves as before.
 `tools/cts/imx8mp-gles3-board.sh` has the same knob for whole dEQP trees; it
 keeps the copy for the whole tree, board.sh for one run.
 
+`BOARD_BOOT=uboot-mmc` (the one-shot through Atmark's U-Boot,
+`docs/notes/x2-uboot-boot.md`) reboots Armadillo Base OS and loses the key
+the same way. `X2_KEEP_KEY=1` does the same three steps there: the keep just
+before the arm's env write, the restore once ssh answers from the new boot,
+and an exit before the reboot puts the persisted copy back at once. A hand
+session at the U-Boot prompt does steps 2 and 3 by hand around its reboots.
+
 ## If the key is lost anyway
 
 The board stays at `armadillo login:` on UART2 (target:x2-console); it does

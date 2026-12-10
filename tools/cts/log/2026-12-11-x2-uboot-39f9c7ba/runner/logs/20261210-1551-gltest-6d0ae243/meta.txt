@@ -1,0 +1,30 @@
+board=x2
+board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP
+boot=uboot-mmc
+name=gltest
+probe=0
+image=zephyr.bin
+image_sha256=6d0ae24398071574ee640b18760eb5df62d816e88c7c186872879909ccef88a7
+image_size=2935280
+footprint=62853120
+image_build=GC_BUILD_STAMP=2026-12-10T15:44:22Z
+image_zephyr=af17c0c8aa2a
+started=2026-12-10 15:51:30
+token=gltest-6d0ae24398071574-1796917890
+route=env
+who_sessions=0
+fw_env_config=/dev/mmcblk2boot1 0x3fe000 0x2000;/dev/mmcblk2boot1 0x3fa000 0x2000
+env_backup=<home>
+mmc_where=/var/tmp/yakogl = mmc 2:5 /tmp/yakogl (/dev/mmcblk2p5)
+rec0=00000000 53450000 00000000
+sel=0
+staged=/var/tmp/yakogl/once-gltest-6d0ae24398071574-1796917890.bin on the eMMC, read back equal
+key_keep=1 live key line(s) persisted for the reset; persisted copy sha256 cd17f412820288b9 kept on the board
+t_arm=1796917900
+t_reboot=1796917900
+up=19
+t_back=1796917937
+back=1
+key_restore=persisted copy back after the return (sha256 cd17f412820288b9)
+cleanup=/var/tmp/yakogl/once-gltest-6d0ae24398071574-1796917890.bin removed (read back)
+ended=2026-12-10 15:52:19

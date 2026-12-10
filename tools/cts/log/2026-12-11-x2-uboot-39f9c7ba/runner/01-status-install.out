@@ -1,0 +1,51 @@
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 status
+2026-12-10T15:50:23Z board.sh step=ssh-echo start rc=0
+board lease (/tmp/yakogl-board.lease):
+none
+board clock: 1796917823
+2026-12-10T15:50:23Z board.sh step=ssh-echo ok rc=0
+2026-12-10T15:50:23Z board.sh step=ssh-fw_printenv start rc=0
+bootcmd=mmc dev ${mmcdev}; sleep 0.5; if mmc rescan; then run update_encrypted_boot; if run loadbootscript; then run bootscript; else run loadimage && run mmcboot; fi; fi; run rollback;
+bootdelay=2
+yako_hook=
+yako_dflt=
+yako_net=
+yako_mmc=
+yako_addr=
+yako_src=
+yako_server=
+yako_file=
+yako_once=
+yako_default=
+yako_default_left=
+yako_bootcmd_prev=
+2026-12-10T15:50:24Z board.sh step=ssh-fw_printenv ok rc=0
+install: absent
+2026-12-10T15:50:24Z board.sh step=ssh-ls start rc=0
+/dev/mmcblk2p5 /var/tmp /tmp
+2026-12-10T15:50:24Z board.sh step=ssh-ls ok rc=0
+rc=0
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 install
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv ok rc=0
+board.sh x2: env saved to <home> (47 lines)
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:25Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:26Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:27Z board.sh step=ssh-fw_printenv ok rc=0
+UNDO: fw_setenv yako_bootcmd_prev; fw_setenv yako_addr; fw_setenv yako_hook; fw_setenv yako_dflt; fw_setenv yako_net; fw_setenv yako_mmc; fw_setenv bootcmd mmc\ dev\ \$\{mmcdev\}\;\ sleep\ 0.5\;\ if\ mmc\ rescan\;\ then\ run\ update_encrypted_boot\;\ if\ run\ loadbootscript\;\ then\ run\ bootscript\;\ else\ run\ loadimage\ \&\&\ run\ mmcboot\;\ fi\;\ fi\;\ run\ rollback\;
+2026-12-10T15:50:27Z board.sh step=ssh-fw_setenv start rc=0
+Environment OK, copy 0
+2026-12-10T15:50:27Z board.sh step=ssh-fw_setenv ok rc=0
+board.sh x2: installed; bootcmd = 'run yako_hook; ' + the saved bootcmd
+rc=0

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Armadillo-X2, UART2, 2026-12-11 JST: board.sh x2 probe (BOARD_BOOT=uboot-mmc), the hook's boot (the lease's console, CR dropped; from the reboot to the kernel start; the backspaces of the countdown written as \x08; the "@" of the Net: line written as " at ")
+[   72.261912] imx2-wdt 30280000.watchdog: Device shutdown.
+[   72.268139] reboot: Restarting system
+
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 50C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: normal reboot
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Net:   eth0: ethernet at 30be0000 [PRIME]
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot:  2 \x08\x08\x08 1 \x08\x08\x08 0 
+yakogl-netboot: once=probe-none-1796917836
+Saving Environment to MMC... Writing to redundant MMC(2)... OK
+yakogl-netboot: cleared
+yakogl-netboot: mmc load failed, booting Linux
+switch to partitions #0, OK
+mmc2(part 0) is current device
+25154048 bytes read in 1698 ms (14.1 MiB/s)
+Booting from mmc ...
+79817 bytes read in 20 ms (3.8 MiB/s)
+Loading fdt boot/armadillo.dtb
+## Flattened Device Tree blob at 45000000
+   Booting using the fdt blob at 0x45000000
+   Loading Device Tree to 0000000052bbe000, end 0000000052bf4fff ... OK
+
+Starting kernel ...

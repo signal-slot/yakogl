@@ -1,0 +1,12 @@
+ls: /var/tmp/yakogl: No such file or directory
+/var/tmp:
+total 0
+drwxrwxrwt    1 root     root             0 Dec 11 00:52 .
+drwxr-xr-x    1 root     root            60 Sep  9 20:37 ..
+ls: /var/log/yakogl*: No such file or directory
+cd17f412820288b9
+4233aaa3-d1af-4174-b8bc-e65f6a04e3b8
+0x30370090: 0xdead0002
+0x30370094: 0x594b010e
+0x30370098: 0x0000ff01
+0x3037009c: 0x00000005

@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Armadillo-X2, UART2, 2026-12-11 JST: read-only display reads at the U-Boot prompt, LCDIF3 last (the lease's console, CR dropped; from the stopped autoboot to U-Boot's own reset; the backspaces of the countdown written as \x08)
+reset cause: normal reboot
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Net:   eth0: ethernet at 30be0000 [PRIME]
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot:  2 \x08\x08\x08 0
+u-boot=>   <INTERRUPT>
+u-boot=> md.l 0x303a00d8 1
+303a00d8: 00000000                               ....
+u-boot=> md.l 0x303a0190 1
+303a0190: 5867ffff                               ..gX
+u-boot=> md.l 0x303a01cc 1
+303a01cc: 003fffff                               ..?.
+u-boot=> md.l 0x30388b00 1
+30388b00: 11000000                               ....
+u-boot=> md.l 0x30388b80 1
+30388b80: 10000000                               ....
+u-boot=> md.l 0x3038bc00 1
+3038bc00: 10000000                               ....
+u-boot=> md.l 0x303845f0 1
+303845f0: 00000003                               ....
+u-boot=> md.l 0x32fc0000 1
+32fc0000: 00000000                               ....
+u-boot=> md.l 0x32fc6000 1
+32fc6000:"Synchronous Abort" handler, esr 0x96000210
+elr: 0000000040292700 lr : 000000004029265c (reloc)
+elr: 0000000054f87700 lr : 0000000054f8765c
+x0 : 0000000000000009 x1 : 0000000054fdb000
+x2 : 0000000000004aec x3 : 0000000000000001
+x4 : 0000000032fc6000 x5 : 0000000052bf65c8
+x6 : 0000000052bf7078 x7 : 0000000054fa5a29
+x8 : 0000000000000004 x9 : 000000009fdb0367
+x10: 00000000ffffffd0 x11: 0000000000000010
+x12: 0000000000000006 x13: 000000000001869f
+x14: 0000000052bf7388 x15: 0000000000000021
+x16: 0000000054f3fa5c x17: 00000000000042f0
+x18: 0000000052bffd88 x19: 0000000000000001
+x20: 0000000032fc6000 x21: 0000000032fc6000
+x22: 0000000054fa4fee x23: 0000000000000008
+x24: 0000000000000001 x25: 0000000054fa4000
+x26: 0000000000000004 x27: 0000000000000004
+x28: 0000000000000000 x29: 0000000052bf6ff0
+
+Code: 12800000 17ffffce 7100137f 540001e1 (b9400081) 
+Resetting CPU ...
+
+resetting ...
+
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+[the SPL, TF-A and U-Boot banner lines, as in hand/console.txt]
+reset cause: watchdog
+[autoboot not stopped; Armadillo Base OS booted to its login prompt]
