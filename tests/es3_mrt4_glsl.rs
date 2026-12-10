@@ -321,3 +321,58 @@ fn build_count_rejects_the_location_past_it() {
     let o = build(&fs(&format!("layout(location = {}) out vec4 o;", n - 1), "o = vec4(1.0);"));
     assert!(o.compiled && o.linked && o.error == GL_NO_ERROR, "{o:?}");
 }
+
+/// Outputs declared in alternative conditional groups: only the live group's
+/// are outputs, so one location in each group is no overlap.
+#[test]
+fn one_location_in_alternative_groups_links() {
+    must_link(
+        "#ifdef DUAL_SOURCE_BLENDING\n\
+         layout(location=0,index=0) out vec4 glFragColor;layout(location=0,index=1) out vec4 glFragColorSrc1;\n\
+         #elif defined(FLOAT_RENDER_TARGET)\n\
+         layout(location=0) out highp vec4 glFragColor;\n\
+         #else\n\
+         layout(location=0) out vec4 glFragColor;\n\
+         #endif",
+        "glFragColor = vec4(1.0);",
+    );
+}
+
+/// Two outputs at one location in a group the preprocessor leaves out are
+/// not read.
+#[test]
+fn an_overlap_in_a_dead_group_links() {
+    must_link(
+        "layout(location = 0) out vec4 o;\n\
+         #if 0\n\
+         layout(location = 0) out vec4 a;\n\
+         layout(location = 0) out vec4 b;\n\
+         #endif",
+        "o = vec4(1.0);",
+    );
+}
+
+/// Two outputs at one location in the live group of a conditional still fail
+/// the link, with the overlap's log line.
+#[test]
+fn an_overlap_in_the_live_group_fails() {
+    let _g = context_with(4);
+    let _r = Restore;
+    let o = build(&fs(
+        "#define LIVE\n\
+         #ifdef LIVE\n\
+         layout(location = 0) out vec4 a;\n\
+         layout(location = 0) out vec4 b;\n\
+         #else\n\
+         layout(location = 0) out vec4 a;\n\
+         layout(location = 1) out vec4 b;\n\
+         #endif",
+        "a = vec4(1.0); b = vec4(2.0);",
+    ));
+    assert!(o.compiled && !o.linked, "{o:?}");
+    assert!(
+        o.log.contains("link error: fragment outputs at location 0 and 0 overlap: one location, two outputs"),
+        "{o:?}"
+    );
+    assert_eq!(o.error, GL_NO_ERROR);
+}
