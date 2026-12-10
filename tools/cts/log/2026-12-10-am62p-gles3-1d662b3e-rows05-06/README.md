@@ -1,0 +1,20 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# AM62P dEQP-GLES3 images 5-6 (fragment_out row, common.modf row) at 1d662b3e
+
+commit: 1d662b3e2a69dd95cc76b0432ede7ec16489f1e6
+
+Plan #337 item rerun-spill (issue #313): the tile-buffer spill family's rows rerun at an origin/main commit that has the spill fix (11514517c, the store takes its dword from the register after the address pair), on the Verdin AM62P (PowerVR BXS-4-64), 2026-12-10. Command: `TREE_ROWS=4-5 RUN_BOUND=900 BOARD_BOOT=uboot-mmc tools/cts/board-stage.sh am62p gles3` (images counted from 1, TREE_ROWS from 0); gles3 stage 1 = VK-GL-CTS 93bca01 built by cts-build-zephyr.sh MODULE=gles3.
+
+Single-case gl_test 251 on the same commit (`tools/cts/common-images.sh --cases 251`, one image, run before these rows):
+
+```
+04:41:32 gl_test:   spill bad pixels (drawn shapes) = 0  want 0  ok  [check 1]
+```
+
+## Verdict lines (tools/board.sh, verbatim)
+
+```
+board.sh am62p img5-1d662b3e rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=154s
+board.sh am62p img6-1d662b3e rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=208s
+```
