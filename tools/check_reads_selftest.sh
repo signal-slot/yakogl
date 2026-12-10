@@ -349,7 +349,10 @@ if command -v cargo > /dev/null 2>&1; then
     tools/check.sh --cargo-test -p yakogl-tools 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
   rm -rf "$cache"
   grep -qE 'test binaries: [1-9][0-9]* run, 0 skipped' <<<"$out"
-  check "recording: every test binary runs, none is skipped as passed before" $?
+  ran=$?
+  check "recording: every test binary runs, none is skipped as passed before" $ran
+  # what the recording run said, when it did not run the binaries
+  [ $ran -eq 0 ] || { echo "  the recording run ended with:"; tail -n 20 <<<"$out" | sed 's/^/  | /'; }
   rec=$(python3 -I -c '
 import json, sys
 r = json.load(open(sys.argv[1]))["rows"]["test    -p yakogl-tools"]

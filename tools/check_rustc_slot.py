@@ -306,7 +306,15 @@ def main():
         except OSError:
             pass
     if rc < 0:
-        signal.signal(-rc, signal.SIG_DFL)
+        # The compiler died of a signal: say which, then die of the same one,
+        # so cargo sees what it would have seen without this wrapper. SIGKILL
+        # is what the kernel sends a process when the host is out of memory;
+        # it takes no handler, so there is none to reset.
+        sys.stderr.write("check_rustc_slot.py: %s (%s) was killed by signal %d%s\n" % (
+            crate, kind, -rc, " (SIGKILL: the host ran out of memory, or something killed it)"
+            if -rc == signal.SIGKILL else ""))
+        if -rc not in (signal.SIGKILL, signal.SIGSTOP):
+            signal.signal(-rc, signal.SIG_DFL)
         os.kill(os.getpid(), -rc)
     sys.exit(rc)
 

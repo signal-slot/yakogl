@@ -33,7 +33,7 @@ check() {
 expect() {
   checks_ran
   local label=$1 pattern=$2 out=$3
-  printf '%s\n' "$out" | grep -qE -- "$pattern" || {
+  grep -qE -- "$pattern" <<<"$out" || {
     echo "FAIL $label: no line matches '$pattern'"
     printf '%s\n' "$out" | sed 's/^/    /' | tail -15
     fails=$((fails + 1))
