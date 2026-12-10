@@ -137,6 +137,9 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("a dependency's feature named as one of this package",
           sorted(empty_of(tree(tmp, MANIFEST + 'xb = ["x/b"]\n[dependencies]\nx = "1"\n'), "xb")),
           sorted(empty_of(root, "")))
+    # `dep:x` turns on a dependency and no feature: `dep` is `a` and nothing else
+    check("a feature that turns on a dependency",
+          sorted(empty_of(tree(tmp, MANIFEST + 'dep = ["a", "dep:x"]\n'), "dep")), sorted(empty_of(root, "a")))
     check("no Cargo.toml", empty_of(tree(tmp, "not toml ["), "a"), [])
     check("a [[test]] table", empty_of(tree(tmp, MANIFEST + '[[test]]\nname = "t"\n'), "a"), [])
     check("a [[bin]] table", empty_of(tree(tmp, MANIFEST + '[[bin]]\nname = "t"\n'), "a"), [])
