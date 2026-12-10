@@ -500,7 +500,7 @@ pub enum SampleLoad {
     Keep,
     /// The job starts with a clear of the whole attachment: the clear writes
     /// every sample, so nothing is loaded (`Slot::mark_cleared`,
-    /// src/msaa_store.rs:99-102).
+    /// src/core/msaa_store.rs:99-102).
     Cleared,
     /// No samples kept: draw `rb.mem` into all four samples first
     /// ([`reload_draw`]), into the slot's scratch when there is a slot. With no
@@ -513,7 +513,7 @@ pub enum SampleLoad {
 /// (`Some(slot.needs_load())`, or `None` when `get_or_alloc` returned
 /// `None`) and whether the job begins with a whole clear of the attachment.
 /// The store's contract: a new slot does not need a load
-/// (src/msaa_store.rs:138), and a job starts "from its clear, or from the
+/// (src/core/msaa_store.rs:138), and a job starts "from its clear, or from the
 /// resolved image in `rb.mem` in every sample" (:87-89). An evicted
 /// attachment "starts from that image in every sample" (:23-26). The
 /// samples-not-kept case is "drawn the same way as after an eviction"
@@ -958,7 +958,7 @@ mod tests {
     /// The reload decision, by hand and as a real `MsaaStore` drives it:
     /// kept samples are used as they are, a whole clear loads nothing, and
     /// a new slot (first draw, eviction) or no slot at all broadcasts
-    /// `rb.mem` (src/msaa_store.rs:23-30, :87-89, :138).
+    /// `rb.mem` (src/core/msaa_store.rs:23-30, :87-89, :138).
     #[test]
     fn sample_load_follows_the_store() {
         use crate::msaa_store::MsaaStore;

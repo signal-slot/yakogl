@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-core is a package of its own, so its unit tests are in no row of
+# the library's feature sets (`cargo test --features ...` at the root builds
+# the library only): these rows run and lint them. No block here claims a
+# path: a file under src/core reaches every row, as every part of the
+# library reads it. The rows' own scope is `drivers` because util.rs
+# includes driver/rust/src/errno_numbers.rs, the one file outside src/core
+# the crate reads; a change under src/core reaches them as it reaches every
+# row.
+row: test    yakogl-core
+run: cargo_test --no-fail-fast -p yakogl-core
+scope: drivers local
+
+row: clippy  yakogl-core
+run: cargo clippy -p yakogl-core --all-targets
+scope: drivers local

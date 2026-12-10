@@ -7,7 +7,7 @@
 //!
 //! - the driver crate (`yakogl_drivers::errno`): [`ZEPHYR`], its only C
 //!   library;
-//! - the YakoGL crate (`src/util.rs`, which includes this file): [`numbering`]
+//! - the YakoGL crate (`src/core/util.rs`, which includes this file): [`numbering`]
 //!   of its OSAL, [`ZEPHYR`] for the Zephyr OSALs and [`LINUX`] for the
 //!   others.
 //!

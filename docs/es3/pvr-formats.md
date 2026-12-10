@@ -999,7 +999,7 @@ The extension string first (it is the GL core's, the same on every GPU).
 The ES 3.0 build lists `GL_EXT_color_buffer_half_float`
 (`src/gl/state.rs:112`, base list `:252`); `GL_EXT_color_buffer_float` is
 listed nowhere in any build -- only its constant exists
-(`src/gl/consts.rs:1175`). Neither answer is new to `report-es2`
+(`src/core/gl_consts.rs:1175`). Neither answer is new to `report-es2`
 (`tests/es2_report_guard.rs`). The pair is honest in both directions:
 
 - the half-float extension adds the three 16F formats, and this back end

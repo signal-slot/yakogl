@@ -208,13 +208,13 @@ is one table file, `driver/rust/src/errno_numbers.rs`, with both numberings
    program that links the crate under glibc translates in its own shim, as
    `tools/pvr/km/record_c.c` does by pinning `ETIMEDOUT` to 116.
 2. **The C OSAL to the YakoGL crate (`src/`).** The crate's `util::E*` come
-   from `errno_numbers::numbering(osal-zephyr)` (`src/util.rs`): ZEPHYR
+   from `errno_numbers::numbering(osal-zephyr)` (`src/core/util.rs`): ZEPHYR
    for the Zephyr OSALs, LINUX for `linux.c` (glibc) and for
    `baremetal.c`, whose literal -95 for `ENOTSUP` is LINUX's. So
    `src/gl/egl.rs` recognises a Zephyr OSAL's "no vsync" (`-ENOTSUP`, -134),
    and `src/gl/draw.rs` tells the backend gap (`-ENOTSUP`,
    GL_INVALID_OPERATION) from a lost draw (GL_OUT_OF_MEMORY). The host
-   test zephyr_osal_reads_zephyr_numbers (`src/util.rs`) asserts what an
+   test zephyr_osal_reads_zephyr_numbers (`src/core/util.rs`) asserts what an
    `osal-zephyr` build gets: `ETIMEDOUT` is 116, not 110, and `ENOTSUP` is
    134.
 3. **Logs and records to the tools.** The tools print rc values as numbers

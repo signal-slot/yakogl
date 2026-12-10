@@ -254,7 +254,7 @@ driver: `enum pvr_render_heap` has GENERAL, PDS, USC only
 |---|---|
 | `driver/src/pvr_vdm_ppp_gen.{h,c}` `struct pvr_ppp_state` + `src/pvr/ffi.rs:154` `PvrPppState` + `src/pvr/ffi_layout_check.c` | `vis_test: i32`, `vis_reg: u32` (< 16384, 14 bits). Pack `c.vistest`/`c.visreg` in the `TA_STATE_ISPCTL` at `:311-321`. Extend the C generator's own test and the layout assertions. |
 | `src/pvr/backend.rs` `record_draw` | `st.vis_test = 1; st.vis_reg = d.occlusion_query` (the handle) for a counted draw, and the frame notes the handle (`vis_frame`). Clear/load quads (`record_frame_quad`, `record_clear_quad`) are built from their own `GlesDraw` and never set it. |
-| `PvrRenderFragRegs` (C `driver/src/pvr_render.h`, Rust `src/osal/render.rs`, `src/abi_layout.rs`, `src/abi_layout_check.c`, `driver/rust/src/gpu/pvr/render.rs`, `tools/hostharness/rec.c`) | new `isp_oclqry_base: u64`, appended **after** `cmd_flags` (offset 208; struct size 216) so no existing offset moves; the `BUILD_ASSERT`s are updated. `render.rs:1284-1291`: `lohi(&mut dk, 22, f.isp_oclqry_base)`. |
+| `PvrRenderFragRegs` (C `driver/src/pvr_render.h`, Rust `src/core/osal_render.rs`, `src/abi_layout.rs`, `src/abi_layout_check.c`, `driver/rust/src/gpu/pvr/render.rs`, `tools/hostharness/rec.c`) | new `isp_oclqry_base: u64`, appended **after** `cmd_flags` (offset 208; struct size 216) so no existing offset moves; the `BUILD_ASSERT`s are updated. `render.rs:1284-1291`: `lohi(&mut dk, 22, f.isp_oclqry_base)`. |
 | `src/pvr/backend.rs` `flush` | `kick.frag.isp_oclqry_base` = the kick's result area (packed with csbgen's `ROGUE_CR_ISP_OCLQRY_BASE_pack`, added to `yakogl-tools csbgen-bindings`) and `cmd_flags |= FRAG_FLAGS_GETVISRESULTS (0x20)` when the frame has any counted draw; both 0 otherwise. |
 | heap | Mesa allocates from a dedicated vis-test heap. Built: 2 KiB from the general heap (`alloc_mapped(HEAP_GENERAL_BASE)`, 16-byte aligned), allocated by the first `query_begin`. Whether the ISP/firmware accept a base there is unknown **[unverified]**; if the board shows they do not, add `PVR_RENDER_HEAP_VIS_TEST` to the driver (the DRM/KM heap exists in Mesa's winsys: `pvr_srv.c:219-326`). |
 | result areas | see "accumulation" below. |
@@ -546,7 +546,7 @@ keeps today's behaviour (`GL_OUT_OF_MEMORY` from `glGenQueries`).
   `glBeginQueryEXT`, `glEndQueryEXT`, `glGetQueryivEXT`,
   `glGetQueryObjectuivEXT` as thin aliases (`include/GLES2/gl2ext.h:1314`
   has the prototypes; `GL_ANY_SAMPLES_PASSED_EXT`/`_CONSERVATIVE_EXT` are in
-  `src/gl/consts.rs:1433-1434`) and only then run the ES 2.0 extension
+  `src/core/gl_consts.rs:1433-1434`) and only then run the ES 2.0 extension
   tests. That is a separate decision for the owner (`es3-docs`), not part
   of `occlusion-query`.
 

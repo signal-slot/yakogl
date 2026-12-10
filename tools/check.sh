@@ -4925,7 +4925,7 @@ if rustup target list --installed 2>/dev/null | grep -qx "$mali_target"; then
   # is fixed). `--no-deps`: the crate links the library (the frame builder,
   # panthor-frame), and the library has never been linted for an aarch64
   # target, where c_char is u8 and eleven `as *const u8` / `as u8` casts are
-  # unnecessary (src/util.rs, src/gl/{draw,shader,tf}.rs, ...). The library's
+  # unnecessary (src/core/util.rs, src/gl/{draw,shader,tf}.rs, ...). The library's
   # aarch64 builds are `cargo check`ed (TARGET_CONFIGS); this row lints this
   # crate's own code.
   # The gate compiles and lints the crate for the board's target; the board

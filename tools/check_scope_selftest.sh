@@ -72,6 +72,7 @@ check_wants() {
 # shared layers and the unknown select every row
 want src/gl/draw.rs all
 want src/lib.rs all
+want src/core/util.rs all
 want src/backend.h all
 want src/osal/zephyr.c all
 want src/shaderc/online/sema.rs all

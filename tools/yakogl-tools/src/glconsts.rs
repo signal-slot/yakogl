@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! `yakogl-tools gl-consts`: generate src/gl/consts.rs (GL tokens, u32) and
+//! `yakogl-tools gl-consts`: generate src/core/gl_consts.rs (GL tokens, u32) and
 //! src/gl/egl_consts.rs (EGL tokens, i32) from the Khronos headers under
 //! include/. Rerun when those headers change.
 
@@ -84,7 +84,7 @@ pub fn main(_argv: &[String]) -> R<()> {
     let w = |p: &str, t: String| -> R<()> {
         std::fs::write(py::join(&root, p), t).map_err(|e| Error::Fatal(format!("cannot write {p}: {e}")))
     };
-    w("src/gl/consts.rs", render(&gl, false))?;
+    w("src/core/gl_consts.rs", render(&gl, false))?;
     w("src/gl/egl_consts.rs", render(&egl, true))?;
     Ok(())
 }

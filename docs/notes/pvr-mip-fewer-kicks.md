@@ -57,9 +57,9 @@ written.
 
 | Rule | What it says | Where | Forces one kick a level? |
 |---|---|---|---|
-| A sample reads memory | The TPU fetches texels from memory. The PBE writes a tile only at the end of that tile, through the end-of-tile program. Within one render, nothing orders tile A's store before tile B's fetch, and the texture cache is not invalidated in between. So level k+1 cannot be *sampled* in the kick that *writes* it. | `am62p-pvr-mipmap-kicks.md:26-29`; the EOT programs per render, `src/osal/render.rs:35-48`; one PBE state array per 3D command, Mesa `csbgen/rogue/kmd_stream.xml:156,165` (`CMD_FRAG.pbe_word`, 1536 bits) | **Yes, and it is the only rule that does.** Every route below works around it by computing the deeper levels from a level already in memory. |
-| Surfaces per kick | The hardware has 8 PBE emits (`PVR_NUM_PBE_EMIT_REGS 8U`), which is also Mesa's colour-attachment limit. Our captured EOT programs cover 3. | `third_party/mesa-26.2.1/src/imagination/include/hwdef/rogue_hw_defs.h:154`; `common/pvr_limits.h:35`; `src/osal/render.rs:17-20`; `src/backend.rs:741-743`; backend `num_targets`, `src/pvr/backend.rs:5234` | No. Up to 3 surfaces today, 8 in hardware. |
-| Output registers | Four 32-bit output registers per pixel. Attachments past them spill to tile buffers (2 of them, and only the last attachment may be reloaded from one). An RGBA8 output is one dword, so 4 RGBA8 levels fit without a spill. | `src/osal/render.rs:22-23, 35-38`; Mesa `common/device_info/bxs-4-64.h:104` (`usc_min_output_registers_per_pix = 2`) | No. It limits a kick to 4 levels with registers alone. |
+| A sample reads memory | The TPU fetches texels from memory. The PBE writes a tile only at the end of that tile, through the end-of-tile program. Within one render, nothing orders tile A's store before tile B's fetch, and the texture cache is not invalidated in between. So level k+1 cannot be *sampled* in the kick that *writes* it. | `am62p-pvr-mipmap-kicks.md:26-29`; the EOT programs per render, `src/core/osal_render.rs:35-48`; one PBE state array per 3D command, Mesa `csbgen/rogue/kmd_stream.xml:156,165` (`CMD_FRAG.pbe_word`, 1536 bits) | **Yes, and it is the only rule that does.** Every route below works around it by computing the deeper levels from a level already in memory. |
+| Surfaces per kick | The hardware has 8 PBE emits (`PVR_NUM_PBE_EMIT_REGS 8U`), which is also Mesa's colour-attachment limit. Our captured EOT programs cover 3. | `third_party/mesa-26.2.1/src/imagination/include/hwdef/rogue_hw_defs.h:154`; `common/pvr_limits.h:35`; `src/core/osal_render.rs:17-20`; `src/backend.rs:741-743`; backend `num_targets`, `src/pvr/backend.rs:5234` | No. Up to 3 surfaces today, 8 in hardware. |
+| Output registers | Four 32-bit output registers per pixel. Attachments past them spill to tile buffers (2 of them, and only the last attachment may be reloaded from one). An RGBA8 output is one dword, so 4 RGBA8 levels fit without a spill. | `src/core/osal_render.rs:22-23, 35-38`; Mesa `common/device_info/bxs-4-64.h:104` (`usc_min_output_registers_per_pix = 2`) | No. It limits a kick to 4 levels with registers alone. |
 | PBE state per surface | Each emit has its own address (`STATE_WORD0.address_low`, 4-byte units), its own `mrt_index`, its own linestride, and its own min and max clip in x and y. | Mesa `csbgen/rogue/pbestate.xml:226-227, 236-237, 258-260, 266, 277-281`; ours `pbe_reg_words` `src/pvr/backend.rs:896-930` and `pbe_emit_words` `:1014-1050` | No. Each surface of a kick can have its own pitch, its own clip and its own base. **But** our MRT path takes a secondary target's pitch from its width (`(tw + 1) & !1`, `backend.rs:8916`), and `GlesDrawTarget` has no pitch field (`src/backend.rs:798-810`). Using a level as the second or third target needs that field, or a backend-private override like `mip_clip`. |
 | Render size per kick | Each HWRT dataset has one size, and a size has `HWRT_MEMBERS` = 4 members. Every level is drawn on level 1's grid with the store clipped, so a chain never changes size. | `driver/rust/src/gpu/pvr/render.rs:76-85, 749-772`; `backend.rs:6124-6131` | No. A route must stay inside level 1's grid, or it pays for a new HWRT set. |
 | Alignment | The PBE linestride counts pixel pairs (`UNIT_SIZE 2`), so a target's pitch is even. A 1-wide level is pitch 1 and is allowed only as a single row. The store is clipped per pixel, not per pair. Today's chain already stores pitches 2 to 512 at offsets in 4-byte units, so nothing coarser applies. | `pbestate.xml:258-260`; `backend.rs:6262-6266`; `src/gl/context.rs:239-245` | No. A surface over several levels needs an even pitch. |
@@ -159,7 +159,7 @@ not in GL's chain, so the range is even.
 The 256x256 chain's level 8 is 1x1 at pitch 1 (`context.rs:239-245`). That
 leaves a remainder of one texel. It goes out through a second PBE emit (one
 row, 1x1 clip at level 8's address; 2 targets exist,
-`render.rs`/`src/osal/render.rs:17-20`). The other way, an R x P range that
+`render.rs`/`src/core/osal_render.rs:17-20`). The other way, an R x P range that
 runs one texel past the storage, relies on allocator slack and is not taken.
 
 The total shading work is small: about 9,500 TPU samples for the 800x600
@@ -252,7 +252,7 @@ true. It is the E1 question here.
 - **One emit per small level, packed by viewport and `minclip`/`maxclip`
   with a biased base address.** It is possible
   (`pbestate.xml:266, 277-281`), but it gives at most 3 levels per kick
-  (`src/osal/render.rs:17-20`), so it is no better than the MRT route. The tail route
+  (`src/core/osal_render.rs:17-20`), so it is no better than the MRT route. The tail route
   does it with one emit.
 - **The whole chain in one kick from level 0.** The worst pixel (level 9 of
   800x600) would be a cascade of 4^8 leaf samples. Levels 1..9 are 349,524

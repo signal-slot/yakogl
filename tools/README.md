@@ -10,7 +10,7 @@ never compiles it or its dependencies) with a subcommand per generator:
 | `yakogl-tools glsl2usc [options] inputs...` | the offline shader table `tests/reference/blobs.rs` |
 | `yakogl-tools usc-blob <src> <file> <SYMBOL> [VARIANT]` | one of Mesa's internal programs in `tests/reference/pvr_internal.rs` (reference) |
 | `yakogl-tools femtovg-shaders [<femtovg dir> [outdir]]` | the FemtoVG 0.26 sources in `tools/shaders/femtovg/` |
-| `yakogl-tools gl-consts` | `src/gl/consts.rs`, `src/gl/egl_consts.rs` |
+| `yakogl-tools gl-consts` | `src/core/gl_consts.rs`, `src/gl/egl_consts.rs` |
 | `yakogl-tools abi-layout <driver src>` | `src/abi_layout.rs`, `src/abi_layout_check.c` |
 | `yakogl-tools shader-check [--codegen]` | nothing; answers JSON compile/link requests on stdin |
 
@@ -487,7 +487,7 @@ patched `main-fs.glsl`.
 
 ## gl-consts — GL / EGL tokens for the Rust core
 
-`yakogl-tools gl-consts` (no arguments) regenerates `src/gl/consts.rs` (GL tokens,
+`yakogl-tools gl-consts` (no arguments) regenerates `src/core/gl_consts.rs` (GL tokens,
 `u32`) and `src/gl/egl_consts.rs` (EGL tokens, `i32`) from the Khronos headers under
 `include/`. Rerun it when those headers change.
 

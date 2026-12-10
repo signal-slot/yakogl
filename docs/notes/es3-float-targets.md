@@ -193,7 +193,7 @@ GL core today (all in `src/gl/framebuffer.rs`):
   (`renderbuffer_storage_args_ok`, `:2622`; `is_renderable_format` false).
 - The extension string: both builds list `GL_EXT_color_buffer_half_float`
   (`src/gl/state.rs:111`, in the base list `:251`), neither lists
-  `GL_EXT_color_buffer_float` (`src/gl/consts.rs:1175` defines only the
+  `GL_EXT_color_buffer_float` (`src/core/gl_consts.rs:1175` defines only the
   constant). The ES 2.0 report further gates the 16F renderbuffers on the
   extension (`:2607-2608`).
 - Mismatch: R32F needs `GL_EXT_color_buffer_float` in ES 3.0 (table 3.13: R32F,

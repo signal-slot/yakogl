@@ -87,7 +87,7 @@ in the tree, so section numbers are from memory.)
 1. A colour buffer whose attachment has `GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING`
    = `GL_SRGB` (renderbuffer or texture level of `SRGB8_ALPHA8`) is **always**
    treated as sRGB: there is no `GL_FRAMEBUFFER_SRGB` enable in ES 3.0
-   (`GL_EXT_sRGB_write_control` is not claimed, `src/gl/consts.rs:1477`).
+   (`GL_EXT_sRGB_write_control` is not claimed, `src/core/gl_consts.rs:1477`).
 2. With blending off, the fragment colour (RGB) is converted linear -> sRGB
    when written; alpha is never converted.
 3. With blending on, the destination RGB is converted sRGB -> linear, the

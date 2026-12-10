@@ -134,7 +134,7 @@ background-object block):
   cannot pin it (pool:3325-3337). Needs a DDK capture of a 3D command with
   a PR background before bgload-pds writes it. The host layout check for
   the frag regs is `src/abi_layout.rs:80` (`pds_bgnd` at 104); the field
-  goes into `PvrRenderFragRegs` (src/osal/render.rs:82) under kick-abi.
+  goes into `PvrRenderFragRegs` (src/core/osal_render.rs:82) under kick-abi.
 - For the ordinary case (every colour attachment STORE) Mesa's PR
   background is the render's own load-op program, not the scratch load
   (pool:3244-3252): only a scratch PR needs this recipe.

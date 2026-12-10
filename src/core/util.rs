@@ -12,7 +12,7 @@ use core::mem::MaybeUninit;
 /// errno numbers, one table per C library: the driver crate's file, shared
 /// so both crates read one table (src/osal/OSAL_NOTES.md, "errno numbers at
 /// the C boundaries").
-#[path = "../driver/rust/src/errno_numbers.rs"]
+#[path = "../../driver/rust/src/errno_numbers.rs"]
 pub mod errno_numbers;
 
 /// The numbering of the C library on the other side of the OSAL: the Zephyr

@@ -33,7 +33,7 @@
 
 /* The render kick's partial-render block (struct pvr_render_frag_pr,
  * pvr_render.h), which the backend hands the driver inside struct
- * pvr_render_kick: the numbers src/osal/render.rs (src/abi_layout.rs) and the
+ * pvr_render_kick: the numbers src/core/osal_render.rs (src/abi_layout.rs) and the
  * driver's own mirror (driver/rust/src/gpu/pvr/render.rs, PvrRenderFragPr)
  * assert, so a header change mirrored on one Rust side only fails here. */
 _Static_assert(sizeof(struct pvr_render_frag_pr) == 120, "struct pvr_render_frag_pr");

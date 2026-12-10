@@ -5,7 +5,7 @@
 //!     yakogl-tools glsl2usc [options] inputs...    offline shader table (tests/reference/blobs.rs)
 //!     yakogl-tools usc-blob <src> <file> <SYM> [VARIANT]   Mesa's internal USC blobs (tests/reference/pvr_internal.rs)
 //!     yakogl-tools femtovg-shaders [<dir> [out]]   FemtoVG 0.26 shader sources
-//!     yakogl-tools gl-consts                       src/gl/consts.rs, src/gl/egl_consts.rs
+//!     yakogl-tools gl-consts                       src/core/gl_consts.rs, src/gl/egl_consts.rs
 //!     yakogl-tools abi-layout <driver src>         src/abi_layout.rs, src/abi_layout_check.c
 //!     yakogl-tools shader-check [--codegen]        the GLSL ES front end, JSON in/JSON out
 //!     yakogl-tools online-check                    the in-process front end, same protocol
@@ -82,7 +82,7 @@ commands:
   glsl2usc          GLSL ES -> PowerVR USC table (tests/reference/blobs.rs); --help for options
   usc-blob          one internal shader's Mesa USC block in tests/reference/pvr_internal.rs
   femtovg-shaders   write the FemtoVG 0.26 shader sources into tools/shaders/femtovg
-  gl-consts         regenerate src/gl/consts.rs and src/gl/egl_consts.rs
+  gl-consts         regenerate src/core/gl_consts.rs and src/gl/egl_consts.rs
   abi-layout        regenerate src/abi_layout.rs and src/abi_layout_check.c
   shader-check      the GLSL ES front end as a batch service (JSON on stdin/stdout)
   online-check      the same, for the in-process front end (src/shaderc/online/)

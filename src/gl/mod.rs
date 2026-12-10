@@ -11,9 +11,9 @@
 //!    (`GlContext::buffer(h)` etc. return `None` for 0 / out of range / free);
 //!  - errors are recorded with `c.set_error(GL_INVALID_..., "glEntryPoint")`.
 
-pub mod consts;
+pub use yakogl_core::gl_consts as consts;
 pub mod egl_consts;
-pub mod types;
+pub use yakogl_core::gl_types as types;
 
 pub mod context;
 
