@@ -402,9 +402,20 @@ if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
   export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" YAKOGL_CHECK_PRUNE=0
 fi
 # row_private <dir>... (the directories only this row reads) and row_gap
-# (the row could not run) are tools/gate/lib.sh's, which a row's script
-# sources too.
-. tools/gate/lib.sh || exit 2
+# (the row could not run) are tools/gate/lib.sh's, the cargo of the rows
+# tools/gate/cargo.sh's; a row's script sources them too. The merge base's
+# script, listing its row definitions (YAKOGL_CHECK_ROWS_AT,
+# script_rows_changed), sources the merge base's: so a change of one of them
+# changes the definitions or the machinery it changes when the same code is
+# in this script, and not only the scopes, which a reads record overrides.
+for gate_file in tools/gate/lib.sh tools/gate/cargo.sh; do
+  if [ -n "${YAKOGL_CHECK_ROWS_AT-}" ]; then
+    gate_text=$(git show "$YAKOGL_CHECK_ROWS_AT:$gate_file") || exit 2
+    eval "$gate_text"
+  else
+    . "$gate_file" || exit 2
+  fi
+done
 # row_prune <n>: remove what row <n> listed (run_row, after it passed).
 row_prune() {
   local n=$1 p
@@ -422,7 +433,7 @@ row_prune() {
 # what they need, so no row is skipped or changed; a failure of the script is
 # only noted. TEST_OK_DIR lies outside the target and is never touched.
 # The target directory is pruned with each feature set's directory under it
-# (cargo_build below).
+# (cargo_build, tools/gate/cargo.sh).
 prune_target() {
   local n=$1 t=${CARGO_TARGET_DIR:-} rc d
   [ -n "$t" ] && [ -d "$t" ] || return 0
@@ -1077,8 +1088,9 @@ stop_watch() {
 # `uses` line is for a path two rows can leave different: a binary or an
 # archive cargo copies out under a fixed name for whatever features built it
 # last, a generated file another row reads, a scratch directory. <target> is
-# the build's own directory (cargo_build below): check.sh's cargo builds each
-# feature set in a directory of its own, a script's cargo in $GATE_TARGET.
+# the build's own directory (cargo_build, tools/gate/cargo.sh): check.sh's
+# cargo builds each feature set in a directory of its own, and so does a
+# script that sources that file; a script's plain cargo builds in $GATE_TARGET.
 # The names:
 #
 #   tree            the checkout
@@ -1087,7 +1099,7 @@ stop_watch() {
 #   tier-tables     build/precompiled/check-{powervr,gc7000}.rs
 #   precompile-test-tmp  build/test-tmp/precompile-*, yakogl-precompile-list-*
 #                   (fixed paths yakogl-precompile's tests write)
-#   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD
+#   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD (tools-capi.sh)
 #                   (api_coverage.py reads it)
 #   release         <target>/release/libyakogl.rlib and libyakogl_capi.a
 #                   (the no-table and no-knob rows)
@@ -1543,11 +1555,13 @@ run_row() (
   echo "ready $EPOCHREALTIME" >> "$ROWS/$n.sched"
   echo "start $EPOCHREALTIME" >> "$ROWS/$n.sched"
   t0=$SECONDS
-  export ROW_SEQ=$n ROWS_ABS YAKOGL_CHECK_RUSTC_LOG="$ROWS_ABS/$n.rustc"
+  # GATE_BUILD_ENV0: the build environment check.sh started with, for a row
+  # script's cargo (cargo_state row, tools/gate/cargo.sh)
+  export ROW_SEQ=$n ROWS_ABS YAKOGL_CHECK_RUSTC_LOG="$ROWS_ABS/$n.rustc" GATE_BUILD_ENV0="$BUILD_ENV0"
   # `env NAME=value... <function>`: env cannot run a shell function, so the
   # assignments are exported in the row's own process first, as cargo_test
   # does with its own (the tier rows' table, which the build of the row's
-  # `cargo` reads; cargo below).
+  # `cargo` reads; tools/gate/cargo.sh).
   local i=2
   if [ "${1-}" = env ]; then
     while [[ ${!i-} == [A-Za-z_]*=* ]]; do i=$((i + 1)); done
@@ -2195,159 +2209,10 @@ key_spm_load() {
   key_tree tools/pco_shc/gen_spm_load.py tools/pco_shc/spm_load
 }
 
-# The target directories: one per build that rows can share.
-#
-# cargo lets one build at a time use a target directory (its lock on the
-# directory, "Blocking waiting for file lock on artifact directory"), so
-# while every row used the one CARGO_TARGET_DIR, one row compiled and the
-# others waited, whatever the cores (issue #25313). Builds of different
-# feature sets share almost nothing: each unit's hash holds its features,
-# profile and target, so each set already had units of its own and only
-# the lock was shared. So every `cargo` that check.sh runs builds in
-# $GATE_TARGET/set/<build>, where <build> names what decides cargo's units:
-#
-#   the command's kind      build (build, run, rustc), check, clippy, test
-#                           (test, nextest), bench: their units differ
-#   the profile             --release, --profile, or the kind's default
-#   the features            --features (sorted), --no-default-features,
-#                           --all-features
-#   the packages            -p
-#   the target              --target, and a +toolchain
-#   the environment         the variables that change what is built
-#                           (build_env_names), when a row set one that
-#                           check.sh did not start with
-#
-# The name is readable, with a hash of all of it after. Rows of one build
-# share its directory and its units (each feature set's test rows; a
-# single-target row after its set's whole-suite row finds its binary
-# built); rows of different builds never wait for each other. A cargo with
-# no feature, profile, target or toolchain of its own (`cargo build -p
-# yakogl-tools`, `cargo metadata`, `cargo fmt`), one given --target-dir,
-# and any cargo a row's script runs (not check.sh's function) use
-# $GATE_TARGET itself, as before. The directories are under $GATE_TARGET, so
-# the CI's build cache step and the rows that check a path is "in the target
-# directory" (dep_info_within) see them; disk use stays about the same,
-# because the units were per build before too (measured in issue #25313).
-#
-# The paths a row reads from a target directory follow: a row that reads
-# another row's output names the build that made it (cargo_target, the api
-# coverage rows), and a `uses` lane of a path under a target directory
-# (precompile-bin, capi-debug, release) still orders its rows.
-GATE_TARGET=$(realpath -m -s "${CARGO_TARGET_DIR:-target}")
-GATE_TARGET_ENV=${CARGO_TARGET_DIR-}
-# The variables that change what cargo builds: cargo's own (the flags, the
-# profiles' and targets' settings, incremental) and the cc crate's (a build
-# script's C compiler and flags), and every variable a build script of the
-# workspace reads (rerun-if-env-changed) or the code compiles in (env!,
-# option_env!), found in the source as tools/check_scope_selftest.sh checks.
-# git grep looks for the two fixed strings every match holds and grep -oE
-# takes the names from those lines: git grep -E with this pattern spent
-# 0.7-1.9 s and 5-6 CPU seconds over the tree at each start of this script,
-# the fixed strings about 0.1 s, and the names are the same, in order.
-build_env_names() {
-  {
-    printf '%s\n' RUSTFLAGS RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_ENCODED_RUSTDOCFLAGS RUSTC \
-      CARGO_INCREMENTAL CC CFLAGS CXX CXXFLAGS AR TARGET_CC TARGET_CFLAGS HOST_CC HOST_CFLAGS CROSS_COMPILE
-    compgen -e | grep -E '^(CARGO_PROFILE_|CARGO_BUILD_|CARGO_TARGET_[A-Z0-9_]+_(RUSTFLAGS|LINKER)$|CC_|CFLAGS_|CXX_|CXXFLAGS_|AR_)'
-    git grep -hF -e 'rerun-if-env-changed=' -e 'env!("' -- '*.rs' ':!third_party' |
-      grep -oE 'rerun-if-env-changed=[A-Za-z0-9_]+|\b(option_)?env!\("[A-Za-z0-9_]+"' |
-      sed -E 's/.*[=("]([A-Za-z0-9_]+)"?$/\1/' | grep -v '^CARGO_'
-  } | sort -u
-}
-BUILD_ENV_NAMES=$(build_env_names)
-build_env_text() {
-  local v
-  for v in $BUILD_ENV_NAMES; do [ -z "${!v+x}" ] || printf '%s=%s\n' "$v" "${!v}"; done
-}
-BUILD_ENV0=$(build_env_text)
-# cargo_build <cargo arguments>: the name of the build's directory under
-# $GATE_TARGET/set, or nothing for $GATE_TARGET itself.
-cargo_build() {
-  local a prev='' sub='' tc='' prof='' nd='' af='' tgt='' f env key slug class
-  local -a feats=() pkgs=()
-  for a in "$@"; do
-    if [ -n "$prev" ]; then
-      case "$prev" in
-      f) feats+=(${a//,/ }) ;;
-      p) pkgs+=("$a") ;;
-      t) tgt=$a ;;
-      P) prof=$a ;;
-      esac
-      prev=
-      continue
-    fi
-    case "$a" in
-    --) break ;;
-    --target-dir | --target-dir=*) return 0 ;;
-    +?*) [ -n "$sub" ] || tc=${a#+} ;;
-    --features | -F) prev=f ;;
-    --features=*) a=${a#*=} && feats+=(${a//,/ }) ;;
-    -F?*) a=${a#-F} && feats+=(${a//,/ }) ;;
-    --no-default-features) nd=1 ;;
-    --all-features) af=1 ;;
-    -p | --package) prev=p ;;
-    --package=*) pkgs+=("${a#*=}") ;;
-    -p?*) pkgs+=("${a#-p}") ;;
-    --target) prev=t ;;
-    --target=*) tgt=${a#*=} ;;
-    --profile) prev=P ;;
-    --profile=*) prof=${a#*=} ;;
-    --release | -r) prof=release ;;
-    # options that take a value, so the value is not read as the command
-    --manifest-path | --message-format | --color | --config | -j | --jobs | -Z | --bin | --test | --example | \
-      --bench | -E | --filterset | --test-threads | --exclude | --lockfile-path | --cargo-profile) prev=skip ;;
-    -*) ;;
-    *) [ -n "$sub" ] || sub=$a ;;
-    esac
-  done
-  case "$sub" in
-  build | b | run | r | rustc) class=build ;;
-  check | c | fix) class=check ;;
-  clippy) class=clippy ;;
-  test | t | nextest) class=test ;;
-  bench) class=bench ;;
-  *) return 0 ;;
-  esac
-  env=$(build_env_text)
-  [ "$env" != "$BUILD_ENV0" ] || env=
-  [ "${#feats[@]}" -gt 0 ] || [ -n "$nd$af$tgt$prof$tc$env" ] || return 0
-  if [ -z "$prof" ]; then
-    case "$class" in test) prof=test ;; bench) prof=bench ;; *) prof=dev ;; esac
-  fi
-  f=$(printf '%s\n' ${feats[@]+"${feats[@]}"} | grep . | sort -u | paste -sd+)
-  slug="$class-$prof"
-  [ -z "$f" ] || slug="$slug-$f"
-  [ -z "$nd" ] || slug="$slug-nodefault"
-  [ -z "$af" ] || slug="$slug-allfeatures"
-  [ "${#pkgs[@]}" -eq 0 ] || slug="$slug-p$(printf '%s\n' "${pkgs[@]}" | sort -u | paste -sd+)"
-  [ -z "$tgt" ] || slug="$slug-$tgt"
-  [ -z "$tc" ] || slug="$slug-$tc"
-  [ -z "$env" ] || slug="$slug-env"
-  key="$slug
-$env"
-  printf '%s-%s\n' "$(printf '%s' "$slug" | tr -c 'A-Za-z0-9._+=-' _ | cut -c1-120)" "$(printf '%s' "$key" | sha256sum | cut -c1-8)"
-}
-# cargo_target <cargo arguments>: the target directory that cargo with those
-# arguments builds in (for a row that reads what another row built).
-cargo_target() {
-  local b
-  b=$(cargo_build "$@")
-  if [ -n "$b" ]; then echo "$GATE_TARGET/set/$b"; else echo "$GATE_TARGET"; fi
-}
-# cargo: every cargo check.sh itself runs, in its build's target directory.
-# A caller that set a CARGO_TARGET_DIR of its own keeps it. The directory is
-# noted in the row's file (n.sets), which build/check-times lists.
-cargo() {
-  local b
-  if [ "${CARGO_TARGET_DIR-}" != "$GATE_TARGET_ENV" ]; then command cargo "$@"; return; fi
-  b=$(cargo_build "$@")
-  [ -z "${ROW_SEQ-}" ] || echo "${b:-.}" >> "$ROWS_ABS/$ROW_SEQ.sets"
-  if [ -n "$b" ]; then
-    CARGO_TARGET_DIR="$GATE_TARGET/set/$b" command cargo "$@"
-  else
-    command cargo "$@"
-  fi
-}
+# The target directories, one per build, and check.sh's cargo (cargo_build,
+# cargo_target, cargo): tools/gate/cargo.sh, sourced above, which a row's
+# script sources too.
+cargo_state
 
 # A test row: cargo_test <cargo test arguments> [-- <harness arguments>]
 #
@@ -3433,25 +3298,6 @@ fi
 scope all local
 step "cargo fmt --check" cargo fmt --check
 
-# The no_std archive crate, which every product build and every board pair go
-# through (capi/, `cargo build -p yakogl-capi`). None of the rows below cover
-# it: they all carry `host-test`, which links std, so anything the library
-# reaches can call into std and pass all nine of them. `f32::floor` in
-# src/gl/framebuffer.rs did exactly that on 2026-09-22 -- the crate has no
-# libm -- and the break only showed when a board pair was built by hand.
-# Twelve seconds on a warm tree, and it is the only row that says "this
-# compiles for a target with no operating system". Built as the offline
-# images take it (the Mesa reference as the table, `mesa-reference-table`),
-# the configuration with the most exported entry points, which
-# tools/api_coverage.py reads from this archive.
-# The api coverage rows below read the archive from this build's target
-# directory (CAPI_ARCHIVE).
-CAPI_BUILD=(build -p yakogl-capi --features gpu-powervr,mesa-reference-table)
-CAPI_ARCHIVE=$(cargo_target "${CAPI_BUILD[@]}")/debug/libyakogl_capi.a
-scope pvr tools
-uses w:capi-debug
-step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}"
-
 # The tables of the tier configurations: yakogl-precompile on the gl_test_es100
 # app for each GPU (about 5 s each warm). A configuration with the tier reads
 # its GPU's through YAKOGL_PRECOMPILED_TABLE (build.rs).
@@ -4295,38 +4141,6 @@ if command -v python3 >/dev/null 2>&1; then
   else
     gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
   fi
-  scope tools
-  # R-23: nothing checked the public headers against what the library
-  # exports and what eglGetProcAddress answers, so a header could promise an
-  # entry point the archive never carried, or eglGetProcAddress could answer
-  # for a name that is not actually exported (and vice versa), and nobody
-  # would notice until an application's link or a conformance run hit it.
-  # tools/api_coverage.py reads gl2.h + egl.h (declared), `nm`s the
-  # yakogl-capi archive `cargo build -p yakogl-capi` above already built
-  # (exported), and parses the PROCS table in src/gl/egl.rs (procaddress).
-  scope tools pvr
-  uses r:capi-debug
-  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
-    --capi-artifact "$CAPI_ARCHIVE"
-  # The population, not only its zero: a declared-but-not-exported name does
-  # not fail api_coverage.py itself (that is a documented gap, not an
-  # inconsistency of ours -- see the tool's docstring), so its count is
-  # pinned here instead. Both are 0 today: the ES 2.0 core (gl2.h) and the
-  # EGL 1.x core (egl.h) are both fully exported. A regression (an entry
-  # point lost) and a silent improvement (one gained without updating this
-  # pin) are both a red row, never a quiet pass.
-  uses r:capi-debug
-  step "tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports" python3 -c '
-import re, subprocess, sys
-out = subprocess.run([sys.executable, "tools/api_coverage.py", "--capi-artifact", sys.argv[1]], capture_output=True, text=True).stdout
-line = next((l for l in out.splitlines() if l.startswith("PINNED ")), None)
-if line is None:
-    print("no PINNED line in api_coverage.py output"); sys.exit(1)
-m = re.match(r"PINNED missing_gl2=(\d+) missing_egl=(\d+)", line)
-missing_gl2, missing_egl = int(m.group(1)), int(m.group(2))
-print(line)
-sys.exit(0 if (missing_gl2, missing_egl) == (0, 0) else 1)' "$CAPI_ARCHIVE"
-
 fi
 
 
@@ -4779,18 +4593,6 @@ uses w:precompile-bin w:precompile-test-tmp
 step "test    yakogl-precompile gpu-powervr" cargo_test -p yakogl-precompile --features gpu-powervr
 uses w:precompile-bin w:precompile-test-tmp
 step "test    yakogl-precompile gpu-vivante" cargo_test -p yakogl-precompile --features gpu-vivante
-# The back ends' own programs (the frame and clear quads' shaders; the list's
-# `internal` lines), committed as src/pvr/internal.rs and
-# src/vivante/internal.rs because every image binds them, compiler or not:
-# made again by our compiler and required to be the committed bytes, so a
-# compiler change that moves one of them moves the file in the same commit
-# (and tests/internal_programs.rs runs the new programs against Mesa's).
-uses w:precompile-bin
-step "gen     src/pvr/internal.rs == yakogl-precompile --internal (our compiler)" \
-  cargo run -q -p yakogl-precompile --features gpu-powervr -- --internal --verify src/pvr/internal.rs
-uses w:precompile-bin
-step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compiler)" \
-  cargo run -q -p yakogl-precompile --features gpu-vivante -- --internal --verify src/vivante/internal.rs
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
@@ -4800,15 +4602,6 @@ step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compi
 # self-test keeps the control: a probe read outside the key is named.
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
-# The PowerVR backend's view of Mesa's csbgen packers (src/pvr/csbgen.rs and
-# the C wrappers build.rs compiles, driver/src/pvr/generated/csbgen_wrap.c)
-# is bindgen's output over driver/compat/pvr_csbgen_rs.h, committed so that no
-# build needs libclang: regenerate it here and require the committed bytes.
-# bindgen loads libclang at run time (clang-sys: LIBCLANG_PATH, else the
-# usual places), which this machine has; a gate without it is a red row.
-scope pvr toolscrate
-step "gen     src/pvr/csbgen.rs + csbgen_wrap.c == bindgen" \
-  cargo run -q -p yakogl-tools -- csbgen-bindings --check
 
 # The display/SoC drivers (driver/rust, the yakogl-drivers crate): its own
 # lint and its host tests against the register model (src/model.rs), with both

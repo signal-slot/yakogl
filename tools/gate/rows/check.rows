@@ -34,3 +34,6 @@ scope: drivers
 
 paths: tools-*
 scope: tools
+
+paths: precompile-*
+scope: precompile
