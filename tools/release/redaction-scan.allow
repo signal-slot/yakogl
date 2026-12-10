@@ -48,7 +48,7 @@ drop | lab-layout | tools/release/redaction-scan.py | \$HOME/com/github/|yakogl\
 drop | * | * | @[A-Za-z0-9.-]+\.invalid\b | .invalid placeholder (RFC 2606)
 drop | email | * | \bt@example\.org\b | a self-test's address
 drop | email | * | \bgit@github\.com\b | the project's clone URL
-drop | email | tools/testdata/* | @fa10000\.bootdev\.part_ | U-Boot device node in a console capture
+drop | email | * | @[0-9a-f]+\.bootdev\b | U-Boot's boot device, a devicetree node name (mmc@fa10000.bootdev.part_1) in a console capture
 drop | email | tools/testdata/* | @1000\.service\b | systemd unit name in a console capture
 drop | email | docs/notes/pre-study-iq9075.md | @oss\.qualcomm\.com\b | Message-ID of an upstream patch series
 # Upstream authors (information, not a finding).
