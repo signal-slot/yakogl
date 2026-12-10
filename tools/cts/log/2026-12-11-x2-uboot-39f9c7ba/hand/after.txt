@@ -1,0 +1,9 @@
+0x30370090: 0xdead0002
+0x30370094: 0x594b010e
+0x30370098: 0x0000ff01
+0x3037009c: 0x00000005
+total 0
+drwxrwxrwt    1 root     root             0 Dec 11 00:47 .
+drwxr-xr-x    1 root     root            60 Sep  9 20:37 ..
+1
+0

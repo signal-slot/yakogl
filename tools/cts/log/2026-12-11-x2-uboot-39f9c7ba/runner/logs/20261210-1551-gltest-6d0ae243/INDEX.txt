@@ -1,0 +1,18 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build 39f9c7ba2-dirty
+board: x2
+boot: uboot-mmc (a row)
+name: gltest
+image: zephyr.bin sha256 6d0ae24398071574ee640b18760eb5df62d816e88c7c186872879909ccef88a7 size 2935280 footprint 62853120
+image build: GC_BUILD_STAMP=2026-12-10T15:44:22Z
+image zephyr: af17c0c8aa2a
+build line printed at boot: absent (no console: BOARD_UART was not set)
+started: 2026-12-10 15:51:30
+ended: 2026-12-10 15:52:19
+verdict: board.sh x2 gltest rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:CASE resets=absent record=594b010e,0000ff01,00000005 back_after=37s uptime=19s
+records:
+  CASE (1) seq 14: case 0 check 255 status 1 got 0x00000005 want -
+files (sha256, lines):
+6e5625d91f9f691992549e68b203219dd4a2525e084909c80ec1a3e902016bc7  55  env-before.txt
+a77f0e8dfe36a985234880971e30485683d94f10f46543fe8b30b5d1db819200  30  meta.txt
+e6942b8bcdd3d61f530f9945d54f6e0949506126bdc4be013518bbf4fa0fa179  1  snvs.txt

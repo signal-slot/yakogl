@@ -1,0 +1,100 @@
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 nodefault
+board_lock: stale record, pid 107266 gone (bash tools/board.sh x2 run build/imx8mp-out/x2/gltest-uboot-39f9c7ba/zephyr/zephyr.bin logs gltest); taking the lock
+board.sh x2: board lease: 2026-12-10T15:52:31Z board.sh step=ssh-yakogl-board.lease_ start rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-yakogl-board.lease_ ok rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-true start rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-true ok rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-cat start rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-cat ok rc=0
+2026-12-10T15:52:31Z board.sh step=ssh-uname start rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-uname ok rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-who start rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-who ok rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-echo start rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-echo ok rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:32Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:33Z board.sh step=ssh-fw_printenv ok rc=0
+UNDO: fw_setenv yako_default; fw_setenv yako_default_left
+2026-12-10T15:52:33Z board.sh step=ssh-fw_setenv start rc=0
+Environment OK, copy 1
+2026-12-10T15:52:33Z board.sh step=ssh-fw_setenv ok rc=0
+2026-12-10T15:52:33Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:33Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:33Z board.sh step=ssh-rm start rc=0
+2026-12-10T15:52:34Z board.sh step=ssh-rm ok rc=0
+board.sh x2: no default: U-Boot boots the saved bootcmd (Linux) again
+rc=0
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 disarm
+2026-12-10T15:52:34Z board.sh step=ssh-rm start rc=0
+2026-12-10T15:52:34Z board.sh step=ssh-rm fail rc=1
+2026-12-10T15:52:34Z board.sh step=ssh-fw_setenv start rc=0
+Environment OK, copy 0
+2026-12-10T15:52:35Z board.sh step=ssh-fw_setenv ok rc=0
+2026-12-10T15:52:35Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:35Z board.sh step=ssh-fw_printenv ok rc=0
+board.sh x2: disarmed
+rc=0
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 uninstall
+2026-12-10T15:52:35Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:36Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:37Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_printenv ok rc=0
+UNDO: fw_setenv bootcmd run\ yako_hook\;\ mmc\ dev\ \$\{mmcdev\}\;\ sleep\ 0.5\;\ if\ mmc\ rescan\;\ then\ run\ update_encrypted_boot\;\ if\ run\ loadbootscript\;\ then\ run\ bootscript\;\ else\ run\ loadimage\ \&\&\ run\ mmcboot\;\ fi\;\ fi\;\ run\ rollback\;; fw_setenv yako_bootcmd_prev mmc\ dev\ \$\{mmcdev\}\;\ sleep\ 0.5\;\ if\ mmc\ rescan\;\ then\ run\ update_encrypted_boot\;\ if\ run\ loadbootscript\;\ then\ run\ bootscript\;\ else\ run\ loadimage\ \&\&\ run\ mmcboot\;\ fi\;\ fi\;\ run\ rollback\;; fw_setenv yako_hook if\ test\ -n\ \"\$\{yako_once\}\"\;\ then\ echo\ yakogl-netboot:\ once=\$\{yako_once\}\;\ setenv\ yako_once\;\ if\ test\ \"\$\{upgrade_available\}\"\ =\ 0\;\ then\ setenv\ bootcount\;\ if\ saveenv\;\ then\ echo\ yakogl-netboot:\ cleared\;\ run\ yako_\$\{yako_src\}\;\ else\ echo\ yakogl-netboot:\ saveenv\ failed\,\ booting\ Linux\;\ fi\;\ else\ echo\ yakogl-netboot:\ upgrade\ pending\,\ booting\ Linux\;\ saveenv\;\ fi\;\ fi\;\ if\ test\ -n\ \"\$\{yako_default\}\"\;\ then\ if\ test\ \"\$\{upgrade_available\}\"\ =\ 0\;\ then\ run\ yako_dflt\;\ fi\;\ fi; fw_setenv yako_dflt if\ test\ -n\ \"\$\{yako_default_left\}\"\;\ then\ if\ test\ \$\{yako_default_left\}\ -gt\ 0\;\ then\ setexpr\ yako_default_left\ \$\{yako_default_left\}\ -\ 1\;\ setenv\ bootcount\;\ if\ saveenv\;\ then\ echo\ yakogl-netboot:\ default\ \$\{yako_default\}\,\ boots\ left\ \$\{yako_default_left\}\;\ setenv\ yako_file\ \$\{yako_default\}\;\ run\ yako_mmc\;\ else\ echo\ yakogl-netboot:\ saveenv\ failed\,\ booting\ Linux\;\ fi\;\ else\ echo\ yakogl-netboot:\ default\ used\ up\,\ booting\ Linux\;\ setenv\ yako_default\;\ setenv\ yako_default_left\;\ setenv\ bootcount\;\ saveenv\;\ fi\;\ else\ echo\ yakogl-netboot:\ default\ \$\{yako_default\}\;\ setenv\ yako_file\ \$\{yako_default\}\;\ run\ yako_mmc\;\ fi; fw_setenv yako_net setenv\ autoload\ no\;\ setenv\ netretry\ no\;\ setenv\ tftptimeout\ 1000\;\ setenv\ tftptimeoutcountmax\ 5\;\ setenv\ tftpblocksize\ 1468\;\ setenv\ tftpwindowsize\ 8\;\ if\ dhcp\ \&\&\ tftpboot\ \$\{yako_addr\}\ \$\{yako_server\}:\$\{yako_file\}\;\ then\ echo\ yakogl-netboot:\ go\ \$\{yako_addr\}\;\ dcache\ off\;\ icache\ off\;\ go\ \$\{yako_addr\}\;\ fi\;\ echo\ yakogl-netboot:\ fetch\ failed\,\ booting\ Linux; fw_setenv yako_mmc if\ load\ mmc\ 2:5\ \$\{yako_addr\}\ \$\{yako_file\}\;\ then\ echo\ yakogl-netboot:\ go\ \$\{yako_addr\}\;\ dcache\ off\;\ icache\ off\;\ go\ \$\{yako_addr\}\;\ fi\;\ echo\ yakogl-netboot:\ mmc\ load\ failed\,\ booting\ Linux; fw_setenv yako_addr 0x60000000; fw_setenv yako_src mmc; fw_setenv yako_server; fw_setenv yako_file /tmp/yakogl/once-gltest-6d0ae24398071574-1796917890.bin; fw_setenv yako_once; fw_setenv yako_default; fw_setenv yako_default_left
+2026-12-10T15:52:39Z board.sh step=ssh-fw_setenv start rc=0
+Environment OK, copy 0
+2026-12-10T15:52:39Z board.sh step=ssh-fw_setenv ok rc=0
+board.sh x2: uninstalled; bootcmd restored
+rc=0
+$ BOARD_BOOT=uboot-mmc tools/board.sh x2 status
+2026-12-10T15:52:40Z board.sh step=ssh-echo start rc=0
+board lease (/tmp/yakogl-board.lease):
+none
+board clock: 1796917960
+2026-12-10T15:52:40Z board.sh step=ssh-echo ok rc=0
+2026-12-10T15:52:40Z board.sh step=ssh-fw_printenv start rc=0
+bootcmd=mmc dev ${mmcdev}; sleep 0.5; if mmc rescan; then run update_encrypted_boot; if run loadbootscript; then run bootscript; else run loadimage && run mmcboot; fi; fi; run rollback;
+bootdelay=2
+yako_hook=
+yako_dflt=
+yako_net=
+yako_mmc=
+yako_addr=
+yako_src=
+yako_server=
+yako_file=
+yako_once=
+yako_default=
+yako_default_left=
+yako_bootcmd_prev=
+2026-12-10T15:52:40Z board.sh step=ssh-fw_printenv ok rc=0
+install: absent
+2026-12-10T15:52:41Z board.sh step=ssh-ls start rc=0
+/dev/mmcblk2p5 /var/tmp /tmp
+2026-12-10T15:52:41Z board.sh step=ssh-ls ok rc=0
+rc=0

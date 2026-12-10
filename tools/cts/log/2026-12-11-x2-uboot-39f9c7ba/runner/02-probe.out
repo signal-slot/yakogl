@@ -1,0 +1,90 @@
+$ X2_KEEP_KEY=1 BOARD_BOOT=uboot-mmc tools/board.sh x2 probe <logdir>
+board.sh x2: probe: build 39f9c7ba2-dirty boot uboot-mmc (row) image sha256 none footprint none
+board.sh x2: probe: image build: absent (probe: no image); zephyr: absent (probe: no image)
+board.sh x2: probe: route env source mmc token probe-none-1796917836
+board.sh x2: board lease: 2026-12-10T15:50:36Z board.sh step=ssh-yakogl-board.lease_ start rc=0
+2026-12-10T15:50:36Z board.sh step=ssh-yakogl-board.lease_ ok rc=0
+2026-12-10T15:50:36Z board.sh step=ssh-cat start rc=0
+2026-12-10T15:50:36Z board.sh step=ssh-cat ok rc=0
+2026-12-10T15:50:36Z board.sh step=ssh-true start rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-true ok rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-cat start rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-cat ok rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-uname start rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-uname ok rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-who start rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-who ok rc=0
+2026-12-10T15:50:37Z board.sh step=ssh-echo start rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-echo ok rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-cat start rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-cat ok rc=0
+2026-12-10T15:50:38Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv ok rc=0
+BACKUP: the env (fw_printenv, 53 lines) into <home>
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:39Z board.sh step=ssh-fw_printenv ok rc=0
+UNDO: fw_setenv yako_once; fw_setenv yako_src; fw_setenv yako_file
+2026-12-10T15:50:40Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:40Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:40Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:40Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:40Z board.sh step=ssh-mkdir start rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-mkdir ok rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-df start rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-df ok rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-ls start rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-ls fail rc=1
+2026-12-10T15:50:41Z board.sh step=ssh-mkdir start rc=0
+2026-12-10T15:50:41Z board.sh step=ssh-mkdir ok rc=0
+2026-12-10T15:50:41Z board.sh step=scp start rc=0
+2026-12-10T15:50:42Z board.sh step=scp ok rc=0
+2026-12-10T15:50:42Z board.sh step=ssh-snvs_lpgpr start rc=0
+2026-12-10T15:50:42Z board.sh step=ssh-snvs_lpgpr ok rc=0
+board.sh x2: probe: once-probe-none-1796917836.bin is deliberately not staged
+2026-12-10T15:50:43Z board.sh step=ssh-_ start rc=0
+2026-12-10T15:50:43Z board.sh step=ssh-_ ok rc=0
+2026-12-10T15:50:43Z board.sh step=ssh-sha256sum start rc=0
+2026-12-10T15:50:43Z board.sh step=ssh-sha256sum ok rc=0
+2026-12-10T15:50:43Z board.sh step=ssh-base64 start rc=0
+2026-12-10T15:50:43Z board.sh step=ssh-base64 ok rc=0
+UNDO (board, as root): t=/tmp/.yk-ak; cp /root/.ssh/authorized_keys $t.live && cp /var/log/yakogl-authorized_keys.persisted /root/.ssh/authorized_keys && persist_file /root/.ssh/authorized_keys; cp $t.live /root/.ssh/authorized_keys; rm -f $t.live /var/log/yakogl-authorized_keys.persisted
+2026-12-10T15:50:43Z board.sh step=ssh-cp start rc=0
+2026-12-10T15:50:44Z board.sh step=ssh-cp ok rc=0
+board.sh x2: X2_KEEP_KEY: 1 live key line(s) persisted for the reset; the persisted copy goes back after the return
+2026-12-10T15:50:44Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:44Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:44Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:44Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:44Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:45Z board.sh step=ssh-fw_printenv ok rc=0
+UNDO: fw_setenv yako_once; fw_setenv yako_src; fw_setenv yako_file
+board.sh x2: U-Boot at the next boot: if load mmc 2:5 0x60000000 /tmp/yakogl/once-probe-none-1796917836.bin; then echo yakogl-netboot: go 0x60000000; dcache off; icache off; go 0x60000000; fi; echo yakogl-netboot: mmc load failed, booting Linux
+2026-12-10T15:50:45Z board.sh step=ssh-fw_setenv start rc=0
+Environment OK, copy 1
+2026-12-10T15:50:45Z board.sh step=ssh-fw_setenv ok rc=0
+2026-12-10T15:50:45Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:50:45Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:50:45Z board.sh step=ssh-sync_ start rc=0
+2026-12-10T15:50:46Z board.sh step=ssh-sync_ ok rc=0
+2026-12-10T15:51:17Z board.sh step=ssh-.yk-ak_ start rc=0
+2026-12-10T15:51:17Z board.sh step=ssh-.yk-ak_ ok rc=0
+2026-12-10T15:51:17Z board.sh step=ssh-rm start rc=0
+2026-12-10T15:51:17Z board.sh step=ssh-rm ok rc=0
+board.sh x2: X2_KEEP_KEY: the persisted /root/.ssh/authorized_keys is back as it was after the return
+2026-12-10T15:51:17Z board.sh step=ssh-fw_printenv start rc=0
+2026-12-10T15:51:18Z board.sh step=ssh-fw_printenv ok rc=0
+2026-12-10T15:51:18Z board.sh step=ssh-mkdir start rc=0
+2026-12-10T15:51:18Z board.sh step=ssh-mkdir ok rc=0
+2026-12-10T15:51:18Z board.sh step=scp start rc=0
+2026-12-10T15:51:18Z board.sh step=scp ok rc=0
+records:
+  NO RECORD (w0 = 00000000)
+board.sh x2 probe rc=0 verdict=probe_ok boot=uboot-mmc row boot_verdict=probe_ok result=none resets=absent record=00000000,00000000,00000000 back_after=31s uptime=19s
+board.sh x2: record <home>
+rc=0

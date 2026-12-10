@@ -1,0 +1,27 @@
+board=x2
+board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP
+boot=uboot-mmc
+name=probe
+probe=1
+image=
+image_sha256=none
+image_size=0
+footprint=none
+image_build=absent (probe: no image)
+image_zephyr=absent (probe: no image)
+started=2026-12-10 15:50:36
+token=probe-none-1796917836
+route=env
+who_sessions=0
+fw_env_config=/dev/mmcblk2boot1 0x3fe000 0x2000;/dev/mmcblk2boot1 0x3fa000 0x2000
+env_backup=<home>
+mmc_where=/var/tmp/yakogl = mmc 2:5 /tmp/yakogl (/dev/mmcblk2p5)
+rec0=00000000 00000000 00000000
+key_keep=1 live key line(s) persisted for the reset; persisted copy sha256 cd17f412820288b9 kept on the board
+t_arm=1796917845
+t_reboot=1796917846
+up=19
+t_back=1796917877
+back=1
+key_restore=persisted copy back after the return (sha256 cd17f412820288b9)
+ended=2026-12-10 15:51:19

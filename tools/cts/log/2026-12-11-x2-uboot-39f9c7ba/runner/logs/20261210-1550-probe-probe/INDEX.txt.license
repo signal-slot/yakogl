@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Record of our Armadillo-X2 U-Boot first-boot session (plan #424 item x2-uboot-first-boot, 2026-12-11 JST), copied from the run directory and redacted with tools/cts/console-redact.py.

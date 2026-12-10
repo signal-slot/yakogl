@@ -1,0 +1,18 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build 39f9c7ba2-dirty
+board: x2
+boot: uboot-mmc (a row)
+name: probe
+image:  sha256 none size 0 footprint none
+image build: absent (probe: no image)
+image zephyr: absent (probe: no image)
+build line printed at boot: absent (no console: BOARD_UART was not set)
+started: 2026-12-10 15:50:36
+ended: 2026-12-10 15:51:19
+verdict: board.sh x2 probe rc=0 verdict=probe_ok boot=uboot-mmc row boot_verdict=probe_ok result=none resets=absent record=00000000,00000000,00000000 back_after=31s uptime=19s
+records:
+  NO RECORD (w0 = 00000000)
+files (sha256, lines):
+db0790455b2c5020bbcb75c0214185ebe34a5c11236925e2402dd590e1e7edcc  53  env-before.txt
+32146820451567db105255276c3581492e2a4a8d8049e8caa8a32798b8228c17  27  meta.txt
+75eb14871d4762965b74896fd7c025eb7f9f25e2699430eeeffcc5e77c38ae09  1  snvs.txt

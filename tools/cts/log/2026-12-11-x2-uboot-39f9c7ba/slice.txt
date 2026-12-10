@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-x2-uboot-39f9c7ba: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=uboot
+commit=39f9c7ba2f720e8058d5478648835670a7ba6f44
+date=2026-12-11
+result=none
+scope=the first U-Boot boot of gl_test on the Armadillo-X2: by hand at the prompt, then install, probe, run, nodefault, uninstall through tools/board.sh x2 (BOARD_BOOT=uboot-mmc); measured on the Armadillo-X2
