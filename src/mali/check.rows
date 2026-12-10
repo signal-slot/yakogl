@@ -12,3 +12,10 @@ scope: mali local
 
 row: tools   mali known-failures judge self-test
 run: tools/mali/known-failures-selftest.sh
+
+# The Mali's crates of their own (yakogl-mali-isa, yakogl-mali-genxml: the
+# packages under MALI_TEST_SOURCES), linted with every target; they read no
+# feature.
+row: clippy  yakogl-mali-isa yakogl-mali-genxml
+run: cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
+scope: mali local
