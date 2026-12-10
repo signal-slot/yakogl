@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-10-t6-glmark2-ad5f8dfd: one line per case, read from run/scenes.tsv by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false	Pass	2.143	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true	Pass	1.700	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false	Pass	1.379	
+glmark2 build:use-vbo=false	Pass	0.736	
+glmark2 build:use-vbo=true	Pass	0.279	
+glmark2 bump:bump-render=height	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 bump:bump-render=high-poly	Pass	0.584	
+glmark2 bump:bump-render=normals	Pass	0.303	
+glmark2 conditionals:vertex-steps=0:fragment-steps=0	Pass	0.250	
+glmark2 conditionals:vertex-steps=0:fragment-steps=5	Pass	0.262	
+glmark2 conditionals:vertex-steps=5:fragment-steps=0	Pass	0.246	
+glmark2 desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true	Pass	1.388	
+glmark2 desktop:windows=4:effect=shadow	Pass	0.972	
+glmark2 effect2d:kernel=0,1,0;1,-4,1;0,1,0;	Pass	0.316	
+glmark2 effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;	Pass	0.380	
+glmark2 function:fragment-steps=5:fragment-complexity=low	Pass	0.243	
+glmark2 function:fragment-steps=5:fragment-complexity=medium	Pass	0.256	
+glmark2 ideas:speed=duration	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 jellyfish	Pass	0.270	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-loop=false	Pass	0.252	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false	Pass	0.249	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true	Pass	0.252	
+glmark2 pulsar:quads=5:texture=false:light=false	Pass	0.230	
+glmark2 refract	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shading:shading=blinn-phong-inf	Pass	0.336	
+glmark2 shading:shading=cel	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shading:shading=gouraud	Pass	0.335	
+glmark2 shading:shading=phong	Pass	0.373	
+glmark2 shadow	Pass	0.904	
+glmark2 terrain	Crash	-	crash: -
+glmark2 texture:texture-filter=linear	Pass	0.358	
+glmark2 texture:texture-filter=mipmap	Pass	0.337	
+glmark2 texture:texture-filter=nearest	Pass	0.360	
