@@ -545,6 +545,27 @@ The numbers of a run are its TOTAL row, the per-group rows and, per image,
 its `cases in` line as `cycles.txt` keeps it (section 6); they stay in the
 run's slice under `tools/cts/log/`.
 
+A session's result is its slice (`tools/cts/log/README.md`, "The slice
+format"). It is written from the session's records directory, given the
+commit the images were built from, the run day, a word for the session and
+the labels that ran:
+
+```sh
+BOARD_USER=<login> python3 -I tools/cts/pi4-session-readme.py --slice \
+    --commit <full 40-hex sha> --date <YYYY-MM-DD> --session <word, e.g. fixed-a> \
+    --labels <LABEL>,<LABEL>... records/pi4/<session dir>
+```
+
+It makes `tools/cts/log/<date>-pi4-gles3-<sha8>-<session>/` with the
+consoles, tallies and `cycles.txt` read through `console-redact.py`'s rules
+(the login name of `--user` or `$BOARD_USER` included), a short README,
+`slice.txt` and `cases.tsv` (`slices.py cases`), then runs `slices.py check`
+and `check-redaction.py --files` on it. It refuses, leaving nothing behind, a
+console that names another commit or no build, a label that is not in the
+tree or has no console, an existing slice directory, and a slice either check
+rejects. `--variant` and `--replaces` fill those `slice.txt` keys.
+`tools/cts/pi4-session-readme-selftest.sh` is its test.
+
 ## 6. Sizing, and re-splitting after the first run
 
 The window is `CONFIG_V3D_DEQP_LIFETIME_S` (240 s): its watchdog is fed to
