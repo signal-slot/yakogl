@@ -1,10 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The gate rows of the CTS tools whose command is not one script
-# (tools/check_rows.py --blocks); a row that runs one script is declared in
-# that script's header. This file claims no path: tools/check.rows gives
-# tools/cts/* the tools scope, which is each row's scope here.
+# The gate rows of the CTS tools (tools/check_rows.py --blocks). This file
+# claims the paths below that other rows and tests read; every other path
+# falls to tools/check.rows, which gives tools/cts/* the tools scope, which
+# is each row's scope here.
+
+# deps-env.sh is sourced by tools/mali/panthor/run-on-board-cc-selftest.sh
+# (mali) and tools/vivante/mesa-etna-build_selftest.sh (vivante) as well as
+# by the tools rows, and tests/shaderc71_es2_corpus.rs names it.
+paths: deps-env.sh
+scope: tools mali vivante
+
+# zephyr-modules.sh is read by every Zephyr image row (the drivers scope's
+# `zephyr` rows) when it builds, besides the tools rows.
+paths: zephyr-modules.sh
+scope: tools drivers
+
+# Read by tests at run time: pi4-full-tree.txt and pi5-full-tree.txt by
+# tests/v3d71_pi5_tree.rs (pi4 also by tests/v3d_es2ctx_t5_mem.rs),
+# pi5-gltest-verdicts.sh by tests/v3d71_gltest_endline.rs, deqp-uart-tally.py
+# by tests/v3d71_deqp_rpi5_conf.rs (include_str!), gles2-mustpass.txt and
+# gles3-mustpass.txt by tests/usc_limits.rs, tests/es3_shaderc_infolog.rs and
+# others, and testdata/ladder/* by tests/ladder_rederive.rs and
+# tests/ladder_rungs_compile.rs. The tests scope selects the test targets that
+# read them (tools/check_tests_reach.py), in every test row that runs them.
+paths: deqp-uart-tally.py pi4-full-tree.txt pi5-full-tree.txt pi5-gltest-verdicts.sh gles2-mustpass.txt gles3-mustpass.txt testdata/ladder/*
+scope: tools tests
+
+# wedge_probe/ and testdata/wedge-shaders/ are read at run time by
+# tests/temps_survey.rs (and usc_survey.rs); see TEST_TREE_PATHS in check.sh.
+# (The two README.md in them are documents: path_scopes in check.sh gives
+# every .md `docs tools` and no claim changes that; no test reads them.)
+paths: wedge_probe wedge_probe/* testdata/wedge-shaders testdata/wedge-shaders/*
+scope: tools tests
 
 # The AM62P GLES3 tree (tools/cts/am62p-gles3-tree.txt) is generated from
 # that list; a hand edit, a case listed twice or in no image, or an image
