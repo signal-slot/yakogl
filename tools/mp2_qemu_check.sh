@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # mp2_qemu_check.sh -- report the inputs of the full gate's uboot-mp2 qemu row
-# (tools/check.sh mp2_qemu_row, driver/tools/uboot-mp2/qemu/run.sh).
+# (tools/gate/rows/tools-uboot-mp2-qemu.sh, driver/tools/uboot-mp2/qemu/run.sh).
 #
 #   tools/mp2_qemu_check.sh
 #     Print one "ok <name> <path>" or "missing <name> <hint>" line per input,
