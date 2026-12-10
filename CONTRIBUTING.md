@@ -96,12 +96,16 @@ pull request (step 1 above).
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
   the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,
-  `rowkey`, `needs`; `tools/check_rows.py --blocks`), and two of its own:
+  `rowkey`, `needs`; `tools/check_rows.py --blocks`), and three of its own:
   `gap-unless: <command>`, the row is a gap whose text is the command's
-  output unless the command exits 0 (a script answers its own `--probe`),
-  and `quick: no`, the row is not in `--quick`. A row's script sources
-  `tools/gate/lib.sh` for `row_gap` (the row could not run: a gap, not a
-  pass) and `row_private` (the directories only it reads). A row whose check is
+  output unless the command exits 0 (a script answers its own `--probe`);
+  `quick: no`, the row is not in `--quick`; and `rows-from: <command>`, one
+  row for each word the command prints, the word in place of `{}` in the
+  label and the command (a script answers its own `--list`). A row's script
+  sources `tools/gate/lib.sh` for `row_gap` (the row could not run: a gap,
+  not a pass) and `row_private` (the directories only it reads), and
+  `tools/gate/cargo.sh` (then `cargo_state row`) for check.sh's `cargo`,
+  which builds each feature set in a target directory of its own. A row whose check is
   more than one command (a pipeline, a loop, a check of the output) is a
   script of its own under `tools/gate/rows/`, with that header; its name
   starts with the scope `tools/gate/rows/check.rows` gives it (`mali-`,
