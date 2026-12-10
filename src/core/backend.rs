@@ -2183,7 +2183,7 @@ pub fn texture_released(base_gpu: u64, bytes: u64) {
 
 /// Tell the backend that the depth/stencil contents of the GL object `id`
 /// are gone, so the slot it keeps for them is free
-/// ([`YakoglBackend::attachment_gone`], `src/ds_retention.rs`). `id` is in
+/// ([`YakoglBackend::attachment_gone`], `src/core/ds_retention.rs`). `id` is in
 /// the form of [`GlesDraw::depth_id`]: a renderbuffer's serial, a texture's
 /// serial with bit 30, or `0x8000_0000 | page` for a window surface's own
 /// depth/stencil. The GL core calls it when the object is freed (deleted
