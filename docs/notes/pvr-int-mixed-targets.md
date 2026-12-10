@@ -332,7 +332,7 @@ layout, and not all the same one (one layout everywhere keeps the
 `shc_blend_key_int_rt` key). A `GL_NONE` gap would be a zero code in the
 multi key's grammar, but this design does not use it: the GL core builds
 no key for a gap (`src/gl/target_keys.rs:39-41`) and the back end refuses
-it (`REFUSE_GL_NONE`, `src/pvr/target_keys.rs:50-52`); `pvr-r09` owns
+it (`REFUSE_GL_NONE`, `src/core/gpu/pvr/target_keys.rs:50-52`); `pvr-r09` owns
 gaps.
 
 Worked values, computed from the formula (the constructor's tests pin
@@ -363,7 +363,7 @@ slot code = (key >> (10 + 5 i)) & 0x1f        (3-slot key)
           = (key >> (26 + 9 i)) & 0x1ff, then >> 5 must be 0 (multi key)
 ```
 
-`slot_key` (`src/target_key.rs:43-58`) turns either code into the
+`slot_key` (`src/core/target_key.rs:43-58`) turns either code into the
 per-target key. In code `shc_mixed_out_layout` (`:90`) takes a four-long
 list (its array and `SHC_MIXED_MAX_TARGETS` widen to 4) while
 `shc_blend_key_mixed` (`:118`) keeps a limit of 3 of its own, so a
@@ -374,9 +374,9 @@ bit 63 (its `key >> 26 != 0` test at `:149` already does).
 #### 2.6.3 The four-register budget
 
 A pixel has four 32-bit output registers (`mrt_layout::OUTPUT_REGS`,
-`register_layout`, `src/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
+`register_layout`, `src/core/gpu/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
 `register_layout` and section 3's rule (`shc_mixed_out_layout`,
-`src/target_key.rs:283`) take a target's dwords in draw-buffer order, put
+`src/core/target_key.rs:283`) take a target's dwords in draw-buffer order, put
 one of two or more dwords on an even register, refuse one that ends past
 register 3, and never back-fill. So four RGBA8-class targets (one dword
 each) fit in registers 0-3, and a wider format takes a pair (RGBA16F, RG32,
