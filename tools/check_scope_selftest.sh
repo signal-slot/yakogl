@@ -202,9 +202,7 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
 script_case command 's.replace("""step "test    yakogl-boot-stage2" cargo test --no-fail-fast""", """step "test    yakogl-boot-stage2" cargo test -q --no-fail-fast""")' "tools/check.sh src/mali/x.rs"
-# PR #25403's file set, with a change of tools/check.sh that changes no row:
-# the api coverage row runs (its tool names check.sh), and it reads the
-# archive of the yakogl-capi build, whose scopes the change does not reach
+# PR #25403's file set, with a change of tools/check.sh that changes no row
 # (issue #25422)
 script_case pr25403 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)' \
   "tools/check.sh src/v3d/check.rows src/v3d/backend_tests.rs"
@@ -720,10 +718,11 @@ expect "script, comment: no row changed" '^check.sh: tools/check.sh and the chec
 expect "script, comment: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
 expect "script, comment: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
 expect "script, comment: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
-# api_coverage.py names check.sh, so it runs for a script change; it reads the
-# archive the build row makes, so that build is planned before it
-expect "script, comment: the api coverage row runs" '^plan  tools   api coverage: gl2.h \+ egl.h vs exported vs eglGetProcAddress$' "$out"
-expect "script, comment: the archive it reads is built" '^plan  build   yakogl-capi \(no_std\)' "$out"
+# the api coverage rows are declared in tools/gate/rows/tools-capi.sh, which
+# does not name check.sh: a comment of check.sh reaches neither them nor the
+# build whose archive they read
+expect "script, comment: the api coverage row does not run" '^skip  tools   api coverage: gl2.h \+ egl.h vs exported vs eglGetProcAddress$' "$out"
+expect "script, comment: the capi build does not run" '^skip  build   yakogl-capi \(no_std\)' "$out"
 expect "script, comment: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
 # a function rows call (knobs_file_tests): those rows, and no other
 out=$(cat "$pl/script.wrapper")
@@ -757,11 +756,7 @@ expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(
 expect "script, command: the row runs" '^plan  test    yakogl-boot-stage2$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
-# a planned reader of a lane plans the lane's skipped writer before it
 out=$(cat "$pl/script.pr25403")
-capi='plan  build   yakogl-capi (no_std)'
-order "script, PR #25403's paths: the capi build before the api coverage that reads its archive" "$capi" \
-  'plan  tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress' "$out"
 expect "script, PR #25403's paths: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
 # and in every plan check.sh made here: each planned row that reads a lane
 # (r:NAME) comes after a planned row that writes it (the plans from the
