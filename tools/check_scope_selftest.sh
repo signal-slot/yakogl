@@ -525,11 +525,10 @@ want tests/es3_tf_api.rs "tests treekey"
 want tests/common/mod.rs "tests treekey"
 want tests/usc_exec/mod.rs "tests treekey"
 want tests/fixtures/v3d_texref.txt tests
-want tests/redaction_scan.rs "tests treekey"
-want tools/release/redaction-scan.allow tests
+want tools/release/redaction-scan.allow licence
 tests_plan=$(cat "$pl/tests")
 expect "tests: the summary" 'scopes: tests' "$tests_plan"
-expect "tests: the targets" '^check.sh: tests scope: targets .*es3_tf_api.*redaction_scan' "$tests_plan"
+expect "tests: the targets" '^check.sh: tests scope: targets .*es3_tf_api' "$tests_plan"
 expect "tests: a PowerVR suite row" '^plan  test    host-test,gpu-powervr$' "$tests_plan"
 expect "tests: a GC7000 suite row" '^plan  test    host-test,gpu-vivante$' "$tests_plan"
 expect "tests: the source rules row (it reads tests/*.rs)" '^plan  tools   source rules: ' "$tests_plan"
@@ -557,8 +556,8 @@ if printf '%s\n' "$tests_plan" | grep -qE "$not_for_tests"; then
   echo "FAIL tests: an image, driver, cc, run, check or tool row is planned"; fails=$((fails + 1))
 fi
 checks=$((checks + 1))
-# the tree-wide redaction scan runs whatever test file changed
-expect "tests: redaction_scan is a target of every narrowed run" 'targets .*redaction_scan' "$(plan tests/es3_srgb.rs)"
+# a narrowed run builds the targets the change reaches and no other
+expect "tests: one file, one target" '^check.sh: tests scope: targets es3_srgb$' "$(plan tests/es3_srgb.rs)"
 # a shared module reaches the targets that use it, and a mix with src/ is every row
 expect "tests: a shared module reaches its users" 'targets .*es3_gc_const_array' "$(plan tests/common/mod.rs)"
 mix_plan=$(plan "tests/es3_tf_api.rs src/gl/draw.rs")

@@ -151,19 +151,15 @@ allow file with their own comments.
 
 ## Regression guard
 
-`tests/redaction_scan.rs` is a cargo integration test in the scanned tree; it
-builds every fixture value at run time and holds none literally. At
-`3d365c054099` and at the change's commit it passes, 4 of 4 (the test run
-about 72 s, most of it the tree scan):
-
-- `redaction_scan_self_test` runs `redaction-scan.py --self-test`.
-- `redaction_scan_reports_a_committed_home_path`: a throwaway repository with
-  a committed home path must exit 1 with an H/M finding, so a scan that stops
-  seeing the class fails.
-- `redaction_scan_passes_a_clean_commit`: the clean fixture exits 3.
-- `redaction_scan_finds_nothing_in_this_tree` scans `HEAD` of the checkout and
-  fails with the `file:line class` of each H/M finding (never the hit). Exit 3
-  (private classes not run) or 0 (private values set) passes.
+The guard is the gate row below. Until 2026-12-10 the same scan also ran as
+the cargo integration test `tests/redaction_scan.rs` (the self-test, a
+committed home path exits 1, a clean commit exits 3, and `HEAD` of the
+checkout). The self-test holds the two fixture cases, and the row scans
+`HEAD`, so the test checked nothing the row does not; but a file of `tests/`
+with no `#![cfg]` is built and run in every feature set of the test rows, so
+the gate ran the tree scan about a dozen times per run, and its `git
+cat-file --batch` made every whole-suite test row read every tracked file in
+the reads record. The test was removed; the row is the scan's one run.
 
 ### Gate row
 
@@ -185,8 +181,8 @@ plan).
 | 1 | at least one H/M finding | **fail** (the report names `file:line class`, masked) |
 | 2 | the scan could not run (bad ref, unreadable private file) | **fail** |
 
-It scans `HEAD`, as `tests/redaction_scan.rs` does; a change that is only in
-the working tree is not seen until it is committed.
+It scans `HEAD`; a change that is only in the working tree is not seen
+until it is committed.
 
 A fixture that needs an address uses a documentation range (RFC 5737:
 `192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`), which the scan does not
