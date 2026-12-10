@@ -98,7 +98,7 @@ pub mod zskeep71;
 
 /// The 7.1 frame-level packets: only the tests build them until backend71
 /// emits its frame through them.
-#[cfg(all(test, feature = "gpu-v3d71"))]
+#[cfg(all(test, feature = "gpu-v3d71", feature = "host-test", not(feature = "report-es2")))]
 mod frame71;
 
 /// The host tests of the pure 7.1 modules. Those modules hold no
