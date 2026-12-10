@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gc-sized32-pre-r32-flip: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), measured on the Armadillo-X2.
+# Cause: GL_R32I/R32UI/RG32I/RG32UI were refused at upload on the GC at image 9bc82915 (src/gl/es3_formats.rs: their only storage class was RGBA32I/RGBA32UI, not in backend::GC_SAMPLED_TEXFMTS, so es3_storage_or_refuse gave GL_INVALID_OPERATION; host run of 2026-10-22, docs/es3/gc-formats.md section 5); fixed by b5e04b14 (EXT_R32I / EXT_G32R32I classes in the mask), which image 05769bf2 holds: its run of the same entries (slices 2026-12-08-x2-gles3-05769bf2-rows68-75 and 2026-12-10-x2-gles3-05769bf2-rows73-78, entries 70 and 73) no longer lists them. They stay in the families view only because every X2 gles3 slice is listed=notpass, so the newer Pass is not named; 3d and cube never ran at 9bc82915, hence 2d and 2d_array alone. No fix needed; a listed=all rerun retires the family.
+# issue: #24
+dEQP-GLES3.functional.texture.format.sized.2d.r32i_*
+dEQP-GLES3.functional.texture.format.sized.2d.r32ui_*
+dEQP-GLES3.functional.texture.format.sized.2d.rg32i_*
+dEQP-GLES3.functional.texture.format.sized.2d.rg32ui_*
+dEQP-GLES3.functional.texture.format.sized.2d_array.r32i_*
+dEQP-GLES3.functional.texture.format.sized.2d_array.r32ui_*
+dEQP-GLES3.functional.texture.format.sized.2d_array.rg32i_*
+dEQP-GLES3.functional.texture.format.sized.2d_array.rg32ui_*
