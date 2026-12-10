@@ -42,6 +42,8 @@ tools/cts/wedge_probe/*.vert | Apache-2.0 | probe shaders written for this proje
 tools/testdata/*.uart.ts | Apache-2.0 | UART captures of our board runs
 tools/testdata/*.console.txt | Apache-2.0 | console captures of our board runs
 tools/testdata/ci_stats/* | Apache-2.0 | synthetic GitHub API replies and gate logs written for tools/ci_stats_selftest.py
+tools/testdata/board_selftest/* | Apache-2.0 | copies of the tools/cts tree tables that tools/board_selftest.sh's dry runs read (the live tables grow)
+driver/tools/mp2-standalone/testdata/* | Apache-2.0 | copy of the note's console-line block that selftest.sh's negative cases lint against
 tools/hostharness/allow.txt | Apache-2.0 | our allowlist table
 tools/pvr/km/records.sha256 | Apache-2.0 | hashes of our records
 tools/v3d/qpu_corpus.txt | Apache-2.0 | QPU words Mesa's v3d_shc emits for our tools/shaders corpus (own and femtovg sources), written by tools/v3d/qpu_corpus.py at e0c441974
