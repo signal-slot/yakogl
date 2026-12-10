@@ -5,14 +5,17 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca0186`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Design note of plan #310, item gc-sampler-note (part 2; part 1 is
-`gc-texture-swizzle-wrap.md`). `GlesTextureBind::compare_op`
-(`src/backend.rs:895`) carries a shadow look-up's compare function from the GL
-core, and nothing in `src/vivante` reads it; the GC7000 compiler refuses every
-`sampler*Shadow` look-up by name. This note answers where Mesa compares
-(texture engine or shader), what `src/vivante` does today (with a local
-experiment), the change that would make a shadow look-up work, the host tests
-of that change, and a HOST-ONLY dEQP baseline. **No code changes with it, and
-nothing here was run on a board.**
+`gc-texture-swizzle-wrap.md`), for a shadow look-up on the GC7000UL: where
+Mesa compares (texture engine or shader), what `src/vivante` did before
+(with a local experiment), the change, its host tests and a HOST-ONLY dEQP
+baseline. Both halves of the change are in the tree now: the sampler half
+(`7f58523dd`: `SAMP_CTRL0` carries the compare from
+`GlesTextureBind::compare_op`) and the compiler half (item shadow-compiler of
+plan #432: the online compiler selects `texture` and `textureLod` on a shadow
+sampler, section 4.4, pinned by `tests/es3_shadow_gc.rs`). Sections 3 and 6
+describe the tree before them and are kept as the record of it. **Nothing
+here was run on a board**: what the texture engine does with these
+instructions is the board checks at the end of section 5.
 
 ## 1. Sources
 
@@ -106,7 +109,7 @@ What is **not** in Mesa's text and decides a board check: whether the TE's
 compare operates on a texel format that is not a depth format, which is how
 this back end samples depth (below).
 
-## 3. (b) What yakogl does today
+## 3. (b) What yakogl did before the change (at `1949cd0c`)
 
 **The GC7000 compiler refuses a shadow look-up by name; nothing is compared,
 no reference is dropped.** Evidence, an uncommitted local experiment (a throw-away
@@ -254,7 +257,107 @@ beside `LodKey` (`src/shaderc/mod.rs:~564`), with the binding's swizzle (the
 Mesa pass takes it). It gives non-PCF results (Mesa forces NEAREST for it). Not
 needed to start; list it as a follow-up if the 32f cases show clamp errors.
 
-## 5. Host tests for a GC shadow test (a new test file, never committed)
+### 4.4 The compiler half as built, and the reference listing
+
+Done by item shadow-compiler of plan #432. `select.rs` has an arm for every
+`ir::Op::Tex { shadow: true, .. }` in front of the other look-ups
+(`Select::tex_shadow`), and `builtins.rs` has `shadow_texture`, beside
+`texture`, which it leaves as it was:
+
+| GLSL (on `sampler2DShadow`, `samplerCubeShadow`, `sampler2DArrayShadow`) | instruction |
+|---|---|
+| `texture(s, P)` in a fragment shader | `texld`, SRC0 = `P` whole, SRC2 = the reference lane of `P`, broadcast |
+| `textureLod(s, P, lod)` (`sampler2DShadow` only in ES 3.00), and `texture(s, P)` in a vertex shader (the front end makes it level 0) | `texldlpcf`, SRC1 = the level, SRC0 and SRC2 as above |
+| `texture(s, P, bias)` | refused: "a shadow look-up with a bias is not selected yet" |
+| `textureProj*` | refused: "a projective shadow look-up is not selected yet" |
+| `texture*Offset` | refused: "a shadow look-up with an offset is not selected yet" |
+| `textureGrad*` | refused: "a shadow look-up with explicit gradients is not selected yet" |
+
+The reference lane is z of a 2D look-up's coordinate and w of a cube's and a
+2D array's (`ir.rs`, `Op::Tex`). The coordinate is not narrowed: the
+instruction reads the lanes the sampler's shape has, so the cube's direction
+and the array's layer stay in SRC0 and the reference rides along in a lane
+the shape does not read. The destination is one lane, x of what the texture
+engine returns (`TEX_SWIZ` the identity). `wide128.rs` still refuses a shadow
+look-up on a 128-bit binding ("a shadow look-up on a 128-bit sampler is not
+split into its two planes"), and `wide128_sensitivity` still does not report
+a shadow sampler's binding, so no draw keys one.
+
+**The reference listing.** `$ETNA_SHC` is the `etna_shc` of
+`tools/vivante/mesa-etna-build.sh` (Mesa 26.2.1's etnaviv compiler for the
+GC7000UL row of the hardware database, fed by `glslangValidator -G` as
+`tools/vivante/glsl2vivante.py` does). The probe shaders are section 3's with
+the reference also read from a uniform: `in vec2 uv; uniform float u_ref;
+out float o;` and one look-up. Disassembled with this repository's table
+(`vivante/listing.rs`; its `texld` template prints SRC2 as `void` whether or
+not it is in use, so SRC2 is written out here from the words):
+
+```
+o = texture(s2DShadow, vec3(uv, u_ref))
+  [07811018 39001f20 00000000 20000008]  texld     t1, tex0.xyzw, t1.xyzw, void, u0.xxxx
+o = texture(s2DShadow, vec3(uv, 0.5))
+  [07811018 39001f20 00000000 707e0008]  texld     t1, tex0.xyzw, t1.xyzw, void, 0.5:f20
+o = textureLod(s2DShadow, vec3(uv, u_ref), 0.0)
+  [0781102f 39001f20 00010040 2000000f]  texldlpcf t1, tex0.xyzw, t1.xyzw, 0.0:f20, u0.xxxx
+o = texture(sCubeShadow, vec4(uv, 0.3, u_ref))
+  [01811009 00000004 00000000 00010018]  mov       t1.xy__, void, void, t1.xyxx
+  [02011009 00000004 00000000 20000008]  mov       t1.__z_, void, void, u0.xxxx
+  [07811018 39001f20 00000000 20004008]  texld     t1, tex0.xyzw, t1.xyzw, void, u0.yxxx
+o = texture(s2DArrayShadow, vec4(uv, 1.0, u_ref))
+  [01811009 00000004 00000000 00010018]  mov       t1.xy__, void, void, t1.xyxx
+  [02011009 00000004 00000000 707f0008]  mov       t1.__z_, void, void, 1.0:f20
+  [07811018 39001f20 00000000 20000008]  texld     t1, tex0.xyzw, t1.xyzw, void, u0.xxxx
+o = texture(s2DShadow, vec3(uv, u_ref), 1.0)          (not selected here)
+  [07811019 39001f20 03f80040 2000000f]  texldb    t1, tex0.xyzw, t1.xyzw, 1.0:f20, u0.xxxx
+```
+
+What the listing fixes, and how this compiler's instruction relates to it:
+
+* **Opcode and slots**: `texld` (0x18) with SRC2 in use, `texldlpcf` (0x2f)
+  with the level in SRC1 and the reference in SRC2. The same here.
+* **SRC2 swizzle**: the reference is SRC2's *first* lane (`u0.xxxx`,
+  `u0.yxxx` when it is the register's y); the other lanes are whatever the
+  NIR source's swizzle left. Here the lane is broadcast, so the first lane is
+  the reference in every case.
+* **`TEX_SWIZ`**: the identity. The same here.
+* **Destination mask**: the reference writes all four lanes of the register
+  whose x it then reads (its register allocator gives a look-up's result a
+  whole register; the plain `texture(s, uv).x` of the same shader writes
+  `t1.x___` with `tex0.xxxx`). Here only the lane that is read is written.
+  Whether a compare look-up fills the other lanes is not known and nothing
+  reads them.
+* **Where the operands live**: Mesa reads the reference straight from the
+  constant file or an immediate, and builds the coordinate without it (two
+  lanes for 2D). Here the coordinate and the reference are one IR value
+  (`vec3(uv, u_ref)`), built in one temporary, and SRC2 reads a lane of that
+  temporary; a `textureLod` level is copied into a temporary as well. That is
+  this compiler's rule for every look-up (`legalise_operands`: the Vivante
+  reference compiler the ST table was made from never gives a texture
+  instruction a constant-file operand), not something a shadow look-up needs.
+  It costs a `mov`; reading the uniform in SRC2 as Mesa does is a possible
+  later saving, once a board has run either form.
+
+So the instruction is **matched to the reference's listing in opcode, slots,
+SRC2's first lane and `TEX_SWIZ`, and narrower in the destination mask; it is
+not measured on a GPU**: the corpus the ST table came from holds no look-up
+with SRC2 in use and no `texldlpcf`. The probe shaders are not added to the
+`.test` corpus: the fields are pinned in `tests/es3_shadow_gc.rs` from the
+words above.
+
+The forms left refused, and what the reference does for them (for the item
+that selects them): a bias is `texldb` with the reference in SRC2 (last
+listing above); gradients are `texldgpcf` with the reference folded into the
+coordinate (`L:351-390`); a projective look-up divides the coordinate, and a
+shadow one must not divide the reference's lane the way `builtins::texture`'s
+`rcp`/`mul` of the whole coordinate would; an offset is not an instruction
+operand on this core (Mesa lowers it).
+
+## 5. Host tests for a GC shadow test
+
+Cases 7-10 are `tests/es3_shadow_gc.rs` (the compiler half; it also links the
+programs dEQP's texture.shadow group builds through the GL core). Cases 1-6
+(the sampler words) are pinned where the sampler half landed, in
+`src/vivante/texture.rs`'s and `src/vivante/backend_tests.rs`'s tests.
 
 Style of `tests/es3_wide128_gc.rs` (compile and decode with
 `decode_instr`) and `tests/es3_formats_gc.rs` / `es3_wide128_planes_gc.rs` (the
@@ -305,7 +408,13 @@ dEQP `texture.shadow.2d.linear.*` cases; (d) cube and 2D-array shadow;
 (e) the MIP-to-NEAREST rule for the `*_mipmap_linear` cases (dEQP prints a
 QualityWarning for them on the PowerVR as well, RC5).
 
-## 6. HOST-ONLY baseline
+## 6. HOST-ONLY baseline (before either half)
+
+The table below is the tree at `1949cd0c`. With the compiler half the
+`functional.texture.shadow.` compile refusals are gone on the host (the
+group's shaders use `texture()` only, no bias: every case compiles and
+links, and each then ends in a picture verdict the host cannot give); the
+run's own outcome is in that change's commit message, not here.
 
 The host library cannot show a picture (the Linux stand-in OSAL keeps the
 command stream; every `glReadPixels` reads black), so **only upload and
@@ -379,7 +488,8 @@ Where the numbers come from:
 
 Three items, in this order; the first two are host work.
 
-**gc-shadow-sampler** (`src/vivante/regs.rs`, `src/vivante/texture.rs`,
+**gc-shadow-sampler** (done: `7f58523dd`; the brief as it was written:
+`src/vivante/regs.rs`, `src/vivante/texture.rs`,
 cases 1-6 of the new GC shadow test file of section 5). Words: SAMP_CTRL0 bit 17 `COMPARE_ENABLE`,
 bits 18-20 `COMPARE_FUNC` (`N:1974-1977`), table `[7,2,4,0,3,5,1,6]` (`X:132-139`),
 MIP LINEAR -> NEAREST when a compare is on (`D:324-328`); `compare_op: 16` in the
@@ -387,9 +497,10 @@ incomplete-texture stand-in; every hand-built `GlesTextureBind` that pins the
 whole SAMP_CTRL0 (`tests/gc_npot_repeat.rs`, `src/vivante/backend_tests.rs`)
 gets `compare_op = 16` (4.1). Adds the swizzle clause if gc-swizzle landed. No
 table-struct field is added. Docs: `docs/es3/backend-caps.md` (GC7000UL, "Compare
-sampler"), RC5 in `docs/es3-cts-failures.md`.
+sampler"), RC5 in `docs/es3-cts-failures.md`.)
 
-**gc-shadow-compiler** (`src/shaderc/online/select.rs`,
+**gc-shadow-compiler** (done: section 4.4; the brief as it was written:
+`src/shaderc/online/select.rs`,
 `src/shaderc/online/vivante/builtins.rs`, cases 7-10 of the same new test
 file).
 Instructions: `texld` with src2 = the reference lane (`K:555-558`, `M:206-233`),
@@ -401,11 +512,13 @@ the nodes that have it) to fix the destination mask, `TEX_SWIZ` and SRC2 swizzle
 and add them to the corpus; until then the arm is "transcribed, not measured".
 Regenerate whatever moves in the same commit (`src/vivante/internal.rs`, pinned
 fixtures: none expected to move). Host dEQP target: `texture.shadow.` 432
-compile refusals -> 0 (the picture is the board's).
+compile refusals -> 0 (the picture is the board's).)
 
-**gc-shadow-board** (board, #28 / #24 session): TE compare on `EXT_R32F` texels,
-PCF with LINEAR, cube and 2D array, the SRC2 form; the 32f clamp divergence
-(4.1). If (a) fails, the choices are the `D24X8`/`D16` sample of
+**gc-shadow-board** (open; board, #28 / #24 session, on the Armadillo-X2
+while the Verdin is away): TE compare on `EXT_R32F` texels, PCF with LINEAR,
+cube and 2D array, the SRC2 form and the one-lane destination of 4.4
+(`texld` with SRC2 and `texldlpcf` have never run on the GPU from this
+compiler); the 32f clamp divergence (4.1). If (a) fails, the choices are the `D24X8`/`D16` sample of
 `gc-depth-sample.md` or the shader route (4.3, a per-draw key beside `LodKey`).
 
 Ordering against running work: `wide128-shader` (touches `src/gl/draw.rs`) and

@@ -2601,6 +2601,80 @@ impl<'a> Sel<'a> {
         }
     }
 
+    /// A shadow sampler's look-up (`sampler2DShadow`, `samplerCubeShadow`,
+    /// `sampler2DArrayShadow`): `builtins::shadow_texture`, one `texld` with
+    /// the reference lane of the coordinate in SRC2, or one `texldlpcf` with
+    /// `textureLod`'s level in SRC1 beside it. The value is one lane
+    /// (docs/notes/gc-shadow-compare.md 4.2 and 4.4).
+    ///
+    /// The forms Mesa's etnaviv serves another way stay refused, each by its
+    /// name: a bias (`texldb` with a reference, which nothing has listed), a
+    /// projective coordinate (the reference would be divided with it), a
+    /// constant offset and explicit gradients (`texldgpcf`, with the
+    /// reference folded into the coordinate).
+    #[allow(clippy::too_many_arguments)]
+    fn tex_shadow(
+        &mut self,
+        id: ir::InstrId,
+        dim: ir::TexDim,
+        proj: bool,
+        sampler: u8,
+        coord: ir::Src,
+        lod: ir::TexLod,
+        offset: Option<[i8; 3]>,
+    ) -> Result<(), SelectError> {
+        if proj {
+            return Err(SelectError::Unsupported(SHADOW_PROJ_REFUSED));
+        }
+        if offset.is_some() {
+            return Err(SelectError::Unsupported(SHADOW_OFFSET_REFUSED));
+        }
+        /* ir.rs, `Op::Tex`: the reference follows the coordinate, in z for
+         * D2 and in w for Cube and D2Array. */
+        let ref_lane = match dim {
+            ir::TexDim::D2 => 2,
+            ir::TexDim::Cube | ir::TexDim::D2Array => 3,
+            ir::TexDim::D3 => return Err(SelectError::Unsupported("a shadow look-up on a 3D sampler")),
+        };
+        let level = match lod {
+            ir::TexLod::Implicit => None,
+            ir::TexLod::Lod(l) => Some(l),
+            ir::TexLod::Bias(_) => return Err(SelectError::Unsupported(SHADOW_BIAS_REFUSED)),
+            ir::TexLod::Grad { .. } => return Err(SelectError::Unsupported(SHADOW_GRAD_REFUSED)),
+            ir::TexLod::Fetch(_) => return Err(SelectError::Unsupported("a texel fetch on a shadow sampler")),
+        };
+        let dst = SelDst::Virtual { v: VReg(id.0), write_mask: build::WRITE_MASK_ALL };
+        /* A texture instruction applies no source modifier: `plain`. */
+        let c = self.src(coord)?;
+        let c = self.plain(c)?;
+        let l = match level {
+            Some(l) => {
+                let l = self.src(l)?;
+                Some(self.plain(l)?)
+            }
+            None => None,
+        };
+        let arena = self.arena;
+        let mov = self.mov;
+        let instrs = &mut self.instrs;
+        let next = core::cell::Cell::new(self.next_vreg);
+        let mut push_err = None;
+        let r = {
+            let mut out = |i: SelInstr| {
+                if push_err.is_none() {
+                    push_err = push_one_constant_register(instrs, arena, &next, mov, i).err();
+                }
+            };
+            builtins::shadow_texture(sampler, dst, c, ref_lane, l, &mut out)
+        };
+        self.next_vreg = next.get();
+        r?;
+        match push_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
     /// `texelFetch(s, p, lod)`: `builtins::texel_fetch`, with the level
     /// turned into a float first as Mesa's etnaviv does
     /// (`legalize_txf_lod`). A literal level is folded into the f20
@@ -3274,6 +3348,12 @@ impl<'a> Sel<'a> {
                 )
             }
 
+            /* A shadow sampler's look-up: the texture engine compares, the
+             * instruction carries the reference (`tex_shadow`). In front of
+             * the look-ups below, which take no shadow sampler. */
+            ir::Op::Tex { shadow: true, dim, proj, sampler, coord, lod, offset, .. } => {
+                self.tex_shadow(id, dim, proj, sampler, coord, lod, offset)
+            }
             ir::Op::LoadLocal { .. } | ir::Op::StoreLocal { .. } => {
                 Err(SelectError::Unsupported("an indexed local slot: arrays need a dynamic register index"))
             }
@@ -5737,6 +5817,13 @@ fn three_lane_lookup(op: &ir::Op) -> Option<(ir::Es100Tex, Option<ir::Src>)> {
         _ => None,
     }
 }
+
+/// The shadow look-ups `Select::tex_shadow` does not select, as the compile
+/// log names them (tests/es3_shadow_gc.rs pins the texts).
+pub const SHADOW_BIAS_REFUSED: &str = "a shadow look-up with a bias is not selected yet";
+pub const SHADOW_PROJ_REFUSED: &str = "a projective shadow look-up is not selected yet";
+pub const SHADOW_OFFSET_REFUSED: &str = "a shadow look-up with an offset is not selected yet";
+pub const SHADOW_GRAD_REFUSED: &str = "a shadow look-up with explicit gradients is not selected yet";
 
 /// A `texelFetch` the GC7000 selects: a 2D, 3D or 2D array sampler with a
 /// float result and no offset. Its level.
