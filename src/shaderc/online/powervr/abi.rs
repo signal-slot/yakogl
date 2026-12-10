@@ -19,11 +19,15 @@
 //! dword offset happened to be left in the record. None of those fail loudly
 //! downstream, which is exactly why they are refused here.
 
+#[cfg(feature = "gpu-powervr")]
 use super::assemble::{vertex_output_offsets, walk_shader};
 use crate::shaderc::online::ir::{IoDecl, IoKind};
 use crate::shaderc::online::reflect::AttribRow;
+#[cfg(feature = "gpu-powervr")]
 use crate::shaderc::online::store;
-use crate::shaderc::{ShcAttrib, ShcShader, ShcUniform, ShcVarying, SHC_STAGE_VERTEX};
+use crate::shaderc::ShcUniform;
+#[cfg(feature = "gpu-powervr")]
+use crate::shaderc::{ShcAttrib, ShcShader, ShcVarying, SHC_STAGE_VERTEX};
 
 /// The most temporaries a USC program may declare.
 ///
@@ -377,6 +381,7 @@ pub fn with_matrix_varyings_split<'a>(
 }
 
 /// Describe a built program to the runtime.
+#[cfg(feature = "gpu-powervr")]
 pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
     if p.code.is_empty() {
         return Err(UscAbiError::CodeEmpty);
@@ -557,6 +562,7 @@ pub fn assemble(p: &UscProgram<'_>) -> Result<ShcShader, UscAbiError> {
 }
 
 /// Copy the varyings into the record, refusing what the linker cannot use.
+#[cfg(feature = "gpu-powervr")]
 fn fill<'a>(sh: &mut ShcShader, ios: impl Iterator<Item = &'a IoDecl<'a>> + Clone) -> Result<(), UscAbiError> {
     let count = ios.clone().count();
     if count > sh.varyings.len() {

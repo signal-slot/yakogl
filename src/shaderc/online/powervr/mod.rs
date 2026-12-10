@@ -15,38 +15,69 @@
 //!
 //! The GPU the compiler targets first is the GC7000 ([`super::vivante`]);
 //! this half stays as the reference and its round trip stays in the gate.
+//!
+//! Everything here but [`unroll`] and [`abi`] is in a `gpu-powervr` build
+//! only. Those two are in every build of the compiler: the V3D and Mali code
+//! generators unroll loops with [`unroll`] and place attributes with
+//! [`abi::with_attrib_map`], and the front end's back-end glue
+//! (`codegen.rs`) reads [`abi::matrix_columns`]. [`abi::assemble`], the
+//! USC's `ShcShader` assembly, is PowerVR only.
 
 /// The order the front end sums `m * v` in for this back end
 /// ([`super::ir::MatOrder`]): the one the GC7000 corpus measured, kept for
 /// the USC as it always was.
+#[cfg(feature = "gpu-powervr")]
 pub const MAT_TIMES_VEC_ORDER: super::ir::MatOrder = super::ir::MatOrder::HighestColumnFirst;
 
 pub mod abi;
+#[cfg(feature = "gpu-powervr")]
 pub mod alloc;
+#[cfg(feature = "gpu-powervr")]
 pub mod assemble;
+#[cfg(feature = "gpu-powervr")]
 pub mod blend;
+#[cfg(feature = "gpu-powervr")]
 pub mod builtins;
+#[cfg(feature = "gpu-powervr")]
 pub mod cf;
+#[cfg(feature = "gpu-powervr")]
 pub mod chain;
+#[cfg(feature = "gpu-powervr")]
 pub mod decode;
+#[cfg(feature = "gpu-powervr")]
 pub mod encode;
+#[cfg(feature = "gpu-powervr")]
 pub mod fragment;
+#[cfg(feature = "gpu-powervr")]
 pub mod instr;
+#[cfg(feature = "gpu-powervr")]
 pub mod isa;
+#[cfg(feature = "gpu-powervr")]
 #[rustfmt::skip]
 pub mod isa_tables;
+#[cfg(feature = "gpu-powervr")]
 pub mod legalise;
+#[cfg(feature = "gpu-powervr")]
 pub mod listing;
+#[cfg(feature = "gpu-powervr")]
 pub mod ms_load;
+#[cfg(feature = "gpu-powervr")]
 pub mod operands;
+#[cfg(feature = "gpu-powervr")]
 pub mod pack;
+#[cfg(feature = "gpu-powervr")]
 pub mod prepare;
+#[cfg(feature = "gpu-powervr")]
 pub mod sel;
+#[cfg(feature = "gpu-powervr")]
 pub mod select;
+#[cfg(feature = "gpu-powervr")]
 pub mod shapes;
+#[cfg(feature = "gpu-powervr")]
 pub mod ubo_rows;
 pub mod unroll;
+#[cfg(feature = "gpu-powervr")]
 pub mod verify;
 /* The round trip and the default audit both read the offline table. */
-#[cfg(all(test, not(feature = "no-shader-table")))]
+#[cfg(all(test, feature = "gpu-powervr", not(feature = "no-shader-table")))]
 mod roundtrip;
