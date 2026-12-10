@@ -369,10 +369,10 @@ cp -R "$HERE/testdata/imx8mp-gles3-acceptance/log/." "$R/tools/cts/log/"
 ARGS="--commit 0123abcd"
 run_case "both name forms of one commit: c1 reads them" 0 ""
 out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)
-if printf '%s\n' "$out" | grep -q '^c1 ok .*(2 slice dirs, 1 measured on the Armadillo-X2)$' &&
-	printf '%s\n' "$out" | grep -q '^slice 2026-12-08-x2-gles3-0123abcd-rows17-31: measured on the Armadillo-X2$' &&
-	printf '%s\n' "$out" | grep -q '^slice 2026-11-12-imx8mp-gles3-0123abcd-rows01-13: measured on the Verdin$' &&
-	printf '%s\n' "$out" | grep -q '^c3 ok '; then
+if grep -q '^c1 ok .*(2 slice dirs, 1 measured on the Armadillo-X2)$' <<<"$out" &&
+	grep -q '^slice 2026-12-08-x2-gles3-0123abcd-rows17-31: measured on the Armadillo-X2$' <<<"$out" &&
+	grep -q '^slice 2026-11-12-imx8mp-gles3-0123abcd-rows01-13: measured on the Verdin$' <<<"$out" &&
+	grep -q '^c3 ok ' <<<"$out"; then
 	echo "ok   a <date>-x2-gles3-<sha8>-rowsAA-BB slice is read beside the old form"
 else
 	echo "FAIL x2-gles3 name form"; printf '%s\n' "$out"; BAD=$((BAD + 1))
