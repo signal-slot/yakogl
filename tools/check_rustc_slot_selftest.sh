@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The compilers' memory classes: the table is whole, a compiler is measured
-# with its linker, and one above its class fails its row.
+# with its linker, one above its class fails its row, and the compilers that
+# wait for memory wait in flock(1).
 # gate-row: row: tools   check_rustc_slot.py: the memory classes hold their compilers
 # gate-row: run: tools/check_rustc_slot_selftest.sh
 # gate-row: scope: tools local
@@ -96,6 +97,39 @@ out=$(wrapped $((BOOKS * 3 / 10)) 1)
 check "control: a compiler inside its class is quiet" test -z "$(printf '%s\n' "$out" | grep 'peaked at')"
 check "control: its log line is inside the class" \
   awk -F'\t' -v b="$BOOKS" '{ exit !($4 <= b * 1024 && $4 > 0) }' "$abs/rustc.log"
+
+# Waiting: with room for one compiler, four started together run one after
+# the other, and those that wait for the queue are flock(1) processes: at
+# most the one that runs and the head of the queue are this program.
+mkdir "$abs/q"
+queued() {
+  YAKOGL_CHECK_SLOTS_DIR="$abs/q" YAKOGL_CHECK_MEM_BUDGET_MB=$BOOKS YAKOGL_CHECK_RUSTC_LOG="$abs/q.log" \
+    tools/check_rustc_slot.py "$abs/hold.sh" 1 1 --crate-name build_script_probe build.rs
+}
+if command -v flock > /dev/null; then
+  pids=
+  for i in 1 2 3 4; do
+    queued &
+    pids="$pids $!"
+  done
+  sleep 0.8
+  waiting=$(ps -eo args= | grep -F -- "$abs/hold.sh 1 1 --crate-name" | grep -v grep)
+  check "waiting: the compilers that wait for the queue are flock(1): $(grep -c '^flock ' <<<"$waiting") of them" \
+    test "$(grep -c '^flock ' <<<"$waiting")" -ge 2
+  check "waiting: at most the running compiler's and the head of the queue are this program: $(grep -c 'python.*check_rustc_slot.py' <<<"$(grep -v '^flock ' <<<"$waiting")")" \
+    test "$(grep -c 'python.*check_rustc_slot.py' <<<"$(grep -v '^flock ' <<<"$waiting")")" -le 2
+  rcs=
+  for p in $pids; do
+    wait "$p"
+    rcs="$rcs $?"
+  done
+  check "waiting: every compiler ran and ended 0 ($rcs)" test "$rcs" = " 0 0 0 0"
+  check "waiting: four log lines, three of them with a wait, each started when its wrapper did" \
+    awk -F'\t' '$2 > 0.5 { waited++ } $8 != 0 { bad = 1 } END { exit !(NR == 4 && waited == 3 && !bad) }' "$abs/q.log"
+  overlaps=$(awk -F'\t' '{ print $1 + $2, $1 + $2 + $3 }' "$abs/q.log" | sort -n |
+    awk '{ if (NR > 1 && $1 < end - 0.05) n++; end = $2 } END { print n + 0 }')
+  check "waiting: the compilers ran one at a time ($overlaps runs start inside another)" test "$overlaps" -eq 0
+fi
 
 # check.sh fails the row of a compiler above its class, and says what to do;
 # the control row (inside its class) passes.
