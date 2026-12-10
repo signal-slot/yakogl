@@ -71,9 +71,9 @@ mkdir -p "$work/cts/log/$d"
   echo "board.sh x1 img4 rc=0 verdict=done resets=0"
 } >"$work/cts/log/$d/README.md"
 out=$(run); rc=$?
-if [ $rc -ne 0 ] && printf '%s\n' "$out" | grep -q '^named done$' &&
-  printf '%s\n' "$out" | grep -q '^img2 done_with_resets$' &&
-  printf '%s\n' "$out" | grep -q '^img3 done$' && printf '%s\n' "$out" | grep -q '^img4 done$'; then
+if [ $rc -ne 0 ] && grep -q '^named done$' <<<"$out" &&
+  grep -q '^img2 done_with_resets$' <<<"$out" &&
+  grep -q '^img3 done$' <<<"$out" && grep -q '^img4 done$' <<<"$out"; then
   ok "row NN: prefix read"
 else bad "row NN: prefix"; echo "$out"; fi
 echo "row 02: board.sh x1 img2-t rc=0 verdict=done resets=0" >>"$work/cts/log/$d/README.md"
