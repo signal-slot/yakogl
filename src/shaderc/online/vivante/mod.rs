@@ -19,23 +19,36 @@
 //! instruction made from an operation name and operands rather than read out
 //! of a binary. [`alloc`] is the layer above it: virtual registers in, built
 //! instructions and a temporary count out.
+//!
+//! The code generator ([`alloc`] and the rest) is in a `gpu-vivante` build
+//! only. The instruction codec ([`isa`], [`isa_tables`], [`decode`],
+//! [`encode`], [`build`], [`listing`]) is in every build of the compiler:
+//! `yakogl-tools etna-dis` disassembles GC7000 binaries with it in its
+//! `gpu-powervr` build.
 
 /// The order the front end sums `m * v` in for this back end
 /// ([`super::ir::MatOrder`]): the shipped GC7000 blob's.
+#[cfg(feature = "gpu-vivante")]
 pub const MAT_TIMES_VEC_ORDER: super::ir::MatOrder = super::ir::MatOrder::HighestColumnFirst;
 
+#[cfg(feature = "gpu-vivante")]
 pub mod alloc;
 pub mod build;
+#[cfg(feature = "gpu-vivante")]
 pub mod builtins;
 pub mod decode;
 pub mod encode;
+#[cfg(feature = "gpu-vivante")]
 pub mod int_tex;
 pub mod isa;
 #[rustfmt::skip]
 pub mod isa_tables;
 pub mod listing;
+#[cfg(feature = "gpu-vivante")]
 pub(crate) mod peephole;
+#[cfg(feature = "gpu-vivante")]
 pub mod wide128;
+#[cfg(feature = "gpu-vivante")]
 pub mod wide128_rt;
 /* The round trip and the default audit both read the offline table. */
 #[cfg(all(test, not(feature = "no-shader-table")))]

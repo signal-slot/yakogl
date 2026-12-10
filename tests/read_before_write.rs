@@ -245,7 +245,15 @@ fn vivante_half() {
     println!("\n=== GC7000: not this build's back end ===");
 }
 
+/// The USC half: `SelGroup`s, and a varying IS a virtual register. The USC
+/// selection is in a `gpu-powervr` build only.
+#[cfg(not(feature = "gpu-powervr"))]
+fn powervr_half() {
+    println!("\n=== USC: not this build's back end ===");
+}
+
 /// The USC half: `SelGroup`s, and a varying IS a virtual register.
+#[cfg(feature = "gpu-powervr")]
 fn powervr_half() {
     use yakogl::shaderc::online::powervr::sel::{SelDst, SelGroup, SelOp, SelSrc};
     use yakogl::shaderc::online::powervr::select::select;

@@ -79,12 +79,20 @@
 /// refused as "not lowered yet". Only in a `gpu-mali` build.
 #[cfg(feature = "gpu-mali")]
 pub mod mali;
+/// The PowerVR Rogue USC instruction set and code generator. Its code
+/// generator is in a `gpu-powervr` build only (`powervr/mod.rs`); two of its
+/// passes, the loop unroll and the attribute map, are in every build of the
+/// compiler, because the V3D and Mali code generators run them too.
 pub mod powervr;
 /// The Broadcom V3D 4.2 compiler: the QPU instruction set (through Mesa's
 /// `qpu_pack.c`) and the back end. Only in a `gpu-v3d` build: the C it links
 /// stays out of the PowerVR and GC7000 images.
 #[cfg(feature = "gpu-v3d")]
 pub mod v3d;
+/// The Vivante GC7000 instruction set and code generator. Its code generator
+/// is in a `gpu-vivante` build only (`vivante/mod.rs`); the instruction
+/// codec is in every build of the compiler, because `yakogl-tools etna-dis`
+/// (a `gpu-powervr` build) disassembles GC7000 binaries with it.
 pub mod vivante;
 
 /// The `ShcShader` assembly for the GC7000 (`docs/online-shaderc/gc7000-abi.md`).
@@ -167,7 +175,7 @@ pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = mali::MAT_TIMES_VEC_ORDER;
 pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = v3d::MAT_TIMES_VEC_ORDER;
 #[cfg(feature = "gpu-vivante")]
 pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = vivante::MAT_TIMES_VEC_ORDER;
-#[cfg(not(any(feature = "gpu-mali", feature = "gpu-v3d", feature = "gpu-vivante")))]
+#[cfg(feature = "gpu-powervr")]
 pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = powervr::MAT_TIMES_VEC_ORDER;
 
 /// The one triangle sample's shader texts through this compiler (the gate

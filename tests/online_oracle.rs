@@ -531,7 +531,8 @@ fn report(t: &Tally, reasons: &BTreeMap<String, usize>) -> String {
     );
     /* The allocator's bound, measured for the same reason as the arenas: a
      * bound nobody re-reads becomes wrong the first time the front end
-     * covers more. */
+     * covers more. The GC7000's allocator, so a `gpu-vivante` build only. */
+    #[cfg(feature = "gpu-vivante")]
     let _ = writeln!(
         o,
         "    virtual registers          {} of {}",

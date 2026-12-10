@@ -20,7 +20,7 @@
 //! asserted is that nothing panics and that every refusal carries a reason --
 //! an unnamed refusal is a gap nobody can act on.
 
-#![cfg(all(feature = "shaderc-online", not(feature = "no-shader-table")))]
+#![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "no-shader-table")))]
 
 use std::collections::BTreeMap;
 use yakogl::shaderc::mesa_reference::SHC_SOURCE_TABLE;
