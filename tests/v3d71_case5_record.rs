@@ -25,7 +25,7 @@
 //!     own: no src/ module maps a `ShcShader` onto fill71 yet (glue71 is that
 //!     module's item); it copies every field the record reads one for one;
 //!  3. `fill71::fill` turns case 5's GL calls into the jobs `v3d_job71`
-//!     builds, as tests/v3d71_fill.rs does for `gl_scissor`;
+//!     builds, as src/v3d/tests71/v3d71_fill.rs does for `gl_scissor`;
 //!  4. `admit71::admit_draw`, the call fill71's `build_draw` makes, gives the
 //!     `record71::Record`, and `Record::pack` its 32 bytes. The test checks
 //!     that each filled C program struct holds the value the record field

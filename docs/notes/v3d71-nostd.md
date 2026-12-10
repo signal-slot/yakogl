@@ -118,7 +118,7 @@ calls it).
 | prim71.rs:298, 301 | `Vec<u8>`, `vec!` | `pack_base`: 9 bytes | 9 B | yes, through `pack_draw` |
 | prim71.rs:309, 311 | `Vec<u8>`, `vec!` | `pack_index_buffer`: 9 bytes | 9 B | yes, through `pack_draw` |
 | prim71.rs:320, 322 | `Vec<u8>` | `pack_draw`: index buffer + base + draw | 9 + 9 + 14 = 32 B | yes: fill71.rs:678 calls it for its refusals only and drops the bytes |
-| draw71.rs:335-339 | `String`, `to_string`, `format!` | `Val::clif_text` | | oracle (tests/v3d71_draw.rs, v3d71_stencilops.rs) |
+| draw71.rs:335-339 | `String`, `to_string`, `format!` | `Val::clif_text` | | oracle (src/v3d/tests71/v3d71_draw.rs, v3d71_stencilops.rs) |
 | draw71.rs:377 | `Vec` | `trait Packet { fn pairs() -> Vec<..> }` | a packet's field count, at most 12 | oracle |
 | draw71.rs:657, 694, 720, 749, 777, 811, 841, 867, 889, 913, 939, 964, 983, 1005 (and the `vec!` on the next line of each) | `Vec`, `vec!` | the 14 `pairs()` impls, used only by `pack()` (682-1018) and the tests; `translate` (1386) returns `StatePackets71`, plain structs (1260-1275), and the C builder packs | at most 12 pairs | oracle |
 | attr71.rs:96 | (string literal "Vec size") | not a use | | |
@@ -280,8 +280,8 @@ It must be cacheable memory: the 7.1 OSAL maps its carve-out Normal
 non-cacheable (src/osal/zephyr_v3d71.c:65-66, 123, 241), and the dry run reads
 the whole queue on every draw. The gl_test link uses 89.6 % of the 96 MiB
 sram0 (about 86 MiB), so this takes it to about 93 %. The deqp and glmark2
-rpi_5 images pin their own sram0 layouts (tests/v3d71_deqp_rpi5_conf.rs,
-tests/v3d71_glmark2_rpi5_conf.rs), so their links must be checked too.
+rpi_5 images pin their own sram0 layouts (src/v3d/tests71/v3d71_deqp_rpi5_conf.rs,
+src/v3d/tests71/v3d71_glmark2_rpi5_conf.rs), so their links must be checked too.
 Two knobs bring the figure down: `QUEUE_CAP` (= the 256 default), and a
 queue entry that keeps only the GlesDraw fields glue71 reads instead of the
 whole struct.
@@ -366,7 +366,7 @@ refusal and for the crate's first allocator.
   `Vec<FilledJob>`; `record71::Refusal::message() -> String` over its
   `Display`). In a host-test build the `Refusal::reason` field keeps type
   `String`. Three tests build `Refusal { reason: x.to_string() }`
-  (tests/v3d71_admit.rs, v3d71_fill.rs, v3d71_glue.rs) and seven build
+  (src/v3d/tests71/v3d71_admit.rs, v3d71_fill.rs, v3d71_glue.rs) and seven build
   `Op::Draw(Box::new(..))` (v3d71_backend71_cases, _tex, _shapes,
   v3d71_case5_record, v3d71_glue_prims, v3d71_fill, v3d71_glue). For them
   `Reason71` and `DrawBox` are type aliases: `String` and `Box<DrawIn>` with
@@ -388,7 +388,7 @@ refusal and for the crate's first allocator.
 
 | # | item | files | host test | about |
 | --- | --- | --- | --- | --- |
-| N1 | `nostd71-scan`: the scan test. It scans each listed path file for the P1 tokens outside `cfg(feature = "host-test")` items (comments and string literals skipped). Its list starts with the nine clean leaves (attr71, clearplan71, ffi71, format71, ident71, limits71, rt71, uniform71, zskeep71) and texuni71, sampler71, texstate71. Each later item adds its files | tests/v3d71_nostd_scan.rs (new) | itself: `cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_nostd_scan` | 1 h |
+| N1 | `nostd71-scan`: the scan test. It scans each listed path file for the P1 tokens outside `cfg(feature = "host-test")` items (comments and string literals skipped). Its list starts with the nine clean leaves (attr71, clearplan71, ffi71, format71, ident71, limits71, rt71, uniform71, zskeep71) and texuni71, sampler71, texstate71. Each later item adds its files | src/v3d/tests71/v3d71_nostd_scan.rs (new) | itself: `cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_nostd_scan` | 1 h |
 | N2 | `reason71`: `Reason71` (fixed 192-byte buffer, `Display`, `Deref<str>`, `PartialEq<str>`, a mark when cut short) and the `reason(fmt::Arguments)` constructor in admit71.rs. admit71's seven sites, record71's `message` as `Display` plus the host-test adapter, prim71's `std::fmt`/`std::error` as `core::` | src/v3d/admit71.rs, src/v3d/record71.rs, src/v3d/prim71.rs (lines 46, 185 only) | tests/v3d71_reason71.rs (new): every `*_REFUSALS` table and each formatted refusal at its widest numbers fits 192 bytes uncut; the scan lists admit71, record71 | 1.5 h |
 | N3 | `prim71-draw71`: prim71's `pack_*` into `[u8; N]` with a length (the 32-byte `pack_draw`), with `Vec` adapters under host-test. draw71's `pairs`, `pack`, `clif_text` (the oracles) move under `cfg(feature = "host-test")` | src/v3d/prim71.rs, src/v3d/draw71.rs | the existing v3d71_prim, v3d71_draw, v3d71_stencilops, v3d71_compose2-5, v3d71_instanced, v3d71_record unchanged; the scan lists prim71, draw71 | 1.5 h |
 | N4 | `glue71-nostd`: `attrs` into `[Attr; MAX_ATTRS]`, `ops` into at most two `Op`s (an inline `[Option<Op>; 2]`), `DrawBox` and `boxed` in fill71.rs (the `Op` type only), the refusal sites through `reason`. The `TexOps` path stays host-test (P10) | src/v3d/glue71.rs, src/v3d/fill71.rs (lines 396-399 only) | the existing v3d71_glue, v3d71_glue_prims, v3d71_glue_tex unchanged; the scan lists glue71 | 1.5 h |

@@ -2,6 +2,9 @@
 // Host tests for the ES 2.0 texture enum predicates (Table A rows 24-27).
 // Literal hex values on purpose: they check the constants independently.
 #![allow(dead_code)]
+// Only the host-test,gpu-powervr,report-es2 set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-powervr", feature = "report-es2", not(feature = "shaderc-online")))]
 
 #[path = "../src/gl/es2_texture_rules.rs"]
 mod rules;

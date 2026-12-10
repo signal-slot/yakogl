@@ -104,7 +104,7 @@
 //!   into the `GL_STENCIL_INDEX8` framebuffer's kept buffer before the
 //!   `glFinish` and loaded after it. The GL_RGB frame is drawn: the refusal
 //!   "a colour format with fewer than 8 alpha bits" the Pi 4's first run met
-//!   is no longer in the shared `state.rs` (tests/v3d71_refuse67.rs), so
+//!   is no longer in the shared `state.rs` (src/v3d/tests71/v3d71_refuse67.rs), so
 //!   nothing produces it on either table.
 //!
 //! Both were refused by zskeep71's read-lost stencil name ("the draw reads
@@ -164,7 +164,7 @@ use super::{texfill71, texuni71};
 #[cfg(feature = "host-test")]
 #[allow(dead_code)]
 #[path = "backend71tex.rs"]
-mod backend71tex;
+pub(super) mod backend71tex;
 
 /// The table's name (`GL_RENDERER`'s backend half), as section 1 of
 /// docs/notes/v3d71-table71.md names it.
@@ -645,7 +645,7 @@ mod rec {
         /// A 7.1 module's refusal: legal GL state this table cannot render
         /// yet (-ENOTSUP, `GL_INVALID_OPERATION` with the reason in the log,
         /// as `<module>: <reason>`). zskeep71's reasons are the 4.2 table's
-        /// own strings (tests/v3d71_zskeep.rs pins them to backend.rs), so
+        /// own strings (src/v3d/tests71/v3d71_zskeep.rs pins them to backend.rs), so
         /// they are logged as the 4.2 table logs them, with no module in
         /// front: gl_test cases 59 and 67 name the same refusal on both
         /// boards.

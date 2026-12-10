@@ -6,7 +6,7 @@
  * v3d_tfu71.h, and the v3d_frame.h / v3d_cl.h / v3d_tex.h types they take).
  * ffi71.rs asserts the same numbers on the Rust side; if an assertion fails
  * here, a header moved and ffi71.rs must move with it. Compile with
- * -DV3D_CL_VER=71 (v3d_job71.h declares nothing otherwise); tests/v3d71_ffi.rs
+ * -DV3D_CL_VER=71 (v3d_job71.h declares nothing otherwise); src/v3d/tests71/v3d71_ffi.rs
  * does, with -fsyntax-only. LP64 targets only.
  */
 #include <stddef.h>

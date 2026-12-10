@@ -28,6 +28,9 @@
 //! generators are not this test's to edit.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
+// Only the host-test,gpu-v3d,shaderc-online,no-shader-table set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-v3d", not(feature = "gpu-v3d71"), not(feature = "report-es2")))]
 
 use std::collections::HashSet;
 use std::fs;
