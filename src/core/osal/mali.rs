@@ -137,7 +137,7 @@ mod tests {
             [0, 8, 12]
         );
         /* and the C header declares them */
-        let internal = include_str!("osal_internal.h");
+        let internal = include_str!("../../osal/osal_internal.h");
         for s in ["struct osal_mali_gpu {", "struct osal_mali_heap {", "struct osal_mali_kick {"] {
             assert!(internal.contains(s), "osal_internal.h has {s:?}");
         }
@@ -146,7 +146,7 @@ mod tests {
     /// The C headers reserve the same ids and the same memory flag.
     #[test]
     fn the_c_headers_reserve_the_mali_ids_and_the_exec_flag() {
-        let internal = include_str!("osal_internal.h");
+        let internal = include_str!("../../osal/osal_internal.h");
         for line in [
             format!("#define OSAL_QUERY_MALI_GPU {}u\n", super::OSAL_QUERY_MALI_GPU),
             format!("#define OSAL_QUERY_MALI_TILER_HEAP {}u\n", super::OSAL_QUERY_MALI_TILER_HEAP),
@@ -154,7 +154,7 @@ mod tests {
         ] {
             assert!(internal.contains(&line), "osal_internal.h has {line:?}");
         }
-        let public = include_str!("../../include/gles_osal.h");
+        let public = include_str!("../../../include/gles_osal.h");
         assert_eq!(crate::osal::OSAL_MEM_GPU_EXEC, 1 << 3);
         assert!(public.contains("\tOSAL_MEM_GPU_EXEC  = 1 << 3,"), "gles_osal.h has OSAL_MEM_GPU_EXEC = 1 << 3");
     }

@@ -12,7 +12,7 @@ into: the TPU reads the ISP's depth/stencil buffer itself, and the CPU
 resolve of that buffer into the texture's R32F texels (`src/gl/texture.rs`
 `resolve_depth`, `pvr_backend_depth_resolve`) runs only for a CPU read or
 write of the texels. Cited from `src/pvr/backend.rs` (`pvr_depth_sampled`,
-`depth_buffer_binding`, `TEXF_X8U24`) and `src/backend.rs`
+`depth_buffer_binding`, `TEXF_X8U24`) and `src/core/backend.rs`
 (`samples_rendered_depth`).
 
 ## The cost it removes

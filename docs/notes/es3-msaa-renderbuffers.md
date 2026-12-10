@@ -342,7 +342,7 @@ shader; yakogl has no tile status and no shader resolve, and does not need one
 for item 7.
 **Owner.** `src/vivante/**` is #328's (most of it) and `backend.rs` /
 `backend_tests.rs` #333's: item `gc-msaa-fbo` waits. #335 holds
-`src/vivante/texture.rs`, `wide_target.rs`, `src/backend.rs` and
+`src/vivante/texture.rs`, `wide_target.rs`, `src/core/backend.rs` and
 `tests/es3_*gc*.rs`.
 
 ### (c4) Mali (Valhall G610, NanoPC-T6, `src/mali`)
@@ -1234,7 +1234,7 @@ authority. No `#[ignore]` is in `es3_msaa_gc_invalidate.rs`,
    across kicks (#1289), the Mali's `AVERAGE`/`LAYERED` for an FBO target, the
    GC7000UL's every 4x dEQP row, the V3D's several-RT 4x. All stay behind the feature.
 9. **Ordering across plans.** `src/gl/framebuffer.rs` and `src/gl/draw.rs` have
-   other plans' items (#325, #335); `src/backend.rs` is #335's and #328's; the
+   other plans' items (#325, #335); `src/core/backend.rs` is #335's and #328's; the
    four `msaa-fbo` items wait for the back-end owners named in (c).
 
 ### RC8 row draft for `docs/es3-cts-failures.md`

@@ -21,7 +21,7 @@
 int shc_online_keep_stats(size_t *in_use, size_t *peak); /* gles_shaderc.h */
 #endif
 #ifdef CONFIG_YAKOGL
-uint32_t yakogl_draws_refused(void); /* src/backend.rs */
+uint32_t yakogl_draws_refused(void); /* src/core/backend.rs */
 #endif
 
 /*

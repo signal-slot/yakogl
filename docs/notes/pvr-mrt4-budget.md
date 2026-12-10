@@ -4,7 +4,7 @@
 
 Design note of plan #368, item `budget-doc`, for the item that follows it
 (`pvr-budget-fb`). Read-only: no code changes here. It writes out the
-output-register rule of `src/pvr/mrt_layout.rs`, enumerates every
+output-register rule of `src/core/gpu/pvr/mrt_layout.rs`, enumerates every
 combination of ES 3.0 colour-renderable formats of up to four targets that
 fails it, records the answer each gives today (what
 `tests/es3_mrt4_budget_pvr.rs` and `tests/es3_mrt4_formats_pvr.rs` pin),
@@ -28,7 +28,7 @@ that is a later docs item after #364, not this note's.
 
 A BXS-4-64 pixel has **four 32-bit USC output registers**: the core has
 no `eight_output_registers` (`docs/es3/backend-caps.md:128`).
-`OUTPUT_REGS` is 4 (`src/pvr/mrt_layout.rs:65`), and the back end emits
+`OUTPUT_REGS` is 4 (`src/core/gpu/pvr/mrt_layout.rs:65`), and the back end emits
 against the same count (`PVR_BACKEND_MAX_OUT_REGS`,
 `src/pvr/backend.rs:538`). A colour target takes its format's dwords
 (`surf_out_dwords`, `src/pvr/backend.rs:1124-1130`):
@@ -47,7 +47,7 @@ layout, is still one dword.
 
 The integer counts are `ShcIntRt::dwords`, `ceil(channels * bits / 32)`
 with the 10-bit layout as one dword (`src/shaderc/mod.rs:253-256`). No
-renderable format is 3-dword wide (`src/pvr/mrt_layout.rs:291-293` pins
+renderable format is 3-dword wide (`src/core/gpu/pvr/mrt_layout.rs:291-293` pins
 that a 3-dword layout walks; no format reaches it). RG32F, RGBA32F
 and R11F_G11F_B10F are colour-renderable only with
 GL_EXT_color_buffer_float (`src/gl/framebuffer.rs:692-700`; plan #360).
@@ -59,7 +59,7 @@ format is INCOMPLETE_ATTACHMENT here (`tests/es3_mrt4_formats_pvr.rs:781`),
 so the 1 is unreachable today, and whoever makes it renderable must give it
 2 (RG32F and RGBA32F would take 2 and 4 by the same function).
 
-The rule is `walk` (`src/pvr/mrt_layout.rs:216-242`), reached as
+The rule is `walk` (`src/core/gpu/pvr/mrt_layout.rs:216-242`), reached as
 `layout` (`:204`, with tile buffers) and as `register_layout` (`:212`,
 registers only; the module docs `:50-58`):
 
@@ -81,10 +81,10 @@ registers only; the module docs `:50-58`):
 5. Where both succeed they give the same layout.
 
 The end-of-tile programs already cover four emits: `eot1`..`eot4` and
-`eot4_tb`, `eot4_tb2`, `eot4_tb3` (`src/pvr/mrt_layout.rs:31-37`;
+`eot4_tb`, `eot4_tb2`, `eot4_tb3` (`src/core/gpu/pvr/mrt_layout.rs:31-37`;
 `PVR_RENDER_EOT_MAX_RT` 4, `driver/src/pvr_render.h:61-62`; `MAX_TARGETS`
-4 asserted equal to `GLES_MAX_TARGETS`, `src/pvr/mrt_layout.rs:68-69`,
-`src/backend.rs:882`). What the budget refuses is not a missing program:
+4 asserted equal to `GLES_MAX_TARGETS`, `src/core/gpu/pvr/mrt_layout.rs:68-69`,
+`src/core/backend.rs:882`). What the budget refuses is not a missing program:
 it is a set of formats whose registers do not fit in four.
 
 The layouts that **fit** with up to four targets are exactly (registers,
@@ -94,11 +94,11 @@ aligned walk): one target of 1, 2 or 4 dwords (registers 0..d); 1+1 (0,
 sequences {1, 2, 4} to length 4 that is 11 fits of 120 sequences: 0
 refused of one target, 5 of two, 24 of three, 80 of four. The module's
 own test sweeps every 1..4-dword list against the captured programs
-(`src/pvr/mrt_layout.rs:404-453`).
+(`src/core/gpu/pvr/mrt_layout.rs:404-453`).
 
 Today's product reports three draw buffers (`DRAW_TARGETS`,
-`src/backend.rs:901-919`; `docs/es3/backend-caps.md:211`), and a host
-test stands in four through `HOST_DRAW_TARGETS` (`src/backend.rs:921-926`,
+`src/core/backend.rs:901-919`; `docs/es3/backend-caps.md:211`), and a host
+test stands in four through `HOST_DRAW_TARGETS` (`src/core/backend.rs:921-926`,
 `tests/es3_mrt4_budget_pvr.rs:626`). "Four targets" below means the
 stand-in; the two- and three-target rows are reachable on the product
 today.
@@ -117,7 +117,7 @@ pins (`tests/es3_mrt4_budget_pvr.rs:916-932`).
 
 | widths | W/S | refused at | `layout` gives |
 |---|---|---|---|
-| 1, 4 | 5 / 6 | 1, 2, 4 | 1 spill: no program (`src/pvr/mrt_layout.rs:379-389`) |
+| 1, 4 | 5 / 6 | 1, 2, 4 | 1 spill: no program (`src/core/gpu/pvr/mrt_layout.rs:379-389`) |
 | 2, 4 | 6 / 6 | 1, 2, 4 | 1 spill: no program |
 | 4, 1 | 5 / 5 | 1, 4, 1 | 1 spill: no program |
 | 4, 2 | 6 / 6 | 1, 4, 2 | 1 spill: no program |
@@ -127,7 +127,7 @@ Every one of these frames is `GL_FRAMEBUFFER_COMPLETE` today
 (`src/gl/framebuffer.rs:888-995` asks no register question). The draw
 answers by class family, not by budget: an integer target beside a
 non-integer one is refused by name with the four-registers line
-(`REFUSE_FOUR_REGISTERS`, `src/pvr/target_keys.rs:21-23`, checked at
+(`REFUSE_FOUR_REGISTERS`, `src/core/gpu/pvr/target_keys.rs:21-23`, checked at
 `:67`; the worked refusals in `docs/notes/pvr-int-mixed-targets.md:293-294`);
 two targets of one 4-dword integer layout keep the one-layout key and the
 compiler builds no variant (`chain::target_layout` is `None`,
@@ -173,7 +173,7 @@ None of these 24 has a status or draw pin (no test names them; the
 product reaches them at three targets). Their answers today are not
 budget answers: the frames are COMPLETE, nine of the 24 spill the last
 target where `layout` finds `eot3_tb` (the rule test pins 2,2,2 and 1,2,1
-to `Eot3Tb`, `src/pvr/mrt_layout.rs:295-306`), and the back end emits a
+to `Eot3Tb`, `src/core/gpu/pvr/mrt_layout.rs:295-306`), and the back end emits a
 spilled **last** attachment from the tile buffer when the program record
 names the buffer — pinned end to end for three RGBA16F targets
 (`tests/pvr_f16_mrt_gl.rs:793-825`: one kick of three, the third PBE
@@ -245,7 +245,7 @@ so these Mesa lines are not re-greppable at this tip.
   target at the first free register run that holds it, back-filling holes,
   and shares tile buffers between spilled targets
   (`src/imagination/vulkan/pvr_arch_mrt.c:57-197`). yakogl's `walk` places
-  in order and never back-fills (`src/pvr/mrt_layout.rs:216-242`). Mesa
+  in order and never back-fills (`src/core/gpu/pvr/mrt_layout.rs:216-242`). Mesa
   therefore fits 1,2,1 in registers (0, 2, 1) where yakogl spills the
   third target (`eot3_tb`), and it draws lists yakogl has no program for.
   Where a mix fits in registers both place alike; the port in
@@ -304,7 +304,7 @@ its Vulkan driver advertises 4 colour attachments on this core
    a draw or clear to such a frame.** One rule, already written once and
    shared by the compiler (`chain::target_layout`,
    `src/shaderc/online/powervr/chain.rs:1470-1488`), the back end's
-   acceptance (`src/pvr/target_keys.rs:51-76`) and the emit
+   acceptance (`src/core/gpu/pvr/target_keys.rs:51-76`) and the emit
    (`src/pvr/backend.rs:9718-9742`): the framebuffer check should ask the
    same function instead of keeping a second table
    (`docs/notes/pvr-int-mixed-targets.md:250-264` states it as one rule
@@ -312,7 +312,7 @@ its Vulkan driver advertises 4 colour attachments on this core
    (`tests/es3_mrt4_budget_pvr.rs:1144-1155`).
 2. **Tile-buffer spill is the later back-end target, not the check.**
    `layout` spills the first target that does not fit and every later one
-   (`src/pvr/mrt_layout.rs:19-25`); the programs `eot3_tb`, `eot4_tb`,
+   (`src/core/gpu/pvr/mrt_layout.rs:19-25`); the programs `eot3_tb`, `eot4_tb`,
    `eot4_tb2`, `eot4_tb3` are captured (`:31-37`), two layouts are not
    (`:38-44`), and the programs were captured at one sample per pixel
    (`:46-48`); the back end today emits only the last attachment from a
@@ -325,7 +325,7 @@ its Vulkan driver advertises 4 colour attachments on this core
    (2,2,2 — the Quick 3D G-buffer class) draw today with the third from
    tile buffer 0 (`tests/pvr_f16_mrt_gl.rs:793-825`,
    `src/pvr/backend_tests.rs:3476-3510`; the rule at
-   `src/pvr/mrt_layout.rs:295-306`). The check must ask the back end what
+   `src/core/gpu/pvr/mrt_layout.rs:295-306`). The check must ask the back end what
    it draws — `layout`'s acceptance (spilled-with-a-captured-program plus
    the emit wiring), not bare `register_layout` — or frames the back end
    already spills turn UNSUPPORTED. Where `register_layout` refuses but
@@ -348,11 +348,11 @@ its Vulkan driver advertises 4 colour attachments on this core
   `GL_FRAMEBUFFER_COMPLETE` (`:994`), ask the back end whether the colour
   attachments, in draw-buffer order, have a layout it draws; answer
   `GL_FRAMEBUFFER_UNSUPPORTED` when they do not. The question is a hook
-  on the back-end table (`src/backend.rs` — owned by #354, so rebase onto
+  on the back-end table (`src/core/backend.rs` — owned by #354, so rebase onto
   it; `src/gl/framebuffer.rs` is also in plan #364's remaining items).
   The PowerVR answers from `surf_out_dwords` (`src/pvr/backend.rs:1124-1130`)
   plus `layout`'s acceptance (section 4.3); the V3D and the GC7000UL
-  answer "fits" (their counts are 4-capable, `src/backend.rs:884-900`).
+  answer "fits" (their counts are 4-capable, `src/core/backend.rs:884-900`).
   A build at three draw buffers keeps today's answers: the hook only
   refuses lists that pass four registers, and everything the back end
   spills and emits today stays COMPLETE.
@@ -381,12 +381,12 @@ its Vulkan driver advertises 4 colour attachments on this core
   (`:884-898`) loses only the sRGB row (the frame is no longer complete)
   and **keeps all thirteen `RefusedInteger` rows** — 1-dword targets fit
   the budget, and their refusal is the mixed key's three-slot capacity
-  (`src/pvr/target_keys.rs:19`), not the budget. `R11F_G11F_B10F` stays
+  (`src/core/gpu/pvr/target_keys.rs:19`), not the budget. `R11F_G11F_B10F` stays
   INCOMPLETE_ATTACHMENT (`:781`, `:833-836`). If the item adds the wider
   renderable names that are not in the table today (RGBA16F, RGBA16I/UI,
   RG32I/UI, RGBA32I/UI beside three RGBA8), each is over budget and
   every such new row expects UNSUPPORTED.
-- Not changed: `src/pvr/mrt_layout.rs` (the arbiter), the compiler's
+- Not changed: `src/core/gpu/pvr/mrt_layout.rs` (the arbiter), the compiler's
   variants and the tile-buffer programs (`tests/es3_pvr_mrt4.rs:449`,
   `:477`), and the RC14 row of `docs/es3-cts-failures.md` (a later docs
   item, after #364).
@@ -397,11 +397,11 @@ its Vulkan driver advertises 4 colour attachments on this core
   a status the core maps: a bool, so the core owns the token.
 - Multisampled frames: the registers per pixel do not change with
   samples, but the spill programs were captured at one sample per pixel
-  (`src/pvr/mrt_layout.rs:46-48`), so a multisampled spill stays
+  (`src/core/gpu/pvr/mrt_layout.rs:46-48`), so a multisampled spill stays
   UNSUPPORTED even after a single-sample layout is wired.
 - A board capture (`tools/pco_shc/`) of the two missing tile-buffer
   layouts (two targets with target 1 spilled, three targets with targets
-  1 and 2 spilled, `src/pvr/mrt_layout.rs:38-44`; today `eot2_tb` is a
+  1 and 2 spilled, `src/core/gpu/pvr/mrt_layout.rs:38-44`; today `eot2_tb` is a
   three-emit program the rule never asks for, `:41-44`) would turn those
   spills from refused to drawable, and they would leave the UNSUPPORTED
   set per section 4.2.

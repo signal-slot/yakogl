@@ -7,7 +7,7 @@
 //!
 //! The built part's profile says it
 //! ([`super::profile::ChipProfile::reads_lane_z_literals`], through
-//! [`super::backend::READS_LANE_Z_LITERALS`]): true on the i.MX8MP's
+//! [`super::READS_LANE_Z_LITERALS`]): true on the i.MX8MP's
 //! GC7000UL (an f20 immediate in the instruction, `build::Src::imm_f32`),
 //! false on the STM32MP257F (the constant file). The knob overrides it, for
 //! the shaders compiled after it is set:
@@ -42,7 +42,7 @@
 //! compile. The setter is pinned in tests/vivante_lane_z_knob.rs, a compile
 //! under each mode in tests/vivante_st_profile.rs.
 
-/// The profile's placement ([`super::backend::READS_LANE_Z_LITERALS`]).
+/// The profile's placement ([`super::READS_LANE_Z_LITERALS`]).
 pub const LANE_Z_LITERALS_PROFILE: i32 = 0;
 /// Every float literal an f20 immediate (`build::Src::imm_f32`).
 pub const LANE_Z_LITERALS_IMMEDIATE: i32 = 1;
@@ -55,7 +55,7 @@ pub const fn f20_literals_for(mode: i32) -> bool {
     match mode {
         LANE_Z_LITERALS_IMMEDIATE => true,
         LANE_Z_LITERALS_CONSTANT_FILE => false,
-        _ => super::backend::READS_LANE_Z_LITERALS,
+        _ => super::READS_LANE_Z_LITERALS,
     }
 }
 

@@ -147,7 +147,7 @@ frame):
 | file | what | held by |
 |---|---|---|
 | `src/gl/framebuffer.rs` / `src/gl/draw.rs` (job end and settle paths, bind) | the future-use knowledge; the call into the backend | #325 and #310 (draw.rs); #325 (framebuffer.rs) |
-| `src/backend.rs`, `src/backend.h` | a new hook | #325, #310 |
+| `src/core/backend.rs`, `src/backend.h` | a new hook | #325, #310 |
 | `src/v3d/backend.rs` (`flush_job` `zs_store`, `:2993`) | honour it | #308 |
 | `driver/src/v3d/v3d_job.c` (`emit_tile_list` `:1269`) | none: already driven by `zs_store` | #308 / #321 |
 

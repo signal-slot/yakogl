@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /* backend.h's yakogl_heap_base() against the backend contract of
- * src/backend.rs: `heap_base` is optional, and a table without it has no
+ * src/core/backend.rs: `heap_base` is optional, and a table without it has no
  * heap layout, which backend::heap_base() reads as 0. The C inline called
  * the pointer unchecked, so on the Mali (src/mali/backend.rs leaves it
  * NULL) gl_test's osal_gpu_alloc(yakogl_heap_base(GLES_HEAP_DATA), ...)

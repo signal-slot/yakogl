@@ -16,6 +16,10 @@
 //!   shaderc/  the shader back end (offline table keyed by GLSL SHA-256)
 //!   osal/     the OS abstraction (Zephyr, bare metal, Linux host)
 //!
+//! What every layer reads and that reads none of them is the crate
+//! `yakogl-core` (src/core/: `util`, `osal`, the backend contract, the shader
+//! ABI, the GL tokens and limits), re-exported here under these paths.
+//!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
 //! [`util::Global`] cells; see its safety note.
@@ -37,79 +41,43 @@
 // worse than the index.
 #![allow(clippy::needless_range_loop)]
 
-// The shared structs are pinned at their LP64 layout (src/abi_layout.rs and
-// the C headers, the driver structs mirrored in src/pvr/ffi.rs): on any other
-// data model those pins would not apply.
-#[cfg(not(target_pointer_width = "64"))]
-compile_error!("yakogl supports 64-bit (LP64) targets only: the C ABI layouts are pinned for LP64");
+// The rules every build is held to before this crate is compiled are
+// yakogl-core's (src/core/lib.rs), the lowest crate that reads the features
+// they name: LP64 only (the shared structs are pinned at their LP64 layout,
+// src/abi_layout.rs and the C headers, the driver structs mirrored in
+// src/pvr/ffi.rs), at most one OSAL, no host-test on a bare-metal target,
+// exactly one GPU.
 
-#[cfg(any(
-    all(feature = "osal-linux", feature = "osal-zephyr"),
-    all(feature = "osal-linux", feature = "osal-baremetal"),
-    all(feature = "osal-zephyr", feature = "osal-baremetal"),
-))]
-compile_error!(
-    "select at most one of the features osal-linux, osal-zephyr, osal-baremetal \
-     (depend on yakogl with default-features = false)"
-);
-
-#[cfg(all(feature = "host-test", target_os = "none"))]
-compile_error!("the host-test feature is for host unit tests only (it links std and starts without a GPU backend)");
-
+// This crate's own unit tests, as yakogl-core's.
 #[cfg(all(test, not(feature = "host-test")))]
 compile_error!(
     "unit tests need the host-test feature: cargo test --no-default-features --features host-test,gpu-powervr"
 );
 
-/// True in the host-test build (std linked, null `g_backend`). The C archive
-/// crate (capi/) refuses to build against it.
-pub const HOST_TEST: bool = cfg!(feature = "host-test");
+pub use yakogl_core::{HOST_TEST, REPORT_ES2};
 
-/// True when this build reports OpenGL ES 2.0 rather than ES 3.0 (the cargo
-/// feature `report-es2`, which CMake `-DYAKOGL_REPORT_ES2=ON`, Kconfig
-/// `CONFIG_YAKOGL_REPORT_ES2` and `make REPORT_ES2=1` turn on; those three
-/// default to on, so a C or Zephyr build reports ES 2.0 unless it asks for ES
-/// 3.0 with `OFF` / `n` / `0`. The cargo feature alone defaults to off).
-///
-/// The entry points are the same either way: what changes is the version this
-/// library claims and the few rules ES 3.0 dropped from ES 2.0. Claiming ES
-/// 3.0 while behaving as ES 2.0 is not a middle ground -- a client reads
-/// GL_MAJOR_VERSION and believes it -- so the two go together:
-///
-///  - `glGetString(GL_VERSION)` / `GL_SHADING_LANGUAGE_VERSION` name ES 2.0
-///    and GLSL ES 1.00;
-///  - the ES 3.0-only queries GL_MAJOR_VERSION, GL_MINOR_VERSION and
-///    GL_NUM_EXTENSIONS are GL_INVALID_ENUM;
-///  - GL_OES_texture_npot, GL_OES_depth_texture and
-///    GL_OES_packed_depth_stencil are listed in GL_EXTENSIONS (ES 3.0 has
-///    them in core). With the first, a non-power-of-two texture has a mip
-///    chain and any wrap mode, as in ES 3.0, rather than ES 2.0 3.7.10's
-///    "clamped to the edge and filtered without mipmaps"
-///    (`gl::texture::NPOT_RESTRICTED`).
-pub const REPORT_ES2: bool = cfg!(feature = "report-es2");
-
-pub use yakogl_core::util;
+// `glog!` and `glog_once!` are yakogl-core's (src/core/osal/mod.rs); their
+// expansions name `$crate::util` and `$crate::osal`, which are that crate's.
+// `macro_use` is for the calls that name the macro alone (`glog!(...)`), the
+// re-export for those that name it by path (`crate::glog!(...)`).
 #[macro_use]
-pub mod osal;
+extern crate yakogl_core;
+pub use yakogl_core::osal;
+pub use yakogl_core::util;
+pub use yakogl_core::{glog, glog_once};
 mod abi_layout;
 pub mod backend;
-/// Where a draw's CPU time goes, step by step (the GL core and the GC7000).
-pub mod draw_steps;
-/// The depth/stencil contents every backend keeps between kicks, and when
-/// a buffer may be let go.
-pub mod ds_retention;
+pub use yakogl_core::draw_steps;
+pub use yakogl_core::ds_retention;
 pub mod gl;
 /// The NanoPC-T6's Mali-G610 backend (only in a `gpu-mali` build).
 pub mod mali;
-/// Each back end's pure 4x multisample framebuffer words (no backend uses
-/// them yet).
-pub mod msaa_hw;
+pub use yakogl_core::msaa_hw;
 pub use yakogl_core::msaa_store;
 /// The PowerVR BXS-4-64 backend (only in a `gpu-powervr` build).
 pub mod pvr;
 pub mod shaderc;
-/// Per-target and mixed integer/float colour-target keys (pure const code).
-pub mod target_key;
+pub use yakogl_core::target_key;
 /// The Raspberry Pi 4's V3D 4.2 backend (only in a `gpu-v3d` build).
 pub mod v3d;
 /// The i.MX8MP's Vivante GC7000 backend (only in a `gpu-vivante` build).
@@ -136,18 +104,6 @@ compile_error!(
 );
 #[cfg(all(feature = "mesa-reference-table", feature = "no-shader-table"))]
 compile_error!("features \"mesa-reference-table\" and \"no-shader-table\" contradict each other");
-
-/* Exactly one GPU per build: one of the four features, never none and never
- * two. */
-#[cfg(not(any(
-    all(feature = "gpu-powervr", not(feature = "gpu-vivante"), not(feature = "gpu-v3d"), not(feature = "gpu-mali")),
-    all(not(feature = "gpu-powervr"), feature = "gpu-vivante", not(feature = "gpu-v3d"), not(feature = "gpu-mali")),
-    all(not(feature = "gpu-powervr"), not(feature = "gpu-vivante"), feature = "gpu-v3d", not(feature = "gpu-mali")),
-    all(not(feature = "gpu-powervr"), not(feature = "gpu-vivante"), not(feature = "gpu-v3d"), feature = "gpu-mali"),
-)))]
-compile_error!(
-    "enable exactly one GPU feature: \"gpu-powervr\" (AM62P), \"gpu-vivante\" (i.MX8MP), \"gpu-v3d\" (Raspberry Pi 4) or \"gpu-mali\" (NanoPC-T6)"
-);
 
 /* The V3D's only shader back end is the in-process compiler (no offline
  * table: docs/online-shaderc/v3d-backend.md), so a `gpu-v3d` build without

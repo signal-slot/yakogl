@@ -688,11 +688,11 @@ fn blending_into_a_32f_target_is_refused_by_name() {
 /// then 4 (`rt_mask` 0b1111 against four slots); `extra_targets` and the
 /// compiler's `MAX_RTS` already take four.
 ///
-/// Owner: src/backend.rs (the V3D arm of `DRAW_TARGETS` 3 -> 4, RC14); the
+/// Owner: src/core/backend.rs (the V3D arm of `DRAW_TARGETS` 3 -> 4, RC14); the
 /// first look on the host is this test with the arm moved. Not a src/gl,
 /// src/shaderc or src/v3d change.
 #[test]
-#[ignore = "note G5 / order step 2: src/backend.rs DRAW_TARGETS V3D arm 3 -> 4 (this test runs with the build's own value)"]
+#[ignore = "note G5 / order step 2: src/core/backend.rs DRAW_TARGETS V3D arm 3 -> 4 (this test runs with the build's own value)"]
 fn four_draw_buffers_are_taken() {
     let _g = context(0);
     let mut n: GLint = 0;

@@ -30,7 +30,7 @@ Mesa is described in words here, never copied. Paths below that start
   from buffer to buffer. For several targets it first tries
   `src/gl/target_keys.rs::draw_mixed_key` (:58), the blend-free, mask-free key
   of an integer target beside others (3 slots, `SHC_MIXED_MAX_TARGETS`,
-  `src/target_key.rs:18`).
+  `src/core/target_key.rs:18`).
 * **`GlesDraw::blend`** is `c.blend && !gles_surf_is_integer(d.target_format)`
   (`src/gl/draw.rs` :4293): target 0's (the frame's) format only. Confirmed.
   Other readers of the flag: `src/pvr/backend.rs` (:8616 sample rate, :9036 the
@@ -72,8 +72,8 @@ Mesa is described in words here, never copied. Paths below that start
   part of this design (a masked multi-target clear is `mix_clear_refused`,
   :4678, a different item).
 * **Correction of the brief:** the key's constructors are not in `src/pvr/**`:
-  they are `src/shaderc/mod.rs::shc_blend_key*` and `src/target_key.rs`;
-  `src/pvr/target_keys.rs` only decodes. The recommendation of a 64-bit key is
+  they are `src/shaderc/mod.rs::shc_blend_key*` and `src/core/target_key.rs`;
+  `src/core/gpu/pvr/target_keys.rs` only decodes. The recommendation of a 64-bit key is
   right, but it touches the C ABI (section 3.4).
 
 ## 2. What Mesa does (the model for the builder)
@@ -155,7 +155,7 @@ side table. Reasons:
 * It is a pure function: `current_blend_key` stays free of any global table,
   and the key can be decoded (as `shc_blend_key_mixed_targets` already is) to
   check the program against the draw (`pvr/backend.rs` :6743).
-* It reuses `src/target_key.rs`'s per-target code, so the one-class mixed key
+* It reuses `src/core/target_key.rs`'s per-target code, so the one-class mixed key
   (blend-free) is the multi key with a zero blend word and zero masks.
 * Cost: the key crosses the C ABI (3.4). The side table would avoid that but
   would make the program cache, the logs and the offline lookup order-dependent;
@@ -175,7 +175,7 @@ side table. Reasons:
  23..25  eq_alpha      }
  26..34  slot 0   } four slots of 9 bits each, slot i at 26 + 9 i:
  35..43  slot 1   }   [0..4] class code, the 5-bit slot code of
- 44..52  slot 2   }        src/target_key.rs (0 = no target; 0x10|class<<2 for
+ 44..52  slot 2   }        src/core/target_key.rs (0 = no target; 0x10|class<<2 for
  53..61  slot 3   }        RGBA8 / F16X4 / F16 / F32; integer layouts as
                           (shc_blend_key_int_rt >> 5) & 0x1f, never 0 mod 4)
                           [5..8] mask: channels glColorMask disables, bit 0 R
@@ -237,7 +237,7 @@ make a second variant.
 * `shc_blend_key_multi(blend, [slot; 4]) -> Option<u64>` and its decode
   `shc_blend_key_multi_slots(key)`, const, canonical (decode then rebuild must
   equal the key, as `shc_blend_key_mixed_targets` does), live in
-  `src/target_key.rs`.
+  `src/core/target_key.rs`.
 
 ### 3.5 What the key does not carry (and why that is enough)
 
@@ -263,7 +263,7 @@ make a second variant.
   is not integer (an integer slot is only masked: the masked channels keep
   the pixel's raw dwords), apply the slot's mask, pack, and write
   `build_pixout_write_to(reg_i, ..)`. `reg_i` is the slot's first register by
-  the mrt layout (`src/target_key.rs::shc_mixed_out_layout`, extended to four
+  the mrt layout (`src/core/target_key.rs::shc_mixed_out_layout`, extended to four
   slots by `pvr-mixed4`/`pvr-pack`), the same registers the end-of-tile emit
   and `attachment_out_reg` use.
 * A slot that reads nothing (replace, full mask) emits no read, as
@@ -285,10 +285,10 @@ make a second variant.
 | item | what | files | owner | tests |
 | --- | --- | --- | --- | --- |
 | A | Check against Mesa (this note); re-run if pco's pass order changes | `docs/notes/pvr-blend-multi.md` | pvr-blend-doc | none |
-| B | The multi key: constructor, decoder, canonical rule, `u64` through the cache and the `blend_variant` entry, `blend_key_hi` in `ShcShader`, ABI pins | `src/target_key.rs`, `src/shaderc/mod.rs`, `src/abi_layout.rs`, `src/abi_layout_check.c`, `include/gles_shaderc.h`, `src/gl/draw.rs::ProgFsVariant` and its lookup (D's file), `src/shaderc/online/backend.rs` | `src/shaderc/**` and `src/target_key.rs`: #368 with `pvr-mixed4`; `src/gl/draw.rs`: #361 | unit tests in `target_key.rs`: round trip over the class/mask space, every legacy key unchanged, the reserved bits rejected |
+| B | The multi key: constructor, decoder, canonical rule, `u64` through the cache and the `blend_variant` entry, `blend_key_hi` in `ShcShader`, ABI pins | `src/core/target_key.rs`, `src/shaderc/mod.rs`, `src/abi_layout.rs`, `src/abi_layout_check.c`, `include/gles_shaderc.h`, `src/gl/draw.rs::ProgFsVariant` and its lookup (D's file), `src/shaderc/online/backend.rs` | `src/shaderc/**` and `src/core/target_key.rs`: #368 with `pvr-mixed4`; `src/gl/draw.rs`: #361 | unit tests in `target_key.rs`: round trip over the class/mask space, every legacy key unchanged, the reserved bits rejected |
 | C | The builder: per-slot tail, refusal at `chain.rs:1135` lifted | `src/shaderc/online/powervr/blend.rs`, `chain.rs`, `assemble.rs` as needed | `src/shaderc/online/powervr/**` | the online-compiler tests of `blend.rs`/`chain.rs`: four-slot RGBA8 blend, F16X4 + RGBA8, integer slot masked, slot mask 0xF writes nothing; compare each slot's tail to the one-target tail |
 | D | The GL core builds the key per target; `GlesDraw::blend` true when any present target is non-integer | `src/gl/draw.rs::current_blend_key` (:1450) and :4293, `src/gl/target_keys.rs` | #361 | `draw.rs` unit tests of `current_blend_key` (the existing ones in the `blend_key_*` group stay green) |
-| E | Back end accepts the draw: `REFUSE_MIX_BLEND` / `REFUSE_MIX_MASK` lifted when the program's key (both halves) equals the draw's | `src/pvr/backend.rs` (:6713-6743), `src/pvr/target_keys.rs` | `src/pvr/**`: #350/#325 | un-ignore the four tests of `tests/es3_mrt4_blend_pvr.rs` and flip their `*_is_refused_today` twins (`blend_with_four_float_targets_is_refused_today`, `partial_mask_with_four_float_targets_is_refused_today`, `uint_target_3_with_blend_is_refused_today`, `partial_mask_with_uint_target_3_is_refused_today`, `integer_target_0_turns_blend_off_today`) to the passing form; the file belongs to `indexed-plan` while it runs |
+| E | Back end accepts the draw: `REFUSE_MIX_BLEND` / `REFUSE_MIX_MASK` lifted when the program's key (both halves) equals the draw's | `src/pvr/backend.rs` (:6713-6743), `src/core/gpu/pvr/target_keys.rs` | `src/pvr/**`: #350/#325 | un-ignore the four tests of `tests/es3_mrt4_blend_pvr.rs` and flip their `*_is_refused_today` twins (`blend_with_four_float_targets_is_refused_today`, `partial_mask_with_four_float_targets_is_refused_today`, `uint_target_3_with_blend_is_refused_today`, `partial_mask_with_uint_target_3_is_refused_today`, `integer_target_0_turns_blend_off_today`) to the passing form; the file belongs to `indexed-plan` while it runs |
 | F | Board check (section 6) | `driver/tools/pvrlab/gl_test_es3_mrt4.inc` (a blend case, gltest's file), issue text | board sessions (#316 / #320) | gl_test verdict lines |
 
 Order: B first. C and D are independent after B and can run in parallel

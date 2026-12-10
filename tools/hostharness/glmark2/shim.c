@@ -69,7 +69,7 @@
  *   (gl-frames) ... gpu_jobs=<n> gpu_ns=<wall ns>
  *
  * a gpu-time line for each entry point that ran a job. The library's
- * per-step laps of a draw (src/draw_steps.rs; the OSAL adds them up, linux.c
+ * per-step laps of a draw (src/core/draw_steps.rs; the OSAL adds them up, linux.c
  * osal_linux_draw_stats) over the counted frames follow, one line a run:
  *
  *   gm2: draw-steps counted=<n> scopes=<s> untimed=<u> ns=<12 comma-separated ns>
@@ -406,9 +406,9 @@ static const char *const phase_name[PH_N] = { "setup", "frames", "teardown" };
 void osal_linux_gpu_time(uint64_t *wall_ns, uint64_t *cpu_ns, uint32_t *jobs);
 
 /* The library's draw-step totals so far (src/osal/linux.c, every build): ns
- * a step in src/draw_steps.rs Step order, the laps the clock could not time,
+ * a step in src/core/draw_steps.rs Step order, the laps the clock could not time,
  * the timed scopes reported. False when none was reported. */
-enum { DRAW_STEPS = 12 };   /* the STEPS == 12 assert in src/draw_steps.rs */
+enum { DRAW_STEPS = 12 };   /* the STEPS == 12 assert in src/core/draw_steps.rs */
 bool osal_linux_draw_stats(uint64_t ns[DRAW_STEPS], uint32_t *untimed, uint64_t *scopes);
 
 /* The totals at the first swap and at the last counted one */
@@ -709,7 +709,7 @@ static void *timed(const char *name, void *fn)
 
 /* ---- the GC7000's costs (GM2_GCCOST=1) ------------------------------------ */
 
-/* The OSAL table the library calls through (src/osal/mod.rs g_osal, set
+/* The OSAL table the library calls through (src/core/osal/mod.rs g_osal, set
  * with osal_set_ops). The hooks below are installed on every build; what
  * makes a run the GC7000's is its first kick descriptor (GC_KICK_MAGIC): a
  * PowerVR or V3D run never sets gc_seen, keeps linux.c's fences and prints
@@ -1229,7 +1229,7 @@ __attribute__((constructor)) static void depth_tpu_init(void)
  * OSAL_QUERY_MALI_* and refuses heap label 0, the one the Mali back end
  * allocates from (src/mali/backend.rs alloc). This table goes in front of
  * linux.c's before the library's first call and gives the back end what
- * src/osal/mali.rs asks of an OSAL, the way src/mali/backend_tests.rs's
+ * src/core/osal/mali.rs asks of an OSAL, the way src/mali/backend_tests.rs's
  * mock does: the Mali-G610's counts, a tiler heap in GPU memory (a context
  * page and one 2 MiB chunk, malloc'd by linux.c), and a submit of a
  * struct osal_mali_kick that completes at once. Nothing runs the stream.
@@ -1244,7 +1244,7 @@ extern int shc_online_lend_scratch(unsigned char *buf, size_t len);
 extern int shc_online_lend_keep(unsigned char *buf, size_t len);
 #define GM2_MALI_SCRATCH_BYTES (4u << 20)
 #define GM2_MALI_KEEP_BYTES (512u << 10)
-/* osal_internal.h's query ids and structs (src/osal/mali.rs), mirrored as
+/* osal_internal.h's query ids and structs (src/core/osal/mali.rs), mirrored as
  * gc_kick_desc is: the shim takes only include/ */
 #define OSAL_QUERY_MALI_GPU 15u
 #define OSAL_QUERY_MALI_TILER_HEAP 16u

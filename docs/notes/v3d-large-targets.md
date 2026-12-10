@@ -245,7 +245,7 @@ holds it.
   (`src/gl/framebuffer.rs`), and the depth/stencil side answers `-ENOMEM`
   from `ds_retention::refuse_no_memory` ("no GPU memory for its N byte
   depth/stencil buffer; the draw is not recorded (GL_OUT_OF_MEMORY)",
-  `src/ds_retention.rs`). Either answer reaches dEQP as
+  `src/core/ds_retention.rs`). Either answer reaches dEQP as
   `GL_OUT_OF_MEMORY` and, by the chain of "The error chain" above, aborts
   the image.
 - **Which fbo cases.** The mustpass lists at CTS 93bca01 hold no case that

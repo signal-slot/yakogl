@@ -189,7 +189,7 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
 - `GL_TEST_MP2_LANE_Z_AB` (off by default): the lane-z A/B of plan #426.
   The selected cases (`GL_TEST_MP2_CASES`, for example `"189"`) run three
   times on one context under the library's test knob
-  `gc_debug_set_lane_z_literals` (`src/vivante/knobs_lane_z.rs`): every float
+  `gc_debug_set_lane_z_literals` (`src/core/gpu/vivante/knobs_lane_z.rs`): every float
   literal an f20 immediate (arm 1), in the constant file (arm 2), then the
   ST profile's placement (arm 0, last, so the tally, the last `gl_test: all:`
   line and the record are the image's own). Each arm starts with

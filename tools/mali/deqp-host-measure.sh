@@ -280,7 +280,7 @@ EOF
 	# contract on a build that is neither the GC7000's nor the V3D's and
 	# refuses heap label 0, the one the Mali back end allocates from; this
 	# table goes in front of it before the library's first call and gives the
-	# back end what src/osal/mali.rs asks (the T6's counts as
+	# back end what src/core/osal/mali.rs asks (the T6's counts as
 	# src/mali/backend_tests.rs's mock answers them, a tiler heap in linux.c's
 	# general heap, a submit that completes at once). The build has no
 	# built-in compiler regions (no-shader-table without host-test): the shim

@@ -163,12 +163,12 @@ wide-line cases (section 4) before counting.
 ### The facts in the tree
 
 - The ST profile has `wideline_triangle_emu: true`
-  (`src/vivante/profile.rs:152`, field documented `:61-64`) and
+  (`src/core/gpu/vivante/profile.rs:152`, field documented `:61-64`) and
   `line_width_range: [1.0, 1.0]` (`:165`, with the comment that Mesa's range
   on an emulating core is kept "until a board test says what the wide-line
   registers do on this part"; the i.MX8MP's is `[1.0, 16.0]`, `:130`). Mesa
   reports 1.0 on such a core (Mesa `etnaviv_screen.c:366-368`, cited at
-  `src/vivante/profile.rs:63`).
+  `src/core/gpu/vivante/profile.rs:63`).
 - **The range query is answered from the profile, but only the i.MX8MP row
   is ever built.** `glGetFloatv`/`glGetIntegerv(GL_ALIASED_LINE_WIDTH_RANGE)`
   returns `ALIASED_LINE_WIDTH_RANGE` (`src/gl/state.rs:1046-1051`), which is
@@ -176,7 +176,7 @@ wide-line cases (section 4) before counting.
   `[1.0, 16.0]` otherwise (`src/gl/state.rs:197-202`).
   `LINE_WIDTH_RANGE = line_width_range_of(super::profile::ACTIVE)`
   (`src/vivante/backend.rs:1037`; the helper `:1030-1032`) and
-  `ACTIVE = &GC7000UL_IMX8MP` (`src/vivante/profile.rs:172`, documented at
+  `ACTIVE = &GC7000UL_IMX8MP` (`src/core/gpu/vivante/profile.rs:172`, documented at
   `:17-19`: "nothing carries the GPU's identity to the backend at run time
   yet, so the ST profile is data and its test, not a path"). So the query
   returns `[1.0, 16.0]` for the i.MX8MP row (`profile.rs:130`) and would
@@ -728,7 +728,7 @@ Q11 measured width: record `20261125-1540-q11-be8802a9`, a line drawn at glLineW
 
 **Decision: option A (the profile's range), no emulation, with the range
 [1, 16].** The ST row's `line_width_range: [1.0, 1.0]`
-(`src/vivante/profile.rs:165`) is wrong for this hardware and should be the
+(`src/core/gpu/vivante/profile.rs:165`) is wrong for this hardware and should be the
 i.MX8MP's `[1.0, 16.0]`. The DK image already reports 1 to 16 (`ACTIVE` is the
 i.MX8MP row). Two things stay open, as a follow-up and not in this note: the
 `glLineWidth` clamp (`src/gl/state.rs:789`) and the ST row as the DK build's
@@ -834,7 +834,7 @@ other sites that build one directly, checked in the tree:
   not known: the study found no failing case that uses one. They are listed
   for the confirming run, not claimed.
 
-**The proposed fix.** A field in `src/vivante/profile.rs`'s `ChipProfile`
+**The proposed fix.** A field in `src/core/gpu/vivante/profile.rs`'s `ChipProfile`
 (say `reads_lane_z_literals`) says whether the core reads lane-z literal
 sources right. It is `true` on the i.MX8MP row, so that output is unchanged,
 and `false` on the ST row. `src/vivante/backend.rs` reads it and passes it to
@@ -842,7 +842,7 @@ the compile. When it is `false`, `literal_src` and the direct sites above
 move the constant to a uniform (`const_file_src`) instead of an immediate.
 Owners: plan #397 owns `src/vivante`, plan #400 owns `src/shaderc`. The DK
 image still builds with the i.MX8MP row as `ACTIVE`
-(`src/vivante/profile.rs:172`), so the fix reaches the DK only once the
+(`src/core/gpu/vivante/profile.rs:172`), so the fix reaches the DK only once the
 `gpu-vivante-st` plumbing exists (`dk-st-profile-study`).
 
 **The confirming run.** From a `gpu-vivante-st` image with the gate, run
@@ -982,7 +982,7 @@ build reports the hardware's range, no emulation. The measured range is 1 to
 `glLineWidth` 16 is 16 px wide, and at 1, 2, 3, 4, 5, 6 and 8 as wide as
 requested). Open:
 
-- the ST row's `line_width_range: [1.0, 1.0]` (`src/vivante/profile.rs:165`)
+- the ST row's `line_width_range: [1.0, 1.0]` (`src/core/gpu/vivante/profile.rs:165`)
   is wrong for this hardware and should be the i.MX8MP's `[1.0, 16.0]`;
 - `glLineWidth` (`src/gl/state.rs:789`) stores any positive width and does
   not clamp to the reported range (`state.rs:197-202`); under A it clamps to

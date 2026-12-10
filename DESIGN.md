@@ -166,9 +166,18 @@ yakogl/
   include/gles_offline.h        the offline shader table's source texts
   Cargo.toml  src/lib.rs        the workspace + the crate `yakogl` (no_std rlib)
   src/core/                     `yakogl-core`, the base every part reads: util.rs (helpers),
-                                gl_consts.rs, gl_types.rs, msaa_store.rs, osal_render.rs;
-                                the library names them util, gl::consts, gl::types,
-                                msaa_store, osal::render
+                                gl_consts.rs, gl_types.rs, gl_limits.rs, gl_extensions.rs,
+                                backend.rs (the backend contract; C view: src/backend.h),
+                                shaderc.rs (the shader record and the shader back end's
+                                table), osal/ (g_osal + osal_set_ops, the Mali's part of the
+                                contract), osal_render.rs (the kick descriptor types),
+                                msaa_store.rs, ds_retention.rs, draw_steps.rs (what the back
+                                ends share: the multisample sample slots, depth/stencil
+                                retention, per-draw step timing), target_key.rs, msaa_hw/
+                                (each back end's 4x framebuffer words), gpu/ (the facts of
+                                each GPU that the shared layers read). The library names
+                                them by their old paths (util, gl::consts, backend,
+                                shaderc, osal, pvr::target_keys, ...)
   capi/                         `yakogl-capi`: the staticlib (panic handler) and its
                                 post-processing (assemble.cmake) -> libyakogl.a
   src/gl/{context,buffer,texture,shader,program,state,vertex,vao,draw,framebuffer,egl}.rs
@@ -180,10 +189,8 @@ yakogl/
                                 resolve reference
   src/gl/{es3_formats,srgb,blit,tf,tf_capture}.rs  ES 3.0 sized formats, sRGB,
                                 glBlitFramebuffer, transform feedback and its CPU capture
-  src/backend.rs                the backend contract (C view: src/backend.h)
-  src/{msaa_store,ds_retention,draw_steps}.rs   what the back ends share: the multisample sample
-                                slots, depth/stencil retention, per-draw step timing;
-                                src/msaa_hw/ each back end's 4x framebuffer words
+  src/backend.rs                `g_backend`, the table of the build's GPU, and the questions
+                                the GL core asks a back end outside the table
   src/pvr/{backend,internal,csbgen,ffi}.rs  PowerVR backend (cargo feature gpu-powervr), its own programs (our
                                 compiler's, yakogl-precompile --internal), the FFI to the driver's command
                                 generators; ffi_layout_check.c pins it
@@ -201,9 +208,8 @@ yakogl/
   src/mali/                     the NanoPC-T6's Mali-G610 backend (cargo feature gpu-mali, in
                                 progress; driver/docs/nanopc-t6-mali.md): arena, cs, frame,
                                 program, blend, backend, genxml/ (the descriptor packers
-                                generated from Mesa's v10.xml); src/osal/mali.rs its part of
+                                generated from Mesa's v10.xml); src/core/osal/mali.rs its part of
                                 the OSAL contract
-  src/osal/mod.rs               g_osal + osal_set_ops; src/core/osal_render.rs the kick descriptor types
   src/osal/{zephyr,zephyr_gc,zephyr_v3d,zephyr_v3d71,zephyr_mali,baremetal,linux}.c the OSALs (C;
                                 zephyr_gc is the GC7000's, zephyr_v3d the V3D 4.2's,
                                 zephyr_v3d71 the V3D 7.1's, zephyr_mali the
@@ -255,9 +261,9 @@ The GL core reaches the GPU only through `struct yakogl_backend`, a function tab
 depth resolves and mipmap chains; `src/backend.h` has the full table) and the GPU-agnostic types next to it: `struct gles_draw` (the
 fully resolved draw), `gles_attrib`, `gles_texture_bind`, the `GLES_PRIM_/CMP_/CULL_/SOP_`
 enums, `gles_texfmt`, `gles_surf_format` and the three heaps the core allocates in
-(`GLES_HEAP_DATA` = 0, `GLES_HEAP_SHADER` = 1, `GLES_HEAP_PROGRAM` = 2, in `src/backend.rs`). The contract is defined in
-`src/backend.rs` (`YakoglBackend`, `GlesDraw`, ...; `#[repr(C)]`, the C enums as `u32`
-aliases) and `src/backend.h` is its C view. `src/backend.rs` also names the
+(`GLES_HEAP_DATA` = 0, `GLES_HEAP_SHADER` = 1, `GLES_HEAP_PROGRAM` = 2, in `src/core/backend.rs`). The contract is defined in
+`src/core/backend.rs` (`YakoglBackend`, `GlesDraw`, ...; `#[repr(C)]`, the C enums as `u32`
+aliases) and `src/backend.h` is its C view. `src/core/backend.rs` also names the
 backend of the build (`g_backend`, a pointer to a `YakoglBackend`: the static table
 `yakogl_backend_pvr`, `yakogl_backend_vivante`, `yakogl_backend_v3d` or
 `yakogl_backend_mali`, one per `gpu-*` feature, from that GPU's `src/<gpu>/backend.rs`;

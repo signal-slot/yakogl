@@ -32,21 +32,21 @@ full 26.2.1 tree.
   write every buffer; indices are valid below `backend::draw_targets()`. It is
   not a member of the GL context's draw path: `GlContext` still has the single
   `c.blend*` / colour-mask fields, `GlesDraw` one `blend`, one factor set and
-  one `color_mask` (`src/backend.rs`, `GlesDraw::blend` and following), plus
+  one `color_mask` (`src/core/backend.rs`, `GlesDraw::blend` and following), plus
   `per_target_mask` / `target_color_mask[4]` (the masks of targets that differ
   by *format*, not by state).
 - V3D already emits per-RT `BLEND_ENABLES` (`rt_blend_mask`) and per-RT
   `COLOR_WRITE_MASKS` nibbles (`rt_colormask`), but one `BLEND_CFG` with
   `render_target_mask = 0xf` (`driver/src/v3d/v3d_job.c`, `emit_blend`).
 - PowerVR has a 64-bit multi blend key with one blend word and a (class, mask)
-  pair per slot (`src/target_key.rs`, `shc_blend_key_multi`) and a per-slot
+  pair per slot (`src/core/target_key.rs`, `shc_blend_key_multi`) and a per-slot
   blend tail in the online compiler
   (`src/shaderc/online/powervr/blend.rs`); its key still carries ONE equation
   for all slots, bit 62 is reserved for "more words follow".
 
 ## 2. What the draw record must carry
 
-`GlesDraw` (`src/backend.rs`) gains one array beside `targets[]`:
+`GlesDraw` (`src/core/backend.rs`) gains one array beside `targets[]`:
 
 ```text
 pub blend_rt: [GlesRtBlend; GLES_MAX_TARGETS]   // slot k = draw buffer k
@@ -152,7 +152,7 @@ makes the equation per slot, so the key and the builder grow:
    zero). Rule: a draw whose slots share one blend word keeps today's 64-bit
    key (bit 62 clear), so every ES 3.0 draw and every offline row keeps its
    value. Constructor and decoder `shc_blend_key_indexed` /
-   `shc_blend_key_indexed_slots` in `src/target_key.rs`, canonical (decode,
+   `shc_blend_key_indexed_slots` in `src/core/target_key.rs`, canonical (decode,
    rebuild, equal) like `shc_blend_key_multi`. The key already crosses the C
    ABI as `blend_key` + `blend_key_hi`; the ext word is a third field
    (`blend_key_ext: [u32; 2]` in `ShcShader`, `blend_variant`, the program's
@@ -189,17 +189,17 @@ bounded by the mrt layout, not by the key.
 
 | Step | Files | Owner |
 |---|---|---|
-| W1 draw record: `GlesRtBlend`, `GlesDraw::blend_rt`, `independent_blend` | `src/backend.rs` | #354 |
+| W1 draw record: `GlesRtBlend`, `GlesDraw::blend_rt`, `independent_blend` | `src/core/backend.rs` | #354 |
 | W2 GL core fills it from `DrawBuffersIndexed` (and holds the state: the context field, the non-indexed setters writing all slots, the queries) | `src/gl/draw.rs`, `src/gl/state.rs`, `src/gl/context.rs` | #361 (`draw.rs`), #364 (`state.rs`, `framebuffer.rs`, `mod.rs`: wait for it to merge) |
 | W3 V3D job state and packets | `driver/src/v3d/v3d_job.h`, `v3d_job.c`, `ffi_layout_check.c`, `src/v3d/state.rs`, `src/v3d/ffi.rs` | #359 (`src/v3d/backend.rs`, `backend_tests.rs`); `driver/src/v3d/*` and `state.rs` are not named by a plan: this plan's items |
-| W4 PowerVR key (ext word) and ABI | `src/target_key.rs`, `src/shaderc/mod.rs`, `src/abi_layout*.{rs,c}`, `include/gles_shaderc.h` | #368 |
+| W4 PowerVR key (ext word) and ABI | `src/core/target_key.rs`, `src/shaderc/mod.rs`, `src/abi_layout*.{rs,c}`, `include/gles_shaderc.h` | #368 |
 | W5 PowerVR builder takes the slot's word | `src/shaderc/online/powervr/blend.rs`, `chain.rs` | #368 |
-| W6 PowerVR back end accepts the draw, compares both words | `src/pvr/backend.rs`, `src/pvr/target_keys.rs` | #350 / #325 |
+| W6 PowerVR back end accepts the draw, compares both words | `src/pvr/backend.rs`, `src/core/gpu/pvr/target_keys.rs` | #350 / #325 |
 | W7 entry points advertised, `ALL_EXTENSION_NAMES` | `src/gl/state.rs`, `src/gl/es3.rs` | #364 (it changes `es3.rs`, `state.rs`) |
 | W8 board check, issue texts | `driver/tools/pvrlab/gl_test_es3_mrt4.inc`, issues | board sessions #313 (Pi 4), #316 / #320 (AM62P) |
 
 A step that shares a file with a running plan rebases onto it or waits; this
-note changes none of them. `src/backend.rs` and `src/gl/draw.rs` carry the
+note changes none of them. `src/core/backend.rs` and `src/gl/draw.rs` carry the
 single new array and the single place the effective mask is computed (decision
 5), so W1 and W2 are the narrow, early steps.
 

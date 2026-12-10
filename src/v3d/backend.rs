@@ -50,13 +50,7 @@ mod ds_plane;
 
 /* ---- memory ---------------------------------------------------------------- */
 
-/// This backend draws into a framebuffer with no colour attachment
-/// (`backend::DEPTH_ONLY_TARGETS`): `target_gpu` 0 opens a job with target
-/// address 0, whose tiles load and store no render target (v3d_job.h
-/// `v3d_job_target::address`), as Mesa's v3d does for a job with no colour
-/// buffer (v3dx_rcl.c:315-321, nr_cbufs 0). The depth/stencil buffer is
-/// kept and stored as for any target.
-pub const DRAWS_WITHOUT_COLOUR: bool = true;
+pub use yakogl_core::gpu::v3d::DRAWS_WITHOUT_COLOUR;
 
 /// The draws one job is sized for when the OSAL gives no budget
 /// (OSAL_QUERY_V3D_DRAWS_PER_JOB; CONFIG_YAKOGL_V3D_DRAWS_PER_JOB on Zephyr).
@@ -519,7 +513,7 @@ struct ZsEntry {
 /// `GlesDraw::ds_id`, as the PowerVR's `ds_get`: a buffer is re-allocated
 /// when its id comes back at another size. A buffer that holds stored
 /// contents is never given to another id: with every slot holding some, a
-/// draw that needs a new one is refused (`zs_buf`, src/ds_retention.rs).
+/// draw that needs a new one is refused (`zs_buf`, src/core/ds_retention.rs).
 ///
 /// [`ds_retention::DS_SLOTS`] (32), so that memory, not the slot count, is
 /// what runs out. The cluster
@@ -1281,7 +1275,7 @@ struct V3dState {
     zsbufs: [ZsBuf; ZS_BUFS],
     /// The histories of buffers let go while they held no contents (a clear
     /// value, or "written, not stored"), given back when their id returns
-    /// (src/ds_retention.rs).
+    /// (src/core/ds_retention.rs).
     zs_parked: Parked<u32, ZsKnown, ZS_BUFS>,
     /// The colour samples of 4x targets, kept between jobs (`ms_buf`).
     msbufs: [MsBuf; MS_BUFS],
@@ -1682,7 +1676,7 @@ fn zs_layout(slice: &V3dTexSlice, cpp: u32) -> (u32, u32) {
 /// `Err(-ENOMEM)` when every slot holds stored contents
 /// (`ZsBuf::holds_contents`), or when there is no GPU memory for a new
 /// buffer: the draw is refused by name, and no buffer is given up
-/// (src/ds_retention.rs). It is never drawn with depth and stencil on-chip
+/// (src/core/ds_retention.rs). It is never drawn with depth and stencil on-chip
 /// only, which would lose what it writes. `owners` are the GL objects of
 /// the planes.
 /// A 4x target (`msaa`) gets a 4x buffer, laid out as Mesa lays out a
