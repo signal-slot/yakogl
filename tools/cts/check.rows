@@ -18,9 +18,9 @@ paths: zephyr-modules.sh
 scope: tools drivers
 
 # Read by tests at run time: pi4-full-tree.txt and pi5-full-tree.txt by
-# tests/v3d71_pi5_tree.rs (pi4 also by tests/v3d_es2ctx_t5_mem.rs),
-# pi5-gltest-verdicts.sh by tests/v3d71_gltest_endline.rs, deqp-uart-tally.py
-# by tests/v3d71_deqp_rpi5_conf.rs (include_str!), gles2-mustpass.txt and
+# src/v3d/tests71/v3d71_pi5_tree.rs (pi4 also by tests/v3d_es2ctx_t5_mem.rs),
+# pi5-gltest-verdicts.sh by src/v3d/tests71/v3d71_gltest_endline.rs, deqp-uart-tally.py
+# by src/v3d/tests71/v3d71_deqp_rpi5_conf.rs (include_str!), gles2-mustpass.txt and
 # gles3-mustpass.txt by tests/usc_limits.rs, tests/es3_shaderc_infolog.rs and
 # others, and testdata/ladder/* by tests/ladder_rederive.rs and
 # tests/ladder_rungs_compile.rs. The tests scope selects the test targets that
