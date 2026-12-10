@@ -123,9 +123,9 @@ def commands(tracked):
     rows = [line.split("\x1f") for line in out.stdout.splitlines()] if out.returncode == 0 else []
     files = {}
     for f in rows:
-        if len(f) <= 8:
+        if len(f) <= 10:
             continue
-        names = set(f[8:]) & tracked
+        names = (set(f[10:]) | set(f[8].split())) & tracked
         for w in f[5].split()[1:]:
             if w.startswith(":(glob)"):
                 names |= {t for t in tracked if fnmatch.fnmatchcase(t, w[len(":(glob)"):])}
