@@ -25,7 +25,7 @@
 //!   v3d_tex71.c compose and pack for the GL texture and sampler at the
 //!   table's copy (the table's own composition, end to end);
 //! * where Mesa has a 7.1 reference of the same texture (tools/v3d/pi5/*.clif,
-//!   read with tests/v3d71_clif): the texture record equals Mesa's with the
+//!   read with src/v3d/tests71/v3d71_clif.rs): the texture record equals Mesa's with the
 //!   addresses moved to our copy (base pointer, Cb/Cr pointers), and the
 //!   sampler record equals Mesa's with the filters and wraps set to the
 //!   draw's GL state through v3d_packet.xml's `Sampler State` fields. The
@@ -47,6 +47,7 @@
 
 #[path = "v3d71_table_cases.rs"]
 mod cases;
+#[path = "../src/v3d/tests71/v3d71_clif.rs"]
 mod v3d71_clif;
 
 use std::ffi::{c_void, CString};

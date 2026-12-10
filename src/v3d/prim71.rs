@@ -3,7 +3,7 @@
 //! V3D 7.1 draw packet values (roadmap P9; the Pi 5's V3D 7.1.10).
 //!
 //! Pure functions over plain integers; no `crate::` import, so a test
-//! includes this file with `#[path]` (tests/v3d71_prim.rs). Nothing hooks it
+//! includes this file with `#[path]` (src/v3d/tests71/v3d71_prim.rs). Nothing hooks it
 //! into `src/v3d/mod.rs` yet: the 7.1 job builder does that.
 //!
 //! Layouts are Mesa 26.2.1's `v3d_packet.xml` (none of these packets carries

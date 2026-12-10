@@ -20,7 +20,7 @@
 //!
 //! Pure: the siblings are reached through `super::`, so a test includes this
 //! with `#[path]` next to `format71.rs`, `texstate71.rs`, `texture71.rs`,
-//! `sampler71.rs` and `ffi71.rs` (tests/v3d71_texfill.rs). Not in
+//! `sampler71.rs` and `ffi71.rs` (src/v3d/tests71/v3d71_texfill.rs). Not in
 //! `src/v3d/mod.rs` yet.
 //!
 //! How mip71 calls it:

@@ -3,9 +3,9 @@
 //! The V3D 7.1 frame-level packets (roadmap P9; the Pi 5's V3D 7.1.10).
 //!
 //! Pure functions and plain structs over integers and bools; no `crate::`
-//! import, so a test includes this file with `#[path]`
-//! (tests/v3d71_frame.rs). Nothing hooks it into `src/v3d/mod.rs` yet: the
-//! 7.1 job builder (backend71) does that.
+//! import. Only the library's tests build it (src/v3d/mod.rs opens it to
+//! `cfg(test)`; src/v3d/tests71/v3d71_frame.rs): the 7.1 job builder
+//! (backend71) does not emit its frame through it yet.
 //!
 //! A 7.1 job has frame packets around the per-draw state:
 //!
@@ -31,7 +31,7 @@
 //!
 //! The behaviour is Mesa 26.2.1's `v3dx_rcl.c` as driver/src/v3d/v3d_job71.c
 //! and v3d_frame.c transcribe it; every packet's opcode, field positions and
-//! widths are a [`Spec`] that tests/v3d71_frame.rs compares with the 7.1
+//! widths are a [`Spec`] that src/v3d/tests71/v3d71_frame.rs compares with the 7.1
 //! definitions in `cle/v3d_packet.xml`, and every frame of the reference
 //! dumps in tools/v3d/pi5/*.clif is rebuilt from its description.
 //!

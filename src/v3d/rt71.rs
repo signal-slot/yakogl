@@ -4,7 +4,7 @@
 //! colour format (roadmap P9 item 5 and item 4; the Pi 5's V3D 7.1.10).
 //!
 //! Pure functions over plain integers; no `crate::` import, so a test
-//! includes this file with `#[path]` (tests/v3d71_rt.rs). Nothing hooks it
+//! includes this file with `#[path]` (src/v3d/tests71/v3d71_rt.rs). Nothing hooks it
 //! into `src/v3d/mod.rs` yet: the 7.1 table (backend71, cases71) does that.
 //!
 //! What moved at 7.1 (docs/notes/v3d71-gl-table.md section 2, items 4 and 5;
@@ -58,7 +58,7 @@ pub const PART3_SUB_ID: u64 = 4;
 
 /// The fields of each part as v3d_packet.xml gives them at 7.1:
 /// `(name, start bit, size in bits)`, in the packed 64-bit payload (the
-/// byte after the packet code is the payload's low byte). tests/v3d71_rt.rs
+/// byte after the packet code is the payload's low byte). src/v3d/tests71/v3d71_rt.rs
 /// compares them with the xml's text.
 pub const PART1_FIELDS: &[(&str, u32, u32)] = &[
     ("Clear Color low bits", 32, 32),

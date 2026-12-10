@@ -196,5 +196,5 @@ unit, and the line/point culling rule.
 `tests/v3d71_glue_prims.rs` compares glue71's points and lines draws with
 Mesa's `gl_prims`/`gl_primswide` clifs (`POINT_SIZE` 1.0, `LINE_WIDTH`,
 the record's flag) and pins R4 as `gap_psiz_all_prims`;
-`tests/v3d71_compose5.rs` checks the `CfgBits` and clipper values. No test
+`src/v3d/tests71/v3d71_compose5.rs` checks the `CfgBits` and clipper values. No test
 exercises R1, R2 or R5.
