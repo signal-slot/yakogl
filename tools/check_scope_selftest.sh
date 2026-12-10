@@ -383,7 +383,7 @@ nc_out=$(sed 's/\x1b\[[0-9;]*m//g' "$pl/noclippy")
 out=$(sed 's/\x1b\[[0-9;]*m//g' "$pl/only")
 same "--only: the matching rows stay" \
   "$(rows 'plan|gap' "$nc_out" | grep -E "$only_re" | grep -v '^zephyr ')" \
-  "$(rows 'plan|gap' "$out" | grep -v '^zephyr images: ')"
+  "$(rows 'plan|gap' "$out" | grep -v '^zephyr ')"
 expect "--only: a matching row runs" '^plan  run     v3d job_check ' "$out"
 expect "--only: a matching gap stays a gap" '^gap   zephyr images: ' "$out"
 only_left=$(rows left "$out" | grep ' (--only)$' | sed 's/ (--only)$//')
