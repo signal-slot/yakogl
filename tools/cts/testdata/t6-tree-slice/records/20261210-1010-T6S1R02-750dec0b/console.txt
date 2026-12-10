@@ -1,0 +1,7 @@
+T6:A
+T6:B console up
+t6_deqp: build 750dec0b9
+*** Booting Zephyr OS build v4
+deqp: Pass dEQP-GLES2.functional.b.one
+deqp: Crash dEQP-GLES2.functional.b.two
+t6: feeding stopped at 8000 ms after 12 feeds (no progress)

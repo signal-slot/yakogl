@@ -60,3 +60,9 @@ run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-c
 # synthetic slices. Host only.
 row: tools   slices-unnamed-selftest.sh (slices.py state names the mustpass cases that no slice names)
 run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
+
+# tools/cts/t6-tree-slice-selftest.sh: t6-tree-slice.py turns T6 Zephyr tree
+# console records (and reruns) into a t6-gles2 slice, on synthetic run
+# directories. Host only.
+row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
+run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
