@@ -12,6 +12,14 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_pe_overwrite
 //! ```
+// Only the host-test,gpu-vivante,shaderc-online set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(
+    feature = "gpu-vivante",
+    feature = "shaderc-online",
+    not(feature = "report-es2"),
+    not(feature = "precompiled-shaders")
+))]
 
 #[path = "../src/vivante/pe_overwrite.rs"]
 #[allow(dead_code)]

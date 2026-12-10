@@ -10,7 +10,7 @@
 //! `super::{admit71, backend71, ffi71, fill71, texfill71, texuni71,
 //! uniform71}`, the
 //! names a test gives them when it includes the files with `#[path]` at its
-//! crate root (tests/v3d71_backend71_tex.rs). Nothing hooks this module into
+//! crate root (src/v3d/tests71/v3d71_backend71_tex.rs). Nothing hooks this module into
 //! `src/v3d/mod.rs` yet (the item backend71 does).
 //!
 //! # What it takes
@@ -20,7 +20,7 @@
 //! program's uniform names and the texture and sampler values already
 //! composed ([`texfill71::Filled71`], from `texture71` and `sampler71`). The
 //! level layout of a mipmapped texture is `texture71`'s, the one
-//! `tfuplan71` generates the levels into (tests/v3d71_slices.rs).
+//! `tfuplan71` generates the levels into (src/v3d/tests71/v3d71_slices.rs).
 //!
 //! # What it does
 //!

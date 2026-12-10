@@ -13,8 +13,10 @@ run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/s
 # The Raspberry Pi 5 (V3D 7.1) feature set: the library's tests, whole, and
 # clippy over every target, so a change that stops this set compiling is
 # seen in its pull request (from f5a64ebc4a to issue #25446 it did not
-# compile, and nothing noticed). Its tests/ targets get their row when they
-# pass: issues #25442 and #25443 hold the failing ones.
+# compile, and nothing noticed). The library's tests include the host tests
+# of the pure 7.1 modules (src/v3d/tests71), which run in this set only. Its
+# tests/ targets get their row when they pass: issues #25442 and #25443 hold
+# the failing ones.
 row: clippy  host-test,gpu-v3d71,shaderc-online,no-shader-table
 run: cargo clippy --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
 

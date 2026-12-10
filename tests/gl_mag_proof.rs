@@ -32,6 +32,9 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test gl_mag_proof
 //! ```
+// Only the host-test,gpu-powervr set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(feature = "gpu-powervr", not(feature = "shaderc-online"), not(feature = "report-es2")))]
 
 #[path = "../src/gl/mag_proof.rs"]
 mod mag_proof;
