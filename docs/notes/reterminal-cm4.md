@@ -200,3 +200,35 @@ table is not in the repository).
   is the authority.
 - The CM4 has 4 GB of RAM and the window lies inside System RAM: no change to
   the window (see the facts table).
+
+### How a run becomes a slice (`rt-note-slices`)
+
+A reTerminal (CM4) result is its slice directory and nothing else
+(`tools/cts/log/README.md`). The slice is named
+
+    tools/cts/log/<YYYY-MM-DD>-reterminal-<set>-<sha8>[-rowsAA-BB]/
+
+with `<set>` one of `gles3`, `gles2`, `gltest`, `<sha8>` the first eight
+characters of the commit the images were built from, and the optional
+`-rowsAA-BB` suffix for a session that ran only a range of the tree's rows.
+Inside, `slice.txt` says `board=reterminal` (never `pi4`: the run was not on
+the Raspberry Pi 4), and the title line of the slice's `README.md` says
+"measured on the reTerminal (CM4)", so a reader of the record alone knows
+which board produced it.
+
+`tools/cts/pi4-slice.py` writes the slice from a session directory
+(`<date>-reterminal-pi4-<set>-<sha8>[-rowsAA-BB]`, as the preflight names it)
+or, for `gl_test`, from the `records/reterminal/` run directories with
+`--commit`. It writes the README, `slice.txt`, the consoles and tallies and
+`cases.tsv`, runs the two checks below on the result, and removes the
+directory if any step fails (the cases, either check). `tools/cts/pi4-slice-selftest.sh` is its host-only
+self-test. Run the checks again by hand before committing:
+
+    python3 -I tools/cts/slices.py check <slice dir>
+    python3 -I tools/cts/check-redaction.py --files <slice dir>/*
+
+The raw run directory stays under `records/` (gitignored). A result pull
+request adds only its slice directory: no count, score or run commit is
+written into a document (README, docs, website), and no address, port,
+console path or credential goes into a slice. What the session found goes
+into the commit message and the issue.
