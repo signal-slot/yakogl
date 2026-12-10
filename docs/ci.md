@@ -283,8 +283,9 @@ rows it builds, lints and runs only the integration test targets it reaches
 (`tools/check_tests_reach.py`): a changed `tests/<name>.rs` is the target
 `<name>`; a changed module or file under a `tests/` subdirectory reaches
 every target that pulls it in (`mod`, `#[path]`, `include!`) or names it,
-a fixture the targets that name it. `redaction_scan` (it scans the whole
-tree) always runs. The rules about the text of `tests/` are not a test
+a fixture the targets that name it. The scan of the whole tree for private
+values is the row `tools   redaction scan` (scope `licence`, every change
+reaches it), not a test target. The rules about the text of `tests/` are not a test
 target: they are the row `tools   source rules` (`tools/source_rules.py`),
 which every `.rs` file of `tests/` reaches (scope `treekey`). The explicit per-target rows (V3D, fragdepth, knobs, the
 glmark2 corpus) are selected by their target, whatever their GPU scope; the

@@ -131,7 +131,6 @@ test host-test,gpu-powervr reads tools/cts/pi4-full-tree.txt	plan #425, item sco
 test host-test,gpu-powervr reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr reads tools/v3d/	plan #425, item scope-readers-fix
@@ -253,7 +252,6 @@ test host-test,gpu-powervr,report-es2 reads tools/cts/pi4-full-tree.txt	plan #42
 test host-test,gpu-powervr,report-es2 reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/shaders/internal/es/mipgen3.frag	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,report-es2 reads tools/v3d/	plan #425, item scope-readers-fix
@@ -385,7 +383,6 @@ test host-test,gpu-powervr,shaderc-online reads tools/cts/pi5-full-tree.txt	plan
 test host-test,gpu-powervr,shaderc-online reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online reads tools/shaders/es100/databreak.frag	plan #425, item scope-readers-fix
@@ -552,7 +549,6 @@ test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/pi
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,precompiled-shaders reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
@@ -679,7 +675,6 @@ test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/pi5-full-tr
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/gen_offarm.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/	plan #425, item scope-readers-fix
 test host-test,gpu-powervr,shaderc-online,report-es2 reads tools/shaders/es100/databreak.frag	plan #425, item scope-readers-fix
@@ -807,7 +802,6 @@ test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) read
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/mali/testdata/	plan #425, item scope-readers-fix
-test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.frag	plan #425, item scope-readers-fix
 test host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target) reads tools/shaders/color_uv.vert	plan #425, item scope-readers-fix
@@ -925,7 +919,6 @@ test host-test,gpu-vivante reads tools/cts/pi4-full-tree.txt	plan #425, item sco
 test host-test,gpu-vivante reads tools/cts/pi5-full-tree.txt	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/cts/pi5-gltest-verdicts.sh	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/v3d/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante reads tools/v3d/gltest-mesa71-tex/cube.json	plan #425, item scope-readers-fix
@@ -1053,7 +1046,6 @@ test host-test,gpu-vivante,shaderc-online reads tools/cts/testdata/wedge-shaders
 test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online reads tools/shaders/es100/affectand.frag	plan #425, item scope-readers-fix
@@ -1215,7 +1207,6 @@ test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/te
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/femtovg/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,precompiled-shaders reads tools/shaders/gl_test_es100/	plan #425, item scope-readers-fix
@@ -1340,7 +1331,6 @@ test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/testdata/we
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/cts/wedge_probe/steps/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/hostharness/glmark2/mali/CMakeLists.txt	plan #425, item scope-readers-fix
-test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/release/redaction-scan.py	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/	plan #425, item scope-readers-fix
 test host-test,gpu-vivante,shaderc-online,report-es2 reads tools/shaders/es100/affectand.frag	plan #425, item scope-readers-fix

@@ -113,9 +113,6 @@ def main(paths):
     hit = set()
     for p in paths:
         p = os.path.normpath(p)
-        if p == "tools/release/redaction-scan.allow":
-            hit.add("redaction_scan")
-            continue
         parts = p.split("/")
         if parts[0] != TESTS or len(parts) < 2:
             return "ALL"

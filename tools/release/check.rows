@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The redaction scan's allow list: the redaction_scan test target reads it.
+# The redaction scan's allow list: the redaction scan row below reads it.
 paths: redaction-scan.allow
-scope: tests
+scope: licence
 
 # The snapshot exclusion list (read by make-snapshot.py, tools) and the
 # redaction scan's fixtures (read by its self-test, which the licence row
@@ -17,8 +17,9 @@ scope: tools licence
 # The redaction scan (docs/release/checklist.md line 8): its self-test, then
 # the public classes over HEAD. Exit 3 (private classes not run) and 0 pass;
 # exit 1 (an H/M finding) and 2 (the scan could not run) fail the row.
-# Every tracked file is read, so any changed path reaches it: a tools/ or
-# docs/ change never reaches the cargo test that runs the same scan (#4199).
+# Every tracked file is read, so any changed path reaches it (#4199). It is
+# the scan's only run in the gate: as a cargo test it ran once per feature
+# set of tests/, the same scan in each.
 row: tools   redaction scan (self-test, then public classes over HEAD)
 run: bash -c 'python3 -I tools/release/redaction-scan.py --self-test | grep -q "self-test passed" &&
   { python3 -I tools/release/redaction-scan.py HEAD; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }'
