@@ -209,7 +209,7 @@ same link with these inputs.
 
 **Why not store the compiled back-end code.**
 
-1. `ShcShader` (`src/shaderc/mod.rs`) is a set of pointers into compiler
+1. `ShcShader` (`src/core/shaderc.rs`) is a set of pointers into compiler
    output, with a GPU-specific half for the V3D and for the GC7000. Some
    variants are compiled later, outside the program. The GC7000
    front-facing variant is keyed by GL state (`reads_front_facing`), and so

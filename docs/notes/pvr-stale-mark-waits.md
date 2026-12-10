@@ -80,7 +80,7 @@ Terrain alone makes none of these calls (no mark yet).
 
 ## What the AM62P pays for one
 
-`backend::kick_pending` (`src/backend.rs:1796`) is `pvr_backend_kick_pending`
+`backend::kick_pending` (`src/core/backend.rs:1796`) is `pvr_backend_kick_pending`
 (`src/pvr/backend.rs:9428`): `id != 0 && id > completed_fence()`. A stale
 id costs one `completed()`: `z_completed` (`src/osal/zephyr.c:624`) ->
 `pvr_render_completed` -> `render::completed` (`driver/rust/src/gpu/pvr/render.rs:1664`),

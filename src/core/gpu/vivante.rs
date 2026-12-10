@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The GC7000's facts that the GL core and the shader compiler read: the
+//! built part's profile and what follows from it, the constant file's size,
+//! the lane-z literal knob and the 128-bit texture companions. The back end
+//! (`yakogl::vivante`) re-exports each under the path it has there.
+
+use crate::backend::{
+    gles_texfmt_bit, GlesTextureBind, GLES_SURF_INT_FIRST, GLES_SURF_INT_LAST, GLES_SURF_RGBA32I, GLES_SURF_RGBA32UI,
+    GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA32I, GLES_TEXFMT_RGBA32UI,
+};
+use crate::shaderc::ShcShader;
+
+/// Which float literals an instruction source may hold (the test knob over
+/// [`READS_LANE_Z_LITERALS`]).
+pub mod knobs_lane_z;
+/// The parts this back end knows, and the one it is built for.
+pub mod profile;
+
+/// The constant file: vec4 registers, both stages. The back end's register
+/// file has the same number among its registers (`vivante::regs`, a file
+/// the tests also compile on its own), and src/vivante/shader.rs refuses a
+/// build where the two differ.
+pub const GC_NUM_CONSTANTS: u32 = 320;
+
+pub const GC_MAX_VERTEX_ELEMENTS: usize = profile::ACTIVE.streams as usize;
+
+/// Per stage; the two stages share one array.
+pub const GC_MAX_SAMPLERS: usize = 16;
+
+/// The integer colour surfaces this back end renders into (bit `format -
+/// GLES_SURF_INT_FIRST`, `backend::INTEGER_RT_FORMATS`): seventeen of the
+/// nineteen, every one of 1, 2, 4 and 8 bytes a pixel. The GL core refuses a
+/// draw or clear into the other two by name: RGBA32I and RGBA32UI, which the
+/// pixel engine has no format for (`pe_color_format`), a hardware limit.
+///
+/// The 64-bit ones (`GC_INT_RT_64BPP`: RGBA16I/UI, RG32I/UI) are drawn as
+/// RGBA16F is: the PE misplaces 64-bit pixels in a LINEAR target (gl_test
+/// case 44, record `got 0x20000004 want 0x00c2073e`), so a single-target draw
+/// into one renders into a 4x4-tiled shadow (`wide_target.rs`, chosen by
+/// pixel size, not format) with PE_LOGIC_OP SINGLE_BUFFER(2). A draw with
+/// one of them beside other draw buffers, of any pixel size, renders every
+/// target into a shadow of its own (`wide_targets_of` in the back end); when the shadows
+/// cannot serve it, it would keep the linear path (`wide_target.rs`, "Not
+/// covered"), so `draw_one` refuses it.
+pub const GC_INTEGER_RT_FORMATS: u32 = {
+    let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
+    all & !GC_INT_RT_128BPP
+};
+
+#[doc(hidden)]
+pub const fn int_rt_bit(format: u8) -> u32 {
+    1 << (format - GLES_SURF_INT_FIRST)
+}
+
+/// The integer surfaces the PE has no format for (bits as
+/// [`GC_INTEGER_RT_FORMATS`]).
+pub const GC_INT_RT_128BPP: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLES_SURF_RGBA32UI);
+
+/// The scratch surface for a 4x draw: twice the target on each axis, padded
+/// to 64x64 supertiles.
+/// This backend draws into a framebuffer with no colour attachment
+/// (`backend::DEPTH_ONLY_TARGETS`): `target_gpu` 0 names
+/// `ensure_no_colour_surface`'s surface, which is never written.
+pub const DRAWS_WITHOUT_COLOUR: bool = true;
+
+/// The part's NPOT support: the GC7000UL's NON_POWER_OF_TWO feature bit
+/// (galcore's `gcFEATURE_BIT_REG_NonPowerOfTwo`, the NPOT bit of
+/// chipMinorFeatures1) is set, so the texture unit samples a
+/// non-power-of-two texture with any wrap mode. From Mesa 26.2.1's copy of
+/// NXP's feature database, `src/etnaviv/hwdb/nxp/gc_feature_database.h`
+/// (tag mesa-26.2.1): both entries matching the board's part (ChipID
+/// 0x7000, ChipRevision 0x6204, ProductID 0x70003, EcoID 0x0 and 0x1,
+/// CustomerID 0x11, both named `gc7000ULN_v123`, at :18841 and :19735)
+/// set it to 1 (:19036 and :19930). The same entries read REG_Halti5 1
+/// (:19172), REG_UnifiedSamplers 1 (:19090), REG_SeamlessCubeMap 1
+/// (:19049), REG_LinearTextureSupport 1 (:19037) and NO_ASTC 1 (:19200):
+/// a HALTI5 core with unified samplers, seamless cube maps and linear
+/// textures, and no ASTC. Mesa's etnaviv driver turns that database bit
+/// into its own NON_POWER_OF_TWO feature (`ETNA_FEATURE(REG_NonPowerOfTwo,
+/// NON_POWER_OF_TWO)`, src/etnaviv/hwdb/etna_hwdb.c:65, same tag) and
+/// claims GL_OES_texture_npot only where the feature is set
+/// (docs/es2-cts-failures.md section H), so this is the hardware fact the
+/// GC7000 build's claim rests on (`gl::state::NPOT_EXTENSION`;
+/// tests/vivante_npot.rs pins it). The bit is the built part's
+/// ([`profile::ACTIVE`]); the ST part's row sets it too.
+pub const NON_POWER_OF_TWO: bool = profile::ACTIVE.non_power_of_two;
+
+/// Whether the built part reads f20 float literals in instruction sources
+/// right ([`profile::ChipProfile::reads_lane_z_literals`]): true on
+/// the i.MX8MP's GC7000UL, false on the STM32MP257F (`vivante-st`). The
+/// online compile takes it as its default
+/// (`shaderc::online::select::SelectOptions::BUILT`); false puts every float
+/// literal in the constant file.
+pub const READS_LANE_Z_LITERALS: bool = profile::ACTIVE.reads_lane_z_literals;
+
+/// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
+pub const fn line_width_range_of(p: &profile::ChipProfile) -> [f32; 2] {
+    p.line_width_range
+}
+
+/// The built part's `GL_ALIASED_LINE_WIDTH_RANGE` ([`profile::ACTIVE`]):
+/// [1.0, 16.0] on the i.MX8MP's GC7000UL, as the GL core reported before the
+/// profile carried it, and on the STM32MP257F (`vivante-st`), as measured
+/// there (Q11, record 20261125-1540-q11-be8802a9).
+pub const LINE_WIDTH_RANGE: [f32; 2] = line_width_range_of(profile::ACTIVE);
+
+/// The vec4 registers a shader's constant file takes: its dword count
+/// rounded up, because the fragment stage starts on a whole register.
+pub fn constant_registers(sh: &ShcShader) -> u32 {
+    (sh.viv.const_count as u32).div_ceil(4)
+}
+
+/// Do the two stages' constant files fit the one file they share
+/// ([`GC_NUM_CONSTANTS`] registers, the vertex stage's first)? `Err` holds
+/// the two register counts. The link asks (shaderc/online/backend.rs);
+/// nothing else stops a program whose literals push it past the file, since
+/// the GL's uniform limits count uniforms only.
+pub fn constant_files_fit(vs: &ShcShader, fs: &ShcShader) -> Result<(), (u32, u32)> {
+    let (v, f) = (constant_registers(vs), constant_registers(fs));
+    if v + f > GC_NUM_CONSTANTS {
+        return Err((v, f));
+    }
+    Ok(())
+}
+
+/// Is `format` a class of 128-bit texels (RGBA32F, RGBA32UI, RGBA32I)? The
+/// TE has no format for one; Mesa samples it as two G32R32 planes
+/// (etnaviv_format.h:86-96, `format_is_128bit`).
+pub fn is_wide128(format: u8) -> bool {
+    matches!(format, GLES_TEXFMT_RGBA32F | GLES_TEXFMT_RGBA32UI | GLES_TEXFMT_RGBA32I)
+}
+
+/// Is `t` sampled as two G32R32 planes? A 128-bit class, complete, that the
+/// sampled mask holds. GC_SAMPLED_TEXFMTS holds all three (gc-wide128-flip;
+/// the compiler joins the two look-ups, docs/notes/gc-128bit-texture-sampling.md);
+/// a host test that hides them (`TEST_HIDDEN_SAMPLED`) makes this false, and
+/// such a binding samples the black texel, by name.
+pub fn wide128_sampled(t: &GlesTextureBind) -> bool {
+    t.incomplete == 0 && is_wide128(t.format) && crate::backend::sampled_texfmts() & gles_texfmt_bit(t.format) != 0
+}
+
+/// The descriptor slots the hardware has: one 32-entry array the two stages
+/// share (`VS_SAMPLER_BASE`; Mesa etnaviv_texture.c:434-438).
+pub const GC_HW_SAMPLER_SLOTS: u32 = 32;
+
+/// The slot of the companion sampler of a stage's `rank`-th 128-bit binding
+/// (in unit order), the stage's slots starting at `base` and its units
+/// taking `count` of them: Mesa's unified packing, the companions right after
+/// the stage's own slots (`etna_pack_unified_companions`, etnaviv_texture.c:
+/// 301-322, `comp = nr` counting up). No GL unit can be there, so no binding
+/// is ever displaced. `None` past the 32-slot array: the binding has no
+/// companion and samples the black texel, by name (Mesa's `~0U`, with which
+/// it skips the pair, etnaviv_texture_desc.c:505).
+pub fn companion_slot(base: u32, count: u32, rank: u32) -> Option<u32> {
+    let slot = base + count + rank;
+    (slot < GC_HW_SAMPLER_SLOTS).then_some(slot)
+}

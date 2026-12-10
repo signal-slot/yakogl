@@ -106,7 +106,7 @@ gm2: draw-steps counted=19 scopes=152 untimed=0 ns=197716,157418,103308,247555,5
 | `eglSwapBuffers` | 1.0 | 0.003 | 0.7% |
 | the other 9 (`glUniform2fv`, `glDisable`, `glEnable`, `glClearColor`, ...) | 18.4 | 0.009 | 2.0% |
 
-The draw steps (`src/draw_steps.rs`): 8.0 draws a frame, 5.02 us a draw
+The draw steps (`src/core/draw_steps.rs`): 8.0 draws a frame, 5.02 us a draw
 (`GlProgram` 1.30, `GlUniforms` 1.04, `GlAttribs` 0.68, `GlTextures` 1.63,
 `GlState` 0.38). `glGenerateMipmap`'s 0.221 ms is the backend recording 43
 level kicks (about 5 us a kick on the host: `mip_chain_gpu`,

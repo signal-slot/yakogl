@@ -59,7 +59,7 @@ where the repository already cites a rule I say so.
 | CMake `-DYAKOGL_REPORT_ES2`, Kconfig `CONFIG_YAKOGL_REPORT_ES2`, `make REPORT_ES2=1` | **default ON** for the C and Zephyr builds (`src/lib.rs:66-71`, `CMakeLists.txt:85`) |
 | `tools/check.sh:58-68, 326, 1202, 1387` | the report-es2 twins of the host test sets |
 | `src/gl/state.rs:818-819` | `GL_VERSION`, `GL_SHADING_LANGUAGE_VERSION` |
-| `src/gl/state.rs:187, 195` | `NPOT_EXTENSION`, `DEPTH_TEXTURE_EXTENSIONS` = `REPORT_ES2`; they add the last three names of `ALL_EXTENSION_NAMES` (`state.rs:40-180`) |
+| `src/core/gl_extensions.rs` | `NPOT_EXTENSION`, `DEPTH_TEXTURE_EXTENSIONS` = `REPORT_ES2`; they add the last three names of `ALL_EXTENSION_NAMES` (`state.rs:40-180`) |
 | `src/shaderc/online/pp.rs:250` and `codegen.rs`, `sema.rs`, `lower.rs`, `backend.rs` | GLSL ES 3.00 sources are refused; tests that compile them are `#[cfg(not(feature = "report-es2"))]` |
 | `src/gl/{state,framebuffer,texture,program}.rs` | the API-surface gates audited below |
 

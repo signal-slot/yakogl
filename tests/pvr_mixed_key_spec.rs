@@ -331,7 +331,7 @@ fn mixed_keys_collide_with_no_existing_tag() {
     }
 }
 
-// ---- the model against src/target_key.rs ----
+// ---- the model against src/core/target_key.rs ----
 
 /// Section 2.1's per-target key of a class, written from the note's table:
 /// an integer layout is its slot code in bits [5:9]; a class key is its
@@ -483,7 +483,7 @@ fn production_refuses_what_the_model_refuses() {
 
 /// The spec's answer for the signed RGB10_A2 code; fails today.
 #[test]
-#[ignore = "src/target_key.rs accepts signed RGB10_A2 (code 0x1f); the note lists RGB10_A2UI only"]
+#[ignore = "src/core/target_key.rs accepts signed RGB10_A2 (code 0x1f); the note lists RGB10_A2UI only"]
 fn signed_rgb10_a2_is_not_a_valid_target_ignored() {
     use yakogl::target_key::*;
     let t = LOOSE_CODE << 5;
@@ -495,7 +495,7 @@ fn signed_rgb10_a2_is_not_a_valid_target_ignored() {
 /// table and the format's name: the 8-bit and packed unorm formats share the
 /// RGBA8 class, the 19 integer formats their layout, and the sRGB surface is
 /// refused. `tests/gles_surf_class_pin.rs` pins the class and layout map of
-/// the two `src/backend.rs` functions; this table carries the map on to the
+/// the two `src/core/backend.rs` functions; this table carries the map on to the
 /// key itself, which is what both a mix's constructor and the emit read.
 fn class_of_format(fmt: u8) -> Option<Class> {
     use yakogl::backend::*;
@@ -524,7 +524,7 @@ fn class_of_format(fmt: u8) -> Option<Class> {
         GLES_SURF_RGBA32I => Int(4, 32, true),
         GLES_SURF_RGBA32UI => Int(4, 32, false),
         GLES_SURF_RGB10_A2UI => Int(4, 10, false),
-        // the refused sRGB surface, and every value src/backend.rs does not
+        // the refused sRGB surface, and every value src/core/backend.rs does not
         // name as a colour format, give no per-target key (2.1)
         _ => return None,
     })

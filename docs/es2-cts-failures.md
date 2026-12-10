@@ -64,7 +64,7 @@ count.
 ## H. GL_OES_texture_npot: the dEQP-GLES2 cases it touches
 
 Every ES 2.0 build lists `GL_OES_texture_npot` in `GL_EXTENSIONS` on the
-three GPUs (`src/gl/state.rs`, `NPOT_EXTENSION`). Its rules replace ES 2.0's:
+three GPUs (`src/core/gl_extensions.rs`, `NPOT_EXTENSION`). Its rules replace ES 2.0's:
 a non-power-of-two texture may have a mip chain and wrap with `GL_REPEAT` or
 `GL_MIRRORED_REPEAT`, `glGenerateMipmap` of one succeeds, and a level above 0
 that is not a power of two is no error (`src/gl/texture.rs`; `NPOT_RESTRICTED`

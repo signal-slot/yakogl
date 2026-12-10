@@ -237,7 +237,7 @@ narrower than its input) pass.
 
 **The fix: the front end fetches them as integers.** The GL core names a
 `glVertexAttribIPointer` array of 8/16-bit integers by its own source format,
-`GLES_ATTRIBF_IBYTE`, `IUBYTE`, `ISHORT` or `IUSHORT` (`src/backend.rs`,
+`GLES_ATTRIBF_IBYTE`, `IUBYTE`, `ISHORT` or `IUSHORT` (`src/core/backend.rs`,
 `src/backend.h`; `src/gl/draw.rs` `map_attrib_format`). `GlesAttrib` keeps its
 layout. Only the Vivante back end claims these formats in
 `native_attrib_formats`; every other back end leaves them clear, so the GL

@@ -201,7 +201,7 @@ fn a_draw_without_a_target_is_refused_by_name() {
 
 /// With nothing recorded, the job hooks succeed and submit nothing; the
 /// kick being recorded is the first one, pending until it has run
-/// (src/backend.rs, `YakoglBackend::kick_id` and `kick_pending`).
+/// (src/core/backend.rs, `YakoglBackend::kick_id` and `kick_pending`).
 #[test]
 fn the_job_hooks_have_nothing_to_do() {
     let _g = rig();

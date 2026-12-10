@@ -11,7 +11,7 @@
 //!
 //! Today the back end tells the three draws apart only by their size words:
 //!
-//! - the draw fills `GlesTextureBind::base_level` (src/backend.rs, offset
+//! - the draw fills `GlesTextureBind::base_level` (src/core/backend.rs, offset
 //!   3) with the effective GL_TEXTURE_BASE_LEVEL (src/gl/draw.rs
 //!   `bind_base_level`, item basefield);
 //! - the words 44-47 read `V3dJobTmu`'s `width`/`height`/`depth`/

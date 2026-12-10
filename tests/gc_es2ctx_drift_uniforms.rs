@@ -1120,7 +1120,7 @@ fn a_program_of_more_than_255_rows_in_the_constant_file() {
 }
 
 /// One row under each stage's reported limit (383 + 383: the context reports
-/// 384 vectors a stage, src/gl/context.rs MAX_UNIFORM_DWORDS). GLSL ES 1.00
+/// 384 vectors a stage, src/core/gl_limits.rs MAX_UNIFORM_DWORDS). GLSL ES 1.00
 /// Appendix A.7 says a program within the reported vectors links; on the
 /// GC7000 the two stages share one file of 320 registers (GC_NUM_CONSTANTS)
 /// and the link refuses this program ("the constant registers the two

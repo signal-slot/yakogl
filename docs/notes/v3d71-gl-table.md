@@ -112,7 +112,7 @@ the image is built, not by a run-time branch inside the 4.2 table. Pieces:
   `all(feature = "gpu-v3d", not(feature = "gpu-v3d71"))` for
   `yakogl_backend_v3d` and `feature = "gpu-v3d71"` for `yakogl_backend_v3d71`.
   Each hook is a mod line or one cfg, in its own small commit
-  (`src/v3d/mod.rs`, `Cargo.toml`, `src/backend.rs`); every 4.2 answer and
+  (`src/v3d/mod.rs`, `Cargo.toml`, `src/core/backend.rs`); every 4.2 answer and
   pinned 4.2 fixture stays byte-identical.
 - **C.** `driver/src/v3d/v3d_job71.{c,h}`, built with `V3D_CL_VER 71`
   (`v3d_cl.h:88-92`), next to `v3d_frame71_tri.c`. No `#if` inside `v3d_job.c`.

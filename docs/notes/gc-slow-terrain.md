@@ -139,7 +139,7 @@ and EGL calls** (glmark2 itself 0.117 ms).
 | `eglSwapBuffers` | 1 | 0.001 |
 | everything else | | under 0.005 together |
 
-Draw steps (`src/draw_steps.rs`): 60 draws a frame, 5.9 us a draw; the
+Draw steps (`src/core/draw_steps.rs`): 60 draws a frame, 5.9 us a draw; the
 largest step is `GcTiledCopy` (3.2 us a draw on average, all of it in the
 terrain draw's two copies), then `GcEmit` (1.0 us). On the A53 this is a few
 ms a frame. Almost all of it overlaps the GPU (next sections). Only the part

@@ -350,7 +350,7 @@ registers.
 
 - The GL core keys the draw with the one-layout integer key
   `shc_blend_key_int_rt`. Every attachment has the same layout, so
-  `shc_blend_key_mixed` returns `None` (`src/target_key.rs:140`,
+  `shc_blend_key_mixed` returns `None` (`src/core/target_key.rs:140`,
   `all_same_int`).
 - The compiler packs every output into registers and refuses past four:
   `src/shaderc/online/powervr/chain.rs:1470-1471` (`pack_int_output`,
@@ -361,7 +361,7 @@ registers.
 
 The layout itself already has a program. `mrt_layout::layout(&[2,2,2])` is
 r0-1, r2-3 and tile buffer 0: shape `(3,1)`, program `eot3_tb`
-(`src/pvr/mrt_layout.rs:193-199`). The emit loop already handles a spilled
+(`src/core/gpu/pvr/mrt_layout.rs:193-199`). The emit loop already handles a spilled
 last attachment (`src/pvr/backend.rs:9790-9797`, `eot_doutu_src0_tb_n[3]`).
 
 **Change** (`src/shaderc/online/powervr/chain.rs`, `src/pvr/backend.rs`):
@@ -431,7 +431,7 @@ since both hold `chain.rs` and `backend.rs`.
 refusals (`chain.rs:1471`, `backend.rs:6774`), three more places have no
 program for this shape:
 
-- `mrt_layout::program_for` (`src/pvr/mrt_layout.rs:193-199`) has no `(3,2)`
+- `mrt_layout::program_for` (`src/core/gpu/pvr/mrt_layout.rs:193-199`) has no `(3,2)`
   arm;
 - `target_layout` returns `None` for `(2,1)` and `(3,2)` (`chain.rs:1717-1718`);
 - the emit loop lets only the last attachment come from a tile buffer
@@ -479,24 +479,24 @@ frame cannot reload a spilled attachment (`attachment_out_reg`,
 
 **Cause.** The seed asks for four draw buffers, but the PowerVR reports
 `GL_MAX_DRAW_BUFFERS` 3 (`DRAW_TARGETS` 3 under `gpu-powervr`,
-`src/backend.rs:901-913`; `src/gl/context.rs:231`). So `glDrawBuffers` fails
+`src/core/backend.rs:901-913`; `src/gl/context.rs:231`). So `glDrawBuffers` fails
 and the case fails at `:286`: INVALID_ENUM at the tip, "Compile failed" at
 ad2b5ed, when the shader's fourth output was refused first.
 
 Even with four draw buffers the mixes would still be refused:
 
 - A mix has more targets than `SHC_MIXED_MAX_TARGETS` (3,
-  `src/target_key.rs:18`). The back end refuses it with `REFUSE_MIX_TARGETS`
-  (`src/pvr/target_keys.rs:56-57`), and the GL core's `draw_target_keys`
+  `src/core/target_key.rs:18`). The back end refuses it with `REFUSE_MIX_TARGETS`
+  (`src/core/gpu/pvr/target_keys.rs:56-57`), and the GL core's `draw_target_keys`
   (`src/gl/target_keys.rs`) returns `None` at `n == SHC_MIXED_MAX_TARGETS`.
 - The 32-bit mixed key cannot carry a fourth slot. Slots are 5 bits at
-  `10 + 5 * i` (`src/target_key.rs:137`), so slot 3 would cover bit 25, the
+  `10 + 5 * i` (`src/core/target_key.rs:137`), so slot 3 would cover bit 25, the
   mixed tag (`:21`).
 
 **Change**, in this order:
 
 1. Four draw buffers on the PowerVR: `DRAW_TARGETS` 4 under `gpu-powervr`
-   (`src/backend.rs:910-913`, which is not `src/gl`). The decision belongs
+   (`src/core/backend.rs:910-913`, which is not `src/gl`). The decision belongs
    to tri-limits and to the board check of `e329c01a` (four colour targets);
    the AM62P images do not set `CONFIG_PVR_DEQP_MRT4` today. On its own, this
    step moves the 26 cases from INVALID_ENUM to the back end's
@@ -504,10 +504,10 @@ Even with four draw buffers the mixes would still be refused:
    same-class list.
 2. Four-target mixes in the 64-bit multi key
    (`docs/notes/pvr-blend-multi.md`, sections 3.2-3.4). `shc_blend_key_multi`
-   and its decoder already exist (`src/target_key.rs:243-265`). So does the
+   and its decoder already exist (`src/core/target_key.rs:243-265`). So does the
    compiler's `build_fragment_multi` (`chain.rs:687`), which has no caller
    outside `chain.rs`. In the back end:
-   - `draw_target_keys` in `src/pvr/target_keys.rs` runs over
+   - `draw_target_keys` in `src/core/gpu/pvr/target_keys.rs` runs over
      `SHC_MULTI_SLOTS` (4);
    - `int_targets_drawn` accepts a multi-keyed record;
    - the emit loop changes as in B2 step 4, because a four-target mix spills
@@ -544,12 +544,12 @@ from `pvr-blend-multi.md` 3.4:
 These are one cause with two symptoms.
 
 **Cause.** The draw mixes an integer target with another target, and their
-registers pass four. `shc_mixed_out_layout` (`src/target_key.rs:90-115`)
+registers pass four. `shc_mixed_out_layout` (`src/core/target_key.rs:90-115`)
 returns `None` at `:105` instead of spilling, so `shc_blend_key_mixed`
 returns `None` (`:140`).
 
 - D2: attachment 0's own key compiles (a 1-dword target), so the draw reaches
-  the back end. `draw_target_keys` refuses it (`src/pvr/target_keys.rs:66-67`,
+  the back end. `draw_target_keys` refuses it (`src/core/gpu/pvr/target_keys.rs:66-67`,
   `REFUSE_FOUR_REGISTERS`): INVALID_OPERATION at `:810`.
 - E1: with no mixed key, the GL core falls back to attachment 0's key
   (`src/gl/draw.rs:1480-1491`). Attachment 0 is an integer format of 2 or more
@@ -559,16 +559,16 @@ returns `None` (`:140`).
   gap: a 2-dword target after a 1-dword one starts at the next even register
   (`:101-103`).
 
-**Change** (`src/target_key.rs`, `src/pvr/target_keys.rs`,
+**Change** (`src/core/target_key.rs`, `src/core/gpu/pvr/target_keys.rs`,
 `src/pvr/backend.rs`; `chain.rs` already lays out mixes with spills):
 
-1. `src/target_key.rs`: add `shc_mixed_out_places(targets) ->
+1. `src/core/target_key.rs`: add `shc_mixed_out_places(targets) ->
    Option<([Place; 3], output_regs, tile_buffers)>`. It follows the
    `mrt_layout`/`target_layout` rule: each target goes in registers while it
    fits, then it and every later target go to the next tile buffer. It
    returns `None` only for a shape with no captured program: `(2,1)` and
    `(3,2)`, until B2 and pvr-modf-mrt wire them.
-   - `shc_blend_key_mixed` and `src/pvr/target_keys.rs:66` call it.
+   - `shc_blend_key_mixed` and `src/core/gpu/pvr/target_keys.rs:66` call it.
    - `shc_mixed_out_layout` keeps its signature and meaning ("fits in
      registers"). So the GL core's test at `src/gl/draw.rs:8501` and the
      tests at `src/pvr/backend_tests.rs:6116` and `:6183` do not change.
@@ -586,7 +586,7 @@ The GL core already keys through `shc_blend_key_mixed` (`draw_mixed_key` in
 keys these draws mixed with **no src/gl change**. Only the PowerVR uses the
 mixed key: its compiler builds it and its back end reads it (`grep -rl
 shc_blend_key_mixed src` finds only `src/gl`, `src/pvr` and
-`src/target_key.rs`). So accepting more lists changes nothing for the other
+`src/core/target_key.rs`). So accepting more lists changes nothing for the other
 back ends.
 
 **Host test.** `tests/pvr_mixed_key_spill.rs` (new). It covers each D2/E1
@@ -601,7 +601,7 @@ each list it asserts:
   shader variant`;
 - the spilled attachment's PBE emit reads the tile buffer.
 
-`src/target_key.rs` gets unit tests for `shc_mixed_out_places`: every list of
+`src/core/target_key.rs` gets unit tests for `shc_mixed_out_places`: every list of
 up to three keys goes to registers and then spills, and the function returns
 `None` exactly for `(2,1)` and `(3,2)`. The change moves the pins in
 `tests/pvr_target_keys_refusals.rs` and `tests/pvr_mixed_key_spec.rs` that
@@ -612,13 +612,13 @@ only once fbo-rint's R/RG integer fix (render and read back) is in as well.
 
 ### 6.5 Cluster D1: SRGB8_ALPHA8 beside an integer attachment (random 1, 64, 69; with four targets also 17, 67, 86, 96)
 
-**Cause.** `src/pvr/target_keys.rs:53-54` refuses the draw (`REFUSE_SRGB`):
+**Cause.** `src/core/gpu/pvr/target_keys.rs:53-54` refuses the draw (`REFUSE_SRGB`):
 INVALID_OPERATION at `:810`. An sRGB format has no per-target key:
-`gles_surf_target_key` returns `None` for it (`src/target_key.rs:65`), and
+`gles_surf_target_key` returns `None` for it (`src/core/target_key.rs:65`), and
 the multi key reserves the sRGB slot codes 0x04, 0x08 and 0x0C
-(`multi_slot_ok`, `src/target_key.rs`, just above `:243`).
+(`multi_slot_ok`, `src/core/target_key.rs`, just above `:243`).
 
-**Change** (`src/target_key.rs`, `src/pvr/target_keys.rs`,
+**Change** (`src/core/target_key.rs`, `src/core/gpu/pvr/target_keys.rs`,
 `src/shaderc/online/powervr/chain.rs`):
 
 - Give SRGB8_ALPHA8 slot code 0x04, an RGBA8 class that encodes, in both the
@@ -644,7 +644,7 @@ change** for up to three targets; four targets need the change in 6.3.
 ### 6.6 Clusters D3 and E3: float-only mixes of different classes (D3: random 65, RGBA16F + R8; E3: random 3, R8 + R16F)
 
 **Cause.** No key describes a float-only mix. `shc_blend_key_mixed` requires
-an integer target (`src/target_key.rs:140`, `!any_int`), so the GL core keys
+an integer target (`src/core/target_key.rs:140`, `!any_int`), so the GL core keys
 the draw with attachment 0's class.
 
 - D3 (attachment 0 RGBA16F): the compiler lays out every output as RGBA16F
@@ -696,9 +696,9 @@ there). Step 1 needs no src/gl change.
 |---|---|---|---|---|
 | B1 | 48 | `chain.rs`, `src/pvr/backend.rs` | none (6.0 optional) | `tests/pvr_fragout_int_spill.rs` |
 | B2 | 24 | `gen_usc_blobs.py`, blob header, `pvr_render.c`, ABI, `mrt_layout.rs`, `chain.rs`, `backend.rs` | none | `tests/pvr_fragout_int_spill.rs` |
-| C | 26 | `src/backend.rs` (`DRAW_TARGETS`), `src/pvr/target_keys.rs`, `backend.rs` | multi key (6.3) | `tests/pvr_draw_buffers4.rs`, `tests/pvr_multi_key_mix4.rs` |
-| D1 | 3 (+4) | `src/target_key.rs`, `src/pvr/target_keys.rs`, `chain.rs` | none | `tests/pvr_mixed_key_srgb.rs` |
-| D2 + E1 | 11 + 7 | `src/target_key.rs`, `src/pvr/target_keys.rs`, `backend.rs` | none (6.0 optional) | `tests/pvr_mixed_key_spill.rs` |
+| C | 26 | `src/core/backend.rs` (`DRAW_TARGETS`), `src/core/gpu/pvr/target_keys.rs`, `backend.rs` | multi key (6.3) | `tests/pvr_draw_buffers4.rs`, `tests/pvr_multi_key_mix4.rs` |
+| D1 | 3 (+4) | `src/core/target_key.rs`, `src/core/gpu/pvr/target_keys.rs`, `chain.rs` | none | `tests/pvr_mixed_key_srgb.rs` |
+| D2 + E1 | 11 + 7 | `src/core/target_key.rs`, `src/core/gpu/pvr/target_keys.rs`, `backend.rs` | none (6.0 optional) | `tests/pvr_mixed_key_spill.rs` |
 | D3 + E3 | 1 + 1 | `backend.rs` (step 1); multi key (step 2) | step 2: multi key | `tests/pvr_float_mix_refused.rs` |
 
 Suggested order:

@@ -4,7 +4,7 @@
 
 The OSAL (layer 5b, `include/gles_osal.h`) is the only place the GL core and the GPU
 backend touch the platform. One C translation unit per platform implements
-`struct osal_ops`; `src/osal/mod.rs` (Rust, part of the crate `yakogl`) provides the single
+`struct osal_ops`; `src/core/osal/mod.rs` (Rust, in `yakogl-core`; the library names it `osal`) provides the single
 `g_osal` pointer and selection glue. The OSALs stay C on purpose: they are thin glue
 over C APIs (Zephyr macros and inlines, board hook pointers, a variadic `log`) that
 stable Rust cannot define.

@@ -151,7 +151,7 @@ So the two classes differ in layout, and only the second needs the shadow.
 - **Read-back.** Integer `glReadPixels` reads the storage on the CPU: linear
   for R32, through `wide_target::retire` (untile) for RG32. R is the low word,
   the order the GL core keeps (`backend::gles_surf_int_layout`,
-  `src/backend.rs:462-480`); no swap. Bit-exact on the host through the
+  `src/core/backend.rs:462-480`); no swap. Bit-exact on the host through the
   stand-in GPU (`tests/es3_int32_rt_gc.rs`), not a measurement of the PE.
 - **Blit and copy in Mesa.** A same-format blit of the integer class cannot
   use a named RS or BLT format; `etna_try_rs_blit` first tries the exact
@@ -201,7 +201,7 @@ UIF32, no saturate, no blend, linear storage for R32, the shadow for RG32,
 renderbuffer and texture attachments complete (`tests/es3_int32_rt_gc.rs`,
 `docs/es3/int-rt-gc.md`). The GL core's name lists contain them
 (`GC_INTEGER_RT_FORMATS`, `src/vivante/backend.rs:366-369`; `rt_format_drawable`,
-`src/backend.rs:577-`). **Not** done, and why:
+`src/core/backend.rs:577-`). **Not** done, and why:
 
 | Gap | Cause | Owner note |
 |---|---|---|
@@ -250,7 +250,7 @@ two other notes' work; listed for ordering, not to be done twice.
    `gc-rt128-shadow` (inert, `src/vivante/wide_target.rs`) and
    `gc-rt128-hwtargets` (`src/vivante/backend.rs`, `hw_targets`, `mrt_targets`).
    Files: `src/vivante/wide_target.rs`, `src/vivante/backend.rs` (`wide_target`,
-   `draw_one` refusal at `:3197-3213`, `emit_pe_state`), `src/backend.rs` (a CPU
+   `draw_one` refusal at `:3197-3213`, `emit_pe_state`), `src/core/backend.rs` (a CPU
    view and pitch for every target, `GlesDraw::new`), `src/gl/draw.rs` (fill
    `targets[]`; plan #361's file, put this edit in its own item),
    `tests/es3_int_rt_mrt_gc.rs` (the refusal tests turn into draw tests, the two

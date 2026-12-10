@@ -139,7 +139,7 @@ Between K2 and K3, the ground's `glDrawArrays` samples the depth texture:
 `build_common` (`src/gl/draw.rs:3374`) -> `resolve_sampled_depth`
 (`draw.rs:3322`) -> `depth_for_draw` (`src/gl/texture.rs:837`). That call
 submits K2 (`texture.rs:850`: logged as `gl flush from texture.rs:850`), finds
-that the GC7000 does not sample its depth buffer (`src/backend.rs:1858-1872`:
+that the GC7000 does not sample its depth buffer (`src/core/backend.rs:1858-1872`:
 no GC arm), and calls `resolve_depth` (`texture.rs:856`). That function waits
 for K2 (`texture.rs:709`, `flush()` then `finish()`) and calls the back end's
 `gc_depth_resolve` (`texture.rs:729`, `src/vivante/backend.rs:2994`).

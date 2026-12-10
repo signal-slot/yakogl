@@ -73,7 +73,7 @@ as its "bind" and `glEndQuery` as "unbind".
   (`HANDLE_KICK`), and the result read of section 4.4. `src/gl/draw.rs`
   `build_common` sets `GlesDraw::occlusion_query`. Tests:
   `gl::es3::tests::occlusion` on `testutil`'s `MOCK_BACKEND_QUERIES`.
-* Contract: `src/backend.rs` / `src/backend.h` (`GlesDraw::occlusion_query`,
+* Contract: `src/core/backend.rs` / `src/backend.h` (`GlesDraw::occlusion_query`,
   `YakoglBackend::query_begin / query_end / query_result`).
 * V3D: `src/v3d/backend.rs` (`v3d_query_*`, `oq_addr`),
   `driver/src/v3d/v3d_job.c` (the FIXED group); tests
@@ -167,7 +167,7 @@ increments per submit; `v3d_kick_id()` is "the kick being recorded"
 | `src/v3d/backend.rs` `draw_call` | sets `oq_addr` on the draw's `job_state` from `GlesDraw::occlusion_query` (`oq.gpu + h*1024`, 0 for none); the clear quad is built from its own `GlesDraw` (`state::clear_quad_draw`) and carries 0. |
 | `driver/src/v3d/v3d_job.c:556-566` | `PACK(V3D_PACK_FIXED, 3, mask, st->oq_addr)`: **the address joins the key**, or the packet-skip cache would not re-emit it when it changes. `OCCLUSION_QUERY_COUNTER` gets `oq.address = cl_address(...)` when non-zero. The job-start packet (`:168`) stays zero. |
 | BCL relocation | the C builder emits GPU addresses directly (`cl_address`); no BO list exists. The arena is allocated once and lives as long as the context, so no per-job pinning. |
-| `src/v3d/backend.rs` | `v3d_query_begin(h)`: if the job in flight/open is using `h` (it is not: Begin zeroes a fresh handle) write 0 to the dword, `cache_flush` the line. `v3d_query_result(h)`: `osal::cache_invd` (`src/osal/mod.rs:454`) then read the dword. Both are new `YakoglBackend` entries. |
+| `src/v3d/backend.rs` | `v3d_query_begin(h)`: if the job in flight/open is using `h` (it is not: Begin zeroes a fresh handle) write 0 to the dword, `cache_flush` the line. `v3d_query_result(h)`: `osal::cache_invd` (`src/core/osal/mod.rs:454`) then read the dword. Both are new `YakoglBackend` entries. |
 | a counted draw into an open job | nothing special; later jobs of the same query re-emit the packet via `PACK` (the first draw of every job writes every group: `pack_group` "not written yet in this job"). |
 
 **Availability.** `GL_QUERY_RESULT_AVAILABLE` = `!kick_pending(end_kick)`
@@ -421,7 +421,7 @@ this error" (`cts:es3fNegativeFragmentApiTests.cpp:320-322`).
 
 ### 4.2 The per-draw field
 
-`GlesDraw` (`src/backend.rs`, C twin `struct gles_draw` `src/backend.h`,
+`GlesDraw` (`src/core/backend.rs`, C twin `struct gles_draw` `src/backend.h`,
 layout checks `src/abi_layout.rs`, `src/abi_layout_check.c`) has
 `occlusion_query: u32` (backend handle, 0 = none, offset 3192), documented
 in `backend.h`. `src/gl/draw.rs` `build_common`, where every application
@@ -440,7 +440,7 @@ is after the counted draws in any case, and on the PowerVR, which ends the
 frame at `glEndQuery`, carrying it out first would put a clear quad behind
 the query's draws in their own kick.
 
-### 4.3 New `YakoglBackend` entries (`src/backend.rs:743`, `src/backend.h:384`; all optional)
+### 4.3 New `YakoglBackend` entries (`src/core/backend.rs:743`, `src/backend.h:384`; all optional)
 
 ```text
 query_begin:  fn(handle: u32) -> i32     // 0, or -ENOMEM (no counter memory); every earlier kick on the handle completed
@@ -471,7 +471,7 @@ at a time.
   then the kick to wait for is the last one submitted (`kick_id - 1`),
   which holds every counted draw.
 * `GL_QUERY_RESULT`: flush if needed, `backend::wait_kick(end_kick)`
-  (`src/backend.rs:1179`; falls back to `finish`), then `query_result`;
+  (`src/core/backend.rs:1179`; falls back to `finish`), then `query_result`;
   cache the answer (`has_result`) and free the handle. The boolean target
   returns `GL_TRUE`/`GL_FALSE` (1/0).
 * Spanning jobs: nothing in the GL core. V3D and GC re-arm the counter at
@@ -491,7 +491,7 @@ at a time.
   slot's names and records are cleared (`reset_context_queries`); an
   active query is dropped and its handle's `HANDLE_KICK` keeps the kick,
   so the next query on that handle waits for it. A lost GPU job (`gpu_work_lost`,
-  `src/backend.rs:960-1000`: sticky counter, no GL error) makes
+  `src/core/backend.rs:960-1000`: sticky counter, no GL error) makes
   `wait_kick` fail: `GL_QUERY_RESULT` then returns the **conservative**
   answer (`GL_TRUE`) and `AVAILABLE` becomes true, so a polling loop
   terminates; the loss is counted by the existing mechanism. ES 3.0 has no

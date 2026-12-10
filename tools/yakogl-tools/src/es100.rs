@@ -808,11 +808,11 @@ mod tests {
             return;
         }
         let conf = limits_conf().expect("glslang -c");
-        assert!(conf.contains("MaxVertexAttribs 16"), "src/gl/context.rs MAX_VERTEX_ATTRIBS: {conf}");
+        assert!(conf.contains("MaxVertexAttribs 16"), "src/core/gl_limits.rs MAX_VERTEX_ATTRIBS: {conf}");
         assert!(conf.contains("MaxVaryingVectors 8"), "src/gl/state.rs GL_MAX_VARYING_VECTORS: {conf}");
         /* this crate builds yakogl with `gpu-powervr`: the PowerVR's 16 */
-        assert!(conf.contains("MaxVertexTextureImageUnits 16"), "src/backend.rs GLES_VS_TEX_UNITS: {conf}");
-        /* and its four draw targets in the ES 3.0 report (src/backend.rs DRAW_TARGETS) */
+        assert!(conf.contains("MaxVertexTextureImageUnits 16"), "src/core/backend.rs GLES_VS_TEX_UNITS: {conf}");
+        /* and its four draw targets in the ES 3.0 report (src/core/backend.rs DRAW_TARGETS) */
         assert!(conf.contains("MaxDrawBuffers 4"), "src/gl/state.rs GL_MAX_DRAW_BUFFERS: {conf}");
         assert!(
             conf.contains("MaxDualSourceDrawBuffersEXT"),

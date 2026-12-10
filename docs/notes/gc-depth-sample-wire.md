@@ -120,7 +120,7 @@ full sha256 is not in any commit (it begins `786dca85`).
    `texture::depth_for_draw` (`src/gl/texture.rs:837`) for each 2D sampler.
 3. `depth_for_draw` submits the depth kick (`texture.rs:850`, `flush`, no
    wait) and asks `backend::samples_rendered_depth(id, w, h)`
-   (`texture.rs:851`, `src/backend.rs:1858`). It asks only when the texture
+   (`texture.rs:851`, `src/core/backend.rs:1858`). It asks only when the texture
    passes `depth_texture_rendered` (`texture.rs:745-750`: used, DEPTH
    format, R32F storage), is `GL_TEXTURE_2D`, was rendered at level 0, and has
    one level (`texture.rs:847`). glmark2's textures pass all four.
@@ -136,7 +136,7 @@ full sha256 is not in any commit (it begins `786dca85`).
 5. The draw's binding: `tb.depth_id = depth_ids.of(ti)`
    (`src/gl/draw.rs:4018`), 0 today. `depth_luminance` (`:4026`,
    `texture_depth_luminance` `:664`) is 1 only on the ES 2.0 surface
-   (`DEPTH_TEXTURE_EXTENSIONS`, `src/gl/state.rs:206`). `no_alpha` is 1 for
+   (`DEPTH_TEXTURE_EXTENSIONS`, `src/core/gl_extensions.rs`). `no_alpha` is 1 for
    `GL_DEPTH_COMPONENT` (`draw.rs:644-657`). The binding reaches
    `emit_textures` (`src/vivante/backend.rs:2163`) -> `emit_slot`
    (`src/vivante/texture.rs:480`) -> `build_descriptor` (`:306`), which
@@ -147,7 +147,7 @@ full sha256 is not in any commit (it begins `786dca85`).
 ### What the GL core already does, and needs no change for
 
 `depth_for_draw` and the `depth_id` contract (`GlesTextureBind::depth_id`,
-`src/backend.rs:917-925`) exist for the V3D and the PowerVR. With a GC arm in
+`src/core/backend.rs:917-925`) exist for the V3D and the PowerVR. With a GC arm in
 `samples_rendered_depth`, the GL core leaves the texels stale and puts the
 id into the binding. Every CPU reader resolves first through
 `settle_texture` (`texture.rs:900-933`) or `resolve_depth`: glReadPixels of
@@ -228,7 +228,7 @@ pub fn note_sampled(id: u32, kick: u32);
 
 - The lookup is `resolve_depth`'s (`:580-581`): the same `mine` filter and the
   same `held` search, then `e.planes[DEPTH].is_live()`
-  (`src/ds_retention.rs:85`). A plane whose `cleared_value()` is `Some`
+  (`src/core/ds_retention.rs:85`). A plane whose `cleared_value()` is `Some`
   (`:587`, `ds_retention.rs:90`) answers `None`. Its memory holds no clear
   (the clear is kept as a value), so the CPU fill must write the texels.
 - `DepthView { gpu: e.mem.gpu + guard, stride: e.stride, rows: e.rows }`.
@@ -253,7 +253,7 @@ pub fn note_sampled(id: u32, kick: u32);
 
 ```rust
 /// A backend-private texel class: a binding that reads a depth plane in
-/// place (never a GLES_TEXFMT_*, which end at 25, src/backend.rs:141).
+/// place (never a GLES_TEXFMT_*, which end at 25, src/core/backend.rs:141).
 pub const GC_TEXFMT_DEPTH_VIEW: u8 = 0xf5;
 
 /// crate::backend::samples_rendered_depth's GC answer.
@@ -281,7 +281,7 @@ pub fn stats() -> (u32, u32);
   mip_levels: 1, ..*t }`. The wraps, filters, `depth_luminance`, `no_alpha`,
   `compare_op`, `unit` and `swizzle` are kept, and `width`/`height` stay the
   texture's. It calls `ds_cache::note_sampled(t.depth_id, kick)`.
-  `gles_texfmt_bytes(0xf5)` is 4 (`src/backend.rs:290-302`, the default
+  `gles_texfmt_bytes(0xf5)` is 4 (`src/core/backend.rs:290-302`, the default
   arm), so `build_descriptor` computes `LINEAR_STRIDE = view.stride`
   (`texture.rs:383`), `SLICE = stride * h` (`:398`) and LOD 0 =
   `view.gpu` (64-aligned already, `:433`) **with no change to
@@ -291,7 +291,7 @@ pub fn stats() -> (u32, u32);
   depth surface (D24X8, stride S): no CPU resolve`). A refusal logs once and
   counts. The words follow the PowerVR's (`src/pvr/backend.rs:4854-4872`).
 
-**(a).4 `src/backend.rs:1858-1872`: the GC arm.**
+**(a).4 `src/core/backend.rs:1858-1872`: the GC arm.**
 
 ```rust
 #[cfg(feature = "gpu-vivante")]
@@ -721,7 +721,7 @@ commit; it is plan #417's item wide-asm.
 ### (c).2 landed, `e320630d`: wait for the depth kick, not every slot
 
 - `src/gl/texture.rs:719`: the resolve's `wait` is
-  `backend::wait_kick(kick)` (`src/backend.rs:2201`), falling back to
+  `backend::wait_kick(kick)` (`src/core/backend.rs:2201`), falling back to
   `flush()` then `finish()` when the backend has none (`None`); it runs only
   `if backend::kick_pending(kick)` (`:721`).
 - `src/vivante/backend.rs:4111`: `wait_kick: Some(gc_wait_kick)`;
@@ -748,7 +748,7 @@ commit; it is plan #417's item wide-asm.
   the pure `gc_cache_range_inside` (`src/osal/gc_cache_range.h`).
   `z_gpu_write` (`:375`), `z_gpu_read` (`:384`), `z_cache_flush` (`:391`)
   and `z_cache_invd` (`:397`) skip the cache call for a range inside it. The
-  Rust callers (`src/osal/mod.rs:526`, `:539`) do not change.
+  Rust callers (`src/core/osal/mod.rs:526`, `:539`) do not change.
 - Host test: `tools/osal/gc_cache_range_check.c`, a C unit test of the range
   check, wired into `tools/check.sh` by that commit.
 - Gain: an estimated 2 to 25 ms a frame (unmeasured on a board).
@@ -756,7 +756,7 @@ commit; it is plan #417's item wide-asm.
 ### (c) What else stays
 
 `ds_cache.rs` keeps today's design. No `depth_view` and no `note_sampled`
-are added, because nothing samples the surface. `src/backend.rs`,
+are added, because nothing samples the surface. `src/core/backend.rs`,
 `src/vivante/texture.rs` and `regs.rs` are unchanged. `samples_rendered_depth`'s doc
 (`samples_rendered_depth`, `src/backend.rs:2073`) and the doc of `depth_resolve` in `src/gl/texture.rs` name the record that
 answered no.

@@ -18,7 +18,7 @@ The AM62P (PowerVR) answers `GL_MAX_VERTEX_OUTPUT_COMPONENTS` 60. ES 3.0
 (table 6.31) asks at least 64, so
 `dEQP-GLES3.functional.implementation_limits.max_vertex_output_components`
 fails with "Requirement not satisfied". The 60 is a software choice:
-`src/gl/context.rs:262` answers `MAX_VARYING_VECTORS * 4` for every GPU except
+`src/core/gl_limits.rs` answers `MAX_VARYING_VECTORS * 4` for every GPU except
 the V3D, whose arm (`:258-260`) answers 64.
 
 ## 2. Why 64 is safe on the PowerVR
@@ -31,7 +31,7 @@ on the host:
   fragment shader, compiles and links on the PowerVR path. That is 64
   components plus the builtins, which is what a program at the new limit declares.
 - `seventeen_vec4_outputs_do_not_link`: the real ceiling is the 16 varying rows
-  of a `ShcShader` record (`src/shaderc/mod.rs`), refused with "more
+  of a `ShcShader` record (`src/core/shaderc.rs`), refused with "more
   varyings than the record holds" (`assemble.rs` `vertex_output_writes`). 64
   components is exactly 16 rows, so the reported limit then equals the
   enforced one and no program the limit permits is refused.

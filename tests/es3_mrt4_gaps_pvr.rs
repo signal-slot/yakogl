@@ -8,7 +8,7 @@
 //! driven through the API into a recording back end (as `es3_msaa_pvr`): the
 //! PowerVR's own draw needs the board's job memory, so what is checked is what
 //! the core hands it (target list, `out_shift`, `clear_target_mask`), the
-//! output-register placement `src/pvr/mrt_layout.rs` gives the written
+//! output-register placement `src/core/gpu/pvr/mrt_layout.rs` gives the written
 //! targets, and a `glClearBufferfv` clear plus `glReadPixels` of attachment 3
 //! (the stand-in writes the clear colour into the target's memory, which the
 //! OSAL stand-in makes host memory).

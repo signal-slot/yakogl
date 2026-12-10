@@ -292,10 +292,10 @@ struct Gap {
 fn below_es3_0() -> Vec<Gap> {
     let g = |name, pname, min, today, rows, owner| Gap { name, pname, min, today, rows, owner };
     vec![
-        // Four draw buffers / colour attachments: `src/backend.rs`
+        // Four draw buffers / colour attachments: `src/core/backend.rs`
         // `DRAW_TARGETS` is 3 for `gpu-v3d` ("the TLB takes targets 0-3 and
         // the compiler writes four, but no board has drawn four");
-        // `src/gl/context.rs` `max_draw_buffers`/`max_color_attachments`
+        // `src/core/gl_limits.rs` `max_draw_buffers`/`max_color_attachments`
         // read it, and every attachment check follows.
         g(
             "MAX_DRAW_BUFFERS",
@@ -303,7 +303,7 @@ fn below_es3_0() -> Vec<Gap> {
             4,
             3,
             "implementation_limits.max_draw_buffers + state_query.integers.max_draw_buffers_*",
-            "src/backend.rs (DRAW_TARGETS, gpu-v3d 3 -> 4); src/gl/context.rs follows it",
+            "src/core/backend.rs (DRAW_TARGETS, gpu-v3d 3 -> 4); src/gl/context.rs follows it",
         ),
         g(
             "MAX_COLOR_ATTACHMENTS",
@@ -311,7 +311,7 @@ fn below_es3_0() -> Vec<Gap> {
             4,
             3,
             "implementation_limits.max_color_attachments + state_query.integers.max_color_attachments_*",
-            "src/backend.rs (DRAW_TARGETS, gpu-v3d 3 -> 4); src/gl/context.rs follows it",
+            "src/core/backend.rs (DRAW_TARGETS, gpu-v3d 3 -> 4); src/gl/context.rs follows it",
         ),
         // 4x MSAA: `src/gl/state.rs` answers GL_MAX_SAMPLES 1 and
         // `src/gl/framebuffer.rs` refuses samples > 1; the V3D half refuses
@@ -634,13 +634,13 @@ fn draw_buffers_indexed_is_not_advertised_and_its_indexed_state_is_invalid_enum(
 /// ES 3.0's four draw buffers and colour attachments:
 /// implementation_limits.max_draw_buffers, .max_color_attachments and their
 /// state_query.integers.* rows.
-/// Owner: `src/backend.rs` DRAW_TARGETS (gpu-v3d's "3 ... no board has drawn
+/// Owner: `src/core/backend.rs` DRAW_TARGETS (gpu-v3d's "3 ... no board has drawn
 /// four" — the V3D TLB takes targets 0-3 and the compiler writes four);
-/// `src/gl/context.rs` max_draw_buffers/max_color_attachments follow it, and
+/// `src/core/gl_limits.rs` max_draw_buffers/max_color_attachments follow it, and
 /// the fragment_out / draw_buffers_indexed / MRT-clear work crosses the same
 /// four (docs/notes/v3d-mrt-clear.md).
 #[test]
-#[ignore = "src/backend.rs DRAW_TARGETS(gpu-v3d) is 3, ES 3.0 needs 4"]
+#[ignore = "src/core/backend.rs DRAW_TARGETS(gpu-v3d) is 3, ES 3.0 needs 4"]
 fn four_draw_buffers_and_colour_attachments() {
     let _lib = context();
     assert!(Q::one(GL_MAX_DRAW_BUFFERS) >= 4);

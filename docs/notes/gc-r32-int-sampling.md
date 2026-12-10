@@ -48,12 +48,12 @@ texture would be read as float.
 ## 2. What is in the tree
 
 - Storage classes: `GLES_TEXFMT_R32UI`, `_R32I`, `_RG32UI`, `_RG32I`
-  (`src/backend.rs:147-150`, class masks stay below 64 at `:166`).
+  (`src/core/backend.rs:147-150`, class masks stay below 64 at `:166`).
 - GL-core mapping: each format lists its own class first, the RGBA32 class as
   the fallback (`src/gl/es3_formats.rs:89-92`, `:153-160`), so `storage_in(mask)`
   picks the own class when the mask holds it, the RGBA32 class otherwise.
   Upload packs the texels at `src/gl/es3_formats.rs:694-699` (4 or 8 bytes).
-- Mask: all four are in `GC_SAMPLED_TEXFMTS` (`src/backend.rs:236-257`,
+- Mask: all four are in `GC_SAMPLED_TEXFMTS` (`src/core/backend.rs:236-257`,
   `b5e04b14`; descriptor rows first, `c9bcc5fe`, `e40e9418`).
 - Descriptor: `gc_texfmt` rows `src/vivante/texture.rs:135-136`
   (`EXT_R32I` / `EXT_G32R32I`, `decoded`, no `no_alpha`, no `int_filter`);

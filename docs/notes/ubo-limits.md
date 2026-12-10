@@ -27,7 +27,7 @@ nothing was run. Mesa is the 26.2.1 tree
 | `MAX_COMBINED_UNIFORM_BLOCKS` | `PROG_MAX_BLOCKS` 24 (`program.rs:69`) | 24 |
 | `MAX_{VERTEX,FRAGMENT}_UNIFORM_COMPONENTS` | 1536 (`:1268-1269`) | 1024 / 896 |
 
-`MAX_UNIFORM_DWORDS` = 1536 (`src/gl/context.rs:83`) is today three
+`MAX_UNIFORM_DWORDS` = 1536 (`src/core/gl_limits.rs`) is today three
 different things in one constant: the default-block budget
 (`MAX_VERTEX/FRAGMENT_UNIFORM_VECTORS` = 384, `context.rs:89-90`, which the
 Appendix A packing `src/shaderc/packing.rs:150` and `gl_MaxVertexUniformVectors`
@@ -79,7 +79,7 @@ default-block rows and read as ordinary uniforms:
    `:4150,4174`) plus the dword count (`u16`, so at most 65535 dwords).
 4. The per-program GPU staging buffer is `MAX_UNIFORM_DWORDS * 4 * 2 + 16`
    bytes (`draw.rs:2512`, test twin `:8686`), used only by backends that
-   do not read the host arrays (`uniforms_host_only()`, `src/backend.rs:2035`).
+   do not read the host arrays (`uniforms_host_only()`, `src/core/backend.rs:2035`).
 
 So **every stage block above 1536 dwords is cut at `block_dwords` (a member
 past it is simply not stored, `copy_block_member` refuses writes past `cap`)

@@ -75,7 +75,7 @@
 //!   the 4.2 split path copies only so that no buffer holds a cleared plane
 //!   that a load of the other plane would lose: GFXH-1461, gone at 7.1).
 //!   Whoever reads the buffer's memory otherwise (a depth texture) writes a
-//!   `Cleared` plane back first, as on 4.2 (src/ds_retention.rs).
+//!   `Cleared` plane back first, as on 4.2 (src/core/ds_retention.rs).
 //!
 //! A buffer the job never wrote and never cleared starts undefined: Mesa
 //! TLB-clears it (`v3d_job.c:457-466`, `!rsc->writes`), with its job's clear
