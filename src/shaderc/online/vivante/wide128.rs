@@ -453,6 +453,7 @@ pub fn split_planes<'a>(a: &Arena<'a>, l: Lowered<'a>, p: Planes) -> R<'a, Lower
             lanes: &[],
             prec: &[],
             local_prec: &[],
+            local_init: &[],
             ..m
         },
         reflection: l.reflection,

@@ -1004,12 +1004,12 @@ fn finish_passes(
     opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
     opt::dce(p);
-    finish_tail(p, fau_layout, fragment, false, scratch, out, marks)
+    finish_tail(p, fau_layout, fragment, scratch, out, marks)
 }
 
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
-/// with `bi_iterator_schedule` ([`finish_tail`]'s `iterators`).
+/// ([`finish_tail`]).
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 #[cfg_attr(
     not(any(test, feature = "mali-shader-nir")),
@@ -1025,7 +1025,7 @@ fn finish_passes_nir(
     marks: &mut Marks,
 ) -> Result<Compiled, MaliError> {
     early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
-    finish_tail(p, fau_layout, fragment, true, scratch, out, marks)
+    finish_tail(p, fau_layout, fragment, scratch, out, marks)
 }
 
 /// The passes Mesa runs between selection and the modifier propagation,
@@ -1057,16 +1057,16 @@ fn early_passes_nir(
 }
 
 /// The passes from `bi_opt_reorder_push` on (bifrost_compile.c:4472 to
-/// the packing), the same for both paths but one: `bi_iterator_schedule`
-/// (:4561) runs on the shader NIR path (`iterators`) only. The walks'
-/// kept loops carry a pass counter Mesa has not (nir_fs.rs
-/// `loop_cap_limit`, a deliberate deviation), itself an iterator, whose
-/// words tests.rs pins (`CapEdit`) as the walks place it.
+/// the packing), the same for both paths, `bi_iterator_schedule` (:4561)
+/// included. The walks' kept loops carry a pass counter Mesa has not
+/// (nir_fs.rs `loop_cap_limit`, a deliberate deviation); its words are
+/// no iterator and an iterator does not move past them
+/// ([`sched::iterator_schedule`]), so tests.rs pins them (`CapEdit`) as
+/// the walks place them.
 fn finish_tail(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
     fragment: bool,
-    iterators: bool,
     scratch: &Arena<'_>,
     out: &mut [u64],
     marks: &mut Marks,
@@ -1082,9 +1082,7 @@ fn finish_tail(
     if fragment {
         flow::analyze_helper_requirements(p);
     }
-    if iterators {
-        sched::iterator_schedule(p)?;
-    }
+    sched::iterator_schedule(p)?;
     sched::pressure_schedule(p, scratch)?;
     if p.n == 0 {
         return Ok(Compiled { words: 0, preload: 0, work_reg_count: 0 });
