@@ -10,14 +10,14 @@
 //!
 //! Pure functions over the GL internal format and type as `u32`s; no
 //! `crate::` import, so a test includes this file with `#[path]`
-//! (tests/v3d71_fmt.rs). Nothing hooks it into `src/v3d/mod.rs` yet: the 7.1
+//! (src/v3d/tests71/v3d71_fmt.rs). Nothing hooks it into `src/v3d/mod.rs` yet: the 7.1
 //! texture state (tex71) does that and calls [`tmu_format71`].
 //!
 //! The answers are Mesa 26.2.1's, from
 //! `third_party/mesa-26.2.1/src/gallium/drivers/v3d/v3dx_format_table.c`.
 //! That file has no `V3D_VERSION` conditional, so it is one table for 4.2
 //! and 7.1: [`MESA_ROWS`] transcribes every `FORMAT` row with its line
-//! number, and tests/v3d71_fmt.rs compares the transcription with the file
+//! number, and src/v3d/tests71/v3d71_fmt.rs compares the transcription with the file
 //! itself. What differs at 7.1 is not the table but what the texture record
 //! does with it (driver/src/v3d/v3d_tex71.h):
 //!
@@ -44,7 +44,7 @@
 //! the sampled row of a packed depth-stencil one, and the record's
 //! per-revision transfer function and R/B swap) is in the last section,
 //! [`view_swizzle71`], [`sample_row71`] and [`record_bits71`] (stage71;
-//! tests/v3d71_texfix.rs).
+//! src/v3d/tests71/v3d71_texfix.rs).
 
 /// TEXTURE_SHADER_STATE's swizzle encoding (the same values as
 /// driver/src/v3d/v3d_tex.h V3D_SWIZZLE_*).

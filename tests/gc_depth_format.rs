@@ -2,6 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `src/vivante/depth_format.rs`: the depth format, sizes and clear words,
 //! against Mesa's etnaviv values for terrain's 800x600 depth16 renderbuffer.
+// Only the host-test,gpu-vivante,shaderc-online set builds and runs it: the file uses
+// nothing of the crate, so every feature set gives the same result.
+#![cfg(all(
+    feature = "gpu-vivante",
+    feature = "shaderc-online",
+    not(feature = "report-es2"),
+    not(feature = "precompiled-shaders")
+))]
 
 #[path = "../src/vivante/depth_format.rs"]
 mod depth_format;
