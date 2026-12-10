@@ -10,7 +10,7 @@
 # cm4) is the Compute Module 4 reTerminal, a V3D 4.2 runner beside the Pi 4: its console is BOARD_UART,
 # RETERMINAL_UART or RETERMINAL_CONSOLE_LOG (any one, reported set/unset only), its ssh destination BOARD_HOST or
 # RETERMINAL_HOST; records go under records/reterminal/ and the session dir is
-# tools/cts/log/<YYYY-MM>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/ (docs/notes/reterminal-cm4.md). Every record and
+# tools/cts/log/<YYYY-MM-DD>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/ (a working dir, not a slice: pi4-gles3-acceptance.sh globs it there and pi4-slice.py turns it into the slice; docs/notes/reterminal-cm4.md). Every record and
 # README of such a run must say it was measured on the reTerminal (CM4).
 # Defaults: commit = git rev-parse origin/main, table = tools/cts/pi4-gles3-tree.txt, img-dir = $TREE_IMAGE_DIR,
 # rows = all. Rows are counted from 0 in table order, the spec grammar of TREE_ROWS (3,5-9).
@@ -171,7 +171,7 @@ if [ "$board" = reterminal ]; then
 		*,*) ;;
 		*-*) sess="-rows$(printf %02d "${rows%-*}")-$(printf %02d "${rows#*-}")" ;;
 	esac
-	echo "  note board.sh reterminal tree; records/reterminal/; session dir <YYYY-MM>-reterminal-pi4-gles3-${commit:0:8}${sess}; measured on the reTerminal (CM4)"
+	echo "  note board.sh reterminal tree; records/reterminal/; session dir <YYYY-MM-DD>-reterminal-pi4-gles3-${commit:0:8}${sess} under tools/cts/log/ (pi4-slice.py reads it, pi4-gles3-acceptance.sh globs it there); measured on the reTerminal (CM4)"
 fi
 if [ $fails -eq 0 ]; then echo "preflight: all ok"; exit 0; fi
 echo "preflight: $fails check(s) FAILED"
