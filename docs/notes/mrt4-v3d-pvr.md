@@ -363,8 +363,8 @@ context is created, with a C setter. What landed (item `knob`, after the
 PowerVR half in 0a740915):
 
 * **The shared static.** `#[cfg(feature = "test-knobs")] pub static
-  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/backend.rs:939-940`), 0 while
-  unset. `backend::draw_targets()` (`src/backend.rs:945-961`) reads
+  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/backend.rs`, the `KNOB_DRAW_TARGETS` static), 0 while
+  unset. `backend::draw_targets()` (`src/backend.rs`, the `draw_targets()` function) reads
   `HOST_DRAW_TARGETS` first (host tests' stand-in, `host-test` only; it
   **wins**), then `KNOB_DRAW_TARGETS`, each non-zero value clamped to
   `GLES_MAX_TARGETS`, and else the `DRAW_TARGETS` const. The gating is on
