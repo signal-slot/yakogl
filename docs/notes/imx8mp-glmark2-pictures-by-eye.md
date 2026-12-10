@@ -4,15 +4,16 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `96ef88ed`, `8e7a41e7`, `ef854f6b`, `dff39330`, `0d21ab47`, `a8fdc9f0`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**12 of 33 scenes looked at, all measured on the Armadillo-X2: rows 1, 23,
-24 and 25 (build, terrain, shadow and refract) right from the frame dump, on
-2026-11-28 from the origin/main commit `92344e4d` (the UART route is
-established, "Route finding: UART"); rows 2 to 9 (build use-vbo=true, the
-three texture filters and the four shadings) seen without a value through the
-HDMI KVM, on 2026-12-02 from origin/main `280e44e9`.** The other 21 rows are
-still the skeleton: their commit, record and route cells are placeholders
-(`-`) and their verdict is `not yet looked at`; the next board sessions fill
-them in. The camera route is not established.
+**Every filled row of this note was measured on the Armadillo-X2. Most rest on
+the UART frame dump (a value and a pixel-exact picture compared with llvmpipe;
+"Route finding: UART"): rows 1, 23, 24 and 25 (build, terrain, shadow and
+refract, one jump from origin/main `92344e4d`), row 5 (mipmap, `1d5f4f5f`),
+rows 27 and 28 (conditionals, `adb75991`) and rows 29 to 33 (function and loop,
+`aa1a2644` and `f1f8bc63`). Rows 2 to 4 and 6 to 9 (build use-vbo=true, the
+nearest and linear texture filters and the four shadings) were seen through the
+HDMI KVM on origin/main `280e44e9` and are written `seen without a value`
+("Route finding: camera"). The rows still reading `not yet looked at` have `-`
+in their commit, record and route cells; the X2 board sessions fill them in.**
 
 The i.MX8MP column of `tools/cts/glmark2-pictures.txt` is a regression baseline
 that nobody has looked at (`docs/notes/stage2-bench-gap.md`, "Pictures by eye";
