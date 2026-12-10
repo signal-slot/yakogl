@@ -111,7 +111,7 @@ in the tree, so section numbers are from memory.)
 
 ## 3. What yakogl does
 
-### 3.1 The classes (`src/backend.rs`)
+### 3.1 The classes (`src/core/backend.rs`)
 
 * `GLES_TEXFMT_SRGB8_A8` (23): the texel class of `SRGB8_ALPHA8` and
   `SRGB8` (widened with alpha 255, its binding `no_alpha`). Its bytes are
@@ -554,7 +554,7 @@ a larger item; keep it as the contingency, not the plan.
   `an_srgb_sampler_decodes_and_takes_no_int_filter`,
   `the_srgb_class_is_the_rgba8_texel_row_with_the_decode_bit`). The render
   side is built (6.1), and drawn: `SRGB_RT` includes `gpu-vivante`
-  (`src/backend.rs:488`), so `rt_format_drawable` (`:498-505`) does not
+  (`src/core/backend.rs:488`), so `rt_format_drawable` (`:498-505`) does not
   refuse the draw. The sRGB surface is the A8R8G8B8 PE format (no new
   format row) and `emit_pe_state` sets RT0's `PE_LOGIC_OP` bit with its
   write-enable (`0xc0000000`, `src/vivante/backend.rs:588-598,1738-1745`),

@@ -33,7 +33,7 @@ not yet emit.
 - `src/core/gl_consts.rs` defines `GL_OES_draw_buffers_indexed` and
   `GL_EXT_draw_buffers_indexed` (both `0x1`), but those constants come from
   the registry header list; they are not the extension string. The string is
-  `ALL_EXTENSION_NAMES` in `src/gl/state.rs` (`extension_listed`), and neither
+  `ALL_EXTENSION_NAMES` in `src/core/gl_extensions.rs` (`extension_listed`), and neither
   name is in it. `GL_KHR_blend_equation_advanced` is not in it either.
 - No `glEnableiEXT`, `glDisableiEXT`, `glIsEnablediEXT`, `glBlendEquationiEXT`,
   `glBlendEquationSeparateiEXT`, `glBlendFunciEXT`, `glBlendFuncSeparateiEXT`
@@ -70,8 +70,8 @@ and the 10 stay `NotSupported` by design (to be recorded as expected in
 
 What a C3 case needs beyond the extension: `max_required_draw_buffers` uses 4
 buffers and `max_implementation_draw_buffers` uses `GL_MAX_DRAW_BUFFERS`;
-`max_draw_buffers()` (`src/gl/context.rs`) is 3 on every GPU today
-(`DRAW_TARGETS`, `src/backend.rs`), below the ES 3.0 minimum of 4. A
+`max_draw_buffers()` (`src/core/gl_limits.rs`) is 3 on every GPU today
+(`DRAW_TARGETS`, `src/core/backend.rs`), below the ES 3.0 minimum of 4. A
 `max_required` case would fail on the fourth buffer even with the extension.
 That is the RC14 limit (`docs/es3-cts-failures.md`) and is shared with
 `implementation_limits` and part of `fragment_out`; see
@@ -112,10 +112,10 @@ This section was written when one blend state and one colour mask served
 every RT. Marked below is what `48f6017c` (a colour write mask per RT) and
 `9cccb4ae` (BLEND_ENABLES per RT) changed.
 
-- `GlesDraw` (`src/backend.rs`) has one `blend`, one set of
+- `GlesDraw` (`src/core/backend.rs`) has one `blend`, one set of
   `blend_{src,dst}_{rgb,alpha}`, `blend_eq_{rgb,alpha}`, `blend_color`, one
   `color_mask` and one `color_write`; since `48f6017c` also
-  `per_target_mask` and `target_color_mask[4]` (`src/backend.rs:1303-1304`),
+  `per_target_mask` and `target_color_mask[4]` (`src/core/backend.rs:1303-1304`),
   set only where the targets' masks differ (`per_target_masks`,
   `src/gl/draw.rs:2747`). Blend stays one state. `GlesDrawTarget` has `gpu`,
   `w`, `h`, `format`, `out_shift` and no blend or mask of its own.
@@ -152,9 +152,9 @@ All in `src/v3d` and `driver/src/v3d`, after the GL core hands over per-buffer
 state (section f).
 
 1. `GlesDrawTarget` (or a sibling array in `GlesDraw`) gains per-target
-   `blend`, factors, equations and `color_mask` (`src/backend.rs`; a field on
+   `blend`, factors, equations and `color_mask` (`src/core/backend.rs`; a field on
    a table struct: grep `tests/` and `src` for every literal, CLAUDE.md "Two
-   green pull requests"). This is `src/backend.rs`, so it belongs to the
+   green pull requests"). This is `src/core/backend.rs`, so it belongs to the
    GL-core side of the split (section f), not to `src/v3d`.
 2. `driver/src/v3d/v3d_job.h`: `struct v3d_job_state` gains
    `rt[4]` of `{blend_enabled, rgb_func, rgb_src, rgb_dst, alpha_func,

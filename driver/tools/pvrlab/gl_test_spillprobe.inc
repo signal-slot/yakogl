@@ -9,7 +9,7 @@
  *
  * A colour output past the PowerVR's four output registers is stored to a
  * tile buffer by the fragment shader and loaded back by the end-of-tile
- * program (src/pvr/mrt_layout.rs). That passes on the host model and draws
+ * program (src/core/gpu/pvr/mrt_layout.rs). That passes on the host model and draws
  * wrong on the AM62P (plan #388, inv-spill-board). The case draws the
  * spilling layouts, each output dword naming itself, and reads every pixel
  * back; the arm is the render service's state (pvr_render.h, the spill

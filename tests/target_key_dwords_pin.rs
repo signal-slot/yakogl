@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The per-format target key and its dword count, pinned as a literal table:
 //! for every format value 0..=255, `gles_surf_target_key(fmt)` and
-//! `shc_target_key_dwords` of that key (src/target_key.rs) held against one
+//! `shc_target_key_dwords` of that key (src/core/target_key.rs) held against one
 //! row.
 //!
 //! The dword count is the compiler's side of "layout equals emit": the mixed
@@ -18,7 +18,7 @@
 //! The back end's own cross-check of these counts against `surf_out_dwords`
 //! (private to backend.rs) is a later item (pvr-accept).
 //!
-//! Only RGB10_A2's row is GPU-specific (src/target_key.rs is ungated const
+//! Only RGB10_A2's row is GPU-specific (src/core/target_key.rs is ungated const
 //! code but for that key), so the file names no cfg, like
 //! tests/gles_surf_class_pin.rs. Feature set:
 //!

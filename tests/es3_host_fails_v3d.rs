@@ -12,8 +12,8 @@
 //! * A1 `implementation_limits.max_draw_buffers` and
 //!   `implementation_limits.max_color_attachments`: dEQP reads the limit
 //!   with `glGetIntegerv` and wants at least 4 (ES 3.0 table 6.33). The V3D
-//!   build answers 3 (`DRAW_TARGETS` in src/backend.rs, read by
-//!   `max_draw_buffers` and `max_color_attachments` in src/gl/context.rs).
+//!   build answers 3 (`DRAW_TARGETS` in src/core/backend.rs, read by
+//!   `max_draw_buffers` and `max_color_attachments` in src/core/gl_limits.rs).
 //!   One cause, one test: `four_draw_buffers_are_not_offered`.
 //! * M1 `negative_api.buffer.blit_framebuffer_multisample` and
 //!   `negative_api.buffer.read_pixels_fbo_format_mismatch`: both first make
@@ -175,7 +175,7 @@ fn geti(pname: GLenum) -> i32 {
 /// a fourth point: a fourth `glDrawBuffers` entry is GL_INVALID_VALUE, an
 /// attachment 3 is GL_INVALID_ENUM (src/gl/framebuffer.rs reads
 /// `context::max_color_attachments`). The cause is `DRAW_TARGETS` (3 for
-/// `gpu-v3d`) in src/backend.rs, which `context::max_draw_buffers` returns.
+/// `gpu-v3d`) in src/core/backend.rs, which `context::max_draw_buffers` returns.
 ///
 /// A fix (the TLB takes four, the compiler writes four: plan #376 and
 /// docs/notes/v3d-mrt-clear.md) flips the two `3`s and the two refusals, and

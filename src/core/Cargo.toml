@@ -2,11 +2,15 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # yakogl-core: the parts of the library that every other part reads and that
-# read nothing of it (docs/notes/crate-split-plan.md, stage 2): the GL tokens
-# and Khronos scalar types, the shared helpers, the multisample store and the
-# PowerVR render service's types. The library takes it in every build and
-# names its modules under their old paths (`util`, `msaa_store`,
-# `gl::consts`, `gl::types`, `osal::render`). no_std outside its own tests.
+# read none of the others (docs/notes/crate-split-plan.md, stages 2 and 3):
+# the GL tokens and Khronos scalar types, the shared helpers, the OS
+# abstraction's Rust half, the backend contract, the shader ABI, the GL
+# limits and the extension list, the multisample store and words, the
+# depth/stencil retention rules, the colour-target keys, and each GPU's facts
+# that the GL core and the compiler read (gpu/). The library takes it in
+# every build and names its modules under their old paths (`util`, `osal`,
+# `backend`, `shaderc::ShcShader`, `gl::consts`, `pvr::target_keys`, ...).
+# no_std outside a `host-test` build.
 [package]
 name = "yakogl-core"
 description = "The shared base of YakoGL: GL tokens and types, helpers, the multisample store"
@@ -20,6 +24,28 @@ publish.workspace = true
 path = "lib.rs"
 
 [features]
-# The Zephyr OSALs' errno numbering (`util::ERRNO`); the library's feature of
-# the same name turns it on.
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+#
+# The OSAL whose ops table is the compile-time default of `g_osal`, and the
+# Zephyr OSALs' errno numbering (`util::ERRNO`).
+osal-linux = []
 osal-zephyr = []
+osal-baremetal = []
+# The ES 2.0 report: `REPORT_ES2`, the limits and the extension list.
+report-es2 = []
+# The GPU: exactly one (lib.rs refuses none and two). The backend contract's
+# per-GPU constants, the shader record's per-GPU half, `gpu::<gpu>`.
+gpu-powervr = []
+gpu-vivante = []
+gpu-v3d = []
+gpu-mali = []
+# The STM32MP257F's part as `gpu::vivante::profile::ACTIVE`.
+vivante-st = ["gpu-vivante"]
+# The test knobs this crate holds (`backend::KNOB_DRAW_TARGETS`, the
+# GC7000's lane-z literal knob).
+test-knobs = []
+# `backend::FLOAT_RT_FORMATS` and the GL_EXT_color_buffer_float claim.
+color-buffer-float = []
+# Host tests: std, and `g_backend` defined here, null.
+host-test = []

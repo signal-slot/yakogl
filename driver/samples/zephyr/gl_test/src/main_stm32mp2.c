@@ -17,7 +17,7 @@
  * The regression set is the i.MX8MP's (main_imx8mp.c): case 7, the runner's
  * SET_ORDER (50 cases) on one context, minus CONFIG_GL_TEST_MP2_SKIP. The
  * i.MX8MP leaves its list empty; the DK's GCNanoUltra31 has the same shader
- * and register limits (src/vivante/profile.rs: 512 instructions, 64 temps,
+ * and register limits (src/core/gpu/vivante/profile.rs: 512 instructions, 64 temps,
  * 320 constants, 16 varyings, one pixel pipe), so nothing else is left out.
  * Nothing is left out by default: case 10 (prims) was skipped while Q11
  * was open -- its frame 2 draws a 3 px wide LINE_LOOP on the part's

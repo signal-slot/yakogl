@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The samples of 4x framebuffer objects across jobs: one supertiled scratch
 //! surface per live 4x colour target, kept in a [`MsaaStore`]
-//! (docs/notes/es3-msaa-renderbuffers.md (b)5-7, (c3); src/msaa_hw/gc.rs).
+//! (docs/notes/es3-msaa-renderbuffers.md (b)5-7, (c3); src/core/msaa_hw/gc.rs).
 //!
 //! The window's 4x path is not this: it keeps the one `g().msaa` scratch of
 //! `backend.rs` (`ensure_msaa`), behind the `gc_debug_msaa` knob as before.

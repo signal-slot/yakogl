@@ -4,7 +4,7 @@
 //! and integer samplers (item formats-gc, docs/es3/gc-formats.md).
 //!
 //! - The table of docs/es3/gc-formats.md section 2, read out of the file:
-//!   one row per `GLES_TEXFMT_*` class of src/backend.rs, each with a Mesa
+//!   one row per `GLES_TEXFMT_*` class of src/core/backend.rs, each with a Mesa
 //!   citation, and each row's TE format, swizzle, CONFIG2 sign bit,
 //!   INT_FILTER and mask column equal to what the back end writes
 //!   (`vivante::texture::{gc_texfmt, format_words}`) and to the rnndb
@@ -18,7 +18,7 @@
 //!
 //! What it cannot see: the GPU. The eight decoded classes, the two
 //! compressed sRGB ETC2 classes and the three 128-bit classes (two planes)
-//! are in `GC_SAMPLED_TEXFMTS` (src/backend.rs; the doc's `in mask` column).
+//! are in `GC_SAMPLED_TEXFMTS` (src/core/backend.rs; the doc's `in mask` column).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante --test es3_formats_gc
@@ -35,7 +35,7 @@ use yakogl::vivante::texture::{format_words, gc_texfmt, is_wide128, wide128_plan
  * changes with each of them. */
 const DOC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/es3/gc-formats.md"));
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
-const BACKEND_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/backend.rs"));
+const BACKEND_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/core/backend.rs"));
 
 /// The value of `#define <name>` in the vendored common_3d.xml.h.
 fn rnndb(name: &str) -> u32 {
@@ -146,7 +146,7 @@ fn bind(format: u8) -> GlesTextureBind {
     GlesTextureBind { format, width: 4, height: 4, stride_texels: 4, mip_levels: 1, layers: 1, ..GlesTextureBind::ZERO }
 }
 
-/// src/backend.rs names exactly the classes above, and the doc has one row
+/// src/core/backend.rs names exactly the classes above, and the doc has one row
 /// for each, with a Mesa citation.
 #[test]
 fn every_storage_class_has_one_row_with_a_mesa_citation() {
@@ -158,7 +158,7 @@ fn every_storage_class_has_one_row_with_a_mesa_citation() {
     declared.sort_unstable();
     let mut known: Vec<&str> = CLASSES.iter().map(|(n, _)| n.trim_start_matches("GLES_TEXFMT_")).collect();
     known.sort_unstable();
-    assert_eq!(declared, known, "src/backend.rs's GLES_TEXFMT_* classes are this test's");
+    assert_eq!(declared, known, "src/core/backend.rs's GLES_TEXFMT_* classes are this test's");
 
     let rows = rows();
     for (name, _) in CLASSES {

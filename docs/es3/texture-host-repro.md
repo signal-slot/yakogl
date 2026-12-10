@@ -5,7 +5,7 @@
 Plan #19, item `int-rt-pvr`. The two groups run on the host against the
 three GPU libraries (the in-process compiler, the Linux OSAL that executes
 nothing), every failing case put to a cause with its code site, the GL-core
-causes fixed (`src/backend.rs`, `src/gl/draw.rs`, `src/gl/es3.rs`; the
+causes fixed (`src/core/backend.rs`, `src/gl/draw.rs`, `src/gl/es3.rs`; the
 tests in `tests/es3_tex_filtering.rs`), the rest listed for the items that
 own them. Integration tip `70142d35`, VK-GL-CTS `93bca01`, 2026-10-22.
 **Refreshed at `26d1c4a2` (2026-11-15, section 1), and at `e72ae815`
@@ -197,7 +197,7 @@ failure on a board, a black picture on the host).
 
 | subgroup | GPU | count | cause | code site | fix or owner |
 |---|---|---:|---|---|---|
-| swizzle.single_channel, swizzle.multi_channel | all | 83 (AM62P: 80 fail, 3 pass) | **GL core**: `GL_TEXTURE_SWIZZLE_*` is stored and read back but `GlesTextureBind` had no field for it, so no draw ever handed it to a back end | `src/gl/texture.rs` `tex_parameter` (stored, with the comment "stored and read back, not applied"); `src/gl/draw.rs` texture-binding loop and `texture_bind_2d` (bind built without it); `src/backend.rs` `GlesTextureBind` | **fixed**: `GlesTextureBind::swizzle` (section 4) |
+| swizzle.single_channel, swizzle.multi_channel | all | 83 (AM62P: 80 fail, 3 pass) | **GL core**: `GL_TEXTURE_SWIZZLE_*` is stored and read back but `GlesTextureBind` had no field for it, so no draw ever handed it to a back end | `src/gl/texture.rs` `tex_parameter` (stored, with the comment "stored and read back, not applied"); `src/gl/draw.rs` texture-binding loop and `texture_bind_2d` (bind built without it); `src/core/backend.rs` `GlesTextureBind` | **fixed**: `GlesTextureBind::swizzle` (section 4) |
 | swizzle.* | PowerVR | 83 | **back end**: IMAGE_WORD0's `swiz0..3` came from the texel format alone (`TexFormat`), never from the texture state | composed on the host at `2df189df`: `src/pvr/backend.rs` `compose_tex_swizzle` (line 6155, called in `build_tex_desc` at 6268), written by `tex_image_word0` (1324) | **built, host only**: the bind's `GL_TEXTURE_SWIZZLE_*` composed with the format's own table through `swizzle_source` (ZERO and ONE straight to `SWIZ_ZERO` / `SWIZ_ONE`), as Mesa does (`pvr_arch_image.c:189-191` `util_format_compose_swizzles`, `pvr_arch_tex_state.c:40-64` `pvr_get_hw_swizzle`); pinned by `tests/es3_pvr_swizzle.rs`; the 80 board rows wait for the AM62P rerun to be re-measured |
 | swizzle.* | GC7000 | 83 (no board run) | **back end**: the descriptor's `TEXDESC_SWIZZLE_{R,G,B,A}` are the format's (luminance, `no_alpha`) only | `src/vivante/texture.rs` lines 202-205 | `formats-gc` (ready) or a GC7000 item: `swizzle_source(k, b.swizzle[k])` through the format's table, as Mesa `etnaviv_format.c:347` `get_texture_swiz` (the view swizzle with the R8-as-L8 and DXT1 fix-ups) |
 | swizzle.* | V3D | 83 (no board run) | **back end** (the V3D composes both since `18027de1`; this row is the state before it): the texture shader state's swizzle is `tmu_format`'s (the format's, `depth_luminance`, `bgra`) only | `src/v3d/texture.rs` `tmu_format` (146-183), `state` (229-240) | `formats-v3d` (running) or a V3D item: compose with `b.swizzle` as Mesa `v3dx_state.c:1059-1073` (`v3d_create_sampler_view`, `util_format_compose_swizzles(fmt_swizzle, view_swizzle)`) |
@@ -222,7 +222,7 @@ Every one of the 623 cases of the two groups is in a row: 83 swizzle, 153
 ## 4. The GL-core fix
 
 What the GL core could do for these groups is hand the back ends the state
-it already kept. `src/backend.rs` `GlesTextureBind` grows two fields
+it already kept. `src/core/backend.rs` `GlesTextureBind` grows two fields
 (`src/backend.h` mirrors them; the ABI pins `src/abi_layout.rs` and
 `src/abi_layout_check.c` are regenerated with `yakogl-tools abi-layout`;
 the struct is 72 bytes, from 64):

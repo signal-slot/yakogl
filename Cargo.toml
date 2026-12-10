@@ -10,8 +10,9 @@
 # nothing else of it are crates of their own, dependencies of `yakogl` named
 # under their old module paths (docs/notes/crate-split-plan.md): the shared
 # base `yakogl-core` (src/core: the GL tokens and types, the helpers, the
-# multisample store, the PowerVR render service's types), taken by every
-# build, and the Mali's instruction set `yakogl-mali-isa`
+# OSAL's Rust half, the backend contract, the shader ABI, the GL limits and
+# the extension list, each GPU's facts the GL core and the compiler read),
+# taken by every build, and the Mali's instruction set `yakogl-mali-isa`
 # (src/shaderc/online/mali/isa) and descriptor packers `yakogl-mali-genxml`
 # (src/mali/genxml), both taken by `gpu-mali`. Their unit tests are not the
 # library's: `cargo test -p <name>` (src/core/check.rows; tools/check.sh, the
@@ -74,9 +75,12 @@ default = ["osal-linux"]
 # one (several are a compile error). With none, `g_osal` starts null and the
 # application calls `osal_set_ops()` before the first GL call. The OSALs are C
 # (src/osal/<name>.c) and are linked by the build system, not by cargo.
-osal-linux = []
+#
+# A feature that `yakogl-core` reads is forwarded to it under the same name
+# (`x = ["yakogl-core/x"]`), here and below.
+osal-linux = ["yakogl-core/osal-linux"]
 osal-zephyr = ["yakogl-core/osal-zephyr"]
-osal-baremetal = []
+osal-baremetal = ["yakogl-core/osal-baremetal"]
 # Report OpenGL ES 2.0 instead of ES 3.0: glGetString(GL_VERSION) says
 # "OpenGL ES 2.0", GL_SHADING_LANGUAGE_VERSION "OpenGL ES GLSL ES 1.00", the
 # ES 3.0-only queries (GL_MAJOR_VERSION, GL_MINOR_VERSION, GL_NUM_EXTENSIONS)
@@ -84,25 +88,25 @@ osal-baremetal = []
 # has in core (GL_OES_texture_npot and the depth-texture pair). A conformance run must
 # have this: a client that reads GL_MAJOR_VERSION and gets an answer concludes
 # it is talking to ES 3 whatever the version string said. The ES 3.0-only
-# enums and rules go with the version (`crate::REPORT_ES2`, src/lib.rs), the
+# enums and rules go with the version (`crate::REPORT_ES2`, src/core/lib.rs), the
 # in-process compiler refuses a `#version 300 es` source
 # (src/shaderc/online/pp.rs) and GL_EXT_color_buffer_float is not listed
-# (src/gl/state.rs). Off by default here; the C builds turn it on by default
+# (src/core/gl_extensions.rs). Off by default here; the C builds turn it on by default
 # (CMake YAKOGL_REPORT_ES2, Kconfig YAKOGL_REPORT_ES2, make REPORT_ES2) and a
 # build that needs an ES 3.0 context (Qt's RHI, dEQP-GLES3) turns it off.
-report-es2 = []
+report-es2 = ["yakogl-core/report-es2"]
 # The GPU whose backend and offline shader table are compiled in. Exactly one
 # of `gpu-powervr`, `gpu-vivante`, `gpu-v3d` and `gpu-mali` is in a build
-# (src/lib.rs refuses none and two). `default` names none: a default GPU would
+# (src/core/lib.rs refuses none and two). `default` names none: a default GPU would
 # be wrong on every board but one and would make `--features gpu-vivante` a
 # two-GPU build.
 #
 # The AM62P's PowerVR BXS-4-64 (`pvr/`).
-gpu-powervr = []
+gpu-powervr = ["yakogl-core/gpu-powervr"]
 # The i.MX8MP's Vivante GC7000 (`vivante/`), which changes the shader ABI
 # (`struct shc_shader` grows its GC7000 half) and the table the shader back
 # end looks shaders up in.
-gpu-vivante = []
+gpu-vivante = ["yakogl-core/gpu-vivante"]
 # The Raspberry Pi 4's Broadcom V3D 4.2 (`v3d/`): the GL core draws through
 # the frame builder in driver/src/v3d/ (docs/online-shaderc/v3d-backend.md,
 # "M6"). The only shader back end for this GPU is the in-process compiler:
@@ -110,12 +114,12 @@ gpu-vivante = []
 # table (`no-shader-table` in the host tests; src/lib.rs says so at compile time rather than building
 # a library that cannot compile a shader). Like the GC7000, `struct shc_shader`
 # grows a V3D half (`ShcShader::v3d`).
-gpu-v3d = []
+gpu-v3d = ["yakogl-core/gpu-v3d"]
 # The Raspberry Pi 5's Broadcom V3D 7.1 (BCM2712 D0, V3D 7.1.10): the same
 # `v3d/` module, the same online compiler and `ShcShader::v3d` half, with the
 # 7.1 table `yakogl_backend_v3d71` (src/v3d/table71.rs) as `g_backend` in
 # place of the 4.2 one (src/backend.rs). It implies `gpu-v3d`, so the
-# exactly-one-GPU rule of src/lib.rs and every `gpu-v3d` rule stay as they
+# exactly-one-GPU rule of src/core/lib.rs and every `gpu-v3d` rule stay as they
 # are (docs/notes/v3d71-gl-table.md section 4; zephyr/Kconfig's
 # YAKOGL_GPU_V3D71 names this feature).
 gpu-v3d71 = ["gpu-v3d"]
@@ -129,7 +133,7 @@ gpu-v3d71 = ["gpu-v3d"]
 # (`no-shader-table` in the host tests; src/lib.rs refuses a `gpu-mali`
 # build without the compiler or with a table). The instruction set and the
 # packers are crates of their own (`dep:`: they read no feature).
-gpu-mali = ["dep:yakogl-mali-isa", "dep:yakogl-mali-genxml"]
+gpu-mali = ["yakogl-core/gpu-mali", "dep:yakogl-mali-isa", "dep:yakogl-mali-genxml"]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
 # passes and selection, transcribed. With it the link compiles a program
@@ -150,10 +154,10 @@ vivante-depth-guard = ["gpu-vivante"]
 # backend's name, its limits and the GL core's GL_ALIASED_LINE_WIDTH_RANGE
 # are that row's, and the line width the back end programs is clamped to it
 # ([1.0, 1.0], Q11 in docs/notes/pre-study-stm32mp257f-dk.md). It implies
-# `gpu-vivante`, so the exactly-one-GPU rule of src/lib.rs holds; nothing
+# `gpu-vivante`, so the exactly-one-GPU rule of src/core/lib.rs holds; nothing
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
-vivante-st = ["gpu-vivante"]
+vivante-st = ["gpu-vivante", "yakogl-core/vivante-st"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and
@@ -166,9 +170,9 @@ vivante-st = ["gpu-vivante"]
 # the PowerVR's pvr_debug_* (pvr_debug_split_zs, pvr_debug_narrow_la) and
 # its backend options marked TEST KNOB in src/pvr/pvr_backend.h, which
 # pvr_backend_set_option refuses without the feature.
-test-knobs = []
+test-knobs = ["yakogl-core/test-knobs"]
 # ES 3.0 multisample renderbuffers (docs/notes/es3-msaa-renderbuffers.md).
-# The capability is the back end table's `max_samples` (src/backend.rs),
+# The capability is the back end table's `max_samples` (src/core/backend.rs),
 # which the GL core reads (src/gl/msaa.rs): with this feature the PowerVR
 # (src/pvr/backend.rs), the GC7000UL (src/vivante/backend.rs, msaa_fbo.rs),
 # the Mali (src/mali/backend.rs) and the V3D 4.2 (src/v3d/backend.rs,
@@ -183,14 +187,14 @@ msaa-fbo = []
 # a build that claims `GL_EXT_color_buffer_float`, for a GPU whose back end
 # draws and reads back the float formats. Today that is the V3D: with
 # `gpu-v3d` the three extension float surfaces are renderable
-# (`FLOAT_RT_FORMATS`, src/backend.rs), a float output to a 32F target is a
+# (`FLOAT_RT_FORMATS`, src/core/backend.rs), a float output to a 32F target is a
 # 32-bit TLB write (`F32_RT_WRITES`, src/v3d/backend.rs) and a 32F clear
 # takes Mesa's words (`F32_CLEAR_AS_MESA`, src/v3d/state.rs); the GL core
 # lists the extension in an ES 3.0 build of it
-# (`COLOR_BUFFER_FLOAT_EXTENSION`, src/gl/state.rs). On the other GPUs the
+# (`COLOR_BUFFER_FLOAT_EXTENSION`, src/core/gl_extensions.rs). On the other GPUs the
 # feature builds and claims nothing. Off by default; without it the
 # extension is not listed.
-color-buffer-float = []
+color-buffer-float = ["yakogl-core/color-buffer-float"]
 # The PowerVR back end's hardware instance divisors (P3,
 # docs/notes/instanceid-per-draw.md, row "P3 (full path)"): with it the back
 # end reports `max_instance_divisor` 0xffff and divides per stream in the PDS
@@ -206,7 +210,7 @@ pvr-instance-divisor = []
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.
 #   cargo test --no-default-features --features host-test,gpu-powervr
-host-test = []
+host-test = ["yakogl-core/host-test"]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
 # code generator of the build's GPU (powervr/, vivante/, v3d/, mali/ there)
@@ -269,7 +273,7 @@ mesa-reference-table = []
 no-shader-table = []
 
 [dependencies]
-# The shared base, in every build (`osal-zephyr` is forwarded to it).
+# The shared base, in every build (the features it reads are forwarded to it).
 yakogl-core = { path = "src/core" }
 # The Mali's instruction set and descriptor packers (`gpu-mali`).
 yakogl-mali-isa = { path = "src/shaderc/online/mali/isa", optional = true }

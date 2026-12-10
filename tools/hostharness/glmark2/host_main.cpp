@@ -23,7 +23,7 @@
  *   gm2: scene-end <info string>: <ok|failed|unsupported> frames=F draws=D refused=R
  *        gl_errors=E incomplete_draws=I
  * (one line) draws counts glDrawArrays/glDrawElements calls, refused the draws the
- * library refused (yakogl_draws_refused, src/backend.rs) during the scene,
+ * library refused (yakogl_draws_refused, src/core/backend.rs) during the scene,
  * gl_errors the GL errors its entry points raised (yakogl_gl_errors_raised,
  * src/gl/context.rs) and incomplete_draws the draws that sampled an
  * incomplete texture (yakogl_incomplete_texture_draws, src/gl/draw.rs):

@@ -599,7 +599,7 @@ order, each from one commit.
     not a figure (`src/gl/state.rs:1330-1340`; ES 2.0 core has no such
     query). Only an ES 3.0 build answers `context::max_draw_buffers()`
     (`src/gl/state.rs:1341`, `src/gl/context.rs:236-238` ->
-    `backend::draw_targets()`, `src/backend.rs:930`), the back end's number.
+    `backend::draw_targets()`, `src/core/backend.rs:930`), the back end's number.
     So 8 on 7.1 against 4 does not show under ES 2.0.
   - `GL_MAX_TEXTURE_SIZE`, `GL_MAX_RENDERBUFFER_SIZE` are the constant 4096
     for every GPU (`src/gl/state.rs:1279,1281`); `GL_MAX_VERTEX_ATTRIBS` is

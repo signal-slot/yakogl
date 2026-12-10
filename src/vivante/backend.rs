@@ -377,31 +377,11 @@ pub fn pe_color_format(surf_format: u8) -> (u32, bool) {
     }
 }
 
-/// The integer colour surfaces this back end renders into (bit `format -
-/// GLES_SURF_INT_FIRST`, `backend::INTEGER_RT_FORMATS`): seventeen of the
-/// nineteen, every one of 1, 2, 4 and 8 bytes a pixel. The GL core refuses a
-/// draw or clear into the other two by name: RGBA32I and RGBA32UI, which the
-/// pixel engine has no format for ([`pe_color_format`]), a hardware limit.
-///
-/// The 64-bit ones ([`GC_INT_RT_64BPP`]: RGBA16I/UI, RG32I/UI) are drawn as
-/// RGBA16F is: the PE misplaces 64-bit pixels in a LINEAR target (gl_test
-/// case 44, record `got 0x20000004 want 0x00c2073e`), so a single-target draw
-/// into one renders into a 4x4-tiled shadow (`wide_target.rs`, chosen by
-/// pixel size, not format) with PE_LOGIC_OP SINGLE_BUFFER(2). A draw with
-/// one of them beside other draw buffers would keep the linear path
-/// (`wide_target.rs`, "Not covered"), so `draw_one` refuses it.
-pub const GC_INTEGER_RT_FORMATS: u32 = {
-    let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
-    all & !GC_INT_RT_128BPP
-};
+pub use yakogl_core::gpu::vivante::GC_INTEGER_RT_FORMATS;
 
-const fn int_rt_bit(format: u8) -> u32 {
-    1 << (format - GLES_SURF_INT_FIRST)
-}
+use yakogl_core::gpu::vivante::int_rt_bit;
 
-/// The integer surfaces the PE has no format for (bits as
-/// [`GC_INTEGER_RT_FORMATS`]).
-pub const GC_INT_RT_128BPP: u32 = int_rt_bit(GLES_SURF_RGBA32I) | int_rt_bit(GLES_SURF_RGBA32UI);
+pub use yakogl_core::gpu::vivante::GC_INT_RT_128BPP;
 
 /// The 64-bit integer surfaces, drawn through the tiled shadow (see
 /// [`GC_INTEGER_RT_FORMATS`]).
@@ -911,7 +891,7 @@ fn wide_any(gl: &GlesDraw) -> bool {
 /// The CPU view of GL slot `slot`'s storage and its row pitch in bytes.
 /// Slot 0 is the colour surface (`target_cpu`, `draw_pitch`). A later slot
 /// has none yet: `GlesDrawTarget` carries the GPU address, size and format
-/// of attachments 1.. but no CPU view (`src/backend.rs`, `src/backend.h`),
+/// of attachments 1.. but no CPU view (`src/core/backend.rs`, `src/backend.h`),
 /// so [`wide_targets`] takes no draw until the GL core hands one over
 /// (`cpu`, and the row pitch in pixels, as `GlesDraw::target_cpu` and
 /// `target_pitch` are for slot 0). Until then a draw of several 64-bit
@@ -1313,53 +1293,15 @@ fn ms_pitch(w: u32, bpp: u32) -> u32 {
     align_up(w * 2, 64) * bpp
 }
 
-/// The scratch surface for a 4x draw: twice the target on each axis, padded
-/// to 64x64 supertiles.
-/// This backend draws into a framebuffer with no colour attachment
-/// (`backend::DEPTH_ONLY_TARGETS`): `target_gpu` 0 names
-/// `ensure_no_colour_surface`'s surface, which is never written.
-pub const DRAWS_WITHOUT_COLOUR: bool = true;
+pub use yakogl_core::gpu::vivante::DRAWS_WITHOUT_COLOUR;
 
-/// The part's NPOT support: the GC7000UL's NON_POWER_OF_TWO feature bit
-/// (galcore's `gcFEATURE_BIT_REG_NonPowerOfTwo`, the NPOT bit of
-/// chipMinorFeatures1) is set, so the texture unit samples a
-/// non-power-of-two texture with any wrap mode. From Mesa 26.2.1's copy of
-/// NXP's feature database, `src/etnaviv/hwdb/nxp/gc_feature_database.h`
-/// (tag mesa-26.2.1): both entries matching the board's part (ChipID
-/// 0x7000, ChipRevision 0x6204, ProductID 0x70003, EcoID 0x0 and 0x1,
-/// CustomerID 0x11, both named `gc7000ULN_v123`, at :18841 and :19735)
-/// set it to 1 (:19036 and :19930). The same entries read REG_Halti5 1
-/// (:19172), REG_UnifiedSamplers 1 (:19090), REG_SeamlessCubeMap 1
-/// (:19049), REG_LinearTextureSupport 1 (:19037) and NO_ASTC 1 (:19200):
-/// a HALTI5 core with unified samplers, seamless cube maps and linear
-/// textures, and no ASTC. Mesa's etnaviv driver turns that database bit
-/// into its own NON_POWER_OF_TWO feature (`ETNA_FEATURE(REG_NonPowerOfTwo,
-/// NON_POWER_OF_TWO)`, src/etnaviv/hwdb/etna_hwdb.c:65, same tag) and
-/// claims GL_OES_texture_npot only where the feature is set
-/// (docs/es2-cts-failures.md section H), so this is the hardware fact the
-/// GC7000 build's claim rests on (`gl::state::NPOT_EXTENSION`;
-/// tests/vivante_npot.rs pins it). The bit is the built part's
-/// ([`super::profile::ACTIVE`]); the ST part's row sets it too.
-pub const NON_POWER_OF_TWO: bool = super::profile::ACTIVE.non_power_of_two;
+pub use yakogl_core::gpu::vivante::NON_POWER_OF_TWO;
 
-/// Whether the built part reads f20 float literals in instruction sources
-/// right ([`super::profile::ChipProfile::reads_lane_z_literals`]): true on
-/// the i.MX8MP's GC7000UL, false on the STM32MP257F (`vivante-st`). The
-/// online compile takes it as its default
-/// (`shaderc::online::select::SelectOptions::BUILT`); false puts every float
-/// literal in the constant file.
-pub const READS_LANE_Z_LITERALS: bool = super::profile::ACTIVE.reads_lane_z_literals;
+pub use yakogl_core::gpu::vivante::READS_LANE_Z_LITERALS;
 
-/// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
-pub const fn line_width_range_of(p: &super::profile::ChipProfile) -> [f32; 2] {
-    p.line_width_range
-}
+pub use yakogl_core::gpu::vivante::line_width_range_of;
 
-/// The built part's `GL_ALIASED_LINE_WIDTH_RANGE` ([`super::profile::ACTIVE`]):
-/// [1.0, 16.0] on the i.MX8MP's GC7000UL, as the GL core reported before the
-/// profile carried it, and on the STM32MP257F (`vivante-st`), as measured
-/// there (Q11, record 20261125-1540-q11-be8802a9).
-pub const LINE_WIDTH_RANGE: [f32; 2] = line_width_range_of(super::profile::ACTIVE);
+pub use yakogl_core::gpu::vivante::LINE_WIDTH_RANGE;
 
 /// The line width a draw programs (`PA_LINE_WIDTH`, `PA_WIDE_LINE_WIDTH0/1`
 /// take half of it). With `vivante-st` it is clamped to the built part's

@@ -5,7 +5,7 @@
 //! section 3), for the 7.1 GL table (`src/v3d/table71.rs`, plan #404).
 //!
 //! The GL core hands a back end one `GlesTextureBind` per sampled unit
-//! (src/backend.rs): a storage class (`GLES_TEXFMT_*`, not the GL internal
+//! (src/core/backend.rs): a storage class (`GLES_TEXFMT_*`, not the GL internal
 //! format), a texture type (`GLES_TEXTYPE_*`), GL's swizzle as
 //! `GlesSwizzle` codes in base-format terms, `no_alpha`, `bgra` and
 //! `depth_luminance`, wrap modes as `GlesWrap` codes, the filters as
@@ -81,9 +81,9 @@ use super::sampler71::{self, Border, Filter, Input, MipFilter, Sampler71, Wrap};
 use super::texture71::{self, GlTex71, Target, Tex71};
 use super::texuni71::Unit;
 
-// ---- the GL core's codes (src/backend.rs; copied, this module is pure) ----
+// ---- the GL core's codes (src/core/backend.rs; copied, this module is pure) ----
 
-/// `GlesTexType` (src/backend.rs).
+/// `GlesTexType` (src/core/backend.rs).
 pub const GLES_TEXTYPE_2D: u8 = 0;
 pub const GLES_TEXTYPE_CUBE: u8 = 1;
 pub const GLES_TEXTYPE_2D_ARRAY: u8 = 2;
@@ -92,7 +92,7 @@ pub const GLES_TEXTYPE_CUBE_TWIDDLED_PROBE: u8 = 4;
 pub const GLES_TEXTYPE_2D_ARRAY_TWIDDLED: u8 = 5;
 pub const GLES_TEXTYPE_3D_TWIDDLED: u8 = 6;
 
-/// `GLES_TEXFMT_*` (src/backend.rs), the storage classes.
+/// `GLES_TEXFMT_*` (src/core/backend.rs), the storage classes.
 pub const GLES_TEXFMT_RGBA8: u8 = 0;
 pub const GLES_TEXFMT_ETC2_RGB: u8 = 1;
 pub const GLES_TEXFMT_ETC2_RGBA: u8 = 2;
@@ -134,7 +134,7 @@ pub const GLES_TEXFMT_R16I: u8 = 37;
 pub const GLES_TEXFMT_RG16UI: u8 = 38;
 pub const GLES_TEXFMT_RG16I: u8 = 39;
 
-/// `GlesSwizzle` (src/backend.rs): 0 is the component itself.
+/// `GlesSwizzle` (src/core/backend.rs): 0 is the component itself.
 pub const GLES_SWIZZLE_SAME: u8 = 0;
 pub const GLES_SWIZZLE_RED: u8 = 1;
 pub const GLES_SWIZZLE_GREEN: u8 = 2;
@@ -143,7 +143,7 @@ pub const GLES_SWIZZLE_ALPHA: u8 = 4;
 pub const GLES_SWIZZLE_ZERO: u8 = 5;
 pub const GLES_SWIZZLE_ONE: u8 = 6;
 
-/// `GlesWrap` (src/backend.rs), and two codes this module takes ahead of
+/// `GlesWrap` (src/core/backend.rs), and two codes this module takes ahead of
 /// the GL core (GL_CLAMP_TO_BORDER of ES 3.2 / EXT_texture_border_clamp,
 /// GL_MIRROR_CLAMP_TO_EDGE of EXT_texture_mirror_clamp_to_edge), which have
 /// no `GlesWrap` value yet.

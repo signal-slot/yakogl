@@ -240,7 +240,7 @@ of it) and none run on a board yet:
 The steps this section once listed (`V3D_SAMPLED_TEXFMTS` bits 26-39,
 `tmu_format` rows, `gles_texfmt_return_32`, a narrow `copy_image_for`) are
 not needed for the framebuffer: nothing of the narrow classes was added, and
-`src/backend.rs` and `src/v3d/texture.rs` are not in the three commits. They
+`src/core/backend.rs` and `src/v3d/texture.rs` are not in the three commits. They
 remain the way to a narrow store, if one is ever wanted. A clear of the wide
 store only reads right through the 0, 0, 1 fill; a hidden channel of the
 store is not compared by any test.

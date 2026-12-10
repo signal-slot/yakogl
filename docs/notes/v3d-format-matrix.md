@@ -49,7 +49,7 @@ A format reaches the V3D in two shapes, and they are different tables.
 
 - **A texture** is stored in a *class* (`GLES_TEXFMT_*`): the first class of
   the format's storage list that `V3D_SAMPLED_TEXFMTS` holds
-  (`src/backend.rs:243-258`, `src/gl/es3_formats.rs:80-95` for the 35 ES 3.0
+  (`src/core/backend.rs:243-258`, `src/gl/es3_formats.rs:80-95` for the 35 ES 3.0
   formats, `src/gl/texture.rs:5741-5800` `sized_format` for the older ones).
   The TMU reads the class (`src/v3d/texture.rs:192-247` `tmu_format`).
 - **A colour render target** is a *surface* (`GLES_SURF_*`): the renderbuffer
@@ -60,11 +60,11 @@ A format reaches the V3D in two shapes, and they are different tables.
   buffer row (`src/v3d/state.rs:445-492` `rt_format`; the same rows in C at
   `driver/src/v3d/v3d_job.c:151-244` `rt_internal`).
 
-`rt_format_drawable` (`src/backend.rs:531-552`) decides which surfaces the GL
+`rt_format_drawable` (`src/core/backend.rs:531-552`) decides which surfaces the GL
 core lets through: every integer surface (`INTEGER_RT_FORMATS`,
-`src/backend.rs:485-503`, all 19 on the V3D), sRGB (`SRGB_RT`,
-`src/backend.rs:518`, true), RGB10_A2 (the class's sampled bit, set on the
-V3D, `src/backend.rs:248`). So no ES 3.0 surface is refused by
+`src/core/backend.rs:485-503`, all 19 on the V3D), sRGB (`SRGB_RT`,
+`src/core/backend.rs:518`, true), RGB10_A2 (the class's sampled bit, set on the
+V3D, `src/core/backend.rs:248`). So no ES 3.0 surface is refused by
 `rt_format_drawable` on the V3D today. Two statements in the plan's context
 are stale for the same reason: the sRGB draw is not refused (`SRGB_RT`, the
 row `state.rs:463`), and the RGB10A2 gate is open (`03f4bbd9`; the row
@@ -188,9 +188,9 @@ ones (RGBA32I/UI) only.
 `TMU type` is `V3D_TEXTURE_DATA_FORMAT_*` and `swizzle` the record's, both from
 `tmu_format` (`src/v3d/texture.rs:192-247`, the rows listed in its comment at
 `:211-229`). `Ret` is the TMU output size (`gles_texfmt_return_32`,
-`src/backend.rs:264-266`, `texture.rs:262-264`): 32-bit for R32F, RGBA32F,
+`src/core/backend.rs:264-266`, `texture.rs:262-264`): 32-bit for R32F, RGBA32F,
 RGBA32UI, RGBA32I, else 16-bit. `Sampler` is the GLSL class the class is read
-by (`src/backend.rs:231-242` doc of the mask; integer classes only by
+by (`src/core/backend.rs:231-242` doc of the mask; integer classes only by
 `isampler2D`/`usampler2D`/`isamplerCube`/`usamplerCube`, NEAREST only,
 `docs/es3/sized-formats.md`). The look-up shapes the class cannot be read with
 (2D array, 3D, `texelFetch`, offsets, shadow) are refused by shape, not by
@@ -511,7 +511,7 @@ same samples through `XYZW`.
 
 ## 8. Stale text (not defects)
 
-- **S1** `src/backend.rs:231-242` ("Not ... `GLES_TEXFMT_RGB10A2`, which the TMU
+- **S1** `src/core/backend.rs:231-242` ("Not ... `GLES_TEXFMT_RGB10A2`, which the TMU
   decodes too ... stays in RGBA8") and the refusal string at
   `src/v3d/texture.rs:139-141` ("or the RGB10A2 class the GL core keeps in
   RGBA8 here") describe the gate before `03f4bbd9` opened it; the class is in

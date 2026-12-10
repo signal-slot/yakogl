@@ -18,7 +18,7 @@ follows, and what is left. Code addresses are of main `d0b05e3f`
 (2026-11-30); line numbers drift, function names are the address. The board numbers are those of `5e4ee804b:docs/es3/am62p-gles3-notpass.tsv`.
 Its rows 39-45 were run at `b25997e4` on 2026-11-28 (commit `0ddd88e3`). The
 ETC/EAC sampling code (`src/gl/texture.rs` compressed and decode paths,
-`src/gl/etc2_store.rs`, `src/backend.rs` `PVR_SAMPLED_TEXFMTS`,
+`src/gl/etc2_store.rs`, `src/core/backend.rs` `PVR_SAMPLED_TEXFMTS`,
 `src/pvr/backend.rs` `tex_etc` and the compressed arm of
 `texture_descriptor`) is the same at `b25997e4` and at `d0b05e3f`.
 The 40 `etc2_eac_srgb8_alpha8` fails are also described in
@@ -113,7 +113,7 @@ inferred from its effect. The three names that ran are exactly the three
 that `stored_compressed_format` stores on every build. The decoder landed on
 2026-11-12 (`4e539da8`) and the ten ES 3.0 names on 2026-11-13 (`455c3bb5`).
 At 0.1.0 the PowerVR mask already had the sRGB ETC2 classes
-(`git show 381b0f09:src/backend.rs`, line 190 onward).
+(`git show 381b0f09:src/core/backend.rs`, line 190 onward).
 
 ### 2.2 At main `d0b05e3f`
 
@@ -125,7 +125,7 @@ The GL core builds the list and the upload refusal from the same test:
   (`texture.rs:3602`, 11 names) that passes one of two checks.
 - `src/gl/texture.rs:3626` `stored_compressed_format` checks the block
   classes. It refuses the sRGB pair when `crate::REPORT_ES2` is set or when
-  `backend::sampled_texfmts()` (`src/backend.rs:335`) lacks the class bit.
+  `backend::sampled_texfmts()` (`src/core/backend.rs:335`) lacks the class bit.
 - `src/gl/texture.rs:3855` `stored_decoded_format` checks the six decoded
   names. It applies the same test to the class each one decodes into
   (`decoded_format`, `texture.rs:3834`: R16F, RGBA16F, RGBA8, SRGB8_ALPHA8).
@@ -135,7 +135,7 @@ The GL core builds the list and the upload refusal from the same test:
   `glCompressedTexImage3D` for 2D arrays (`texture.rs:6213`).
 
 On the PowerVR, `sampled_texfmts()` is `PVR_SAMPLED_TEXFMTS`
-(`src/backend.rs:215`). That mask holds:
+(`src/core/backend.rs:215`). That mask holds:
 
 - `GLES_TEXFMT_SRGB8_A8`, `GLES_TEXFMT_ETC2_SRGB_RGB` and
   `GLES_TEXFMT_ETC2_SRGB_RGBA`;
@@ -243,7 +243,7 @@ board shows no correctness reason for it: all 240 decoded cases pass.
 
 ### 5.1 What it would take
 
-- `src/backend.rs`:
+- `src/core/backend.rs`:
   - five new `GLES_TEXFMT_*` classes: R11, signed R11, RG11, signed RG11
     and sRGB punch-through, with block sizes;
   - their bits, plus class 3 `GLES_TEXFMT_ETC2_RGB_PT`, in
@@ -422,7 +422,7 @@ SRGB8_ALPHA8. The board samples that class correctly (the uncompressed
 format's cases and the 40 decoded sRGB punch-through cases pass). The
 decoder exists (`src/gl/etc2.rs:298` `decode_rgba_block`). The changes:
 
-- `src/backend.rs:219`: remove `GLES_TEXFMT_ETC2_SRGB_RGBA` from
+- `src/core/backend.rs:219`: remove `GLES_TEXFMT_ETC2_SRGB_RGBA` from
   `PVR_SAMPLED_TEXFMTS`. Alone, this makes the name `GL_INVALID_ENUM` and
   the 40 cases NotSupported again.
 - **The src/gl change**, in `src/gl/texture.rs`:

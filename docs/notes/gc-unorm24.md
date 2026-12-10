@@ -73,8 +73,8 @@ It is exact over all 2^24 inputs (the test), needs no table and no fma, and
 vectorises. Do not use the f32-only multiply (one-ulp errors on half the
 inputs). The fma forms are exact but cost more where fma is not a target
 feature and gain nothing over the f64 product; the tables are exact but
-slower. The fix item edits `src/ds_retention.rs` (not `src/vivante`; the
-function lives in `src/ds_retention.rs` and `src/pvr/backend.rs` calls it too, with the
+slower. The fix item edits `src/core/ds_retention.rs` (not `src/vivante`; the
+function lives in `src/core/ds_retention.rs` and `src/pvr/backend.rs` calls it too, with the
 same output), keeps `tests/gc_unorm24_exhaustive.rs` (change its reference
 copy only if the formula's meaning changes) and measures the 1024 x 1024
 resolve on the board before and after, since the host cannot show a gain.

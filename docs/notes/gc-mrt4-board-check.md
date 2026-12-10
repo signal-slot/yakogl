@@ -5,8 +5,8 @@
 Design note of plan #335, item gc-mrt4-note, for items gc-mrt4-gltest and the
 board session. RC14 (`docs/es3-cts-failures.md:274-286`): the GL core caps the
 draw-buffer count at the back end's `DRAW_TARGETS`, 3 on every GPU
-(`src/backend.rs:793-810`), where ES 3.0 asks for 4 (Table 6.34, cited at
-`src/backend.rs:781-782`). The GC7000UL's PE has four colour targets, and
+(`src/core/backend.rs:793-810`), where ES 3.0 asks for 4 (Table 6.34, cited at
+`src/core/backend.rs:781-782`). The GC7000UL's PE has four colour targets, and
 `src/vivante` already programs four — what no board has done is *draw* with
 four. Plan #335 keeps `DRAW_TARGETS` at 3 on `gpu-vivante` until one does.
 This note gives the register words of the fourth target, the gl_test case that
@@ -22,7 +22,7 @@ as in `gc-texture-swizzle-wrap.md` section 1 the etnaviv driver is not in
 cited as `etnaviv_*.c` with the 26.2.1 line numbers). The register names are
 the repo's own rnndb cut, `driver/src/vivante/hw/state_3d.xml.h`, cited as
 `state_3d.xml.h`. Own code is cited at the tip `57d5579c`; items running
-alongside edit `src/backend.rs`, `src/vivante/backend.rs` and
+alongside edit `src/core/backend.rs`, `src/vivante/backend.rs` and
 `src/gl/context.rs`, so **line numbers in those three files can drift** —
 each is given with the function that holds it.
 
@@ -36,7 +36,7 @@ HALTI2+ core, half the RTs kept for 128-bit formats (etnaviv_screen.c
 `:299-304`; the same reading in `src/vivante/VIVANTE_NOTES.md:1096-1100` — a
 different Mesa cut, hence its line numbers differ). 4 is Mesa's number for the
 GC7000UL and the ES 3.0 minimum, and `GLES_MAX_TARGETS` is 4
-(`src/backend.rs:774`), so the fourth target is *not* new state: it is the
+(`src/core/backend.rs:774`), so the fourth target is *not* new state: it is the
 fourth element of the 8-entry banks this backend already programs for targets
 1-3, the fourth byte of `PS_OUTPUT_REG`, the third saturate bit of
 `PS_CONTROL` and the `RT_COUNT` field counting one more. Mesa's targets 4-7
@@ -47,10 +47,10 @@ Independent blend exists on HALTI5 (etnaviv_screen.c `:305-306`) and ES 3.0
 has one blend state for every draw buffer; nothing here needs it.
 
 The GL core already reaches four with a test back end: `GLES_MAX_TARGETS` is
-the array bound (`src/backend.rs:774`), `max_draw_buffers()` and
+the array bound (`src/core/backend.rs:774`), `max_draw_buffers()` and
 `max_color_attachments()` both read `draw_targets()`
 (`src/gl/context.rs:154-156,163-165`, `crate::backend::draw_targets`
-`src/backend.rs:822-831`), `gl_MaxDrawBuffers` the same function at compile
+`src/core/backend.rs:822-831`), `gl_MaxDrawBuffers` the same function at compile
 time (`src/shaderc/online/lower.rs:12639,12869`,
 `src/shaderc/online/reflect.rs:1289`), and `tests/es3_mrt_gl.rs` already
 walks a four-target draw through the GL core with `HOST_DRAW_TARGETS = 4`
@@ -213,8 +213,8 @@ Two layers, each with an existing precedent:
   `CMakeLists.txt:107`) and `gpu-vivante`, in the `gc_debug_*` namespace
   (`gc_debug_msaa` / `gc_debug_set_msaa` and `gc_debug_narrow_la` at
   `src/vivante/backend.rs` `:849`ff / `:440-452` are the models). It feeds
-  `draw_targets()` (`src/backend.rs:822-831`) the same way `HOST_DRAW_TARGETS`
-  feeds it in host tests (`src/backend.rs:817-818,823-828`): a non-zero value, clamped
+  `draw_targets()` (`src/core/backend.rs:822-831`) the same way `HOST_DRAW_TARGETS`
+  feeds it in host tests (`src/core/backend.rs:817-818,823-828`): a non-zero value, clamped
   to `GLES_MAX_TARGETS`, is what `GL_MAX_DRAW_BUFFERS`,
   `GL_MAX_COLOR_ATTACHMENTS`, the attachment checks and `gl_MaxDrawBuffers`
   read. It must be set **before context creation**: a program bakes
@@ -253,9 +253,9 @@ Where these join once the knob lands (its own item; this note edits none of it):
   `prj_sweep.conf:6-8`).
 
 For the planner: once the knob is in the tree, the four-target dEQP probe
-(gc-mrt4-deqp-probe, currently editing `src/backend.rs` for a scratch build)
+(gc-mrt4-deqp-probe, currently editing `src/core/backend.rs` for a scratch build)
 can set `gc_debug_set_draw_targets(4)` in the dEQP image instead, and no
-longer needs the `src/backend.rs` edit.
+longer needs the `src/core/backend.rs` edit.
 
 ## 4. (d) The board procedure and the verdict lines
 
@@ -270,7 +270,7 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
    `west build -b verdin_imx8mp/mimx8ml8/a53 <gl_test> -- -DCONFIG_GC_GL_TEST_MRT4=y
    -DCONFIG_GC_GL_TEST_CASE=245` with the ES 3.0 shader set (the default; not
    `-DGL_TEST_ES100=ON`). A scratch tree with `DRAW_TARGETS = 4` in
-   `src/backend.rs` needs neither knob for the library and must *not* be the
+   `src/core/backend.rs` needs neither knob for the library and must *not* be the
    tree that gets merged: the product library stays at 3 and only the image
    asks for 4.
 2. Boot and run once, per the recipe; the image writes its SNVS record and
@@ -327,9 +327,9 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
 1. **A board drew four.** Case 245 PASS on the i.MX8MP, recorded (the
    run's slice under `tools/cts/log/` and the issue comments above); the X2 run is a
    second data point of the same part, not a prerequisite. The flip is the
-   `gpu-vivante` arm of `DRAW_TARGETS` alone (`src/backend.rs:794-797`); the
+   `gpu-vivante` arm of `DRAW_TARGETS` alone (`src/core/backend.rs:794-797`); the
    V3D and PowerVR arms keep 3 until their own halves land
-   (`src/backend.rs:798-805`).
+   (`src/core/backend.rs:798-805`).
 2. **The board's RC14 dEQP groups come out better, not worse** —
    implementation_limits and draw_buffers_indexed should turn from
    NotSupported/low-limit to running; the host probe (gc-mrt4-deqp-probe)

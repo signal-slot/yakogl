@@ -215,7 +215,7 @@ needs three things beyond step A.
      `frame.rs:2044` tests "samples a texture" as a boolean.
    * Needed: one texture descriptor and one sampler descriptor per used
      binding, at index K, in two arrays (at most `GLES_MAX_VS_TEX_BINDS` = 16,
-     `src/backend.rs:619`; the GPU's limit is `GLES_VS_TEX_UNITS`), both
+     `src/core/backend.rs:619`; the GPU's limit is `GLES_VS_TEX_UNITS`), both
      counts in the vertex `Resource` table entries, the layout fields as
      arrays or spans, and `d.vs_textures` / `num_vs_textures` read per binding.
    * This note does not choose the layout: the descriptor order and stride and

@@ -26,7 +26,7 @@
 //! TEXTURE_COMPARE_MODE (a `sampler2DShadow`), a compressed sRGB ETC2 texture
 //! (the linear ETC2 classes are decoded at upload, not in the mask) and
 //! RG32UI (a `usampler2D`); each is in `GC_SAMPLED_TEXFMTS`
-//! (src/backend.rs; docs/es3/gc-formats.md). tests/es3_wide128_slots_gc.rs
+//! (src/core/backend.rs; docs/es3/gc-formats.md). tests/es3_wide128_slots_gc.rs
 //! has the slot arithmetic and its collision matrix; this file is the
 //! draw's descriptors.
 //!

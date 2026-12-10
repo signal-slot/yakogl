@@ -71,7 +71,7 @@ No src/gl change is needed for F1-F5. F6's fallback design does need one
   `b25997e4`. `ecd9743e` is not.
 - **Code cited.** Line numbers are at origin/main `df6240d0` (2026-11-28).
   Its `src/pvr`, `driver/src/pvr`, `src/shaderc/online/powervr`,
-  `src/shaderc/mod.rs`, `src/backend.rs` and `src/gl` are byte for byte
+  `src/shaderc/mod.rs`, `src/core/backend.rs` and `src/gl` are byte for byte
   those of `5f781c49` and `3df3adfc` (`git diff --stat` over those paths is
   empty).
 - **What dEQP's cases do.** The rest of this note relies on this.
@@ -174,7 +174,7 @@ cases; this lists why they would draw right:
   `:167-172` give the classes, and `es3_tex_format` (`src/pvr/backend.rs:1436`)
   maps them to the TPU formats U8U8U8U8 / S8S8S8S8 .. U32U32U32U32 /
   S32S32S32S32 (`TEXF_RGBA8UI` .. at `backend.rs:1412-1417`), all in
-  `PVR_SAMPLED_TEXFMTS` (`src/backend.rs:215`).
+  `PVR_SAMPLED_TEXFMTS` (`src/core/backend.rs:215`).
 - F2 and F3. The RGB, R and RG integer formats are stored widened to the
   4-component class of the same width and sign (`U8_ST` .. `I32_ST`,
   `R8U_ST` .. `RG32I_ST`, `es3_formats.rs:83-102`; the 1- and 2-component
@@ -188,7 +188,7 @@ cases; this lists why they would draw right:
 - F4. `rgb10_a2ui` is one 10/10/10/2 dword (`es3_formats.rs:139-147`, encode
   at `:677`). It is read as the TPU format A2R10B10G10 without `fcnorm`
   (`GLES_TEXFMT_RGB10A2UI => (TEXF_RGB10A2, ..)`, `backend.rs:1441`), which
-  is in the sampled mask (`src/backend.rs:222`).
+  is in the sampled mask (`src/core/backend.rs:222`).
 
 **Host evidence at the tip.**
 
@@ -229,7 +229,7 @@ The 2D `rg32f`, `rgb32f` and `r32f` cases passed in the same run because
 they take the `es3_formats` row's storage list `F32_ST =
 [GLES_TEXFMT_RGBA32F, GLES_TEXFMT_RGBA16F]` (`es3_formats.rs:82`). That
 list starts with the 32-bit class, which the PowerVR's sampled mask already
-held (`src/backend.rs:230`). Only the GL_RGBA32F name took the halves path
+held (`src/core/backend.rs:230`). Only the GL_RGBA32F name took the halves path
 (`ecd9743e`'s rewritten comment above `rgba32f_own_class`).
 
 **Fixed at `ecd9743e`** (2026-11-23). `rgba32f_own_class` now includes
@@ -339,7 +339,7 @@ dEQP.
   Then the TPU reads U8U8U8U8 with gamma (`TEXF_SRGB8_A8`), the path that
   passes `texture.format.sized.*.srgb8_alpha8` and the punch-through sRGB
   cases on the board. The change has two parts:
-  1. `src/backend.rs`: drop `GLES_TEXFMT_ETC2_SRGB_RGBA` from
+  1. `src/core/backend.rs`: drop `GLES_TEXFMT_ETC2_SRGB_RGBA` from
      `PVR_SAMPLED_TEXFMTS` (`:219`). Then `stored_compressed_format`
      (`src/gl/texture.rs:3626`) returns None for the name on the PowerVR.
      This file is not src/gl.
@@ -382,7 +382,7 @@ F1-F5: none. Both fixes are on main. F5's fix was a src/gl change
 
 F6: only the decode fallback needs one, `src/gl/etc2_store.rs`
 `decoded_class` and `block_texels` (section 3.3), and only if the board
-check rules out a src/pvr fix. Its src/backend.rs half is outside src/gl.
+check rules out a src/pvr fix. Its src/core/backend.rs half is outside src/gl.
 
 ## 5. What is left: the board check, and what to do if it fails
 
@@ -416,7 +416,7 @@ against this table. Each row is a contingency, not a known defect:
 
 ## 6. Corrections to the documents this note relies on
 
-- `src/backend.rs:207-209` (the doc comment of `PVR_SAMPLED_TEXFMTS`) still
+- `src/core/backend.rs:207-209` (the doc comment of `PVR_SAMPLED_TEXFMTS`) still
   says that "the other integer sampler dimensions are refused by name at
   compile time". That has not been true since `381b0f09` (section 3.1).
   This note does not edit that comment; the work is in the report.

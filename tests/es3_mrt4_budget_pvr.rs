@@ -4,7 +4,7 @@
 //! than the pixel's four 32-bit output registers (plan #368, item
 //! pvr-budget4-test).
 //!
-//! The budget (docs/notes/mrt4-v3d-pvr.md section 2.3, src/pvr/mrt_layout.rs):
+//! The budget (docs/notes/mrt4-v3d-pvr.md section 2.3, src/core/gpu/pvr/mrt_layout.rs):
 //! a pixel has four 32-bit output registers. An RGBA8-class target takes one,
 //! RGBA16F (and sRGB) an even pair, RGBA32UI (and RGBA32F) all four; a
 //! target of two registers starts at an even one and nothing back-fills a
