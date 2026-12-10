@@ -2905,6 +2905,12 @@ fn depth_base_of(internalformat: GLenum) -> Option<GLenum> {
     }
 }
 
+/// Does the ES 2.0 surface take a sized GL_DEPTH_COMPONENT24 texture image?
+fn depth24_texture_listed() -> bool {
+    let listed = crate::gl::state::extension_listed;
+    listed("GL_OES_depth24") && listed("GL_OES_depth_texture") && listed("GL_OES_required_internalformat")
+}
+
 /// The error of a glTexImage2D whose internal format or `format` is a depth
 /// one (GL_NO_ERROR when it is fine), after `check_format_type`.
 ///
@@ -2923,9 +2929,12 @@ fn depth_base_of(internalformat: GLenum) -> Option<GLenum> {
 /// and <type> is not UNSIGNED_SHORT, or UNSIGNED_INT"), a GL_DEPTH_STENCIL one
 /// of GL_UNSIGNED_INT_24_8, and of the sized names only those
 /// GL_OES_required_internalformat gives these bases (GL_DEPTH_COMPONENT16,
-/// GL_DEPTH24_STENCIL8); GL_DEPTH_COMPONENT24 (GL_OES_depth24, claimed,
-/// names it for renderbuffers only) and the float ones are ES 3.0's,
-/// GL_INVALID_VALUE as the other ES 3.0-only sized names are.
+/// GL_DEPTH24_STENCIL8) and GL_DEPTH_COMPONENT24 when GL_OES_depth24,
+/// GL_OES_depth_texture and GL_OES_required_internalformat are all listed
+/// (dEQP fbo.completeness.renderable.texture.*.depth_component24 expects
+/// the image then, with GL_UNSIGNED_INT as GL_OES_depth_texture's type
+/// check); the float ones are ES 3.0's, GL_INVALID_VALUE as the other
+/// ES 3.0-only sized names are.
 fn depth_image_error(target: GLenum, internalformat: GLenum, format: GLenum, type_: GLenum) -> GLenum {
     let depth_format = matches!(format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL);
     let base = depth_base_of(internalformat);
@@ -2933,7 +2942,8 @@ fn depth_image_error(target: GLenum, internalformat: GLenum, format: GLenum, typ
         return GL_NO_ERROR;
     }
     if crate::REPORT_ES2
-        && matches!(internalformat, GL_DEPTH_COMPONENT24 | GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8)
+        && (matches!(internalformat, GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8)
+            || (internalformat == GL_DEPTH_COMPONENT24 && !depth24_texture_listed()))
     {
         return GL_INVALID_VALUE;
     }
@@ -2942,6 +2952,7 @@ fn depth_image_error(target: GLenum, internalformat: GLenum, format: GLenum, typ
     }
     if crate::REPORT_ES2 {
         let type_ok = match format {
+            GL_DEPTH_COMPONENT if internalformat == GL_DEPTH_COMPONENT24 => type_ == GL_UNSIGNED_INT,
             GL_DEPTH_COMPONENT => matches!(type_, GL_UNSIGNED_SHORT | GL_UNSIGNED_INT),
             _ => type_ == GL_UNSIGNED_INT_24_8,
         };
@@ -8106,8 +8117,7 @@ mod tests {
             ),
         ];
         for (ifmt, fmt, ty, data, want) in cases {
-            if crate::REPORT_ES2 && matches!(ifmt, GL_DEPTH_COMPONENT24 | GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8)
-            {
+            if crate::REPORT_ES2 && matches!(ifmt, GL_DEPTH_COMPONENT32F | GL_DEPTH32F_STENCIL8) {
                 continue; /* ES 3.0's names (depth_image_error) */
             }
             let name = new_tex();
@@ -8233,10 +8243,7 @@ mod tests {
             img(GL_TEXTURE_2D, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT),
             es2(GL_INVALID_ENUM, GL_NO_ERROR)
         );
-        assert_eq!(
-            img(GL_TEXTURE_2D, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT),
-            es2(GL_INVALID_VALUE, GL_NO_ERROR)
-        );
+        assert_eq!(img(GL_TEXTURE_2D, GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT), GL_NO_ERROR);
         /* a depth cube face: ES 3.0's, not the extension's */
         let cube = bind_new(GL_TEXTURE_CUBE_MAP);
         assert_eq!(
