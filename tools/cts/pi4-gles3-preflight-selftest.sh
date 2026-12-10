@@ -109,7 +109,7 @@ XENV=(RETERMINAL_HOST="$UARTVAL-host" RETERMINAL_CONSOLE_LOG="$UARTVAL-log")
 run "$W/a" "" gles3 --commit "$SHA" --rows 0-2 --board reterminal
 expect "reterminal, console log + host" 0 "preflight: all ok"
 grep -q "ok   reterminal console is set" "$W/log" || { echo "  FAIL reterminal console set line"; fails=$((fails + 1)); }
-grep -q "reterminal-pi4-gles3-01234567-rows00-02; measured on the reTerminal (CM4)" "$W/log" \
+grep -q "reterminal-pi4-gles3-01234567-rows00-02 under tools/cts/log/.*measured on the reTerminal (CM4)" "$W/log" \
 	|| { echo "  FAIL reterminal session dir note"; fails=$((fails + 1)); }
 grep -q "records/reterminal/" "$W/log" || { echo "  FAIL records/reterminal note"; fails=$((fails + 1)); }
 XENV=(RETERMINAL_HOST=h RETERMINAL_UART="$UARTVAL")
