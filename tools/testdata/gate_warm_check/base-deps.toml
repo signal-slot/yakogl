@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Fixture of tools/env/gate_warm_check_selftest.sh: the deps.toml of the base a
+# change is merged onto (--base-toml). It lacks BETA and GAMMA, which the change
+# (deps.toml beside it) adds, and holds ALPHA at another marker than the
+# change's, as a change that moves an entry to a new version's directory does.
+
+[[dep]]
+name = "ALPHA"
+path = "alpha-old"
+marker = "alpha-old/ready"
+
+[[dep]]
+name = "SHELL"
+command = "sh"
+
+[[dep]]
+name = "SCRATCH"
+path = "scratch"
+marker = "."
+
+[[dep]]
+name = "BOARD_ONLY"
+path = "board-only-missing"
+marker = "board-only-missing/ready"
+board = "*"

@@ -46,8 +46,16 @@
 #     lines and its path before its 'failed' line. An entry that is
 #     present is never touched; entries it `requires` are made first; an
 #     entry without a build (the firmware header) is reported and fails the
-#     run. For hosts and images, run on purpose: the gate never builds these.
-#     Install the packages first (--packages).
+#     run. For hosts and images, run on purpose. Install the packages first
+#     (--packages).
+#   tools/cts/deps-env.sh --build-job
+#     --build of the entries marked `job_built = true` in deps.toml: the ones
+#     the gate job builds itself when its machine lacks them (cheap, from
+#     pinned inputs), because the image is older than they are. The gate
+#     builds no other entry. The marks are the one list:
+#     .github/workflows/gate.yml runs this, and tools/env/gate-warm-check.sh
+#     reads the same marks, both from the tree being tested, so a workflow
+#     file older than the tree cannot disagree with it.
 #   tools/cts/deps-env.sh --packages <apt|portage|brew>
 #     The distribution packages of all entries, one per line, for a host or
 #     image recipe (tools/setup-gate-host.sh uses it).
@@ -83,7 +91,7 @@ for a in "$@"; do
     python3 -I "$HERE/deps_env.py" "$@" || rc=$?
     etna_check_line
     exit "$rc" ;;
-  --layout | --build | --build-missing | --packages)
+  --layout | --build | --build-missing | --build-job | --packages)
     exec python3 -I "$HERE/deps_env.py" "$@" ;;
   esac
 done

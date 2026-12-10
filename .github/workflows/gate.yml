@@ -71,13 +71,6 @@ permissions:
   actions: read # the first step reads this workflow's earlier runs
   pull-requests: read # and whether a pull request is still open
 
-env:
-  # The entries of tools/cts/deps.toml the environment step builds when the
-  # machine lacks them (its comment in job `check` says why each), and the
-  # list the warm check before it reads: the one place `check` and `image`
-  # take it from.
-  GATE_STEP_BUILDS: "MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU UBOOT_V2023_10_SRC"
-
 # A pull request's run is replaced by the next push to it. The nightly and a
 # dispatched run are one per commit and never cancelled.
 concurrency:
@@ -254,19 +247,33 @@ jobs:
         run: tools/setup-gate-host.sh --install-packages
       # Whether the machine's image prepared the dependency layout, in a
       # second and building nothing (tools/env/gate-warm-check.sh). An entry
-      # the step below builds and the image lacks is a warning that names
-      # it: the image is older than the entry, as every image is while main's
-      # nightly is red (a generation is captured only from a green job on
-      # main), and the step below then spends 10-60 minutes on it. Any other
-      # missing entry stops the job here: the step below would build its list
-      # and then refuse the job in its --check all the same (plan #425).
+      # the step below builds (deps.toml marks it job_built) and the image
+      # lacks is a warning that names it: the image is older than the entry,
+      # as every image is while main's nightly is red (a generation is
+      # captured only from a green job on main), and the step below then
+      # spends 10-60 minutes on it. Any other missing entry stops the job
+      # here: the step below would build the marked entries and then refuse
+      # the job in its --check all the same (plan #425). Both read the marks
+      # from the tree being tested, never a list in this file: a pull
+      # request's workflow file is the one of the run's creation and its tree
+      # is merged onto main as it is now, and such a list disagreed with the
+      # tree (Land #26259). A pull request's run hands the base's deps.toml
+      # over, so that an unmarked entry the change adds and the image lacks
+      # is refused as the change's own, before it can stop every job on main.
       - name: the machine is warm (its image prepared the dependency layout)
         if: steps.seen.outputs.run == 'true'
-        # shellcheck disable=SC2086  # the list is words
-        run: tools/env/gate-warm-check.sh $GATE_STEP_BUILDS
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
+            tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
+          else
+            tools/env/gate-warm-check.sh
+          fi
       - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
-        # The Mali CSF firmware is one file pinned by sha256 in deps.toml
+        # The entries built here are those tools/cts/deps.toml marks
+        # job_built (`deps-env.sh --build-job`), read from the tree being
+        # tested. The Mali CSF firmware is one file pinned by sha256 in deps.toml
         # (linux-firmware's, never committed), and the dEQP GLES3 shader
         # corpus is one directory of VK-GL-CTS at a pinned commit (3.6 MB,
         # test data only): a runner that lacks either fetches it here, where
@@ -293,8 +300,7 @@ jobs:
         # clang and llvm-spirv.
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          # shellcheck disable=SC2086  # GATE_STEP_BUILDS (the job's env) is words
-          tools/cts/deps-env.sh --build $GATE_STEP_BUILDS
+          tools/cts/deps-env.sh --build-job
           tools/cts/deps-env.sh --check
           tools/cts/deps-env.sh >> "$GITHUB_ENV"
           {
@@ -608,12 +614,10 @@ jobs:
         # missing entry, so a green job means a layout `check` accepts.
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          # shellcheck disable=SC2086  # GATE_STEP_BUILDS is words
-          tools/cts/deps-env.sh --build $GATE_STEP_BUILDS
+          tools/cts/deps-env.sh --build-job
           tools/cts/deps-env.sh --check
       - name: the machine is warm for the next job (what the next job's warm check reads)
-        # shellcheck disable=SC2086  # the list is words
-        run: tools/env/gate-warm-check.sh $GATE_STEP_BUILDS
+        run: tools/env/gate-warm-check.sh
 
   red-main:
     needs: check
