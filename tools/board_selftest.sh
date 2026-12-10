@@ -1524,6 +1524,20 @@ redact_dir "$S/red" verdin-imx8mp-00000000 pi4
 same "IPv4 -> 192.0.2.n per address, MAC, host name (>= 6 characters, whole word); 192.0.2.x, versions and 'pi4' kept" \
     "$S/red-want.txt" "$S/red/console.txt"
 check "the binary capture is redacted too, NULs kept" eval '[ "$(tr -dc "\\000" < "$S/red/console.raw" | wc -c)" = 2 ] && grep -aq "192.0.2.1" "$S/red/console.raw"'
+# PowerVR's GPU ID (BVNC) has an address's shape: a dotted number with a part
+# above 255 is kept anywhere, and the one right after BVNC / GPU ID is kept
+# whatever its parts; any other address, on another line or on the same one,
+# is still rewritten, and so is an address one space after another
+mkdir -p "$S/red-gpuid"
+printf '%s\n' 'pvr: BVNC 36.53.104.796 on rgx' 'GPU ID: 33.15.11.3' 'bvnc=4.40.2.51 ok' \
+    'bound to 198.51.100.3 198.51.100.5' 'BVNC 33.15.11.3 via 198.51.100.4' 'version 300.1.2.3 kept' \
+    'no context 33.15.11.3' > "$S/red-gpuid/console.txt"
+printf '%s\n' 'pvr: BVNC 36.53.104.796 on rgx' 'GPU ID: 33.15.11.3' 'bvnc=4.40.2.51 ok' \
+    'bound to 192.0.2.1 192.0.2.2' 'BVNC 33.15.11.3 via 192.0.2.3' 'version 300.1.2.3 kept' \
+    'no context 192.0.2.4' > "$S/red-gpuid-want.txt"
+redact_dir "$S/red-gpuid"
+same "GPU ID (BVNC) kept: a part above 255, or right after BVNC / GPU ID; every other address rewritten, on its line too" \
+    "$S/red-gpuid-want.txt" "$S/red-gpuid/console.txt"
 
 BO=0
 echo "== 2b1. one gl_test case run alone is a result (board.sh single_case)"
