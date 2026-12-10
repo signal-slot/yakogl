@@ -54,7 +54,7 @@ demo() {
     sed -u 's/\x1b\[[0-9;]*m//g'
 }
 # The log without the times, which differ between runs.
-untimed() { printf '%s\n' "$1" | sed -E 's/ \[[0-9]+s\]$//; s/ in [0-9]+s;/;/; /^check.sh: compilers book/d; /^      time  \+/d'; }
+untimed() { printf '%s\n' "$1" | sed -E 's/ \[[0-9]+s\]$//; s/ in [0-9]+s;/;/; /^check.sh: compilers book/d; /^check.sh: compiler slots and lock waits/d; /^      time  \+/d'; }
 one=$(demo 1)
 four=$(demo 4)
 for jobs in 1 4; do
