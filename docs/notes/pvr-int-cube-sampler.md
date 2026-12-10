@@ -169,10 +169,10 @@ These are the hardware facts the sample relies on, all in place at
   the face itself (`cube_uv`, `select.rs:4037`). Both are the paths the float
   cubes of the same families already pass on.
 - **Integer texel formats.** R, RG and RGB integer formats are stored widened
-  to the RGBA class of their element size (`src/backend.rs:105-112`,
+  to the RGBA class of their element size (`src/core/backend.rs:105-112`,
   `PVR_SAMPLED_TEXFMTS` `:215`; `is_int_store`, `src/pvr/backend.rs:1457`).
   `RGB10_A2UI` is the RGB10A2 word read without `fcnorm`
-  (`src/pvr/backend.rs:1441`, `src/backend.rs:111`). This works on the board:
+  (`src/pvr/backend.rs:1441`, `src/core/backend.rs:111`). This works on the board:
   `basic_teximage2d.rgb10_a2ui_2d` is not in the TSV.
 - **2D array.** The native copy is TEXTYPE 2D per layer, with the layer's
   address in the `tao` data words (`src/pvr/backend.rs:7095-7112`). The byte

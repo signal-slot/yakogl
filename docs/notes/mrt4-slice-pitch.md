@@ -12,8 +12,8 @@ rows are `grid_level_pitch` pixels apart (`src/gl/texture.rs:1776`), not
 `tex_pitch(w)`. Attachment 0 carries that pitch: `fb_target_pitched_n`
 (`src/gl/framebuffer.rs:1379`) returns it, `resolve_target` stores it in
 `GlesDraw::target_pitch` (`src/gl/draw.rs:2599`), and the back ends read it
-through `draw_pitch` (`src/backend.rs:1433`). `GlesDrawTarget`
-(`src/backend.rs:949`: `gpu`, `w`, `h`, `format`, `out_shift`) has no pitch, so
+through `draw_pitch` (`src/core/backend.rs:1433`). `GlesDrawTarget`
+(`src/core/backend.rs:949`: `gpu`, `w`, `h`, `format`, `out_shift`) has no pitch, so
 attachments 1..3 would be written at `tex_pitch(w)` and a grid slice would
 overwrite its neighbour. The GL core therefore refuses it:
 
@@ -36,15 +36,15 @@ limit. The back ends' side:
 
 ## Design
 
-1. **`src/backend.rs`** (owner #354): add `pub pitch: u32` to `GlesDrawTarget`
+1. **`src/core/backend.rs`** (owner #354): add `pub pitch: u32` to `GlesDrawTarget`
    (`:949`), after `out_shift`, documented as "row pitch in pixels; 0 = the
    packed `tex_pitch(w)`", the meaning `target_pitch` has (`:1389-1394`). Add
    `pitch: 0` to `ZERO` (`:964`). The struct is `repr(C)` and `Default`; no C
    file declares it, so the layout change stays inside Rust. Every struct
    literal needs the field (CLAUDE.md, "Two green pull requests"):
-   `grep -rl 'GlesDrawTarget {' src tests` lists `src/backend.rs`,
+   `grep -rl 'GlesDrawTarget {' src tests` lists `src/core/backend.rs`,
    `src/gl/draw.rs`, `src/v3d/state.rs`, `src/pvr/backend.rs`,
-   `src/pvr/target_keys.rs`, the `backend_tests.rs` of v3d, pvr, mali and
+   `src/core/gpu/pvr/target_keys.rs`, the `backend_tests.rs` of v3d, pvr, mali and
    vivante, `src/vivante/mipmap.rs`, and the tests `pvr_target_keys_refusals`,
    `gc_rs_clear_stream`, `es3_pvr_modf`, `gc_rt128_targets`,
    `gc_resolve_wait_kick`, `mixed_target_keys_parity`, `es3_mrt4_msaa_v3d`

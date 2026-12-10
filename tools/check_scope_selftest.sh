@@ -76,6 +76,9 @@ check_wants() {
 want src/gl/draw.rs all
 want src/lib.rs all
 want src/core/util.rs all
+want src/core/backend.rs all
+want src/core/gpu/mod.rs all
+want src/core/gpu/mali.rs all
 want src/backend.h all
 want src/osal/zephyr.c all
 want src/shaderc/online/sema.rs all
@@ -618,6 +621,10 @@ want driver/samples/zephyr/gl_test/check/src/main.rs "samples treekey"
 want tools/precompile/src/main.rs "precompile treekey"
 want driver/samples/zephyr/gl_test/src/main_am62p.c samples
 want src/pvr/ffi_layout_check.c pvr
+want src/core/gpu/pvr.rs "pvr treekey"
+want src/core/gpu/pvr/target_keys.rs "pvr treekey"
+want src/core/gpu/vivante.rs "vivante treekey"
+want src/core/gpu/vivante/profile.rs "vivante treekey"
 treekey='^plan  tools   tree key: every path a test names is under TEST_TREE_PATHS$'
 for p in "${treekey_paths[@]}"; do
   expect "tree key: $p reaches its row" "$treekey" "$(plan "$p")"

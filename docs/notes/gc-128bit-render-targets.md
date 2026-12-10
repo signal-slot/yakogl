@@ -220,7 +220,7 @@ layout too. Our `PE_*` constants equal Mesa's for every `PE_FORMAT_*`,
    (`backend.rs`) and `glReadPixels` through `retire_wide_targets` need
    the 16-byte join.
 6. GL core: `refuse_undrawable_targets` in `src/gl/draw.rs` and
-   `rt_format_drawable` in `src/backend.rs` hold the name list; both are
+   `rt_format_drawable` in `src/core/backend.rs` hold the name list; both are
    other plans' files (313, 308).
 7. Tests: `tests/es3_int_rt_gc.rs` (the refusal tests become draw tests;
    the PE_COLOR_FORMAT/PE_RT_CONFIG words, `PS_OUTPUT_REG`, the
@@ -292,7 +292,7 @@ host-testable.
      CPU view, size, pitch in bytes, bytes a pixel). `target_of(gl)` builds
      attachment 0's from `target_*`; the others need a CPU view and a pitch
      that `GlesDrawTarget` does not carry today (`gpu`, `w`, `h`, `format`
-     only), so step 1 also needs those from the GL core (`src/backend.rs`,
+     only), so step 1 also needs those from the GL core (`src/core/backend.rs`,
      `src/gl/`), or the back end's own map of target storage.
    - `wanted_targets(&targets, straight)`: every target has a CPU view and
      2, 4, 8 or 16 bytes a pixel, at least one is 64 or 128 bits, at most
@@ -330,7 +330,7 @@ host-testable.
    PE-to-RA stall between (`etnaviv_rs.c:399-419`), or by a draw;
    `glReadPixels` joins through `retire` (step 2).
 6. GL-core name lists: `refuse_undrawable_targets` in `src/gl/draw.rs` and
-   `rt_format_drawable` in `src/backend.rs`.
+   `rt_format_drawable` in `src/core/backend.rs`.
 7. Tests and docs: `tests/es3_int_rt_gc.rs` (the refusal tests become draw
    tests: PE_COLOR_FORMAT / PE_RT_CONFIG words, `PS_OUTPUT_REG`, plane
    address), `docs/es3/int-rt-gc.md` section 2 (gc-docs), then a board run

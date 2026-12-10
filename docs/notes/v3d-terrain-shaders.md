@@ -454,7 +454,7 @@ magnification only, or the min filter reads no level below 0 — made in the
 GL core's draw preparation, `src/gl/draw.rs` (plan #397); the D16 depth for
 a `DEPTH_COMPONENT16` renderbuffer (about 0.4 ms predicted,
 `v3d-blur-jobs.md` candidate 1) needs a depth-format field on the backend
-draw record (for example `GlesDraw.depth_bits` in `src/backend.rs`, plan
+draw record (for example `GlesDraw.depth_bits` in `src/core/backend.rs`, plan
 #417, filled by `src/gl/draw.rs`, plan #397): `GlesDraw` names the depth
 buffer by id and size and carries no format, and a guess is not exact under
 ES 2.0. Neither is exact in `src/v3d/**` alone; neither produced a commit

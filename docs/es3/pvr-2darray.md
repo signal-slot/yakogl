@@ -463,7 +463,7 @@ GL core and back end:
   duplicating it if the cube file is touched at all).
 - `src/gl/draw.rs:3395-3470`: a `GLES_TEXTYPE_2D_ARRAY` + `sh.native_array`
   branch like the cube's, setting a new type (`GLES_TEXTYPE_2D_ARRAY_TWIDDLED`,
-  `src/backend.rs:320`, `src/backend.h:139`, the C-ABI mirror
+  `src/core/backend.rs:320`, `src/backend.h:139`, the C-ABI mirror
   `pvr_backend.h` and `ffi_layout_check.c`: an enum value only, no struct
   field) and `tb.width = t.width`, `tb.height = t.height`, `tb.layers`.
 - `src/gl/context.rs:1648` release hook.

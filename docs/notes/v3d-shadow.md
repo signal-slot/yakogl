@@ -282,7 +282,7 @@ layout of R32F (`v3dx_format_table.c:91`). Changes:
   table that `tools/v3d/tex_check.c` compares with Mesa's.
 - `texture::tmu_format` (`texture.rs:164-178`) returns it for an R32F depth
   binding that a shadow look-up reads. The GL core's only flags for a depth
-  texture are `compare_op` and `depth_luminance` (`src/backend.rs:863-880`);
+  texture are `compare_op` and `depth_luminance` (`src/core/backend.rs:863-880`);
   the item decides whether to give `GlesTextureBind` an explicit "is depth"
   byte (a table struct: grep `tests/` for its literals first) or to key the
   type by the draw's compiled `ret32`/shadow bits. Either way the type must

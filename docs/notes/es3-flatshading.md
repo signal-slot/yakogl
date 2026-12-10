@@ -186,7 +186,7 @@ the compiler, so the new test covers only the job-stream half.
   `PA_LINE_WIDTH`, `PA_WIDE_LINE_WIDTH0/1` get half the width
   (`src/vivante/backend.rs:1370`, `:1389`, `:1438-1439`). The profile has
   `wideline_triangle_emu: false` and a range of [1, 16]
-  (`src/vivante/profile.rs:117`, `:128-130`).
+  (`src/core/gpu/vivante/profile.rs:117`, `:128-130`).
 
 **Mesa 26.2.1** (etnaviv, deps cache):
 

@@ -22,7 +22,7 @@
 //!   per cause, and leaves the queue as it was. When the dry run gives a job
 //!   more than the queue alone (a whole clear after queued draws), the queue
 //!   is flushed first, so `kick_id` after the call names the kick holding
-//!   the draw (src/backend.rs, `YakoglBackend::kick_id`).
+//!   the draw (src/core/backend.rs, `YakoglBackend::kick_id`).
 //! * **flush**: `fill71::fill_each` for real, each job it hands assembled by
 //!   `backend71::assemble_view` with the C builder
 //!   `driver/src/v3d/v3d_job71.c` (`backend71::CBuilder71` through `ffi71`),
@@ -2842,7 +2842,7 @@ pub fn sampled_by(kick: u32) -> Option<Vec<u32>> {
 /// The heaps' bases: 0. The 7.1 OSAL places every allocation in its one
 /// carve-out and ignores the base (`src/osal/zephyr_v3d71.c`, `z_gpu_alloc`);
 /// a base of 0 also keeps the owner tally from sorting blocks into heaps
-/// (`src/osal/mod.rs`, `OwnerTally::add`).
+/// (`src/core/osal/mod.rs`, `OwnerTally::add`).
 pub extern "C" fn v3d71_heap_base(_heap: GlesHeap) -> u64 {
     0
 }

@@ -5,7 +5,7 @@
  * zephyr_gc.c, zephyr_v3d.c), in one place so the three cannot drift apart:
  *
  *   OSAL_QUERY_CLOCK_NS    the 64-bit cycle counter in nanoseconds;
- *   OSAL_QUERY_DRAW_STATS  one timed scope's draw steps (src/draw_steps.rs),
+ *   OSAL_QUERY_DRAW_STATS  one timed scope's draw steps (src/core/draw_steps.rs),
  *                          added to the totals osal_draw_stats returns.
  *
  * Each OSAL's query op hands these two ids to osal_zephyr_timing_query.
@@ -22,7 +22,7 @@
 
 #include "osal_internal.h"
 
-/* src/draw_steps.rs OsalDrawStats has the same layout (its size is pinned
+/* src/core/draw_steps.rs OsalDrawStats has the same layout (its size is pinned
  * there to the same number) */
 BUILD_ASSERT(sizeof(struct osal_draw_stats) == 8u * OSAL_DRAW_STEPS + 8u, "struct osal_draw_stats layout");
 

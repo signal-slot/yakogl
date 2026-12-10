@@ -15428,7 +15428,7 @@ static int case_fragcoord(void)
 
 /* ---- case 162: depth kept across framebuffers (dskeep) ---------------------
  *
- * A backend keeps DSK_SLOTS depth/stencil buffers (src/ds_retention.rs
+ * A backend keeps DSK_SLOTS depth/stencil buffers (src/core/ds_retention.rs
  * DS_SLOTS, the same on every GPU). They
  * hold GL-visible contents: a renderbuffer's image persists across
  * framebuffer switches (ES 2.0 4.4.3). One more used to give up the oldest
@@ -15450,7 +15450,7 @@ static int case_fragcoord(void)
  * framebuffer holds it and it is freed), and the refused framebuffer's
  * clear and quad draw, read back green.
  * ------------------------------------------------------------------------- */
-#define DSK_SLOTS 32 /* src/ds_retention.rs DS_SLOTS */
+#define DSK_SLOTS 32 /* src/core/ds_retention.rs DS_SLOTS */
 #define DSK_MAX (DSK_SLOTS + 1)
 
 
@@ -25362,7 +25362,7 @@ void gl_test_log(const char *line)
  * LANE-Z A/B (plan #426; docs/notes/stm32mp257f-dk-p9.md, "Cause of the
  * DK-only failures"): the STM32MP257F-DK's core is thought to misread an f20
  * float immediate in lane z. The library's knob
- * gc_debug_set_lane_z_literals(mode) (src/vivante/knobs_lane_z.rs, a test
+ * gc_debug_set_lane_z_literals(mode) (src/core/gpu/vivante/knobs_lane_z.rs, a test
  * knob) puts every float literal of the shaders compiled after it in an f20
  * immediate (mode 1), the constant file (mode 2), or where the part's
  * profile says (mode 0: the constant file on the ST row, immediates on the

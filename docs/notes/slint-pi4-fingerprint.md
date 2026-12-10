@@ -164,7 +164,7 @@ green 11, the reference.
 
 `33a0f264..5ba988ee` adds the Mali skeleton (`src/mali/`,
 `src/shaderc/online/mali/`, `tools/mali/`). Its changes to shared files
-(`src/backend.rs`, `src/gl/{context,draw,egl,state}.rs`, `src/lib.rs`,
+(`src/core/backend.rs`, `src/gl/{context,draw,egl,state}.rs`, `src/lib.rs`,
 `src/shaderc/online/{backend,codegen}.rs`, `src/shaderc/precompiled.rs`) are
 each behind `cfg(feature = "gpu-mali")` or are comments, except `lower_source`
 in `codegen.rs`, which only becomes `pub(super)`. The cluster check

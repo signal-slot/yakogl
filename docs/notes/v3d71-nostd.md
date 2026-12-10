@@ -83,7 +83,7 @@ The bounds come from the table's own limits: `DEFAULT_DRAWS_PER_JOB` 256
 (159), `DATA_BYTES` 1 MiB (162) and `HISTORY` 64 (209). Other limits are
 `attr71::MAX_ATTRS` 16 (attr71.rs:85), `ffi71::V3D_JOB71_MAX_RTS` /
 `clearplan71::MAX_TARGETS` 8 (clearplan71.rs:31) and the GL core's
-`MAX_UNIFORM_DWORDS` 1536 per stage (src/gl/context.rs:83). A uniform
+`MAX_UNIFORM_DWORDS` 1536 per stage (src/core/gl_limits.rs). A uniform
 stream (`ShcV3dUniform` list) has no GL limit: its length is the number of
 uniform reads the compiled code makes, which the compiler's keep arena
 bounds (`stream71`, src/shaderc/online/v3d/abi71.rs:85-94). Within one job
@@ -313,7 +313,7 @@ whole source change).
   carve-out, is the wrong one: it is non-cacheable, its allocator is a
   first-fit bitmap of 256-byte granules (src/osal/zephyr_v3d71.c:107-108,
   src/osal/v3d_granules.h), and there is no CPU-side allocation op in
-  `OsalOps` (src/osal/mod.rs:214-274). A draw makes about a dozen small
+  `OsalOps` (src/core/osal/mod.rs:214-274). A draw makes about a dozen small
   allocations, thousands a frame.
 - Failure: an allocation that fails calls `handle_alloc_error`, which is a
   panic, and the images are `panic = "abort"`. Running out becomes a dead

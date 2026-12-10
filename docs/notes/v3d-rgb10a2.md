@@ -91,25 +91,25 @@ for the sites and the words they name; line numbers have drifted.
 ## (a) The gate and every site it reaches
 
 **The gate is one bit: `GLES_TEXFMT_RGB10A2` in `V3D_SAMPLED_TEXFMTS`**
-(`src/backend.rs:233-247`), read through `sampled_texfmts()`
-(`src/backend.rs:273-286`). `GL_RGB10_A2`'s storage list is `[RGB10A2, RGBA8]`
+(`src/core/backend.rs:233-247`), read through `sampled_texfmts()`
+(`src/core/backend.rs:273-286`). `GL_RGB10_A2`'s storage list is `[RGB10A2, RGBA8]`
 (`src/gl/es3_formats.rs:124`), and `storage_in` takes the first entry the mask
 holds (`src/gl/es3_formats.rs:183`). Setting the bit therefore changes the
 class of every new `GL_RGB10_A2` texture on the V3D, and nothing on the other
 back ends: their masks are separate constants (`PVR_SAMPLED_TEXFMTS`
-`src/backend.rs:190`, `GC_SAMPLED_TEXFMTS` `:211`, Mali's own
+`src/core/backend.rs:190`, `GC_SAMPLED_TEXFMTS` `:211`, Mali's own
 `SAMPLED_TEXFMTS` `:281`).
 
 The render-target side reads the **same** bit. No second switch is added.
 For the new surface (`GLES_SURF_RGB10_A2`, see (b)), `rt_format_drawable`
 answers `sampled_texfmts() & gles_texfmt_bit(GLES_TEXFMT_RGB10A2) != 0`
 rather than its default yes. It sits beside the sRGB test at
-`src/backend.rs:499-505`. The renderbuffer's surface choice in `src/gl`
+`src/core/backend.rs:499-505`. The renderbuffer's surface choice in `src/gl`
 calls `rt_format_drawable` too.
 This works because every back end already treats the bit as "renders and
 samples": the PowerVR keeps the class out of its mask precisely because it
-cannot render it (`src/backend.rs:186-189`). A host test turns the gate on
-with `TEST_EXTRA_SAMPLED` (`src/backend.rs:260`, applied at `:282-285`) and
+cannot render it (`src/core/backend.rs:186-189`). A host test turns the gate on
+with `TEST_EXTRA_SAMPLED` (`src/core/backend.rs:260`, applied at `:282-285`) and
 hides it with `TEST_HIDDEN_SAMPLED` (`:265`), both already in use. No
 `HOST_*` override like `HOST_SRGB_RT` (`:493`) is needed. The cost is that a
 back end can never sample the class without rendering it. That is the rule
@@ -121,7 +121,7 @@ current `file:line` and the commit.
 
 | site | was | main now |
 |---|---|---|
-| `refusal_for` (`src/v3d/texture.rs:375`, the format test in `refusal_in` at `:398`) | refused the class by name | passes it: `V3D_SAMPLED_TEXFMTS` (`src/backend.rs:277`) lists `GLES_TEXFMT_RGB10A2` (`:286`) and the TMU row is `src/v3d/texture.rs:508`; 03f4bbd9. The `NOT_SAMPLED` text (`:349`) is generic now (its doc comment still names the class) |
+| `refusal_for` (`src/v3d/texture.rs:375`, the format test in `refusal_in` at `:398`) | refused the class by name | passes it: `V3D_SAMPLED_TEXFMTS` (`src/core/backend.rs:277`) lists `GLES_TEXFMT_RGB10A2` (`:286`) and the TMU row is `src/v3d/texture.rs:508`; 03f4bbd9. The `NOT_SAMPLED` text (`:349`) is generic now (its doc comment still names the class) |
 | `src/gl/es3_formats.rs:617` `encode` (the class's arm at `:647`) | already packed the 10/10/10/2 word | reached on the V3D, which keeps the class (03f4bbd9) instead of the RGBA8 fallback; the arm is unchanged since 381b0f09 |
 | `src/gl/framebuffer.rs:476` `attachment_storage`; `rgb10a2` at `:519`, in the format test at `:530` and the es3 clause at `:537` | an es3 class other than RGBA8 that has no integer surface was no attachment | a branch maps the class to `GLES_SURF_RGB10_A2` through `rgb10a2_texture_surface` (`:446`), the way `integer_texture_surface` (`:451`) maps the integer classes, gated by `rgb10a2_surface` (`:438`: not `REPORT_ES2`, and `rt_format_drawable` says yes); the framebuffer's colour surface asks the same helper at `:967`; 089cf587 (surface 735e24e8, gate open from 03f4bbd9) |
 | `src/gl/framebuffer.rs:628` `is_color_format` (the name at `:659`), `:2604` `is_renderable_format`, `:2670` `renderbuffer_storage` (bytes from `renderbuffer_surf_format` at `:2697`) | renderbuffer `GL_RGB10_A2` was accepted and held as RGBA8 | accepted as before; `renderbuffer_surf_format` (`:745`, the arm at `:755`) answers `GLES_SURF_RGB10_A2` when `rgb10a2_surface` says so, RGBA8888 otherwise; 089cf587 |
@@ -145,7 +145,7 @@ derives the tile-buffer words from the output format:
 | internal type | `V3D_INTERNAL_TYPE_16F` (6, `src/v3d/ffi.rs:301`) | `v3dx_format_table.c:250-259`: the case it shares with sRGB, R11F_G11F_B10F and RGBA16F |
 | internal bpp | `V3D_INTERNAL_BPP_64` (1, `src/v3d/ffi.rs:306`) | `v3dx_format_table.c:260` |
 | clamp | `V3D_RENDER_TARGET_CLAMP_NONE` (0, `src/v3d/ffi.rs:308`) | the rule is in `v3dx_rcl.c`, which is not vendored. The repository records it as INT for a pure integer format, NORM for sRGB, NONE for the rest (`src/v3d/state.rs:409-411`, `driver/src/v3d/v3d_job.c:146-147`), and the state unit test pins that rule for every surface (`src/v3d/state.rs:1055-1056`). RGB10_A2 is neither integer nor sRGB, so NONE |
-| bytes a pixel in memory | 4 | the 10/10/10/2 word. `gles_surf_bytes_per_pixel` (`src/backend.rs:518`) must agree; `RtFormat::bytes` is pinned to it (`src/v3d/state.rs:427-429`, the test in `tests/es3_int_rt_v3d.rs:63`) |
+| bytes a pixel in memory | 4 | the 10/10/10/2 word. `gles_surf_bytes_per_pixel` (`src/core/backend.rs:518`) must agree; `RtFormat::bytes` is pinned to it (`src/v3d/state.rs:427-429`, the test in `tests/es3_int_rt_v3d.rs:63`) |
 
 The unsigned-integer row next to it differs in exactly the type and the
 clamp. `GLES_SURF_RGB10_A2UI` is output `RGB10_A2UI` = 2, type 16UI, 64 bpp,
@@ -154,7 +154,7 @@ clamp INT (`v3dx_format_table.c:75`, `:282-285`; `src/v3d/state.rs:485`).
 Where the words go, for a new surface `GLES_SURF_RGB10_A2` = 26 (after
 `GLES_SURF_SRGB8_A8`):
 
-1. `src/backend.rs`: the constant, `gles_surf_name` (`:412`) and
+1. `src/core/backend.rs`: the constant, `gles_surf_name` (`:412`) and
    `gles_surf_bytes_per_pixel` (`:518`). It lies outside the integer range
    `GLES_SURF_INT_FIRST..=GLES_SURF_INT_LAST` (`:345-346`), so
    `gles_surf_is_integer` stays false for it, as for the sRGB value 25.
@@ -196,14 +196,14 @@ case), and the host can pin nothing beyond the words above.
   (`src/v3d/texture.rs:207`, Mesa row quoted in its comment at `:191`), and so
   does the C row (`driver/src/v3d/v3d_tex.c:468`: type 9, 4 bytes, XYZW, 16).
 - Return size 16 is the 16-bit TMU output. The class is not in the 32-bit set
-  (`gles_texfmt_return_32`, `src/backend.rs:253-255`: R32F, RGBA32F, RGBA32UI,
+  (`gles_texfmt_return_32`, `src/core/backend.rs:253-255`: R32F, RGBA32F, RGBA32UI,
   RGBA32I), so `texture::return_32` (`src/v3d/texture.rs:233`) is false and
   the program is keyed as for RGBA8. It is a float `sampler2D` /
   `samplerCube` with no integer-sampler key.
 - Texels are 4 bytes (`gles_texfmt_bytes` falls through to 4,
-  `src/backend.rs:289-301`), so the layout is RGBA8's (`texture::layout`,
+  `src/core/backend.rs:289-301`), so the layout is RGBA8's (`texture::layout`,
   `src/v3d/texture.rs:351`, cpp 4). The GL core's word, R in the low 10 bits
-  (`src/backend.rs:110`), is the bit order the TMU reads for R10G10B10A2, so
+  (`src/core/backend.rs:110`), is the bit order the TMU reads for R10G10B10A2, so
   the class needs no repacking.
 - The unsigned-integer sibling already samples (`src/v3d/texture.rs:208`,
   type 114; `format_is_integer` `:240-243`). RGB10A2 is not an integer format
@@ -303,7 +303,7 @@ entries also run the rest of `tests/`, `tests/es3_sized_formats.rs` and
    field. This commit touches `src/gl`, so its gate run is the full `--local`
    set (CLAUDE.md); keep it free of V3D edits.
 3. **The flip.** Add `GLES_TEXFMT_RGB10A2` to `V3D_SAMPLED_TEXFMTS`, reword
-   `src/v3d/texture.rs:111` and the doc comment at `src/backend.rs:230-232`.
+   `src/v3d/texture.rs:111` and the doc comment at `src/core/backend.rs:230-232`.
    Tests that change, and why:
    - `tests/es3_formats_v3d.rs` `the_sampled_mask_is_the_rows` (`:231`). Its
      doc at `:226-229` and its refused list at `:237` name RGB10A2, and the

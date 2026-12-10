@@ -377,7 +377,7 @@ refusal of section 3.3 step 4), never the compiler half alone.
 * **References.** Every `file:line` above was re-read on `60184fe5`; the
   `nir.rs` lines from the look-up arm on had moved by +144 from `17e91019`
   (vs-cmp-clamp's arms; `fuse` `:2916` is `:3060`), `backend.rs` by +5, and
-  `GLES_MAX_VS_TEX_BINDS` is `src/backend.rs:686` (it was `:658`). The flat store conversion was cited
+  `GLES_MAX_VS_TEX_BINDS` is `src/core/backend.rs:686` (it was `:658`). The flat store conversion was cited
   as `:2712-2730` and is the block `:2846-2872`; the `DrawCall` literals are in
   nineteen files, not twelve. Corrected in place.
 * **The shim.** Mesa 26.2.1 was built with `tools/mali/drm_shim_ref.sh build`

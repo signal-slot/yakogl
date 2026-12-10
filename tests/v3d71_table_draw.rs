@@ -1077,7 +1077,7 @@ fn the_job_names_the_gl_cores_surface_code_and_arrays() {
     }
 }
 
-/// `kick_id` and `kick_pending` (src/backend.rs, `YakoglBackend`): the kick
+/// `kick_id` and `kick_pending` (src/core/backend.rs, `YakoglBackend`): the kick
 /// being recorded is pending from its first draw; after a flush it is the
 /// job in flight until the OSAL completed it; the counters count.
 #[test]

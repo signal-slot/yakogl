@@ -492,7 +492,7 @@ values! {
     CHECK_RUN_BLOCKED_MAX = 0xff;
     // the steps of a frame, the slowest of which CHECK_RUN names: the
     // GL calls the cluster times other than glDraw*, glDraw* outside the
-    // steps the library times, and those steps (src/draw_steps.rs Step,
+    // steps the library times, and those steps (src/core/draw_steps.rs Step,
     // numbered from CHECK_RUN_STEP_GL_PROGRAM)
     CHECK_RUN_STEP_GL_CALLS = 0;
     CHECK_RUN_STEP_GL_DRAW_REST = 1;
