@@ -2,12 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Verdin iMX95's WDOG3 (ip::wdog32) for the board glue
 //! driver/zephyr/lib/board/verdin_imx95/verdin_imx95_wdog.c. No device, no
-//! env: the glue calls [`yd_wdog32_arm`] once at PRE_KERNEL_1 with its
-//! mapping, interrupts off, and feeds with [`yd_wdog32_refresh`].
-//! Declarations: include/yakogl_drivers.h ("NXP WDOG32").
+//! env: the glue calls [`yd_wdog32_start`] once at PRE_KERNEL_1 with its
+//! mapping, interrupts off; later it looks with [`yd_wdog32_reconfigured`]
+//! and checks with [`yd_wdog32_confirm`], and feeds with
+//! [`yd_wdog32_refresh`]. Declarations: include/yakogl_drivers.h ("NXP
+//! WDOG32").
 
 use crate::errno::{EINVAL, EIO};
-use crate::ip::wdog32::{self, Armed, Refused};
+use crate::ip::wdog32::{self, Armed, Refused, Started};
 use crate::mmio::Hw;
 use core::mem::{offset_of, size_of};
 
@@ -21,17 +23,18 @@ pub struct YdWdog32Arm {
     /// `CS` and `TOVAL` as found, before anything was written.
     pub cs_found: u32,
     pub toval_found: u32,
-    /// `CS` and `TOVAL` read back after arming (on a refusal: the reads the
-    /// refusal is about, 0 when not read).
+    /// `CS` and `TOVAL` read back by the confirmation (on a refusal: the
+    /// reads the refusal is about, 0 when not read).
     pub cs_now: u32,
     pub toval_now: u32,
     pub flags: u32,
     /// 0, or the [`wdog32::Refusal`] number (`YD_WDOG32_REFUSED_*`).
     pub refusal: u32,
     /// The timeout the watchdog now runs with, from the read-back `TOVAL`
-    /// (0 on a refusal).
+    /// (0 before the confirmation and on a refusal).
     pub timeout_ms: u32,
-    /// The reads of `CS` that saw `ULK`, then `RCS`, still clear.
+    /// The reads of `CS` that saw `ULK` (the start), then `RCS` (the
+    /// confirmation), still clear.
     pub ulk_polls: u32,
     pub rcs_polls: u32,
 }
@@ -44,9 +47,33 @@ const _: () = assert!(offset_of!(YdWdog32Arm, refusal) == 20);
 const _: () = assert!(offset_of!(YdWdog32Arm, timeout_ms) == 24);
 const _: () = assert!(offset_of!(YdWdog32Arm, rcs_polls) == 32);
 
-/// [`wdog32::arm`] into `out`. 0, or `-EIO` when the WDOG32 refused (the
-/// reason in `out.refusal`).
-pub fn arm_into(
+fn was_running(cs_found: u32) -> u32 {
+    if cs_found & wdog32::cs::EN != 0 {
+        YD_WDOG32_WAS_RUNNING
+    } else {
+        0
+    }
+}
+
+fn refused_into(r: Refused, ulk_polls: u32, out: &mut YdWdog32Arm) -> i32 {
+    let Refused { why, cs_found, toval_found, cs_now, toval_now } = r;
+    *out = YdWdog32Arm {
+        cs_found,
+        toval_found,
+        cs_now,
+        toval_now,
+        flags: was_running(cs_found),
+        refusal: why as u32,
+        ulk_polls,
+        ..YdWdog32Arm::default()
+    };
+    -EIO
+}
+
+/// [`wdog32::start`] into `out`: what was found, the flags and the `ULK`
+/// polls; the rest 0. 0, or `-EIO` when the WDOG32 refused (the reason in
+/// `out.refusal`).
+pub fn start_into(
     m: &impl crate::mmio::Mmio,
     m16: &impl crate::mmio::Mmio16,
     base: usize,
@@ -56,14 +83,41 @@ pub fn arm_into(
     out: &mut YdWdog32Arm,
 ) -> i32 {
     *out = YdWdog32Arm::default();
-    match wdog32::arm(m, m16, base, timeout_ms, ext_reset, polls) {
-        Ok(Armed { cs_found, toval_found, cs_now, toval_now, was_running, ulk_polls, rcs_polls }) => {
-            *out = YdWdog32Arm {
+    match wdog32::start(m, m16, base, timeout_ms, ext_reset, polls) {
+        Ok(Started { cs_found, toval_found, ulk_polls, .. }) => {
+            *out = YdWdog32Arm { cs_found, toval_found, flags: was_running(cs_found), ulk_polls, ..*out };
+            0
+        }
+        Err(r) => refused_into(r, 0, out),
+    }
+}
+
+/// [`wdog32::confirm`] of what [`start_into`] left in `arm`, for the same
+/// `timeout_ms` and `ext_reset`. 0 with `arm` complete, `-EIO` when the
+/// WDOG32 refused (the reason in `arm.refusal`), `-EINVAL` when `arm` holds
+/// a refusal already or the timeout is one the start refuses.
+pub fn confirm_into(
+    m: &impl crate::mmio::Mmio,
+    base: usize,
+    timeout_ms: u32,
+    ext_reset: bool,
+    polls: u32,
+    arm: &mut YdWdog32Arm,
+) -> i32 {
+    if arm.refusal != 0 {
+        return -EINVAL;
+    }
+    let Some(s) = Started::of(arm.cs_found, arm.toval_found, timeout_ms, ext_reset, arm.ulk_polls) else {
+        return -EINVAL;
+    };
+    match wdog32::confirm(m, base, &s, polls) {
+        Ok(Armed { cs_found, toval_found, cs_now, toval_now, was_running: _, ulk_polls, rcs_polls }) => {
+            *arm = YdWdog32Arm {
                 cs_found,
                 toval_found,
                 cs_now,
                 toval_now,
-                flags: if was_running { YD_WDOG32_WAS_RUNNING } else { 0 },
+                flags: was_running(cs_found),
                 refusal: 0,
                 timeout_ms: wdog32::timeout_ms_of_toval(toval_now),
                 ulk_polls,
@@ -71,30 +125,20 @@ pub fn arm_into(
             };
             0
         }
-        Err(Refused { why, cs_found, toval_found, cs_now, toval_now }) => {
-            *out = YdWdog32Arm {
-                cs_found,
-                toval_found,
-                cs_now,
-                toval_now,
-                flags: if cs_found & wdog32::cs::EN != 0 { YD_WDOG32_WAS_RUNNING } else { 0 },
-                refusal: why as u32,
-                ..YdWdog32Arm::default()
-            };
-            -EIO
-        }
+        Err(r) => refused_into(r, s.ulk_polls, arm),
     }
 }
 
-/// Arm the WDOG32 at `base` (the glue's `device_map()` of it) for
-/// `timeout_ms`; `ext_reset` != 0 sets `CS.INT` (the System Manager takes the
-/// timeout as WDOG3's interrupt); `polls` bounds each wait in reads of `CS`.
+/// The first step of arming the WDOG32 at `base` (the glue's
+/// `device_map()` of it) for `timeout_ms`: unlock, write `TOVAL` and `CS`;
+/// `ext_reset` != 0 sets `CS.INT` (the System Manager takes the timeout as
+/// WDOG3's interrupt); `polls` bounds the `ULK` wait in reads of `CS`.
 /// Interrupts off around the call.
 ///
 /// # Safety
 /// `base` is mapped device memory covering the block; `out` is valid.
 #[no_mangle]
-pub unsafe extern "C" fn yd_wdog32_arm(
+pub unsafe extern "C" fn yd_wdog32_start(
     base: usize,
     timeout_ms: u32,
     ext_reset: u32,
@@ -107,7 +151,43 @@ pub unsafe extern "C" fn yd_wdog32_arm(
     // SAFETY: the caller's contract.
     let hw = unsafe { Hw::new() };
     // SAFETY: the caller's contract.
-    unsafe { arm_into(&hw, &hw, base, timeout_ms, ext_reset != 0, polls, &mut *out) }
+    unsafe { start_into(&hw, &hw, base, timeout_ms, ext_reset != 0, polls, &mut *out) }
+}
+
+/// One read of `CS`: 1 when `RCS` says the configuration took effect, else
+/// 0. Never waits; any context.
+///
+/// # Safety
+/// `base` is mapped device memory covering the block.
+#[no_mangle]
+pub unsafe extern "C" fn yd_wdog32_reconfigured(base: usize) -> i32 {
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    i32::from(wdog32::reconfigured(&hw, base))
+}
+
+/// The second step: wait for `RCS` (`polls` reads of `CS` at most, 1 is one
+/// look), refresh, read back, for the `timeout_ms` and `ext_reset` the start
+/// was given; `arm` is what [`yd_wdog32_start`] left, completed here. Any
+/// context.
+///
+/// # Safety
+/// `base` is mapped device memory covering the block; `arm` is valid.
+#[no_mangle]
+pub unsafe extern "C" fn yd_wdog32_confirm(
+    base: usize,
+    timeout_ms: u32,
+    ext_reset: u32,
+    polls: u32,
+    arm: *mut YdWdog32Arm,
+) -> i32 {
+    if arm.is_null() || base == 0 {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    // SAFETY: the caller's contract.
+    unsafe { confirm_into(&hw, base, timeout_ms, ext_reset != 0, polls, &mut *arm) }
 }
 
 /// Refresh (feed) the WDOG32 at `base`: one write. Any context.
@@ -130,11 +210,21 @@ mod tests {
 
     const W: usize = 0x4249_0000;
 
-    /// A WDOG32 that keeps what is written and answers ULK and RCS at once;
-    /// `dead` reads 0 everywhere.
+    /// A WDOG32 that keeps what is written and answers ULK at once and RCS
+    /// at once, or, with `rcs_held`, only after [`Wdog32::rcs_now`]; `dead`
+    /// reads 0 everywhere.
     struct Wdog32 {
         regs: RefCell<[u32; 3]>,
         dead: bool,
+        rcs_held: bool,
+    }
+    impl Wdog32 {
+        fn new(cs: u32, toval: u32) -> Wdog32 {
+            Wdog32 { regs: RefCell::new([cs, 0, toval]), dead: false, rcs_held: false }
+        }
+        fn rcs_now(&self) {
+            self.regs.borrow_mut()[0] |= cs::RCS;
+        }
     }
     impl Mmio for Wdog32 {
         fn read32(&self, addr: usize) -> u32 {
@@ -147,7 +237,7 @@ mod tests {
             match addr - W {
                 CNT if val == UNLOCK => self.regs.borrow_mut()[0] |= cs::ULK,
                 CNT => assert_eq!(val, REFRESH),
-                CS => self.regs.borrow_mut()[0] = val | cs::RCS,
+                CS => self.regs.borrow_mut()[0] = if self.rcs_held { val } else { val | cs::RCS },
                 TOVAL => self.regs.borrow_mut()[2] = val,
                 off => panic!("{off:#x}"),
             }
@@ -171,9 +261,14 @@ mod tests {
 
     #[test]
     fn armed_is_reported_with_the_timeout_read_back() {
-        let w = Wdog32 { regs: RefCell::new([0x31e0, 0, 3750]), dead: false };
+        let w = Wdog32::new(0x31e0, 3750);
         let mut out = YdWdog32Arm::default();
-        assert_eq!(arm_into(&w, &w, W, 60_000, true, 10, &mut out), 0);
+        assert_eq!(start_into(&w, &w, W, 60_000, true, 10, &mut out), 0);
+        assert_eq!(
+            out,
+            YdWdog32Arm { cs_found: 0x31e0, toval_found: 3750, flags: YD_WDOG32_WAS_RUNNING, ..YdWdog32Arm::default() }
+        );
+        assert_eq!(confirm_into(&w, W, 60_000, true, 10, &mut out), 0);
         assert_eq!(
             out,
             YdWdog32Arm {
@@ -191,10 +286,29 @@ mod tests {
     }
 
     #[test]
+    fn the_look_says_not_yet_and_the_confirm_waits_for_rcs() {
+        let w = Wdog32 { rcs_held: true, ..Wdog32::new(0x2900, 0x400) };
+        let mut out = YdWdog32Arm::default();
+        assert_eq!(start_into(&w, &w, W, 60_000, true, 10, &mut out), 0);
+        assert!(!wdog32::reconfigured(&w, W));
+        // one look before RCS is the reconfiguration refusal
+        let mut early = out;
+        assert_eq!(confirm_into(&w, W, 60_000, true, 1, &mut early), -EIO);
+        assert_eq!((early.refusal, early.cs_found), (Refusal::Reconfig as u32, 0x2900));
+        w.rcs_now();
+        assert!(wdog32::reconfigured(&w, W));
+        assert_eq!(confirm_into(&w, W, 60_000, true, 1, &mut out), 0);
+        assert_eq!((out.timeout_ms, out.flags, out.toval_now), (60_000, 0, 7500));
+        // a confirmation of a refused start, or for another timeout, is EINVAL
+        assert_eq!(confirm_into(&w, W, 60_000, true, 1, &mut early), -EINVAL);
+        assert_eq!(confirm_into(&w, W, 60_001, true, 1, &mut out), -EINVAL);
+    }
+
+    #[test]
     fn a_refusal_is_minus_eio_with_its_number() {
-        let w = Wdog32 { regs: RefCell::new([0; 3]), dead: true };
+        let w = Wdog32 { dead: true, ..Wdog32::new(0, 0) };
         let mut out = YdWdog32Arm { timeout_ms: 1, ..YdWdog32Arm::default() };
-        assert_eq!(arm_into(&w, &w, W, 60_000, true, 3, &mut out), -EIO);
+        assert_eq!(start_into(&w, &w, W, 60_000, true, 3, &mut out), -EIO);
         // CS reads 0 (no CMD32EN: the 16-bit unlock), and ULK never shows.
         assert_eq!(out.refusal, Refusal::Unlock as u32);
         assert_eq!((out.timeout_ms, out.flags), (0, 0));
@@ -202,11 +316,14 @@ mod tests {
 
     #[test]
     fn a_null_out_or_base_is_einval() {
-        // SAFETY: refused before any access.
-        assert_eq!(unsafe { yd_wdog32_arm(W, 60_000, 1, 1, core::ptr::null_mut()) }, -EINVAL);
         let mut out = YdWdog32Arm::default();
         // SAFETY: refused before any access.
-        assert_eq!(unsafe { yd_wdog32_arm(0, 60_000, 1, 1, &mut out) }, -EINVAL);
+        unsafe {
+            assert_eq!(yd_wdog32_start(W, 60_000, 1, 1, core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_wdog32_start(0, 60_000, 1, 1, &mut out), -EINVAL);
+            assert_eq!(yd_wdog32_confirm(W, 60_000, 1, 1, core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_wdog32_confirm(0, 60_000, 1, 1, &mut out), -EINVAL);
+        }
     }
 
     #[test]

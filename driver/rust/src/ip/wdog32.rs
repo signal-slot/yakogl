@@ -5,9 +5,14 @@
 //! state the previous stage left it in, read it back, and refresh (feed) it.
 //!
 //! Why: an image that U-Boot starts with `go` must not depend on U-Boot's
-//! watchdog still running, nor on its timeout. [`arm`] leaves WDOG3 running
-//! with the timeout asked for, configured as Linux configures it on this
-//! module, and reports what it found, so the board says which case it was.
+//! watchdog still running, nor on its timeout. [`start`] then [`confirm`]
+//! leave WDOG3 running with the timeout asked for, configured as Linux
+//! configures it on this module, and report what they found, so the board
+//! says which case it was. The two are separate steps because the new
+//! configuration takes effect on the prescaled counter clock, up to tens of
+//! milliseconds after the write: [`start`] writes it with interrupts off,
+//! and the caller looks for it ([`reconfigured`], [`confirm`]) later
+//! instead of spinning.
 //!
 //! Register offsets and fields: Linux drivers/watchdog/imx7ulp_wdt.c
 //! (torvalds/linux 4dd10fbb, the driver of `fsl,imx93-wdt`, which
@@ -30,7 +35,7 @@
 //! 3. `CS.UPDATE` 1 keeps the configuration writable after it is written;
 //!    both drivers write it, so a later stage (Linux after a reset, or this
 //!    image again) can reconfigure. With `UPDATE` 0 the unlock does not take
-//!    and [`arm`] refuses on the read-back.
+//!    and [`confirm`] refuses on the read-back.
 //! 4. On the i.MX 93/95 (`fsl,imx93-wdt`) the counter runs on the LPO
 //!    (32 kHz) through the 256 prescaler: 125 ticks per second
 //!    (imx7ulp_wdt.c `imx93_wdt_hw`: `prescaler_enable`, `wdog_clock_rate`
@@ -42,7 +47,7 @@
 //!    (ulp_wdog.c `IS_ENABLED(CONFIG_ARCH_IMX9)`). On the i.MX 95 the System
 //!    Manager takes WDOG3's timeout as its WDOG3 interrupt
 //!    (imx-sm devices/MIMX95/sm/dev_sm_handlers.c `WDOG3_IRQHandler` ->
-//!    `FaultHandler(DEV_SM_FAULT_WDOG3)`), so [`arm`] sets it when asked
+//!    `FaultHandler(DEV_SM_FAULT_WDOG3)`), so [`start`] sets it when asked
 //!    (`ext_reset`) and reads it back.
 //! 6. `WAIT` and `STOP` 1 keep the counter running while the core waits or
 //!    stops (Linux writes both): a `wfi` does not pause the watchdog.
@@ -84,7 +89,7 @@ pub const TICK_HZ: u32 = 125;
 /// The longest timeout `TOVAL` can say.
 pub const TIMEOUT_MAX_MS: u32 = 0xffff * 1000 / TICK_HZ;
 
-/// Why [`arm`] refused. The value crosses to C (`YD_WDOG32_REFUSED_*`), so
+/// Why [`start`] or [`confirm`] refused. The value crosses to C (`YD_WDOG32_REFUSED_*`), so
 /// each cause is one number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
@@ -118,7 +123,7 @@ pub const fn timeout_ms_of_toval(toval: u32) -> u32 {
     ((toval & 0xffff) as u64 * 1000 / TICK_HZ as u64) as u32
 }
 
-/// The `CS` value [`arm`] writes: Linux's for `fsl,imx93-wdt` (32-bit
+/// The `CS` value [`start`] writes: Linux's for `fsl,imx93-wdt` (32-bit
 /// commands, the LPO, `UPDATE`, `WAIT`, `STOP`, the prescaler; `INT` with
 /// `ext_reset`), and `EN`. Nothing of the value found is kept: every field
 /// that matters is set here, and a window, the debug mode or a test mode an
@@ -131,7 +136,37 @@ pub const fn cs_for(ext_reset: bool) -> u32 {
 /// The bits of a `CS` read that say state, not configuration.
 pub const CS_STATUS: u32 = cs::FLG | cs::ULK | cs::RCS;
 
-/// What [`arm`] found and left.
+/// What [`start`] found and wrote: the input of [`confirm`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Started {
+    pub cs_found: u32,
+    pub toval_found: u32,
+    /// The `CS` and `TOVAL` written.
+    pub cs: u32,
+    pub toval: u32,
+    /// The polls `ULK` took (the reads that saw it clear).
+    pub ulk_polls: u32,
+}
+
+impl Started {
+    /// What [`start`] writes for `timeout_ms` and `ext_reset` over the
+    /// values it found, or `None` for a timeout [`start`] refuses. For a
+    /// caller that kept only what was found (the C ABI's struct).
+    pub const fn of(
+        cs_found: u32,
+        toval_found: u32,
+        timeout_ms: u32,
+        ext_reset: bool,
+        ulk_polls: u32,
+    ) -> Option<Started> {
+        match toval_for_timeout_ms(timeout_ms) {
+            Some(toval) => Some(Started { cs_found, toval_found, cs: cs_for(ext_reset), toval, ulk_polls }),
+            None => None,
+        }
+    }
+}
+
+/// What [`start`] and [`confirm`] found and left.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Armed {
     pub cs_found: u32,
@@ -145,7 +180,8 @@ pub struct Armed {
     pub rcs_polls: u32,
 }
 
-/// What [`arm`] read before it refused, for the refusal's line.
+/// What [`start`] or [`confirm`] read before it refused, for the refusal's
+/// line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub why: Refusal,
@@ -175,27 +211,30 @@ fn wait_cs(m: &impl Mmio, base: usize, bit: u32, polls: u32) -> Result<u32, u32>
     Err(v)
 }
 
-/// Arm the WDOG32 at `base` for `timeout_ms`, from whatever state it is in,
-/// refresh it and read it back. `polls` bounds each of the two waits (`ULK`,
-/// `RCS`) in reads of `CS`; the caller measures the time. On success the
-/// watchdog runs with exactly that timeout, counted from the refresh this
-/// made. A refusal leaves it as the failed step left it; the caller resets
-/// the SoC. The caller holds interrupts off: the unlock opens a window of
-/// 128 bus clocks in which the configuration must be written.
-pub fn arm(
+/// The first step of arming the WDOG32 at `base` for `timeout_ms`, from
+/// whatever state it is in: read `CS` and `TOVAL` as found, unlock, wait
+/// for `ULK` (at most `polls` reads of `CS`), write `TOVAL` and `CS`. It
+/// does not read `CS.RCS`: the new configuration takes effect when the
+/// block sets `RCS`, whether or not anyone reads it, and with the prescaled
+/// LPO that happens on the block's 8 ms grid, tens of milliseconds later.
+/// [`confirm`] checks it. The caller holds interrupts off: the unlock opens
+/// a window of 128 bus clocks in which the configuration must be written.
+/// Refuses only a timeout `TOVAL` cannot say and an unlock that does not
+/// show; neither writes the configuration.
+pub fn start(
     m: &impl Mmio,
     m16: &impl Mmio16,
     base: usize,
     timeout_ms: u32,
     ext_reset: bool,
     polls: u32,
-) -> Result<Armed, Refused> {
+) -> Result<Started, Refused> {
     let cs_found = m.read32(base + CS);
     let toval_found = m.read32(base + TOVAL);
-    let refuse = |why, cs_now, toval_now| Refused { why, cs_found, toval_found, cs_now, toval_now };
+    let refuse = |why, cs_now| Refused { why, cs_found, toval_found, cs_now, toval_now: 0 };
 
-    let Some(toval) = toval_for_timeout_ms(timeout_ms) else {
-        return Err(refuse(Refusal::Timeout, 0, 0));
+    let Some(s) = Started::of(cs_found, toval_found, timeout_ms, ext_reset, 0) else {
+        return Err(refuse(Refusal::Timeout, 0));
     };
     if cs_found & cs::CMD32EN != 0 {
         m.write32(base + CNT, UNLOCK);
@@ -204,21 +243,47 @@ pub fn arm(
             m16.write16(base + CNT, half);
         }
     }
-    let ulk_polls = wait_cs(m, base, cs::ULK, polls).map_err(|v| refuse(Refusal::Unlock, v, 0))?;
-    let want = cs_for(ext_reset);
-    m.write32(base + TOVAL, toval);
-    m.write32(base + CS, want);
+    let ulk_polls = wait_cs(m, base, cs::ULK, polls).map_err(|v| refuse(Refusal::Unlock, v))?;
+    m.write32(base + TOVAL, s.toval);
+    m.write32(base + CS, s.cs);
+    Ok(Started { ulk_polls, ..s })
+}
+
+/// One read of `CS`: whether `RCS` says the configuration [`start`] wrote
+/// took effect. Never waits, never refuses; any context.
+pub fn reconfigured(m: &impl Mmio, base: usize) -> bool {
+    m.read32(base + CS) & cs::RCS != 0
+}
+
+/// The second step: wait for `CS.RCS` (at most `polls` reads of `CS`; 1 is
+/// one look), refresh, and read `CS` and `TOVAL` back against what
+/// [`start`] wrote. On success the watchdog runs with exactly that timeout,
+/// counted from the refresh this made. Every refusal after the write comes
+/// from here: `RCS` not seen within the polls, `CS` or `TOVAL` read back
+/// other than written. A refusal leaves the block as it is; the caller
+/// resets the SoC. Any context.
+pub fn confirm(m: &impl Mmio, base: usize, s: &Started, polls: u32) -> Result<Armed, Refused> {
+    let refuse =
+        |why, cs_now, toval_now| Refused { why, cs_found: s.cs_found, toval_found: s.toval_found, cs_now, toval_now };
     let rcs_polls = wait_cs(m, base, cs::RCS, polls).map_err(|v| refuse(Refusal::Reconfig, v, 0))?;
     refresh(m, base);
     let cs_now = m.read32(base + CS);
-    if cs_now & !CS_STATUS != want {
+    if cs_now & !CS_STATUS != s.cs {
         return Err(refuse(Refusal::CsReadBack, cs_now, 0));
     }
     let toval_now = m.read32(base + TOVAL);
-    if toval_now != toval {
+    if toval_now != s.toval {
         return Err(refuse(Refusal::ToValReadBack, cs_now, toval_now));
     }
-    Ok(Armed { cs_found, toval_found, cs_now, toval_now, was_running: cs_found & cs::EN != 0, ulk_polls, rcs_polls })
+    Ok(Armed {
+        cs_found: s.cs_found,
+        toval_found: s.toval_found,
+        cs_now,
+        toval_now,
+        was_running: s.cs_found & cs::EN != 0,
+        ulk_polls: s.ulk_polls,
+        rcs_polls,
+    })
 }
 
 #[cfg(test)]
@@ -363,6 +428,93 @@ mod tests {
     /// Linux's CS for fsl,imx93-wdt with fsl,ext-reset-output, running:
     /// CMD32EN | PRES | CLK 1 | EN | INT | UPDATE | WAIT | STOP.
     const LINUX_CS: u32 = 0x2000 | 0x1000 | 0x0100 | 0x80 | 0x40 | 0x20 | 0x2 | 0x1;
+
+    /// The two steps back to back, each wait bounded by `polls`.
+    fn arm(
+        m: &Wdog32,
+        m16: &Wdog32,
+        base: usize,
+        timeout_ms: u32,
+        ext_reset: bool,
+        polls: u32,
+    ) -> Result<Armed, Refused> {
+        let s = start(m, m16, base, timeout_ms, ext_reset, polls)?;
+        confirm(m, base, &s, polls)
+    }
+
+    #[test]
+    fn start_writes_the_configuration_and_never_reads_rcs() {
+        // RCS would show only after 1000 reads: start returns after the CS
+        // write, with no read of CS after it.
+        let w = Wdog32 { ulk_after: 1, rcs_after: 1000, ..Wdog32::with(0x2100, 0x400) };
+        let s = start(&w, &w, BASE, 60_000, true, 100).expect("started");
+        let ops = w.ops();
+        assert_eq!(ops.last(), Some(&Op::W(CS, LINUX_CS)));
+        assert_eq!(&ops[ops.len() - 2], &Op::W(TOVAL, 7500));
+        assert!(ops.iter().all(|op| !matches!(op, Op::R(CS, v) if v & cs::RCS != 0)));
+        assert_eq!(s, Started { cs_found: 0x2100, toval_found: 0x400, cs: LINUX_CS, toval: 7500, ulk_polls: 1 });
+        assert_eq!(w.refreshes.get(), 0);
+    }
+
+    #[test]
+    fn the_one_look_says_not_yet_until_rcs_then_confirm_arms() {
+        let w = Wdog32 { rcs_after: 3, ..Wdog32::with(0x2900, 0x400) };
+        let s = start(&w, &w, BASE, 60_000, true, 100).expect("started");
+        let before = w.ops().len();
+        // three looks see RCS clear, each a single read of CS and nothing else
+        for _ in 0..3 {
+            assert!(!reconfigured(&w, BASE));
+        }
+        assert_eq!(w.ops().len(), before + 3);
+        assert!(w.ops()[before..].iter().all(|op| matches!(op, Op::R(CS, _))));
+        assert!(reconfigured(&w, BASE));
+        assert_eq!(w.refreshes.get(), 0);
+        let a = confirm(&w, BASE, &s, 1).expect("confirmed");
+        assert_eq!((a.cs_now & !CS_STATUS, a.toval_now, a.rcs_polls), (LINUX_CS, 7500, 0));
+        assert!(!a.was_running);
+        assert_eq!(w.refreshes.get(), 1);
+    }
+
+    #[test]
+    fn a_confirm_of_one_look_before_rcs_is_the_reconfig_refusal() {
+        let w = Wdog32 { rcs_after: 5, ..Wdog32::with(0x2900, 0x400) };
+        let s = start(&w, &w, BASE, 60_000, true, 100).expect("started");
+        let r = confirm(&w, BASE, &s, 1).unwrap_err();
+        assert_eq!((r.why, r.cs_found, r.toval_found), (Refusal::Reconfig, 0x2900, 0x400));
+        assert_eq!(w.refreshes.get(), 0);
+        // and the bounded confirm after it sees RCS
+        assert!(confirm(&w, BASE, &s, 10).is_ok());
+    }
+
+    #[test]
+    fn every_refusal_after_the_write_comes_from_confirm() {
+        // start succeeds for each fault the read-back is for; confirm refuses
+        let cases: [(Wdog32, Refusal); 4] = [
+            (Wdog32 { no_rcs: true, ..Wdog32::with(0x31e0, 3750) }, Refusal::Reconfig),
+            (Wdog32 { locked: true, rcs_after: 0, ..Wdog32::with(0x2180 | cs::RCS, 3750) }, Refusal::CsReadBack),
+            (Wdog32 { int_dropped: true, ..Wdog32::with(0x31e0, 3750) }, Refusal::CsReadBack),
+            (Wdog32 { toval_frozen: true, ..Wdog32::with(0x31e0, 3750) }, Refusal::ToValReadBack),
+        ];
+        for (w, why) in cases {
+            let s = start(&w, &w, BASE, 60_000, true, 5).unwrap_or_else(|r| panic!("{why:?}: start {r:?}"));
+            assert_eq!(confirm(&w, BASE, &s, 5).unwrap_err().why, why);
+        }
+        // the two refusals of start write no configuration
+        let w = Wdog32::with(0x31e0, 3750);
+        assert_eq!(start(&w, &w, BASE, 7, true, 5).unwrap_err().why, Refusal::Timeout);
+        let w = Wdog32 { no_ulk: true, ..Wdog32::with(0x31e0, 3750) };
+        assert_eq!(start(&w, &w, BASE, 60_000, true, 5).unwrap_err().why, Refusal::Unlock);
+        assert!(!w.ops().iter().any(|op| matches!(op, Op::W(TOVAL | CS, _))));
+    }
+
+    #[test]
+    fn started_of_is_what_start_writes() {
+        let w = Wdog32 { ulk_after: 2, ..Wdog32::with(0x2100, 0x400) };
+        let s = start(&w, &w, BASE, 60_000, true, 100).expect("started");
+        assert_eq!(Started::of(0x2100, 0x400, 60_000, true, 2), Some(s));
+        assert_eq!(Started::of(0x2100, 0x400, 60_001, true, 2), None);
+        assert_ne!(Started::of(0x2100, 0x400, 60_000, false, 2), Some(s));
+    }
 
     #[test]
     fn layout_is_the_drivers() {

@@ -5173,7 +5173,7 @@ zephyr_direct_images() {
     "-DBOOT_STAGE2_PAYLOAD=$v/ok-deflate-small.img" || return 1
   local s95
   s95=$(nm --defined-only build/zephyr-werror/imx95-boot-stage2/zephyr/zephyr.elf) || return 1
-  for s in bs2_payload_start bs2_count_run bs2_count_back yd_wdog32_arm verdin_imx95_reset; do
+  for s in bs2_payload_start bs2_count_run bs2_count_back yd_wdog32_start yd_wdog32_confirm verdin_imx95_reset; do
     grep -q " $s\$" <<<"$s95" || { echo "the Verdin iMX95 loader does not link $s"; return 1; }
   done
   grep -q '^CONFIG_SRAM_BASE_ADDRESS=0x90200000$' build/zephyr-werror/imx95-boot-stage2/zephyr/.config ||
@@ -5267,7 +5267,7 @@ zephyr_nanopc_t6_mali_image() {
 # yd_imx95_lvds_up linked, and no "no display yet" refusal); and WDOG3's
 # (driver/zephyr/lib/board/verdin_imx95/verdin_imx95_wdog.c): its armed line
 # and the board layer's "board: watchdog armed" once each, its arming entry
-# (ip::wdog32's yd_wdog32_arm) linked, and no "STUB:" line about the watchdog;
+# (ip::wdog32's yd_wdog32_start) linked, and no "STUB:" line about the watchdog;
 # and the record without a console (CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM,
 # verdin_imx95_record.c): its sink line once and the BBM store
 # (yd_imx95_bbm_record_store, soc::imx95::bbm) linked, the record
@@ -5303,8 +5303,8 @@ zephyr_verdin_imx95_triangle_image() {
   [ "${n:-0}" = 0 ] || { echo "zephyr.bin still carries a Mali or watchdog STUB line"; return 1; }
   n=$(strings -n 20 "$bin" | grep -c 'verdin_imx95: no display yet') || true
   [ "${n:-0}" = 0 ] || { echo "zephyr.bin still carries the no-display refusal"; return 1; }
-  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_arm$' ||
-    { echo "zephyr.elf does not link yd_wdog32_arm (WDOG3's arming)"; return 1; }
+  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_start$' ||
+    { echo "zephyr.elf does not link yd_wdog32_start (WDOG3's arming)"; return 1; }
   nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_bbm_record_store$' ||
     { echo "zephyr.elf does not link yd_imx95_bbm_record_store (the record's BBM sink)"; return 1; }
   nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_lvds_up$' ||
@@ -5318,7 +5318,7 @@ zephyr_verdin_imx95_triangle_image() {
 # the board is not in the farm. One row for all of them, so a new probe needs
 # no new row. imx95_fw embeds the CSF firmware ($1, made into the header as
 # the triangle row does). Each image carries the WDOG3 arming of the board
-# glue (yd_wdog32_arm linked, "board: watchdog armed" once) and its probe's
+# glue (yd_wdog32_start linked, "board: watchdog armed" once) and its probe's
 # verdict lines; imx95_wdog alone is built with the feeding off.
 zephyr_verdin_imx95_probe_images() {
   local d name n=0 dir bin c
@@ -5331,8 +5331,8 @@ zephyr_verdin_imx95_probe_images() {
     bin=$dir/zephyr/zephyr.bin
     zephyr_werror_image verdin_imx95/mimx9596/a55 "$d" "verdin_imx95-$name" ||
       { echo "verdin_imx95 probe $name did not build"; return 1; }
-    nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_arm$' ||
-      { echo "$name: zephyr.elf does not link yd_wdog32_arm (WDOG3's arming)"; return 1; }
+    nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_start$' ||
+      { echo "$name: zephyr.elf does not link yd_wdog32_start (WDOG3's arming)"; return 1; }
     c=$(strings -n 20 "$bin" | grep -cF 'board: watchdog armed') || true
     [ "$c" = 1 ] || { echo "$name: zephyr.bin carries 'board: watchdog armed' ${c:-0} times, not once"; return 1; }
     c=$(strings -n 8 "$bin" | grep -cE "^$name: (PASS|FAIL)") || true

@@ -312,13 +312,23 @@ int yd_imx_wdog_arm(uintptr_t wdog_base, uintptr_t ccm_base, uint32_t timeout_ms
 		    uint32_t ext_reset, struct yd_imx_wdog_arm *out);
 
 /* ---- NXP WDOG32 (ip::wdog32; the Verdin iMX95's verdin_imx95_wdog.c) -----
- * yd_wdog32_arm: one call at PRE_KERNEL_1, interrupts off: the WDOG32 at
- * base (the glue's mapping of WDOG3, 0x42490000) unlocked, written with
+ * yd_wdog32_start: one call at PRE_KERNEL_1, interrupts off: the WDOG32 at
+ * base (the glue's mapping of WDOG3, 0x42490000) unlocked and written with
  * Linux's CS for fsl,imx93-wdt (32-bit commands, LPO / 256 = 125 Hz,
- * UPDATE, WAIT, STOP; INT when ext_reset != 0) and EN, TOVAL for timeout_ms
- * (whole 8 ms ticks, 8 ms .. 524.28 s), refreshed and read back. polls
- * bounds each wait (ULK, RCS) in reads of CS. 0, -EIO when the WDOG32
- * refused (refusal says why), -EINVAL for a NULL out or base.
+ * UPDATE, WAIT, STOP; INT when ext_reset != 0) and EN, and TOVAL for
+ * timeout_ms (whole 8 ms ticks, 8 ms .. 524.28 s). polls bounds the ULK wait
+ * in reads of CS. It does not wait for CS.RCS: the configuration takes
+ * effect when the block sets it, on the 125 Hz clock. out gets what was
+ * found, flags and ulk_polls. 0, -EIO when the WDOG32 refused (refusal says
+ * why: the timeout or the unlock), -EINVAL for a NULL out or base.
+ * yd_wdog32_reconfigured: one read of CS: 1 when RCS is set, else 0. Any
+ * context.
+ * yd_wdog32_confirm: for the timeout_ms and ext_reset given to the start,
+ * with arm as the start left it: wait for RCS (polls reads of CS at most, 1
+ * is one look), refresh, read CS and TOVAL back; arm completed. 0, -EIO when
+ * the WDOG32 refused (RCS not seen, a read-back), -EINVAL for a NULL arm or
+ * base, an arm that holds a refusal, or a timeout the start refuses. Any
+ * context.
  * yd_wdog32_refresh: one write of the refresh word to CNT. Any context. */
 
 #define YD_WDOG32_WAS_RUNNING (1u << 0) /* CS.EN was set: an earlier stage started it */
@@ -332,17 +342,20 @@ int yd_imx_wdog_arm(uintptr_t wdog_base, uintptr_t ccm_base, uint32_t timeout_ms
 struct yd_wdog32_arm {
 	uint32_t cs_found;    /* CS as found, before any write */
 	uint32_t toval_found; /* TOVAL as found */
-	uint32_t cs_now;      /* CS read back (on a refusal: the read it is about) */
+	uint32_t cs_now;      /* CS read back by the confirm (on a refusal: the read it is about) */
 	uint32_t toval_now;   /* TOVAL read back (0 when not read) */
 	uint32_t flags;       /* YD_WDOG32_* */
 	uint32_t refusal;     /* 0 or YD_WDOG32_REFUSED_* */
-	uint32_t timeout_ms;  /* from the read-back TOVAL; 0 on a refusal */
-	uint32_t ulk_polls;   /* reads of CS that saw ULK still clear */
-	uint32_t rcs_polls;   /* reads of CS that saw RCS still clear */
+	uint32_t timeout_ms;  /* from the read-back TOVAL; 0 before the confirm and on a refusal */
+	uint32_t ulk_polls;   /* reads of CS that saw ULK still clear (the start) */
+	uint32_t rcs_polls;   /* reads of CS that saw RCS still clear (the confirm) */
 };
 
-int yd_wdog32_arm(uintptr_t base, uint32_t timeout_ms, uint32_t ext_reset, uint32_t polls,
-		  struct yd_wdog32_arm *out);
+int yd_wdog32_start(uintptr_t base, uint32_t timeout_ms, uint32_t ext_reset, uint32_t polls,
+		    struct yd_wdog32_arm *out);
+int yd_wdog32_reconfigured(uintptr_t base);
+int yd_wdog32_confirm(uintptr_t base, uint32_t timeout_ms, uint32_t ext_reset, uint32_t polls,
+		      struct yd_wdog32_arm *arm);
 void yd_wdog32_refresh(uintptr_t base);
 
 /* ---- The Verdin iMX95's record in the BBNSM GPR4..7 (soc::imx95::bbm,

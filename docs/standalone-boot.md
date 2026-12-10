@@ -820,12 +820,14 @@ The sources are U-Boot's `doc/board/toradex/verdin-imx95.rst` and
   layer; else 60 s).
 - The watchdog is **WDOG3**, the A55 non-secure agent's
   (`verdin_imx95_wdog.c` over the yakogl-drivers crate's `ip::wdog32`). The
-  image arms it first thing (`PRE_KERNEL_1` 0, before any other init hook)
-  for 60 s, with Linux's configuration for this module (`CS.INT` on, which
-  the System Manager's fault is), prints `verdin_imx95: WDOG3 armed: ...` and
-  `board: watchdog armed`, and a 1 s timer feeds it up to the lifetime and
-  while the board layer's alive window holds. A refusal resets through PSCI
-  at once; a PSCI reset that returns halts with interrupts off and WDOG3
+  image writes its configuration first thing (`PRE_KERNEL_1` 0, before any
+  other init hook) for 60 s, with Linux's configuration for this module
+  (`CS.INT` on, which the System Manager's fault is). The block takes it on
+  its 125 Hz clock tens of milliseconds later; from `POST_KERNEL` the image
+  looks for that (`CS.RCS`) without spinning, confirms it, prints
+  `verdin_imx95: WDOG3 armed: ...` and `board: watchdog armed`, and a 1 s
+  timer feeds it up to the lifetime and while the board layer's alive window
+  holds. A refusal resets through PSCI at once, from the look that finds it; a PSCI reset that returns halts with interrupts off and WDOG3
   bites. Its timeout is the System Manager's `FAULT_WDOG3` with
   `reaction=sys_reset`, which on Toradex's System Manager pulls `WDOG_ANY`
   to reset the PMIC: the whole board, System Manager included, boots again

@@ -56,8 +56,9 @@ FUNC_NORETURN void verdin_imx95_reset(const char *why)
 		       "board within %u ms\n",
 		       (long long)rc, verdin_imx95_wdog_timeout_ms());
 	} else {
-		printk("verdin_imx95: PSCI SYSTEM_RESET returned %lld: halted with WDOG3 not "
-		       "armed; only a power cycle ends this\n",
+		printk("verdin_imx95: PSCI SYSTEM_RESET returned %lld: halted with WDOG3's arming "
+		       "not confirmed; WDOG3 if its configuration took, else only a power cycle, "
+		       "ends this\n",
 		       (long long)rc);
 	}
 	for (;;) {
