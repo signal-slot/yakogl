@@ -59,7 +59,7 @@ The format decides the cause:
   `surf_out_dwords`, `src/pvr/backend.rs:1074-1080`.
 - Three such attachments are 6 dwords. That is past the pixel's 4 output
   registers, so `mrt_layout` places them at r0-1, r2-3 and tile buffer 0,
-  layout `(3,1)`, program `eot3_tb`: `src/pvr/mrt_layout.rs:196`, and
+  layout `(3,1)`, program `eot3_tb`: `src/core/gpu/pvr/mrt_layout.rs:196`, and
   `chain::target_layout` at `src/shaderc/online/powervr/chain.rs:1696-1721`.
 - R16F takes 1 dword per attachment: r0, r1, r2, with no spill and the
   plain three-target end-of-tile program. Those 12 cases pass on the same
@@ -131,7 +131,7 @@ attachments 0 and 1 correct.
 |---|---|
 | RG16F/RGB16F kept as RGBA16F | `src/gl/framebuffer.rs:849-859` |
 | 2 dwords per 16F attachment | `src/pvr/backend.rs:1074-1080` (`surf_out_dwords`) |
-| layout (3,1) -> `eot3_tb` | `src/pvr/mrt_layout.rs:196`; `src/shaderc/online/powervr/chain.rs:1696-1721` (`target_layout`), `:1191-1263` (tile-buffer shared registers, `TargetPlace::TileBuffer`) |
+| layout (3,1) -> `eot3_tb` | `src/core/gpu/pvr/mrt_layout.rs:196`; `src/shaderc/online/powervr/chain.rs:1696-1721` (`target_layout`), `:1191-1263` (tile-buffer shared registers, `TargetPlace::TileBuffer`) |
 | the fragment program's tile store | `src/shaderc/online/powervr/assemble.rs:991-1074` (`tiled_st_comp`, `TileStores`: `savmsk.vm`/`.icm`, `pck.cov`, `ushr`, `tstz`, `csel`, then per dword `add64_32` of `TILED_ST_COMP` and `st.tiled`), `:2468-2518` (placement, `Step::Tile`) |
 | tile-buffer address upload | `src/pvr/backend.rs` (the `tile_buffer_sh` DMA, pinned by `tests/pvr_f16_mrt_gl.rs:812-822`) |
 | tile buffers and the `eot_tb` programs | `driver/src/pvr_render.c:615-630` (`tile_buf`, `eot_tb_upload`), `driver/src/pvr_render.h:66-73` (`PVR_TILE_BUFFER_BYTES`: 16 x 16 x 16 partitions x 2 dwords, which matches `third_party/mesa-26.2.1/src/imagination/common/device_info/bxs-4-64.h:93-104`) |

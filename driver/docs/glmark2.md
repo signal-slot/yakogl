@@ -88,11 +88,11 @@ the results are in the run records):
 - GL_OES_mapbuffer is advertised and `glMapBufferOES` exists; without it
   `buffer:...update-method=map` (2 of 33 entries) is "Unsupported".
 - GL_OES_depth_texture is advertised with `REPORT_ES2` on every GPU
-  (`DEPTH_TEXTURE_EXTENSIONS`, `src/gl/state.rs`); without it shadow and
+  (`DEPTH_TEXTURE_EXTENSIONS`, `src/core/gl_extensions.rs`); without it shadow and
   refract (2 of 33) are "Unsupported". glmark2's shadow also needs a
   depth-only framebuffer on the V3D (`DRAWS_WITHOUT_COLOUR`, gl_test case 177).
 - terrain needs vertex texture units. YakoGL reports 16
-  (`GLES_VS_TEX_UNITS` in `src/backend.rs`, 16 on the GC7000 too; the
+  (`GLES_VS_TEX_UNITS` in `src/core/backend.rs`, 16 on the GC7000 too; the
   `gc_debug_vs_units16` switch that selected 8 is gone).
 
 ### The score

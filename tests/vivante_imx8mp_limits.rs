@@ -14,7 +14,7 @@
 //!
 //! Each value cites the line that decides it. Most of them are GL-core
 //! constants chosen per GPU by `cfg(feature = "gpu-vivante")` in src/gl and
-//! src/backend.rs, not src/vivante: those are the ones a chip profile would
+//! src/core/backend.rs, not src/vivante: those are the ones a chip profile would
 //! have to take over to move them. The back end's own table
 //! (`vivante::backend::yakogl_backend_vivante`) and flags are pinned below
 //! as well.
@@ -437,7 +437,7 @@ fn the_vivante_table_and_flags_are_pinned() {
         gc::GC_INTEGER_RT_FORMATS,
         ((1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1) & !gc::GC_INT_RT_128BPP
     );
-    /* the GL-core constants of this build (src/gl/context.rs, src/backend.rs) */
+    /* the GL-core constants of this build (src/gl/context.rs, src/core/backend.rs) */
     assert_eq!(DRAW_TARGETS, 3);
     assert_eq!(GLES_VS_TEX_UNITS, 16);
     assert_eq!(yakogl::gl::context::MAX_VARYING_VECTORS, 15);

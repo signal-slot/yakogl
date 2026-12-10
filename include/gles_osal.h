@@ -32,7 +32,7 @@ extern "C" {
 #endif
 
 /* The longest line the core hands log(), NUL included (glog! in
- * src/osal/mod.rs formats into a buffer of this size; a test there pins the
+ * src/core/osal/mod.rs formats into a buffer of this size; a test there pins the
  * two to each other). */
 #define OSAL_LOG_LINE_MAX 256
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The V3D 7.1 table's glue: the GL core's resolved draw ([`GlesDraw`],
-//! src/backend.rs) into fill71's inputs ([`fill71::Framebuffer`]'s parts,
+//! src/core/backend.rs) into fill71's inputs ([`fill71::Framebuffer`]'s parts,
 //! [`fill71::ClearReq`], [`fill71::DrawIn`], [`fill71::Op`]), or a named
 //! [`Refusal`] (roadmap P9; the Pi 5's V3D 7.1.10; docs/notes/v3d71-gl-table.md).
 //!
@@ -15,7 +15,7 @@
 //!
 //! The input is the GL core's own [`GlesDraw`], read through
 //! `crate::backend` (plain `#[repr(C)]` data; only its value fields are read,
-//! never a pointer it holds). In the library that is src/backend.rs itself.
+//! never a pointer it holds). In the library that is src/core/backend.rs itself.
 //! A host test reaches the same definitions the way every other test does,
 //! through the library crate: its crate root has
 //! `mod backend { pub use yakogl::backend::*; }` (tests/v3d71_glue.rs), so
@@ -296,7 +296,7 @@ pub fn clear(d: &GlesDraw) -> Option<fill71::ClearReq> {
     }
     let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
     let every = ((1u32 << n) - 1) as u8;
-    /* 0 is "not given" for each of the three masks (src/backend.rs) */
+    /* 0 is "not given" for each of the three masks (src/core/backend.rs) */
     let stencil_mask = if d.clear_stencil_write_mask != 0 { d.clear_stencil_write_mask } else { d.stencil_write_mask };
     Some(fill71::ClearReq {
         color: d.do_clear.then_some(d.clear_rgba),

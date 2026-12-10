@@ -12,7 +12,7 @@ limits that sit below the ES 3.0 minimum.
 
 ## 1. What is reported and what ES 3.0 asks
 
-`MAX_VARYING_VECTORS` is a per-GPU constant (`src/gl/context.rs:149-159` for
+`MAX_VARYING_VECTORS` is a per-GPU constant (`src/core/gl_limits.rs` for
 the V3D and Mali first cut, `src/gl/context.rs:125-146` for the PowerVR, 15 outside `report-es2`).
 The three component limits are derived from it (`src/gl/context.rs:193-194`);
 `MAX_VARYING_COMPONENTS` is read from the same constant in
@@ -20,7 +20,7 @@ The three component limits are derived from it (`src/gl/context.rs:193-194`);
 
 | query | V3D, Mali | PowerVR | GC7000UL | ES 3.0 |
 |---|---|---|---|---|
-| `MAX_VARYING_VECTORS` | 8 | 15 | 15 (`src/gl/context.rs:119-122`) | 15 |
+| `MAX_VARYING_VECTORS` | 8 | 15 | 15 (`src/core/gl_limits.rs`) | 15 |
 | `MAX_VARYING_COMPONENTS` | 32 | 60 | 60 | 60 |
 | `MAX_FRAGMENT_INPUT_COMPONENTS` | 32 | 60 | 60 | 60 |
 | `MAX_VERTEX_OUTPUT_COMPONENTS` | 32 | 60 | 60 | 64 |

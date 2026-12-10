@@ -4,7 +4,7 @@
 //! `gl_PointSize` compiles and links, on the host (item pvr-vout64-test).
 //!
 //! The PowerVR answers GL_MAX_VERTEX_OUTPUT_COMPONENTS 64, ES 3.0's
-//! minimum (src/gl/context.rs MAX_VERTEX_OUTPUT_COMPONENTS; it answered
+//! minimum (src/core/gl_limits.rs MAX_VERTEX_OUTPUT_COMPONENTS; it answered
 //! 60, `MAX_VARYING_VECTORS * 4`, which failed
 //! dEQP-GLES3.functional.implementation_limits.max_vertex_output_components).
 //! tests/es3_pvr_vout64.rs pins the query and draws sixteen outputs, fifteen

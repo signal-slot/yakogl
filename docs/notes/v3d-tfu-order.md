@@ -74,7 +74,7 @@ on the TFU rule is dated 2026-09-26.
 
 ## 2. What the OSAL offers to wait, or to order
 
-`include/gles_osal.h:100`..`110`, `src/osal/mod.rs`:
+`include/gles_osal.h:100`..`110`, `src/core/osal/mod.rs`:
 
 | call | meaning |
 |---|---|
@@ -145,7 +145,7 @@ stays as it is: no TFU beside a render (the OSAL starts it only after FRDONE
 has been seen), so the order rule of `zephyr_v3d.c:1190` is kept. What
 changes is **who** waits and **when**: nobody on the CPU at the call.
 
-### OSAL (`src/osal/zephyr_v3d.c`, `src/osal/linux.c`, `src/osal/mod.rs`, `src/osal/osal_internal.h`)
+### OSAL (`src/osal/zephyr_v3d.c`, `src/osal/linux.c`, `src/core/osal/mod.rs`, `src/osal/osal_internal.h`)
 
 1. A new query `OSAL_QUERY_V3D_TFU_QUEUE` (next free number `17`: 15 and 16 are the Mali queries, `osal_internal.h:129-130`;
    mirror in `mod.rs` and `osal_internal.h`), in/out a struct equal to

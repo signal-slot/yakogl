@@ -4626,7 +4626,7 @@ for the CPU's own reads.
   samples that level whatever its filters); a level above 0 or a chain
   resolves. The PowerVR and the GC7000 keep the resolve (their texture
   units are not known to read their depth layouts); the question is not a
-  table entry but a facade in `src/backend.rs`, as `DEPTH_ONLY_TARGETS` and
+  table entry but a facade in `src/core/backend.rs`, as `DEPTH_ONLY_TARGETS` and
   `narrow_la_texels` are, answered only while the V3D's table is the one
   installed (the GL suite runs on a mock table on every GPU build).
 

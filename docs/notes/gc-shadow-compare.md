@@ -6,7 +6,7 @@
 
 Design note of plan #310, item gc-sampler-note (part 2; part 1 is
 `gc-texture-swizzle-wrap.md`). `GlesTextureBind::compare_op`
-(`src/backend.rs:895`) carries a shadow look-up's compare function from the GL
+(`src/core/backend.rs:895`) carries a shadow look-up's compare function from the GL
 core, and nothing in `src/vivante` reads it; the GC7000 compiler refuses every
 `sampler*Shadow` look-up by name. This note answers where Mesa compares
 (texture engine or shader), what `src/vivante` does today (with a local
@@ -325,7 +325,7 @@ there). Logs were kept outside the working tree (the task's `$TMPDIR`,
 `host/run-<filter>/`, with each chunk's `.qpa`). The case lists are the union
 of `android/cts/main/gles3-main-*.txt` of that checkout. The main tip at the
 time of writing, `68e7e129`, differs from `1949cd0c` in no file of
-`src/vivante`, `src/shaderc`, `src/backend.rs`, `src/gl/draw.rs` or
+`src/vivante`, `src/shaderc`, `src/core/backend.rs`, `src/gl/draw.rs` or
 `tests/gc_npot_repeat.rs` (`git diff --stat` empty), so every line cited here
 holds there too.
 

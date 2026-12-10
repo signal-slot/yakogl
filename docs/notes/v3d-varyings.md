@@ -11,7 +11,7 @@ that relies on this design cites this note.
 
 ## What is reported now, and what the ES 3.0 spec wants
 
-`src/gl/context.rs:149-159` gives the V3D `MAX_VARYING_VECTORS` 8 (a first
+`src/core/gl_limits.rs` gives the V3D `MAX_VARYING_VECTORS` 8 (a first
 cut, "raised with the board run"). `context.rs:188-194` derives
 `MAX_VERTEX_OUTPUT_COMPONENTS` and `MAX_FRAGMENT_INPUT_COMPONENTS` as
 `MAX_VARYING_VECTORS * 4`, and `state.rs:1254-1256` answers

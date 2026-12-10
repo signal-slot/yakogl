@@ -133,7 +133,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
 }
 
 /// The capability flags of one GPU's back end table, the ones the GL core
-/// reads (`backend::*` in src/backend.rs); the stand-in takes them and the
+/// reads (`backend::*` in src/core/backend.rs); the stand-in takes them and the
 /// hooks of a back end that holds nothing.
 struct Caps {
     native_attrib_formats: u32,

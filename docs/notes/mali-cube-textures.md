@@ -309,7 +309,7 @@ With `native_layered_textures: false` (`src/mali/backend.rs:2470`) the core
 hands the whole stack as one 2D image: `type_ = GLES_TEXTYPE_CUBE`,
 `layers = 6`, `width` a face's, **`height = 6 * face height`**, `stride_texels`
 the level pitch, `bytes` the stack
-(`src/gl/draw.rs:3795-3830`, `src/backend.rs:764-792`). So the face height is
+(`src/gl/draw.rs:3795-3830`, `src/core/backend.rs:764-792`). So the face height is
 `height / layers`. The alternative, `native_layered_textures: true` (the
 GC7000's: `height` is a face's), also changes `npot_mip_chains`
 (`src/gl/texture.rs:1036-1038`) and the 3D layout (`src/gl/texture.rs:1240`),

@@ -173,7 +173,7 @@ GM2_WRITE=0 GM2_PERF=1 GM2_FRAMES=20 GM2_ENTRIES='^(terrain|shadow|refract)$' \
   by the wall column. The runs go one at a time
   (`GM2_JOBS` defaults to 1), so they do not share the CPU.
 * The draw steps. The library times the steps of each draw itself
-  (`src/draw_steps.rs`: `GlProgram` .. `GlState` in the GL core, `Gc*` in the
+  (`src/core/draw_steps.rs`: `GlProgram` .. `GlState` in the GL core, `Gc*` in the
   GC7000 back end) and hands them to the OSAL, which on the host
   (`src/osal/linux.c`, every back end) adds them up and answers the clock the
   laps read. With `GM2_PROFILE=1`, `shim.c` prints one line a run, the totals
@@ -366,7 +366,7 @@ entry, from an empty carve-out.
   `no-shader-table`) on `osal-linux`, plus `report-es2`. linux.c answers the
   PowerVR's contract on such a build, so `shim.c`, compiled with `GM2_MALI`
   for this GPU only, puts a table in front of it with what
-  `src/osal/mali.rs` asks of an OSAL, as `src/mali/backend_tests.rs`'s mock
+  `src/core/osal/mali.rs` asks of an OSAL, as `src/mali/backend_tests.rs`'s mock
   answers it: `OSAL_QUERY_MALI_GPU` with the T6's counts (GPU_ID
   0xa8670005, 96 command-stream registers, 4 of them the kernel's),
   `OSAL_QUERY_MALI_TILER_HEAP` with a context page and one 2 MiB chunk of

@@ -5,7 +5,7 @@
 # mp2-deqp-gles2.txt: "<case or group.*>", a TAB, the reason. Every line has a
 # reason; tools/cts/mp2-deqp-list-check.sh enforces it.
 #
-# Limits (src/vivante/profile.rs, GCNANOULTRA31_VIP2_ST against the
+# Limits (src/core/gpu/vivante/profile.rs, GCNANOULTRA31_VIP2_ST against the
 # i.MX8MP's GC7000UL_IMX8MP): instructions 512, temp registers 64, constants
 # 320, varyings 16, streams 16, non_power_of_two and the line width range
 # [1, 16] are the same on both parts, so no shader, texture, varying or

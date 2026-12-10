@@ -43,7 +43,7 @@
  *                      update() to its last; 0 when the scene had one frame).
  *   the draw steps     after it, one "glmark2-steps:" line: the mean
  *                      microseconds per frame of each step the library times
- *                      inside a draw (src/draw_steps.rs, totalled by the
+ *                      inside a draw (src/core/draw_steps.rs, totalled by the
  *                      OSAL: osal_draw_stats), over the scene's frames;
  *                      "absent" when no draw reported any. The GL-call time
  *                      outside them (the backend's own draw, uploads,
@@ -1474,11 +1474,11 @@ private:
         printk("glmark2-picture: %s: %s\n", label().c_str(), text);
     }
 
-    /* The library's draw steps over the scene's frames (src/draw_steps.rs
+    /* The library's draw steps over the scene's frames (src/core/draw_steps.rs
      * Step order; the GC7000's own steps are 0 on the other GPUs). */
     void print_steps()
     {
-        static_assert(OSAL_DRAW_STEPS == 12u, "a name for each step of src/draw_steps.rs");
+        static_assert(OSAL_DRAW_STEPS == 12u, "a name for each step of src/core/draw_steps.rs");
         static const char *const name[OSAL_DRAW_STEPS] = {
             "program", "uniforms", "attribs", "textures", "state", "gc rest",
             "gc ds", "gc tiled copy", "gc frame", "gc uniforms", "gc vertex", "gc emit",

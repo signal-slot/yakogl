@@ -79,7 +79,7 @@ and no colour mask. It is a plain `u32` built only from what
 | target | per-target key | output registers |
 |---|---|---|
 | integer layout `rt` (any of the 19 integer formats) | `shc_blend_key_int_rt(rt)` (no mask bits) | `rt.dwords()`: 1, 2 or 4 |
-| RGBA8 class (every colour format that is neither integer nor sRGB and that `gles_surf_rt_class`, `src/backend.rs:608-616`, maps to `SHC_RT_RGBA8`: the 8-bit and packed unorm formats) | `shc_blend_key_rt(SHC_RT_RGBA8)` = `0x0000_0000` | 1 |
+| RGBA8 class (every colour format that is neither integer nor sRGB and that `gles_surf_rt_class`, `src/core/backend.rs:608-616`, maps to `SHC_RT_RGBA8`: the 8-bit and packed unorm formats) | `shc_blend_key_rt(SHC_RT_RGBA8)` = `0x0000_0000` | 1 |
 | RGBA16F | `shc_blend_key_rt(SHC_RT_F16X4)` = `0x4000_0000` | 2 |
 | R16F | `shc_blend_key_rt(SHC_RT_F16)` = `0x8000_0000` | 1 |
 | R32F | `shc_blend_key_rt(SHC_RT_F32)` = `0xC000_0000` | 1 |
@@ -214,7 +214,7 @@ keep their keys, their programs and their back-end paths. A draw with a
 constructor takes a dense list) and keeps its old key; the back end
 refuses it by name (section 5).
 
-### 2.5 The API in `src/target_key.rs` (item `design-key`, merged)
+### 2.5 The API in `src/core/target_key.rs` (item `design-key`, merged)
 
 The API is a module of its own (`pub mod target_key`, `src/lib.rs`), so that
 the key does not wait on `src/shaderc/mod.rs`. The signatures below are the
@@ -287,18 +287,18 @@ stays the design for blended or masked draws of several targets
 The text below is the earlier design, kept for that half.
 
 State on the integration tip: the 64-bit multi key and its decoder exist
-(`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/target_key.rs:325,347`,
+(`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/core/target_key.rs:325,347`,
 item `blend-key-multi`, no ABI yet), but no draw uses them. The four-target
 framework (the knob, `PVR_RENDER_MAX_RT` 4, the fourth PBE state, four-output
 EOT, the output-register layout) is described in
 [mrt4-v3d-pvr.md](mrt4-v3d-pvr.md) section 2. Below, "today" is the tip:
 no mixed key reaches four targets: `SHC_MIXED_MAX_TARGETS` is 3
-(`src/target_key.rs:18`) and `shc_blend_key_mixed` returns `None` past it
+(`src/core/target_key.rs:18`) and `shc_blend_key_mixed` returns `None` past it
 (`:118-121`). The 32-bit key has no room for a fourth slot: slot 3 at
 [25:29] would hit the tag, and [26:31] must stay zero for the tag
 argument of section 2.3 (its closing sentence, "a slot 3 fits at
 [26:30]", does not hold with the tag at bit 25). The back end refuses
-the draw by name (`REFUSE_MIX_TARGETS`, `src/pvr/target_keys.rs:18-19`,
+the draw by name (`REFUSE_MIX_TARGETS`, `src/core/gpu/pvr/target_keys.rs:18-19`,
 raised at `:56-58`) and the GL core gives no key (`src/gl/target_keys.rs:42-44`).
 This section is the design that lifts that, and the draws it still
 refuses. It is the blend-free half only: `docs/notes/pvr-blend-multi.md`
@@ -310,7 +310,7 @@ sRGB slots stay refused (`srgb-mix-note` owns them).
 #### 2.6.1 The slot encoding
 
 The four-target mixed key is the 64-bit multi key (`blend-key-multi`
-builds it in `src/target_key.rs`):
+builds it in `src/core/target_key.rs`):
 
 | bits | holds |
 |---|---|
@@ -329,7 +329,7 @@ layout, and not all the same one (one layout everywhere keeps the
 `shc_blend_key_int_rt` key). A `GL_NONE` gap would be a zero code in the
 multi key's grammar, but this design does not use it: the GL core builds
 no key for a gap (`src/gl/target_keys.rs:39-41`) and the back end refuses
-it (`REFUSE_GL_NONE`, `src/pvr/target_keys.rs:50-52`); `pvr-r09` owns
+it (`REFUSE_GL_NONE`, `src/core/gpu/pvr/target_keys.rs:50-52`); `pvr-r09` owns
 gaps.
 
 Worked values, computed from the formula (the constructor's tests pin
@@ -360,7 +360,7 @@ slot code = (key >> (10 + 5 i)) & 0x1f        (3-slot key)
           = (key >> (26 + 9 i)) & 0x1ff, then >> 5 must be 0 (multi key)
 ```
 
-`slot_key` (`src/target_key.rs:43-58`) turns either code into the
+`slot_key` (`src/core/target_key.rs:43-58`) turns either code into the
 per-target key. In code `shc_mixed_out_layout` (`:90`) takes a four-long
 list (its array and `SHC_MIXED_MAX_TARGETS` widen to 4) while
 `shc_blend_key_mixed` (`:118`) keeps a limit of 3 of its own, so a
@@ -371,9 +371,9 @@ bit 63 (its `key >> 26 != 0` test at `:149` already does).
 #### 2.6.3 The four-register budget
 
 A pixel has four 32-bit output registers (`mrt_layout::OUTPUT_REGS`,
-`register_layout`, `src/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
+`register_layout`, `src/core/gpu/pvr/mrt_layout.rs`; mrt4-v3d-pvr.md section 2.3).
 `register_layout` and section 3's rule (`shc_mixed_out_layout`,
-`src/target_key.rs:283`) take a target's dwords in draw-buffer order, put
+`src/core/target_key.rs:283`) take a target's dwords in draw-buffer order, put
 one of two or more dwords on an even register, refuse one that ends past
 register 3, and never back-fill. So four RGBA8-class targets (one dword
 each) fit in registers 0-3, and a wider format takes a pair (RGBA16F, RG32,
@@ -431,7 +431,7 @@ completes.
 GL_FRAMEBUFFER_UNSUPPORTED: it spills, as lists of two and three already
 did. The pieces:
 
-- **The key** (`src/target_key.rs`): `spill_has_program` admits four
+- **The key** (`src/core/target_key.rs`): `spill_has_program` admits four
   targets with the last one, two or three spilled (`eot4_tb`, `eot4_tb2`,
   `eot4_tb3`, all captured), so `shc_mixed_layout` gives such a list a
   layout and `shc_blend_key_mixed` a key. The key itself is unchanged: the
@@ -449,7 +449,7 @@ did. The pieces:
   targets), a list with a format no per-target key carries (RGBA32F,
   RG32F, R11F_G11F_B10F beside others), and a GL_NONE gap before the
   fourth written slot.
-- **The back end** (`src/pvr/backend.rs`, `src/pvr/target_keys.rs`): no
+- **The back end** (`src/pvr/backend.rs`, `src/core/gpu/pvr/target_keys.rs`): no
   new emit code. `draw_target_keys` / `draw_mixed_key` now give the list
   its key, `int_targets_drawn` accepts the draw under a record whose
   `num_outputs` and `num_tile_buffers` are the layout's, the program
@@ -497,11 +497,11 @@ cleared". See also `docs/notes/pvr-mrt4-budget.md`.
 
 | change | where | owner |
 |---|---|---|
-| the multi constructor and decoder (`shc_blend_key_multi`, `shc_blend_key_multi_slots`); `shc_mixed_out_layout` and `shc_blend_key_mixed_targets` over four slots | `src/target_key.rs:18,90,118,148` | item `blend-key-multi` (plan #368) |
+| the multi constructor and decoder (`shc_blend_key_multi`, `shc_blend_key_multi_slots`); `shc_mixed_out_layout` and `shc_blend_key_mixed_targets` over four slots | `src/core/target_key.rs:18,90,118,148` | item `blend-key-multi` (plan #368) |
 | `ShcShader::blend_key_hi`, `blend_variant` taking a `u64` key, the program cache key and `ProgFsVariant::blend_key`, the ABI pins | `src/abi_layout.rs`, `src/abi_layout_check.c`, `include/gles_shaderc.h` (`pvr-blend-multi.md` 3.4) | item B of `pvr-blend-multi.md`; its `src/gl/draw.rs` parts are #361's |
 | key construction: `draw_target_keys` admits a fourth present slot (`n == SHC_MIXED_MAX_TARGETS` returns `None` at `:42-44`); `draw_mixed_key` returns a `u64`, the multi key for four targets and the 3-slot value zero-extended otherwise | `src/gl/target_keys.rs:19-61` | #361 (target keys) |
 | `current_blend_key` returns `u64`; its mixed early return takes the wider key (`several_targets`, `:1439`) | `src/gl/draw.rs:1450,1459-1466` | #361 |
-| `draw_target_keys` stops refusing a fourth target and keeps the register refusal (`REFUSE_MIX_TARGETS` then has no user: delete it); `draw_mixed_key` returns the 64-bit key; `int_targets_drawn` compares both halves of the key (`fs.blend_key == key` at `:6743`; `mix_clear_refused` at `:6719` already takes `PVR_BACKEND_MAX_RT`) | `src/pvr/target_keys.rs:42-76`, `src/pvr/backend.rs:6694-6747` | #350 / #325 (`src/pvr/**`) |
+| `draw_target_keys` stops refusing a fourth target and keeps the register refusal (`REFUSE_MIX_TARGETS` then has no user: delete it); `draw_mixed_key` returns the 64-bit key; `int_targets_drawn` compares both halves of the key (`fs.blend_key == key` at `:6743`; `mix_clear_refused` at `:6719` already takes `PVR_BACKEND_MAX_RT`) | `src/core/gpu/pvr/target_keys.rs:42-76`, `src/pvr/backend.rs:6694-6747` | #350 / #325 (`src/pvr/**`) |
 | the log arm of `REFUSE_MIX_TARGETS` goes with the constant; four-target EOT, PBE state and `eot_pairs` already exist (`pvr-backend`) | `src/pvr/backend.rs:6833-6845` (arm at `:6838`) | #350 / #325 |
 | the online compiler: `mixed_key_targets` decodes through the multi decoder; `build_fragment_for` and `compile_fragment_for` take the wider key and test for a multi key **before** decoding a blend (a multi key's low half is zero, so `Blend::from_key` would see "no blend" and drop the slots); the record keeps both halves | `src/shaderc/online/powervr/chain.rs:527-538,546-557,2019-2035` | `pvr-blend-builder` (plan #368) for the key; `src/pvr/**` readers #350 / #325 |
 | `replace_class` recognises only the one-class replace key, so a multi key never reaches it; `MAX_PACK_TARGETS` is already `GLES_MAX_TARGETS` (4); `target_layout` already lays four one-dword targets at registers 0-3 | `chain.rs:587,628,1380,1470,2147` | unchanged |
@@ -522,9 +522,9 @@ Packing is unchanged: `TargetPack::Int` or `TargetPack::Class` per slot
   flip. Its header already sweeps one- to four-target lists against
   `mrt_layout`; it gains the four-slot encoder and the "only
   `(1, 1, 1, 1)` fits" assertion, written from this section.
-- `src/pvr/target_keys.rs` tests pin `REFUSE_MIX_TARGETS` for four targets
+- `src/core/gpu/pvr/target_keys.rs` tests pin `REFUSE_MIX_TARGETS` for four targets
   (`:151-152`): rewritten to the multi key or the four-register refusal.
-- `src/target_key.rs` tests: the two worked values of 2.6.1; the round
+- `src/core/target_key.rs` tests: the two worked values of 2.6.1; the round
   trip of every four-target list over the one-dword classes; `None` for a
   list with a wider class, with no integer, or with one layout
   everywhere; a 3-slot key and a multi key never decoding as each other.
@@ -720,7 +720,7 @@ format to class and layout map both sides read.
 
 ## 5. The back end (item `pvr-accept`)
 
-Merged: `src/pvr/target_keys.rs` (`pub mod target_keys`, `src/pvr/mod.rs`),
+Merged: `src/core/gpu/pvr/target_keys.rs` (`pub mod target_keys`, `src/pvr/mod.rs`),
 the refusal lines and the per-draw key list, not yet called by
 `pvr_backend_draw`:
 
@@ -807,7 +807,7 @@ Run each with the feature set in its header; for all of these it is
 
 | file | holds |
 |---|---|
-| `src/target_key.rs` `tests` | the keys and layouts of sections 2.2 and 3 through the functions of section 2.5 |
+| `src/core/target_key.rs` `tests` | the keys and layouts of sections 2.2 and 3 through the functions of section 2.5 |
 | `tests/pvr_mixed_key_spec.rs` | an independent model of sections 2.1-2.3 and 3, checked against the worked keys, `pvr::mrt_layout::layout` and the existing key shapes (it checks the model, not the real functions) |
 | `tests/pvr_mrt_layout_mesa.rs` | `mrt_layout::layout` against a port of Mesa's allocator: equal starts wherever both fit, the differences pinned (section 3: no back-filling) |
 | `tests/pvr_pbe_mixed_words.rs` | PBE STATE_WORD1 of the three mixes (RGBA8 + R32UI, RGBA8 + RG32UI, RGBA16F + R32UI + RGBA8) through csbgen against Mesa's field values |
@@ -820,7 +820,7 @@ Run each with the feature set in its header; for all of these it is
 
 ### 6.2 Pending
 
-- **`src/target_key.rs` `tests`** (`design-key`, merged): the four worked keys
+- **`src/core/target_key.rs` `tests`** (`design-key`, merged): the four worked keys
   of section 2.2; the round trip; `None` for one target, for no integer
   target, for one layout everywhere, for a gap, for an invalid per-target
   key (a masked integer key, a blend key, the sRGB class), for a list past

@@ -152,7 +152,7 @@ attachment being drawn) is already undefined behaviour in GL.
 ## (3) The hardware-target count
 
 A GL framebuffer holds up to `GLES_MAX_TARGETS` = 4 attachments
-(`src/backend.rs:746`), and a 128-bit one takes two hardware targets, so a
+(`src/core/backend.rs:746`), and a 128-bit one takes two hardware targets, so a
 draw has up to 8 (four attachments, all 128-bit; Mesa asserts the same,
 `etnaviv_state.c:150`, and reports 4 attachments, `etnaviv_screen.c:299-304`).
 Today's code stops at 4 in three places, each separate:
@@ -189,7 +189,7 @@ measurement of this core).
 **Colour mask.** Plane 0 takes the user's R,G bits; plane 1 takes
 `(mask >> 2) & 3`, i.e. B,A in the plane's R,G lanes
 (`etnaviv_blend.c:153-163`, via `companion_src`; full-overwrite recomputed from
-the shifted mask). Ours: `GlesDraw::color_mask` (`src/backend.rs:1172`) is
+the shifted mask). Ours: `GlesDraw::color_mask` (`src/core/backend.rs:1172`) is
 one 4-bit mask per draw today; the plane target's mask is derived at
 programming time from the source attachment's mask, so the `GlesDraw` stays
 unchanged. Note the pass above also masks by the store's write mask
@@ -216,7 +216,7 @@ and a PE-to-RA stall between (`etnaviv_rs.c:399-419`), or two BLT clears
 (`etnaviv_blt.c:452-465`). Ours: `clear_takes` (`src/vivante/backend.rs:495`)
 and `GlesDraw::clear_target_mask` choose which targets a clear covers
 (bit `n` = target `n`, GL core has applied `out_shift`); `clear_color_mask`
-(`src/backend.rs:1199`) is the clear's own channel mask. A clear is a draw
+(`src/core/backend.rs:1199`) is the clear's own channel mask. A clear is a draw
 of the clear quad with the colour in the target's output; with a 128-bit
 target the clear shader has no variant, so the clear **must** take the plane
 route as a clear of two targets: the same value split `(r,g)` / `(b,a)` into
@@ -294,7 +294,7 @@ connected keeps overlapping files apart, so a later item reads it again.
 | `src/vivante/shader.rs` | #328 | `PS_OUTPUT_REG` second word, `RT_COUNT`, output mode |
 | `src/vivante/wide_target.rs` | gc-rt128-planes (#335) | the shadow's split and join |
 | `src/gl/draw.rs` | no plan named; `wide128_select` was the 313 file | the render key, the cache field, `refuse_undrawable_targets` |
-| `src/backend.rs` | #328, gc-flip-* items | `rt_format_drawable`, `DRAW_TARGETS` (stays 3) |
+| `src/core/backend.rs` | #328, gc-flip-* items | `rt_format_drawable`, `DRAW_TARGETS` (stays 3) |
 | `tests/es3_int_rt_gc.rs` | not listed; the other `tests/**` are gc-flip-survey's | the flip test |
 | `docs/es3/int-rt-gc.md` | gc-docs (#335) | the line "no plane path" |
 | `docs/notes/gc-128bit-render-targets.md` | gc-rt128-planes | not touched here |

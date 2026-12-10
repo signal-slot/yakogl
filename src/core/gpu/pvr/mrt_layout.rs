@@ -283,7 +283,7 @@ mod tests {
     /// The `capture_usc` arguments of `name` in usc_blobs.txt: the emit
     /// count and the mask of emits read from tile buffers.
     fn capture(name: &str) -> (u8, u8) {
-        let list = include_str!("../../tools/pco_shc/usc_blobs.txt");
+        let list = include_str!("../../../../tools/pco_shc/usc_blobs.txt");
         let line = list
             .lines()
             .find(|l| l.split(" | ").next() == Some(name))

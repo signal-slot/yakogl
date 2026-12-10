@@ -206,7 +206,7 @@ of those that are busy: equal to `app_addr_shown`, `app_addr_unsure` or
    n)` as the last op of `struct osal_ops` (`include/gles_osal.h`, with its
    comment beside `present`: "which of these buffers the display may still
    scan; NULL: `present` waits, or the display does not scan them, and the
-   library rotates its buffers as before"), `OsalOps` in `src/osal/mod.rs`
+   library rotates its buffers as before"), `OsalOps` in `src/core/osal/mod.rs`
    (`has_display_busy()` and `display_busy(&[u64]) -> u32`, beside
    `has_present`), and the offset pin in `src/abi_layout.rs` and
    `src/abi_layout_check.c`. `src/osal/zephyr.c` supplies it over the board

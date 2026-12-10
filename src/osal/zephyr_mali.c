@@ -31,7 +31,7 @@
  *   map_phys    -> yd_t6_osal_map_phys: a range inside the carve-out, where
  *                  it is; -ENOTSUP for any other
  *   submit      -> yd_t6_osal_submit: the struct osal_mali_kick's stream as
- *                  one job on the ring (src/osal/mali.rs)
+ *                  one job on the ring (src/core/osal/mali.rs)
  *   wait        -> yd_t6_osal_wait: the sync object; panthor's 5 s job
  *                  timeout for a negative or longer timeout
  *   completed   -> yd_t6_osal_completed

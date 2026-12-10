@@ -333,7 +333,7 @@ static int l_gpu_read(struct osal_gpu_mem *mem, size_t off, void *dst, size_t n)
 
 /* ---- the clock and the draw-step totals (every back end) -----------------
  * OSAL_QUERY_CLOCK_NS answers CLOCK_MONOTONIC, and OSAL_QUERY_DRAW_STATS adds
- * the library's per-step laps (src/draw_steps.rs) to totals, as the Zephyr
+ * the library's per-step laps (src/core/draw_steps.rs) to totals, as the Zephyr
  * OSALs do (zephyr_timing.c). The host harness (tools/hostharness/glmark2,
  * shim.c) reads them with osal_linux_draw_stats. GM2_NOCLK=1 refuses the
  * clock (-ENOTSUP, as a board without one): no lap is timed, which is how to

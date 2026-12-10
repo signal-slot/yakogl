@@ -345,6 +345,6 @@ blit and the resolve read texels that were never allocated.
 The cause is in `src/gl/{texture,framebuffer}.rs` (blit and resolve must
 allocate first), not in `src/mali/**`. Do it as one small item rebased after
 plan #360, which owns those files: add the `ensure_storage` calls on the
-blit and resolve paths, then switch the Mali on in `src/backend.rs` and
+blit and resolve paths, then switch the Mali on in `src/core/backend.rs` and
 `mali_defers_depth_storage` (`g.up && DEPTH_IN_PLACE`), with the three tests
 above as the acceptance set. Until then the Mali allocates the store.

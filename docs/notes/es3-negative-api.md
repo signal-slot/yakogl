@@ -178,7 +178,7 @@ this note. If the rows still fail then, the likely remainder is the
 they pin the rule) and the multisample read.
 
 **Files and holders.** `src/gl/framebuffer.rs` (held by #335 and #339),
-`src/gl/state.rs`, `src/backend.rs` (#339). Wait for #339; do not edit around
+`src/gl/state.rs`, `src/core/backend.rs` (#339). Wait for #339; do not edit around
 it.
 
 ## Summary for the planner

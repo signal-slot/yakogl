@@ -108,7 +108,7 @@ pub fn refusal_name(r: &Refusal, backend_whole: Option<&str>) -> String {
 }
 
 /// The reason in the library's first-refused-draw line
-/// (src/backend.rs `note_draw_refused`), as the OSAL's log hook gets it.
+/// (src/core/backend.rs `note_draw_refused`), as the OSAL's log hook gets it.
 pub fn draw_refusal_of_log(line: &str) -> Option<&str> {
     let r = line.strip_prefix("yakogl: a draw was refused: ")?;
     Some(r.rsplit_once(" (key ").map_or(r, |(w, _)| w))

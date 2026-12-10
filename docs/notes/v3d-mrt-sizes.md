@@ -21,7 +21,7 @@ tag. Mesa is described in words here, not copied.
 
 ## (a) What the GL core hands over
 
-- `GlesDraw::target_w/target_h` (`src/backend.rs`) are the size of the
+- `GlesDraw::target_w/target_h` (`src/core/backend.rs`) are the size of the
   **frame's own target**: the first colour attachment the draw writes
   (`resolve_target` in `src/gl/draw.rs`, via `framebuffer::frame_attachment`),
   not the intersection. `GlesDraw::target_gpu` and `target_pitch` are that

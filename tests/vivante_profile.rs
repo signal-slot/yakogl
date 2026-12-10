@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Vivante chip profiles (`src/vivante/profile.rs`): the ST part's
+//! The Vivante chip profiles (`src/core/gpu/vivante/profile.rs`): the ST part's
 //! values, and the i.MX8MP's held to the constants the backend and the GL
 //! core use today, so neither can drift from the other.
 //!

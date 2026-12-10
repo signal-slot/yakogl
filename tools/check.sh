@@ -3807,7 +3807,7 @@ else
 fi
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
-# (src/osal/mali.rs; on the host, a mock of it), and its shader back end
+# (src/core/osal/mali.rs; on the host, a mock of it), and its shader back end
 # compiles only the triangle programs' shapes (src/mali/backend.rs,
 # src/shaderc/online/mali/),
 # so the GL suite the V3D

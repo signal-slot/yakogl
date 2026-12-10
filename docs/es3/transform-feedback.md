@@ -157,7 +157,7 @@ Mesa etnaviv **does** drive the block, on cores that have it:
 0x7000, revision 0x6204, product 0x70003, say `gcFEATURE_BIT_HWTFB 0x0`. The
 first entry is at `src/etnaviv/hwdb/nxp/gc_feature_database.h:18839-18843`,
 its HWTFB at `:19202`. The second is at `:19733-19737`, its HWTFB at `:20096`.
-These are the two entries `src/backend.rs:238-240` already cites for this
+These are the two entries `src/core/backend.rs:238-240` already cites for this
 board. The older `gc7000UL_6200` entry (`:15263`) says 0 too, at `:15626`.
 Mesa's own dEQP-GLES3 runs on this core claim 4 buffers only through the debug
 hack.

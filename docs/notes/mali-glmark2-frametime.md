@@ -12,7 +12,7 @@ note changed, `gh` was not run.
 ## Source read
 
 - yakogl at the plan's integration tip `722494ee` (`src/gl/egl.rs`,
-  `src/gl/state.rs`, `src/gl/es3.rs`, `src/backend.rs`, `src/mali/backend.rs`,
+  `src/gl/state.rs`, `src/gl/es3.rs`, `src/core/backend.rs`, `src/mali/backend.rs`,
   `tools/mali/panthor/src/osal.rs`, `tools/mali/panthor-gles/src/lib.rs`).
 - glmark2 at `22c527cb0556f3a1ac4445aaa52cc532760928d5`, the pin of
   `tools/cts/mali-glmark2-build.sh` (`GLMARK2_PIN`, line 93): `src/scene.cpp`,

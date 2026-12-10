@@ -4,7 +4,7 @@
 
 Design note of plan #368 (RC14, four draw targets), item `invalidate-doc`.
 Today `glInvalidateFramebuffer` only validates (`invalidate_framebuffer`,
-`src/gl/framebuffer.rs`) and `GlesDraw` (`src/backend.rs`) has no field for
+`src/gl/framebuffer.rs`) and `GlesDraw` (`src/core/backend.rs`) has no field for
 it, so a back end never learns that `GL_COLOR_ATTACHMENT3` (or any other
 attachment) may be dropped. Two host tests pin that as a defect:
 `tests/es3_mrt4_invalidate_v3d.rs` (`an_invalidated_rt3_is_not_loaded_by_the_next_job`,
@@ -234,7 +234,7 @@ and rebased onto each, not run in parallel.
 
 | File | What | Held by |
 | --- | --- | --- |
-| `src/backend.rs` | `GlesDraw::invalidated_before`, `YakoglBackend::invalidate`; grep `tests/` and `src/` for every `YakoglBackend {` literal (CLAUDE.md, the 2026-10-14 case) | #354 |
+| `src/core/backend.rs` | `GlesDraw::invalidated_before`, `YakoglBackend::invalidate`; grep `tests/` and `src/` for every `YakoglBackend {` literal (CLAUDE.md, the 2026-10-14 case) | #354 |
 | `src/gl/framebuffer.rs` | per-framebuffer pending mask, the call, doc comment, unit tests `:6790` and `:6811` | other plans (#364 lists it) |
 | `src/gl/draw.rs` | copies the mask into `GlesDraw` and clears it | #361 (target keys) |
 | `src/v3d/backend.rs`, `ffi.rs`, `driver/src/v3d/v3d_job.[ch]` | `store_rt`, load skip, `invalidate` | #359 |
@@ -243,7 +243,7 @@ and rebased onto each, not run in parallel.
 
 Order of items:
 
-1. `src/backend.rs`: the field (default 0) and the hook (default `None`) with
+1. `src/core/backend.rs`: the field (default 0) and the hook (default `None`) with
    every literal updated. Behaviour unchanged. After #354.
 2. GL core: the per-framebuffer mask, set by `glInvalidateFramebuffer` for
    whole level-0 2D attachments only, consumed by the next draw or clear,
