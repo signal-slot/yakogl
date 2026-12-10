@@ -1,0 +1,864 @@
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 186be0e57
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component32f,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16,dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888_mipmap,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444_mipmap,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888,dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888_mipmap,dEQP-GLES3.functional.texture.units.2_units.mixed.5,dEQP-GLES3.functional.texture.units.4_units.mixed.5,dEQP-GLES3.functional.texture.units.4_units.mixed.7,dEQP-GLES3.functional.texture.units.8_units.mixed.5,dEQP-GLES3.functional.texture.units.8_units.mixed.7,dEQP-GLES3.functional.texture.units.8_units.only_2d.7,dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7,dEQP-GLES3.functional.texture.units.8_units.only_3d.7,dEQP-GLES3.functional.texture.units.8_units.only_cube.2'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-1.4.6.2-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 112 MiB at phys 0x33ba000, GPU VA 0x181000..0x7100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 33554432 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8
+v3d_deqp: case #0 P 1712ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16
+v3d_deqp: case #1 P 416ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component32f
+v3d_deqp: case #2 P 425ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth24_stencil8
+v3d_deqp: case #3 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component16
+v3d_deqp: case #4 P 424ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component32f
+v3d_deqp: case #5 P 431ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth24_stencil8
+v3d_deqp: case #6 P 425ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component16
+v3d_deqp: case #7 P 423ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component32f
+v3d_deqp: case #8 P 432ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth24_stencil8
+v3d_deqp: case #9 P 427ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component16
+v3d_deqp: case #10 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component32f
+v3d_deqp: case #11 P 435ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth24_stencil8
+v3d_deqp: case #12 P 425ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component16
+v3d_deqp: case #13 P 423ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component32f
+v3d_deqp: case #14 P 431ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth24_stencil8
+v3d_deqp: case #15 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component16
+v3d_deqp: case #16 P 425ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component32f
+v3d_deqp: case #17 P 434ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth24_stencil8
+v3d_deqp: case #18 P 420ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component16
+v3d_deqp: case #19 P 419ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component32f
+v3d_deqp: case #20 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth24_stencil8
+v3d_deqp: case #21 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component16
+v3d_deqp: case #22 P 426ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component32f
+v3d_deqp: case #23 P 432ms k2/16 c20141/20275 r0 dEQP-GLES3.functional.texture.shadow.cube.linear.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth24_stencil8
+v3d_deqp: case #24 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16
+v3d_deqp: case #25 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component32f
+v3d_deqp: case #26 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth24_stencil8
+v3d_deqp: case #27 P 438ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component16
+v3d_deqp: case #28 P 439ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component32f
+v3d_deqp: case #29 P 445ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth24_stencil8
+v3d_deqp: case #30 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component16
+v3d_deqp: case #31 P 440ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component32f
+v3d_deqp: case #32 P 448ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth24_stencil8
+v3d_deqp: case #33 P 442ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component16
+v3d_deqp: case #34 P 442ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component32f
+v3d_deqp: case #35 P 450ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth24_stencil8
+v3d_deqp: case #36 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component16
+v3d_deqp: case #37 P 440ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component32f
+v3d_deqp: case #38 P 447ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth24_stencil8
+v3d_deqp: case #39 P 442ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component16
+v3d_deqp: case #40 P 442ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f
+v3d_deqp: case #41 P 449ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth24_stencil8
+v3d_deqp: case #42 P 430ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component16
+v3d_deqp: case #43 P 427ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component32f
+v3d_deqp: case #44 P 437ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth24_stencil8
+v3d_deqp: case #45 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component16
+v3d_deqp: case #46 P 440ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component32f
+v3d_deqp: case #47 P 447ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth24_stencil8
+v3d_deqp: case #48 P 427ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component16
+v3d_deqp: case #49 P 426ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component32f
+v3d_deqp: case #50 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth24_stencil8
+v3d_deqp: case #51 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component16
+v3d_deqp: case #52 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component32f
+v3d_deqp: case #53 P 438ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth24_stencil8
+v3d_deqp: case #54 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component16
+v3d_deqp: case #55 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component32f
+v3d_deqp: case #56 P 440ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth24_stencil8
+v3d_deqp: case #57 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component16
+v3d_deqp: case #58 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component32f
+v3d_deqp: case #59 P 442ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth24_stencil8
+v3d_deqp: case #60 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component16
+v3d_deqp: case #61 P 430ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component32f
+v3d_deqp: case #62 P 438ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth24_stencil8
+v3d_deqp: case #63 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component16
+v3d_deqp: case #64 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component32f
+v3d_deqp: case #65 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth24_stencil8
+v3d_deqp: case #66 P 427ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component16
+v3d_deqp: case #67 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component32f
+v3d_deqp: case #68 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth24_stencil8
+v3d_deqp: case #69 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component16
+v3d_deqp: case #70 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component32f
+v3d_deqp: case #71 P 439ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_nearest.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth24_stencil8
+v3d_deqp: case #72 P 424ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component16
+v3d_deqp: case #73 P 422ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component32f
+v3d_deqp: case #74 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth24_stencil8
+v3d_deqp: case #75 P 422ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component16
+v3d_deqp: case #76 P 422ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component32f
+v3d_deqp: case #77 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth24_stencil8
+v3d_deqp: case #78 P 422ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component16
+v3d_deqp: case #79 P 422ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component32f
+v3d_deqp: case #80 P 424ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth24_stencil8
+v3d_deqp: case #81 P 424ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component16
+v3d_deqp: case #82 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component32f
+v3d_deqp: case #83 P 426ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth24_stencil8
+v3d_deqp: case #84 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component16
+v3d_deqp: case #85 P 421ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component32f
+v3d_deqp: case #86 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth24_stencil8
+v3d_deqp: case #87 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component16
+v3d_deqp: case #88 P 424ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component32f
+v3d_deqp: case #89 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth24_stencil8
+v3d_deqp: case #90 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component16
+v3d_deqp: case #91 P 421ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component32f
+v3d_deqp: case #92 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth24_stencil8
+v3d_deqp: case #93 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component16
+v3d_deqp: case #94 P 423ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component32f
+v3d_deqp: case #95 P 424ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth24_stencil8
+v3d_deqp: case #96 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component16
+v3d_deqp: case #97 P 426ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component32f
+v3d_deqp: case #98 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth24_stencil8
+v3d_deqp: case #99 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component16
+v3d_deqp: case #100 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component32f
+v3d_deqp: case #101 P 438ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth24_stencil8
+v3d_deqp: case #102 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component16
+v3d_deqp: case #103 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component32f
+v3d_deqp: case #104 P 439ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth24_stencil8
+v3d_deqp: case #105 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component16
+v3d_deqp: case #106 P 435ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component32f
+v3d_deqp: case #107 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth24_stencil8
+v3d_deqp: case #108 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component16
+v3d_deqp: case #109 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component32f
+v3d_deqp: case #110 P 438ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth24_stencil8
+v3d_deqp: case #111 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component16
+v3d_deqp: case #112 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component32f
+v3d_deqp: case #113 P 441ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth24_stencil8
+v3d_deqp: case #114 P 427ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component16
+v3d_deqp: case #115 P 425ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component32f
+v3d_deqp: case #116 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth24_stencil8
+v3d_deqp: case #117 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component16
+v3d_deqp: case #118 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component32f
+v3d_deqp: case #119 P 439ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_linear.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth24_stencil8
+v3d_deqp: case #120 P 427ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16
+v3d_deqp: case #121 P 426ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component32f
+v3d_deqp: case #122 P 433ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.always_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth24_stencil8
+v3d_deqp: case #123 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component16
+v3d_deqp: case #124 P 430ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component32f
+v3d_deqp: case #125 P 435ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth24_stencil8
+v3d_deqp: case #126 P 430ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component16
+v3d_deqp: case #127 P 429ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component32f
+v3d_deqp: case #128 P 436ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8
+v3d_deqp: case #129 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component16
+v3d_deqp: case #130 P 432ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component32f
+v3d_deqp: case #131 P 437ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.greater_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth24_stencil8
+v3d_deqp: case #132 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component16
+v3d_deqp: case #133 P 429ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component32f
+v3d_deqp: case #134 P 434ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth24_stencil8
+v3d_deqp: case #135 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component16
+v3d_deqp: case #136 P 431ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component32f
+v3d_deqp: case #137 P 436ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.less_or_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth24_stencil8
+v3d_deqp: case #138 P 430ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component16
+v3d_deqp: case #139 P 484ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component32f
+v3d_deqp: case #140 P 510ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8
+v3d_deqp: case #141 P 503ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16
+v3d_deqp: case #142 P 501ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f'..
+deqp: Pass dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f
+v3d_deqp: case #143 P 518ms k2/16 c20141/20323 r0 dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888'..
+yakogl/v3d: tiled copies high-water 16781312 of 33554432 bytes
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888
+v3d_deqp: case #144 P 659ms k2/16 c20141/58387 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888_mipmap'..
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888_mipmap
+v3d_deqp: case #145 P 831ms k2/16 c20141/63851 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444'..
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444
+v3d_deqp: case #146 P 994ms k2/16 c20141/63851 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444_mipmap'..
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444_mipmap
+v3d_deqp: case #147 P 1290ms k2/16 c20141/63851 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888'..
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888
+v3d_deqp: case #148 P 633ms k2/16 c20141/63851 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888_mipmap'..
+yakogl/v3d: a stale tiled copy of 16781312 bytes given back before the job opened (the first; later ones are counted)
+deqp: Pass dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888_mipmap
+v3d_deqp: case #149 P 913ms k2/16 c20141/63851 r0 dEQP-GLES3.functional.texture.size.2d.2048x2048_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.2_units.mixed.5'..
+deqp: Pass dEQP-GLES3.functional.texture.units.2_units.mixed.5
+v3d_deqp: case #150 P 406ms k2/18 c20141/63851 r0 dEQP-GLES3.functional.texture.units.2_units.mixed.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.4_units.mixed.5'..
+deqp: Pass dEQP-GLES3.functional.texture.units.4_units.mixed.5
+v3d_deqp: case #151 P 510ms k2/24 c20141/63851 r0 dEQP-GLES3.functional.texture.units.4_units.mixed.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.4_units.mixed.7'..
+deqp: Pass dEQP-GLES3.functional.texture.units.4_units.mixed.7
+v3d_deqp: case #152 P 805ms k2/24 c20141/63851 r0 dEQP-GLES3.functional.texture.units.4_units.mixed.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.mixed.5'..
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.mixed.5
+v3d_deqp: case #153 P 830ms k2/36 c20141/63851 r0 dEQP-GLES3.functional.texture.units.8_units.mixed.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.mixed.7'..
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.mixed.7
+v3d_deqp: case #154 P 1170ms k2/36 c20141/63851 r0 dEQP-GLES3.functional.texture.units.8_units.mixed.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.only_2d.7'..
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.only_2d.7
+v3d_deqp: case #155 P 507ms k2/36 c20141/63851 r0 dEQP-GLES3.functional.texture.units.8_units.only_2d.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7'..
+  cube(draw) level 0 (64x64 @0x0): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 1 (32x32 @0x20000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 2 (16x16 @0x28000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 3 (8x8 @0x2a000): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 4 (4x4 @0x2a800): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 5 (2x2 @0x2aa00): 0.0000 0.0000 0.0000 0.0000
+  cube(draw) level 6 (1x1 @0x2aa80): 275.8333 -275.8333 275.8333 -275.8333
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7
+v3d_deqp: case #156 P 677ms k2/36 c20141/63851 r0 dEQP-GLES3.functional.texture.units.8_units.only_2d_array.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.only_3d.7'..
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.only_3d.7
+v3d_deqp: case #157 P 753ms k2/36 c20141/63851 r0 dEQP-GLES3.functional.texture.units.8_units.only_3d.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES3.functional.texture.units.8_units.only_cube.2'..
+deqp: Pass dEQP-GLES3.functional.texture.units.8_units.only_cube.2
+v3d_deqp: case #158 P 1706ms k2/36 c20141/70454 r0 dEQP-GLES3.functional.texture.units.8_units.only_cube.2
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        159/159 (100.0%)
+  Failed:        0/159 (0.0%)
+  Not supported: 0/159 (0.0%)
+  Warnings:      0/159 (0.0%)
+  Waived:        0/159 (0.0%)
+deqp: done: 159 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 159 cases begun, 159 with a result, 0 without
+v3d_deqp DONE, all passed: build 186be0e57, filter 'dEQP-GLES3.functional.texture.shadow.cube.linear.always_depth24_stencil8,dEQP-GLES3.functional.texture.s...
+  159 cases in 76423 ms, record at 76 s after boot, reset at ~250 s
+  totals: P 159  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 159 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 159 cases begun, 159 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 36; slowest #0 1712 ms
+  carve-out (KiB, of 114172): after #0 20141, last 20141, high-water 70454
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 5199 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20096256 bytes used now, 72145664 at most, of 116912128; 0 frees held
+osal(v3d): pending frees: high-water 16/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 1180 calls, 258929 map reads (219 a call, at most 6369 in one); free runs 2, longest 96814336 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 5199 jobs ended; emitted 109179, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 112 MiB at phys 0x33ba000, GPU VA 0x181000..0x7100000
+driver: ... 8 more lines (UART)
+v3d_deqp: build 186be0e57 DONE, all passed: 159 cases, P 159 F 0 R 0 N 0 other 0
