@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-10-am62p-gles3-5b557b96-rows01-06: AM62P dEQP-GLES3 tree rows 1-6 (TREE_ROWS=0-5), images built from 5b557b96, native 3D (PowerVR default)
+board=am62p
+set=gles3
+commit=5b557b96d4a8b681461d707b8c0e20655c41a794
+date=2026-12-10
+result=cases
+listed=notpass
+scope=tools/cts/am62p-gles3-tree.txt rows 1-6 (board.sh TREE_ROWS=0-5)
