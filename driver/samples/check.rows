@@ -1,4 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# Zephyr sample files that host tests (tests/pvr_fine_wait_default.rs,
+# tests/v3d71_*.rs, tests/es3_v3d_out_of_scratch.rs, tests/v3d_es2ctx_t5_mem.rs)
+# read through include_str! and check against the Rust side: a change reaches
+# the host-test rows of the GPUs those tests run in. The Kconfig and board
+# files that tools/cts self-tests compare with a tool's defaults reach the
+# tools rows too; boot_stage2.h's layout pins are compiled by the drivers rows.
+paths: zephyr/common/sample.cmake zephyr/deqp/CMakeLists.txt zephyr/deqp/prj.conf zephyr/deqp/texture-2048.conf zephyr/deqp/boards/rpi_4b.conf zephyr/deqp/boards/rpi_5.conf zephyr/deqp/boards/rpi_5.overlay zephyr/deqp/boards/verdin_am62p_am62p54_a53.conf zephyr/deqp/src/v3d_board.c zephyr/deqp/src/v3d71_board.c zephyr/gl_test/CMakeLists.txt zephyr/gl_test/prj.conf zephyr/gl_test/prj_sweep.conf zephyr/gl_test/boards/* zephyr/gl_test/src/main_rpi4.c zephyr/gl_test/src/main_rpi5.c zephyr/glmark2/CMakeLists.txt zephyr/glmark2/prj.conf zephyr/glmark2/boards/*
+scope: samples pvr vivante v3d
+
+paths: zephyr/deqp/Kconfig zephyr/gl_test/Kconfig
+scope: samples pvr vivante v3d tools
+
+paths: zephyr/deqp/boards/stm32mp257f_dk_stm32mp257fxx_a35.conf zephyr/glmark2/Kconfig zephyr/gl_test/src/main_stm32mp2.c
+scope: samples tools
+
+paths: zephyr/boot_stage2/loader/include/boot_stage2.h
+scope: samples drivers
+
 scope: samples
