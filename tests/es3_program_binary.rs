@@ -331,6 +331,9 @@ fn assert_rejected(p: GLuint, what: &str) {
     assert_eq!(err(), GL_NO_ERROR, "{what}: no GL error");
     assert_eq!(progi(p, GL_LINK_STATUS), 0, "{what}: link status");
     assert!(!log(p).is_empty(), "{what}: the info log names the reason");
+    let l = log(p);
+    assert!(l.contains("program binary rejected"), "{what}: reason: {l}");
+    assert!(!l.contains("Transform feedback varying"), "{what}: not a link's text: {l}");
     assert_eq!(progi(p, GL_PROGRAM_BINARY_LENGTH), 0, "{what}: length");
     // SAFETY: plain GL call.
     unsafe { glUseProgram(p) };
