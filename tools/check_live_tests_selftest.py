@@ -142,13 +142,14 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     out = subprocess.run(tool + ["--count", "--no-default-features", "a", "b"], env=env, capture_output=True, text=True)
     check("--count: one line per feature set", out.stdout.count("\n"), 2)
     for bad in ([], ["a"], ["--split"], ["--split", "a", "b"], ["--split", "--count", "a"], ["--nosuch", "a"],
-                ["--same", "a"], ["--same", "--split", "a"]):
+                ["--same", "a,b"], ["--same", "--split", "a"]):
         check("usage error for %r" % bad, subprocess.run(tool + bad, env=env, capture_output=True).returncode, 2)
 
     # --same: the targets whose code no feature set changes. Each case is a
     # tests/ file and the other files of its tree; True when it is the same.
     SAME_MANIFEST = (MANIFEST + '[dependencies]\ndep-crate = "1"\n'
-                     '[dev-dependencies]\nren = { package = "real-name", version = "1" }\n')
+                     '[dev-dependencies]\nren = { package = "real-name", version = "1" }\n'
+                     '[build-dependencies]\nbuild-dep = "1"\n')
     SAME = {
         "plain": ({"tests/t.rs": "fn f() {}\n"}, True),
         "a_feature": ({"tests/t.rs": '#[cfg(feature = "a")]\nfn f() {}\n'}, False),
@@ -192,6 +193,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
                          False),
         "root_mod_missing": ({"tests/t.rs": "mod helper;\n"}, False),
         "root_mod_both": ({"tests/t.rs": "mod helper;\n", "tests/helper.rs": "", "tests/helper/mod.rs": ""}, False),
+        "a_build_dependency": ({"tests/t.rs": "fn f() { let build_dep = 1; let _ = build_dep; }\n"}, True),
         "mod_in_a_module": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n', "src/m.rs": "mod n;\n",
                              "src/n.rs": "fn g() {}\n", "src/m/n.rs": "fn g() {}\n"}, False),
     }
@@ -210,6 +212,24 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     for name, (files, want) in SAME.items():
         r = same_tree(files)
         check("--same, %s" % name, "t" in live.same(r), want)
+    # a feature every row turns on: named after --same, it changes no text
+    ALWAYS = {
+        "the_feature": ({"tests/t.rs": '#[cfg(feature = "a")]\nfn f() {}\n'}, ["a"], True),
+        "not_the_feature": ({"tests/t.rs": '#[cfg(not(feature = "a"))]\nfn f() {}\n'}, ["a"], True),
+        "in_a_path_module": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n',
+                              "src/m.rs": '#[cfg(feature = "a")]\npub fn g() {}\n'}, ["a"], True),
+        "another_feature": ({"tests/t.rs": '#[cfg(feature = "b")]\nfn f() {}\n'}, ["a"], False),
+        "both_features": ({"tests/t.rs": '#[cfg(all(feature = "a", feature = "b"))]\nfn f() {}\n'}, ["a"], False),
+        "a_longer_name": ({"tests/t.rs": '#[cfg(feature = "a-b")]\nfn f() {}\n'}, ["a"], False),
+        "not_written_so": ({"tests/t.rs": '#[cfg(feature = r"a")]\nfn f() {}\n'}, ["a"], False),
+        "two_given": ({"tests/t.rs": '#[cfg(all(feature = "a", feature = "b"))]\nfn f() {}\n'}, ["a", "b"], True),
+    }
+    for name, (files, always, want) in ALWAYS.items():
+        check("--same %s, %s" % (" ".join(always), name), "t" in live.same(same_tree(files), always), want)
+    r = same_tree({"tests/t.rs": '#[cfg(feature = "a")]\nfn f() {}\n', "tests/u.rs": "fn f() {}\n"})
+    out = subprocess.run(tool + ["--same", "a"], env=dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=r),
+                         capture_output=True, text=True)
+    check("--same a: the feature given is not counted", (out.returncode, out.stdout), (0, "same t\nsame u\n"))
     check("--same, no Cargo.toml: nothing", live.same(same_tree({"tests/t.rs": "fn f() {}\n"}, "not toml [")), [])
     check("--same, another target kind: nothing",
           live.same(same_tree({"tests/t.rs": "fn f() {}\n", "src/main.rs": "fn main() {}\n"})), [])

@@ -3445,9 +3445,13 @@ unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
 # them and the later ones leave them out (SAME_RAN: those run so far). The
 # run on main (YAKOGL_CHECK_EMPTY_TARGETS=prove) still runs them in every
 # row: the proof of the reading on the real tree, as for the empty targets.
+# A feature every entry of CONFIGS has is on in each of these rows, so it
+# changes no target's text between them: --same is given those.
+SAME_ON=$(printf '%s\n' "${CONFIGS[@]}" | tr ',' '\n' | sort | uniq -c | awk -v n="${#CONFIGS[@]}" '$1 == n { print $2 }' | tr '\n' ' ')
 SAME_CODE=
+# shellcheck disable=SC2086  # the features are words
 [ "$EMPTY_TARGETS_MODE" = prove ] ||
-  SAME_CODE=$(python3 -I tools/check_live_tests.py --same 2>/dev/null | sed -n 's/^same //p' | tr '\n' ' ')
+  SAME_CODE=$(python3 -I tools/check_live_tests.py --same $SAME_ON 2>/dev/null | sed -n 's/^same //p' | tr '\n' ' ')
 SAME_RAN=
 for f in "${CONFIGS[@]}"; do
   tier=()
