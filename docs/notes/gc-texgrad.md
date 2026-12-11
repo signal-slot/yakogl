@@ -39,6 +39,7 @@ divided coordinate later. `tex_grad_at`:
 
 1. refuses everything but `TexLod::Grad` on a float, non-shadow,
    offset-free look-up (`GRAD_NOT_SELECTED`), and cube and 3D samplers
+   (which `Sel::tex_grad` sends to `texldd` before; section 3)
    (`GRAD_SHAPE_NOT_SELECTED`, "a GC7000 gradient look-up (textureGrad) on a
    cube or 3D sampler is not selected yet");
 2. reads the base level's width and height from the driver's per-draw
@@ -64,10 +65,14 @@ base level, as Mesa's lowering gives it too.
 
 ## 3. What is not done here
 
-- Cube and 3D samplers (plan #432, item fix-gc-texgrad-cube): a cube's
-  gradients are in direction space and need the face projection before the
-  size scale; a 3D sampler needs the depth in the size and three gradient
-  lanes.
+- Cube and 3D samplers are not lowered to a level: a cube's gradients are
+  in direction space and would need the face projection before the size
+  scale, a 3D sampler the depth in the size and three gradient lanes.
+  `Sel::tex_grad` hands them to `texldd` instead, as Mesa's etnaviv selects
+  `nir_texop_txd` (SRC1/SRC2 = `coord + dPdx` / `coord + dPdy`,
+  `legalize_txd_derivatives`; plan #380, item gc-texfn-grad,
+  tests/es3_texfn_grad_gc.rs). `Sel::tex_grad_at` still refuses them by
+  name (`GRAD_SHAPE_NOT_SELECTED`).
 - `textureProjGrad` without an offset: `tex_proj.rs` still refuses it; the
   entry it needs is `tex_grad_at` after its divide (item fix-gc-proj-grad).
 - `textureGradOffset` and `textureProjGradOffset` are the offset family's
@@ -80,7 +85,7 @@ base level, as Mesa's lowering gives it too.
 `tests/es3_texgrad_gc.rs` (its own gate row): the dEQP-shaped 2D and 2D array
 shaders, fragment and vertex, float and integer, compile to one `texldl` after
 a `dp2` and a `log`, with no `texldd`; the level is a computed temporary in
-SRC1; cube and 3D are refused by name; the dEQP programs compile and link
+SRC1; cube and 3D are one `texldd`; the dEQP programs compile and link
 through the GL core on the Vivante back end. The host harness's OSAL draws
 nothing, so the picture (which mip level the gradient chose) is the board's:
 the `texturegrad` cases of `tools/cts/x2-gles3-families/gc-texfunc-grad.txt`

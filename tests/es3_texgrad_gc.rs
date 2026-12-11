@@ -9,13 +9,13 @@
 //! lowers a 2D or 2D array `textureGrad` as Mesa's `nir_lower_tex`
 //! `lower_gradient` does: the level `log2(max(|dPdx * size|, |dPdy * size|))`
 //! from the base level's size, then the explicit-level look-up `textureLod`
-//! selects (`texldl`, the level in SRC1). Cube and 3D samplers stay refused by
-//! name.
+//! selects (`texldl`, the level in SRC1). Cube and 3D samplers take `texldd`
+//! instead (tests/es3_texfn_grad_gc.rs holds its operands).
 //!
 //! This file holds: the dEQP-shaped fragment and vertex shaders of the 2D and
 //! 2D array forms (float, `isampler`, `usampler`) compile; each is one
 //! `texldl` with a `log` before it and no gradient instruction; the cube and 3D
-//! forms are refused with the family's shape refusal; and the dEQP programs
+//! forms compile to one `texldd` and no `texldl`; and the dEQP programs
 //! compile and link through the GL core on the Vivante back end.
 //!
 //! Not held: the picture. The host's stand-in OSAL (as in tests/es3_shadow_gc.rs)
@@ -100,11 +100,6 @@ const LOOK_ARRAY_FS: &str = "textureGrad(u_sampler, v_texCoord.xyz, v_gradX.xy, 
 const LOOK_2D_VS: &str = "textureGrad(u_sampler, a_in0.xy, a_in1.xy, a_in2.xy)";
 const LOOK_ARRAY_VS: &str = "textureGrad(u_sampler, a_in0.xyz, a_in1.xy, a_in2.xy)";
 
-/// The family's refusal of a cube or 3D sampler, as `select/tex_grad.rs`
-/// words it.
-const GRAD_SHAPE_NOT_SELECTED: &str =
-    "a GC7000 gradient look-up (textureGrad) on a cube or 3D sampler is not selected yet";
-
 /// Every 2D and 2D array form compiles to one `texldl` on unit 0, after the
 /// level's `log`, with no gradient instruction.
 #[test]
@@ -152,9 +147,10 @@ fn the_level_is_a_computed_temporary_in_src1() {
     release_shader(&sh);
 }
 
-/// Cube and 3D samplers stay refused, by the family's shape refusal.
+/// Cube and 3D samplers are not lowered to a level: each compiles to one
+/// `texldd` (its operands: tests/es3_texfn_grad_gc.rs).
 #[test]
-fn cube_and_3d_gradients_are_refused_by_name() {
+fn cube_and_3d_gradients_take_texldd() {
     let _g = one_at_a_time();
     forget_compiled();
     let cases = [
@@ -176,13 +172,12 @@ fn cube_and_3d_gradients_are_refused_by_name() {
         ("sampler3D vertex", SHC_STAGE_VERTEX, vert("sampler3D", "textureGrad(u_sampler, a_in0.xyz, a_in1, a_in2)")),
     ];
     for (name, stage, src) in cases {
-        match try_compile(stage, &src) {
-            Ok(sh) => {
-                release_shader(&sh);
-                panic!("{name}: compiled; expected the refusal {GRAD_SHAPE_NOT_SELECTED:?}")
-            }
-            Err(log) => assert!(log.contains(GRAD_SHAPE_NOT_SELECTED), "{name}: refused otherwise: {log}"),
-        }
+        let sh = try_compile(stage, &src).unwrap_or_else(|log| panic!("{name}: does not compile: {log}\n{src}"));
+        let code = decoded(&sh);
+        let names: Vec<&str> = code.iter().map(|i| i.op().name).collect();
+        let tex: Vec<&str> = names.iter().copied().filter(|n| n.starts_with("tex")).collect();
+        assert_eq!(tex, ["texldd"], "{name}: one gradient look-up: {names:?}");
+        release_shader(&sh);
     }
 }
 
