@@ -468,6 +468,138 @@ check "imx95 uboot-mmc default: rc 2, refused" eval '[ "$rc" = 2 ] && hs "$out" 
 out=$(BOARD_BOOT=uboot-mmc dry imx95 tree "$S/img/imx95.bin" "$S/logs" 2>&1)
 rc=$?
 check "imx95 uboot-mmc tree: rc 2, refused" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "refused with BOARD_BOOT=uboot-mmc" && ! hs "$out" | grep -q "^DRY"'
+# uboot-mmc with the console from a file (BOARD_CONSOLE_LOG, or
+# BOARD_UART=file:): the eMMC one-shot of the hook stored on the board, armed
+# over ssh, the console file followed (no bridge, device or typed client), the
+# record, the one-shot read back cleared and the stage removed
+CF=$S/imx95-console.log
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: rc 0, no typed client, bridge, stty or fd scan; the console file checked and followed, its path not printed" \
+    eval '[ "$rc" = 0 ] && ! hs "$out" | grep -q "imx95_uboot_console.py oneshot\|imx95_uboot_console.py probe\|am62p_netboot_uart.py\|uart_rfc2217.py\|stty\|/proc/<pid>/fd" &&
+          hs "$out" | grep -qF "DRY host\$ test the console file <BOARD_UART>: made empty when absent, never truncated; no bridge or device is opened" &&
+          hs "$out" | grep -qF "DRY host\$ follow <BOARD_UART> from its size now" && ! hs "$out" | grep -qF "$CF"'
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: the hook read, the record cleared, the stage read back, the file followed, the UNDO, one arm write, the reboot" \
+    eval 'l() { hs "$out" | grep -n -- "$1" | head -1 | cut -d: -f1; }
+          [ "$(l "fw_printenv   # env route: the install must match the library")" -lt "$(l "-- clear   # stdin")" ] &&
+          [ "$(l "-- clear   # stdin")" -lt "$(l "sha256sum /var/yakogl/once-")" ] &&
+          [ "$(l "sha256sum /var/yakogl/once-")" -lt "$(l "follow <BOARD_UART>")" ] &&
+          [ "$(l "follow <BOARD_UART>")" -lt "$(l "^UNDO: fw_setenv yako_once; fw_setenv yako_src; fw_setenv yako_file$")" ] &&
+          [ "$(l "^UNDO: fw_setenv yako_once")" -lt "$(l "fw_setenv -s /dev/stdin")" ] &&
+          [ "$(l "fw_setenv -s /dev/stdin")" -lt "$(l "sync; systemctl reboot")" ]'
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: the arm is yako_once, yako_src=mmc and yako_file under /var/yakogl (mmc 0:2's root) only" \
+    eval 'hs "$out" | sed -n "/fw_setenv -s \/dev\/stdin/,/^    EOF/p" > "$S/imx95-arm" &&
+          grep -qE "^    yako_once=imx95-[0-9a-f]{16}-[0-9]+$" "$S/imx95-arm" && grep -qx "    yako_src=mmc" "$S/imx95-arm" &&
+          grep -qE "^    yako_file=/var/yakogl/once-imx95-[0-9a-f]{16}-[0-9]+\.bin$" "$S/imx95-arm" &&
+          [ "$(grep -c "^    yako_" "$S/imx95-arm")" = "$(grep -c "^    yako_once=\|^    yako_src=\|^    yako_file=" "$S/imx95-arm")" ]'
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: no bootcmd, saveenv, default or hook string written; no sudo (root logs in)" \
+    eval '! hs "$out" | grep -qiE "bootcmd=|saveenv|env save|yako_default=|yako_hook=|yako_mmc=|setenv bootcmd|mmc write|sudo"'
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: after the reboot the console file is read until Linux from a new cycle, then the disarm read, the BBM record, the stage removed and the scan of console.raw" \
+    eval 'l() { hs "$out" | grep -n -- "$1" | head -1 | cut -d: -f1; }
+          [ "$(l "sync; systemctl reboot")" -lt "$(l "read the console file <BOARD_UART>.s new bytes into <rundir>/console.raw")" ] &&
+          hs "$out" | grep -q "until python3 -I tools/imx95_uboot_console.py scan <rundir>/console.raw --back" &&
+          [ "$(l "read the console file <BOARD_UART>")" -lt "$(l "fw_printenv -n yako_once   # disarm")" ] &&
+          [ "$(l "fw_printenv -n yako_once   # disarm")" -lt "$(l "-- read   # stdin")" ] &&
+          [ "$(l "-- read   # stdin")" -lt "$(l "rm -f /var/yakogl/once-")" ] &&
+          [ "$(l "rm -f /var/yakogl/once-")" -lt "$(l "scan <rundir>/console.raw   # the boot verdict")" ] &&
+          hs "$out" | grep -q "into <rundir>/bbm.txt"'
+check "imx95 uboot-mmc run, BOARD_CONSOLE_LOG: the typed route's bounds (600 s from the go, 900 s from the reboot, ssh 180 s more; HOLD_MAX 1380)" \
+    eval 'hs "$out" | grep -qF "the image'"'"'s run <= 600 s (RUN_BOUND) + 300 s for the reboot, U-Boot and the load, <= 900 s from the reboot; then ssh from a new boot, <= 180 s more" &&
+          hs "$out" | grep -q "HOLD_MAX=1380,"'
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95-glmark2.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc glmark2 image, BOARD_CONSOLE_LOG: rc 0, the bound 1200 s, the score line the scan's end regex" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qF "<= 1200 s (RUN_BOUND) + 300 s" &&
+          hs "$out" | grep -qF "scan <rundir>/console.raw --end-re '"'"'glmark2: score [0-9]+: '"'"'   # the boot verdict"'
+out=$(BOARD_UART=file:$CF BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, BOARD_UART=file:<path>: the same route as BOARD_CONSOLE_LOG" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "fw_setenv -s /dev/stdin" && hs "$out" | grep -qF "follow <BOARD_UART>" &&
+          ! hs "$out" | grep -q "imx95_uboot_console.py oneshot"'
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 probe "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc probe, BOARD_CONSOLE_LOG: rc 0, nothing staged, the arm names the absent file, the reboot, no rm" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "deliberately not staged" && ! hs "$out" | grep -q "cat > /var/yakogl" &&
+          hs "$out" | grep -qE "^    yako_file=/var/yakogl/once-probe-" && hs "$out" | grep -qF "systemctl reboot" &&
+          ! hs "$out" | grep -q "rm -f /var/yakogl/once-"'
+printf 'r1\t%s\nr2\t%s\n' "$S/img/imx95.bin" "$S/img/imx95.bin" > "$S/imx95-tree.txt"
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 tree "$S/imx95-tree.txt" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc tree, BOARD_CONSOLE_LOG: rc 0, every row armed, rebooted, its console file read, its record read and disarmed, in that order; then the tally" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "tools/board.sh imx95 tally" &&
+          rows=$(hs "$out" | grep -c "^=== r[0-9]* (") && [ "$rows" = "$(grep -c . "$S/imx95-tree.txt")" ] &&
+          hs "$out" | awk '"'"'
+              /^=== r[0-9]+ \(/ { row = $2; st[row] = 0; next }
+              row == "" { next }
+              /fw_setenv -s \/dev\/stdin/ && st[row] == 0 { st[row] = 1 }
+              /sync; systemctl reboot/ && st[row] == 1 { st[row] = 2 }
+              /read the console file <BOARD_UART>/ && st[row] == 2 { st[row] = 3 }
+              /fw_printenv -n yako_once   # disarm/ && st[row] == 3 { st[row] = 4 }
+              /-- read   # stdin: tools\/imx95_bbm_record.sh/ && st[row] == 4 { st[row] = 5 }
+              /rm -f \/var\/yakogl\/once-.*# disarm/ && st[row] == 5 { st[row] = 6 }
+              END { n = 0; for (r in st) { n++; if (st[r] != 6) exit 1 } exit (n == 0) }'"'"''
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 disarm 2>&1)
+rc=$?
+check "imx95 uboot-mmc disarm, BOARD_CONSOLE_LOG: rc 0, the run's own once-*.bin removed and yako_once cleared, without sudo" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -qF "DRY board\$ rm -f /var/yakogl/once-*.bin" && hs "$out" | grep -qxF "DRY board\$ fw_setenv yako_once" &&
+          ! hs "$out" | grep -q "sudo"'
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 status 2>&1)
+rc=$?
+check "imx95 uboot-mmc status, BOARD_CONSOLE_LOG: rc 0, the hook's env read (no sudo), the stage directory, the BBM record" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^DRY board\$ fw_printenv bootcmd .*yako_hook.*yako_once" && hs "$out" | grep -q "ls -l /var/yakogl" &&
+          hs "$out" | grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" && ! hs "$out" | grep -q "sudo"'
+for verb in install uninstall nodefault; do
+    out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 "$verb" 2>&1)
+    rc=$?
+    check "imx95 uboot-mmc $verb, BOARD_CONSOLE_LOG: rc 2, refused (no bootcmd or default is written)" \
+        eval '[ "$rc" = 2 ] && hs "$out" | grep -q "refused with BOARD_BOOT=uboot-mmc" && ! hs "$out" | grep -q "^DRY"'
+done
+out=$(BOARD_CONSOLE_LOG=$CF BOARD_BOOT=uboot-mmc dry imx95 default "$S/img/imx95.bin" 3 2>&1)
+rc=$?
+check "imx95 uboot-mmc default, BOARD_CONSOLE_LOG: rc 2, refused" eval '[ "$rc" = 2 ] && hs "$out" | grep -q "refused with BOARD_BOOT=uboot-mmc" && ! hs "$out" | grep -q "^DRY"'
+check "imx95 uboot-mmc, BOARD_CONSOLE_LOG: the console file was never made or written by a dry run" [ ! -e "$CF" ]
+# the verdict of the console-file route, from its files: the scan of console.raw
+# (the hook's lines), the record from the console's yk-record line, a probe's
+# failed load, a one-shot left armed (rc 6)
+mkhook() { # mkhook DIR PROBE RC_CYCLE LINE...: a run directory of the route
+    mkdir -p "$1"
+    printf 'board=imx95\nboot=uboot-mmc\nname=%s\nprobe=%s\nroute=env\nconsole_capture=file\nt_reboot=1700000001\nt_back=1700000100\nup=60\nback=1\n' \
+        "$(basename "$1")" "$2" > "$1/meta.txt"
+    [ -z "$3" ] || echo "rc_cycle=$3" >> "$1/meta.txt"
+    d=$1
+    shift 3
+    printf '%s\r\n' "$@" > "$d/console.raw"
+    printf '11:00:00 %s\n' "$@" > "$d/console.txt"
+}
+H95A='U-Boot SPL 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+H95B='U-Boot 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+H95K='Starting kernel ...'
+mkhook "$S/imx95hook/gl_test" 0 '' 'reboot: Restarting system' "$H95A" "$H95B" 'yakogl-netboot: once=gl_test-0123456789abcdef-1' \
+    'yakogl-netboot: cleared' 'yakogl-netboot: go 0xd0000000' 'verdin_imx95: WDOG3 armed: CS 0x00002900' '*** Booting Zephyr OS build v4.0 ***' \
+    'gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)' 'yk-record: 594b0201 00000001 00000000 00000000' \
+    'verdin_imx95: board: run over: PSCI SYSTEM_RESET at 46123 ms' "$H95A" "$H95B" "$H95K"
+out=$("$B" imx95 tally "$S/imx95hook/gl_test" 2>&1)
+rc=$?
+check "imx95 uboot-mmc console-file replay: the hook's cycle reads done, the record the console's yk-record line, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP .*record=594b0201,00000001,00000000,00000000"'
+mkhook "$S/imx95hook/probe" 1 '' "$H95A" "$H95B" 'yakogl-netboot: once=probe-none-1' 'yakogl-netboot: cleared' \
+    '** File not found /var/yakogl/once-probe-none-1.bin **' 'yakogl-netboot: mmc load failed, booting Linux' "$H95K"
+out=$("$B" imx95 tally "$S/imx95hook/probe" 2>&1)
+rc=$?
+check "imx95 uboot-mmc console-file replay: a probe's failed load and Linux back read probe_ok, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "rc=0 verdict=probe_ok "'
+mkhook "$S/imx95hook/left" 0 6 "$H95A" "$H95B" "$H95K"
+out=$("$B" imx95 tally "$S/imx95hook/left" 2>&1)
+rc=$?
+check "imx95 uboot-mmc console-file replay: the hook never fired and yako_once was left (disarmed): rc 6, no_prompt" \
+    eval '[ "$rc" = 6 ] && hs "$out" | grep -q "rc=6 verdict=no_prompt boot=uboot-mmc row boot_verdict=no_prompt"'
+mkhook "$S/imx95hook/silent" 0 ''
+: > "$S/imx95hook/silent/console.raw"
+: > "$S/imx95hook/silent/console.txt"
+out=$("$B" imx95 tally "$S/imx95hook/silent" 2>&1)
+rc=$?
+check "imx95 uboot-mmc console-file replay: a console file that stayed silent reads not_started (rc 4), never done" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q "verdict=not_started boot=uboot-mmc row boot_verdict=not_started"'
 for verb in install uninstall disarm; do
     out=$(BOARD_BOOT=uboot-tftp dry imx95 "$verb" 2>&1)
     check "imx95 uboot-tftp $verb: still rc 0 (the hook route)" [ $? = 0 ]
