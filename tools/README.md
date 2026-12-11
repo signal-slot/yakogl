@@ -680,9 +680,8 @@ builds itself; it is not a `tools/check.sh` row yet.
 <rundir>`: the STM32MP257F-DK's return trial and later images, booted once
 from the board's own U-Boot off the microSD and back in ST's Linux without a
 person (`docs/notes/pre-study-stm32mp257f-dk.md` section 6, #1281). It is
-self-contained (the only board.sh entry on this board dispatches to the
-U-Boot one-shot of the next section, not to this runner; the dispatch of
-this standalone route is a later item) because the board's Linux has no
+self-contained (`tools/board.sh stm32mp257f-dk` reaches it as the DK's
+default backend `uboot-sd`, next section) because the board's Linux has no
 `fw_setenv`: `install` reads
 the card's `u-boot-env` partition with `dd`, puts the standalone-boot hook in
 front of `bootcmd` with `uboot_env.py` on the host, writes the two copies'
@@ -713,27 +712,37 @@ the end): nothing is armed in the stored U-Boot environment, `bootcmd` is
 never written, everything the line sets is `mp2z_*` and RAM-only, and BL2's
 IWDG bounds a hang at ~32 s (`docs/notes/stm32mp257f-dk-uboot-boot.md`,
 #1281; the scripts and their mkimage step: `driver/tools/uboot-mp2/`).
-`BOARD_BOOT=standalone tools/board.sh [--dry-run] stm32mp257f-dk run
-[--expect-watchdog] <image> <logdir> [name] | status` is `exec`'d to
-`tools/board-stm32mp2.sh` (the one-shot runner above, not the standalone boot
-below) with the arguments as given and its exit code kept; `MP2_ONESHOT_RUNNER`
-names another runner (the self-test's stub). Every other verb exits 2 naming
-the direct call (`tools/board-stm32mp2.sh install|uninstall|env-edit ...`), and
-any other board with `BOARD_BOOT=standalone` is refused. Other `BOARD_BOOT`
-values and the unset default behave as before.
+`tools/board.sh [--dry-run] stm32mp257f-dk run [--expect-watchdog] <image>
+<logdir> [name] | probe <logdir> | status | install | uninstall | disarm`
+without `BOARD_BOOT`, or with `BOARD_BOOT=uboot-sd` (the DK's default
+backend), calls `tools/board-stm32mp2.sh` (the env-armed one-shot runner of
+the section above) with the arguments as given (`--dry-run` first), after
+taking the board lease (`/var/tmp/yakogl-board.lease` on the board, the
+typed route's; its hold is the runner's own `HOLD_MAX` plus 600 s, 2100 s
+with the default bounds), and gives the lease back when the runner returns.
+The verdict line (`boot=uboot-sd`, a row) and the exit code (0, 2..8) are the
+runner's; board.sh prints no line of its own. `MP2_ONESHOT_RUNNER` names
+another runner (the self-test's stub). `BOARD_BOOT=standalone`, the old
+spelling (run and status only, without the lease), is refused on every board
+with a pointer to `uboot-sd`.
 
-`tools/board.sh [--dry-run] stm32mp257f-dk status|install|uninstall|default <image> <1-9|forever>|nodefault`
-is `exec`'d to `tools/board-stm32mp2-standalone.sh` (the standalone boot;
+`tools/board.sh [--dry-run] stm32mp257f-dk default <image> <1-9|forever>|nodefault`
+(with any `BOARD_BOOT`), and `BOARD_BOOT=sd-default tools/board.sh
+[--dry-run] stm32mp257f-dk status|install|uninstall`, are `exec`'d to
+`tools/board-stm32mp2-standalone.sh` (the counted default;
 `--dry-run` and the runner's exit code pass through, the runner owns the
-person gate and the locking; `status` is that runner's). The U-Boot one-shot
+person gate and the locking). With `BOARD_BOOT=uboot-mmc` or `uboot-tftp`
+the typed U-Boot one-shot
 verbs `run <image> <logdir> [name]`, `probe <logdir>`, `disarm` and
 `uboot-status` (the one-shot runner's own `status`; `probe` is the same read)
-go to `tools/board-stm32mp2-uboot.sh` with `BOARD_BOOT` (`uboot-mmc`, the
-default, or `uboot-tftp`): board.sh adds the image check against the DK's
+go to `tools/board-stm32mp2-uboot.sh` with that `BOARD_BOOT`: board.sh adds
+the image check against the DK's
 0xa0000000..0xb0000000 window and the board lease, takes no board lock (the
 runner's board lock would refuse one already held), and exits with the
-runner's code; `tree` is refused with a pointer, and every other verb with
-exit 2 naming both runners and `board-stm32mp2.sh`. The runner `stage` verb
+runner's code; `tree` is refused with a pointer. Every other verb, and a
+verb another `BOARD_BOOT` owns (`status`, `install`, `uninstall` with
+`uboot-mmc`/`uboot-tftp`, `uboot-status` with `uboot-sd`), exits 2 naming
+the three runners and which `BOARD_BOOT` carries what. The runner `stage` verb
 is not routed (call the runner). The runner makes its own run directory under the log directory
 (`meta.txt`, `console.raw`, `console.ts`, `typed.log`, `env-before.txt` and
 `env-after.txt`, `boot-sha256.txt` and `boot-sha256.after.txt`, the two
