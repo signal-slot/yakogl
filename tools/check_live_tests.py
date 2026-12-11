@@ -165,6 +165,10 @@ class Unreadable(Exception):
     pass
 
 
+class CommentInCfg(Exception):
+    pass
+
+
 def parse(tokens, i):
     """One cfg predicate from tokens[i:]: (tree, next index)."""
     if i >= len(tokens):
@@ -220,6 +224,9 @@ def dead(path, feats):
         tokens = TOKEN.findall(attr)
         if not tokens or tokens[0] != "cfg":
             continue
+        # a comment inside the attribute is misread, never guessed at
+        if re.search(r"//|/\*", re.sub(r'"(?:[^"\\]|\\.)*"', '""', attr)):
+            raise CommentInCfg("%s: a comment inside #![cfg(...)]: move the comment outside the attribute" % path)
         try:
             tree, end = parse(tokens, 0)
         except Unreadable:
@@ -387,7 +394,11 @@ def main(argv):
         return 2
     root = os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT)
     for s in sets:
-        live, gone = split(root, s, default)
+        try:
+            live, gone = split(root, s, default)
+        except CommentInCfg as e:
+            sys.stderr.write("check_live_tests.py: %s\n" % e)
+            return 2
         if count:
             print("%s: %d live, %d empty" % (s, len(live), len(gone)))
         else:
