@@ -84,6 +84,8 @@ want capi/assemble.cmake all
 want Cargo.toml all
 want tools/check.sh all
 want tools/land.sh all
+want tools/gate/lib.sh all
+want tools/gate/cargo.sh all
 # a new tool and its self-test reach the tools rows (tools/check.rows'
 # last claim; a self-test's own row is one of them): a recorded row of
 # another scope that reads the tool is reached by the reads record
