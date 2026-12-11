@@ -69,21 +69,30 @@ COUNTS="tests/fixtures/precompile_counts"
 
 # The tool and the library's rlib it links, from cargo's own account.
 json=$(cargo build -q -p yakogl-precompile --features "$FEATURES" --message-format=json)
-read -r TOOL RLIB < <(printf '%s\n' "$json" | python3 -c '
-import json, sys
+# LIBDIRS: every directory holding a build artefact of the graph (cargo's
+# own account; <profile>/deps in the old layout, per-crate directories under
+# build-dir's new layout), one per line, for rustc's -L.
+{ read -r TOOL; read -r RLIB; mapfile -t LIBDIRS; } < <(printf '%s\n' "$json" | python3 -c '
+import json, os, sys
 tool = rlib = None
+dirs = []
 for line in sys.stdin:
     m = json.loads(line)
     if m.get("reason") != "compiler-artifact":
         continue
+    for f in m.get("filenames", []):
+        d = os.path.dirname(f)
+        if d not in dirs:
+            dirs.append(d)
     if m["target"]["name"] == "yakogl-precompile" and m.get("executable"):
         tool = m["executable"]
     if m["target"]["name"] == "yakogl":
         rlib = [f for f in m["filenames"] if f.endswith(".rlib")][0]
 if not tool or not rlib:
     sys.exit("prove.sh: cargo named no yakogl-precompile executable or yakogl rlib")
-print(tool, rlib)')
-DEPS="$(dirname "$RLIB")"
+print(tool)
+print(rlib)
+print("\n".join(dirs))')
 if [ "$ARTEFACTS" = 1 ]; then
   echo "$TOOL $RLIB"
   exit 0
@@ -122,6 +131,8 @@ EOF
 # stub found for rlib dependency"); the .rmeta is what --emit=metadata reads.
 RMETA="${RLIB%.rlib}.rmeta"
 [ -f "$RMETA" ] || RMETA="$RLIB"
+LFLAGS=()
+for d in "${LIBDIRS[@]}"; do LFLAGS+=(-L "dependency=$d"); done
 rustc --edition 2021 --crate-type lib --crate-name precompiled_check --emit=metadata -C panic=abort -D warnings \
-  -L "dependency=$DEPS" --extern "yakogl=$RMETA" -o "$OUT/$TAG.check.rmeta" "$OUT/$TAG.check.rs"
+  "${LFLAGS[@]}" --extern "yakogl=$RMETA" -o "$OUT/$TAG.check.rmeta" "$OUT/$TAG.check.rs"
 echo "prove.sh: $TAG: the table compiles against the library (rustc -D warnings)"
