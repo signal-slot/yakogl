@@ -15,7 +15,10 @@
 #   --artefacts          remove the compiled test and example executables
 #                        (<profile>/deps/<name>-<hash> files with the
 #                        executable bit and no extension, <profile>/examples)
-#                        of finished rows. Kept: rlib/rmeta/.so/.d files
+#                        of finished rows; under cargo's new build-dir layout
+#                        also <profile>/build/<pkg>/<hash>/out/<name>-<hash>,
+#                        same test, name ending in a 16-hex hash, so a build
+#                        script's OUT_DIR files stay). Kept: rlib/rmeta/.so/.d files
 #                        of deps, build-script output (<profile>/build), the
 #                        .fingerprint dirs, every release* profile tree, and
 #                        any .a archive: later rows relink or reuse them.
@@ -124,6 +127,16 @@ if [ "$do_art" = 1 ]; then
         < <(find -P "$prof/examples" -mindepth 1 -maxdepth 1 -print0)
     fi
   done < <(find -P "$root" -mindepth 2 -maxdepth 3 -type d -name deps -print0)
+  # cargo's new build-dir layout: test executables are in
+  # <profile>/build/<pkg>/<hash>/out/. The old layout's build/<pkg>-<hash>/out
+  # is one level shallower and is never reached.
+  while IFS= read -r -d '' bld; do
+    rel=${bld#$root/}
+    case /$rel/ in */release*) continue ;; esac
+    while IFS= read -r -d '' f; do remove_one "$f"; done \
+      < <(find -P "$bld" -mindepth 4 -maxdepth 4 -type f -perm /111 -regextype posix-extended \
+        -regex '.*/[^/]+/[^/]+/out/[^/.]+-[0-9a-f]{16}' -print0)
+  done < <(find -P "$root" -mindepth 2 -maxdepth 3 -type d -name build -print0)
 fi
 
 echo "gate_prune.sh: removed $count item(s), freed $((freed / 1024)) MiB ($freed KiB) under $root"
