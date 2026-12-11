@@ -130,6 +130,24 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     # the control: the same tree without them does leave targets out
     check("the control leaves targets out", len(empty_of(root, "a")) > 0, True)
 
+    # a comment inside #![cfg(...)] is refused, naming the file; a "//" in a
+    # string, or a comment outside the attribute, is not one
+    for label, text in (("line comment", '#![cfg(all(\n    feature = "a", // why\n    feature = "b",\n))]\n'),
+                        ("block comment", '#![cfg(feature = "a" /* why */)]\n')):
+        bad_root = tree(tmp)
+        with open(os.path.join(bad_root, "tests", "zz_comment.rs"), "w") as f:
+            f.write(text)
+        out = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check_live_tests.py"), "--split", "a"],
+                             env=dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=bad_root), capture_output=True, text=True)
+        check("%s in a cfg: exit" % label, out.returncode, 2)
+        check("%s in a cfg: nothing on stdout" % label, out.stdout, "")
+        check("%s in a cfg: names the file and the fix" % label,
+              "zz_comment.rs" in out.stderr and "move the comment outside the attribute" in out.stderr, True)
+    ok_root = tree(tmp)
+    with open(os.path.join(ok_root, "tests", "zz_fine.rs"), "w") as f:
+        f.write('// why\n#![cfg(feature = "a")] // after\n// "x" //\n')
+    check("a comment outside the cfg is read", "zz_fine" in empty_of(ok_root, "b"), True)
+
     # the command line
     env = dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=root)
     tool = [sys.executable, "-I", os.path.join(HERE, "check_live_tests.py")]
