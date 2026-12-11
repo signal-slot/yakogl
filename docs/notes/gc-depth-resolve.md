@@ -82,10 +82,10 @@ wall ms a frame:
 less in refract. Refract's total GL time is dominated by `glGenerateMipmap`
 (the CPU box filter of its chain, which this change does not touch and which
 moves between runs: 33.9 ms before, 26.5 ms after), so its 9.9 ms drop in
-total is not all this change. One run each: a reading, not a measurement
-series. On the board (i.MX8MP, main `c5f10ea9`, `381b0f09e:tools/cts/RESULTS.md`
-"Common set") shadow stays at 2 FPS and refract at 1 FPS: the integer FPS of
-the SNVS record cannot show a change this small.
+total is not all this change. One run each: a reading, not a measurement series. Whether the board
+frame changes is read from a board slice under `tools/cts/log/`, not from
+this note; a change this small is below what the integer FPS of the SNVS
+record can show.
 
 ## The real fix (not done)
 

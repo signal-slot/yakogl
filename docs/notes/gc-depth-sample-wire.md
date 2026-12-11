@@ -653,8 +653,8 @@ writes R32F into the texture's own storage.
   the texels stale (it was told so), so a later CPU reader resolves on the
   CPU again and writes the same values. That is correct and redundant. A
   draw that samples is not a CPU reader, so glmark2's frame never pays it.
-- **Cost.** One full-screen-sized pass (1.92 Mpx, about 7.5 ms at the 3.9 ns
-  a pixel of `imx8mp-frame-floor.md` candidate 2, more with the decode's ALU)
+- **Cost.** One full-screen-sized pass (1.92 Mpx, a model estimate of about 7.5 ms at the
+  per-pixel cost of `imx8mp-frame-floor.md` candidate 2, more with the decode's ALU)
   plus 7.68 MB written. No CPU loop, no `finish`.
 - **Board check (new).** The R32F write of the decoded value against P0,
   in gl_test's case 222 (knob 4), in the second session.
