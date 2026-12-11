@@ -3243,7 +3243,9 @@ mod tests {
     /// this checks the whole chain takes it, down to the USC encoding.
     #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     #[cfg(feature = "gpu-powervr")]
-    // the PowerVR back end only: the GC7000 and V3D builds refuse the shadow look-up (main red in gpu-vivante,shaderc-online since 564c9479)
+    // the PowerVR back end only. The GC7000 build was left out when it refused the shadow look-up (main red in
+    // gpu-vivante,shaderc-online since 564c9479); it selects it now (select/tex_shadow.rs: texld with the reference
+    // in SRC2), pinned instruction by instruction in tests/es3_shadow_gc.rs.
     #[test]
     fn a_powervr_shadow_look_up_compiles_as_deqp_builds_it() {
         let _serial = test_lock();
@@ -5415,14 +5417,21 @@ mod wide128_tests {
         for sh in [&none, &size] {
             release(sh);
         }
-        /* the GC7000 refuses a shadow look-up today (no record to ask), so
-         * its source is asked directly, as the record's would be */
+        /* the GC7000 selects a shadow look-up (select/tex_shadow.rs), so
+         * its record is asked, and its source too: the two agree */
         let shadow = "uniform highp sampler2DShadow d;\nuniform highp sampler2D s;";
         let mixed = fs(shadow, "o = texture(s, v_uv) * texture(d, vec3(v_uv, 0.5));");
         let sense = wide128_sensitivity_of(SHC_STAGE_FRAGMENT, mixed.as_bytes());
         assert_eq!(sense.count_ones(), 1, "the 2D sampler only, not the shadow one: {sense:#b}");
+        let mixed_sh = compiled(SHC_STAGE_FRAGMENT, &mixed);
+        assert_eq!(wide128_sensitivity(&mixed_sh), sense, "the record answers as its source");
         let alone = fs("uniform highp sampler2DShadow d;", "o = vec4(texture(d, vec3(v_uv, 0.5)));");
         assert_eq!(wide128_sensitivity_of(SHC_STAGE_FRAGMENT, alone.as_bytes()), 0, "a shadow sampler is not reported");
+        let alone_sh = compiled(SHC_STAGE_FRAGMENT, &alone);
+        assert_eq!(wide128_sensitivity(&alone_sh), 0, "a shadow sampler's record reports none");
+        for sh in [&mixed_sh, &alone_sh] {
+            release(sh);
+        }
         assert_eq!(wide128_sensitivity(&ShcShader::ZERO), 0, "a shader this back end did not compile");
     }
 

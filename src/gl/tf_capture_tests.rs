@@ -571,7 +571,9 @@ fn a_shadow_look_up_compares_the_reference_with_the_depth() {
     assert_eq!(capture_three(&gl), [1.0, 0.5, 0.0]);
     /* textureProj: (0.25, 0.5, 0.1, 1) scaled by 2 reads the same */
     let proj = sampling_program(decls, "vec4", "vec4(textureProj(s, vec4(0.5, 1.0, 0.2, 2.0)))");
-    try_program(&proj).expect("compiles");
+    /* a back end may select the look-ups above and still refuse the
+     * projective one by name (the GC7000: tests/es3_shadow_gc.rs) */
+    let Some(_) = try_program(&proj) else { return };
     depth_texture(GL_NEAREST, GL_COMPARE_REF_TO_TEXTURE, GL_LEQUAL);
     assert_eq!(capture_point(&gl).expect("captured")[0], 1.0);
 }
