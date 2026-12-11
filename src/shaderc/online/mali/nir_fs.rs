@@ -2702,7 +2702,9 @@ impl<'s> Fs<'s> {
          * instruction; only the product that is the colour itself, the
          * chain of `ffma`s under the colour's lanes: the columns of a
          * `mat3 * mat3` summed into the colour are fused into one another
-         * in Mesa's program, deqp_fcr4_mat3_mat3_mul_mp, and stay refused) */
+         * in Mesa's program, deqp_fcr4_mat3_mat3_mul_mp, and stay refused;
+         * the same of a product by a `mat3` uniform's column where no
+         * varying is a matrix, [`Fs::uniform_column`]) */
         let mat = |l: u8| self.mat_col.checked_shr(u32::from(l)).is_some_and(|m| m & 3 != 0);
         let chain = || {
             let mut cur = self.colour.map(|c| c[0]);
@@ -2725,7 +2727,8 @@ impl<'s> Fs<'s> {
                     .any(|&x| self.alu_of(x).is_none() && self.input_lane(x).is_some_and(|(l, _)| mat(l)))
             })
             && chain();
-        while w > 1 && ((lanes[w - 1] == Val::Undef && column) || !self.read(lanes[w - 1])) {
+        let odd = column || self.uniform_column(v);
+        while w > 1 && ((lanes[w - 1] == Val::Undef && odd) || !self.read(lanes[w - 1])) {
             w -= 1;
         }
         /* a value in several lanes (CSE'd) is the lane the reader names, when
@@ -2736,6 +2739,26 @@ impl<'s> Fs<'s> {
             _ => lanes[..w].iter().position(|&x| x == v)?,
         };
         Some((lanes, i, w))
+    }
+
+    /// Lane `v` is a lane of a `vec3` product by a uniform's components (a
+    /// `mat3` uniform's column times a scalar, the terms of `u_mat3 * v`) in
+    /// a shader with no matrix varying: an `fmul` or `ffma` of four IR lanes
+    /// whose last is undefined and one of whose factors is a uniform's
+    /// component. `nir_lower_alu_width` splits it into its (x, y) pair and
+    /// z alone where it stands, so the term's two instructions follow each
+    /// other ([`column_origin`]) and z is an operation of one lane on the
+    /// column's second word (deqp_fclane3_mat_mul_uniform_lowp_mat3_vec3:
+    /// `FMA.v2f16 r2, u3.w0, r0.h11, 0x0.neg`, then `FMA.v2f16 r3,
+    /// u3.w1.h00, r0.h11, 0x0.neg`).
+    fn uniform_column(&self, v: Val) -> bool {
+        let Val::Lane(n, _) = v else { return false };
+        let o = self.origin[n as usize] as usize;
+        self.mat_col == 0
+            && self.ir_comps.get(o) == Some(&4)
+            && self.ir_vals.get(o).is_some_and(|l| l[3] == Val::Undef && l[2] != Val::Undef)
+            && matches!(self.alu_of(v), Some((Alu::Fmul | Alu::Ffma, [p, q, _]))
+                if self.uniform_dword(p).is_some() || self.uniform_dword(q).is_some())
     }
 
     /// `fmul(x, y)` is a product of the narrowed position's two lanes
@@ -15615,6 +15638,15 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
                     let half = Leaf::Half { k, h: j / 2, swz: if j % 2 == 0 { Swz::H00 } else { Swz::H11 } };
                     let y = lone_node(pr, P::Leaf(half), place)?;
                     P::Leaf(Leaf::Pack { x, y })
+                } else if f.colour.is_some_and(|c| (a, b) == (c[0], c[1])) && column_firsts(f) == Some((k, i, j)) {
+                    /* the first lanes of a `mat2` varying's two columns
+                     * beside the sum of their second lanes
+                     * ([`column_firsts`]): the word is the `vec2` of the
+                     * high halves of the columns' two conversions, which
+                     * stand odd lane low ([`conversion_order`];
+                     * deqp_fclane3_mat_unary_addition_dynamic_lowp_mat2:
+                     * `MKVEC.v2i16 r0, r0^.h1, r1^.h1`) */
+                    P::Leaf(Leaf::Lanes { k, c: i, e: k, d: j })
                 } else {
                     return Err(MaliError::ColourForm);
                 }
@@ -16208,8 +16240,12 @@ fn conversion_order(
          * as x, y: `V2F32_TO_V2F16 r0, r1^, r0^`, then `MKVEC.v2i16 r1,
          * r0.h0, u2.w0.h0` and `IADD.v2u16 r2, r0^.h11, 0x0`) */
         let halves = pr.nodes[..pr.n].iter().any(|x| {
-            matches!(*x, P::Leaf(Leaf::Half { k: j, .. } | Leaf::Lanes { k: j, .. }) if j as usize == k)
-                || matches!(*x, P::Leaf(Leaf::Lanes { e, .. }) if e as usize == k)
+            /* (the word of two columns' first lanes is no such leaf: each
+             * of its lanes is the lone even lane of a pair whose odd lane
+             * the sum reads first, [`column_firsts`]) */
+            !matches!(*x, P::Leaf(Leaf::Lanes { k: j, c, e, d }) if j == e && column_firsts(f) == Some((j, c, d)))
+                && (matches!(*x, P::Leaf(Leaf::Half { k: j, .. } | Leaf::Lanes { k: j, .. }) if j as usize == k)
+                    || matches!(*x, P::Leaf(Leaf::Lanes { e, .. }) if e as usize == k))
         });
         for g in &mesa[..nm] {
             let (c, Some(d)) = (g.0, g.1) else { continue };
@@ -16876,6 +16912,32 @@ fn pair_read(f: &Fs<'_>, k: u8, c: u8) -> bool {
     read & 1 << c != 0 && read & 1 << (c ^ 1) != 0
 }
 
+/// The colour is `vec4(m[0][0], m[1][0], m[0][1] + m[1][1], ..)` of a
+/// mediump or lowp `mat2` varying `m` read as it is (dEQP's matrix colour
+/// of a unary `+`, which is no operation): Some((the load, the lanes of
+/// `m[0][0]` and `m[1][0]` in it)), both even lanes of two aligned pairs of
+/// one compacted load. The sum's `f2fmp`s are read first, so
+/// `nir_opt_vectorize` makes each column one conversion with its second
+/// lane low, and the colour's first word is the `vec2` of the two high
+/// halves (deqp_fclane3_mat_unary_addition_dynamic_lowp_mat2:
+/// `V2F32_TO_V2F16 r0, r1^, r0^`, `V2F32_TO_V2F16 r1, r3^, r2^`,
+/// `FADD.v2f16 r2, r0.h00, r1.h00`, then `MKVEC.v2i16 r0, r0^.h1, r1^.h1`).
+/// A column's operation is [`column_lanes`]'; any other reader of the
+/// lanes has no reference.
+fn column_firsts(f: &Fs<'_>) -> Option<(u8, u8, u8)> {
+    let c = f.colour?;
+    let ((v, i), (w, j)) = (f.input_lane(c[0])?, f.input_lane(c[1])?);
+    if f.prec.highp || v == w || f.mat_base(v) != f.mat_base(w) {
+        return None;
+    }
+    let (Alu::Fadd, [p, q, _]) = f.alu_of(c[2])? else { return None };
+    if f.input_lane(p) != Some((v, i + 1)) || f.input_lane(q) != Some((w, j + 1)) {
+        return None;
+    }
+    let ((k, i), (e, j)) = (index(f, v, i).ok()?, index(f, w, j).ok()?);
+    (k == e && i % 2 == 0 && j % 2 == 0 && i / 2 != j / 2 && !f.varyings[k as usize].whole).then_some((k, i, j))
+}
+
 /// Output word `(a, b)` is a computed lane and a varying's lane, in
 /// either order: Some((the computed lane, the varying's (location,
 /// lane))), the computed one first in the word when it is `a`.
@@ -17380,7 +17442,8 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
 
 /// The order of lane `v`'s node among the nodes of its key ([`Pairs::org`]):
 /// its IR instruction (plus one) when it is a lane of a three-lane
-/// instruction in a shader with a matrix varying, else 0.
+/// instruction in a shader with a matrix varying, or of a `vec3` product
+/// by a uniform's column ([`Fs::uniform_column`]), else 0.
 /// `nir_lower_alu_width` splits each `vec3` operation into its pair and
 /// its last lane where it stands, so the product's instructions follow
 /// each other, each its pair then its lane (deqp_fcr4_mat3_vec3_mul_mp:
@@ -17390,6 +17453,7 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
 fn column_origin(f: &Fs<'_>, v: Val) -> u16 {
     match (v, f.pair_lane(v, None)) {
         (Val::Lane(n, _), Some((_, _, 3))) if f.mat_col != 0 => f.origin[n as usize] + 1,
+        (Val::Lane(n, _), Some((_, _, 3))) if f.uniform_column(v) => f.origin[n as usize] + 1,
         _ => 0,
     }
 }
