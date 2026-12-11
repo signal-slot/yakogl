@@ -1,0 +1,20 @@
+attribute highp vec4 a_position;
+attribute highp vec4 a_coords;
+varying mediump vec4 v_color;
+
+void main()
+{
+    gl_Position = a_position;
+    mediump vec4 coords = a_coords;
+    mediump mat3 tmp;
+    for (int i = 0; i < 3; i++)
+    {
+        tmp[i] = vec3(coords);
+        coords = coords.yzwx * 0.5;
+    }
+    mediump vec3 res = vec3(0.0);
+    res += tmp[0];
+    res += tmp[1];
+    res += tmp[2];
+    v_color = vec4(res, 1.0);
+}
