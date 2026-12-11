@@ -141,8 +141,83 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("--split: a live target", "live feature_a" in lines, True)
     out = subprocess.run(tool + ["--count", "--no-default-features", "a", "b"], env=env, capture_output=True, text=True)
     check("--count: one line per feature set", out.stdout.count("\n"), 2)
-    for bad in ([], ["a"], ["--split"], ["--split", "a", "b"], ["--split", "--count", "a"], ["--nosuch", "a"]):
+    for bad in ([], ["a"], ["--split"], ["--split", "a", "b"], ["--split", "--count", "a"], ["--nosuch", "a"],
+                ["--same", "a"], ["--same", "--split", "a"]):
         check("usage error for %r" % bad, subprocess.run(tool + bad, env=env, capture_output=True).returncode, 2)
+
+    # --same: the targets whose code no feature set changes. Each case is a
+    # tests/ file and the other files of its tree; True when it is the same.
+    SAME_MANIFEST = (MANIFEST + '[dependencies]\ndep-crate = "1"\n'
+                     '[dev-dependencies]\nren = { package = "real-name", version = "1" }\n')
+    SAME = {
+        "plain": ({"tests/t.rs": "fn f() {}\n"}, True),
+        "a_feature": ({"tests/t.rs": '#[cfg(feature = "a")]\nfn f() {}\n'}, False),
+        "cfg_macro": ({"tests/t.rs": 'fn f() -> bool { cfg!(feature = "a") }\n'}, False),
+        "head_cfg_host": ({"tests/t.rs": '#![cfg(unix)]\nfn f() {}\n'}, True),
+        "build_cfg": ({"tests/t.rs": "#[cfg(mesa_reference)]\nfn f() {}\n"}, False),
+        "the_package": ({"tests/t.rs": "use x::y;\n"}, False),
+        "a_dependency": ({"tests/t.rs": "use dep_crate::y;\n"}, False),
+        "a_renamed_dependency": ({"tests/t.rs": "use ren::y;\n"}, False),
+        "its_package_name": ({"tests/t.rs": "use real_name::y;\n"}, False),
+        "named_in_a_comment": ({"tests/t.rs": "// x::y is the library's copy\n/// dep_crate too\nfn f() {}\n"}, True),
+        "named_in_a_trailing_comment": ({"tests/t.rs": "fn f() {} // x::y\n"}, False),
+        "manifest_dir": ({"tests/t.rs": 'const R: &str = env!("CARGO_MANIFEST_DIR");\n'}, True),
+        "another_env": ({"tests/t.rs": 'const R: &str = env!("CARGO_TARGET_TMPDIR");\n'}, False),
+        "runtime_env": ({"tests/t.rs": 'fn f() { let _ = std::env::var("A"); }\n'}, False),
+        "include": ({"tests/t.rs": 'include!("../src/m.rs");\n', "src/m.rs": "fn g() {}\n"}, False),
+        "include_str": ({"tests/t.rs": 'const S: &str = include_str!("../src/m.rs");\n',
+                         "src/m.rs": '#[cfg(feature = "a")]\nfn g() {}\n'}, True),
+        "out_dir": ({"tests/t.rs": 'const S: &str = include_str!(concat!("/", "OUT_DIR"));\n'}, False),
+        "extern_crate": ({"tests/t.rs": "extern crate alloc;\n"}, False),
+        "path_module": ({"tests/t.rs": '#[path = "../src/m.rs"]\n#[allow(dead_code)]\nmod m;\n',
+                         "src/m.rs": "pub fn g() {}\n"}, True),
+        "path_module_feature": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n',
+                                 "src/m.rs": '#[cfg(feature = "a")]\npub fn g() {}\n'}, False),
+        "path_module_library": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n',
+                                 "src/m.rs": "use dep_crate::z;\n"}, False),
+        # a module's own #[path] reads from its file's directory
+        "path_in_path": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n',
+                          "src/m.rs": '#[path = "n.rs"]\nmod n;\n', "src/n.rs": '#[cfg(feature = "a")]\nfn g() {}\n'},
+                         False),
+        "path_in_path_plain": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n',
+                                "src/m.rs": '#[path = "n.rs"]\nmod n;\n', "src/n.rs": "fn g() {}\n"}, True),
+        "path_missing": ({"tests/t.rs": '#[path = "../src/nosuch.rs"]\nmod m;\n'}, False),
+        "path_outside": ({"tests/t.rs": '#[path = "../../outside.rs"]\nmod m;\n'}, False),
+        "path_lost_by_a_line": ({"tests/t.rs": '#[path = "../src/m.rs"]\nfn f() {}\nmod m;\n',
+                                 "src/m.rs": "pub fn g() {}\n"}, False),
+        "path_indented": ({"tests/t.rs": 'mod a {\n    #[path = "../src/m.rs"]\n    mod m;\n}\n',
+                           "src/m.rs": "pub fn g() {}\n"}, False),
+        "root_mod_file": ({"tests/t.rs": "mod helper;\n", "tests/helper.rs": "pub fn g() {}\n"}, True),
+        "root_mod_dir": ({"tests/t.rs": "mod helper;\n", "tests/helper/mod.rs": '#[cfg(feature = "b")]\nfn g() {}\n'},
+                         False),
+        "root_mod_missing": ({"tests/t.rs": "mod helper;\n"}, False),
+        "root_mod_both": ({"tests/t.rs": "mod helper;\n", "tests/helper.rs": "", "tests/helper/mod.rs": ""}, False),
+        "mod_in_a_module": ({"tests/t.rs": '#[path = "../src/m.rs"]\nmod m;\n', "src/m.rs": "mod n;\n",
+                             "src/n.rs": "fn g() {}\n", "src/m/n.rs": "fn g() {}\n"}, False),
+    }
+
+    def same_tree(files, manifest=SAME_MANIFEST):
+        r = tempfile.mkdtemp(dir=tmp)
+        os.makedirs(os.path.join(r, "tests"))
+        with open(os.path.join(r, "Cargo.toml"), "w") as f:
+            f.write(manifest)
+        for rel, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(r, rel)), exist_ok=True)
+            with open(os.path.join(r, rel), "w") as f:
+                f.write(text)
+        return r
+
+    for name, (files, want) in SAME.items():
+        r = same_tree(files)
+        check("--same, %s" % name, "t" in live.same(r), want)
+    check("--same, no Cargo.toml: nothing", live.same(same_tree({"tests/t.rs": "fn f() {}\n"}, "not toml [")), [])
+    check("--same, another target kind: nothing",
+          live.same(same_tree({"tests/t.rs": "fn f() {}\n", "src/main.rs": "fn main() {}\n"})), [])
+    r = same_tree({"tests/t.rs": "fn f() {}\n", "tests/u.rs": "use x::y;\n"})
+    out = subprocess.run(tool + ["--same"], env=dict(os.environ, YAKOGL_LIVE_TESTS_ROOT=r),
+                         capture_output=True, text=True)
+    check("--same: exit", out.returncode, 0)
+    check("--same: one line per target that is the same", out.stdout, "same t\n")
 
 
 # The gate's arguments, on this tree (nothing is built).
@@ -176,6 +251,15 @@ for feats in ("host-test,gpu-vivante,shaderc-online", "host-test,gpu-powervr"):
     check("check.sh, prove: the arguments as given", got[:3], head)
     check("check.sh, prove: the empty targets are named", got[3:], ["prove: " + " ".join(gone) + " "] if gone else [])
     check("live and empty are the targets of the fixture tests/", sorted(names + gone), real)
+    # --leave: the targets an earlier row runs are not built, the others are
+    for left in names:
+        rc, got = gate_args("--leave", left + " nosuch", *head)
+        check("check.sh, a whole-suite row of %s leaving %s" % (feats, left), got,
+              head + ["--lib"] + [x for t in names if t != left for x in ("--test", t)])
+    rc, got = gate_args("--leave", " ".join(names), *head, mode="prove")
+    check("check.sh, prove: nothing is left out", got[:3], head)
+    rc, got = gate_args("--leave", "", *head)
+    check("check.sh, an empty --leave", got, want if gone else head)
 # This tree has feature-gated tests: a reading that left none out would pass
 # every check above while the rows built everything.
 check("fixture tree: a GPU's row leaves targets out",

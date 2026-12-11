@@ -5,6 +5,7 @@
 
 usage: tools/check_live_tests.py --split [--no-default-features] <features>
        tools/check_live_tests.py --count [--no-default-features] <features>...
+       tools/check_live_tests.py --same
 
 <features> is one cargo feature list ("host-test,gpu-vivante"; "" for none).
 --split prints one line per root target (tests/<name>.rs), `live <name>` or
@@ -35,6 +36,34 @@ The reading can only err towards building a target:
 
 A file with a syntax error is still named by `cargo fmt --check`, which
 parses every target's file whatever its cfg.
+
+--same prints `same <name>` for each root target whose code is the same in
+every feature set: a crate that never names the library or a dependency
+and whose text no feature can change. Each whole-suite row of the host-test
+feature sets (CONFIGS in tools/check.sh) compiled and ran such a target
+again, to the same result (docs/ci.md, section 6.5). A pull request's run builds and runs it in
+the first of those rows that runs at all; the run on main
+(YAKOGL_CHECK_EMPTY_TARGETS=prove) still runs it in every row. The reading
+can only err towards "not the same". The target's file and every file it
+takes in with `#[path = "..."] mod <name>;` (followed, relative to the
+directory of the file that names it) are read whole, comments and strings
+included but for the lines that are a `//` comment, and the target is not
+the same when any of them:
+
+- names a feature (`feature =`) or the build script's cfg (`mesa_reference`);
+- reads the environment (the word `env`: `env!`, `std::env`): the rows run
+  in environments of their own (the tier rows' table). The one exception
+  is `env!("CARGO_MANIFEST_DIR")`, the package's directory in every row;
+- names the package or a dependency (Cargo.toml's dependency tables, `-`
+  read as `_`), takes code in with `include!` or `extern crate`, or names
+  `OUT_DIR`;
+- declares `mod <name>;` with no `#[path]` outside the target's own file
+  (where it is tests/<name>.rs or tests/<name>/mod.rs, one of the two), or
+  a `#[path]` that is indented
+  (inside an inline module, where the path reads otherwise), or one whose
+  file cannot be read.
+
+Without Cargo.toml's tables, nothing is the same.
 """
 import os
 import re
@@ -248,8 +277,107 @@ def split(root, features, default):
     return [t for t in names if t not in gone], sorted(gone)
 
 
+def crate_names(root):
+    """The package's name and its dependencies' as code names them (`-` as
+    `_`), or None when Cargo.toml cannot be read."""
+    try:
+        import tomllib
+        with open(os.path.join(root, "Cargo.toml"), "rb") as f:
+            manifest = tomllib.load(f)
+    except (ImportError, OSError, ValueError):
+        return None
+    names = set()
+    pkg = manifest.get("package", {}).get("name")
+    if isinstance(pkg, str):
+        names.add(pkg)
+    tables = [manifest]
+    for t in manifest.get("target", {}).values():
+        if isinstance(t, dict):
+            tables.append(t)
+    for t in tables:
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            deps = t.get(key, {})
+            if isinstance(deps, dict):
+                for name, spec in deps.items():
+                    names.add(name)
+                    if isinstance(spec, dict) and isinstance(spec.get("package"), str):
+                        names.add(spec["package"])
+    return {n.replace("-", "_") for n in names}
+
+
+SAME_BAD = re.compile(r'\bfeature\s*=|\bmesa_reference\b|\benv\b|\binclude\s*!|\bextern\s+crate\b|\bOUT_DIR\b')
+PATH_ATTR = re.compile(r'^(\s*)#\[path\s*=\s*"((?:[^"\\]|\\.)*)"\s*\]\s*$')
+# a line that is a `//` comment, and the one environment variable every row
+# has the same value of (cargo's, the package's directory)
+COMMENT_LINE = re.compile(r'^[ \t]*//.*$', re.M)
+SAME_FREE = re.compile(r'\benv!\(\s*"CARGO_MANIFEST_DIR"\s*\)')
+OUTER_ATTR = re.compile(r'^\s*#\[.*\]\s*$')
+MOD_DECL = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*;')
+
+
+def same_code(root, name, crates):
+    """True when tests/<name>.rs compiles to the same code in every feature
+    set (the reading of --same, above)."""
+    word = re.compile(r'\b(?:%s)\b' % "|".join(sorted(re.escape(c) for c in crates))) if crates else None
+    real_root = os.path.realpath(root)
+    first = os.path.join(root, "tests", name + ".rs")
+    todo, seen = [first], set()
+    while todo:
+        named = todo.pop()
+        path = os.path.realpath(named)
+        if path in seen:
+            continue
+        seen.add(path)
+        if not (path + os.sep).startswith(real_root + os.sep):
+            return False
+        try:
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, ValueError):
+            return False
+        code = SAME_FREE.sub("", COMMENT_LINE.sub("", text))
+        if SAME_BAD.search(code) or (word and word.search(code)):
+            return False
+        pending = None
+        for line in text.split("\n"):
+            m = PATH_ATTR.match(line)
+            if m:
+                if m.group(1) or "\\" in m.group(2):
+                    return False
+                pending = m.group(2)
+            elif MOD_DECL.match(line):
+                if pending is not None:
+                    todo.append(os.path.join(os.path.dirname(path), pending))
+                elif named == first:
+                    # the crate root's own: tests/<mod>.rs or tests/<mod>/mod.rs
+                    mod = re.search(r'mod\s+([A-Za-z_][A-Za-z0-9_]*)', line).group(1)
+                    files = [f for f in (os.path.join(root, "tests", mod + ".rs"),
+                                         os.path.join(root, "tests", mod, "mod.rs")) if os.path.isfile(f)]
+                    if len(files) != 1:
+                        return False
+                    todo.append(files[0])
+                else:
+                    return False
+                pending = None
+            elif not OUTER_ATTR.match(line):
+                pending = None
+    return True
+
+
+def same(root):
+    """The root targets whose code is the same in every feature set."""
+    crates = crate_names(root)
+    if crates is None or other_targets(root):
+        return []
+    return [t for t in targets(root) if same_code(root, t, crates)]
+
+
 def main(argv):
     args = argv[1:]
+    if args == ["--same"]:
+        for t in same(os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT)):
+            print("same %s" % t)
+        return 0
     default = "--no-default-features" not in args
     count = "--count" in args
     sets = [a for a in args if not a.startswith("--")]
