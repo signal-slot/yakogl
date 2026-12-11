@@ -69,12 +69,12 @@ mipmap group.
 | M1 | `2d.base_level.*` | 4 | GL_TEXTURE_BASE_LEVEL never reached a 2D bind: sampled and sized from level 0 | **fixed at `4c0bcd77` + `349f989f5`** (host-pinned; no board run yet) |
 | M2 | `2d.min_lod.*`, `2d.max_lod.*` | 8 | MIN_LOD / MAX_LOD dropped by the GL core: SAMPLER_WORD0 minlod/maxlod always 0..levels-1 | **fixed at `349f989f5`** (host-pinned; no board run yet) |
 | M3 | `cube.base_level.*`, `cube.min_lod.*` | 8 | as M1/M2 for the native cube (baselevel 0, LOD range 0..levels-1) | **fixed at `349f989f5`** (host-pinned; no board run yet) |
-| M4 | `cube.max_level.linear_linear` | 1 | in one frame, a MAX_LEVEL 0 cell rewrites the native cube's full-chain copy in place as a one-level copy (and the next cell writes it back) while the earlier cells' draws still read it | **needs src/gl (named, section 4)** |
+| M4 | `cube.max_level.linear_linear` | 1 | in one frame, a MAX_LEVEL 0 cell rewrites the native cube's full-chain copy in place as a one-level copy (and the next cell writes it back) while the earlier cells' draws still read it | **fixed on the host by `89d608037` (section 4); not yet confirmed on a board** |
 | M5 | `3d.basic.*` POT (12), `3d.affine.*` (12), `3d.bias.*` (4) | 28 | the default arm samples a 3D texture as a level-0 slice grid: no mip levels, REPEAT/MIRROR lost on every axis | fixed on the native-3D arm at `e179ad48`; **default OFF** (`PVR_NATIVE_3D_DEFAULT = 0`). Design: flip the default (section 5) |
 | M6 | `3d.basic.*_npot` | 12 | as M5, plus NPOT level layout | native arm, `e179ad48` (NPOT level twiddle); **default OFF**. Design: section 5 |
 | M7 | `3d.min_lod.*`, `3d.max_lod.*`, `3d.max_level.*` | 12 | as M5. On the native arm the copy also ignored BASE_LEVEL/LOD range, and a copy rewritten for the next cell changed earlier cells | native arm, **fixed at `e90122b8`** (host-pinned); **default OFF**. Design: section 5 |
 | M8 | `3d.projected.*` | 12 | as M5. On the native arm, 5 of 12 still failed: the TPU's per-quad implicit LOD over a perspective varying, because the exact plane gradients (`pvr_proj_lod`) cover 2D and cube but not 3D | **open**: fix design section 6 (src/shaderc/online/powervr), plus the section 5 flip |
-| | | **85** | | 20 fixed at the tip (M1-M3), 1 needs src/gl (M4), 64 wait on the native-3D default (M5-M8), of which M8 also needs the section 6 change |
+| | | **85** | | 20 fixed at the tip (M1-M3), M4 fixed on the host by `89d608037`, board check pending, 64 wait on the native-3D default (M5-M8), of which M8 also needs the section 6 change |
 
 PVR_NATIVE_3D_DEFAULT at the tip: **0** (`src/shaderc/mod.rs:342`). Native
 cube and native 2D array are on (`PVR_NATIVE_CUBE_DEFAULT = 1` :282,
@@ -133,7 +133,9 @@ MAX_LEVEL come from `deInt32Hash(cell) ^ deStringHash(name) ^ k % 7`.
 
 Nothing is left to design for M1-M3.
 
-## 4. M4: `cube.max_level.linear_linear` (needs src/gl)
+## 4. M4: `cube.max_level.linear_linear` (fixed on the host by `89d608037`, not yet confirmed on a board)
+
+The text below is the history of the cause.
 
 **Why this one case.** dEQP's cube MAX_LEVEL for cell `c` is
 `(deInt32Hash(c) ^ deStringHash(name) ^ 0x974e21) % 7`. Over the case's 17
@@ -336,7 +338,7 @@ Board check: `3d.projected.*` 12 of 12 in a native-3D image.
 
 ## 7. What a run of the tip is expected to give
 
-| build | M1-M3 (20) | M4 (1) | M5-M7 (52) | M8 (12) |
+| build | M1-M3 (20) | M4 (1; fix `89d608037`) | M5-M7 (52) | M8 (12) |
 |---|---|---|---|---|
 | `b25997e4`, default (the TSV's row 39, run 2026-11-28) | **Fail, seen** (fixes not in the build) | **Fail, seen** | **Fail, seen** (grid) | **Fail, seen** (grid) |
 | `472630df`, default (plan #400's pin) | Fail (fixes not in the build) | Fail | Fail (grid) | Fail (grid) |
