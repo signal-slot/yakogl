@@ -1755,6 +1755,10 @@ mod es3 {
         feature = "gpu-mali",
         ignore = "Mali refuses these uniform-block shaders by name (each failing case's log names the refusal)"
     )]
+    #[cfg_attr(
+        feature = "gpu-v3d",
+        ignore = "V3D refuses a run-time index into an array this long by name (no ldunifa yet); es3_ubo_v3d.rs reads it by constant index"
+    )]
     fn one_vec4_array_fills_a_block_of_the_reported_size() {
         let _g = context();
         // SAFETY: plain GL calls on handles this test owns; every pointer

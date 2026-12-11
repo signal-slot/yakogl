@@ -1713,6 +1713,7 @@ mod tests {
     /// What `src` reflects to as a vertex shader, uniform blocks included:
     /// the rows, and each block member's (GL name, row, array size, array
     /// stride) and each block's data size.
+    #[cfg(not(feature = "report-es2"))]
     #[allow(clippy::type_complexity)]
     fn with_blocks(
         src: &str,
@@ -1735,6 +1736,7 @@ mod tests {
     /// The largest `vec4` array a std140 block of 16384 bytes (the ES 3.0
     /// minimum of GL_MAX_UNIFORM_BLOCK_SIZE) holds, 1024 elements, is one
     /// row of that length and one block member of that size.
+    #[cfg(not(feature = "report-es2"))]
     #[test]
     fn a_block_array_of_1024_vec4_keeps_its_length() {
         let src = "#version 300 es\n\
@@ -1756,6 +1758,7 @@ mod tests {
     /// A row holds 65535 dwords: the longest arrays are `vec4[16383]` and
     /// `float[65535]`, in a block or out of one, and the next length is
     /// refused by name with [`ARRAY_TOO_LONG`], not cut short.
+    #[cfg(not(feature = "report-es2"))]
     #[test]
     fn the_first_array_a_row_cannot_hold_is_refused_by_name() {
         let block = |n: u32| {
