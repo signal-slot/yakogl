@@ -186,6 +186,19 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   image print `gl_test: FAIL: CONFIG_GL_TEST_MP2_CASES is not a list of
   cases: <value>` and run nothing. Empty: as before.
 
+- `GL_TEST_PANEL` (0 by default) and `GL_TEST_MP2_PANEL_HOLD_S` (0 by default,
+  0 to 90): with `GL_TEST_PANEL` non-zero (either value) the image gets a
+  `board_window()` of 1280x720 before the suite and, after the suite and its
+  record, draws three colour bars into it, `board_show()`s them (LTDC, DSI,
+  ADV7535, HDMI) and holds them `GL_TEST_MP2_PANEL_HOLD_S` seconds, feeding
+  the watchdog each second, so the KVM can judge the picture. The hold is
+  cut to what is left of `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` less 3 s (raise
+  the lifetime with the hold: 100 s is the default). The console adds
+  `gl_test: panel: board_show = 0 (1280x720 colour bars)`,
+  `gl_test: panel: holding N s` and `gl_test: panel: OK`; a failed step prints
+  `gl_test: panel: FAIL (...)` and fails the run even when the suite passed.
+  The runner's own `panel` argument is not used on the DK. With the defaults
+  none of this code runs and the console is as before.
 - `GL_TEST_MP2_LANE_Z_AB` (off by default): the lane-z A/B of plan #426.
   The selected cases (`GL_TEST_MP2_CASES`, for example `"189"`) run three
   times on one context under the library's test knob
