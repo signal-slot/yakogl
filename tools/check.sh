@@ -396,14 +396,29 @@ ROWS_ABS=$PWD/$ROWS
 #                                   row's own checks of it
 # No later row reads any of them; a directory a later row reads (the shared
 # target's deps, the test-ok store, build/precompiled, build/glmark2-host)
-# is never listed. A row that failed keeps its directories. Off by default:
-# the CI's runners keep these directories warm between runs. A check.sh
-# started from a row (a self-test) never prunes.
+# is never listed. A row that failed keeps its directories. Before each row
+# starts, any number of rows at once (--jobs), whole build directories of
+# the target that no row is using go while the disk is short (prune_sets).
+# Off by default: the CI's runners keep these directories warm between
+# runs. A check.sh started from a row (a self-test) never prunes.
 PRUNE=0
 if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
   PRUNE=1
   export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" YAKOGL_CHECK_PRUNE=0
 fi
+# YAKOGL_CHECK_PRUNE_FREE_BELOW: the free GiB the pruning keeps on the
+# target's disk at each row's start (prune_target, prune_sets): the room the
+# rows that start next build in. Default 16: a build directory of one feature
+# set holds its library and one executable per test target, about 15 MiB
+# each without debug info (5,657 test executables of 2026-11, 83 GiB, in a
+# farm host's CI cache), so the largest, gpu-mali's with the test targets of
+# its 244 test rows, is about 4 GiB, and two rows (--jobs 2) that each start one from
+# nothing need about 8. A one-target row's directory was 48 to 60 MiB, a
+# clippy one 12 to 34 MiB (--only runs of 2026-12-11). On a host with 35 GiB
+# free about 19 GiB of builds then stay for the rows that use them again.
+PRUNE_FREE_BELOW=${YAKOGL_CHECK_PRUNE_FREE_BELOW:-16}
+[[ $PRUNE_FREE_BELOW =~ ^[0-9]+$ ]] ||
+  { echo "check.sh: YAKOGL_CHECK_PRUNE_FREE_BELOW '$PRUNE_FREE_BELOW' is not a whole number of GiB"; exit 2; }
 # row_private <dir>... (the directories only this row reads) and row_gap
 # (the row could not run) are tools/gate/lib.sh's, the cargo of the rows
 # tools/gate/cargo.sh's; a row's script sources them too. The merge base's
@@ -432,7 +447,7 @@ row_prune() {
 # prune_target <n>: with one row at a time (--jobs 1: no other row shares the
 # target), after row <n>, tools/env/gate_prune.sh drops the incremental files
 # and compiled test executables of the shared target when its disk has less
-# than YAKOGL_CHECK_PRUNE_FREE_BELOW GiB free (default 40). Later rows relink
+# than YAKOGL_CHECK_PRUNE_FREE_BELOW GiB free (default 16). Later rows relink
 # what they need, so no row is skipped or changed; a failure of the script is
 # only noted. TEST_OK_DIR lies outside the target and is never touched.
 # The target directory is pruned with each feature set's directory under it
@@ -443,9 +458,49 @@ prune_target() {
   for d in "$t" "$t"/set/*; do
     [ -d "$d" ] || continue
     tools/env/gate_prune.sh "$d" --incremental --artefacts \
-      --if-free-below "${YAKOGL_CHECK_PRUNE_FREE_BELOW:-40}" >> "$ROWS/$n.out" 2>&1
+      --if-free-below "$PRUNE_FREE_BELOW" >> "$ROWS/$n.out" 2>&1
     rc=$?
     [ "$rc" -eq 0 ] || echo "check.sh: gate_prune.sh $d exit $rc, nothing pruned there" >> "$ROWS/$n.out"
+  done
+  return 0
+}
+
+# prune_sets <n>: before row <n> starts (step, in check.sh's own shell, any
+# --jobs), the build directories of the target ($GATE_TARGET/set/<build>,
+# one per feature set, profile and target: tools/gate/cargo.sh) that no
+# running row holds go, least recently used first, while the target's disk
+# has less than YAKOGL_CHECK_PRUNE_FREE_BELOW GiB free
+# (tools/gate/set_prune.sh). Without it the run keeps every build it made: a
+# full run makes about a hundred (34 test feature sets and 47 clippy sets on
+# cff840fa, beside the packages' and release builds), and their sum is what
+# filled 193 GB on 2026-11-14 (docs/ci.md 3.7). The rows of one build are
+# spread over the script (the per-file test rows alternate between feature
+# sets), so a build goes by its last use and the rows that use it again soon
+# find it; one that went is built again by its next row, which is only
+# slower. Kept: the builds of the rows that wrote a lane (lane_writer_sets),
+# because a later row reads their outputs without building them, and
+# $GATE_TARGET itself. What went is noted in row <n>'s output.
+prune_sets() {
+  local n=$1 b
+  local -a keep=()
+  [ -d "$GATE_TARGET/set" ] || return 0
+  if [ -s "$ROWS/keep.sets" ]; then
+    while IFS= read -r b; do keep+=(--keep "$b"); done < <(sort -u "$ROWS/keep.sets")
+  fi
+  tools/gate/set_prune.sh "$GATE_TARGET" --free-below "$PRUNE_FREE_BELOW" ${keep[@]+"${keep[@]}"} \
+    > "$ROWS/$n.evict" 2>&1 || echo "check.sh: set_prune.sh exit $?, nothing pruned" >> "$ROWS/$n.evict"
+  return 0
+}
+# lane_writer_sets <n>: the builds row <n> used, when it wrote a lane other
+# than the checkout (n.uses, step): prune_sets keeps them.
+lane_writer_sets() {
+  local n=$1 u
+  [ -s "$ROWS/$n.sets" ] && [ -s "$ROWS/$n.uses" ] || return 0
+  for u in $(cat "$ROWS/$n.uses"); do
+    case "$u" in
+    w:tree) ;;
+    w:?*) grep -vx '\.' "$ROWS/$n.sets" >> "$ROWS/keep.sets"; return 0 ;;
+    esac
   done
   return 0
 }
@@ -1521,8 +1576,10 @@ step() {
   printf '%s\n' "$label" > "$ROWS/$n.label"
   echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.reached"
   lane_deps "$n" "$row_uses"
+  [ "$PRUNE" -eq 0 ] || printf '%s\n' "$row_uses" > "$ROWS/$n.uses"
   start_watch
   if [ "$JOBS" -eq 1 ]; then
+    [ "$PRUNE" -eq 0 ] || prune_sets "$n"
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
   else
     echo "queued $EPOCHREALTIME" > "$ROWS/$n.sched"
@@ -1534,6 +1591,7 @@ step() {
       wait -n
       flush_entries
     done
+    [ "$PRUNE" -eq 0 ] || prune_sets "$n"
     run_row "$n" "$ROW_DEPS" "$row_key" "$@" &
     POOL_W[$!]=$w
   fi
@@ -1647,6 +1705,8 @@ run_row() (
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
   [ "$PRUNE" -eq 1 ] && [ "$JOBS" -eq 1 ] && prune_target "$n"
+  [ "$PRUNE" -eq 1 ] && lane_writer_sets "$n"
+  [ ! -s "$ROWS/$n.evict" ] || cat "$ROWS/$n.evict" >> "$ROWS/$n.out"
   echo $((SECONDS - t0)) > "$ROWS/$n.time"
   echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.ended"
   row_times "$n" | tee "$ROWS/$n.times" | sed -n 2p >> "$TIMES"
