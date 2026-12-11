@@ -1,0 +1,5 @@
+T6:A
+T6:B console up
+t6_deqp: build 750dec0b9
+*** Booting Zephyr OS build v4
+deqp: Pass dEQP-GLES2.functional.c.one
