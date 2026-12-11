@@ -18,3 +18,78 @@ scope: samples
 row: tools   rpi5_gl_scanout frame layout at 1920x1080 (host cc, V3D 7.1)
 run: selftest_row tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
 scope: samples v3d v3d71
+
+# rpi5_clear: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_clear verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
+scope: samples
+
+# rpi5_dispregs: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_dispregs verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
+scope: samples
+
+# rpi5_dlmap: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_dlmap verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
+scope: samples
+
+# rpi5_dtb: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_dtb verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
+scope: samples
+
+# rpi5_hello: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_hello verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
+scope: samples
+
+# rpi5_ident: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_ident verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
+scope: samples
+
+# rpi5_mbox: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_mbox verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
+scope: samples
+
+# rpi5_scanout16: frame16_selftest.sh, host only, offline.
+row: tools   rpi5_scanout16 frame16 self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh
+scope: samples
+
+# rpi5_scanout16: hold_check_selftest.sh, host only, offline.
+row: tools   rpi5_scanout16 hold_check self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh
+scope: samples
+
+# rpi5_scanout16: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_scanout16 verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
+scope: samples
+
+# rpi5_scanout32: io_filter_selftest.sh, host only, offline.
+row: tools   rpi5_scanout32 io_filter self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh
+scope: samples
+
+# rpi5_scanout32: swap_check_selftest.sh, host only, offline.
+row: tools   rpi5_scanout32 swap_check self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh
+scope: samples
+
+# rpi5_scanout32: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_scanout32 verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
+scope: samples
+
+# rpi5_triangle: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_triangle verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh
+scope: samples
+
+# rpi5_wdog: verdicts_selftest.sh, host only, offline.
+row: tools   rpi5_wdog verdicts self-test (offline)
+run: selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
+scope: samples
