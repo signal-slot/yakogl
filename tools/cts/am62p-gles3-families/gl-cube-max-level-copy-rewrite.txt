@@ -2,7 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gl-cube-max-level-copy-rewrite: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. Shared: src/gl/draw.rs: a MAX_LEVEL 0 cell rewrites the native cube's
+# Fail. Shared: src/gl/draw.rs: a MAX_LEVEL 0 cell rewrote the native cube's
 # full-chain copy in place while earlier draws of the frame still read it (M4
-# of docs/notes/pvr-tex-mipmap-es3.md). Under #313; open.
+# of docs/notes/pvr-tex-mipmap-es3.md). Under #313. 89d608037 fixes the cause
+# on the host: a MAX_LEVEL 0 draw no longer rewrites the native cube copy that
+# earlier draws of the frame read. It is an ancestor of ff166d684 (merge-base
+# --is-ancestor checked), the commit the pending AM62P board rows are built
+# from. The family stays until the ff166d68 slice of the row holding
+# texture.mipmap.cube.max_level shows the case passing; it is then removed.
 dEQP-GLES3.functional.texture.mipmap.cube.max_level.linear_linear	^Image verification failed$
