@@ -59,7 +59,7 @@ host-test,gpu-vivante,shaderc-online --lib timing_of_a -- --ignored
 
 About 10 times faster in `tile`. This is the loop only: the rest of
 `refresh` (clearing the destination, the cache calls, the allocation) is
-unchanged, so the whole 0.3 to 0.45 ms of the earlier profile does not go to
+unchanged, so the whole 0.3 to 0.45 ms of the earlier host profile does not go to
 zero. The OSAL on the board maps GPU memory non-cacheable, where the
 per-texel loop costs more than on the host, so the board gain should be
 larger; not measured.

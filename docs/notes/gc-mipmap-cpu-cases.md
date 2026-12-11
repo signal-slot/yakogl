@@ -97,8 +97,8 @@ the three runs in brackets):
 | `terrain` | 5 | 40.42 (40.42, 59.17, 40.14) | 0.153 (0.140, 0.187, 0.153) | 41.57 (41.57, 61.11, 41.28) | 1.012 (0.885, 2.141, 1.012) |
 | `refract` | 1 | 47.38 (47.38, 50.87, 46.99) | 0.037 (0.036, 0.037, 0.041) | 52.01 (51.35, 53.59, 52.01) | 3.187 (4.408, 2.697, 3.187) |
 
-In the 33-entry run (3 frames, 2 counted) at this main, glGenerateMipmap is
-0.142 ms a frame in terrain and 0.030 ms in refract. Each of the three
+In the 33-entry host-harness run (3 frames, 2 counted) at this main,
+glGenerateMipmap is 0.142 ms a frame (host CPU time) in terrain and 0.030 ms in refract. Each of the three
 entries logs `yakogl/vivante: the GPU made the ... chain` once. No entry
 logs `left to the CPU`, so `gc_backend_mip_chains` counted no refusal. What
 is left in glGenerateMipmap is the CPU recording the chain's draws (one
@@ -120,6 +120,6 @@ resolve (`docs/notes/gc-depth-resolve.md`).
   `src/vivante/mipmap.rs`).
 - **Not the filter, but still CPU in glGenerateMipmap:** the first call on
   an NPOT texture grows its storage to a chain (`grow_npot_chain`, after
-  `settle_texture`), on both paths. With the GPU chain, that call takes 3.8 and 6.5 ms for terrain's
+  `settle_texture`), on both paths. With the GPU chain, that call takes, on the host harness, 3.8 and 6.5 ms for terrain's
   800x600 targets and 25.3 ms for refract's 1600x1200 target, in setup or
   frame 1 only, never in the counted frames.
