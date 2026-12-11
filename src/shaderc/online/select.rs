@@ -5745,6 +5745,14 @@ fn three_lane_lookup(op: &ir::Op) -> Option<(ir::Es100Tex, Option<ir::Src>)> {
     }
 }
 
+/// The shadow look-ups `Sel::tex_shadow` (select/tex_shadow.rs) does not
+/// select, as the compile
+/// log names them (tests/es3_shadow_gc.rs pins the texts).
+pub const SHADOW_BIAS_REFUSED: &str = "a shadow look-up with a bias is not selected yet";
+pub const SHADOW_PROJ_REFUSED: &str = "a projective shadow look-up is not selected yet";
+pub const SHADOW_OFFSET_REFUSED: &str = "a shadow look-up with an offset is not selected yet";
+pub const SHADOW_GRAD_REFUSED: &str = "a shadow look-up with explicit gradients is not selected yet";
+
 /// A `texelFetch` the GC7000 selects: a 2D, 3D or 2D array sampler with a
 /// float result and no offset. Its level.
 fn fetch_level(op: &ir::Op) -> Option<ir::Src> {

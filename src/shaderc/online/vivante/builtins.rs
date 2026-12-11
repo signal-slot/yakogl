@@ -707,6 +707,58 @@ pub fn tex_instr(t: TexInstr, out: &mut dyn FnMut(SelInstr)) -> Result<(), Lower
     Ok(())
 }
 
+/// A shadow (depth-compare) look-up: ONE texture instruction with the
+/// reference value in SRC2, as Mesa's etnaviv emits it on a HALTI2+ core
+/// (docs/notes/gc-shadow-compare.md, sections 2 and 4.2).
+///
+/// The texture engine compares: `SAMP_CTRL0` carries the function per draw
+/// (`src/vivante/texture.rs`, from `GlesTextureBind::compare_op`) and the
+/// instruction hands it the reference. Mesa (MIT, read and transcribed):
+/// `emit_tex` (etnaviv_compiler_nir.c) puts `nir_tex_src_comparator` in
+/// src\[2\] and a level in src\[1\]; `etna_emit_tex`
+/// (etnaviv_compiler_nir_emit.c) picks TEXLD for `nir_texop_tex` whether or
+/// not the sampler is a shadow one and TEXLDLPCF for a shadow `txl`.
+///
+/// - `coord` is the IR's coordinate, whole, in SRC0: the reference rides in
+///   one of its lanes (`ref_lane`: z of a 2D look-up, w of a cube's and a 2D
+///   array's) and the instruction reads the lanes the sampler's shape has,
+///   so the cube's direction and the array's layer stay where they are.
+/// - SRC2 is that lane, broadcast.
+/// - `lod` is `textureLod`'s level, in SRC1 of a `texldlpcf`; without one
+///   the instruction is `texld`.
+/// - The result is one lane: `dst` is narrowed to x, and `TEX_SWIZ` is the
+///   identity, so x of what the texture engine returns lands in it.
+///
+/// What is measured and what is not: the reference compiler's listing of
+/// these shaders is the note's section 4.4. The corpus the ST table was made
+/// from holds no look-up with SRC2 in use and no `texldlpcf`, so no board
+/// has run one from here yet (the note's board checks).
+pub fn shadow_texture(
+    sampler: u8,
+    dst: SelDst,
+    coord: SelSrc,
+    ref_lane: usize,
+    lod: Option<SelSrc>,
+    out: &mut dyn FnMut(SelInstr),
+) -> Result<(), LowerError> {
+    if sampler > 31 {
+        return Err(LowerError::Sampler(sampler));
+    }
+    let op = if lod.is_some() { TexOp::Texldlpcf } else { TexOp::Texld };
+    tex_instr(
+        TexInstr {
+            op,
+            sampler,
+            swizzle: Tex::IDENTITY,
+            dst: lane_dst(dst, 0),
+            src0: coord,
+            src1: lod,
+            src2: Some(lane(coord, ref_lane)),
+        },
+        out,
+    )
+}
+
 /// `dst` narrowed to lane `c`.
 fn lane_dst(dst: SelDst, c: usize) -> SelDst {
     match dst {
