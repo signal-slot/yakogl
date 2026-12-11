@@ -363,6 +363,31 @@ pub struct V3dJob71State {
     /// Not read at 7.1 yet (no 4x): 0xf.
     pub sample_mask: u32,
     pub oq_addr: u32,
+    /// The per-target form of `BLEND_ENABLES`, `BLEND_CFG` and
+    /// `COLOR_WRITE_MASKS` (gap G2 of docs/notes/v3d71-fragops.md): with
+    /// `per_rt` the C builder writes `blend_enables`,
+    /// `blend_cfg[..n_blend_cfg]` and `write_masks` instead of RT 0's
+    /// blend and `colormask` for all 8 RTs. All zero: the one-state form.
+    pub per_rt: bool,
+    pub blend_enables: u8,
+    pub n_blend_cfg: u8,
+    pub write_masks: u32,
+    pub blend_cfg: [V3dJob71BlendCfg; V3D_JOB71_MAX_RTS],
+}
+
+/// `struct v3d_job71_blend_cfg` (v3d_job71.h): one `BLEND_CFG` packet, the
+/// targets it covers and its V3D modes and factors.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct V3dJob71BlendCfg {
+    pub rt_mask: u8,
+    pub color_mode: u8,
+    pub color_src: u8,
+    pub color_dst: u8,
+    pub alpha_mode: u8,
+    pub alpha_src: u8,
+    pub alpha_dst: u8,
+    pub pad: u8,
 }
 
 /// `struct v3d_job71_tmu` (v3d_job71.h:183): one sampler binding: the
@@ -780,7 +805,9 @@ const _: () = assert!(offset_of!(V3dJob71Target, depth_type) == 176);
 const _: () = assert!(offset_of!(V3dJob71Target, zs) == 180);
 const _: () = assert!(offset_of!(V3dJob71Target, s) == 196);
 const _: () = assert!(size_of::<V3dJob71StencilFace>() == 28);
-const _: () = assert!(size_of::<V3dJob71State>() == 188);
+const _: () = assert!(size_of::<V3dJob71BlendCfg>() == 8);
+const _: () = assert!(offset_of!(V3dJob71BlendCfg, alpha_dst) == 6);
+const _: () = assert!(size_of::<V3dJob71State>() == 260);
 const _: () = assert!(offset_of!(V3dJob71State, scissor) == 24);
 const _: () = assert!(offset_of!(V3dJob71State, scissor_maxy) == 40);
 const _: () = assert!(offset_of!(V3dJob71State, front_ccw) == 44);
@@ -799,6 +826,11 @@ const _: () = assert!(offset_of!(V3dJob71State, blend_color_f16) == 164);
 const _: () = assert!(offset_of!(V3dJob71State, wpos) == 172);
 const _: () = assert!(offset_of!(V3dJob71State, sample_mask) == 180);
 const _: () = assert!(offset_of!(V3dJob71State, oq_addr) == 184);
+const _: () = assert!(offset_of!(V3dJob71State, per_rt) == 188);
+const _: () = assert!(offset_of!(V3dJob71State, blend_enables) == 189);
+const _: () = assert!(offset_of!(V3dJob71State, n_blend_cfg) == 190);
+const _: () = assert!(offset_of!(V3dJob71State, write_masks) == 192);
+const _: () = assert!(offset_of!(V3dJob71State, blend_cfg) == 196);
 const _: () = assert!(size_of::<V3dJob71Tmu>() == 28);
 const _: () = assert!(offset_of!(V3dJob71Tmu, width) == 12);
 const _: () = assert!(offset_of!(V3dJob71Tmu, array_size) == 24);

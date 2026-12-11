@@ -554,9 +554,30 @@ static bool emit_state(struct v3d_job71 *j, const struct v3d_job71_draw *d)
 	}
 
 	/* BLEND_ENABLES and BLEND_CFG: RT 0's blend for all 8 RTs (no
-	 * independent blend: v3d_create_blend_state's (1 << max_rts) - 1) */
+	 * independent blend: v3d_create_blend_state's (1 << max_rts) - 1), or
+	 * the per-target packets fill71 gives (v3dx_emit.c:528-562) */
 	const uint32_t all_rts = (1u << V3D_JOB71_MAX_RTS) - 1;
-	if (st->blend_enabled) {
+	if (st->per_rt && st->blend_enabled) {
+		if (st->n_blend_cfg == 0 || st->n_blend_cfg > V3D_JOB71_MAX_RTS) {
+			bcl->bad_field = true;
+			return false;
+		}
+		v3d_cl_emit(bcl, BLEND_ENABLES, on) {
+			on.mask = st->blend_enables;
+		}
+		for (uint32_t k = 0; k < st->n_blend_cfg; k++) {
+			const struct v3d_job71_blend_cfg *c = &st->blend_cfg[k];
+			v3d_cl_emit(bcl, BLEND_CFG, b) {
+				b.render_target_mask = c->rt_mask;
+				b.color_blend_mode = c->color_mode;
+				b.color_blend_src_factor = c->color_src;
+				b.color_blend_dst_factor = c->color_dst;
+				b.alpha_blend_mode = c->alpha_mode;
+				b.alpha_blend_src_factor = c->alpha_src;
+				b.alpha_blend_dst_factor = c->alpha_dst;
+			}
+		}
+	} else if (st->blend_enabled) {
 		v3d_cl_emit(bcl, BLEND_ENABLES, on) {
 			on.mask = all_rts;
 		}
@@ -572,11 +593,15 @@ static bool emit_state(struct v3d_job71 *j, const struct v3d_job71_draw *d)
 	} else {
 		v3d_cl_emit(bcl, BLEND_ENABLES, off);
 	}
-	/* COLOR_WRITE_MASKS: 4 "disable" bits per RT, RT 0's mask for all 8 */
+	/* COLOR_WRITE_MASKS: 4 "disable" bits per RT, RT 0's mask for all 8,
+	 * or each target's (per_rt) */
 	const uint32_t off = (~st->colormask) & 0xf;
 	v3d_cl_emit(bcl, COLOR_WRITE_MASKS, wm) {
-		for (uint32_t n = 0; n < V3D_JOB71_MAX_RTS; n++)
-			wm.mask |= off << (4 * n);
+		if (st->per_rt)
+			wm.mask = st->write_masks;
+		else
+			for (uint32_t n = 0; n < V3D_JOB71_MAX_RTS; n++)
+				wm.mask |= off << (4 * n);
 	}
 	const uint16_t *bc = st->blend_color_f16;
 	v3d_cl_emit(bcl, BLEND_CONSTANT_COLOR, color) {
