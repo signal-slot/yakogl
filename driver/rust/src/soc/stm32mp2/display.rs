@@ -653,8 +653,8 @@ fn rcc_block<M: Mmio, L: Log, D: FnMut(u32)>(
         if before & mux != after & mux {
             return Err(Error::Mux { before, after });
         }
-        if after & DSICFGR_DSIPHYCKREFSEL == 0 {
-            log_fmt(log, format_args!("rcc dsicfgr: PHY reference is not FLEXGEN_28 (kept as found)"));
+        if dsi_phy_ref(after) != DsiPhyRef::Flexgen28 {
+            log_fmt(log, format_args!("rcc dsicfgr: PHY reference is HSE, not FLEXGEN_28 (kept as found)"));
         }
     }
     Ok((before, after))

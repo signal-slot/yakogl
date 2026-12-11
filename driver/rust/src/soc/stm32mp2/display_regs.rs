@@ -51,12 +51,38 @@ pub const RCC_LTDCCFGR: usize = 0x840;
 /// `RCC_DSICFGR`: gate, reset, and the two muxes below (L:`clk-stm32mp25.c:233-234`,
 /// `:491`, `:2330`).
 pub const RCC_DSICFGR: usize = 0x844;
-/// `RCC_DSICFGR.DSIBLSEL`, bit 12: lane byte clock source; OP-TEE boot sets the
-/// DSI PHY (O:`stm32mp257f-dk-ca35tdcid-rcc.dtsi:105-106`). A write keeps it.
+/// `RCC_DSICFGR.DSIBLSEL`, bit 12: `clk_lanebyte` source. Clear = parent 0,
+/// `DSI_TXBYTE` (the DSI PHY's byte clock); set = parent 1, `ck_ker_ltdc`
+/// (L:`clk-stm32mp25.c:166-169`, mux `:233`; field L:`stm32mp25_rcc.h:3541`).
+/// A write keeps it.
 pub const DSICFGR_DSIBLSEL: u32 = 1 << 12;
-/// `RCC_DSICFGR.DSIPHYCKREFSEL`, bit 15: PHY reference, set = FLEXGEN_28
-/// (same citations). A write keeps it.
+/// `RCC_DSICFGR.DSIPHYCKREFSEL`, bit 15: PHY reference. Clear = parent 0,
+/// `FLEXGEN_28` (27 MHz); set = parent 1, `HSE` (40 MHz on the DK)
+/// (L:`clk-stm32mp25.c:171-174`, mux `:234`; field L:`stm32mp25_rcc.h:3542`).
+/// A write keeps it.
 pub const DSICFGR_DSIPHYCKREFSEL: u32 = 1 << 15;
+
+/// The DSI PHY reference `RCC_DSICFGR` selects (bit 15, L:`clk-stm32mp25.c:171-174`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DsiPhyRef {
+    Flexgen28,
+    Hse,
+}
+
+/// Decode `DSIPHYCKREFSEL`: clear = `FLEXGEN_28`, set = `HSE`.
+pub const fn dsi_phy_ref(dsicfgr: u32) -> DsiPhyRef {
+    if dsicfgr & DSICFGR_DSIPHYCKREFSEL == 0 {
+        DsiPhyRef::Flexgen28
+    } else {
+        DsiPhyRef::Hse
+    }
+}
+
+/// Decode `DSIBLSEL`: true = `ck_ker_ltdc`, false = `DSI_TXBYTE`
+/// (L:`clk-stm32mp25.c:166-169`).
+pub const fn dsi_lanebyte_is_ltdc(dsicfgr: u32) -> bool {
+    dsicfgr & DSICFGR_DSIBLSEL != 0
+}
 
 // ---- SYSCFG -----------------------------------------------------------------
 
@@ -202,6 +228,22 @@ mod tests {
         assert_eq!(CFGR_RESET, 1 << 0);
         assert_eq!(DSICFGR_DSIBLSEL, 0x1000);
         assert_eq!(DSICFGR_DSIPHYCKREFSEL, 0x8000);
+    }
+
+    /// Bit meanings from ST `v6.6-stm32mp-r3.1` `clk-stm32mp25.c`: `dsiphy_src`
+    /// (`:171-174`) is { FLEXGEN_28, HSE } on `MUX_CFG(MUX_DSIPHY, RCC_DSICFGR,
+    /// 15, 1)` (`:234`); `dsiblane_src` (`:166-169`) is { DSI_TXBYTE, ck_ker_ltdc }
+    /// on bit 12 (`:233`). The board read 0x6: both clear.
+    #[test]
+    fn dsicfgr_muxes_follow_st_parent_order() {
+        assert_eq!(dsi_phy_ref(0), DsiPhyRef::Flexgen28);
+        assert_eq!(dsi_phy_ref(DSICFGR_DSIPHYCKREFSEL), DsiPhyRef::Hse);
+        assert!(!dsi_lanebyte_is_ltdc(0));
+        assert!(dsi_lanebyte_is_ltdc(DSICFGR_DSIBLSEL));
+        // 0x6 (bits 1, 2 only): the 27 MHz reference the PHY PLL (idf 4, ndiv 66,
+        // odf 1) is programmed for, byte clock from the PHY.
+        assert_eq!(dsi_phy_ref(0x6), DsiPhyRef::Flexgen28);
+        assert!(!dsi_lanebyte_is_ltdc(0x6));
         assert_eq!(DISPLAYCLKCR_CK_KER_LTDC & !DISPLAYCLKCR_MASK, 0);
         assert_eq!(DISPLAYCLKCR_TXBYTECLK, 0);
         assert_eq!(DISPLAYCLKCR_LVDS, 1);
