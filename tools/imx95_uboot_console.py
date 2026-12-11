@@ -58,15 +58,18 @@ line "run bootcmd": U-Boot's prompt has no watchdog on this board (no wdt
 command), so the board would stay there; the line boots Linux, nothing more.
 No prompt after a line (NEXT_BOUND): nothing more is typed.
 
-Phases (what one cycle prints; "vi95z: " lines are the typed lines' echoes):
+Phases (what one cycle prints; "vi95z: " lines are the typed lines' echoes;
+the board's stored hook, tools/uboot-netboot-lib.sh, prints "yakogl-netboot: "
+lines instead when board.sh arms its eMMC one-shot from Linux):
 
   spl        "U-Boot SPL 20xx.xx" (a new boot cycle)
   uboot      "U-Boot 20xx.xx"
   stopped    the prompt, i.e. autoboot was stopped
-  script     a line "vi95z: ..."
-  refused    "vi95z: refused: <why>"
+  script     a line "vi95z: ...", or the hook's "yakogl-netboot: once=<token>"
+  refused    "vi95z: refused: <why>", or the hook's "yakogl-netboot: mmc load
+             failed" / "saveenv failed" (it boots Linux)
   loaded     "vi95z: loaded <size>"
-  go         "vi95z: go 0x<addr>"
+  go         "vi95z: go 0x<addr>" or "yakogl-netboot: go 0x<addr>"
   image      "*** Booting Zephyr"
   armed      "verdin_imx95: WDOG3 armed" (the image's WDOG3 self-arm)
   result     the image's end line: "gl_test: all: ", "glmark2: score N: ",
@@ -78,8 +81,9 @@ Phases (what one cycle prints; "vi95z: " lines are the typed lines' echoes):
 
 Verdicts: done (go, image, armed, image_end, then Linux in a new cycle;
 with --end-re also the result), refused (the load line or the helper
-refused: missing file, too big, md5 mismatch), no_prompt (U-Boot ran on to
-Linux, or never offered the prompt), not_armed (the image started and ended
+refused: missing file, too big, md5 mismatch; the hook: its load failed),
+no_prompt (U-Boot ran on to Linux, or never offered the prompt; on the hook
+route: the hook did not fire), not_armed (the image started and ended
 without the WDOG3 marker), no_result (as done, but --end-re's line never
 came), watchdog_reset, no_go (stopped, but no jump), not_started (no U-Boot
 in the log), hang (the image started but neither ended nor was reset, or it
@@ -128,10 +132,10 @@ PHASE_RX = [
     ("spl", re.compile(r"^U-Boot SPL 20\d\d\.\d+")),
     ("uboot", re.compile(r"^U-Boot 20\d\d\.\d+")),
     ("stopped", re.compile("^" + re.escape(PROMPT_TEXT.rstrip()))),
-    ("script", re.compile(r"^vi95z: ")),
-    ("refused", re.compile(r"^vi95z: refused:")),
+    ("script", re.compile(r"^vi95z: |^yakogl-netboot: once=")),
+    ("refused", re.compile(r"^vi95z: refused:|^yakogl-netboot: (mmc load failed|saveenv failed)")),
     ("loaded", re.compile(r"^vi95z: loaded ")),
-    ("go", re.compile(r"^vi95z: go 0x[0-9a-fA-F]+")),
+    ("go", re.compile(r"^(vi95z|yakogl-netboot): go 0x[0-9a-fA-F]+")),
     ("image", re.compile(r"\*\*\* Booting Zephyr")),
     ("armed", re.compile(r"verdin_imx95: WDOG3 armed")),
     ("result", re.compile(END_LINES)),
@@ -806,6 +810,25 @@ def _cases():
     }
 
 
+def _hook_cases():
+    """The same cycles started by the stored hook (board.sh's eMMC one-shot
+    armed from Linux): no prompt, the hook's own lines."""
+    once = ["yakogl-netboot: once=gl_test-0123456789abcdef-1700000000", "yakogl-netboot: cleared"]
+    go = ["5411992 bytes read in 40 ms (129 MiB/s)", "yakogl-netboot: go 0xd0000000",
+          "## Starting application at 0xD0000000 ..."]
+    shutdown = ["[  OK  ] Stopped target Graphical Interface.", "reboot: Restarting system"]
+    boot = SPL + ATF + UBOOT
+    return {
+        "done": _log(shutdown, boot, once, go, IMAGE, ["\x00\x1b"], SPL, ATF, UBOOT, KERNEL),
+        "refused": _log(shutdown, boot, once, ["** File not found /var/yakogl/once-x.bin **",
+                                               "yakogl-netboot: mmc load failed, booting Linux"], KERNEL),
+        "no_prompt": _log(shutdown, boot, KERNEL),
+        "watchdog_reset": _log(shutdown, boot, once, go, IMAGE[:2], SPL_WD, ATF, UBOOT, KERNEL),
+        "hang": _log(shutdown, boot, once, go, IMAGE[:2]),
+        "not_started": _log(shutdown),
+    }
+
+
 def scan_self_test(check):
     for name, text in _cases().items():
         for stamped in (False, True):
@@ -856,6 +879,18 @@ def scan_self_test(check):
                     sys.stdout = old
             check("scan exit %s" % name, rc == (0 if name == "done" else 1), "rc %d" % rc)
     check("scan json", json.loads(json.dumps(_scan_text(_cases()["done"])))["verdict"] == "done")
+    # the stored hook's one-shot (board.sh's console-file route): the same verdicts
+    for name, text in _hook_cases().items():
+        res = _scan_text(text)
+        check("scan hook %s" % name, res["verdict"] == name, "got %s" % res["verdict"])
+    res = _scan_text(_hook_cases()["done"])
+    check("scan hook done: back, script and go from the hook's lines, not stopped",
+          res["back"] and "script" in res["phases"] and "go" in res["phases"]
+          and "stopped" not in res["phases"], repr(res))
+    for name, want in (("done", True), ("refused", True), ("watchdog_reset", True), ("hang", False),
+                       ("not_started", False)):
+        r = _scan_text(_hook_cases()[name])
+        check("scan hook --back %s: %s" % (name, want), r["back"] == want, repr(r["back"]))
 
 
 def check_self_test(check):

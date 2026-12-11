@@ -53,11 +53,18 @@
 # verdict of driver/tools/kexec-zephyr/t6-verdict.sh. The boot loader
 # backend (uboot-mmc) is not here yet.
 # imx95 is the Toradex Verdin iMX95 (i.MX 95, Mali-G310) on the Mallow, under
-# Toradex's BSP: uboot-tftp is the i.MX8MP's hook route; uboot-mmc is the typed
-# one-shot at U-Boot's "Verdin iMX95 # " prompt from the eMMC's root (mmc 0:2)
-# through tools/imx95_uboot_console.py, with BOARD_UART required and nothing
-# stored in U-Boot's environment (run_imx95_typed, below; install, uninstall,
-# disarm, default, nodefault and tree refused there); the image loaded
+# Toradex's BSP: uboot-tftp is the i.MX8MP's hook route. uboot-mmc with the
+# console from a file (BOARD_CONSOLE_LOG=<path>, which the farm's leased
+# serial line writes; or BOARD_UART=file:<path>) is the eMMC one-shot of the
+# hook already stored on the board: yako_once/yako_src/yako_file armed over
+# ssh, the reboot, the console file followed, the record, the one-shot read
+# back cleared (run, probe, tree, disarm; "The Verdin iMX95's eMMC one-shot"
+# above run_uboot). Without a console file, uboot-mmc is the typed one-shot
+# at U-Boot's "Verdin iMX95 # " prompt from the eMMC's root (mmc 0:2) through
+# tools/imx95_uboot_console.py, with BOARD_UART required and nothing stored in
+# U-Boot's environment (run_imx95_typed, below; disarm and tree refused
+# there). install, uninstall, default and nodefault are refused on both
+# uboot-mmc routes: neither writes bootcmd or a default. The image is loaded
 # and entered at 0xd0000000 (its zephyr,sram), WDOG3 the watchdog the image
 # arms. Its record is the image's last yk-record in the battery-backed BBNSM
 # GPR4..7, which the image writes over SCMI to the System Manager and Linux
@@ -65,8 +72,9 @@
 # (tools/imx95_bbm_record.sh, piped to the board's sh; docs/standalone-boot.md,
 # "The record without a console"). A kernel without that interface leaves
 # the console (BOARD_UART) as the only record: a run refuses without one of
-# the two. board.sh's own imx95 runs are not on a board yet (the hand
-# sessions of docs/notes/pre-study-imx95.md typed the same one-shot).
+# the two. The console-file route has not run on a board yet (the hand
+# sessions of 2026-12-06/08 armed the same one-shot by hand: the slice
+# READMEs of tools/cts/log/*-imx95-*).
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
 # tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at ST's U-Boot
@@ -253,13 +261,16 @@
 #      from next_offset loses nothing. Bytes appended before step 2's capture
 #      starts are skipped, so the loop may begin at once.
 #   4. wait for board.sh's verdict line and exit code as for a bridge run.
-# BOARD_CONSOLE_LOG=<path> (pi5, reterminal) names the same mode: board.sh then runs
+# BOARD_CONSOLE_LOG=<path> (pi5, reterminal, imx95 uboot-mmc) names the same mode: board.sh then runs
 # as with BOARD_UART=file:<path>, whatever BOARD_UART or PI5_UART say, so a
 # task that leases the console but has no BOARD_UART can make a record. No
 # UART or bridge is opened; the file is followed for the end line (BOARD_END_RE,
 # else the pi5 default) within the run's bound (RUN_BOUND), and meta.txt adds
 # console_via=the farm's console connection (BOARD_CONSOLE_LOG). Unset or empty:
-# nothing changes. Other boards ignore it (x2 has X2_CONSOLE_LOG). The
+# nothing changes. On imx95 with BOARD_BOOT=uboot-mmc it picks the eMMC
+# one-shot route (the file is followed until the scan of
+# tools/imx95_uboot_console.py sees Linux from a new cycle; no end line).
+# Other boards ignore it (x2 has X2_CONSOLE_LOG). The
 # reTerminal takes the same file mode (BOARD_UART=file:<path>, or
 # BOARD_CONSOLE_LOG / RETERMINAL_CONSOLE_LOG) from the farm's
 # reterminal-console, which takes one client at a time.
@@ -397,7 +408,8 @@
 #   BOARD_CONSOLE_LOG  pi5 run and probe: the console file the session agent fills from
 #                      the leased console's MCP; the same as BOARD_UART=file:<path>,
 #                      and it wins over BOARD_UART ('The pi5 console file' above);
-#                      reterminal the same (RETERMINAL_CONSOLE_LOG also read)
+#                      reterminal the same (RETERMINAL_CONSOLE_LOG also read);
+#                      imx95 uboot-mmc: the same file, and the eMMC one-shot route
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
 #                      also read; reterminal: RETERMINAL_END_RE); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
@@ -682,8 +694,9 @@ imx8mp)
 imx95)
     # The Toradex Verdin iMX95 on the Mallow (docs/standalone-boot.md,
     # "Toradex Verdin iMX95"; docs/notes/pre-study-imx95.md H2). uboot-mmc is
-    # the typed one-shot at U-Boot's prompt (run_imx95_typed,
-    # tools/imx95_uboot_console.py): no hook, nothing stored. uboot-tftp
+    # the eMMC one-shot of the stored hook with the console from a file
+    # (IMX95_HOOK, run_uboot), else the typed one-shot at U-Boot's prompt
+    # (run_imx95_typed, tools/imx95_uboot_console.py). uboot-tftp
     # still names the hook of tools/uboot-netboot-lib.sh (not run on a board).
     BOOTS="uboot-tftp uboot-mmc"
     # the eMMC is U-Boot's mmc 0, partition 1 FAT (the boot files), partition
@@ -787,13 +800,28 @@ esac
 BOOT=${BOARD_BOOT:-${BOOTS%% *}}
 case " $BOOTS " in *" $BOOT "*) ;; *) echo "board.sh $BOARD: BOARD_BOOT=$BOOT is not one of: $BOOTS" >&2; exit 2 ;; esac
 if [ "$BOOT" = kexec-dev ]; then ROW=DEV; else ROW=row; fi
-# imx95 uboot-mmc is the typed one-shot (run_imx95_typed): nothing is armed
-# or stored, so the verbs that install, arm or store a boot mean nothing there
+# imx95 uboot-mmc has two routes. With the console from a file
+# (BOARD_CONSOLE_LOG=<path>, or BOARD_UART=file:<path>: the farm's leased
+# serial line writes it) it is the eMMC one-shot of the hook already stored on
+# the board (IMX95_HOOK=1, "The Verdin iMX95's eMMC one-shot" above run_uboot):
+# run, probe, tree and disarm, and nothing but yako_once, yako_src and
+# yako_file is written. Without one it is the typed one-shot
+# (run_imx95_typed), which arms nothing. Either way the verbs that install
+# the hook or store a boot (bootcmd, a default) are refused.
+IMX95_HOOK=0
 if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
+    if [[ ${BOARD_UART:-} == file:?* ]]; then IMX95_HOOK=1; fi
     case "$VERB" in
-    install | uninstall | disarm | default | nodefault | tree)
-        echo "board.sh imx95: '$VERB' is refused with BOARD_BOOT=uboot-mmc: the route is typed at U-Boot's prompt (tools/imx95_uboot_console.py) and stores nothing, no hook and no boot command; a leftover once-*.bin under /var/yakogl is removed by hand" >&2
+    install | uninstall | default | nodefault)
+        echo "board.sh imx95: '$VERB' is refused with BOARD_BOOT=uboot-mmc: its runs write no boot command and no default (the console-file route arms only the one-shot of the hook already on the board; the typed route stores nothing)" >&2
         exit 2
+        ;;
+    disarm | tree)
+        if [ "$IMX95_HOOK" = 0 ]; then
+            echo "board.sh imx95: '$VERB' is refused with BOARD_BOOT=uboot-mmc and no console file: the typed route (tools/imx95_uboot_console.py) arms nothing and runs one row at a time; set BOARD_CONSOLE_LOG=<the file the leased serial line writes> for the eMMC one-shot route, or remove a leftover once-*.bin under /var/yakogl by hand" >&2
+            exit 2
+        fi
         ;;
     esac
 fi
@@ -1013,8 +1041,9 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 # agent (or another process) fills from the leased console's MCP
 # (tools/console_unescape.py); it may grow while the run reads it
 # (console_from_file takes the new bytes every 2 s); no bridge or device is
-# opened. Every other board: never (BOARD_UART as before).
-uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path; } && [[ ${BOARD_UART:-} == file:?* ]]; }
+# opened. imx95 with BOARD_BOOT=uboot-mmc too (IMX95_HOOK). Every other
+# board: never (BOARD_UART as before).
+uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
@@ -1044,7 +1073,8 @@ console_file_start() {
         echo "DRY host\$ follow $(uart_shown) from its size now: its new bytes into <rundir>/console.raw, its lines into <rundir>/console.txt as 'HH:MM:SS line', every 2 s   # the caller appends the console MCP's serial_read replies through tools/console_unescape.py"
         return 0
     fi
-    CF_OFF=$(stat -c %s "$f" 2>/dev/null) || { pi4_undo; die "BOARD_UART=file: cannot read the console file (staged image removed; no reboot)"; }
+    # (imx95: the staged copy is uboot_on_exit's, the Pis' tryboot files pi4_undo's)
+    CF_OFF=$(stat -c %s "$f" 2>/dev/null) || { [ "$BOARD" = imx95 ] || pi4_undo; die "BOARD_UART=file: cannot read the console file (staged image removed; no reboot)"; }
     CF_DONE=0
     : > "$RD/console.raw"
     : > "$RD/console.txt"
@@ -1521,11 +1551,13 @@ verdict_line() {
                 elif [ -z "$rcc" ] && [ "$bv" = fetch_failed ] && grep -aq 'DHCP client bound' "$dir/console.ts" &&
                     grep -aq 'File not found' "$dir/console.ts"; then verdict=probe_ok; else verdict=probe_failed; fi
             fi
-        elif [ "$BOARD" = imx95 ] && [ "$boot" = uboot-mmc ] && [ "$(mget route "$dir")" = typed ]; then
-            # the typed one-shot: tools/imx95_uboot_console.py's scan of the
-            # console is the boot verdict (a glmark2 image: its score line must
-            # be there too, the run's end_re); the record is bbm.txt, else the
-            # console's yk-record: lines
+        elif [ "$BOARD" = imx95 ] && [ "$boot" = uboot-mmc ] &&
+            { [ "$(mget route "$dir")" = typed ] || [ "$(mget console_capture "$dir")" = file ]; }; then
+            # the typed one-shot, or the hook's with the console file:
+            # tools/imx95_uboot_console.py's scan of the console is the boot
+            # verdict (a glmark2 image: its score line must be there too, the
+            # run's end_re); the record is bbm.txt, else the console's
+            # yk-record: lines
             imx95_scan "$dir"
             rec=$(rec_file "$dir"); shown=$rec
             up=$(mget up "$dir")
@@ -2569,16 +2601,47 @@ imx8mp_capture_start() {
     meta console "serial device: console.txt"
 }
 
+# ---- The Verdin iMX95's eMMC one-shot (BOARD_BOOT=uboot-mmc, a console file) -------
+# Why not the typed route on the farm: the Mallow's console reaches the farm
+# as a serial bridge that takes one TCP client, and the serial-imx95 lease's
+# serial server is that client, so tools/imx95_uboot_console.py got "busy:
+# another client is connected" and could not open it. Typing the stop key
+# through the server instead missed U-Boot's 1 s autoboot window (bootdelay
+# 1; the server's round trip is longer), three times (the slice README of
+# commit 9db51b573). The hand sessions of 2026-12-06 and 2026-12-08 started
+# their images with the hook already stored on the board (bootcmd "run
+# yako_hook; bootflow scan -b"): fw_setenv yako_file and yako_once over ssh,
+# then the reboot; U-Boot's hook clears yako_once with its own saveenv before
+# it loads anything. This route is that, unattended, through run_uboot's
+# shared steps: the hook read and compared with tools/uboot-netboot-lib.sh's
+# strings (check_install: a stale or absent hook refuses; this route never
+# installs it, writes bootcmd or a default, or saves the environment itself),
+# no one-shot or default pending, /var/yakogl on /dev/mmcblk0p2, the BBM
+# record cleared, the image staged and read back, then one fw_setenv write
+# (yako_once, yako_src=mmc, yako_file) read back, its UNDO line first, and
+# the reboot. Nothing opens the console: the session agent appends what the
+# leased serial line gives (tools/console_unescape.py) to BOARD_CONSOLE_LOG,
+# and the run takes that file's bytes from its size before the reboot into
+# console.raw and console.txt (as the pi5's file mode), until the scan of
+# tools/imx95_uboot_console.py says Linux came from a new cycle (bounds:
+# imx95_bounds). Then ssh from a new boot, the disarm read (yako_once must
+# be empty: else it is cleared and the run is rc 6), the BBM record into
+# bbm.txt, the staged copy removed, and the scan of console.raw is the boot
+# verdict. A console file that stays silent is not retried: the bound runs
+# out once and the verdict says what the scan saw (not_started).
 run_uboot() {
-    local file route typed_line net back left st pend kx rcc="" el up="" src
-    # the Verdin iMX95 from the eMMC: the typed one-shot, no hook (below)
-    if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then run_imx95_typed; return; fi
+    local file route typed_line net back left st pend kx rcc="" el up="" src er="" cyc
+    # the Verdin iMX95 from the eMMC without a console file: the typed
+    # one-shot, no hook (run_imx95_typed); with one, the hook's one-shot here
+    if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ] && [ "$IMX95_HOOK" = 0 ]; then run_imx95_typed; return; fi
     # --dry-run stands in for what a real run would refuse without; only what
     # the backend reads: a uboot-mmc dry run sees no NETBOOT_* (set -u catches
     # a TFTP-only variable on the eMMC path, as on a board)
     # the i.MX8MP captures the console only when BOARD_UART is set (opt-in)
     UCAP=0
     case "$BOARD" in imx8mp | imx95 | x2) [ -n "${BOARD_UART:-}" ] && UCAP=1 ;; esac
+    # the iMX95's console file is followed, never opened as a bridge or device
+    if [ "$IMX95_HOOK" = 1 ]; then UCAP=0; fi
     if [ "$DRY" = 1 ]; then
         case "$BOARD" in imx8mp | imx95 | x2) ;; *) BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
         if [ "$BOOT" = uboot-tftp ]; then
@@ -2606,6 +2669,10 @@ run_uboot() {
         route=${NETBOOT_ROUTE:-env}
         case "$route" in env | typed) ;; *) die "NETBOOT_ROUTE must be env or typed, not '$route'" 2 ;; esac
         [ "$route" = env ] || [ "$src" = net ] || die "NETBOOT_ROUTE=typed is a TFTP route; uboot-mmc arms through the env" 2
+    elif [ "$IMX95_HOOK" = 1 ]; then
+        # the typed route's bounds: the image's run, the boot allowance, ssh
+        imx95_bounds
+        route='env'
     else
         [ "$src" = mmc ] || : "${NETBOOT_TFTP_LOG:?set NETBOOT_TFTP_LOG=the --log file of the TFTP server}"
         RUN_BOUND=${RUN_BOUND:-600}
@@ -2631,6 +2698,8 @@ run_uboot() {
     fi
     # the i.MX8MP's and the i.MX 95's console (opt-in): the bridge or the device is probed before the board is touched
     [ "$UCAP" = 1 ] && pi4_uart_free
+    # the iMX95's console file: a readable regular file (made when absent)
+    if [ "$IMX95_HOOK" = 1 ]; then console_file_check; fi
     take_lock
     bget st 'systemctl is-system-running --wait >/dev/null 2>&1; cat /proc/uptime' || die "the board's Linux does not answer"
     common_prechecks
@@ -2697,6 +2766,8 @@ run_uboot() {
 
     # 5. the capture, before anything can print (AM62P; the i.MX8MP and the i.MX 95 only with BOARD_UART set)
     if [ "$UCAP" = 1 ]; then imx8mp_capture_start "$src" "$file"; fi
+    # the iMX95's console file: its bytes from here on are this run's
+    if [ "$IMX95_HOOK" = 1 ]; then console_file_start; fi
     if [ "$BOARD" = am62p ]; then
         # the typed route's one command line (TFTP only): the installed hook's
         # yako_net with its three variables written out, then "boot" when the
@@ -2766,6 +2837,16 @@ run_uboot() {
     REBOOTED=1
     T_REBOOT=$(date +%s)
     meta t_reboot "$T_REBOOT"
+    if [ "$DRY" = 1 ] && [ "$IMX95_HOOK" = 1 ]; then
+        echo "DRY host\$ read the console file $(uart_shown)'s new bytes into <rundir>/console.raw and console.txt every 5 s until python3 -I tools/imx95_uboot_console.py scan <rundir>/console.raw --back (Linux from a new cycle): the image's run <= $RUN_BOUND s (RUN_BOUND) + $IMX95_BOOT_ALLOW s for the reboot, U-Boot and the load, <= $cyc s from the reboot; then ssh from a new boot, <= $RETURN_BOUND s more; the file read once more"
+        b 'fw_printenv -n yako_once   # disarm: must print nothing (the hook cleared it before the load); else fw_setenv yako_once, rc 6'
+        bbm_sh read
+        echo "    (into <rundir>/bbm.txt: the record read back after the cycle)"
+        [ "$PROBE" = 0 ] && b "rm -f $STAGE_DIR/$file   # disarm: the staged copy removed, read back absent"
+        # shellcheck disable=SC2016  # $er is expanded (the outer quotes are double)
+        echo "DRY host\$ python3 -I tools/imx95_uboot_console.py scan <rundir>/console.raw${er:+ --end-re '$er'}   # the boot verdict; the record (bbm.txt, else the console's yk-record: lines) the result"
+        exit 0
+    fi
     if [ "$DRY" = 1 ]; then
         if [ "$BOARD" = am62p ]; then
             echo "DRY host\$ wait until a kernel starts after the cycle in <rundir>/console.ts (<= $RUN_BOUND s from the reboot), then ssh (<= $RETURN_BOUND s more)"
@@ -2801,6 +2882,25 @@ run_uboot() {
             if [ $(($(date +%s) - T_REBOOT)) -gt $((RUN_BOUND + RETURN_BOUND)) ]; then rcc=5; break; fi
             sleep 5
         done
+    elif [ "$IMX95_HOOK" = 1 ]; then
+        # the console file shows Linux from a new cycle (the scan's --back);
+        # a file that stays silent is waited for once, up to the bound, and
+        # recorded as such: the verdict then says not_started, never done
+        until console_from_file; imx95_con scan "$RD/console.raw" --back 2>/dev/null; do
+            if [ $(($(date +%s) - T_REBOOT)) -gt "$cyc" ]; then
+                meta cycle "no Linux from a new cycle in the console file within $cyc s ($(stat -c %s "$RD/console.raw" 2>/dev/null || echo 0) bytes read)"
+                break
+            fi
+            sleep 5
+        done
+        while :; do
+            el=$(($(date +%s) - T_REBOOT))
+            up=$(timeout 8 ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cut -d. -f1 /proc/uptime' 2>/dev/null)
+            if [ -n "$up" ] && [ "$up" -lt "$el" ]; then break; fi
+            if [ "$el" -gt $((cyc + RETURN_BOUND)) ]; then rcc=5; break; fi
+            sleep 5
+        done
+        [ -n "$up" ] && meta up "$up"
     else
         # a NEW boot answers: its uptime is shorter than the time since the reboot
         while :; do
@@ -2828,6 +2928,7 @@ run_uboot() {
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
     [ "$BOARD" = x2 ] && [ "$rcc" = 5 ] && x2_needs_person
     stop_cap
+    if [ "$IMX95_HOOK" = 1 ]; then console_from_file final; fi
     if [ "$BOARD" = x2 ]; then
         x2_uboot_record
     elif [ "$BOARD" = imx8mp ] || [ "$BOARD" = imx95 ]; then
@@ -2871,7 +2972,8 @@ run_uboot() {
 # and no env variable: U-Boot's stored environment, its boot command and the
 # boot partitions are never written (the helper refuses any such line before
 # the console is opened; install, uninstall, disarm, default, nodefault and
-# tree are refused on this route). The helper's scan is the boot verdict; once
+# tree are refused on this route; with a console file the run is the eMMC
+# one-shot route above run_uboot instead). The helper's scan is the boot verdict; once
 # the console shows Linux from a new cycle and ssh answers from a new boot,
 # the BBM record is read back into bbm.txt and the staged image removed.
 # Bounds: RUN_BOUND (600; 1200 for a glmark2 image, whose lifetime is 1200 s:
@@ -2890,16 +2992,18 @@ imx95_con() { python3 -I "$IMX95_CON" "$@"; }
 # sets bv (its verdict word), scan (its line) and IMX95_BACK (1: Linux came
 # back from the cycle)
 imx95_scan() {
-    local d=$1 er
+    local d=$1 er log=$1/console.ts
+    # the console-file route keeps the bytes as they came (console.raw)
+    [ -f "$log" ] || log=$d/console.raw
     er=$(mget end_re "$d")
     if [ -n "$er" ]; then
-        scan=$(imx95_con scan "$d/console.ts" --end-re "$er" 2>/dev/null)
+        scan=$(imx95_con scan "$log" --end-re "$er" 2>/dev/null)
     else
-        scan=$(imx95_con scan "$d/console.ts" 2>/dev/null)
+        scan=$(imx95_con scan "$log" 2>/dev/null)
     fi
     bv=$(sed -n 's/^imx95-scan: verdict=\([a-z_]*\) .*/\1/p' <<<"$scan" | head -1)
     bv=${bv:-scan_failed}
-    if imx95_con scan "$d/console.ts" --back 2>/dev/null; then IMX95_BACK=1; else IMX95_BACK=0; fi
+    if imx95_con scan "$log" --back 2>/dev/null; then IMX95_BACK=1; else IMX95_BACK=0; fi
 }
 
 # imx95_uart_free: BOARD_UART is a bridge that accepts and is not busy (the
@@ -2925,11 +3029,11 @@ imx95_uart_free() {
     esac
 }
 
-run_imx95_typed() {
-    local file path md5 lines st el up="" rcc="" er="" cyc
-    if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-'<BOARD_UART>'}; fi
-    : "${BOARD_UART:?set BOARD_UART=host:port of the serial bridge of the console, or the local serial device: the typed one-shot is the route}"
-    UCAP=1
+# imx95_bounds: the bounds of an imx95 uboot-mmc run (both routes) into
+# RUN_BOUND, RETURN_BOUND, HOLD_MAX and the caller's cyc (seconds from the
+# reboot to Linux in the console) and er (the scan's end regex, a glmark2
+# image's score line); meta run_bound and end_re
+imx95_bounds() {
     RUN_BOUND_DEFAULT=600
     if [ -n "${IMG:-}" ] && grep -aqF 'glmark2: upstream' "$IMG" 2>/dev/null; then
         RUN_BOUND_DEFAULT=1200
@@ -2940,6 +3044,16 @@ run_imx95_typed() {
     RUN_BOUND=${RUN_BOUND:-$RUN_BOUND_DEFAULT}; RETURN_BOUND=${RETURN_BOUND:-180}
     cyc=$((RUN_BOUND + IMX95_BOOT_ALLOW))
     HOLD_MAX=${HOLD_MAX:-$((cyc + RETURN_BOUND + 300))}
+    meta run_bound "$RUN_BOUND s from the go, $cyc s from the reboot to Linux in the console, then $RETURN_BOUND s for ssh"
+    if [ -n "$er" ]; then meta end_re "$er"; fi
+}
+
+run_imx95_typed() {
+    local file path md5 lines st el up="" rcc="" er="" cyc
+    if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-'<BOARD_UART>'}; fi
+    : "${BOARD_UART:?set BOARD_UART=host:port of the serial bridge of the console, or the local serial device: the typed one-shot is the route; or BOARD_CONSOLE_LOG=<path> for the eMMC one-shot route}"
+    UCAP=1
+    imx95_bounds
     TOKEN=$(printf '%s' "$NAME-${IMG_SHA:0:16}-$(date +%s)" | tr -c 'A-Za-z0-9._-' '_')
     file="once-$TOKEN.bin"
     if [ "$PROBE" = 1 ]; then
@@ -2950,8 +3064,6 @@ run_imx95_typed() {
     meta token "$TOKEN"
     meta route typed
     meta image_md5 "$md5"
-    meta run_bound "$RUN_BOUND s from the go, $cyc s from the reboot to Linux in the console, then $RETURN_BOUND s for ssh"
-    [ -n "$er" ] && meta end_re "$er"
     note "$NAME: route typed source mmc $NB_MMC token $TOKEN"
 
     # 2. the console, then the board
@@ -3873,7 +3985,8 @@ cmd_status() {
     uboot-tftp) nb_status ;;
     uboot-mmc)
         # imx95: the typed route has no hook, so there is no env to read
-        [ "$BOARD" = imx95 ] || nb_status
+        # (the console-file route arms the hook's one-shot: its env is read)
+        { [ "$BOARD" = imx95 ] && [ "$IMX95_HOOK" = 0 ]; } || nb_status
         b "ls -l $STAGE_DIR 2>/dev/null; findmnt -n -v -o SOURCE,TARGET,FSROOT -T ${STAGE_DIR%/*}"
         ;;
     esac
@@ -4680,6 +4793,23 @@ if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
             meta uboot_wdt "${wdt:-absent (no 'WDT: Started' line in the console)}"
         fi
     }
+fi
+
+# ---- the Verdin iMX95 from U-Boot, root without sudo (BOARD_BOOT=uboot-mmc) ------------
+# The stock Linux (Toradex Reference Multimedia Image) logs root in and has no
+# sudo (SU is empty). The console-file route's shared steps (run_uboot,
+# uboot_on_exit, arm_undo, check_install, setenv_script, nb_status,
+# nb_disarm, cmd_setup) name "sudo -n ": each such function is redefined from
+# its own text without the prefix, as the X2's block above does, so the shared
+# paths stay the only ones. The typed route already says ${SU}.
+if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then
+    for imx95_f in $(declare -F | awk '{ print $3 }'); do
+        imx95_body=$(declare -f "$imx95_f")
+        case $imx95_body in
+        *'sudo -n '*) eval "${imx95_body//sudo -n /}" ;;
+        esac
+    done
+    unset imx95_f imx95_body
 fi
 
 case "$VERB" in
