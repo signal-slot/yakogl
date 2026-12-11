@@ -2297,6 +2297,20 @@ check "x2: the TALLY line counts the other status and no no-result; the four-wor
     eval 'grep -q "^TALLY (3 entries): begun 19 passed 8 failed 10 notsup 0 other 1 noresult 0" "$S/new-x2b.txt" &&
           a=$("$B" x2 tally "$TY/20261106-1600-e02-$sha8" 2>&1); b=$("$B" x2 tally "$TY/20261106-1600-e03-$sha8" 2>&1)
           hs "$b" | grep -q "boot_verdict=complete .*record=594b0801,00050003,00000000 " && [ "$(hs "$a" | sed "s/e02/e03/g")" = "$b" ]'
+# the page count is the entry's tally, not 40 pages and not the saturated w0 low byte: 300
+# fails (w0 low byte 255) on the X2, four names a page, are 75 pages, each read in full
+TW="$S/x2tree3"
+mkdir -p "$TW"
+printf 'e00\t%s\t0\tdEQP-GLES3.functional.attribute_location.*\n' "$S/one.bin" > "$TW/tree.txt"
+mkrun "$TW/20261106-1700-e00-$sha8" board=x2 boot=kexec-dev name=e00 probe=0 back=1 up=40
+echo '594b0801 012c0003 00000000' > "$TW/20261106-1700-e00-$sha8/snvs.txt"; : > "$TW/20261106-1700-e00-$sha8/INDEX.txt"
+for pg in $(seq 0 74); do
+    mkrun "$TW/20261106-1700-e00-p$pg-$sha8" board=x2 boot=kexec-dev name=e00-p$pg probe=0 back=1
+    echo "594b0aff $xc0$xc1 $xc2$xc3" > "$TW/20261106-1700-e00-p$pg-$sha8/snvs.txt"; : > "$TW/20261106-1700-e00-p$pg-$sha8/INDEX.txt"
+done
+"$B" x2 tally "$TW" > /dev/null 2>&1
+check "x2 tally: 300 fails with w0 saturated at 255 read all 75 pages (300 names), no PAGE-ABSENT" \
+    eval 'l=$(grep -P "^0\t" "$TW/results.tsv") && [ "$(hs "$l" | tr ";" "\n" | grep -c "^dEQP\|bind\.\|,")" -ge 1 ] && ! hs "$l" | grep -q "ABSENT" && [ "$(hs "$l" | tr ";" "\n" | wc -l)" = 300 ]'
 # the same count on the i.MX8MP: page 0 of six names says seven, page 1 never finished
 TZ="$S/imxtree2"
 mkdir -p "$TZ"
