@@ -1180,7 +1180,7 @@ test file, so the rows keep running them.
 What was repeated is a target that does not link the library at all: it
 takes modules of `src/` in with `#[path]`, or reads tracked files, and no
 feature changes its text. `tools/check_live_tests.py --same` names them (39
-of the 1,353 targets on 2026-12-11; how it reads them is in its header).
+of the 1,353 targets on 2026-12-11, at first; how it reads them is in its header).
 Each of the nine rows compiled and ran each of them, to the same result. Built
 in all nine feature sets, every one of the 39 has the same test list and the
 same result in each set and holds no symbol of the library; its instructions
@@ -1188,6 +1188,18 @@ are the same with the addresses masked in 26 of the 39, and in the other 13
 they differ only in register choice, from where the compiler places code in
 its codegen units, which follows the crate's symbol hash (`-C metadata`,
 which holds the feature list): the only input that differs.
+
+A feature that every one of the nine sets turns on changes no text between
+them either. `tools/check.sh` gives `--same` the features every `CONFIGS`
+entry has (`host-test` alone), and `feature = "host-test"` is then not
+counted: 13 more targets (52), all V3D 7.1 targets that take modules of
+`src/v3d` in with `#[path]`, where `host-test` chooses the reason type. A
+build dependency is not counted as a name of a crate either: it is the build
+script's, no target can name it, and `cc` is a variable in two of the 13.
+Built and run in the seven sets a host without a precompiled table can
+build, the 13 have the same 107 tests with the same results in each and no
+symbol of the library; the two `precompiled-shaders` sets are left to the
+run on main, which builds and runs them in every row.
 
 Since then the first row of the run that runs tests builds and runs them and
 the later rows leave them out (`cargo_test --leave`, `SAME_RAN` in the

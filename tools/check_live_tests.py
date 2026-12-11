@@ -5,7 +5,7 @@
 
 usage: tools/check_live_tests.py --split [--no-default-features] <features>
        tools/check_live_tests.py --count [--no-default-features] <features>...
-       tools/check_live_tests.py --same
+       tools/check_live_tests.py --same [<feature>...]
 
 <features> is one cargo feature list ("host-test,gpu-vivante"; "" for none).
 --split prints one line per root target (tests/<name>.rs), `live <name>` or
@@ -50,13 +50,18 @@ directory of the file that names it) are read whole, comments and strings
 included but for the lines that are a `//` comment, and the target is not
 the same when any of them:
 
-- names a feature (`feature =`) or the build script's cfg (`mesa_reference`);
+- names a feature (`feature =`) or the build script's cfg (`mesa_reference`).
+  A <feature> given after --same is one that every one of those rows turns
+  on (tools/check.sh gives the features every CONFIGS entry has), so
+  `feature = "<feature>"`, written so, reads the same in each of them and
+  is not counted;
 - reads the environment (the word `env`: `env!`, `std::env`): the rows run
   in environments of their own (the tier rows' table). The one exception
   is `env!("CARGO_MANIFEST_DIR")`, the package's directory in every row;
-- names the package or a dependency (Cargo.toml's dependency tables, `-`
-  read as `_`), takes code in with `include!` or `extern crate`, or names
-  `OUT_DIR`;
+- names the package or a dependency (Cargo.toml's `dependencies` and
+  `dev-dependencies` tables, `-` read as `_`; a build dependency is the
+  build script's alone, no target can name it), takes code in with
+  `include!` or `extern crate`, or names `OUT_DIR`;
 - declares `mod <name>;` with no `#[path]` outside the target's own file
   (where it is tests/<name>.rs or tests/<name>/mod.rs, one of the two), or
   a `#[path]` that is indented
@@ -302,7 +307,7 @@ def crate_names(root):
         if isinstance(t, dict):
             tables.append(t)
     for t in tables:
-        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+        for key in ("dependencies", "dev-dependencies"):
             deps = t.get(key, {})
             if isinstance(deps, dict):
                 for name, spec in deps.items():
@@ -322,9 +327,11 @@ OUTER_ATTR = re.compile(r'^\s*#\[.*\]\s*$')
 MOD_DECL = re.compile(r'^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*;')
 
 
-def same_code(root, name, crates):
+def same_code(root, name, crates, always=()):
     """True when tests/<name>.rs compiles to the same code in every feature
-    set (the reading of --same, above)."""
+    set that turns the features of `always` on (the reading of --same,
+    above)."""
+    on = re.compile(r'\bfeature\s*=\s*"(?:%s)"' % "|".join(sorted(re.escape(f) for f in always))) if always else None
     word = re.compile(r'\b(?:%s)\b' % "|".join(sorted(re.escape(c) for c in crates))) if crates else None
     real_root = os.path.realpath(root)
     first = os.path.join(root, "tests", name + ".rs")
@@ -343,6 +350,8 @@ def same_code(root, name, crates):
         except (OSError, ValueError):
             return False
         code = SAME_FREE.sub("", COMMENT_LINE.sub("", text))
+        if on:
+            code = on.sub("", code)
         if SAME_BAD.search(code) or (word and word.search(code)):
             return False
         pending = None
@@ -371,18 +380,19 @@ def same_code(root, name, crates):
     return True
 
 
-def same(root):
-    """The root targets whose code is the same in every feature set."""
+def same(root, always=()):
+    """The root targets whose code is the same in every feature set that
+    turns the features of `always` on."""
     crates = crate_names(root)
     if crates is None or other_targets(root):
         return []
-    return [t for t in targets(root) if same_code(root, t, crates)]
+    return [t for t in targets(root) if same_code(root, t, crates, always)]
 
 
 def main(argv):
     args = argv[1:]
-    if args == ["--same"]:
-        for t in same(os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT)):
+    if args[:1] == ["--same"] and all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", a) for a in args[1:]):
+        for t in same(os.environ.get("YAKOGL_LIVE_TESTS_ROOT", ROOT), args[1:]):
             print("same %s" % t)
         return 0
     default = "--no-default-features" not in args
