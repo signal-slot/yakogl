@@ -56,7 +56,7 @@
 //! This file's work list is therefore closed and small: the 52 `AluOp`s, minus
 //! those the machine has natively, minus those already written. As of this
 //! commit that leaves the comparisons, the bool conversions, the reductions,
-//! `Ineg`, `Ftrunc` and `Idiv` -- and all but `Idiv` are written below.
+//! `Ineg`, `Ftrunc` and `Idiv` -- and all of them are written below.
 //!
 //! # Where each entry's authority comes from
 //!
@@ -462,32 +462,17 @@ fn lower_inner(
             Ok(())
         }
 
-        /* Idiv is refused on purpose, and this is the one gap worth a
-         * paragraph.
-         *
-         * The instruction set has `idiv0`. Nothing establishes what it does:
-         * it appears zero times in the 13,854 shipped instructions, Mesa never
-         * emits it (NIR lowers integer division before etnaviv sees it), and
-         * the table gives its encoding but not its meaning. A float-reciprocal
-         * sequence would be the other route and is not exact for large
-         * operands.
-         *
-         * Emitting either would be a plausible sequence that draws a wrong
-         * picture in cases nobody would look at, which is the failure this
-         * whole file is arranged to avoid. So it stops the compile until
-         * somebody decodes `idiv0` on the board or writes an exact sequence
-         * with the argument attached. */
+        /* Integer division is Mesa's emit_idiv over the exact unsigned
+         * divide ([`idiv`]), never the core's `idiv0`: it appears zero times
+         * in the shipped instructions, Mesa never emits it (NIR lowers
+         * integer division before etnaviv sees it) and the table gives its
+         * encoding but not its meaning. The unsigned divide's reciprocal
+         * scale is not an immediate, and this path has no constant-file
+         * source, so it is built here from two float immediates
+         * ([`udiv_scale`]). */
         Idiv => {
-            let lanes = match dst {
-                SelDst::Virtual { write_mask, .. } | SelDst::Fixed { write_mask, .. } => write_mask,
-                SelDst::Address { .. } => return Err(LowerError::Unsupported(op)),
-            };
-            for c in 0..4usize {
-                if lanes & (1 << c) != 0 {
-                    idiv_lane(lane_dst(dst, c), lane(srcs[0], c), lane(srcs[1], c), out, fresh)?;
-                }
-            }
-            Ok(())
+            let k = udiv_scale(out, fresh)?;
+            idiv(dst, srcs, SelSrc::Virtual { v: k, swizzle: [0; 4], neg: false, abs: false }, out, fresh)
         }
 
         _ => Err(LowerError::Unsupported(op)),
@@ -739,76 +724,6 @@ fn lane_dst(dst: SelDst, c: usize) -> SelDst {
     }
 }
 
-/// One lane of an integer division, `a / b` truncated toward zero.
-///
-/// Neither the reference compiler nor Mesa's etnaviv emits the core's
-/// `idiv0`: Mesa lowers integer division (nir_lower_idiv) and the reference
-/// table contains no `idiv0` at all, so it is not trusted here. GLSL ES 1.00
-/// integers need only about 16 bits (4.5.2), so this divides in float -- exact
-/// while both magnitudes are below 2^24 -- and corrects the quotient with the
-/// integer remainder:
-///
-/// ```text
-///   A = |a|   B = |b|
-///   q = f2i(i2f(A) * rcp(i2f(B)))     within one of A/B
-///   r = A - q*B
-///   q += (r >= B)                     the reciprocal rounded low
-///   q -= (r < 0)                      ... or high
-///   a/b = (a ^ b) < 0 ? -q : q
-/// ```
-///
-/// `rcp` is a scalar operation, so this is emitted once per lane, each lane
-/// reading its own lane of `a` and `b`. Division by zero is undefined in GLSL
-/// and gives whatever the reciprocal of zero converts to.
-fn idiv_lane(
-    dst: SelDst,
-    a: SelSrc,
-    b: SelSrc,
-    out: &mut dyn FnMut(SelInstr),
-    fresh: &mut dyn FnMut() -> VReg,
-) -> Result<(), LowerError> {
-    let x = |v: VReg| SelSrc::Virtual { v, swizzle: [0; 4], neg: false, abs: false };
-    let negx = |v: VReg| SelSrc::Virtual { v, swizzle: [0; 4], neg: true, abs: false };
-    let one = |v: VReg| SelDst::Virtual { v, write_mask: 0x1 };
-    let (va, vb, fa, fb, rb, pq, q0, t, r, ge, q1, lt, q2, sx, ng, nq) = (
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-        fresh(),
-    );
-    let (s32, f32) = (OpType::S32, OpType::F32);
-    out(inst("iabs", s32)?.dst(one(va)).operand(0, a));
-    out(inst("iabs", s32)?.dst(one(vb)).operand(0, b));
-    out(inst("i2f", s32)?.dst(one(fa)).operand(0, x(va)));
-    out(inst("i2f", s32)?.dst(one(fb)).operand(0, x(vb)));
-    out(inst("rcp", f32)?.dst(one(rb)).operand(0, x(fb)));
-    out(inst("mul", f32)?.dst(one(pq)).operand(0, x(fa)).operand(1, x(rb)));
-    out(inst("f2i", s32)?.dst(one(q0)).operand(0, x(pq)));
-    out(inst("imullo0", s32)?.dst(one(t)).operand(0, x(q0)).operand(1, x(vb)));
-    out(inst("add", s32)?.dst(one(r)).operand(0, x(va)).operand(1, negx(t)));
-    compare(Cond::Ge, s32, one(ge), x(r), x(vb), out)?;
-    out(inst("add", s32)?.dst(one(q1)).operand(0, x(q0)).operand(1, negx(ge)));
-    compare(Cond::Lt, s32, one(lt), x(r), imm(Src::imm_s20(0))?, out)?;
-    out(inst("add", s32)?.dst(one(q2)).operand(0, x(q1)).operand(1, x(lt)));
-    out(inst("xor", s32)?.dst(one(sx)).operand(0, a).operand(1, b));
-    compare(Cond::Lt, s32, one(ng), x(sx), imm(Src::imm_s20(0))?, out)?;
-    out(inst("add", s32)?.dst(one(nq)).operand(0, imm(Src::imm_s20(0))?).operand(1, negx(q2)));
-    out(inst_c("select", OpType::U32, Cond::Nz)?.dst(dst).operand(0, x(ng)).operand(1, x(nq)).operand(2, x(q2)));
-    Ok(())
-}
-
 /// The bits of 4294966784.0f (0x4f7ffffe), the scale [`udiv`]'s reciprocal
 /// estimate is taken at: NIR's `emit_udiv` constant, 2^32 less 512 so that
 /// `f2u` of `rcp(1) * scale` does not overflow. Its low 12 mantissa bits are
@@ -863,6 +778,85 @@ pub fn udiv(
         if lanes & (1 << c) != 0 {
             udiv_lane(modulo, lane_dst(dst, c), lane(srcs[0], c), lane(srcs[1], c), lane(k, c), out, fresh)?;
         }
+    }
+    Ok(())
+}
+
+/// [`UDIV_RCP_SCALE_BITS`] into a fresh register's lane x without the
+/// constant file: `add.f32 4294967296.0, -512.0`, both f20 immediates
+/// (11 mantissa bits each) and the sum, 2^32 - 512, exact in f32. One `add`
+/// at TYPE f32, a form every reference program uses
+/// (tests/encoding_vocabulary.rs). For [`lower`]'s `Idiv`, whose caller
+/// hands it no constant-file source; a caller that has one passes it to
+/// [`idiv`] and saves the instruction.
+fn udiv_scale(out: &mut dyn FnMut(SelInstr), fresh: &mut dyn FnMut() -> VReg) -> Result<VReg, LowerError> {
+    let k = fresh();
+    out(inst("add", OpType::F32)?
+        .dst(SelDst::Virtual { v: k, write_mask: 0x1 })
+        .operand(0, imm(Src::imm_f32(4_294_967_296.0))?)
+        .operand(1, imm(Src::imm_f32(-512.0))?));
+    debug_assert_eq!((4_294_967_296.0f32 - 512.0).to_bits(), UDIV_RCP_SCALE_BITS);
+    Ok(k)
+}
+
+/// `a / b` on 32-bit signed integers, truncated toward zero, EXACTLY, one
+/// lane at a time over the lanes `dst` writes.
+///
+/// Mesa `nir_lower_idiv.c`, `emit_idiv` (MIT, read and transcribed), which
+/// etnaviv runs for every integer divide:
+///
+/// ```text
+///   q = udiv(|a|, |b|)                  the exact unsigned divide, [`udiv`]
+///   a/b = (a ^ b) < 0 ? -q : q
+/// ```
+///
+/// The magnitudes are taken with `iabs`, which wraps: |INT_MIN| is
+/// 0x80000000, read unsigned as 2^31, so INT_MIN / -1 is -(2^31), INT_MIN
+/// again -- GLSL ES 3.00 (5.9, 12.33) leaves the overflow undefined; this
+/// answers the wrapped value and never traps. A zero divisor is undefined
+/// too and gives whatever the sequence computes.
+///
+/// It replaces a float quotient (`i2f(|a|) * rcp(i2f(|b|))` with one +-1
+/// correction) that was exact only below 2^24: dEQP's -1116663081 / -9 gave
+/// 124073673 for 124073675 on the GC7000UL at 9bc82915
+/// (tools/cts/x2-gles3-families/gc-idiv-float-quotient.txt).
+///
+/// `k` is [`UDIV_RCP_SCALE_BITS`] as a source, read in lane x.
+pub fn idiv(
+    dst: SelDst,
+    srcs: &[SelSrc],
+    k: SelSrc,
+    out: &mut dyn FnMut(SelInstr),
+    fresh: &mut dyn FnMut() -> VReg,
+) -> Result<(), LowerError> {
+    if srcs.len() != 2 {
+        return Err(LowerError::Arity { op: AluOp::Idiv, want: 2, got: srcs.len() });
+    }
+    let lanes = match dst {
+        SelDst::Virtual { write_mask, .. } | SelDst::Fixed { write_mask, .. } => write_mask,
+        SelDst::Address { .. } => return Err(LowerError::Unsupported(AluOp::Idiv)),
+    };
+    let x = |v: VReg| SelSrc::Virtual { v, swizzle: [0; 4], neg: false, abs: false };
+    let negx = |v: VReg| SelSrc::Virtual { v, swizzle: [0; 4], neg: true, abs: false };
+    let one = |v: VReg| SelDst::Virtual { v, write_mask: 0x1 };
+    let s32 = OpType::S32;
+    for c in 0..4usize {
+        if lanes & (1 << c) == 0 {
+            continue;
+        }
+        let (a, b) = (lane(srcs[0], c), lane(srcs[1], c));
+        let (va, vb, q, n, sx, ng) = (fresh(), fresh(), fresh(), fresh(), fresh(), fresh());
+        out(inst("iabs", s32)?.dst(one(va)).operand(0, a));
+        out(inst("iabs", s32)?.dst(one(vb)).operand(0, b));
+        udiv_lane(false, one(q), x(va), x(vb), lane(k, c), out, fresh)?;
+        out(inst("add", s32)?.dst(one(n)).operand(0, imm(Src::imm_s20(0))?).operand(1, negx(q)));
+        out(inst("xor", s32)?.dst(one(sx)).operand(0, a).operand(1, b));
+        compare(Cond::Lt, s32, one(ng), x(sx), imm(Src::imm_s20(0))?, out)?;
+        out(inst_c("select", OpType::U32, Cond::Nz)?
+            .dst(lane_dst(dst, c))
+            .operand(0, x(ng))
+            .operand(1, x(n))
+            .operand(2, x(q)));
     }
     Ok(())
 }
@@ -1151,8 +1145,9 @@ mod tests {
     use super::*;
 
     const XYZW: [u8; 4] = [0, 1, 2, 3];
-    /* A vec4 integer division is 17 instructions per lane. */
-    const MAX_SEQ: usize = 80;
+    /* A vec4 integer division is 56 instructions per lane and one for the
+     * scale it builds once. */
+    const MAX_SEQ: usize = 240;
 
     /// Every operation in the IR's kernel, so that the tests below can say
     /// something about ALL of them rather than about the ones somebody
@@ -1606,24 +1601,31 @@ mod tests {
         }
     }
 
-    /// Integer division stops the compile. It must never become a plausible
-    /// sequence: `idiv0` has no decoded meaning and zero instances in the
-    /// corpus.
+    /// Integer division is Mesa's emit_idiv over the exact unsigned divide,
+    /// lane by lane, never the core's `idiv0` (no decoded meaning, zero
+    /// instances in the corpus) and never a float quotient (exact only below
+    /// 2^24). The values are tests/gc_idiv_exact.rs's; this pins the shape.
     #[test]
     fn integer_division_is_lowered_lane_by_lane_without_idiv0() {
-        /* Once per written lane, each ending in the select that applies the
-         * sign; never the core's idiv0, which neither the reference nor Mesa
-         * emits. */
+        const PER_LANE: usize = 56;
         let s = run(AluOp::Idiv, OpType::S32, &[vsrc(1), vsrc(2)]).expect("lowered");
-        assert_eq!(s.n, 4 * 17, "17 instructions per lane of a vec4");
-        assert!((0..s.n).all(|i| s.name(i) != "idiv0"), "the lowering must not use idiv0");
+        /* the scale, built once from two immediates, then each lane */
+        assert_eq!((s.name(0), s.at(0).ty), ("add", OpType::F32));
+        assert_eq!(s.n, 1 + 4 * PER_LANE, "instructions of a vec4 division");
+        let names: Vec<&str> = (0..s.n).map(|i| s.name(i)).collect();
+        assert!(!names.iter().any(|n| *n == "idiv0" || *n == "imulhi0"), "{names:?}");
+        /* one reciprocal estimate per lane, of the divisor as an unsigned */
+        assert_eq!(names.iter().filter(|n| **n == "rcp").count(), 4);
         for lane in 0..4 {
-            let last = s.at(lane * 17 + 16);
-            assert_eq!(s.name(lane * 17 + 16), "select");
-            assert!(matches!(last.dst, Some(SelDst::Virtual { write_mask, .. }) if write_mask == 1 << lane));
+            let at = 1 + lane * PER_LANE + PER_LANE - 1;
+            assert_eq!(s.name(at), "select");
+            assert!(matches!(s.at(at).dst, Some(SelDst::Virtual { write_mask, .. }) if write_mask == 1 << lane));
         }
         /* The operands are read one lane at a time: rcp is scalar. */
-        assert!(matches!(s.at(17).srcs[2], Some(SelSrc::Virtual { swizzle: [1, 1, 1, 1], .. })), "lane 1 reads lane 1");
+        assert!(
+            matches!(s.at(1 + PER_LANE).srcs[2], Some(SelSrc::Virtual { swizzle: [1, 1, 1, 1], .. })),
+            "lane 1 reads lane 1"
+        );
     }
 
     fn run_tex(kind: Es100Tex, sampler: u8, extra: Option<SelSrc>) -> Result<Seq, LowerError> {

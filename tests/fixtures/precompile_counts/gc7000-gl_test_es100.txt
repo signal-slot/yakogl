@@ -21,7 +21,7 @@ es100/hdrquad.vert: rows=1 code_bytes=16
 es100/hdrscale.frag: rows=1 code_bytes=32
 es100/hello.frag: rows=1 code_bytes=16
 es100/hello.vert: rows=1 code_bytes=64
-es100/idiv.frag: rows=1 code_bytes=1200
+es100/idiv.frag: rows=1 code_bytes=3056
 es100/ifoutput.frag: rows=1 code_bytes=80
 es100/ifoutput2.frag: rows=1 code_bytes=64
 es100/immneg.frag: rows=1 code_bytes=80
