@@ -29,7 +29,7 @@
 //!
 //! Needs the in-process compiler (the quad's program is not in the offline
 //! table) and the BXS target: the GC7000L code generator refuses an ES 3.00
-//! shadow sampler ("a ... texture look-up ... is not selected yet"), so the
+//! shadow sampler ("a GC7000 shadow look-up is not selected yet"), so the
 //! quad only compiles for `gpu-powervr`; the state under test is the GL
 //! core's, the same through either build. An ES 2.0-reporting build has no
 //! ES 3.0 depth compare to test.

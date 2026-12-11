@@ -293,11 +293,7 @@ fn texture_grad_is_refused_by_the_compiler() {
     for (prefix, out) in CLASSES {
         let src = fs(&format!("uniform highp {prefix}2D s;"), out, "textureGrad(s, uv, vec2(0.1), vec2(0.1))");
         let e = try_compile(&src).err().expect("a gradient look-up is not selected");
-        assert!(
-            e.contains("a shadow sampler, an integer result, a gradient, an offset or a cube fetch"),
-            "{prefix}: {e}"
-        );
-        assert!(e.contains("is not selected yet"), "{prefix}: {e}");
+        assert!(e.contains("a GC7000 gradient look-up (textureGrad) is not selected yet"), "{prefix}: {e}");
     }
 }
 
@@ -318,7 +314,10 @@ fn offset_lookups_are_refused_by_the_compiler() {
             let e = try_compile(&fs(&format!("uniform highp {prefix}2D s;"), out, expr))
                 .err()
                 .expect("an offset look-up is not selected");
-            assert!(e.contains("a gradient, an offset or a cube fetch) is not selected yet"), "{expr}: {e}");
+            assert!(
+                e.contains("a GC7000 offset look-up (textureOffset, texelFetchOffset) is not selected yet"),
+                "{expr}: {e}"
+            );
         }
     }
 }
