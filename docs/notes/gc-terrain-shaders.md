@@ -47,9 +47,10 @@ only. No compiler code changed, nothing ran on a board. Code is cited at
 - At the note's GPU cost (0.6 ns an instruction a pixel or vertex,
   `gc-slow-terrain.md`, "The GPU calibration"; 0.8 ns as the upper case) the
   five shaders' excess is **about 57 ms a frame at 0.6 ns and 76 ms at
-  0.8 ns** of terrain's 140 to 205 ms of GPU time. The noise pass alone is 17
-  to 22 ms of it. Terrain's 250 ms frame would go to about 175 to 195 ms with
-  Mesa-sized shaders (a model, not a measurement).
+  0.8 ns** of terrain's GPU time (the board-derived GPU time of
+  `gc-slow-terrain.md`). The noise pass alone is 17 to 22 ms of it. With
+  Mesa-sized shaders terrain's frame would shrink by that model figure (a
+  model, not a measurement).
 - Rank 1's negate half was written as a separate pass at `31869a4c`
   (840 to 767) and never committed; it became unnecessary. The sr patch
   (`3ac0d82d`) and the float folds (`6e498505`) took the negate-only `mov`s
@@ -340,7 +341,7 @@ then 1 (the largest, with the `invariant` rule and a host test that an
 What to expect: all five together, the noise pass goes from about 33 to 16
 ms, terrain's fragment pass from about 43 to 21 ms, the two tilt passes from
 about 45 to 31 ms, the mesh's vertex work from about 13 to 9 ms: about 57 ms
-a frame (76 at 0.8 ns), or terrain from 250 ms to about 175 to 195 ms. It does
+a frame (76 at 0.8 ns) off terrain's frame, by the model. It does
 not make terrain reach the panel's rate (`gc-slow-terrain.md`: early depth and
 fast clears, the other half of rank 1, are separate).
 
