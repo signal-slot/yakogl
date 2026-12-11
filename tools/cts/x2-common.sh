@@ -386,6 +386,15 @@ ssh_guard() {
         echo '# x2 ssh guard, written by tools/cts/x2-common.sh (ssh_guard; its comment says why)'
         printf 'G=%q REAL=%q\n' "$g" "$real"
         cat << 'GUARD'
+# the real ssh runs without this directory on PATH: it may be a wrapper that
+# looks `ssh` up on PATH again (a farm task machine's ssh adds the lease's
+# configuration and runs the next ssh on PATH), and with the guard still on
+# PATH it found the guard, which ran the wrapper, which found the guard: a
+# loop that hung board.sh's first ssh (its lease) until the step's limit
+p=
+IFS=: read -ra ds <<< "$PATH"
+for x in "${ds[@]}"; do [ "$x" = "$G" ] || p=$p${p:+:}$x; done
+PATH=$p
 jump=
 case "$*" in *kexec[_-]zephyr*--crash*) jump=1; : > "$G/jumped" ;; esac
 e=$(mktemp "$G/err.XXXXXX") || exec "$REAL" "$@"
