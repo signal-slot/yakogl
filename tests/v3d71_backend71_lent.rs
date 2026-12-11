@@ -927,7 +927,7 @@ fn a_view_draws_as_its_owned_copy() {
             assert_eq!(a.fs_gl, b.fs_gl);
             assert_eq!(a.vs_gl, b.vs_gl);
             assert_eq!(a.attrs, b.attrs);
-            assert_eq!(raw(&a.st), raw(&b.st));
+            assert_eq!(a.st, b.st);
             assert_eq!(
                 (a.prim, a.count, a.first, a.instances, a.indices),
                 (b.prim, b.count, b.first, b.instances, b.indices)
