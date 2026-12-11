@@ -294,6 +294,10 @@ pub struct UboBinding {
 
 /// 4096 -> 1.
 pub const CAP_MIP_LEVELS: usize = 13;
+/// Vertex array records kept in `GlContext::vaos` (`GL_MAX_VAOS` of the C
+/// view): the default one (0) and the first generated names. The names past
+/// them, up to `vao::MAX_VERTEX_ARRAYS`, have records on the heap
+/// (`gl/vao.rs`).
 pub const MAX_VAOS: usize = 16;
 
 /// Bytes per texel of the linear RGBA8888 storage.
@@ -2024,6 +2028,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::framebuffer::reset_default_draw_buffer(c.index);
     super::framebuffer::reset_target_marks(c.index);
     super::draw::reset_pending_clear(c.index);
+    super::vao::reset_context(c.index);
     Some(c)
 }
 
@@ -2336,6 +2341,8 @@ pub unsafe fn destroy_with(c: *mut GlContext, release_external: &mut dyn FnMut(&
     super::draw::reset_pending_clear(ctx.index);
     /* queries are per context (ES 3.0 Appendix D shares none) */
     super::es3::reset_context_queries(ctx.index);
+    /* so are vertex arrays: their heap records go back to the heap */
+    super::vao::reset_context(ctx.index);
 
     /* The objects belong to the share group, so the context only gives its
      * reference back: they go with the last holder, which may be another
