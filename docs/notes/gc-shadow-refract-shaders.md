@@ -21,11 +21,13 @@ at that commit.
    against 14 for the lit horse's vertex shader. The smaller ones are 1 to 5
    instructions apart. Texture look-ups are equal (refract 3, shadow's ground
    1). Temporaries are equal except refract's fragment shader: 12 against 6.
-2. **That is worth about 1 to 2 ms a frame in shadow and 3 to 6 ms in
-   refract**, at the documented 0.6 ns an instruction a pixel or vertex
-   (`gc-slow-terrain.md`). Against GPU estimates of 10 to 25 ms (shadow) and
-   15 to 40 ms (refract) and a board frame of 500 ms or more, the shaders are
-   not what makes these scenes slow. Do them after the CPU depth resolve and
+2. **That is worth an estimated 1 to 2 ms a frame in shadow and 3 to 6 ms in
+   refract**, a model figure from instruction counts at the documented 0.6 ns
+   an instruction a pixel or vertex (`gc-slow-terrain.md`), not a board
+   measurement. Against the model's GPU estimates for these scenes (an order of
+   magnitude more than the shader difference) and a board frame far above both
+   (the board runs are slices under `tools/cts/log/`), the shaders are not what
+   makes these scenes slow. Do them after the CPU depth resolve and
    the tiled targets; none of them is a first fix.
 3. **Five causes explain all of the difference**, each shown alone by a
    one-statement shader below: no constant folding beyond a literal's
@@ -403,8 +405,8 @@ m13 stays at 6: the patch has no `mad` contraction (below).
   to 2; the patch updates it).
 
 At 0.6 ns an instruction a pixel (above), the 15 instructions off refract's
-fragment shader are 0.9 to 1.8 ms of refract's frame, and the shadow side's 7
-about 0.3 to 0.6 ms: the estimate of ranks 1, 3 and 4 holds.
+fragment shader are an estimated 0.9 to 1.8 ms of refract's frame, and the shadow side's 7
+about 0.3 to 0.6 ms (model figures, not measured): the estimate of ranks 1, 3 and 4 holds.
 
 **What landing it needs, in the shared files, and nothing else:**
 
