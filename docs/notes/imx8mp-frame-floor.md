@@ -41,8 +41,9 @@ has not run.
 See "Fixes applied" and "Board recipe", step 2 (the next i.MX8MP board
 session). Step 3's frame-breakdown record is built (2026-10-18, "The
 frame-breakdown record") and ran on the board ("Step 3 result": at 3
-buffers a light frame's 14.9 to 15.6 ms are all in the swap, about 2 to
-3 ms of GPU and 12.3 to 12.9 ms of the present path, no VSYNC lock). The sections up to "Proposed fix" describe the code before F1
+buffers a light frame's time is all in the swap, a few ms of GPU and the
+rest the present path, no VSYNC lock; the figures are in the run's
+records, not here). The sections up to "Proposed fix" describe the code before F1
 and F2, at `fdff1147`.
 
 Written 2026-10-08 from the code at `fdff1147`. Line
@@ -61,18 +62,19 @@ panel's VSYNC**, and glmark2 asked for no wait.
   (`driver/rust/src/ip/lcdifv3.rs:21-27`, `:239-251`, `:284-292`).
 - The panel runs at 58.76 Hz (69.3 MHz pixel clock,
   `driver/samples/zephyr/common/verdin_imx8mp_display.dtsi:169`;
-  `driver/src/display/NOTES.md:180-186`, measured 17 018 us).
+  `driver/src/display/NOTES.md:180-186`; the period follows from the
+  timings, 17.0 ms).
 - glmark2 calls `eglSwapInterval(dpy, 0)`
   (`$GLMARK2_SRC/src/gl-state-egl.cpp:426-427`, upstream 22c527cb): it asks
   the platform not to wait for VSYNC. The board layer waits anyway.
 
 So each scene runs at a whole number of display periods: 17.0 ms (58 FPS),
 34.0 ms (29 FPS), 51.1 ms (19 FPS), ... The "24 ms" is not a floor. It is the
-**mean** of scenes at 17.0 ms and scenes at 34.0 ms. The scores 46, 39 and 37
-fit this with 18 of 30, 10 of 30 and 9 of 33 scenes at one period (the
-arithmetic below). No scene can run faster than 58 FPS, which is why the
-score stays far below the AM62P (550) and the Pi 4 (842). Their `board_show`
-does not wait for VSYNC.
+**mean** of scenes at 17.0 ms and scenes at 34.0 ms. The scores of the
+common-set runs fit this with a share of the scenes at one period and the
+rest at two (the arithmetic below). No scene can run faster than 58 FPS,
+which is why the score stays far below the AM62P's and the Pi 4's. Their
+`board_show` does not wait for VSYNC.
 
 This is a prediction from the code. No per-scene number exists for the
 i.MX8MP (it has no UART). The recipe below confirms or rejects it with one
@@ -80,23 +82,23 @@ board run and no code change.
 
 ## What is known (inputs)
 
-| Run | Score | Scenes | Source |
-|---|---|---|---|
-| common set round 2, copy path | 39 | 30 ran, 1 failed, 2 unsupported | `381b0f09e:tools/cts/RESULTS.md:457`, record `594b120e 00000027 021e0102 03200258` |
-| the same with the scan-out view (no copy) | 46 | (not in `381b0f09e:tools/cts/RESULTS.md`) | `ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88` |
-| common set round 4, copy path | 37 | 33 ran, 0 failed, 0 unsupported | `381b0f09e:tools/cts/RESULTS.md:490-501`, record `594b120e fc3f0025 2184003f 03200258` |
+Three board runs of the glmark2 default list were the inputs: the common
+set's round 2 on the copy path (30 scenes ran), the same with the scan-out
+view (no copy), and round 4 on the copy path (33 scenes ran). Their scores
+and records are in the run records of the common set (`tools/cts/log/`);
+no score is repeated here.
 
 - The common-set glmark2 row is built without the view
-  (`tools/cts/common-tree.txt:22-23`, `tools/cts/common-images.sh:110`). So 39
-  and 37 are copy runs.
+  (`tools/cts/common-tree.txt:22-23`, `tools/cts/common-images.sh:110`). So
+  the common-set runs are copy runs.
 - glmark2's score is the mean of the scenes' FPS. A scene's FPS is
   `unsigned(frames / elapsed)` (`$GLMARK2_SRC/src/scene.cpp:139-142`,
   `main-loop.cpp:53-58`, `:118`).
 - The i.MX8MP's glmark2 prints no `glmark2-frame:` line: no UART, and the
   per-kick times are "absent on the GC7000"
   (`driver/samples/zephyr/glmark2/src/main.cpp:24-40`).
-- "1000 / 42 = 24 ms" is the score turned into a frame time. It is a mean
-  over scenes, not a measured minimum.
+- "About 24 ms" is a score turned into a frame time (1000 / score). It is a
+  mean over scenes, not a measured minimum.
 
 ## The frame path, end to end
 
@@ -157,19 +159,20 @@ Evidence:
   `set_fb` always waits.
 - `driver/samples/zephyr/common/verdin_imx8mp_display.dtsi:169`:
   `pixel-clock-frequency = <69300000>`. `driver/src/display/NOTES.md:180-186`:
-  htotal 1404, vtotal 840, so 58.761 Hz; measured 17 018 us a frame.
+  htotal 1404, vtotal 840, so 58.761 Hz; 17.0 ms a frame.
 - `$GLMARK2_SRC/src/gl-state-egl.cpp:426-427`: glmark2 asks for swap interval
   0 (unless `--swap-mode fifo`).
 - Earlier GC7000 measurement of the same mechanism: gc_slint's frame-time
-  histogram had "none under 17 (the flip waits for the latch, so 48 ms of GPU
-  becomes three vsync periods)" (`381b0f09e:tools/cts/RESULTS.md:15827-15828`).
+  histogram had no frame under one panel period (the flip waits for the
+  latch, so a frame of GPU time is rounded up to whole vsync periods). The
+  record is in the gc_slint run's slice under `tools/cts/log/`.
 - The other boards do not wait in `board_show`. The AM62P's `show` is 3 us a
   frame (`docs/notes/pvr-fence-wait.md`, "What was measured"). The Pi 4
   presents by a pan of about 0.1 ms and does not use SET_VSYNC
-  (`381b0f09e:tools/cts/RESULTS.md:10044-10060`, FBFLIP5, "a 60 fps present pans and does not wait
-  on SET_VSYNC").
+  (the Pi 4 FBFLIP5 record: a 60 fps present pans and does not wait on
+  SET_VSYNC).
 
-The arithmetic. Let T = 17.018 ms. One frame is
+The arithmetic. Let T = 17.0 ms, the panel period. One frame is
 `gl + swap + copy + (wait to the next VSYNC)`. The GPU draws frame N during
 the wait and the next frame's `gl`; the swap of N+1 waits for N. So a scene
 whose `gl + swap + copy` stays under T runs at exactly one period. A scene
@@ -179,23 +182,20 @@ that needs more runs at two periods, and so on.
   truncated), 29 at two, 19 at three, 14 at four.
 - The score is the mean over the scenes. With `a` scenes at 58 and the rest
   at 29 (n scenes): `score = 29 + 29 a / n`, so `a = n (score - 29) / 29`.
-
-| Run | n | a (one period) | check | mean frame (1000 / score) |
-|---|---|---|---|---|
-| view, 46 | 30 | 17.6, so 18 | (18 x 58 + 12 x 29) / 30 = 46.4 | 21.7 ms |
-| copy, 39 | 30 | 10.3, so 10 | (10 x 58 + 20 x 29) / 30 = 38.7 | 25.6 ms |
-| copy, 37 | 33 | 9.1, so 9 | (9 x 58 + 24 x 29) / 33 = 36.9 | 27.0 ms |
+  Each common-set run's score gives its `a` this way; the three runs fit
+  with about a third to three fifths of the scenes at one period.
 
 So "about 24 ms" is the mean of 17.0 ms and 34.0 ms frames. Some scenes at
 three periods would lower `a` a little; the conclusion is the same. Under
 this model the score can never exceed 58 on this panel. All three runs are
 below it.
 
-Why the copy costs 7 points (39 against 46) but is "not the floor": the copy
-reads 1.92 MB of non-cacheable memory in every frame. That moves about 8 of 30
-scenes from one period to two. It does not set the floor. The VSYNC wait
-does, with or without the copy. This matches ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88 ("the floor stays
-when the view removes the copy").
+Why the copy costs points (the copy run against the view run) but is "not
+the floor": the copy reads 1.92 MB of non-cacheable memory in every frame.
+That moves some scenes from one period to two. It does not set the floor.
+The VSYNC wait does, with or without the copy. This matches the status
+note's reading that the floor stays when the view removes the copy
+(`tools/cts/log/status-2026-09-25-to-10-07.md`, in its history).
 
 What would reject this candidate: a single light scene (`-b clear`) that
 scores above 58 (59 or more). Then the frame is not locked to the panel.
@@ -210,12 +210,13 @@ next limit after candidate 1 is fixed.
 - The colour target is linear, so there is no early depth test
   (`src/vivante/backend.rs:1584-1590`): every covered pixel is shaded before
   the depth test.
-- Measured on this GPU (gc_slint, 1280x800, `381b0f09e:tools/cts/RESULTS.md:15802-15816`):
-  per-draw flushes and stalls cost nothing measurable (47.4 against 47.9 ms);
-  with every fragment shader cut to 1 instruction the frame still took 8.4 ms
-  for about 2.15 M rasterised pixels (RA 2.1x the screen), about 3.9 ns a
-  pixel. The clock was checked at 799 MHz (`:15765`).
-- At 3.9 ns a pixel, one 800x600 full-screen pass is about 1.9 ms. So a
+- Measured on this GPU (gc_slint, 1280x800; the figures are in that run's
+  slice under `tools/cts/log/`): per-draw flushes and stalls cost nothing
+  measurable (the frame time did not move); with every fragment shader cut
+  to 1 instruction the frame still took a fixed time for about 2.15 M
+  rasterised pixels (RA 2.1x the screen), which gives a per-pixel floor in
+  ns. The clock was checked at the 800 MHz setting.
+- At that per-pixel floor, one 800x600 full-screen pass is about 2 ms. So a
   light scene (clear + one model) is a few ms of GPU, well under T. A scene
   with full-screen shading of 30-50 instructions per pixel (effect2d,
   desktop, jellyfish, terrain, refract) can pass 17 ms. That is consistent
@@ -227,9 +228,9 @@ next limit after candidate 1 is fixed.
 - `driver/src/vivante/gc_render.c:978`: the wait sleeps 1 ms between polls.
   A wait that is not already done at the swap ends up to about 1 ms after the
   fence (plus one 0.1 ms tick of Zephyr's rounding).
-- This is the same class as the AM62P's 1 ms poll, which cost about 0.1 ms a
-  frame there (303 -> 316 with a 20 us poll; commit `78c4c208`,
-  `docs/notes/pvr-fence-wait.md`, "The fine-wait run").
+- This is the same class as the AM62P's 1 ms poll, which cost a small
+  fraction of a millisecond a frame there (`docs/notes/pvr-fence-wait.md`,
+  "The fine-wait run").
 - At most about 1 ms a frame here. It matters only when it pushes a scene
   over T, and after candidate 1 is fixed.
 - The tick rate is 10 000 a second, so the sleep is not tick-rounded to a
@@ -266,10 +267,11 @@ next limit after candidate 1 is fixed.
   latency when the FE is idle.
 - The GPU clock: core, shader and AXI at 800 MHz from SYSTEM_PLL1
   (`driver/rust/src/gpu/vivante/power.rs:9-15`, `:53-58`), and the HI_PROFILE
-  clock check read 799 MHz (`381b0f09e:tools/cts/RESULTS.md:15765`).
+  clock check read the 800 MHz setting (gc_slint's slice under
+  `tools/cts/log/`).
 - Full flushes: per-draw (`src/vivante/backend.rs:1597-1602`) and per-submit
   (`src/osal/zephyr_gc.c:399-402`). Measured negligible on the same GPU
-  (`381b0f09e:tools/cts/RESULTS.md:15808`).
+  (gc_slint's slice under `tools/cts/log/`).
 - A full-GPU idle wait per frame: none. `gc_finish_previous` waits for the
   previous frame only (`src/vivante/backend.rs:2559-2579`); `frame_open`
   waits only when it reuses one of the 4 stream slots
@@ -286,7 +288,7 @@ next limit after candidate 1 is fixed.
 - AM62P: its floor was the 1 ms fence poll (candidate 3's class), then the
   kick path. Its `board_show` is 3 us. The i.MX8MP's floor is a different
   thing: the display wait.
-- Pi 4: the scan-out view removed a per-frame copy (201 -> 842); its present
+- Pi 4: the scan-out view removed a per-frame copy; its present
   is a pan without SET_VSYNC.
 - galcore / etnaviv: the WAIT/LINK ring, its WAIT length and the flushes
   follow galcore as the repo records (`cmdbuf.rs:1-29`). Mesa etnaviv and the
@@ -887,17 +889,16 @@ If the sandbox refuses a command line that starts with `BOARD_HOST=...`,
 export the two variables in a small wrapper. Each run prints one
 `board.sh imx8mp <name> rc=... verdict=...` line. The i.MX8MP has no
 console capture, so the record is the only result. A GLMARK2 record's
-second word is `fc3f` and then the score in hex (`fc3f002a` = 42, the
-common-set score at `b421b447`, `381b0f09e:tools/cts/RESULTS.md`, "Common set").
+second word is `fc3f` and then the score in hex (`fc3f002a` is 42).
 
 Expected:
 
 | Run | Expected record / verdict | Reading |
 |---|---|---|
 | GM-clear | second word `fc3f003a` (58), or `fc3f001d` (29) | The default (option 1): locked to the panel, never above 58. The baseline of the next row. |
-| GM-clear-3buf | `verdict=done result=record:GLMARK2`, second word `fc3fXXXX` with XXXX above `003a` | `clear` above 58 FPS. Expected well above 58: a full-screen clear is about 1.9 ms of GPU (candidate 2) plus the copy of 1.92 MB (candidate 4). |
+| GM-clear-3buf | `verdict=done result=record:GLMARK2`, second word `fc3fXXXX` with XXXX above `003a` | `clear` above 58 FPS. Expected well above 58: a full-screen clear is about 2 ms of GPU (candidate 2) plus the copy of 1.92 MB (candidate 4). |
 | GM-build-3buf | second word above `fc3f003a` | A light model scene above 58 FPS. |
-| GM | `verdict=done`, second word near `fc3f002a` (42; 37-46 earlier), `scenes ran 33, failed 0` in the tally, `GL errors raised 0` | The default list with the default option: the old timing from the same tree. Confirms the A/B; the default build is unchanged in timing. |
+| GM | `verdict=done`, second word near the earlier common-set scores, `scenes ran 33, failed 0` in the tally, `GL errors raised 0` | The default list with the default option: the old timing from the same tree. Confirms the A/B; the default build is unchanged in timing. |
 | GM-3buf | `verdict=done`, second word above `fc3f003a`, `scenes ran 33, failed 0`, `GL errors raised 0` | The score is no longer capped near 58, and is well above 42. Heavy scenes still run at their GPU cost; see candidate 2. |
 | GM-2buf | second word at most `fc3f003a` (58), above GM's | Paced at the panel: every scene at 58 or its own slower rate, none rounded up to two periods by the copy and the wait in series. |
 | SO | `verdict=done result=record:PROBES record=594b0601,08420862,00210842,c5920883` | Probes as before; paced by the show as before (the default). |
@@ -938,7 +939,7 @@ What the run decides:
 - GM-3buf and GM-clear-3buf above 58 with a whole picture, SO-3buf's probes
   equal to SO's: a follow-up changes `default 1` to `default 3` in
   `driver/zephyr/lib/board/Kconfig` and replaces the GM row in
-  `381b0f09e:tools/cts/RESULTS.md` with GM-3buf's score.
+  the GM row's record with GM-3buf's (a slice under `tools/cts/log/`).
 - GM-clear-3buf at 58 or below while GM-clear is also at 58: the frame is
   still locked, and something other than the show waits. Step 3's page 0
   (show us) and page 2 (frames per bin) say where.
@@ -947,26 +948,25 @@ What the run decides:
   `include/gles_osal.h`; the panel look is #17), with step 3's
   record to see what the LCDIF scans while the GPU draws.
 
-### Step 2 result (2026-10-18, main `45dc44a8`, `.wait_vblank` wired)
+### Step 2 result (2026-10-18)
 
-The common set ran on the board at 1 buffer (the default, main `45dc44a8`)
-and at 3 and 2 (two local commits changing only the Kconfig default; every
-`.config` checked), all 15 rows `verdict=done`, `resets=absent`. The GM
-half (main `bebce725`) is in the same table of `381b0f09e:tools/cts/RESULTS.md`.
+The common set ran on the board at 1 buffer (the default) and at 3 and 2
+(two local commits changing only the Kconfig default; every `.config`
+checked), all 15 rows `verdict=done`, `resets=absent`. The run records are
+in the run directories under `records/imx8mp/` (gitignored); this note
+holds no score, probe-word or return-time figure of them.
 
-| Row | 1 buffer | 3 buffers | 2 buffers |
-|---|---|---|---|
-| GM score | 42 | 49 | 46 |
-| SO / SV probes | `594b0601,08420862,00210842,c5920883` | same | same |
-| CL probes | `594b0601,008610c4,10c4f7bf,04066d5f` | same | same |
-| GT | 49 of 49 run | same | same |
-| board return time SO / SV / CL | 104 / 108 / 158 s | 115 / 109 / 158 s | 115 / 105 / 168 s |
+What the rows showed, in words:
 
-What this shows: the probes do not move (SO / SV `c592`, CL `0406`, which
-are the panel-independent cluster probes, not the older `b107`); GM raises
-0 GL errors in all arms (#814); no Slint or cluster row took twice as long
-(a second wait per frame would have), though the return time is a
-fixed-length run and a weak proxy. What it cannot show: the i.MX8MP has no
+- The GM score rose a little with 3 buffers and with 2, over the default.
+- The SO / SV probes and the CL probes did not move in any arm (they are the
+  panel-independent cluster probes, not the older `b107`); GT ran all its
+  cases in every arm.
+- GM raised 0 GL errors in all arms (#814); no Slint or cluster row took
+  twice as long (a second wait per frame would have), though the return
+  time is a fixed-length run and a weak proxy.
+
+What it cannot show: the i.MX8MP has no
 console and the record carries no frame count for Slint, so "SO-3buf and
 SO-2buf are paced, no unpaced swap" is **not measured**; nobody watched the
 panel, so #923's tearing and half-drawn frames are **not ruled out** at 3 or
@@ -975,7 +975,7 @@ panel, so #923's tearing and half-drawn frames are **not ruled out** at 3 or
 Decision: `CONFIG_YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS` stays **1**. The rule
 above asked for a whole picture and no regression in both the GM and the
 SO / SV / CL runs; the picture half has no evidence yet, and the 3-buffer
-gain is small (42 to 49; a light frame still takes 15 to 16 ms). The next
+gain is small (a light frame still takes most of a period). The next
 session needs eyes on the panel, or a frame-count line in the Slint record.
 
 ### Step 3: the frame-breakdown record (built; the next i.MX8MP session)
@@ -1032,74 +1032,61 @@ If page 2 v5 is not 10 000, the image was built with a different tick rate
 than the pinned Zephyr's default (candidate 3): at 100, each sleep would be
 10-20 ms, and the poll would be fixed before or with F1.
 
-### Step 3 result (2026-10-18, main `a19927f3`, item imx8mp-breakdown-board)
+### Step 3 result (2026-10-18)
 
 Four images of the glmark2 sample, the window copied (no view, as step 2's
 GM rows; the buffer count only acts on a copied window): `-b clear` and
 `-b build:use-vbo=true`, each at `CONFIG_YAKOGL_BOARD_IMX8MP_SCREEN_BUFFERS=1`
-and `=3`. Built with the GM row of `tools/cts/common-images.sh` at tree
-`a1bccdd6` (main `a19927f3` plus the cluster sample's commit, which is not
-in a glmark2 image); the scene and the buffer count went into the board's
-`.conf` for the build only (`YAKOGL_SAMPLE_TREE=a1bccdd6-dirty`), each
-`.config` checked. One boot per page, pages 0 to 3, `BOARD_BOOT=uboot-mmc`,
-one GL client, 16 boots through `tools/board.sh imx8mp tree`. Every run:
+and `=3`. Built with the GM row of `tools/cts/common-images.sh` at a tree
+that was main plus the cluster sample's commit (not in a glmark2 image);
+the scene and the buffer count went into the board's `.conf` for the build
+only, each `.config` checked. One boot per page, pages 0 to 3,
+`BOARD_BOOT=uboot-mmc`, one GL client, 16 boots through
+`tools/board.sh imx8mp tree`. Every run:
 `rc=0 verdict=done boot=uboot-mmc row result=record:PERF resets=absent`.
-Decoded with `yakogl-tools record` (`experiment 0 page p: v0 .. v5`):
+The pages, decoded with `yakogl-tools record` (`experiment 0 page p: v0 ..
+v5`, layout in the table of "The frame-breakdown record"), are in the
+runs' records under `records/imx8mp/` (gitignored); no page value or
+per-frame time is repeated in this note.
 
-| Arm (image sha256) | page 0 | page 1 | page 2 | page 3 |
-|---|---|---|---|---|
-| clear, 1 (`a4bf254b`) | 588 17064 1 17054 8 17048 | 0 0 0 1981 99 1 | 585 2 0 17014 588 10000 | 13639 12073 1908 3347 800 0 |
-| clear, 3 (`06194f82`) | 672 14911 1 14902 7 14914 | 0 0 0 1989 99 1 | 670 1 0 17014 672 10000 | 11938 10365 1908 3347 800 0 |
-| build, 1 (`36ca882d`) | 587 17078 38 17031 9 17065 | 0 0 0 3252 99 1 | 584 1 1 14091 587 10000 | 13652 11063 3657 4940 800 0 |
-| build, 3 (`509837a0`) | 643 15592 37 15546 8 15596 | 0 0 0 3261 99 1 | 641 1 0 17018 643 10000 | 12475 9880 3657 4940 800 0 |
+What a light frame's time is made of (frame, GL, swap, show, GPU busy,
+frame minus GPU busy, and whether the frame is locked to T), per arm:
 
-The records (w0..w3) are in the runs' verdict lines; for example clear at
-3 buffers page 0 is `594b0c00,3a3f02a0,3a360001,3a420007`.
-
-Where a light frame's time goes (us a frame, means over the scene):
-
-| Arm | frame | GL | swap | show | GPU busy (page 1; page 3 agrees) | frame - GPU busy | locked to T? |
-|---|---|---|---|---|---|---|---|
-| clear, 1 | 17 064 | 1 | 17 054 | 8 | 1 981 | 15 083 | yes: T 17 014, 585 of 587 intervals under 1.5 T |
-| clear, 3 | 14 911 | 1 | 14 902 | 7 | 1 989 | 12 922 | no: 0.88 T |
-| build, 1 | 17 078 | 38 | 17 031 | 9 | 3 252 | 13 826 | yes |
-| build, 3 | 15 592 | 37 | 15 546 | 8 | 3 261 | 12 331 | no: 0.92 T |
-
-- **At 3 buffers the 15 ms are all in the swap, and the swap does not wait
-  for the GPU or for a VSYNC.** GL calls are 1 to 37 us and the sample's
-  own show is about 8 us (EGL's double buffer shows the window inside
-  `eglSwapBuffers`, "As built"). The OSAL counts no wait for the GPU (page 1
-  v0 = v1 = 0) and no `gc_render_wait` sleep (v2 = 0); one kick a frame.
-  The frame is 0.88 T (clear) and 0.92 T (build), not a multiple of the
-  period: no latch paces it.
-- **The GPU is 2.0 ms (clear) and 3.3 ms (build) of it**, the same at 1 and
-  3 buffers; HI_PROFILE agrees (busy 1 566 to 2 595 kcycles a frame at
-  800 MHz, the GPU idle 79 to 89 % of the time), and the GPU's memory traffic
-  (1.9 / 3.3 MiB read and written for clear, 3.6 / 4.8 for build) is the
-  same in both arms: the copy into the screen buffer is not done by the GPU.
-- **The rest, 12.3 to 12.9 ms a frame, is the present path inside the swap**:
-  the CPU copy of the 800x600 window (1.92 MB) into a screen buffer and
-  whatever it waits for. Frame minus GPU busy is nearly the same in both
-  scenes (12.9 and 12.3 ms) while the GPU time differs by 1.3 ms, and the
-  frame grows by 0.7 ms: the present runs mostly in series with the GPU's
+- **At 3 buffers the frame time is all in the swap, and the swap does not
+  wait for the GPU or for a VSYNC.** GL calls are microseconds and the
+  sample's own show is about nothing (EGL's double buffer shows the window
+  inside `eglSwapBuffers`, "As built"). The OSAL counts no wait for the GPU
+  (page 1 v0 = v1 = 0) and no `gc_render_wait` sleep (v2 = 0); one kick a
+  frame. The frame is a fraction of T, not a multiple of the period: no
+  latch paces it.
+- **The GPU is a few ms of it** (more for `build` than for `clear`), the
+  same at 1 and 3 buffers; HI_PROFILE agrees (the GPU idle most of the
+  time), and the GPU's memory traffic is the same in both arms: the copy
+  into the screen buffer is not done by the GPU.
+- **The rest, most of the frame, is the present path inside the
+  swap**: the CPU copy of the 800x600 window (1.92 MB) into a screen buffer
+  and whatever it waits for. Frame minus GPU busy is nearly the same in
+  both scenes while their GPU times differ, and the frame grows by less
+  than the GPU time does: the present runs mostly in series with the GPU's
   frame, not overlapped with it. These pages do not split the present
   further (copy against a wait for a free screen buffer or for the frame's
   end); a stamp around the copy in `board_show` would.
-- **At 1 buffer** the same work is rounded up to one period: frame 17.06 ms
-  = T (17.014 ms), every interval but 2 or 3 under 1.5 T, every present
-  1 ms or more (page 2 v4 = frames). The 3-buffer arm gains 2.2 ms (clear)
-  and 1.5 ms (build) a frame, what was left of the period after the copy.
+- **At 1 buffer** the same work is rounded up to one period: the frame
+  equals T, every interval but a few is under 1.5 T, every present takes
+  1 ms or more (page 2 v4 = frames). The 3-buffer arm gains what was left
+  of the period after the copy, a ms or two a frame.
 - Page 2 v5 = 10 000 in all runs: the tick rate is the pinned Zephyr's, so
   candidate 3's poll is 1 ms, and it does not run here (no sleeps).
-- One oddity: build at 1 buffer measured T = 14 091 us (the other three runs
-  17 014 to 17 018). Its page 0 frame is 17 078 us, one period, so the
-  scene was paced at T as usual; the four `yakogl_zephyr_wait_vblank` calls
-  after the scene returned early once. The bins of that run use the short
-  T (1.5 T = 21.1 ms) and still put all but 2 intervals in the first bin.
+- One oddity: the `build` run at 1 buffer measured a T far shorter than the
+  other three runs' (which agree with the panel's period). Its page 0 frame
+  was one period, so the scene was paced at T as usual; the four
+  `yakogl_zephyr_wait_vblank` calls after the scene returned early once.
+  Its bins use the short T and still put all but a few intervals in the
+  first bin.
 
 So the floor of a light glmark2 frame at 3 buffers is the window's copy in
-the present path (about 12.5 ms), not the GPU (2 to 3 ms) and not the
-latch. This is why step 2's 3-buffer score gain was small (42 to 49).
+the present path, not the GPU and not the latch. This is why step 2's
+3-buffer score gain was small.
 What was not done here: the picture at 3 buffers was not looked at
 (#923 is still not ruled out), and the default stays 1.
 
@@ -1109,7 +1096,7 @@ What was not done here: the picture at 3 buffers was not looked at
   builds of the glmark2, Slint and cluster images ("Host evidence") are
   host evidence that the code compiles and links, with the default and
   with the option at 3 and 2. They say nothing about timing or the picture.
-- No board run was made. The per-scene split (18 / 10 / 9 scenes at one
+- No board run was made. The per-scene split (how many scenes sit at one
   period) is inferred from the scores, not measured.
 - The cause of #923 is not confirmed ("Proposed fix"). That the LCDIF
   scanning only complete frames keeps the picture whole rests on the copy
@@ -1126,4 +1113,3 @@ What was not done here: the picture at 3 buffers was not looked at
   from a built image's `.config`.
 - Mesa etnaviv was not re-read (no Mesa tree was read for this note);
   nothing in the conclusion rests on it.
-- The 46 (view) run has no row in `381b0f09e:tools/cts/RESULTS.md`; its number is ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88's.
