@@ -1116,6 +1116,80 @@ every configuration), `Cargo.*`, `build.rs`, and the engine files of
 `check_live_tests.py`, `check_rustc_slot.py`, `tools/reads/rowtrace.c`).
 Nothing verified today is dropped: a skipped row runs in the nightly.
 
+### 6.5 The host-test feature-set rows: what each adds (feature-rows-dedup)
+
+The nine whole-suite test rows of `CONFIGS` in `tools/check.sh` build and
+run the library's unit tests and every target of `tests/` that holds code in
+their feature set (section 6.3). Measured on 2026-12-11 on that day's main
+with `tools/check_live_tests.py` (the live targets) and, for the build and run
+times, on a 4-vCPU, 7 GB machine with `CARGO_INCREMENTAL=0` (the CI's
+setting):
+
+| row (`host-test,` + ...) | what it adds over the others | live targets |
+|---|---|---|
+| `gpu-powervr` | the PowerVR with the offline table and no compiler (`cfg(not(feature = "shaderc-online"))`: the table back end, the Mesa reference) | 169 |
+| `gpu-powervr,report-es2` | the same, reporting ES 2.0: the ES 3.0 enums and rules off (`crate::REPORT_ES2`) | 155 |
+| `gpu-vivante` | the GC7000 with the offline table and no compiler | 180 |
+| `gpu-powervr,shaderc-online` | the in-process compiler on the PowerVR: the GL suite compiles its shaders | 391 |
+| `gpu-vivante,shaderc-online` | the in-process compiler on the GC7000 | 402 |
+| `gpu-powervr,shaderc-online,report-es2` | the dEQP-GLES2 online image's set: ES 3.00 sources refused | 193 |
+| `gpu-vivante,shaderc-online,report-es2` | the i.MX8MP dEQP-GLES2 image's set; 20 targets are live in no other row | 268 |
+| `gpu-powervr,shaderc-online,precompiled-shaders` | the tier in front of the compiler (gl_test_es100's table): every look-up of a source the table holds is a hit | 391 |
+| `gpu-vivante,shaderc-online,precompiled-shaders` | the same on the GC7000 | 402 |
+
+The two tier rows build the same targets as the plain `shaderc-online` row of
+their GPU, and every other target is live in more than one row. That is not
+repeated work: each row compiles the library with its own features, and a
+target that links the library is another program in each row (cargo's hash
+of a unit holds its features, section 3.6). Which tests the tier or
+`report-es2` cannot change is a property of the library's code, not of the
+test file, so the rows keep running them.
+
+What was repeated is a target that does not link the library at all: it
+takes modules of `src/` in with `#[path]`, or reads tracked files, and no
+feature changes its text. `tools/check_live_tests.py --same` names them (39
+of the 1,353 targets on 2026-12-11; how it reads them is in its header).
+Each of the nine rows compiled and ran each of them, to the same result. Built
+in all nine feature sets, every one of the 39 has the same test list and the
+same result in each set and holds no symbol of the library; its instructions
+are the same with the addresses masked in 26 of the 39, and in the other 13
+they differ only in register choice, from where the compiler places code in
+its codegen units, which follows the crate's symbol hash (`-C metadata`,
+which holds the feature list): the only input that differs.
+
+Since then the first row of the run that runs tests builds and runs them and
+the later rows leave them out (`cargo_test --leave`, `SAME_RAN` in the
+`CONFIGS` loop). On a pull request whose diff reaches every row, the first
+row is `host-test,gpu-powervr`; on a narrowed run, whichever row runs first.
+The run on main (`YAKOGL_CHECK_EMPTY_TARGETS=prove`, the nightly) still
+builds and runs them in all nine rows: that is where what a pull request
+leaves out runs, and the proof of the reading on the real tree.
+
+The saving per run that reaches all nine rows, as an estimate to be confirmed
+with `tools/ci/ci_stats.py` on CI runs:
+
+| | per row | per full run (8 rows leave them) |
+|---|---|---|
+| compiler seconds of the 39 targets, this machine (`cargo --timings`, `host-test,gpu-vivante,shaderc-online`) | 29 s of the row's 372 s | 235 s |
+| their run, one at a time | 1.6 s | 12 s |
+| compiler seconds at the CI's 3.4 s per target (section 6.1) | 133 s | 1,060 s, about 18 min |
+| row time at the CI, at that row's share (39 of about 350 targets' 60% of an 89%-build row of 19–24 min) | about 1.2 min | about 10 row-minutes |
+
+About 2% of the 529 row-minutes of a full run. The rest of the nine rows'
+time is their own programs, and the cause of their 19–24 minutes on the CI
+(the same build took 95 s of wall time here with the library built) is the
+host's load (`slowdown-cause`), not repeated work.
+
+Also looked at and left as they are: 131 rows that test files declare
+(`//! gate: test <features>`) name a feature set of `CONFIGS`, so their
+target runs in that set twice, once in the whole-suite row and once in its
+own. They share the whole-suite row's build directory, so the binary is
+built once; the second run of the 80 of them in the two `shaderc-online`
+sets took 9.7 s together. A declared row also checks what the whole-suite
+row does not (its target is named, so a target with no test is red; an
+`every-declared` row requires every `#[test]` to pass), and it is what a
+change of that file reaches.
+
 ## 7. The scheduled check of main (`main-watch.yml`)
 
 The gate runs the rows a pull request's diff reaches, and the full set once a

@@ -1404,7 +1404,12 @@ lane_writers() {
 }
 
 # step <label> <command...>
+# STEP_TAKEN is 1 after a step that started its row (or queued it), 0 after
+# one that skipped it, left it out, made it a gap or only printed a plan
+# line (the CONFIGS loop reads it).
+STEP_TAKEN=0
 step() {
+  STEP_TAKEN=0
   local label="$1" n row_uses=$ROW_USES row_key=$ROW_KEY row_needs=$ROW_NEEDS row_needs_how=$ROW_NEEDS_HOW h pull=$LANE_PULL
   local row_w=$ROW_WEIGHT
   shift
@@ -1484,6 +1489,7 @@ step() {
     gap "$label: $row_needs is missing ($row_needs_how): not built"
     return 0
   fi
+  STEP_TAKEN=1
   entries=$((entries + 1))
   n=$entries
   printf '%s\n' "$label" > "$ROWS/$n.label"
@@ -2514,10 +2520,16 @@ test_tree_key() {
 # the real tree, once a day, so a wrong reading leaves a test unrun on pull
 # requests for a day at most and never silently.
 #
+# cargo_test's leave_targets (`--leave`) are left out as well: targets whose
+# code is the same in every feature set, which an earlier whole-suite row of
+# the run builds and runs (the CONFIGS loop, tools/check_live_tests.py
+# --same). Not in the prove mode: the run on main builds and runs them in
+# every row.
+#
 # Reads and rewrites cargo_test's cargo_args; sets its empty_targets.
 EMPTY_TARGETS_MODE=${YAKOGL_CHECK_EMPTY_TARGETS:-skip}
 live_test_targets() {
-  local a prev="" features="" whole=all split t n=0
+  local a prev="" features="" whole=all split t n=0 left=0
   local -a kept=() default=()
   empty_targets=
   for a in "${cargo_args[@]}"; do
@@ -2542,19 +2554,23 @@ live_test_targets() {
   done
   split=$(python3 -I tools/check_live_tests.py --split "${default[@]+"${default[@]}"}" "${features#,}" 2>/dev/null) || return 0
   empty_targets=$(printf '%s\n' "$split" | sed -n 's/^empty //p' | tr '\n' ' ')
-  [ -n "$empty_targets" ] || return 0
+  [ -n "$empty_targets" ] || [[ ${leave_targets-} == *[![:space:]]* ]] || return 0
   if [ "$EMPTY_TARGETS_MODE" = prove ]; then
-    echo "       every target is built; $(wc -w <<< "$empty_targets") must run no test (tools/check_live_tests.py, YAKOGL_CHECK_EMPTY_TARGETS=prove)" >&3
+    [ -z "$empty_targets" ] ||
+      echo "       every target is built; $(wc -w <<< "$empty_targets") must run no test (tools/check_live_tests.py, YAKOGL_CHECK_EMPTY_TARGETS=prove)" >&3
     return 0
   fi
   [ "$whole" = all ] && kept+=(--lib)
   for t in $(printf '%s\n' "$split" | sed -n 's/^live //p'); do
+    case " ${leave_targets-} " in *" $t "*) left=$((left + 1)); continue ;; esac
     kept+=(--test "$t")
     n=$((n + 1))
   done
   # `--tests` with no target left has no spelling: the row stays as it was
   if [ "$whole" = tests ] && [ "$n" -eq 0 ]; then return 0; fi
   echo "       $n target(s) of tests/ built; $(wc -w <<< "$empty_targets") hold no code in ${features#,} (tools/check_live_tests.py)" >&3
+  [ "$left" -eq 0 ] ||
+    echo "       $left target(s) left to an earlier row of the run: their code is the same in every feature set (tools/check_live_tests.py --same): ${leave_targets# }" >&3
   empty_targets=
   cargo_args=("${kept[@]}")
 }
@@ -2572,8 +2588,12 @@ row_phase() {
     awk -v a="$2" -v b="${EPOCHREALTIME/,/.}" -v w="$1" 'BEGIN { printf "%s\t%.3f\n", w, b - a }' >> "$ROWS_ABS/$ROW_SEQ.phases"
 }
 cargo_test() {
-  local cargo_args=() filter=() harness=() a after_dd=0 value=0 libtest_only=0
+  local cargo_args=() filter=() harness=() a after_dd=0 value=0 libtest_only=0 leave_targets=
   if [ "${1-}" = --libtest ]; then libtest_only=1; shift; fi
+  # --leave "<target>...": targets of tests/ a whole-suite row leaves out
+  # because an earlier row of the run builds and runs them, to the same code
+  # (live_test_targets; the CONFIGS loop)
+  if [ "${1-}" = --leave ]; then leave_targets=$2; shift 2; fi
   if [ "${1-}" = env ]; then
     shift
     while [ $# -gt 0 ] && [[ $1 == [A-Za-z_]*=* ]]; do export "${1?}"; shift; done
@@ -3260,10 +3280,13 @@ if [ "${1-}" = "--tests-as-declared" ]; then
   tests_as_declared "$@" < "$tad_log"
   exit $?
 fi
-# --live-test-args <cargo test arguments>: print the arguments cargo_test
-# builds with, one per line, and exit (tools/check_live_tests_selftest.py).
+# --live-test-args [--leave "<target>..."] <cargo test arguments>: print the
+# arguments cargo_test builds with, one per line, and exit
+# (tools/check_live_tests_selftest.py).
 if [ "${1-}" = "--live-test-args" ]; then
   shift
+  leave_targets=
+  if [ "${1-}" = --leave ]; then leave_targets=$2; shift 2; fi
   cargo_args=("$@")
   live_test_targets 3>&2
   printf '%s\n' "${cargo_args[@]}"
@@ -3513,6 +3536,18 @@ fi
 CORPUS71_ES2_DIR=${DEQP_GLES2_TEST_DIR-}
 CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
 unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
+# The targets of tests/ whose code is the same in every feature set: they
+# name neither the library nor a dependency, and no feature or environment
+# changes their text (tools/check_live_tests.py --same). Every row below
+# compiled and ran each of them again to the same result (docs/ci.md,
+# section 6.5), so the first row of the run that runs tests builds and runs
+# them and the later ones leave them out (SAME_RAN: those run so far). The
+# run on main (YAKOGL_CHECK_EMPTY_TARGETS=prove) still runs them in every
+# row: the proof of the reading on the real tree, as for the empty targets.
+SAME_CODE=
+[ "$EMPTY_TARGETS_MODE" = prove ] ||
+  SAME_CODE=$(python3 -I tools/check_live_tests.py --same 2>/dev/null | sed -n 's/^same //p' | tr '\n' ' ')
+SAME_RAN=
 for f in "${CONFIGS[@]}"; do
   tier=()
   config_scopes "$f"
@@ -3528,12 +3563,14 @@ for f in "${CONFIGS[@]}"; do
   # hold code in this feature set (tools/check_live_tests.py): a target whose
   # cfg is false here has no test to run, and the runner calls a run of no
   # test a failure. When the tool cannot tell, every target is named.
-  pick=() clip=(--all-targets) none_live=0
+  pick=() clip=(--all-targets) none_live=0 narrow=0 left_same=0
   if tests_narrow_row; then
     clip=()
+    narrow=1
     for t in $TEST_TARGETS; do clip+=(--test "$t"); done
     empty=$(python3 -I tools/check_live_tests.py --split --no-default-features "$f" 2>/dev/null | sed -n 's/^empty //p' | tr '\n' ' ')
     for t in $TEST_TARGETS; do
+      case " $SAME_RAN " in *" $t "*) left_same=1; continue ;; esac
       case " $empty " in *" $t "*) ;; *) pick+=(--test "$t") ;; esac
     done
     [ "${#pick[@]}" -gt 0 ] || none_live=1
@@ -3545,10 +3582,24 @@ for f in "${CONFIGS[@]}"; do
   # and hides the rest: on 2026-09-23 a gate red on deqp_repro_shaders never
   # ran encoding_vocabulary, whose own failure surfaced a push later.
   [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
-  if [ "$none_live" -eq 1 ]; then
+  if [ "$none_live" -eq 1 ] && [ "$left_same" -eq 1 ]; then
+    step "test    $f" echo "none of the targets the change reaches holds code in $f that an earlier row did not run (tools/check_live_tests.py; --same: ${SAME_RAN% }): ${TEST_TARGETS% }"
+  elif [ "$none_live" -eq 1 ]; then
     step "test    $f" echo "none of the targets the change reaches holds code in $f (tools/check_live_tests.py): ${TEST_TARGETS% }"
-  else
+  elif [ "$narrow" -eq 1 ]; then
     step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" ${pick[@]+"${pick[@]}"}
+  else
+    step "test    $f" cargo_test --leave "$SAME_RAN" "${tier[@]}" --no-fail-fast --no-default-features --features "$f"
+  fi
+  # the same-code targets this row runs, now that it is in the run
+  if [ "$STEP_TAKEN" -eq 1 ] && [ "$none_live" -eq 0 ]; then
+    if [ "$narrow" -eq 1 ]; then
+      for t in $SAME_CODE; do
+        case " ${pick[*]} " in *" $t "*) case " $SAME_RAN " in *" $t "*) ;; *) SAME_RAN="$SAME_RAN$t " ;; esac ;; esac
+      done
+    else
+      SAME_RAN=$SAME_CODE
+    fi
   fi
 done
 
