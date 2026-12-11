@@ -3350,7 +3350,8 @@ fi
 # four light rows. Each row adds its weight to a file of its own in <dir>
 # while it runs and writes to <dir>/log, in order, when it started and
 # ended and the weights and rows it saw running beside it (its own
-# included). The heavy row also spends CPU time (the times table's cpu_s).
+# included). The heavy row also spends half a second of CPU time, by the
+# process's own clock, so on any host (the times table's cpu_s).
 # YAKOGL_DEMO_BAD_WEIGHT=1: a weight line of 0 first (refused).
 if [ "${1-}" = "--weight-demo" ]; then
   demo=${2:?usage: tools/check.sh --weight-demo <dir>}
@@ -3383,7 +3384,8 @@ if [ "${1-}" = "--weight-demo" ]; then
       echo "end $name" >> "$d/log"' - "$demo" "$1" "$2" "$3"
   }
   for x in l1 l2 l3; do weight_row "$x" 1 true; done
-  weight_row h 4 'i=0; while [ $i -lt 300000 ]; do i=$((i + 1)); done'
+  weight_row h 4 'python3 -I -c "import time
+while time.process_time() < 0.5: pass"'
   for x in l4 l5 l6 l7; do weight_row "$x" 1 true; done
   summary
 fi
