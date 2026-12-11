@@ -2,10 +2,20 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # legit-notsupported-color-buffer-float: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# NotSupported, allowed by ES 3.0. Shared: src/backend.rs: R32F, RG32F,
-# RGBA32F and R11F_G11F_B10F targets, and multisample RGBA16F, need
-# GL_EXT_color_buffer_float, which is not claimed. Issue #313; claiming it:
-# docs/notes/pvr-color-buffer-float.md.
+# NotSupported, allowed by ES 3.0. Two causes share this file:
+# (1) src/backend.rs: the R32F, RG32F, RGBA32F and R11F_G11F_B10F colour
+# targets are renderable only with GL_EXT_color_buffer_float, which the
+# PowerVR does not claim (FLOAT_RT_FORMATS is 0 off the V3D); the fbo.*,
+# fragment_out.* and pbo.renderbuffer.* lines below are these. Issue #313;
+# claiming it: docs/notes/pvr-color-buffer-float.md.
+# (2) fbo.msaa.2_samples.rgba16f is not that extension: the PowerVR keeps
+# 4 samples only (max_samples 4 in src/pvr/backend.rs, with the msaa-fbo
+# feature), so src/gl/msaa.rs supported_counts lists {4} for
+# glGetInternalformativ GL_SAMPLES and dEQP, which asks for exactly 2,
+# ends 'Sample count not supported'. ES 3.0 allows that, since only the
+# implementation's own counts are required. The 4_samples.rgba16f case
+# needs no extension (multisample_renderable asks the back end, which
+# draws RGBA16F) and is expected to pass, so it has no rule here.
 dEQP-GLES3.functional.fbo.*	^Format not supported(, requires GL_EXT_color_buffer_float)?$
 dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	^Sample count not supported$
 dEQP-GLES3.functional.fragment_out.*	^Unsupported attachment format$
