@@ -307,7 +307,10 @@ weight, what differs from Mesa:
   target's `COLOR_WRITE_MASKS` nibble disables A (fill71's choice: its
   RGBA8 storage keeps alpha 1), where Mesa writes A as the GL mask says
   (its state tracker even promotes an RGB mask to RGBA there, `SB:258-260`).
-  Not run on a board.
+  Not run on a board. The C job's bytes for this are also pinned against
+  Mesa's packets in `tests/v3d71_cjob_fragstate_gaps.rs` (`g2_mixed_alpha_targets_are_mesas_two_blend_cfg`:
+  Mesa's two `BLEND_CFG` for up to eight targets, with fill71's kept A
+  nibble asserted).
 * **G3 (partly fixed, `tests/v3d71_fragops_gaps.rs`). Independent blend
   and per-target colour masks.** draw71 models both. The C builder now has
   the per-target form (G2), and fill71 uses it for masks that differ only
@@ -322,18 +325,48 @@ weight, what differs from Mesa:
   one `0xff` packet where Mesa writes one per target (same pixels). GL ES
   3.0 has no per-target blend (that is `GL_EXT_draw_buffers_indexed` / ES
   3.2). The per-target colour mask is reachable only through the GL core's
-  `per_target_mask`.
+  `per_target_mask`. Byte pins in `tests/v3d71_cjob_fragstate_gaps.rs`:
+  `g3_independent_blend_is_mesas_per_target_blend_cfg` and
+  `g3_equal_targets_are_mesas_one_blend_cfg` pass. Two tests assert what is
+  still open and are `#[ignore]`d:
+  `g3_differing_gl_masks_are_mesas_per_target_nibbles` (differing GL masks
+  are refused, `REF_ONE_MASK`) and `g3_unused_targets_are_masked_as_mesa_does`
+  (under independent blend the nibbles of targets without a buffer are left
+  0, Mesa disables them; no pixel differs). The "one `0xff` packet where
+  Mesa writes one per target" statement above is superseded by
+  `g3_equal_targets_are_mesas_one_blend_cfg`, which pins Mesa's one packet.
 * **G4. `Enable Depth Offset` and `Enable Reverse Facing Primitive` on
   point and line draws** (section 2.3). The C bits differ from Mesa's. GL
   ES polygon offset applies to polygons only, so the C rule is the GL one.
   What the hardware does with the depth offset bit on a line is not known
   here. Pin it, or match Mesa, when a point or line reference with offset or
-  culling on exists (R-c).
+  culling on exists (R-c). Byte pins in `tests/v3d71_cjob_fragstate_gaps.rs`: triangles with
+  polygon offset and culling (`CFG_BITS`, `DEPTH_OFFSET`) are Mesa's
+  (`g4_triangles_offset_and_culling_are_mesas`), and so are points and lines
+  without offset and without back culling
+  (`g4_points_and_lines_without_offset_or_back_cull_are_mesas`). The two
+  differences stay and are asserted by `#[ignore]`d tests:
+  `g4_points_and_lines_depth_offset_is_mesas` (Mesa sets `Enable Depth
+  Offset` from `offset_tri` for every primitive and emits `DEPTH_OFFSET`;
+  fill71 passes `offset_tri` only for polygons, so the C job writes 0 and no
+  `DEPTH_OFFSET`) and `g4_points_and_lines_reverse_facing_is_mesas` (Mesa's
+  `Enable Reverse Facing Primitive` is `!(cull_face & BACK)` for every
+  primitive; fill71 tests for a polygon first). Nothing draws differently on
+  a point or line from the second; the first's hardware effect is unknown.
 * **G5. Blend constant colour range.** glue71 clamps to 0..1. Mesa's state
   tracker passes the unclamped colour (`SB:359`), and the halves are not
   clamped (`S:55-56`). GL ES 3.0 clamps `glBlendColor` arguments (ES 3.0
-  4.1.7), so the two agree for every value an ES application can set. No
-  gap for ES.
+  4.1.7) and yakogl clamps them (`src/gl/state.rs` and glue71's
+  `blend_color`), so for an out-of-range colour the two do **not** write the
+  same bytes: Mesa passes the unclamped colour, so `glBlendColor(2, -0.5,
+  1.5, 0.25)` is the halves `0x4000 0xb800 0x3e00 0x3400` in Mesa and
+  `0x3c00 0 0x3c00 0x3400` here. That is a kept difference, not a "no gap
+  for ES" case. Byte pins in `tests/v3d71_cjob_fragstate_gaps.rs`: `g5_gl_blend_constant_colour_is_the_dumps`
+  (gl_blend's `glBlendColor(0.25, 0.5, 0.75, 0.5)` equals the dump's
+  `BLEND_CCOLOR`) and `g5_halves_are_mesas_float_to_half` (fill71 does not
+  clamp, and any colour it is handed becomes Mesa's halves) pass;
+  `g5_out_of_range_blend_colour_is_mesas` asserts Mesa's bytes through glue71
+  and is `#[ignore]`d, because matching would need both clamps removed.
 * **G6. No gap**, listed so that no one adds them: `Z Clipping mode`
   `ZERO_TO_ONE`/`NONE`, `Z Clamp`, `Depth Bounds`, `Line Rasterization` perp
   end caps, wireframe and point fill, the provoking vertex, the 4.2 Z16
@@ -344,9 +377,20 @@ weight, what differs from Mesa:
   RGBA8, RGB8 and SRGB8_ALPHA8 (`src/v3d/fill71.rs:259-261`), and all three
   blend in the TLB, so nothing reaches it today. A float or integer colour
   row added to fill71 must decide it (integer formats never blend in GL).
+  Byte pins in `tests/v3d71_cjob_fragstate_gaps.rs`:
+  `g7_every_colour_row_blends_in_the_tlb_as_mesas` (the render list's
+  `Internal Type and Clamping` of each row is Mesa's and the blend packets
+  are Mesa's TLB ones) and `g7_no_other_colour_format_reaches_the_c_job`
+  (float, integer and packed colour formats are refused by fill71 before any
+  packet).
 * **G8. Dirty tracking.** The C builder emits all packets on every draw
-  (section 1). Rendering is the same. The emission counts are pinned, not
-  the bytes of a whole bin list.
+  (section 1). Rendering is the same. The state in effect at every draw of
+  gl_blend, gl_blendsub and gl_depthfuncs is Mesa's byte for byte
+  (`g8_state_at_every_draw_is_mesas` in `tests/v3d71_cjob_fragstate_gaps.rs`) and the
+  C job emits every group once per draw (`g8_the_c_job_emits_every_group_at_every_draw`),
+  so only the packet sequence differs: `g8_packet_sequence_is_mesas` asserts
+  Mesa's sequence and is `#[ignore]`d until `v3d_job71.c` skips a group equal
+  to the one in effect.
 
 ## 4. How refs71b and compose71d split
 
@@ -393,7 +437,7 @@ Next to it, tests/v3d71_job71_fixed.rs (`03d3a80e9`) compares the C builder's
 packets with the same dumps, and its `PINNED` value-difference list is empty:
 at every draw of those three shapes the C job's values are Mesa's.
 tests/v3d71_stencilops.rs compares `STENCIL_CFG` per draw. compose71d does
-not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned by tests/v3d71_job71_cfgbits.rs (the state the C builder reads) and byte for byte by tests/v3d71_cjob_fragstate.rs (`depth_equal`, `depth_less`; also `gl_defaults`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha` for `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`). It asserts no gap other than G1. tests/v3d71_fragops_gaps.rs pins G2 and the closed part of G3 (section 3); G4, G5, G7 and G8 still have no byte pin.
+not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned by tests/v3d71_job71_cfgbits.rs (the state the C builder reads) and byte for byte by tests/v3d71_cjob_fragstate.rs (`depth_equal`, `depth_less`; also `gl_defaults`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha` for `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`). It asserts no gap other than G1. tests/v3d71_fragops_gaps.rs pins G2 and the closed part of G3 (section 3); tests/v3d71_cjob_fragstate_gaps.rs byte-pins the C job's G2 to G5, G7 and G8 against Mesa's packets (table below).
 
 Each follow-up item should touch one side: a reference item adds a dump and
 changes no code, and a composition item changes fill71 or the C builder and
@@ -403,8 +447,9 @@ adds the test that pins it against the dump. Each new pin is a new
 | test | what it pins | needs |
 |---|---|---|
 | `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads; the packet bytes the C job emits are pinned by `tests/v3d71_cjob_fragstate.rs` | no new reference |
-| `tests/v3d71_cjob_fragstate.rs` | the bytes the C job writes for `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS` at one draw, decoded from the binning list and compared with Mesa's dumps or draw71's packed bytes: `gl_defaults`, `depth_less`, `depth_equal`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha`. It is the byte pin of G1 (fixed at `a6719ad9b`); G2 to G5, G7 and G8 are not asserted | no new reference |
+| `tests/v3d71_cjob_fragstate.rs` | the bytes the C job writes for `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS` at one draw, decoded from the binning list and compared with Mesa's dumps or draw71's packed bytes: `gl_defaults`, `depth_less`, `depth_equal`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha`. It is the byte pin of G1 (fixed at `a6719ad9b`); G2 to G5, G7 and G8 are pinned by `tests/v3d71_cjob_fragstate_gaps.rs` | no new reference |
 | `tests/v3d71_fragops_gaps.rs` | G2 and G3's closed part: the C job's `BLEND_ENABLES`, every `BLEND_CFG` before the draw, `CFG_BITS.Blend enable` and `COLOR_WRITE_MASKS` on RGBA8/RGB8 mixes, against Mesa's emit code written out from R-a and R-b's lines and against draw71's packing; glue71's rewrite rule; the refusals G3 keeps | R-a's dump would replace the written-out emit code |
+| `tests/v3d71_cjob_fragstate_gaps.rs` | the bytes of the C job's binning list for G2 (`g2_*`), G3 (`g3_*`), G4 (`g4_*`), G5 (`g5_*`), G7 (`g7_*`) and G8 (`g8_*`), against Mesa's dumps (gl_blend, gl_blendsub, gl_depthfuncs) or Mesa's emit code written out with the XML; the differences that remain are `#[ignore]`d tests that assert Mesa's bytes (G3's differing masks and unused-target nibbles, G4's point and line offset and reverse facing, G5's out-of-range colour, G8's packet sequence) | no new reference |
 | `tests/v3d71_blend_dstalpha.rs` (not in the tree: removed or never committed; its R-a/R-b part is `tests/v3d71_fragops_gaps.rs`) | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
 | `tests/v3d71_depthoffset.rs` (not in the tree: removed or never committed) | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
 | `tests/v3d71_blendcolor.rs` (not in the tree: removed or never committed) | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
@@ -430,13 +475,15 @@ What this note leaves unanswered:
   refs71b dumps and the tests named in section 4, not here.
 * Hardware behaviour of `Enable Depth Offset` on a line or point draw, and of
   `Enable Reverse Facing Primitive` there (G4), is not known. No board run
-  covers it.
+  covers it; the host pins are `g4_*` in `tests/v3d71_cjob_fragstate_gaps.rs`.
 * What the 7.1 `Z updates enable` bit does under early-Z is not known; Mesa
   clears it under `GL_EQUAL` for the Z-update reason in `SD:90`, not for a
   documented hardware one (G1, fixed at `a6719ad9b`).
 * The C job now writes Mesa's two `BLEND_CFG` for a mixed alpha MRT (G2).
-  The bytes are pinned on the host against Mesa's emit code; no board run
-  and no R-a dump has confirmed them yet.
+  The bytes are pinned on the host against Mesa's emit code
+  (`g2_mixed_alpha_targets_are_mesas_two_blend_cfg` in
+  `tests/v3d71_cjob_fragstate_gaps.rs`); no board run and no R-a dump has
+  confirmed them yet.
 * The four Gallium files are not vendored (section 0), so every `E:`, `S:`,
   `D:`, `R:`, `C:` and `SD:`/`SR:`/`SB:`/`SM:` line is checkable only against
   the cached tree or the 26.2.1 tag. A different Mesa tag moves them.
