@@ -570,6 +570,12 @@ impl Ltdc {
     /// Point the running layer at `phys` and wait for the reload, then read
     /// the layer back (fix spec step 3): `Err(-EIO)` when `LxCFBAR` is not
     /// `phys` or the layer or the block is not on.
+    ///
+    /// The reload is taken at the vertical blanking, so this is a present
+    /// with its one frame boundary: on return the previous buffer is no
+    /// longer fetched and `phys` is scanned from the next frame's first
+    /// line. A caller waits for no further frame (board_stm32mp2.c
+    /// `board_show`).
     pub fn set_fb(&self, m: &impl Mmio, env: &impl Env, phys: u64) -> Result<(), i32> {
         if phys >> 32 != 0 || !phys.is_multiple_of(u64::from(self.bus_bytes)) {
             return Err(-EINVAL);
@@ -1315,6 +1321,27 @@ mod tests {
         // the old poll (LIE clear) sees nothing on such a block
         l.clear_status(&f, INT_LINE);
         assert_eq!(l.status(&f) & INT_LINE, 0);
+    }
+
+    #[test]
+    fn stm32_ltdc_set_fb_is_the_present_one_reload_wait_and_no_frame_wait() {
+        // board_show (board_stm32mp2.c) presents with set_fb alone: the
+        // vertical-blanking reload it waits for is the frame boundary, and
+        // no frame event (LIE, ICR.LIF, ISR / CPSR polling) follows it.
+        // The C side of the same rule: stm32mp2/host/show_model.c.
+        for phys in [FB, FB + 0x40_0000, FB] {
+            let f = Fake::mp25();
+            let e = TestEnv::default();
+            let l = running(&f, &e);
+            l.set_fb(&f, &e, phys).unwrap();
+            let rcr = f.reload_off();
+            assert_eq!(f.writes(), [(l.regs.cfbar, phys as u32), (rcr, RCR_VBR)]);
+            let reads: Vec<u32> = f.log.borrow().iter().filter(|x| !x.0).map(|x| x.1).collect();
+            // one poll of the reload register (taken), then the read-back
+            assert_eq!(reads, [rcr, l.regs.cfbar, l.regs.cr, GCR]);
+            assert_eq!(*e.waited_us.borrow(), 0);
+            assert_eq!(l.layer_readback(&f).cfbar, phys as u32);
+        }
     }
 
     #[test]

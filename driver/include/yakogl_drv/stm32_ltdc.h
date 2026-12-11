@@ -109,7 +109,9 @@ int stm32_ltdc_framebuffer(const struct device *dev, struct stm32_ltdc_fb *fb);
 int stm32_ltdc_wait_frame(const struct device *dev, uint32_t *isr);
 
 /* Scan out another buffer (a GPU-rendered frame) at the chain's pitch and
- * format; waits for the vblank reload. The buffer is the caller's: below
+ * format; waits for the vblank reload. That reload is the present: on return
+ * the buffer scanned before is no longer fetched, so no frame wait needs to
+ * follow (board_stm32mp2.c board_show). The buffer is the caller's: below
  * 4 GiB, bus-aligned, allowed for the LTDC (stm32_ltdc_board_fb_check()).
  * fb_phys 0 goes back to the driver's buffer. -ENODEV while down. */
 int stm32_ltdc_set_fb(const struct device *dev, uint64_t fb_phys);

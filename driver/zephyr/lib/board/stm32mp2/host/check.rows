@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The STM32MP2 board layer's host model (tools/check_rows.py --blocks); its
+# scope is driver/check.rows's claim (drivers).
+
+# The show model (show_model.c): board_stm32mp2.c's board_show against a
+# fake LTDC on a simulated clock, one frame boundary per show on the
+# in-place and the copy path; under a second. It reads this directory, the
+# board file and the LTDC header it compiles against; the host C compiler is
+# the one tool. Headers it also reads (the rest of board/include,
+# board/common, include/, driver/rust/include) are not in the key.
+row: host    stm32mp2 show model: one frame boundary per show
+run: driver/zephyr/lib/board/stm32mp2/host/run.sh
+rowkey: key_host_cc_row driver/zephyr/lib/board/stm32mp2/host driver/zephyr/lib/board/stm32mp2/board_stm32mp2.c
+  driver/include/yakogl_drv/stm32_ltdc.h driver/zephyr/lib/board/include/yakogl_board.h
+  driver/zephyr/lib/board/common/board_internal.h
