@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of a plan #435 item fclane-refs-rnd pair: dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_float_fragment (VK-GL-CTS 93bca01), copied verbatim from the shader source in the dEQP log.
