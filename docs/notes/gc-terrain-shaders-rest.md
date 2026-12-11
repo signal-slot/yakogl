@@ -42,8 +42,9 @@ the differences with that model.
 - At the model's cost, the non-noise shaders are **101.5 ms** of GPU time
   at cover x overdraw 1.0 on our code and **59.6 ms** on etnaviv's: the
   gap is **41.9 ms** (about 37 ms at the 0.8 cover of `gc-slow-terrain.md`'s
-  central case). The frame's GPU work is 139 to 207 ms there, so closing the
-  gap is 20 to 25 % of it, if the model's linear cost holds.
+  central case). The frame's GPU work is given in `gc-slow-terrain.md` (board-derived), so
+  closing the gap is a fifth to a quarter of it, if the model's linear cost
+  holds.
 - Five causes, in the selection and the copy passes rather than in the
   instruction encoder or the register count: (1) the GC7000 selection keeps every `for` loop as a
   real loop and reads a uniform array through a clamped `load`, where
@@ -326,9 +327,9 @@ How sure each is:
   the calibration of `gc-slow-terrain.md`), so a texture-bound pass would
   keep part of the 14 ms: the ALU count is the model's, the texture unit's
   rate is not measured separately.
-- Total: **about 37 to 42 ms of the 139 to 207 ms** GPU time. If terrain
-  stays GPU-bound as `gc-slow-terrain.md` finds, that moves the board's
-  central case (183 ms, 5.5 FPS) to about 145 ms (6.9 FPS). It does not by
+- Total: **about 37 to 42 ms** of the GPU time in `gc-slow-terrain.md`. If
+  terrain stays GPU-bound as that note finds, that takes this much off the
+  board's central case, by the model. It does not by
   itself reach the 60 FPS target; it is one of several terms (the noise
   shader's 840 against 414 is the next: 426 instructions x 0.039 ms =
   16.7 ms, item noise-shader-count's).
