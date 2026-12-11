@@ -53,6 +53,22 @@ scope: v3d pvr osal vivante gltest tools
 paths: selftest_checks.sh
 scope: tools mali
 
+# Every tracked file a row reads reaches that row through the scope map
+# (tools/check_scope_readers.py; c35b3702 changed docs/es3-cts-failures.md,
+# which a self-test's row read and the map did not send it to). A change of
+# any path can add a reader or move a path's scope, so the row is in the
+# `licence` scope that every change reaches. It plans check.sh once (nothing
+# runs) and reads the rows' scripts and tests: about 1.5 min, 2 cores. The
+# known unreached readers are in tools/check_scope_readers.allow.
+row: tools   scope readers: every tracked file a row reads reaches it (check_scope_readers.py)
+run: python3 -I tools/check_scope_readers.py
+scope: licence
+weight: 2
+
+# the checker's own self-test, on fixture trees
+row: tools   scope readers checker on fixtures (check_scope_readers_selftest.py)
+run: python3 -I tools/check_scope_readers_selftest.py
+
 # Everything else: the tools, their self-tests, fixtures and documents. A
 # new tool or self-test needs no line here. A change of one reaches the
 # tools rows (a self-test's own row is one of them), and, through the reads
