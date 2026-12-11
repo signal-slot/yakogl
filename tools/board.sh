@@ -4280,9 +4280,10 @@ tree_run_one() {
 
 # name_pages NAME IMAGE SEL OUTDIR: the selector form's DEQP_FAILS pages for a
 # row with a failure, another status or a case without a result (six names
-# per boot, four on the X2; pages until per * (page + 1) >= the fails seen)
+# per boot, four on the X2; pages until per * (page + 1) >= the row's tally of
+# fail + other + no-result, not a fixed page count and not the saturated w0 low byte)
 name_pages() {
-    local name=$1 img=$2 sel=$3 out=$4 d words t tp tf tn to tb nr page low per
+    local name=$1 img=$2 sel=$3 out=$4 d words t tp tf tn to tb nr page per
     d=$(finished_run "$out" "$name" "$img") || return 0
     words=$(rec_file "$d")
     [ -n "$words" ] || return 0
@@ -4292,17 +4293,18 @@ name_pages() {
     IFS=, read -r tp tf tn to tb <<<"$t"
     nr=$((tb - tp - tf - tn - to))
     [ $((tf + to + nr)) -gt 0 ] || return 0
-    for page in $(seq 0 39); do
+    page=-1
+    while :; do
+        page=$((page + 1))
         tree_run_one "$name-p$page" "$img" $((0x8000 | page << 8 | sel)) "$out"
         d=$(finished_run "$out" "$name-p$page" "$img") || break
         words=$(rec_file "$d")
         [ -n "$words" ] && [ $(((0x${words%% *} >> 8) & 255)) = 10 ] || break
-        low=$((0x${words%% *} & 255))
         # a page holds two names a word after w0: six, or four on the X2 (no w3;
         # rec_file drops the stand-in of an older X2 page file)
         # shellcheck disable=SC2086
         set -- $words; per=$((($# - 1) * 2))
-        [ $((per * (page + 1))) -ge "$low" ] && break
+        [ $((per * (page + 1))) -ge $((tf + to + nr)) ] && break
     done
 }
 
@@ -4436,7 +4438,7 @@ py_list() { local s="" x; for x in "$@"; do s+="${s:+, }'$x'"; done; echo "[$s]"
 # wrote them (results.tsv, rows.md, the TALLY line): begun passed failed notsup
 # other noresult and the failing names; '-' is absent, never 0
 results_tsv() {
-    local dir=$1 name img sel filt d words t tp tf tn to tb nr page last per c w p f n inside joined line derived fs=() names=() ws=()
+    local dir=$1 name img sel filt d words t tp tf tn to tb nr page last per need c w p f n inside joined line derived fs=() names=() ws=()
     printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names (%s-separated)\n' "';'" > "$dir/results.tsv"
     while IFS=$'\t' read -r name img sel filt; do
         d=$(finished_run "$dir" "$name" "$img") || d=
@@ -4462,13 +4464,17 @@ results_tsv() {
         if [ "$derived" = 1 ]; then nr=-; fi
         names=()
         IFS=, read -ra fs <<<"$filt"
-        # the row's pages: as many as page 0 itself says, ceil(low / per) with low its
-        # w0 low byte (every case that is neither Pass nor NotSupported, a Fail and any
-        # other status alike, deqp_snvs.c) and per its names (six, four on the X2); a
-        # page below that count that did not finish is PAGE<n>-ABSENT. No page 0: the
-        # names were not read (NAMES=0, or the row's page boots did not run)
+        # the row's pages: ceil(need / per) with need the entry's tally of fail + other
+        # + no-result (every case that is neither Pass nor NotSupported; the w0 low
+        # byte saturates at 255 and is not read) and per the names a page holds (six,
+        # four on the X2, from page 0's word count); a page below that count that did
+        # not finish is PAGE<n>-ABSENT. No page 0: the names were not read (NAMES=0, or
+        # the row's page boots did not run)
+        need=$((tf + to + ${nr/#-/0}))
         last=0
-        for page in $(seq 0 39); do
+        page=-1
+        while :; do
+            page=$((page + 1))
             if ! p=$(finished_run "$dir" "$name-p$page" "$img"); then
                 [ "$page" -lt "$last" ] && names+=("PAGE$page-ABSENT")
                 break
@@ -4478,7 +4484,7 @@ results_tsv() {
             if [ "${#ws[@]}" -lt 3 ] || [ $(((0x${words%% *} >> 8) & 255)) != 10 ]; then names+=("PAGE$page-NOT-KIND-10"); break; fi
             if [ "$page" = 0 ]; then
                 per=$(((${#ws[@]} - 1) * 2))
-                last=$((((0x${words%% *} & 255) + per - 1) / per))
+                last=$(((need + per - 1) / per))
             fi
             for w in ${words#* }; do
                 for c in $(printf '%04x %04x' $((0x$w & 0xffff)) $((0x$w >> 16))); do
