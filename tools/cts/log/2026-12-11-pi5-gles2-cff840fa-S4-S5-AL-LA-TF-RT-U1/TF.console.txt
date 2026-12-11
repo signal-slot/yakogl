@@ -1,0 +1,406 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image TF at cff840fa (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build cff840fa5
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.shaders.texture_functions.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8039 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f4000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+GL error 0x500 in glGetIntegerv
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d
+v3d_deqp: case #0 F 381ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias
+v3d_deqp: case #1 F 306ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3
+v3d_deqp: case #2 F 303ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias
+v3d_deqp: case #3 F 45ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4
+v3d_deqp: case #4 F 44ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias
+v3d_deqp: case #5 F 44ms k0/6 c2985/3339 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube'..
+  cube-bind: 0x4c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x4c5000 256x256 x6: fmt 0, cpu 0x1d5c4000 - not dumped
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube
+v3d_deqp: case #6 F 67ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias'..
+  cube-bind: 0x4c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x4c5000 256x256 x6: fmt 0, cpu 0x1d5c4000 - not dumped
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias
+v3d_deqp: case #7 F 66ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex'..
+yakogl-refusal: form=1
+glCompileShader(3): 0:0: 'texture2D' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 157 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex
+v3d_deqp: case #8 P 49ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment'..
+glCompileShader(5): 0:0: 'texture2DLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 114 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment
+v3d_deqp: case #9 P 40ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex'..
+glCompileShader(3): 0:0: 'textureCube' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 161 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex
+v3d_deqp: case #10 P 41ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment'..
+glCompileShader(5): 0:0: 'textureCubeLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 118 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment
+v3d_deqp: case #11 P 41ms k0/12 c2985/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d
+v3d_deqp: case #12 F 30ms k0/12 c3286/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod
+v3d_deqp: case #13 F 36ms k0/12 c3320/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3
+v3d_deqp: case #14 F 36ms k0/12 c3354/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4
+v3d_deqp: case #15 F 37ms k0/12 c3387/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3
+v3d_deqp: case #16 F 38ms k0/12 c3387/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4
+v3d_deqp: case #17 F 38ms k0/12 c3387/5048 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube'..
+  cube-bind: 0x53c000 unit 0 kick 5 (draw)
+  cube(draw) @0x53c000 256x256 x6: fmt 0, cpu 0x1d63b000 - not dumped
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube
+v3d_deqp: case #18 F 56ms k0/12 c3387/5450 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod'..
+  cube-bind: 0x53c000 unit 0 kick 5 (draw)
+  cube(draw) @0x53c000 256x256 x6: fmt 0, cpu 0x1d63b000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+v3d_deqp: case #19 F 56ms k0/12 c3387/5450 r0 dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+  Fail (draw: glGetError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742)
+
+DONE!
+
+Test run totals:
+  Passed:        4/20 (20.0%)
+  Failed:        16/20 (80.0%)
+  Not supported: 0/20 (0.0%)
+  Warnings:      0/20 (0.0%)
+  Waived:        0/20 (0.0%)
+deqp: done: 4 passed, 16 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 20 cases begun, 20 with a result, 0 without
+v3d_deqp DONE: build cff840fa5, filter 'dEQP-GLES2.functional.shaders.texture_functions.*'
+  20 cases in 1754 ms, record at 1 s after boot, reset at ~250 s
+  totals: P 4 F 16  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 4 passed, 16 failed, 0 not supported, 0 warnings, complete=1
+  summary: 20 cases begun, 20 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 12, before #0 (first not passed) 0; slowest #0 381 ms
+  carve-out (KiB, of 48636): after #0 2985, last 3387, high-water 5450
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 4 submitted, 4 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2940672 bytes used now, 5580800 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 15 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFPPPPFFFFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl: program 2 has no uniform 'ub_true'
+driver: ... 201 more lines (UART)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  fragment                                                    8 F8                      8x ~rror() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+  vertex                                                      8 F8                      8x ~rror() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    0 F fragment.texture2d                               381ms k0/6 c2985/3339           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    1 F fragment.texture2d_bias                          306ms k0/6 c2985/3339           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    2 F fragment.texture2dproj_vec3                      303ms k0/6 c2985/3339           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    3 F fragment.texture2dproj_vec3_bias                 45ms k0/6 c2985/3339            ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    4 F fragment.texture2dproj_vec4                      44ms k0/6 c2985/3339            ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    5 F fragment.texture2dproj_vec4_bias                 44ms k0/6 c2985/3339            ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    6 F fragment.texturecube                             67ms k0/12 c2985/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+    7 F fragment.texturecube_bias                        66ms k0/12 c2985/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   12 F vertex.texture2d                                 30ms k0/12 c3286/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   13 F vertex.texture2dlod                              36ms k0/12 c3320/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   14 F vertex.texture2dproj_vec3                        36ms k0/12 c3354/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   15 F vertex.texture2dproj_vec4                        37ms k0/12 c3387/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   16 F vertex.texture2dprojlod_vec3                     38ms k0/12 c3387/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   17 F vertex.texture2dprojlod_vec4                     38ms k0/12 c3387/5048           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   18 F vertex.texturecube                               56ms k0/12 c3387/5450           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+   19 F vertex.texturecubelod                            56ms k0/12 c3387/5450           ~tError() returned GL_INVALID_OPERATION at glsShaderRenderCase.cpp:742
+v3d_deqp: build cff840fa5 DONE: 20 cases, P 4 F 16 R 0 N 0 other 0
