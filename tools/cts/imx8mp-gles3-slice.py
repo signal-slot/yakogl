@@ -3,11 +3,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Write the README.md of one i.MX8MP dEQP-GLES3 board slice from a session's `tools/board.sh imx8mp` (or x2) output.
 
-  imx8mp-gles3-slice.py --commit HASH40 --rows AA-BB --date YYYY-MM-DD --lines FILE [--lines FILE...]
+  imx8mp-gles3-slice.py --commit HASH40 --rows AA-BB|LIST --date YYYY-MM-DD --lines FILE [--lines FILE...]
                         [--records DIR...] [--results results.tsv] [--out DIR]
                         [--artefacts FILE] [--preflight FILE] [--window START/END] [--run-date YYYY-MM-DD]
 
---rows is the slice's table rows, counted from 1 as the directory name `<date>-imx8mp-gles3-<hash8>-rows<AA>-<BB>`
+--rows is the slice's table rows (one range AA-BB, or a comma list of rows and ranges in rising order, e.g.
+67,69-80,85-90: the directory suffix is then rows67p69-80p85-90, the scope= line and the README name the exact rows,
+TREE_ROWS reads 66,68-79,84-89), counted from 1 as the directory name `<date>-imx8mp-gles3-<hash8>-rows<AA>-<BB>`
 counts them: rows01-13 are entries 0-12 (`e<NN>` counts from 0). AA-AA (or AA) is a one-row slice.
 --lines is the captured board.sh stdout (`-` is stdin; the run's and the tally's lines may be in one file):
 every `board.sh imx8mp e<NN> rc=.. verdict=.. ...` line, verbatim, or every `board.sh x2 e<NN> ...` line of an
@@ -98,12 +100,56 @@ class Refuse(Exception):
     pass
 
 
+class Rows:
+    """The slice's table rows (counted from 1): one range AA-BB or a comma list of rows and ranges (67,69-80,85-90).
+    The ranges must be in rising order and apart (no row twice, no two touching ranges)."""
+
+    def __init__(self, spans):
+        self.spans = spans
+        self.rows = [r for lo, hi in spans for r in range(lo, hi + 1)]
+        self.entries = [r - 1 for r in self.rows]
+        self.one = len(self.rows) == 1
+
+    def tag(self, row_alone=False):
+        """the directory-name suffix: rows01-13; rows67p69-80p85-90 for a list. A single row is rowsNN-NN (the
+        slice and record names), rowsNN with row_alone (the campaign slice's name)"""
+        return 'rows' + 'p'.join('%02d' % lo if lo == hi and (row_alone or len(self.spans) > 1) else '%02d-%02d' % (lo, hi)
+                                 for lo, hi in self.spans)
+
+    def _list(self, spans, sep):
+        return sep.join('%d' % lo if lo == hi else '%d-%d' % (lo, hi) for lo, hi in spans)
+
+    def text(self, one='rows'):
+        """'rows 3-4', 'rows 67, 69-80, 85-90'; a single row 'rows 5' (one='row' for 'row 5')"""
+        return '%s %d' % (one, self.rows[0]) if self.one else 'rows ' + self._list(self.spans, ', ')
+
+    def ent(self):
+        """'entry 4', 'entries 2-3', 'entries 66, 68-79, 84-89' (the table's entries count from 0)"""
+        if self.one:
+            return 'entry %d' % self.entries[0]
+        return 'entries ' + self._list([(lo - 1, hi - 1) for lo, hi in self.spans], ', ')
+
+    def selector(self):
+        """TREE_ROWS=<this>: AA-BB for one range, a comma list of entries and ranges otherwise"""
+        if len(self.spans) == 1:
+            return '%d-%d' % (self.spans[0][0] - 1, self.spans[0][1] - 1)
+        return self._list([(lo - 1, hi - 1) for lo, hi in self.spans], ',')
+
+
 def parse_rows(s):
-    m = re.fullmatch(r'(\d+)(?:-(\d+))?', s)
-    lo, hi = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (0, 0)
-    if not m or not 1 <= lo <= hi:
-        raise Refuse('--rows must be AA-BB with 1 <= AA <= BB (rows counted from 1), got %r' % s)
-    return lo, hi
+    spans, last = [], 0
+    for part in s.split(','):
+        m = re.fullmatch(r'(\d+)(?:-(\d+))?', part)
+        lo, hi = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (0, 0)
+        if not m or not 1 <= lo <= hi:
+            raise Refuse('--rows must be AA-BB, or a comma list of rows and ranges (67,69-80,85-90), with 1 <= AA <= BB '
+                         '(rows counted from 1), got %r' % s)
+        if lo <= last + 1 and spans:
+            raise Refuse('--rows %r: ranges must rise and leave a gap (join %d-%d with the one before it, or drop the repeat)'
+                         % (s, lo, hi))
+        spans.append((lo, hi))
+        last = hi
+    return Rows(spans)
 
 
 def read_lines(paths):
@@ -261,9 +307,8 @@ C_RESULT = re.compile(r'^deqp: (\w+) (dEQP-\S+)\s*$')
 C_SUMMARY = re.compile(r'^deqp: summary: (\d+) cases begun, (\d+) with a result, (\d+) without')
 
 
-def campaign_name(date, h8, lo, hi):
-    rows = 'rows%02d' % lo if lo == hi else 'rows%02d-%02d' % (lo, hi)
-    return '%s-imx8mp-gles3-x2-%s-%s' % (date, h8, rows)
+def campaign_name(date, h8, rw):
+    return '%s-imx8mp-gles3-x2-%s-%s' % (date, h8, rw.tag(True))
 
 
 def read_console(path):
@@ -372,11 +417,10 @@ def campaign_cases(want, records, results_path):
     return out, probs
 
 
-def campaign_files(a, name, lo, hi, cases, h8):
+def campaign_files(a, name, rw, cases, h8):
     """{file name: text} of slice.txt, cases.tsv, the count table and rows.md with their sidecars"""
     lic = ('# SPDX-License-Identifier: Apache-2.0', '# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.')
-    span = 'rows %d' % lo if lo == hi else 'rows %d-%d' % (lo, hi)
-    ent = 'entry %d' % (lo - 1) if lo == hi else 'entries %d-%d' % (lo - 1, hi - 1)
+    span, ent = rw.text(), rw.ent()
     st = list(lic) + [
         '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")' % name,
         'board=imx8mp', 'set=gles3', 'commit=%s' % a.commit, 'date=%s' % a.date, 'result=cases', 'listed=all',
@@ -484,13 +528,13 @@ def read_preflight(path):
     return nok, bad, last[-1]
 
 
-def what_ran(a, lo, hi, h8, board='imx8mp'):
+def what_ran(a, rw, h8, board='imx8mp'):
     o = ['', '## What ran', '']
     if a.window:
         st, en = parse_window(a.window)
         o += ['Run %s, %s-%s UTC (the board\'s clock): %s of `tools/cts/imx8mp-gles3-tree.txt`'
-              % (a.run_date or a.date, st, en, 'row %d' % lo if lo == hi else 'rows %d-%d' % (lo, hi)),
-              '(`TREE_ROWS=%d-%d`), one boot per entry.' % (lo - 1, hi - 1), '']
+              % (a.run_date or a.date, st, en, rw.text('row')),
+              '(`TREE_ROWS=%s`), one boot per entry.' % rw.selector(), '']
     if a.artefacts:
         o += ['`tools/cts/imx8mp-gles3-artefacts.sh %ses3-%s` (bytes, sha256, file below `$IMX8MP_OUT`):'
               % ('x2/' if board == 'x2' else '', h8), '',
@@ -502,21 +546,21 @@ def what_ran(a, lo, hi, h8, board='imx8mp'):
     if board == 'x2':
         rec = '$REC'
         o += ['The run, knob names only (values come from the environment; `$REC` is',
-              '`records/x2/<YYYYMMDD-HHMM>-es3-%s-rows%02d-%02d-<image sha8>`):' % (h8, lo, hi), '', '```',
-              'TREE_ROWS=%d-%d TREE_IMAGE=$IMX8MP_OUT/x2/es3-%s/zephyr/zephyr.bin IMX8MP_BOARD=x2 \\' % (lo - 1, hi - 1, h8),
+              '`records/x2/<YYYYMMDD-HHMM>-es3-%s-%s-<image sha8>`):' % (h8, rw.tag()), '', '```',
+              'TREE_ROWS=%s TREE_IMAGE=$IMX8MP_OUT/x2/es3-%s/zephyr/zephyr.bin IMX8MP_BOARD=x2 \\' % (rw.selector(), h8),
               '  BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt BOARD_HOST=$BOARD_HOST [BOARD_UART=$BOARD_UART] \\',
               '  tools/cts/imx8mp-gles3-board.sh tree %s' % rec,
               'IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh tally %s' % rec, '```', '',
               '`BOARD_HOST` and `BOARD_UART` are named, never their values.']
         return o
     o += ['The run, knob names only (values come from the environment):', '', '```',
-          'TREE_ROWS=%d-%d TREE_IMAGE=$IMX8MP_OUT/es3-%s/zephyr/zephyr.bin BOARD_BOOT=uboot-mmc \\' % (lo - 1, hi - 1, h8),
+          'TREE_ROWS=%s TREE_IMAGE=$IMX8MP_OUT/es3-%s/zephyr/zephyr.bin BOARD_BOOT=uboot-mmc \\' % (rw.selector(), h8),
           '  BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=$RUN_BOUND BOARD_UART=$BOARD_UART \\',
-          '  NAMES=0 tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-%s-rows%02d-%02d   # pass 1: the rows'
-          % (h8, lo, hi),
-          '  ...  (NAMES unset) tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-%s-rows%02d-%02d   # pass 2: the name pages'
-          % (h8, lo, hi),
-          'tools/cts/imx8mp-gles3-board.sh tally records/imx8mp/es3-%s-rows%02d-%02d' % (h8, lo, hi), '```', '',
+          '  NAMES=0 tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-%s-%s   # pass 1: the rows'
+          % (h8, rw.tag()),
+          '  ...  (NAMES unset) tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-%s-%s   # pass 2: the name pages'
+          % (h8, rw.tag()),
+          'tools/cts/imx8mp-gles3-board.sh tally records/imx8mp/es3-%s-%s' % (h8, rw.tag()), '```', '',
           '`BOARD_HOST` and `BOARD_UART` are named, never their values.']
     return o
 
@@ -528,29 +572,31 @@ CONSOLE = ['', '## Console', '',
            'reported, not claimed.']
 
 
-def x2_new_name(a, h8, lo, hi):
+def x2_new_name(a, h8, rw):
     """The basename of --out when it is `<YYYY-MM-DD>-x2-gles3-<hash8>-rowsAA-BB` for this commit and rows (the
     name slices.py check holds an X2 slice to from 2026-12-07), else None."""
     b = os.path.basename(os.path.normpath(a.out)) if a.out else ''
-    if re.fullmatch(r'\d{4}-\d{2}-\d{2}-x2-gles3-%s-rows%02d-%02d' % (h8, lo, hi), b):
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}-x2-gles3-%s-%s' % (h8, rw.tag()), b):
         return b
     return None
 
 
-def slice_txt(name, commit):
+def slice_txt(name, commit, rw):
     return ('# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
             '# %s: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")\n'
-            'board=x2\nset=gles3\ncommit=%s\ndate=%s\nresult=cases\nlisted=notpass\n' % (name, commit, name[:10]))
+            'board=x2\nset=gles3\ncommit=%s\ndate=%s\nresult=cases\nlisted=notpass\n'
+            'scope=%s of tools/cts/imx8mp-gles3-tree.txt (%s), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)\n'
+            % (name, commit, name[:10], rw.text(), rw.ent()))
 
 
-def x2_name(a, h8, lo, hi):
+def x2_name(a, h8, rw):
     """An X2 slice's directory name: the basename of --out when it is `<YYYY-MM[-DD]>-imx8mp-gles3-[x2-]<hash8>-rowsAA-BB`
     for this commit and these rows (the X2 campaign's `2026-11-imx8mp-gles3-x2-<hash8>-rowsAA-BB`), else the
     `<date>-imx8mp-gles3-<hash8>-rowsAA-BB` form."""
     b = os.path.basename(os.path.normpath(a.out)) if a.out else ''
-    if re.fullmatch(r'\d{4}-\d{2}(?:-\d{2})?-imx8mp-gles3-(?:x2-)?%s-rows%02d-%02d' % (h8, lo, hi), b) or x2_new_name(a, h8, lo, hi):
+    if re.fullmatch(r'\d{4}-\d{2}(?:-\d{2})?-imx8mp-gles3-(?:x2-)?%s-%s' % (h8, rw.tag()), b) or x2_new_name(a, h8, rw):
         return b
-    return '%s-imx8mp-gles3-%s-rows%02d-%02d' % (a.date, h8, lo, hi)
+    return '%s-imx8mp-gles3-%s-%s' % (a.date, h8, rw.tag())
 
 
 def build(a):
@@ -559,12 +605,12 @@ def build(a):
     for k, v in (('--date', a.date), ('--run-date', a.run_date)):
         if v is not None and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
             raise Refuse('%s must be YYYY-MM-DD, got %r' % (k, v))
-    lo, hi = parse_rows(a.rows)
-    want = list(range(lo - 1, hi))
+    rw = parse_rows(a.rows)
+    want = rw.entries
     rows, pages, board = read_lines(a.lines)
     extra = sorted(set(rows) - set(want))
     if extra:
-        raise Refuse('verdict lines for entries outside rows %d-%d: %s' % (lo, hi, ' '.join('e%02d' % e for e in extra)))
+        raise Refuse('verdict lines for entries outside %s: %s' % (rw.text(), ' '.join('e%02d' % e for e in extra)))
     miss = [e for e in want if e not in rows]
     if miss:
         raise Refuse('no verdict line for: %s' % ' '.join('e%02d' % e for e in miss))
@@ -580,8 +626,7 @@ def build(a):
         if miss:
             raise Refuse('results.tsv has no row for: %s' % ' '.join('e%02d' % e for e in miss))
     h8 = a.commit[:8]
-    span = 'rows %d' % lo if lo == hi else 'rows %d-%d' % (lo, hi)
-    ent = 'entry %d' % want[0] if lo == hi else 'entries %d-%d' % (want[0], want[-1])
+    span, ent = rw.text(), rw.ent()
     o = ['<!-- SPDX-License-Identifier: Apache-2.0 -->', '<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->',
          '# i.MX8MP dEQP-GLES3 table image es3-%s, %s (%s)' % (h8, span, ent), '',
          'commit %s' % a.commit, '',
@@ -590,14 +635,14 @@ def build(a):
         o += [X2_NOT_VERDIN, '',
               'Run %s, %s: the slice' % (a.run_date or a.date, X2_MEASURED),
               '`%s`, %s of `tools/cts/imx8mp-gles3-tree.txt` (%s, counted from 0 as the'
-              % (campaign_name(a.date, h8, lo, hi) if a.campaign else x2_name(a, h8, lo, hi), span, ent),
+              % (campaign_name(a.date, h8, rw) if a.campaign else x2_name(a, h8, rw), span, ent),
               'selector does), one crash-route kexec per entry, from the campaign commit above. The Toradex Verdin iMX8M',
               'Plus is off the farm; by the owner\'s decision of 2026-11-27 these kexec-dev runs (board.sh\'s `DEV`, "never',
               'a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3',
               'slice on the Armadillo-X2".']
     else:
-        o += ['Run %s on the Toradex Verdin iMX8M Plus (GC7000UL): the slice `%s-imx8mp-gles3-%s-rows%02d-%02d`, %s of'
-              % (a.run_date or a.date, a.date, h8, lo, hi, span),
+        o += ['Run %s on the Toradex Verdin iMX8M Plus (GC7000UL): the slice `%s-imx8mp-gles3-%s-%s`, %s of'
+              % (a.run_date or a.date, a.date, h8, rw.tag(), span),
               '`tools/cts/imx8mp-gles3-tree.txt` (%s, counted from 0 as the selector does), one boot per entry, from the'
               % ent,
               'campaign commit above. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3 slice session".']
@@ -606,7 +651,7 @@ def build(a):
             '`records/%s/%s`' % (board, os.path.basename(os.path.normpath(r))) for r in a.records)]
     new = bool(a.artefacts or a.preflight or a.window)
     if new:
-        o += what_ran(a, lo, hi, h8, board)
+        o += what_ran(a, rw, h8, board)
     o += ['', '## Verdict lines', '',
           ('Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh\'s'
            ' words, rows here by the owner\'s decision of 2026-11-27):' if board == 'x2' else
@@ -653,31 +698,31 @@ def build(a):
 
 
 def campaign_prepare(a):
-    """-> (name, lo, hi, cases) of a --campaign slice, or Refuse (nothing written)"""
+    """-> (name, rw, cases) of a --campaign slice, or Refuse (nothing written)"""
     _, _, board = read_lines(a.lines)
     if board != 'x2':
         raise Refuse('--campaign is the Armadillo-X2 campaign: the verdict lines are board.sh %s lines' % board)
     miss = [k for k, v in (('--out', a.out), ('--records', a.records), ('--results', a.results)) if not v]
     if miss:
         raise Refuse('--campaign needs %s' % ' and '.join(miss))
-    lo, hi = parse_rows(a.rows)
-    name = campaign_name(a.date, a.commit[:8], lo, hi)
+    rw = parse_rows(a.rows)
+    name = campaign_name(a.date, a.commit[:8], rw)
     if os.path.basename(os.path.normpath(a.out)) != name:
         raise Refuse('--campaign: --out must end in the slice name %s' % name)
     if os.path.exists(os.path.join(a.out, 'results.tsv')):
         raise Refuse('--campaign: %s holds a results.tsv; a listed=all slice keeps the count table as %s only'
                      % (name, CAMPAIGN_RESULTS))
-    cases, probs = campaign_cases(range(lo - 1, hi), a.records, a.results)
+    cases, probs = campaign_cases(rw.entries, a.records, a.results)
     if probs:
         raise Refuse('--campaign: the consoles do not make a complete slice (rerun the entry with the console, or '
                      'leave it to a later slice):\n  ' + '\n  '.join(probs))
-    return name, lo, hi, cases
+    return name, rw, cases
 
 
 def campaign_write(a, camp, readme, metas):
     """stage every file of the slice under --out, check it (redact, slices.py check), then move it in"""
-    name, lo, hi, cases = camp
-    files = campaign_files(a, name, lo, hi, scrub_details(cases, a.out), a.commit[:8])
+    name, rw, cases = camp
+    files = campaign_files(a, name, rw, scrub_details(cases, a.out), a.commit[:8])
     files['README.md'] = readme
     for e, t in metas.items():
         files['e%02d.meta.txt' % e] = t
@@ -754,8 +799,7 @@ def main():
         ok, msg = redact_ok(text, scratch_parent(a.out))
         metas = None
         if ok and a.out and a.records:
-            lo, hi = parse_rows(a.rows)
-            metas, mmsg = redacted_metas(meta_files(a.records, range(lo - 1, hi)), a.out)
+            metas, mmsg = redacted_metas(meta_files(a.records, parse_rows(a.rows).entries), a.out)
     except (Refuse, OSError) as e:
         print('slice: refused: %s' % e, file=sys.stderr)
         return 2
@@ -777,12 +821,12 @@ def main():
         with open(p + '.part', 'w') as f:
             f.write(text)
         os.replace(p + '.part', p)
-        lo, hi = parse_rows(a.rows)
-        nn = x2_new_name(a, a.commit[:8], lo, hi)
+        rw = parse_rows(a.rows)
+        nn = x2_new_name(a, a.commit[:8], rw)
         if nn:
             q = os.path.join(a.out, 'slice.txt')
             with open(q + '.part', 'w') as f:
-                f.write(slice_txt(nn, a.commit))
+                f.write(slice_txt(nn, a.commit, rw))
             os.replace(q + '.part', q)
     else:
         sys.stdout.write(text)
