@@ -20,7 +20,7 @@
 //! location 0, uv2 at location 1) and the texture on unit 0.
 //!
 //! What `glue71::ops` and `fill71::fill` do (pinned): `ops` refuses any draw
-//! that samples a texture (`REF_TEXTURES`, `GLUE71_REFUSALS[4]`) before
+//! that samples a texture (`REF_TEXTURES`, `GLUE71_REFUSALS[3]`) before
 //! mapping it; with the texture taken out of the GlesDraw, `fill` refuses
 //! our program's TMU configuration words by uniform71's name; and the
 //! `v3d_job71_draw` `fill` hands over has no TMU table (`tmu` null,
@@ -557,7 +557,7 @@ fn glue71_refuses_the_textured_draw_by_name() {
     for linear in [false, true] {
         let d = tex2d_draw(linear);
         let named = |e: fill71::Refusal| {
-            assert_eq!((e.module, e.reason.as_str()), ("glue71", glue71::GLUE71_REFUSALS[4]));
+            assert_eq!((e.module, e.reason.as_str()), ("glue71", glue71::GLUE71_REFUSALS[3]));
             assert!(e.reason.contains("sampling textures"), "{}", e.reason);
         };
         named(glue71::refusal(&d).expect("a textured draw is refused"));
