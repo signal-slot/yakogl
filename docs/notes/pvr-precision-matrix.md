@@ -20,6 +20,43 @@ What it was read against:
 "matrix precision functions: results outside dEQP's bound", status `open`. The
 non-matrix precision lines (`SH-PREC`, 20) are in `pvr-precision-scalar.md`.
 
+## 0. Update: the fixes that landed, and what they leave
+
+Two commits on main change the cause this note gives for the `mat2x3`,
+`mat2x4`, `mat3x2`, `mat3`, `mat3x4` and `mat4*` cases. Read both with
+`git show`.
+
+- **`11514517c`** ("pvr online: a tile-buffer store takes its dword from the
+  register after the address pair, as pco lays it out"). A spilled colour
+  dword goes to a tile buffer with `st.tiled`. The BXS-4-64 stores the register
+  after the address pair whatever `srcseldata` names; our `TileStores` wrote the
+  dword elsewhere, so every spilled attachment read back zeros or stale values.
+  The store now puts the dword there, as Mesa's pco does. Host tests:
+  `tests/pvr_tb_spill_layout.rs` (the store sequence against pco's, the values
+  through the model, and the model's refusal of any other `srcseldata`) and
+  `tests/pvr_tilebuf_spill_board.rs`.
+- **`86ab29e89`** ("pvr: spilled colour attachments are restored by the frame
+  load, and a spilled clear is drawn"). The frame load wrote output registers
+  only, so a continued frame, or a draw that did not cover the target, stored a
+  tile buffer's stale dwords; a clear naming a spilled attachment was refused
+  (`REFUSE_SPILLED_CLEAR`). The load now restores a spilled attachment into its
+  tile buffer, and a spilled clear is drawn. Host tests:
+  `tests/es3_pvr_spill_load.rs` (the load and the clear) and
+  `tests/pvr_matprec_spill_split.rs` (the matrixcompmult and transpose shapes
+  on that load path).
+
+The spill itself (sections 4.3 and 5) is on main: the "refused" and "dropped"
+wording of sections 1, 4.3 and 5 describes `b25997e4` and the tip `14e7a742`,
+not the current tree. What remains of the `mat4` "Shader output 0 is outside
+acceptable range" Fails is the unrestored tile buffer that `86ab29e89` fixes,
+not precision and not the store.
+
+`86ab29e89` is **not** an ancestor of `ff166d68`, the pinned AM62P board
+build: it came after it. A board run at `ff166d68` therefore still shows those
+Fails. Only a board run at a build that contains `86ab29e89` confirms the fix;
+the host tests above do not, because the host OSAL reports no tile buffers and
+the host byte model has no hardware tile-buffer state.
+
 ## 1. Summary
 
 None of the 144 lines is a precision defect. dEQP's shader executor writes the
