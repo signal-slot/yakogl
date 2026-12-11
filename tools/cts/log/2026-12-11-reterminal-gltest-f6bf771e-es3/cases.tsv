@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-reterminal-gltest-f6bf771e-es3: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.196.occl	Pass	-	
+gl_test.199.es3trunc	Pass	-	
+gl_test.200.intrt	Fail	-	
+gl_test.201.usamp	Fail	-	
+gl_test.202.blitconv	Pass	-	
+gl_test.203.tfcap	Pass	-	
+gl_test.204.srgb	Pass	-	
+gl_test.205.mappbo	Pass	-	
+gl_test.206.es3levels	NotSupported	-	the V3D does not sample 3D or 2D-array textures
+gl_test.223.msaarbo	NotSupported	-	GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo
+gl_test.224.negapi_texsubimage2d	Pass	-	
+gl_test.225.negapi_texsubimage3d	Pass	-	
+gl_test.226.negapi_uniformui	Pass	-	
+gl_test.227.negapi_uniformuiv	Pass	-	
+gl_test.228.negapi_readpix_fmt	Fail	-	
+gl_test.229.tf_deleted_output	Pass	-	
+gl_test.230.flat_lines	Pass	-	
+gl_test.231.flat_lines_wide	Pass	-	
+gl_test.232.flat_line_strip	Pass	-	
+gl_test.233.flat_line_strip_wide	Pass	-	
+gl_test.234.flat_line_loop	Pass	-	
+gl_test.235.flat_line_loop_wide	Pass	-	
+gl_test.236.flat_tri_strip	Pass	-	
+gl_test.237.flat_tri_fan	Pass	-	
+gl_test.238.drawrandom_packed	Pass	-	
+gl_test.239.drawrandom_intfloat	Pass	-	
+gl_test.240.drawrandom_intw	Pass	-	
+gl_test.241.es3_precision_int	Pass	-	
+gl_test.242.es3_precision_uint	Pass	-	
+gl_test.243.divmix	Pass	-	
+gl_test.244.w128tex	NotSupported	-	the two-plane RGBA32 path is the GC7000's
