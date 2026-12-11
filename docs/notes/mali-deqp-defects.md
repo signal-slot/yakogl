@@ -469,3 +469,50 @@ changes. The glmark2 verdicts do not move.
 compiles the four measured pairs and checks that none returns
 `Defect(IrIndex)`. `tests/mali_deqp_defects.rs`'s `defects_pinned` leaves
 the `deqp_defects_irindex_*` references to that test.
+
+## 9. `Defect(IrIndex)` in `nir_fs::operand`: a colour of one fp32 uniform word
+
+Plan #326, item `fix-widelane-defect`. HOST-ONLY: a whole-tree
+`tools/mali/deqp-host-measure.sh --cases tools/cts/gles2-mustpass.txt` run at
+`03b1d7ae` found it in one case,
+`dEQP-GLES2.functional.state_query.shader.program_active_uniform_types`, in
+its `float` section. Its fragment shader is `uniform highp float
+uniformValue;` with `gl_FragColor = vec4(uniformValue);` and no precision
+statement. The case logs no source, so the pair comes from
+`ProgramUniformCase` in `es2fShaderStateQueryTests.cpp`.
+
+**Site.** The colour's two roots are one `Leaf::Pack` whose two lanes are the
+same `Leaf::WideLane` (the uniform's fp32 word, narrowed alone). `op` makes a
+`WideLane`'s narrowing only when an operation, or a `Pack` an operation reads,
+reads it. `select`'s store makes the narrowing of a `Wide`, `IntWide`,
+`Wide32` or `IntLane` leaf, but not of a `WideLane`. ATEST and the colour word
+then read it through `operand`, and `val` is still `None`:
+`Defect(IrIndex)`.
+
+**Mesa's words** (`deqp_defects_widelane_uniftype_float`, drm-shim):
+
+```text
+FADD.f32.wait0126 r0.h0, u2.w0, 0x0.neg
+ATEST.wait0 @r60, r60^, r0.h0, atest_datum.w0
+IADD.v2u16.discard r0, r0^.h00, 0x0
+MOV.i32.wait r1, r0
+```
+
+**Fix.** `select` now makes the narrowing (`F2f16` of the FAU word) of each
+`WideLane` that a `Pack` or `Lane` root reads and nothing made yet. It does
+this after the `IntLane` narrowings and before ATEST. The existing paths do
+the rest: ATEST reads the low half, the `Pack` becomes `IADD.v2u16 .h00`, and
+the second word is the first's `MOV`. The output is byte-equal to the
+reference. A shader that compiled before has no such unmade leaf, so its code
+does not change. The glmark2 verdicts and `tools/mali/corpus-verdicts.txt` do
+not move.
+
+`Leaf::Wide32` is made at the store only for a root that is the operation or
+its `Lane`. Read anywhere else (inside a `Pack`, or by an operation) it has no
+reference. `operand` gives it its own arm that returns
+`MaliError::FsOperandForm` there, not `Defect(IrIndex)`. The `WideLane` arm
+keeps `Defect(IrIndex)`, because every path that reads one now makes it
+first.
+
+**Test.** `tests/mali_deqp_defects.rs`: `defects_widelane_uniftype_float`
+asserts byte-equality, and `defects_pinned` lists the reference in `MATCHED`.

@@ -22,10 +22,14 @@
 //!   the pair asked for again as `Defect(LaneCycle)`): `lanecycle_fs`
 //!   (`shaders.random.scalar_conversion.fragment.96`, the fragment shader of
 //!   `.combined.96` too) and `lanecycle_reduced`
-//!   (`vec4(2.0) * b * vec4(0.0, 0.0, b, 0.0)`).
+//!   (`vec4(2.0) * b * vec4(0.0, 0.0, b, 0.0)`);
+//! - defect `widelane` (plan #326, item fix-widelane-defect), a
+//!   `Defect(IrIndex)` in `nir_fs::operand`: `widelane_uniftype_float`
+//!   (`state_query.shader.program_active_uniform_types`, its `float`
+//!   section), byte-equal since the fix.
 //!
-//! None is byte-equal at the tip: each test is ignored with its outcome
-//! quoted. The `lanecycle` ones compile with other words than Mesa's
+//! The `encode` and `lanecycle` references are not byte-equal at the tip:
+//! each of those tests is ignored with its outcome quoted. The `lanecycle` ones compile with other words than Mesa's
 //! ([`DIFFERS`]: the cycle is gone, plan #402 fix-irindex). The lowering
 //! removes the `ignore` and the entry in `PINNED` or `DIFFERS` together.
 //! `defects_pinned` runs now: it asserts each pinned reference's refusal,
@@ -78,6 +82,17 @@ fn defects_lanecycle_reduced() {
     mali_ref::assert_matches("deqp_defects_lanecycle_reduced");
 }
 
+/// defect `widelane`, `Defect(IrIndex)` in the fragment compile
+/// (`nir_fs::operand`): a colour of one fp32 uniform word in every lane
+/// (`state_query.shader.program_active_uniform_types`'s `float` section,
+/// `vec4(uniformValue)` of a `uniform highp float`), its narrowing
+/// (`Leaf::WideLane` in nir_fs.rs) read at the store but never made.
+#[test]
+fn defects_widelane_uniftype_float() {
+    let _one = one_at_a_time();
+    mali_ref::assert_matches("deqp_defects_widelane_uniftype_float");
+}
+
 /// The `encode` pairs compiled without their bindings: the vertex shader's
 /// code waits for the link's locations (#11388; it was `Defect(Encode)`).
 const ENCODE: &str = "a vertex shader whose active attributes take more than 16 locations, without the link's \
@@ -96,8 +111,8 @@ const PINNED: &[(&str, &str)] =
 /// `fs.fragment` words, Mesa's 11).
 const DIFFERS: &[&str] = &["deqp_defects_lanecycle_fs", "deqp_defects_lanecycle_reduced"];
 
-/// The references that compile byte-equal (their tests run): none yet.
-const MATCHED: &[&str] = &[];
+/// The references that compile byte-equal (their tests run).
+const MATCHED: &[&str] = &["deqp_defects_widelane_uniftype_float"];
 
 #[test]
 fn defects_pinned() {
