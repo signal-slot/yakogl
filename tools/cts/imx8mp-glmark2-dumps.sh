@@ -1018,6 +1018,17 @@ guard_test() {
     gcase "console return ends the run" not-back-console silent 1 6 15 \
         "^not run (no ssh to stage them; the lease key needs the farm or a person): gm33-loop$" IMX8MP_DUMP_X2_CONSOLE_RETURN=1
     grep -q "gm05-texture: ssh did not return after the jump" "$d/err" || { echo "self-test: guard: console return without its line" >&2; rc=1; }
+    # the machine's ssh a wrapper that runs the next `ssh` on PATH without its
+    # own directory (a farm task machine's): the guard must reach the stub
+    # behind it, not itself again (that loop hung the lease's ssh, 2026-12-11)
+    mkdir -p "$d/wrap" "$d/real" "$d/g"
+    printf '#!/bin/sh\nd=$(cd "${0%%/*}" && pwd); p=; IFS=:; for e in $PATH; do [ "$e" = "$d" ] || p="$p${p:+:}$e"; done; PATH=$p exec ssh "$@"\n' > "$d/wrap/ssh"
+    printf '#!/bin/sh\necho "real ssh $*"\n' > "$d/real/ssh"
+    chmod +x "$d/wrap/ssh" "$d/real/ssh"
+    PATH="$d/wrap:$d/real:$PATH" bash "$HERE/x2-common.sh" --ssh-guard "$d/g" 2> /dev/null
+    s=$(PATH="$d/g:$d/wrap:$d/real:$PATH" timeout 10 "$d/g/ssh" stub@board.invalid true 2>&1)
+    [ "$s" = "real ssh stub@board.invalid true" ] ||
+        { echo "self-test: guard: through an ssh wrapper that looks ssh up on PATH, got '$s' (a loop times out)" >&2; rc=1; }
     rm -rf "$d"
     [ "$rc" = 0 ] && echo "self-test: a refused ssh ends an x2 run at once (exit 6, later scenes named); no route still waits"
     return $rc
