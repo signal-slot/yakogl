@@ -2,16 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: a 64-bit integer colour target beside another target (design)
 
-Why `draw_one` refuses a draw that has an RGBA16I/UI or RG32I/UI colour
+Why `draw_one` refused a draw that has an RGBA16I/UI or RG32I/UI colour
 target and any other target, what lifting the refusal takes, in which
-order, and what only the board can answer. Design only: nothing here was
-run and no code changed. Line numbers are of commit `722494ee` plus the
-tip `c6b16f71` (the files below did not move between them); they will
-drift, so grep the quoted name when they do.
+order, and what only the board can answer. Sections 1 to 5 are the design
+as it was written, before any code: their line numbers are of commit
+`722494ee` plus the tip `c6b16f71` and have drifted, so grep the quoted
+name. **Section 6 says what is implemented now and what is still open**;
+where it differs from the sections before it, section 6 holds.
 
-This is RC1 of `docs/es3-cts-failures.md`. Host dEQP `fragment_out` on
-`GPU=vivante` fails 63 cases on it; the board fails the same ones, because
-the refusal is the back end's, not the stand-in OSAL's. Related notes:
+This is RC1 of `docs/es3-cts-failures.md`, the family
+`tools/cts/x2-gles3-families/gc-int64-mrt-beside.txt`. The board and host
+dEQP `fragment_out` on `GPU=vivante` fail the same cases on it, because the
+refusal is the back end's, not the stand-in OSAL's. Related notes:
 `docs/es3/int-rt-gc.md` (what is drawn today),
 `docs/notes/gc-128bit-render-targets.md` (the RGBA32I/UI plane pairs, which
 need the same multi-target shadow), `docs/notes/gc-tiled-targets.md`.
@@ -307,10 +309,103 @@ Until 1 to 6 hold, the knob stays off and the draw is refused by name as
 today. A failure in 1 to 3 closes this design: the refusal stays and the
 finding goes to RC1.
 
+## (6) What is implemented, and what is open
+
+**Done in the back end** (`src/vivante/wide_target.rs`,
+`src/vivante/backend.rs`; tests `tests/gc_int64_mrt_mixed.rs` and
+`src/vivante/backend_tests_wide_mrt.rs`). No knob: a draw that was refused
+has nothing to lose by being drawn, and the all-64-bit draws already took
+this path without one.
+
+- *Every target on a shadow of its own pixel size.* `wide_targets_of` takes
+  a draw of two to four hardware targets with at least one of 8 bytes a
+  pixel, whatever the others are (1, 2, 4 or 8 bytes): RG32I + R8I + RGB8,
+  the 64-bit one in any slot, and RGBA16F beside RGBA8 as well. Each target
+  gets a 4x4-tiled, page-aligned shadow padded to 16x4 in its own pixel
+  size; `tile_in` and `retire` copy `bpp` bytes a pixel, so a 4-byte and a
+  1-byte target come back on the CPU exactly as the 8-byte one does (the
+  old rule that left every 4-byte shadow to the RS is gone: a shadow the RS
+  writes back is marked `InStep` or `RsNewer`, which `retire` skips).
+- *The narrow targets are tiled too.* Section 1.1's reading is confirmed in
+  Mesa 26.2.1 `etnaviv_state.c` (re-read for this step): `target_linear`
+  and `target_16bpp` are set by any colour buffer of the draw (`:263-267`)
+  and feed the one SINGLE_BUFFER field (`:536-539`). So there is no draw
+  with a tiled 64-bit target and a linear narrow one.
+- *SINGLE_BUFFER is 3, not 2, when a target is 16 bits or narrower.* Mesa:
+  `util_format_get_blocksize(..) <= 2` on any colour buffer gives
+  `target_16bpp ? 3 : 2`. The family's draw has R8I, so it takes 3
+  (`wide_target::single_buffer_of`); RG32I + RGBA8 keeps 2. Section 2 said
+  "SINGLE_BUFFER(2) for the draw"; that holds only without such a target.
+- *Strides.* Section 2's open question is answered by Mesa, not left to
+  the board: `PE_RT_CONFIG` takes `RT_CONFIG_STRIDE(level->stride)`
+  (`:329-330`), the same `level->stride` `PE_COLOR_STRIDE` takes (`:302`).
+  Each slot's stride is its shadow's padded row in its own pixels, as it is.
+- *The refusal.* `draw_one` draws a 64-bit integer target beside other draw
+  buffers when `wide_targets` takes the draw, and still returns `-ENOTSUP`
+  when the shadows cannot serve it: a target without a CPU view, a draw
+  through the 4x scratch (a multisampled framebuffer), a bottom-up draw
+  with a negative stride, two slots that are one storage.
+- *Narrow storages have readers that never ask.* A 64-bit storage is only
+  ever rendered through its shadow and sampled through a CPU copy that asks
+  `kick_pending` first. A 1-, 2- or 4-byte storage is sampled in place by
+  the texture unit and rendered into linear by any draw without a 64-bit
+  target. Two rules in `draw_one` keep the two copies in order, each by
+  letting the kicks complete (`finish`, which retires the shadows): a draw
+  that does not render into a narrow shadow while one is the newer copy
+  (`wide_target::narrow_newer`), and a draw about to tile a narrow storage
+  into its shadow, since a linear draw into it may still be in a kick
+  (`wide_target::narrow_due`). The cost is one wait where a frame switches
+  between a mixed framebuffer and another use of its narrow attachments;
+  consecutive draws into the same mixed framebuffer share one kick.
+
+**Open on the host: no live draw reaches the path yet.** The GL core hands
+the back end a CPU view of attachment 0 only (`GlesDraw::target_cpu`);
+`backend::attachment_view` has none for slots 1 and up outside the unit
+tests (`test_views`). So a draw that comes through the GL core, the
+family's included, is refused exactly as before
+(`tests/es3_int_rt_mrt_gc.rs` still pins that), and the draws of several
+RGBA16F targets still run linear. Step 2 of section 3 is the missing piece:
+`GlesDraw` carries a CPU view for every target (`src/backend.rs`,
+`src/backend.h`, the offsets in `src/abi_layout.rs` and
+`src/abi_layout_check.c`), `src/gl/draw.rs` `resolve_targets` fills it from
+the attachment's memory as `resolve_target` does for slot 0, and
+`attachment_view` reads it. The refusal tests of
+`tests/es3_int_rt_mrt_gc.rs` then become draw tests, and its two ignored
+clear tests can run. The row pitch of slots 1 and up is taken as the packed
+even-width pitch (`target_pitch`), which is what the linear bank already
+assumes.
+
+**Open in the back end.** Section 3's step 5 (slot 0 blends when it is an
+integer target and a float target beside it wants blending) and step 6
+(the component mask of an RG32 and an RGBA16 slot) are unchanged: the mask
+words are written as for a 32-bit target.
+
+**Only the board can confirm** (Armadillo-X2 while the Verdin is away;
+after the GL core hands the views over, since nothing reaches the PE
+before that):
+
+1. that the 8-RT bank's slots honour the 4x4 tiling under SINGLE_BUFFER:
+   the bank has no tiled bit and no draw of ours has rendered a tiled slot
+   1 to 3 on silicon;
+2. SINGLE_BUFFER 3 with a 64-bit target in the draw. Mesa writes it, but
+   our one-target shadow has only ever run under 2; if 3 moves the 64-bit
+   pixels, the draws with an 8- or 16-bit target beside a 64-bit one are
+   the casualties and the others are not;
+3. narrow integer and unorm targets (R8I, RG8I, R16I, RGB8, RGB10_A2)
+   rendered tiled in a bank slot, bit for bit;
+4. depth and stencil under SINGLE_BUFFER 2 or 3 beside the shadows (logged
+   once when a draw reaches it), which `fragment_out` does not use;
+5. partial colour masks on RG32 and RGBA16 slots (the random cases);
+6. the dEQP rerun of `dEQP-GLES3.functional.fragment_out.*`, and
+   `fbo.completeness` and `fbo.color` beside it for regressions.
+
 ## Sources
 
 Mesa etnaviv (MIT) facts are those of `gc-128bit-render-targets.md`
 (`etnaviv_state.c:532-539` SINGLE_BUFFER, `etnaviv_blend.c:150-200` per-RT
 masks and blend); only `third_party/mesa-26.2.1/UPSTREAM` and its
 `include`/`src` headers are vendored, the driver sources were not
-re-read for this note. No GPL kernel source was read.
+re-read for sections 1 to 5. Section 6 re-read
+`src/gallium/drivers/etnaviv/etnaviv_state.c` of the `mesa-26.2.1` tag
+(MIT) for the SINGLE_BUFFER value and the RT_CONFIG stride; its line
+numbers are that file's. No GPL kernel source was read.

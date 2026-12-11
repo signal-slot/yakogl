@@ -52,21 +52,31 @@
 //! GL core hands over for attachment 0 only today (`backend::attachment_view`),
 //! so until it hands over the others such a draw keeps the linear path.
 //!
-//! Not covered: a draw that mixes a 64-bit target with narrower ones, which
-//! keeps the linear path (an RGBA16F target there still does; `draw_one`
-//! refuses the 64-bit integer ones); and the depth surface
+//! A draw that mixes a 64-bit target with narrower ones (dEQP's
+//! `fragment_out.random.*`: RG32I + R8I + RGB8) is the same draw with
+//! shadows of other pixel sizes: SINGLE_BUFFER leaves no target of it
+//! linear, so the 1-, 2- and 4-byte targets render into 4x4-tiled shadows of
+//! their own pixel size too ([`Target`], [`wanted_targets`]), tiled in and
+//! untiled by the same copies. A narrower target differs in one thing: its
+//! storage has readers that never ask (the texture unit samples it in
+//! place, a draw without a 64-bit target renders into it linear), so
+//! `draw_one` lets the kicks complete before a draw that does not render
+//! into such a shadow while one is the newer copy ([`narrow_newer`]).
+//! docs/notes/gc-int64-mixed-targets.md.
+//!
+//! Not covered: a draw whose targets cannot all take a shadow (one without
+//! a CPU view, two that are one storage, a draw through the 4x scratch or
+//! bottom-up), which keeps the linear path (`draw_one` refuses it when it
+//! has a 64-bit integer target); and the depth surface
 //! of a draw into a shadow, which SINGLE_BUFFER(2) switches too: its layout
 //! under (2) is unmeasured, which matters only to `depth_resolve` and to a
 //! depth buffer shared with draws into 32-bit targets (logged once when a
 //! draw reaches it). ES 2.0 has no 64-bit colour format to render into.
 //!
-//! Prepared, not reached: a draw of mixed pixel sizes described target by
-//! target ([`Target`], [`wanted_targets`], [`prepare_targets`],
-//! [`bind_targets`]), every target of it on a shadow of its own pixel size,
-//! and a 128-bit target (RGBA32I/UI)
+//! Prepared, not reached: a 128-bit target (RGBA32I/UI)
 //! as one shadow of two 8-byte planes (`split_planes` in, `join_planes` out),
-//! Mesa's two G32R32F render targets. `backend.rs` still refuses RGBA32I/UI
-//! and calls the multi-target functions for all-64-bit draws only; docs/notes/gc-128bit-render-targets.md,
+//! Mesa's two G32R32F render targets. `backend.rs` still refuses RGBA32I/UI;
+//! docs/notes/gc-128bit-render-targets.md,
 //! "Implementation sequence", step 1 says what it must call.
 
 use crate::backend::{gles_surf_bytes_per_pixel, GlesDraw};
@@ -77,8 +87,8 @@ use super::layout::{self, Layout};
 
 /// Bytes a pixel of a target the one-target path ([`wanted`]) takes.
 const BPP: u32 = 8;
-/// Bytes a 32-bit pixel takes: a shadow of it is written back by the RS in
-/// the stream that renders into it, never by [`retire`].
+/// Bytes a 32-bit pixel takes: only a shadow of it can be left to the RS
+/// ([`mark_rs_newer`]).
 const BPP32: u32 = 4;
 /// Where the shadow starts: a page.
 const BASE_ALIGN: usize = 4096;
@@ -319,7 +329,7 @@ pub struct Target {
     pub h: u32,
     /// The linear storage's row pitch in bytes.
     pub pitch: u32,
-    /// Bytes a pixel (`gles_surf_bytes_per_pixel`): 2, 4, 8 or 16.
+    /// Bytes a pixel (`gles_surf_bytes_per_pixel`): 1, 2, 4, 8 or 16.
     pub bpp: u32,
 }
 
@@ -350,15 +360,59 @@ pub const fn target_stride(t: &Target) -> u32 {
 
 /// Does a draw into `targets` render into shadows, one a target? Every
 /// target with a CPU view and a pixel size the shadow copies, at least one
-/// of them 64 or 128 bits (SINGLE_BUFFER then tiles all of them, a 32-bit
-/// target beside a 128-bit one too), drawn `straight` as in [`wanted`]. For
+/// of them 64 or 128 bits (SINGLE_BUFFER then tiles all of them, an 8-, 16-
+/// or 32-bit target beside it too), drawn `straight` as in [`wanted`]. For
 /// one 64-bit target, the same answer as [`wanted`] with `single`.
+///
+/// Not two targets that are one storage (one image attached twice): a
+/// shadow stands for a storage's address, so both would render into one.
 pub fn wanted_targets(targets: &[Target], straight: bool) -> bool {
     straight
         && !targets.is_empty()
         && targets.len() <= MAX_TARGETS
-        && targets.iter().all(|t| t.gpu != 0 && !t.cpu.is_null() && matches!(t.bpp, 2 | 4 | 8 | 16))
+        && targets.iter().all(|t| t.gpu != 0 && !t.cpu.is_null() && matches!(t.bpp, 1 | 2 | 4 | 8 | 16))
         && targets.iter().any(|t| t.bpp >= BPP)
+        && targets.iter().enumerate().all(|(i, t)| targets[..i].iter().all(|o| o.gpu != t.gpu))
+}
+
+/// PE_LOGIC_OP's SINGLE_BUFFER field for a draw into the shadows of
+/// `targets`: 3 when one of them has pixels of 16 bits or fewer, else 2.
+/// Mesa's rule for the one switch every target of a draw shares
+/// (etnaviv_state.c:266-267 `util_format_get_blocksize(..) <= 2` sets
+/// `target_16bpp` for any colour buffer, :538-539 `target_16bpp ? 3 : 2`).
+pub fn single_buffer_of(targets: &[Target]) -> u32 {
+    if targets.iter().any(|t| t.bpp <= 2) {
+        3
+    } else {
+        2
+    }
+}
+
+/// Is a shadow of a target narrower than 64 bits the newer copy of it, other
+/// than those of `own` (the targets the coming draw renders into shadows)?
+/// Such a storage is read and written in place by everything but a draw
+/// beside a 64-bit target (the texture unit, a linear draw into it), and
+/// none of those asks first as the readers of a 64-bit storage do; the
+/// caller lets the kicks complete ([`retire`]) before it records one.
+pub fn narrow_newer(own: &[Target]) -> bool {
+    shadows()
+        .entries
+        .iter()
+        .flatten()
+        .any(|e| e.bpp < BPP && e.kick() != 0 && !own.iter().any(|t| target_key(t) == e.key))
+}
+
+/// Would [`prepare_targets`] tile the storage of a target of `own` narrower
+/// than 64 bits into its shadow (no shadow yet, or the storage is the newer
+/// copy)? The storage of such a target is also written in place by draws
+/// that never come here, in kicks that may not have completed; the caller
+/// lets them complete before the copy reads it.
+pub fn narrow_due(own: &[Target]) -> bool {
+    let s = shadows();
+    own.iter().filter(|t| t.bpp < BPP).any(|t| {
+        let key = target_key(t);
+        !s.entries.iter().flatten().any(|e| e.key == key && e.state != State::StorageNewer)
+    })
 }
 
 /// Make the shadows of every target of a draw current ([`prepare`], one a
@@ -613,18 +667,15 @@ pub fn state_of(gpu: u64) -> Option<State> {
 
 /// Every shadow whose last rendering kick has completed (`pending` says it
 /// has not) goes back into its linear storage, which is the newer copy from
-/// then on. A 128-bit target's two planes join into its 16-byte pixels.
+/// then on, whatever its pixel size. A 128-bit target's two planes join into
+/// its 16-byte pixels. A shadow the RS writes back is not in
+/// [`State::ShadowNewer`] ([`mark_in_step`], [`mark_rs_newer`]) and is left
+/// alone.
 pub fn retire(pending: impl Fn(u32) -> bool) {
     let s = shadows();
     let mut untiled = 0u64;
     for e in s.entries.iter_mut().flatten() {
         if e.kick() == 0 || pending(e.kick()) {
-            continue;
-        }
-        if e.bpp == BPP32 {
-            /* the RS wrote it back in its own stream (a later step): no
-             * untile here, the storage is the newer copy */
-            e.state = State::StorageNewer;
             continue;
         }
         let Key { w, h, pitch, bpp, .. } = e.key;
@@ -1319,20 +1370,164 @@ mod tests {
     }
 
     #[test]
-    fn retire_does_not_untile_a_4_byte_entry() {
+    fn retire_untiles_a_4_byte_entry_unless_the_rs_writes_it_back() {
         let _rig = Rig::new();
         let mut buf = std::vec![0x11u8; 16 * 4 * 4];
         let t = target(&mut buf, 0x4300_0000, (16, 4), 64, 4);
         assert_eq!(prepare_targets(&[t], || panic!("no finish")), 0);
         let b = bind_targets(&[t], 8).expect("bound")[0];
         assert_eq!(b.stride, 64);
+        /* in-step: the RS wrote it back in the stream that rendered it */
         // SAFETY: the shadow holds 16 * 4 * 4 bytes.
         unsafe { core::ptr::write_bytes(b.gpu as *mut u8, 0xcc, 16 * 4 * 4) };
+        assert!(mark_in_step(t.gpu));
         let untiled = counts().1;
         retire(|_| false);
         assert!(buf.iter().all(|&x| x == 0x11), "the storage is left as the RS stream wrote it");
         assert_eq!(counts().1, untiled);
+        /* rendered beside a 64-bit target: the CPU brings it back */
+        assert!(mark_storage_newer(t.gpu));
+        assert_eq!(prepare_targets(&[t], || panic!("no finish")), 0);
+        bind_targets(&[t], 9).expect("bound");
+        // SAFETY: as above.
+        unsafe { core::ptr::write_bytes(b.gpu as *mut u8, 0xcc, 16 * 4 * 4) };
+        retire(|_| false);
+        assert!(buf.iter().all(|&x| x == 0xcc), "untiled into the storage");
+        assert_eq!(counts().1, untiled + 16 * 4 * 4);
         assert_eq!(state_of(t.gpu), Some(State::StorageNewer));
+    }
+
+    /// Byte `i` of pixel (x, y) of target `k`, generation `g`: no two alike
+    /// nearby.
+    fn mixed_byte(k: usize, x: u32, y: u32, i: u32, g: u8) -> u8 {
+        (x * 7 + y * 31 + i * 3) as u8 ^ (k as u8 * 0x41) ^ g
+    }
+
+    #[test]
+    fn a_64_bit_target_beside_1_2_and_4_byte_ones_round_trips_every_byte() {
+        /* 17x13: nothing tile-aligned, every shadow padded to 32x16; the
+         * storages' rows are wider than their pixels */
+        let _rig = Rig::new();
+        let (w, h) = (17u32, 13u32);
+        let bpps = [8u32, 1, 4, 2];
+        let pitch = |bpp: u32| (w + 3) * bpp;
+        let image = |k: usize, g: u8| {
+            let bpp = bpps[k];
+            let mut v = std::vec![0xeeu8; (pitch(bpp) * h) as usize];
+            for y in 0..h {
+                for x in 0..w {
+                    for i in 0..bpp {
+                        v[(y * pitch(bpp) + x * bpp + i) as usize] = mixed_byte(k, x, y, i, g);
+                    }
+                }
+            }
+            v
+        };
+        let mut bufs: std::vec::Vec<_> = (0..4).map(|k| image(k, 1)).collect();
+        let targets: std::vec::Vec<Target> = bufs
+            .iter_mut()
+            .enumerate()
+            .map(|(k, b)| target(b, 0x4800_0000 + 0x10_0000 * k as u64, (w, h), pitch(bpps[k]), bpps[k]))
+            .collect();
+        assert!(wanted_targets(&targets, true));
+        assert!(wanted_targets(&[targets[1], targets[0], targets[2]], true), "the 64-bit one in any place");
+        assert!(!wanted_targets(&targets[1..], true), "no 64-bit target: linear");
+        assert_eq!(single_buffer_of(&targets), 3, "a 16-bit-or-narrower target beside it");
+        assert_eq!(single_buffer_of(&[targets[0], targets[2]]), 2);
+
+        let (tiled0, untiled0) = counts();
+        assert_eq!(prepare_targets(&targets, || panic!("no finish")), 0);
+        let bound = bind_targets(&targets, 4).expect("one shadow a target");
+        let pixels: u64 = bpps.iter().map(|&b| u64::from(w * h * b)).sum();
+        assert_eq!(counts(), (tiled0 + pixels, untiled0));
+        for (k, b) in bound.iter().enumerate() {
+            let bpp = bpps[k];
+            assert_eq!(b.gpu % BASE_ALIGN as u64, 0);
+            assert_eq!(b.stride, 32 * bpp, "target {k}: a row of the padded width in its own pixels");
+            let shadow = shadow_at(b.gpu, (32 * 16 * bpp) as usize);
+            for (x, y) in [(0u32, 0u32), (3, 3), (4, 0), (0, 4), (16, 12), (9, 7)] {
+                for i in 0..bpp {
+                    let at = tiled_offset_bpp(x, y, 32, bpp) + i as usize;
+                    assert_eq!(shadow[at], mixed_byte(k, x, y, i, 1), "target {k} ({x},{y}) byte {i} tiled in");
+                }
+            }
+        }
+        /* the GPU renders generation 2 into every shadow; the storages are
+         * wiped, so only the write-back restores them */
+        for (k, b) in bound.iter().enumerate() {
+            let bpp = bpps[k];
+            for y in 0..h {
+                for x in 0..w {
+                    for i in 0..bpp {
+                        let at = tiled_offset_bpp(x, y, 32, bpp) + i as usize;
+                        // SAFETY: inside the shadow of 32 * 16 * bpp bytes.
+                        unsafe { *(b.gpu as *mut u8).add(at) = mixed_byte(k, x, y, i, 2) };
+                    }
+                }
+            }
+        }
+        for t in &targets {
+            // SAFETY: the test's own buffer of `pitch * h` bytes.
+            unsafe { core::ptr::write_bytes(t.cpu, 0xee, (t.pitch * h) as usize) };
+        }
+        retire(|k| k == 4);
+        assert_eq!(counts().1, untiled0, "the kick is pending");
+        retire(|_| false);
+        assert_eq!(counts(), (tiled0 + pixels, untiled0 + pixels));
+        drop(targets);
+        for (k, b) in bufs.iter().enumerate() {
+            assert_eq!(*b, image(k, 2), "target {k}: every pixel back, the row padding untouched");
+        }
+    }
+
+    #[test]
+    fn two_targets_that_are_one_storage_take_no_shadows() {
+        let mut a = std::vec![0u8; 4 * 4 * 8];
+        let mut b = std::vec![0u8; 4 * 4 * 4];
+        let wide = target(&mut a, 0x4900_0000, (4, 4), 32, 8);
+        let narrow = target(&mut b, 0x4910_0000, (4, 4), 16, 4);
+        assert!(wanted_targets(&[wide, narrow], true));
+        assert!(!wanted_targets(&[wide, narrow, wide], true));
+        assert!(!wanted_targets(&[wide, narrow, Target { gpu: wide.gpu, ..narrow }], true));
+    }
+
+    #[test]
+    fn a_narrow_shadow_that_is_the_newer_copy_is_named_until_it_retires() {
+        let _rig = Rig::new();
+        let mut a = std::vec![0u8; 4 * 4 * 8];
+        let mut b = std::vec![0u8; 4 * 4];
+        let wide = target(&mut a, 0x4a00_0000, (4, 4), 32, 8);
+        let narrow = target(&mut b, 0x4a10_0000, (4, 4), 4, 1);
+        assert!(!narrow_newer(&[]));
+        assert_eq!(prepare_targets(&[wide, narrow], || panic!("no finish")), 0);
+        assert!(!narrow_newer(&[]), "prepared, not rendered into");
+        bind_targets(&[wide, narrow], 3).expect("bound");
+        assert!(narrow_newer(&[]), "a draw elsewhere must let the kick complete first");
+        assert!(narrow_newer(&[wide]), "the 64-bit target alone too: its neighbour is not this draw's");
+        assert!(!narrow_newer(&[wide, narrow]), "the same draw again renders into the shadow");
+        assert!(!narrow_newer(&[narrow, wide]));
+        retire(|_| false);
+        assert!(!narrow_newer(&[]));
+        /* a 64-bit shadow never counts: its readers ask first */
+        bind_targets(&[wide], 4).expect("bound");
+        assert!(!narrow_newer(&[]));
+    }
+
+    #[test]
+    fn a_narrow_storage_about_to_be_tiled_in_is_named() {
+        let _rig = Rig::new();
+        let mut a = std::vec![0u8; 4 * 4 * 8];
+        let mut b = std::vec![0u8; 4 * 4 * 2];
+        let wide = target(&mut a, 0x4b00_0000, (4, 4), 32, 8);
+        let narrow = target(&mut b, 0x4b10_0000, (4, 4), 8, 2);
+        assert!(!narrow_due(&[wide]), "a 64-bit storage is only ever written through its shadow");
+        assert!(narrow_due(&[wide, narrow]), "no shadow yet");
+        assert_eq!(prepare_targets(&[wide, narrow], || panic!("no finish")), 0);
+        assert!(narrow_due(&[wide, narrow]), "prepared but not rendered: the storage is still the newer copy");
+        bind_targets(&[wide, narrow], 3).expect("bound");
+        assert!(!narrow_due(&[wide, narrow]), "the shadow is the newer copy: nothing is tiled in");
+        retire(|_| false);
+        assert!(narrow_due(&[wide, narrow]), "written back: the next draw tiles in again");
     }
 
     #[test]
