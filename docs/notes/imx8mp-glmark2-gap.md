@@ -1,42 +1,44 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# i.MX8MP glmark2: why terrain reads 250 ms and shadow/refract 500 ms a frame on the board against 1 to 2 ms of host CPU
+# i.MX8MP glmark2: why terrain, shadow and refract are slow on the board against a small host CPU time
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e95169`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 A desk study (2026-10-21, main `41e95169`; line numbers are that commit's).
 Nothing ran on a board and no code changed. Every millisecond below is an
-**estimate from the repository's own numbers**, not a board reading: the
-i.MX8MP has no console and its per-scene record has no GPU or CPU split for
-these three scenes (section "What the record can and cannot show").
+**estimate from a model built on the repository's own numbers**, not a board
+reading. Board frame times are not quoted in this note (owner rule of
+2026-12-06); the board column points to the records. The i.MX8MP has no
+console and its per-scene record has no GPU or CPU split for these three
+scenes (section "What the record can and cannot show").
 
 ## The facts
 
-| scene | board, main `a917d123` (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP row; `docs/notes/imx8mp-glmark2-cpu.md`, "On the board, after the GC mipmap offer") | what that FPS can mean | host CPU in GL calls (`tools/hostharness/glmark2/FINDINGS-gc-allscenes.md`) |
-|---|---|---|---|
-| terrain | 250 ms, 4 FPS | 200 to 250 ms | 0.9 ms (8 draws 0.22, 5 mipmaps 0.05) |
-| shadow | 500 ms, 2 FPS | 333 to 500 ms | 2.6 ms (`glDrawArrays` 2.35, 3 calls) |
-| refract | 500 ms, 2 FPS | 333 to 500 ms | 2.5 ms (`glDrawArrays` 2.2, 2 calls) |
+| scene | board frame time (records, by path) | host CPU in GL calls (`tools/hostharness/glmark2/FINDINGS-gc-allscenes.md`) |
+|---|---|---|
+| terrain | the i.MX8MP glmark2 slices under `tools/cts/log/` (`*-imx8mp-*`); `docs/notes/imx8mp-glmark2-cpu.md` | 0.9 ms (8 draws 0.22, 5 mipmaps 0.05) |
+| shadow | same | 2.6 ms (`glDrawArrays` 2.35, 3 calls) |
+| refract | same | 2.5 ms (`glDrawArrays` 2.2, 2 calls) |
 
-"ms a frame" there is 1000 / the integer FPS, so the true figure is up to one
-FPS step *faster* (`unsigned(frames / elapsed)`, `imx8mp-frame-floor.md`
-"What is known"). The GC mipmap offer moved no scene (sum of all 33 scenes
-1932.65 -> 1934.56 ms).
+The board's ms a frame is 1000 / the integer FPS, so a record's figure can be
+up to one FPS step *slower* than the true frame time
+(`unsigned(frames / elapsed)`, `imx8mp-frame-floor.md` "What is known"). The
+GC mipmap offer moved no scene on the board.
 
 ## The short answer
 
-The gap is not 4 to 10 times; it is about 100 to 250 times for the one loop
-that matters, and that is what `imx8mp-glmark2-cpu.md` assumed away.
+The gap between the host's CPU time and the board is far larger than the
+4 to 10 times assumed; for the one loop that matters the model puts it at
+about 100 to 250 times, and that is what `imx8mp-glmark2-cpu.md` assumed away.
 
 1. **The "4 times the host" factor does not hold for memory-bound loops.**
    The carve-out is mapped Normal non-cacheable (`driver/src/vivante/gc_render.c:68-92`,
    `K_MEM_ARM_NORMAL_NC`). An A53 load from it costs one memory round trip
    whatever its width. The board has one calibration: the 1.92 MB window copy
-   in `board_show` takes 12.3 to 12.9 ms (`imx8mp-frame-floor.md`, "Step 3
-   result": frame minus GPU busy is 12.9 ms for `clear` and 12.3 ms for
-   `build`), where the host does the same copy in about 0.1 to 0.2 ms: 60 to
-   100 times. With 16-byte loads that is about 120 000 loads in about 12 ms,
-   roughly 100 ns a load.
+   in `board_show` (record: `imx8mp-frame-floor.md`, "Step 3 result"), which
+   the model takes at about 12 ms, where the host does the same copy in about
+   0.1 to 0.2 ms: 60 to 100 times. With 16-byte loads that is about 120 000
+   loads in about 12 ms, roughly 100 ns a load (a model figure).
 2. **shadow and refract each resolve a 1600 x 1200 depth texture on the CPU
    every frame**: 1.92 M texels, 7.68 MB read from non-cacheable memory and
    7.68 MB written (FINDINGS-gc-allscenes.md, "Where shadow's and refract's
@@ -46,29 +48,29 @@ that matters, and that is what `imx8mp-glmark2-cpu.md` assumed away.
 3. **terrain has no such loop.** Its board time is GPU pixel work plus the CPU
    waiting on the GPU in 1 ms sleeps, about 45 kicks a frame since the GPU
    mipmap offer, through a ring of 4 stream slots.
-4. **Even these estimates reach only 250 to 300 ms for shadow and refract**
-   against 333 to 500. The remainder is not explained by anything this
+4. **Even these estimates reach only 250 to 300 ms for shadow and refract**,
+   short of the board records. The remainder is not explained by anything this
    repository holds; it is the board measurement's job.
 
 ## Ranked explanations
 
-Estimates are per frame, board, from repository facts. "Basis" says which.
-None is measured on a board.
+Estimates are per frame, board, from a model of repository facts. "Basis" says which.
+None is a board reading.
 
-### terrain (200 to 250 ms)
+### terrain
 
 | rank | hypothesis | estimate | basis, with code | verdict |
 |---|---|---|---|---|
-| 1 | **GPU-bound: pixels x passes** at 800 x 600, linear targets, no early depth | 50 to 120 ms | Passes a frame: height map and normal map (256 x 256), terrain target 800 x 600, bloom_h and bloom_v 256 x 256, tilt_h 800 x 600, the window; about 2 to 3 M shaded pixels, plus the 43 mip levels. Every covered pixel is shaded before the depth test (`imx8mp-frame-floor.md` candidate 2: linear colour target, `src/vivante/backend.rs:1584-1590` in that note's tree). Measured on this GPU: 3.9 ns a pixel with 1-instruction shaders, about 22 ns a pixel for gc_slint's real shaders (47.4 ms for about 2.15 M pixels, `381b0f09e:tools/cts/RESULTS.md:15802-15816`). Terrain's shaders (bump-mapped lighting, 9-tap blur, tilt-shift) are heavier: 20 to 40 ns a pixel assumed. | likely the biggest term; unmeasured |
+| 1 | **GPU-bound: pixels x passes** at 800 x 600, linear targets, no early depth | 50 to 120 ms | Passes a frame: height map and normal map (256 x 256), terrain target 800 x 600, bloom_h and bloom_v 256 x 256, tilt_h 800 x 600, the window; about 2 to 3 M shaded pixels, plus the 43 mip levels. Every covered pixel is shaded before the depth test (`imx8mp-frame-floor.md` candidate 2: linear colour target, `src/vivante/backend.rs:1584-1590` in that note's tree). Recorded on this GPU (gc_slint, `tools/cts/log/`): 3.9 ns a pixel with 1-instruction shaders, about 22 ns a pixel for gc_slint's real shaders. Terrain's shaders (bump-mapped lighting, 9-tap blur, tilt-shift) are heavier: 20 to 40 ns a pixel assumed. | likely the biggest term; unmeasured |
 | 2 | **The CPU waits for the GPU once per mipmap kick, in 1 ms sleeps** | 25 to 55 ms | `record_level` draws every level into its own target, so every level above 0 is a kick (`src/vivante/mipmap.rs:120-215`, pinned by `tests/gc_mipmap_gpu.rs`: "one kick per level"): terrain 3 x 9 + 2 x 8 = 43 kicks a frame plus about 8 of its own. The stream ring has `GC_FRAMES = 4` slots (`src/vivante/backend.rs:74`); `frame_open` waits for the slot's fence before reusing it (`:1979-1989`), the wait is `wait_fence` -> `z_wait` -> `gc_render_wait`, which polls and does `k_sleep(K_MSEC(1))` (`driver/src/vivante/gc_render.c:968-969`; 1.0 to 1.1 ms with the 10 000 Hz tick, `imx8mp-frame-floor.md` candidate 3). A level's GPU time is under 1 ms, so a wait that is not done at its first poll costs a whole millisecond: 25 to 50 waits. `gc_generate_mipmap` also ends with `gc_flush()` per chain (`mipmap.rs:274`). The host has neither the ring wait nor the sleep. | real if the GPU is the slower side; sets a floor of about 1 ms a kick |
-| 3 | **Cache maintenance and non-cacheable CPU passes** | 15 to 30 ms | The tiled copies of the 256 x 256 height and normal maps are rebuilt every frame and are legitimate (`docs/notes/gc-terrain-tiled-copy.md`): 2 x 256 KB read and written at the window copy's rate (about 150 MB/s) is 3 to 4 ms, plus the zero fill and `cache_invd` / `cache_flush` of each (`refresh`); `frame_submit` cleans stream and arena (`backend.rs:2060-2066`); the window copy in `board_show` is 12.5 ms (measured, any scene). | smaller than 1 and 2; the window copy is certain |
+| 3 | **Cache maintenance and non-cacheable CPU passes** | 15 to 30 ms | The tiled copies of the 256 x 256 height and normal maps are rebuilt every frame and are legitimate (`docs/notes/gc-terrain-tiled-copy.md`): 2 x 256 KB read and written at the window copy's rate (about 150 MB/s) is 3 to 4 ms, plus the zero fill and `cache_invd` / `cache_flush` of each (`refresh`); `frame_submit` cleans stream and arena (`backend.rs:2060-2066`); the window copy in `board_show` is about 12.5 ms in the model (any scene). | smaller than 1 and 2; the window copy is the one calibrated term |
 | 4 | **The CPU mipmap fallback is still taken on the board** | 0 if the GPU path runs; about 120 ms if it did | The host proves the offer is reached (28 of 28 calls, `gc-mipmap-cpu-cases.md`, `gc_backend_mip_chains` counted no refusal), but the board image's page record carries no `gc_backend_mip_chains` and no refusal counter (`imx8mp-glmark2-cpu.md`, "On the board", last paragraph). The CPU box filter on the board: terrain's three 800 x 600 chains read and write about 2.6 MB each from non-cacheable memory (17 ms each at the copy's rate) plus the arithmetic. Pointer against it taking the CPU path: the offer would then change nothing only if the GPU path costs the same as the CPU path (rank 2 plus rank 1's extra levels), which is possible but is the coincidence the record cannot rule out. | low probability, high impact: the swing factor, settled by one counter |
-| 5 | **Integer-FPS quantisation** | at most x1.25 (terrain) | 4 FPS is 200 to 250 ms, so 250 ms is the top of its bin. | explains a quarter at most |
+| 5 | **Integer-FPS quantisation** | at most x1.25 (terrain) | A record's integer FPS covers a bin of frame times. | explains a quarter at most |
 
-The sum of ranks 1 to 3 is 90 to 205 ms against 200 to 250: the repository's
-numbers just reach the observation at their upper ends.
+The model's sum of ranks 1 to 3 is 90 to 205 ms: against the board records it
+reaches them only at its upper end.
 
-### shadow and refract (333 to 500 ms)
+### shadow and refract
 
 | rank | hypothesis | shadow | refract | basis, with code | verdict |
 |---|---|---|---|---|---|
@@ -76,13 +78,13 @@ numbers just reach the observation at their upper ends.
 | 2 | **GPU-bound: depth pass at twice the canvas** | 20 to 50 ms | 40 to 90 ms | Both scenes render depth into a 1600 x 1200 target (FINDINGS-gc-allscenes.md; `width_ = canvas_.width() * 2`): the clear is a full-screen quad of 1.92 M pixels (`backend.rs` `emit_clear`, no tile-status fast clear), at 3.9 ns a pixel 7.5 ms, plus the model, then the 800 x 600 pass sampling the result. Refract adds a 1600 x 1200 colour target and its 11-level GPU chain (10 kicks), and a refraction pass. | second term |
 | 3 | **CPU and GPU in series, not overlapped** | included in 1 and 2 | included | `resolve_depth` does `flush()` then `finish()` (`texture.rs:706`) and `gc_finish` waits for all 4 slots (`backend.rs:2905-2920`): the CPU idles while the depth pass runs, then the GPU idles while the CPU resolves, then the main pass runs. The frame is the sum, not the maximum (`imx8mp-glmark2-cpu.md` item 2 names the wait). Waits poll at 1 ms steps (`gc_render.c:968`). | removes the overlap that rank 2's time could otherwise hide behind; 1 to 3 ms of polling |
 | 4 | **Cache maintenance on non-cacheable memory** | 5 to 25 ms | same | Two range operations of 7.7 MB each per frame (`ds_cache.rs:513`, `texture.rs:724`), about 245 000 64-byte lines by virtual address; A53 `dc ivac` / `dc civac` of a line not in the cache is tens of ns. On a non-cacheable mapping both are pure cost: there is nothing to invalidate or clean (`gc_render.c:68-79` says so for the alias problem). | small, easy to remove |
-| 5 | **Present copy and one-off costs** | 12.5 ms + 5 ms | 12.5 + 10 ms | The window copy (measured, above). First-frame costs inside the timed 20 to 40 frames: refract's NPOT chain growth took 25 ms on the host (`gc-mipmap-cpu-cases.md`, last section) and is a non-cacheable copy of 7.7 MB on the board; at 2 FPS a one-second one-off is 25 to 50 ms a frame. | small |
-| 6 | **CPU mipmap fallback still taken** (refract only: 1 chain, 1600 x 1200) | 0 | 0, or about 300 ms if taken | The box filter reads 7.7 MB and writes 2.6 MB non-cacheable, 67 ms at the copy's rate, plus about 45 to 52 ms of arithmetic on the host scaled for an A53. Refract's board time before the offer is the same 500 ms, so a fallback of that size would have to be replaced by an equal cost (10 kicks, rank 2). Settled by the same counter as terrain's rank 4. | low probability, high impact |
-| 7 | **Integer-FPS quantisation** | x1.5 at most | x1.5 | 2 FPS is 333 to 500 ms. | the true figure may be a third lower than 500 |
+| 5 | **Present copy and one-off costs** | 12.5 ms + 5 ms | 12.5 + 10 ms | The window copy (modelled, above). First-frame costs inside the timed 20 to 40 frames: refract's NPOT chain growth took 25 ms on the host (`gc-mipmap-cpu-cases.md`, last section) and is a non-cacheable copy of 7.7 MB on the board; at a frame time of about a second a one-second one-off is a few per cent of a frame. | small |
+| 6 | **CPU mipmap fallback still taken** (refract only: 1 chain, 1600 x 1200) | 0 | 0, or about 300 ms if taken | The box filter reads 7.7 MB and writes 2.6 MB non-cacheable, 67 ms at the copy's rate, plus about 45 to 52 ms of arithmetic on the host scaled for an A53. Refract's board record before the offer is the same as after, so a fallback of that size would have to be replaced by an equal cost (10 kicks, rank 2). Settled by the same counter as terrain's rank 4. | low probability, high impact |
+| 7 | **Integer-FPS quantisation** | x1.5 at most | x1.5 | A 2 FPS record covers a bin of frame times (1000/FPS up to 1000/(FPS-1)). | the true figure may be a third lower than the bin's top |
 
-Sum of ranks 1 to 5: shadow about 100 to 290 ms, refract about 130 to 330 ms,
-against 333 to 500. The upper ends touch the lower bound of the observation;
-the lower ends are far from it. The most probable reading is the upper end of
+Model sum of ranks 1 to 5: shadow about 100 to 290 ms, refract about 130 to
+330 ms. The upper ends touch the lower bound of the board records' bin; the
+lower ends are far from it. The most probable reading is the upper end of
 rank 1 (one load per texel at 100 to 150 ns) plus rank 2, with quantisation
 putting the real figure in the lower half of the bin. That is a reading, not
 a result, and the board record below decides it.
@@ -90,7 +92,7 @@ a result, and the board record below decides it.
 ### What is ruled out
 
 - **Frame floor (VSYNC).** It rounds a frame up to a multiple of 17.0 ms; at
-  200 to 500 ms it is a 3 to 8 % effect (`imx8mp-frame-floor.md`).
+  frames of hundreds of ms it is a few per cent (`imx8mp-frame-floor.md`).
 - **The 1 ms poll as the main cost.** It matters only per wait (rank 2 of
   terrain) and sets a floor; shadow has a handful of waits a frame.
 - **A bad host figure.** The host numbers are right for what they measure
@@ -102,7 +104,7 @@ The i.MX8MP's per-scene record is the GM F page (fps per scene, integer) and
 the PERF pages (`imx8mp-frame-floor.md`, "The frame-breakdown record"; code
 `driver/samples/zephyr/glmark2/src/main.cpp`, `gm_perf_page.h`). **The PERF
 pages saturate every value at 0xffff** (`gm_perf_page.h:14-15, 73`). Times are
-microseconds, so 65.5 ms is the ceiling. At 250 to 500 ms a frame these
+microseconds, so 65.5 ms is the ceiling. At frame times of hundreds of ms these
 saturate and read `ffff`:
 
 - page 0 v1 frame, v2 gl, v3 swap, v4 show (a show is about 0 here), v5
@@ -198,8 +200,8 @@ board session measures.
    non-cacheable. Host proof: `tests/gc_depth_resolve.rs` (bit-exact against
    the f64 formula; extend it with the row-buffer path) and an access-width
    count in a stand-in of the OSAL (loads of 16 bytes or more, not one per
-   texel). Board: measures the gain; expected 100 to 150 ms a frame on each
-   of shadow and refract if rank 1 is as estimated. Complements
+   texel). Board: measures the gain; an estimate of 100 to 150 ms a frame on each
+   of shadow and refract if rank 1 is as modelled. Complements
    `gc-unorm24-fix` (the arithmetic, in review) and does not depend on it.
 3. **The mipmap chain in one kick** (terrain rank 2, refract rank 6's
    replacement cost). `src/vivante/mipmap.rs` `record_level` / `gc_generate_mipmap`
@@ -242,7 +244,7 @@ time, for the measurement.
 ## What this study does not show
 
 - No number here is a board reading. The 100 ns a non-cacheable load is the
-  window copy's calibration (12.5 ms for about 120 000 16-byte loads), not a
+  window copy's calibration (about 12.5 ms for about 120 000 16-byte loads, modelled), not a
   measurement of the resolve loop; whether the loop's loads are 4 or 16
   bytes wide is not known (not read from the compiled object).
 - Terrain's GPU time is an estimate from 22 ns a pixel (gc_slint) and a guess
