@@ -357,6 +357,8 @@
 #                    for a single copy)
 #   MP2_BACKUP_DIR   where install keeps the pristine environment image
 #   RUN_BOUND, RETURN_BOUND  seconds to the image's end and to Linux after it
+#                    (defaults 120 and 180); a 33-scene glmark2 run passes
+#                    RUN_BOUND=960 (see below)
 #   WDOG_BOUND       with --expect-watchdog: seconds from the reboot to Linux
 #                    back (default 120)
 #   MP2_HOLD_S       opt-in, unset = no hold (output unchanged): seconds to
