@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Cause-family rules for the NanoPC-T6 (RK3588, Mali-G610, back end gpu-mali) dEQP-GLES2
+# not-pass cases (read by python3 -I tools/cts/slices.py families --board t6 --set gles2
+# --mustpass tools/cts/gles2-mustpass.txt --rules <this file>). One rule per line, tab separated:
+#   <family-id> TAB <comma-separated case globs> [TAB <message regex> [TAB <fixing commit>]]
+# Globs (fnmatch) match the full case name, the regex (re.search) the first board message of the
+# row; the first matching line wins, so specific rules come first. A regex is unanchored on the
+# right: on the board the message reads 'Valhall: <text> is not lowered yet'. The rules are
+# triage (causes), never counts. A family id in capitals is the MaliError refusal of
+# src/shaderc/online/mali/mod.rs (docs/notes/mali-deqp-families.md, mali-remaining-families.md);
+# the lower-case ids are dEQP's own words, which the old records keep instead of the refusal text:
+#   ns-allowed-*  a NotSupported dEQP raises for a capability ES 2.0 does not require.
+#   ns-*          a NotSupported dEQP raises when the shader does not compile or loops are
+#                 refused: a Mali gap, the same cause as the refusal families.
+# TEX_VERTEX is the host's name for the texture-look-up refusal; its text is also MaliError::TexKind's.
+#   *-text-missing a compile or link failure whose Valhall text the record lacks; the host
+#                 refusal of the case (tools/mali/deqp-host-measure.sh) names the family.
+#   render-failure a Fail with no refusal: the shader compiled and the picture or the query is wrong.
+# The result-level families (CONSOLE_LOST, TIMEOUT, CRASH) match words of the row's message; the
+# rule syntax cannot read a status, so a row the runner wrote with another text is unclassified
+# until a rule names its words.
+#
+#
+# ---- the 31 refusal families measured on the host (750dec0b9); the board message reads 'Valhall: <text> is not lowered yet' ----
+ARITH_OPFORM	dEQP-GLES2.*	a fragment shader operand of a form or in a place no reference draws
+ARITH_CHAIN	dEQP-GLES2.*	three or more additions or multiplications in a chain
+FRAGCOLOR_LANE	dEQP-GLES2.*	a gl_FragColor lane other than the varying.s own lane or a constant
+CONST_FOLD	dEQP-GLES2.*	a constant product in a shape Mesa.s algebraic rules move or fold
+FMA	dEQP-GLES2.*	a fused multiply-add other than
+UNITYPE	dEQP-GLES2.*	uniform other than a float, vec2|a mediump fragment shader uniform other than
+TEX_VERTEX	dEQP-GLES2.*	a texture look-up other than texture2D|a vertex shader texture look-up other than
+CF_UNDEF_VARYING	dEQP-GLES2.*	control flow in a fragment shader that only a never-written varying.s undef removes
+CONTROL_FLOW	dEQP-GLES2.*	control flow \(if, a loop, a return before the end
+FSLOOP_KEPT	dEQP-GLES2.*	a loop Mesa keeps \(a run-time bound\) in a mediump fragment shader
+FRAGCOORD_FP16	dEQP-GLES2.*	fp16 arithmetic on gl_FragCoord
+MIXPREC	dEQP-GLES2.*	a fragment shader that mixes highp and mediump or lowp
+VSLOOP	dEQP-GLES2.*	a loop in a vertex shader
+COLOUR_TOO_LARGE	dEQP-GLES2.*	a fragment colour of more than \d+ vectorised operations
+TEX_COORD	dEQP-GLES2.*	a texture coordinate other than a vec2 varying read whole
+CONST_FP16	dEQP-GLES2.*	a constant fp16 does not hold
+ATTR_FOLD	dEQP-GLES2.*	a vertex shader whose attribute numbering waits for a fold
+VARYLINK	dEQP-GLES2.*	two varying lanes of equal value
+CUBE_SAMPLER_ARRAY	dEQP-GLES2.*	a cube map look-up through a sampler array element other than the first
+FSLOOP_BREAK	dEQP-GLES2.*	a break or continue behind a run-time condition in a loop a mediump fragment shader unrolls
+NEGZERO	dEQP-GLES2.*	a -0\.0 that a comparison reads through a variable
+FAU_UNIFORM	dEQP-GLES2.*	a uniform past the FAU.s \d+ words
+VARYUNIFORM	dEQP-GLES2.*	a varying lane computed from no attribute
+FSLOOP_UNROLL	dEQP-GLES2.*	a loop past Mesa.s unroll limits or with two run-time breaks
+LINK_OFFSETS	dEQP-GLES2.*	a Mali link whose stages place a varying at different offsets
+DISCARD_FORM	dEQP-GLES2.*	a discard other than a highp fragment shader.s
+PRECISION_UNKNOWN	dEQP-GLES2.*	a value whose precision class the front end does not know
+ALG_REWRITE	dEQP-GLES2.*	a shape Mesa.s algebraic rules rewrite without a reference
+HIGHP_SAMPLER	dEQP-GLES2.*	a highp sampler \(Mesa keeps its look-up
+ARITH	dEQP-GLES2.*	arithmetic other than \+, -, \*
+INTVAL	dEQP-GLES2.*	an integer or boolean value
+#
+# ---- the other MaliError texts (src/shaderc/online/mali/mod.rs), so a case with an older text is classified too ----
+BLEND_VARIANT	dEQP-GLES2.*	a Mali blend shader variant
+UNIFORM_ARRAY	dEQP-GLES2.*	a uniform array is not lowered
+UNIFORM_INDEXED	dEQP-GLES2.*	a uniform read at a run-time index
+UNIFORM_PRECISION	dEQP-GLES2.*	a vertex shader uniform that is not highp
+UBO_ROWS	dEQP-GLES2.*	a uniform block of more than
+CONST_NONFINITE	dEQP-GLES2.*	a constant operation on or to a value that is not a finite normal float
+INVARIANT	dEQP-GLES2.*	an invariant output
+TEX_COUNT	dEQP-GLES2.*	a fragment shader texture look-up beside another
+TEX_SHARED	dEQP-GLES2.*	a varying read both as a texture coordinate
+TEX_LANES	dEQP-GLES2.*	a texture result.s lanes other than its own pairs
+INDEXED_LOCAL	dEQP-GLES2.*	an indexed local variable
+SPECIAL_INPUT	dEQP-GLES2.*	a built-in input \(gl_FragCoord, gl_FrontFacing
+POSITION_UNWRITTEN	dEQP-GLES2.*	leaves gl_Position unwritten|a gl_Position lane left unwritten
+VARYING_LOCATION	dEQP-GLES2.*	a vertex shader varying at location 16
+VARYING_UNWRITTEN	dEQP-GLES2.*	a varying lane left unwritten
+ATTR_LOCATIONS	dEQP-GLES2.*	more than 16 locations
+PROGRAM_STAGE	dEQP-GLES2.*	a variant of a stage the shader NIR path|a stage of a shader NIR program linked with
+FRAG_OUTPUT	dEQP-GLES2.*	a fragment output other than gl_FragColor
+INT_COLOUR	dEQP-GLES2.*	an integer colour output
+NO_COLOUR	dEQP-GLES2.*	leaves gl_FragColor unwritten
+INTERPOLATION	dEQP-GLES2.*	a flat, centroid or noperspective varying
+COLOUR_PAIR	dEQP-GLES2.*	a colour pair of a constant then a varying lane|a colour pair of a varying lane and 0.0
+FS_VARYING_LOAD	dEQP-GLES2.*	a fragment varying load or conversion of a form no reference draws
+FAU_FULL	dEQP-GLES2.*	sysvals overflow the FAU
+SPILL	dEQP-GLES2.*	more than the split file.s 32 work registers
+TABLE_FULL	dEQP-GLES2.*	more than 256 local variables|more than 2048 IR values|more than 64 distinct immediates|1536-instruction table|1536 SSA values|more than 128 basic blocks
+IF_FORM	dEQP-GLES2.*	an if whose condition is not a comparison
+COMPARE_FORM	dEQP-GLES2.*	a comparison other than
+CONVERT_WIDEN	dEQP-GLES2.*	an integer-to-float conversion of a constant
+MOVED_TOO_LARGE	dEQP-GLES2.*	that Mesa.s link moves into the vertex shader
+BIR_LACKS_OP	dEQP-GLES2.*	V2U8_TO_V2U16
+RECORD_OVERFLOW	dEQP-GLES2.*	more than 65535 uniform rows|the scratch arena ran out
+DEFECT	dEQP-GLES2.*	Valhall back end defect
+MALI_REFUSAL_OTHER	dEQP-GLES2.*	Valhall: .* is not lowered yet
+#
+# ---- result-level causes (a row that wrote no refusal text: the console record's own words) ----
+CONSOLE_LOST	dEQP-GLES2.*	console lost|console-lost|noboot
+TIMEOUT	dEQP-GLES2.*	timed out|timeout|hang|hung
+CRASH	dEQP-GLES2.*	crash|segfault|SIGSEGV|GPU fault|MMU fault|kernel panic
+#
+# ---- dEQP's own words; old campaigns kept only these, not the refusal text (a compile or link failure is a Mali refusal whose text the record lacks) ----
+ns-allowed-multisample	dEQP-GLES2.*	No multisample buffers|multisampled_render_to_texture
+ns-allowed-extension	dEQP-GLES2.*	Required extension|No suitable compressed formats|Full GLSL ES
+ns-loop-not-supported	dEQP-GLES2.*	Loop type is not supported|Dynamic loops not supported
+ns-dynamic-indexing	dEQP-GLES2.*	Dynamic indexing not supported
+ns-shader-not-supported	dEQP-GLES2.*	Shader is not supported
+qw-projected-interpolation	dEQP-GLES2.*	projected coordinat
+link-refused-text-missing	dEQP-GLES2.*	failed to link|[Ll]ink failed|unable to compile
+compile-refused-text-missing	dEQP-GLES2.*	[Cc]ompile failed|[Ff]ailed to compile|compilation failed|could not build program
+gl-error	dEQP-GLES2.*	glGetError\(\) returned
+render-failure	dEQP-GLES2.*	Image comparison|verification failed|got invalid value|mismatch|Fail
