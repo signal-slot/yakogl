@@ -3,6 +3,7 @@
 # gc-int64-mrt-beside: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: GC7000UL 64-bit integer target beside another draw buffer (05769bf2, host-traced): RG32I R8I RGB8; the back end refuses the draw (-ENOTSUP), GL_INVALID_OPERATION at glDrawElements (es3fFragmentOutputTests.cpp:810): src/vivante/backend.rs:3197-3215, GC_INT_RT_64BPP :381-384, src/gl/draw.rs:650 at 05769bf2 (cause id gc-int64-mrt-beside of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
 # issue: none yet
+# Host, back end only: the commit that adds tests/gc_int64_mrt_mixed.rs draws a 64-bit integer target beside targets of other pixel sizes, every target in a tiled shadow of its own (src/vivante/wide_target.rs, backend.rs wide_targets_of; docs/notes/gc-int64-mixed-targets.md section 6). Not fixed yet: the GL core hands the back end a CPU view of attachment 0 only, so these draws are still refused until it hands one over for every attachment (same note, "Open on the host"). The cases stay listed until an X2 run of the fragment_out image after that records them.
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_int
 dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec2

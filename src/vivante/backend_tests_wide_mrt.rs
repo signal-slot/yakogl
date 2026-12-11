@@ -24,6 +24,13 @@
 //! kick completes. The GL core hands over a CPU view of attachment 0 only
 //! (`GlesDrawTarget` has no `cpu`), so these tests give the others through
 //! `test_views`; without one the draw keeps the linear path, as at 9bc82915.
+//!
+//! dEQP-GLES3 `fragment_out.random.*` and the 64-bit integer array cases
+//! (family `gc-int64-mrt-beside`, issue #24) draw a 64-bit integer target
+//! beside targets of other pixel sizes, RG32I + R8I + RGB8. The same path
+//! takes them: every target of the draw in a tiled shadow of its own pixel
+//! size, SINGLE_BUFFER 3 when one is 16 bits or narrower (Mesa's value), each
+//! written back into its own storage (docs/notes/gc-int64-mixed-targets.md).
 
 use super::*;
 use crate::vivante::backend::test_views;
@@ -101,8 +108,8 @@ fn single_buffer_of(s: &Stream) -> u32 {
 }
 
 /// Which draws take the multi-target shadow: two or more hardware targets,
-/// all of 8 bytes a pixel, each with a CPU view. One target, a narrower
-/// target beside them or a missing view keeps what it had.
+/// one at least of 8 bytes a pixel, each with a CPU view. One target or a
+/// missing view keeps what it had.
 #[test]
 fn several_64_bit_targets_with_cpu_views_take_one_shadow_each() {
     let rig = Rig::new();
@@ -127,8 +134,17 @@ fn several_64_bit_targets_with_cpu_views_take_one_shadow_each() {
 
     let mut mixed = d;
     mixed.targets[2].format = GLES_SURF_RGBA8888;
-    assert_eq!(wide_targets_of(&mixed, view), None, "a 32-bit target beside them keeps the linear path");
-    assert!(!wide_any(&mixed));
+    let w = wide_targets_of(&mixed, view).expect("a 32-bit target beside them is tiled with them");
+    assert_eq!((w.n, w.t[2].bpp, w.t[0].bpp), (3, 4, 8));
+    let mut narrow = d;
+    narrow.target_format = GLES_SURF_RGBA8888;
+    for t in &mut narrow.targets[..3] {
+        t.format = GLES_SURF_RGBA8888;
+    }
+    assert_eq!(wide_targets_of(&narrow, view), None, "no 64-bit target: the linear path");
+    let mut twice = d;
+    twice.targets[2].gpu = mems[1].gpu;
+    assert_eq!(wide_targets_of(&twice, view), None, "one storage in two slots");
 
     let no_view = |slot: u8| if slot == 2 { None } else { view(slot) };
     assert_eq!(wide_targets_of(&d, no_view), None, "attachment 2 has no CPU view");
@@ -250,5 +266,230 @@ fn without_cpu_views_several_64_bit_targets_keep_the_linear_path() {
     let (mut mems, d, _fs) = wide_mrt(&rig, 2, GLES_SURF_RGBA16UI, false);
     // SAFETY: `d` is a live draw for the length of the call.
     assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP);
+    free(&mut mems);
+}
+
+/* ---- a 64-bit integer target beside targets of other sizes ------------- */
+
+/// The family's draw: RG32I, R8I and RGB8 (stored as XRGB8888).
+const MIXED: [u8; 3] = [GLES_SURF_RG32I, GLES_SURF_R8I, GLES_SURF_XRGB8888];
+
+fn bpp_of(format: u8) -> usize {
+    gles_surf_bytes_per_pixel(format) as usize
+}
+
+/// Byte `i` of storage `k`.
+fn mixed_byte(k: usize, i: usize) -> u8 {
+    (i as u8).wrapping_mul(7) ^ (0x35 * (k as u8 + 1)) ^ ((i >> 8) as u8)
+}
+
+/// An 8x8 storage a format of `formats` (rows of 8 pixels), each filled with
+/// its own bytes, and a draw of one fragment output a target into them.
+/// `views`: attachments 1.. get a CPU view in `test_views`.
+fn mixed_mrt(rig: &Rig, formats: &[u8], views: bool) -> (Vec<OsalGpuMem>, GlesDraw, Box<ShcShader>) {
+    test_views::clear();
+    let n = formats.len();
+    let mut mems = Vec::new();
+    for (k, &f) in formats.iter().enumerate() {
+        let mut mem = OsalGpuMem::ZERO;
+        assert_eq!(osal::gpu_alloc(GC_HEAP_DATA, 64 * bpp_of(f), OSAL_MEM_DATA, &mut mem), 0);
+        assert!(!mem.cpu.is_null());
+        // SAFETY: the bytes just allocated with a CPU view.
+        let p = unsafe { core::slice::from_raw_parts_mut(mem.cpu as *mut u8, 64 * bpp_of(f)) };
+        for (i, b) in p.iter_mut().enumerate() {
+            *b = mixed_byte(k, i);
+        }
+        mems.push(mem);
+    }
+    let mut fs = Box::new(*rig.fs);
+    fs.viv.ps_color_out_reg = 3;
+    fs.viv.num_out = n as u8;
+    for k in 0..n {
+        fs.viv.out[k] = ShcVivIo { reg: 3 + k as u8, slot: 4 + k as u8, components: 4, interp: 0, name: [0; 32] };
+    }
+    let mut d = rig.draw(3);
+    (d.target_gpu, d.target_cpu, d.target_w, d.target_h) = (mems[0].gpu, mems[0].cpu, 8, 8);
+    d.target_format = formats[0];
+    d.viewport = [0, 0, 8, 8];
+    (d.ds_w, d.ds_h) = (8, 8);
+    d.num_targets = n as u8;
+    for (k, m) in mems.iter().enumerate() {
+        d.targets[k] = GlesDrawTarget { gpu: m.gpu, w: 8, h: 8, format: formats[k], out_shift: 0 };
+        if k > 0 && views {
+            test_views::set(m.gpu, m.cpu as *mut u8);
+        }
+    }
+    d.fs = &*fs;
+    (mems, d, fs)
+}
+
+fn bytes_of(mem: &OsalGpuMem, format: u8) -> Vec<u8> {
+    // SAFETY: the bytes `mixed_mrt` allocated.
+    unsafe { core::slice::from_raw_parts(mem.cpu as *const u8, 64 * bpp_of(format)) }.to_vec()
+}
+
+fn wipe(mem: &OsalGpuMem, format: u8) {
+    // SAFETY: the bytes `mixed_mrt` allocated.
+    unsafe { core::ptr::write_bytes(mem.cpu as *mut u8, 0, 64 * bpp_of(format)) };
+}
+
+/// Hardware target `rt`'s address and stride in the stream, and its PE
+/// format: RT0 in PE_PIPE_COLOR_ADDR, PE_COLOR_STRIDE and PE_COLOR_FORMAT's
+/// extended format, the others in the 8-RT bank.
+fn target_words(s: &Stream, rt: usize) -> (u64, u32, u32) {
+    if rt == 0 {
+        assert_eq!(s.reg(pe_pipe_color_addr(1)), s.reg(pe_pipe_color_addr(0)));
+        let f = s.reg(GC_PE_COLOR_FORMAT);
+        let fmt = if f & GC_PE_COLOR_FORMAT_FORMAT_MASK != 0 { (f >> 24) & 0x7f } else { f & 0xf };
+        (u64::from(s.reg(pe_pipe_color_addr(0))), s.reg(GC_PE_COLOR_STRIDE), fmt)
+    } else {
+        let cfg = s.reg(pe_rt_config_8(rt as u32));
+        assert_eq!(cfg, rt_config_stride(cfg & 0xffff) | rt_config_format((cfg >> 20) & 0x3f), "no other bit");
+        (u64::from(s.reg(pe_rt_addr_8_pipe(rt as u32, 0))), cfg & 0xffff, (cfg >> 20) & 0x3f)
+    }
+}
+
+/// The family's draw is accepted, in every order of its three targets, and
+/// the PE state names a page-aligned tiled shadow a target, never a storage:
+/// each stride a row of the 16-padded width in the target's own pixels, each
+/// in its own PE format, no SUPER_TILED bit, and SINGLE_BUFFER 3 (R8I is
+/// 16 bits or narrower).
+#[test]
+fn rg32i_beside_r8i_and_rgb8_is_drawn_into_one_tiled_shadow_each() {
+    for order in [[0usize, 1, 2], [1, 0, 2], [2, 1, 0]] {
+        let rig = Rig::new();
+        let formats = order.map(|i| MIXED[i]);
+        let (mut mems, d, _fs) = mixed_mrt(&rig, &formats, true);
+        let w = wide_targets(&d).expect("every target takes a shadow");
+        assert_eq!(w.n, 3);
+        // SAFETY: `d` is a live draw for the length of the call.
+        assert_eq!(unsafe { gc_draw(&d) }, 0, "accepted, not -ENOTSUP: {order:?}");
+        assert_eq!(gc_flush(), 0);
+        let s = rig.last_stream();
+        assert_eq!(single_buffer_of(&s), 3, "{order:?}");
+        let f = s.reg(GC_PE_COLOR_FORMAT);
+        assert_eq!(f & (GC_PE_COLOR_FORMAT_SUPER_TILED | GC_PE_COLOR_FORMAT_SUPER_TILED_NEW), 0);
+        let mut addrs = Vec::new();
+        for (rt, &format) in formats.iter().enumerate() {
+            let (addr, stride, fmt) = target_words(&s, rt);
+            assert_eq!(stride, 16 * bpp_of(format) as u32, "{order:?} RT{rt}: the padded row in its own pixels");
+            assert_eq!(fmt, pe_color_format(format).0, "{order:?} RT{rt}: its own PE format");
+            assert_eq!(addr & 0xfff, 0, "{order:?} RT{rt}: a page-aligned shadow");
+            assert!(mems.iter().all(|m| m.gpu != addr), "{order:?} RT{rt}: the PE never writes a linear storage");
+            addrs.push(addr);
+        }
+        addrs.sort_unstable();
+        addrs.dedup();
+        assert_eq!(addrs.len(), 3, "one shadow a target");
+        assert_eq!(gc_finish(), 0);
+        free(&mut mems);
+    }
+}
+
+/// Without a 16-bit-or-narrower target the draw keeps SINGLE_BUFFER 2, as
+/// the all-64-bit draws do: RGBA16UI beside RGBA8, and RGBA16F beside RGBA8
+/// (which was drawn linear, its 64-bit target's pixels misplaced).
+#[test]
+fn a_64_bit_target_beside_32_bit_ones_keeps_single_buffer_2() {
+    for formats in [[GLES_SURF_RGBA16UI, GLES_SURF_RGBA8888], [GLES_SURF_RGBA8888, GLES_SURF_RGBA16F]] {
+        let rig = Rig::new();
+        let (mut mems, d, _fs) = mixed_mrt(&rig, &formats, true);
+        let s = rig.submit(&d);
+        assert_eq!(single_buffer_of(&s), 2, "{formats:?}");
+        for (rt, &format) in formats.iter().enumerate() {
+            let (addr, stride, _) = target_words(&s, rt);
+            assert_eq!(stride, 16 * bpp_of(format) as u32);
+            assert!(addr & 0xfff == 0 && mems.iter().all(|m| m.gpu != addr));
+        }
+        assert_eq!(gc_finish(), 0);
+        free(&mut mems);
+    }
+}
+
+/// Tiling round-trips each target's bytes: every shadow is tiled from its
+/// storage before the draw and written back into it, and only it, when the
+/// kick completes. The storages are wiped in between, so only the
+/// write-back restores them (the rig's GPU draws nothing).
+#[test]
+fn mixed_targets_come_back_into_their_own_storages_byte_for_byte() {
+    let rig = Rig::new();
+    let (mut mems, d, _fs) = mixed_mrt(&rig, &MIXED, true);
+    let want: Vec<Vec<u8>> = mems.iter().zip(MIXED).map(|(m, f)| bytes_of(m, f)).collect();
+    let (tiled0, untiled0) = wt::counts();
+    rig.submit(&d);
+    for (m, f) in mems.iter().zip(MIXED) {
+        wipe(m, f);
+    }
+    assert_eq!(gc_finish(), 0);
+    for (k, (m, f)) in mems.iter().zip(MIXED).enumerate() {
+        assert_eq!(bytes_of(m, f), want[k], "target {k} written back into its own storage");
+    }
+    let bytes: u64 = MIXED.iter().map(|&f| 64 * bpp_of(f) as u64).sum();
+    let (tiled, untiled) = wt::counts();
+    assert_eq!((tiled - tiled0, untiled - untiled0), (bytes, bytes));
+    free(&mut mems);
+}
+
+/// A second draw into the same targets in the same kick renders into the
+/// same shadows without tiling in again; a draw that uses a narrower
+/// target's storage in place (here: renders into the RGB8 one alone, linear)
+/// first lets the kick complete, which writes the shadow back.
+#[test]
+fn a_draw_elsewhere_first_brings_a_narrow_target_back() {
+    let rig = Rig::new();
+    let (mut mems, d, _fs) = mixed_mrt(&rig, &MIXED, true);
+    let want = bytes_of(&mems[2], MIXED[2]);
+    let (tiled0, untiled0) = wt::counts();
+    // SAFETY: `d` is a live draw for the length of each call.
+    assert_eq!(unsafe { gc_draw(&d) }, 0);
+    // SAFETY: as above.
+    assert_eq!(unsafe { gc_draw(&d) }, 0);
+    let bytes: u64 = MIXED.iter().map(|&f| 64 * bpp_of(f) as u64).sum();
+    assert_eq!(wt::counts(), (tiled0 + bytes, untiled0), "tiled in once for both draws");
+    assert!(wt::narrow_newer(&[]));
+    wipe(&mems[2], MIXED[2]);
+
+    let mut alone = rig.draw(3);
+    (alone.target_gpu, alone.target_cpu, alone.target_w, alone.target_h) = (mems[2].gpu, mems[2].cpu, 8, 8);
+    alone.target_format = MIXED[2];
+    alone.targets[0] = GlesDrawTarget { gpu: mems[2].gpu, w: 8, h: 8, format: MIXED[2], out_shift: 0 };
+    alone.viewport = [0, 0, 8, 8];
+    (alone.ds_w, alone.ds_h) = (8, 8);
+    let kicks = rig.kicks();
+    // SAFETY: as above.
+    assert_eq!(unsafe { gc_draw(&alone) }, 0);
+    assert_eq!(rig.kicks(), kicks + 1, "the kick of the mixed draws was submitted and waited for");
+    assert_eq!(wt::counts().1, untiled0 + bytes, "every shadow written back");
+    assert_eq!(bytes_of(&mems[2], MIXED[2]), want, "before the linear draw is recorded");
+    assert!(!wt::narrow_newer(&[]));
+    let s = rig.submit(&alone);
+    assert_eq!(u64::from(s.reg(pe_pipe_color_addr(0))), mems[2].gpu, "linear, in place");
+    assert_eq!(single_buffer_of(&s), 1);
+    assert_eq!(gc_finish(), 0);
+    free(&mut mems);
+}
+
+/// What the shadows cannot serve stays refused by name: a target without a
+/// CPU view (what the GL core hands over for attachments 1.. today), and
+/// one storage in two slots.
+#[test]
+fn a_mixed_draw_the_shadows_cannot_serve_is_still_refused() {
+    let rig = Rig::new();
+    let (mut mems, d, _fs) = mixed_mrt(&rig, &MIXED, false);
+    assert_eq!(wide_targets(&d), None);
+    // SAFETY: `d` is a live draw for the length of the call.
+    assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "no CPU view of attachments 1..");
+    free(&mut mems);
+
+    let (mut mems, mut d, _fs) = mixed_mrt(&rig, &MIXED, true);
+    d.target_cpu = core::ptr::null_mut();
+    // SAFETY: as above.
+    assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "no CPU view of attachment 0");
+    free(&mut mems);
+
+    let (mut mems, mut d, _fs) = mixed_mrt(&rig, &[GLES_SURF_RG32I, GLES_SURF_RG32I, GLES_SURF_XRGB8888], true);
+    d.targets[1].gpu = mems[0].gpu;
+    // SAFETY: as above.
+    assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP, "one storage in two slots");
     free(&mut mems);
 }

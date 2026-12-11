@@ -388,8 +388,10 @@ pub fn pe_color_format(surf_format: u8) -> (u32, bool) {
 /// case 44, record `got 0x20000004 want 0x00c2073e`), so a single-target draw
 /// into one renders into a 4x4-tiled shadow (`wide_target.rs`, chosen by
 /// pixel size, not format) with PE_LOGIC_OP SINGLE_BUFFER(2). A draw with
-/// one of them beside other draw buffers would keep the linear path
-/// (`wide_target.rs`, "Not covered"), so `draw_one` refuses it.
+/// one of them beside other draw buffers, of any pixel size, renders every
+/// target into a shadow of its own ([`wide_targets_of`]); when the shadows
+/// cannot serve it, it would keep the linear path (`wide_target.rs`, "Not
+/// covered"), so `draw_one` refuses it.
 pub const GC_INTEGER_RT_FORMATS: u32 = {
     let all = (1u32 << (GLES_SURF_INT_LAST - GLES_SURF_INT_FIRST + 1)) - 1;
     all & !GC_INT_RT_128BPP
@@ -837,10 +839,10 @@ fn wide_target(gl: &GlesDraw) -> bool {
     super::wide_target::wanted(gl, hw_target_list(gl).n == 1, !ms_via_scratch(gl) && !negative_stride(gl.flip_y))
 }
 
-/// The colour targets of a draw with more than one hardware target, every
-/// one of 64-bit pixels, when all of them render into tiled shadows of their
-/// own (`wide_target.rs`, [`wide_target::prepare_targets`]), in hardware
-/// order: `t[..n]`, `t[rt]` hardware target `rt`.
+/// The colour targets of a draw with more than one hardware target, at
+/// least one of 64-bit pixels, when all of them render into tiled shadows of
+/// their own (`wide_target.rs`, [`wide_target::prepare_targets`]), in
+/// hardware order: `t[..n]`, `t[rt]` hardware target `rt`.
 ///
 /// [`wide_target::prepare_targets`]: super::wide_target::prepare_targets
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -859,17 +861,24 @@ impl WideTargets {
 /// [`wide_targets`] with the CPU view of each GL slot's storage asked of
 /// `view`: `(cpu, row pitch in bytes)`, `None` when the slot has none.
 ///
-/// Taken when the draw has two to four hardware targets, every one an
+/// Taken when the draw has two to four hardware targets, at least one an
 /// attachment of 8 bytes a pixel (RGBA16F, which RG16F and RGB16F are stored
 /// as, and RGBA16I/UI, RG32I/UI), none of them a 128-bit plane, each with a
-/// CPU view, drawn straight (not through the 4x scratch, not bottom-up). The
-/// PE writes 64-bit pixels into a LINEAR surface at the wrong places (gl_test
-/// case 44, `wide_target.rs`), and PE_LOGIC_OP SINGLE_BUFFER switches every
-/// target of a draw at once (the 8-RT bank's RT_CONFIG has no tiled bit), so
-/// such a draw must render every target tiled. A draw that mixes 64-bit and
-/// narrower targets is not taken: a 32-bit shadow has no CPU write-back here
-/// ([`super::wide_target::retire`] leaves it to the RS), so it keeps the
-/// linear path, as before.
+/// CPU view and a storage of its own, drawn straight (not through the 4x
+/// scratch, not bottom-up). The PE writes 64-bit pixels into a LINEAR
+/// surface at the wrong places (gl_test case 44, `wide_target.rs`), and
+/// PE_LOGIC_OP SINGLE_BUFFER switches every target of a draw at once (the
+/// 8-RT bank's RT_CONFIG has no tiled bit), so such a draw must render every
+/// target tiled: the 1-, 2- and 4-byte targets beside the 64-bit one too
+/// (dEQP `fragment_out`: RG32I + R8I + RGB8), each in a shadow of its own
+/// pixel size that the CPU tiles in and untiles as it does the 64-bit one's
+/// (docs/notes/gc-int64-mixed-targets.md).
+///
+/// `None` is what the shadows cannot serve: a target without a CPU view, a
+/// draw through the 4x scratch (a multisampled framebuffer) or bottom-up (a
+/// negative stride), two targets that are one storage. Such a draw keeps the
+/// linear path, and `draw_one` refuses it when it has a 64-bit integer
+/// target.
 pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)>) -> Option<WideTargets> {
     use super::wide_target::{wanted_targets, Target, MAX_TARGETS};
     let hw = hw_target_list(gl);
@@ -886,9 +895,6 @@ pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)
             (a.gpu, a.w, a.h, a.format)
         };
         let bpp = gles_surf_bytes_per_pixel(format);
-        if bpp != 8 {
-            return None;
-        }
         let (cpu, pitch) = view(ht.slot)?;
         out.t[rt] = Target { gpu, cpu, w, h, pitch, bpp };
     }
@@ -902,8 +908,9 @@ fn wide_targets(gl: &GlesDraw) -> Option<WideTargets> {
     wide_targets_of(gl, |slot| attachment_view(gl, slot))
 }
 
-/// Does this draw render into tiled shadows of 64-bit targets, one
-/// ([`wide_target`]) or several ([`wide_targets`])?
+/// Does this draw render into tiled shadows, of one 64-bit target
+/// ([`wide_target`]) or of several targets with a 64-bit one among them
+/// ([`wide_targets`])?
 fn wide_any(gl: &GlesDraw) -> bool {
     wide_target(gl) || wide_targets(gl).is_some()
 }
@@ -914,9 +921,9 @@ fn wide_any(gl: &GlesDraw) -> bool {
 /// of attachments 1.. but no CPU view (`src/backend.rs`, `src/backend.h`),
 /// so [`wide_targets`] takes no draw until the GL core hands one over
 /// (`cpu`, and the row pitch in pixels, as `GlesDraw::target_cpu` and
-/// `target_pitch` are for slot 0). Until then a draw of several 64-bit
-/// targets keeps the linear path. The unit tests supply views through
-/// `test_views`.
+/// `target_pitch` are for slot 0). Until then a draw of several targets
+/// with a 64-bit one among them keeps the linear path, or is refused. The
+/// unit tests supply views through `test_views`.
 fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
     if slot == 0 {
         if gl.target_cpu.is_null() {
@@ -2509,7 +2516,8 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* a 64-bit target: its tiled shadow, TILED (no SUPER_TILED bit); a
      * draw of several 64-bit targets: one shadow each, `bound[rt]` hardware
      * target rt's ([`wide_targets`]) */
-    let bound = wide_targets(gl).and_then(|w| super::wide_target::bind_targets(w.list(), gc_kick_id()));
+    let wide_n = wide_targets(gl);
+    let bound = wide_n.and_then(|w| super::wide_target::bind_targets(w.list(), gc_kick_id()));
     let shadow = if wide_target(gl) { super::wide_target::bind(gl, gc_kick_id()) } else { bound.map(|b| b[0].gpu) };
     let pitch = if ms {
         ms_pitch(gl.target_w, gles_surf_bytes_per_pixel(gl.target_format))
@@ -2540,8 +2548,10 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * etnaviv_emit.c, etnaviv_blend.c:150-200). ES 3.0 has one colour mask
      * and one blend state for every draw buffer, so each target takes RT0's.
      * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit),
-     * or, for a draw of several 64-bit targets, each in its own tiled
-     * shadow with RT0's SINGLE_BUFFER(2) ([`wide_targets`]).
+     * or, for a draw of several targets with a 64-bit one among them, each
+     * in its own tiled shadow under the draw's one SINGLE_BUFFER value
+     * ([`wide_targets`]); the stride is the shadow's row as it is, as Mesa
+     * gives RT_CONFIG `level->stride` (etnaviv_state.c:329-330).
      * RT_COUNT (PS_CONTROL, shader.rs) is what enables them; nothing is
      * written for a single-target draw. A slot with no target (`gpu` 0) is
      * skipped and the slots after it move down ([`hw_target_list`]); the
@@ -2595,13 +2605,19 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     c.state(GC_PE_STENCIL_CONFIG_EXT, pe_stencil_ref_back(ref_back));
     /* SINGLE_BUFFER(1) is what a linear colour surface needs; every surface
      * YakoGL renders to is linear, except the 4x scratch and a 64-bit
-     * target's tiled shadow ([`single_buffer`]). */
+     * target's tiled shadow ([`single_buffer`]). A draw of several shadows
+     * with a 16-bit-or-narrower target among them takes Mesa's 3
+     * (`wide_target::single_buffer_of`). */
+    let single = match (&wide_n, &bound) {
+        (Some(w), Some(_)) => super::wide_target::single_buffer_of(w.list()),
+        _ => single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_arm(gl)),
+    };
     let unk24 = if msaa_extras(gl) { pe_logic_op_unk24(5) } else { 0 };
     c.state(
         GC_PE_LOGIC_OP,
         GC_PE_LOGIC_OP_BASE
             | pe_logic_op_op(GC_LOGIC_OP_COPY)
-            | pe_logic_op_single_buffer(single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_arm(gl)))
+            | pe_logic_op_single_buffer(single)
             | unk24
             | pe_logic_op_srgb(gles_surf_is_srgb(gl.target_format)),
     );
@@ -4115,12 +4131,16 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * pixel engine has no format for (it would be drawn as RGBA8,
      * [`GC_INTEGER_RT_FORMATS`]). The GL core refuses them by name before
      * they get here (`backend::rt_format_drawable`); this is the back end's
-     * own word. A 64-bit integer target ([`GC_INT_RT_64BPP`]) is drawn only
-     * alone: beside another draw buffer it would keep the linear path, where
-     * the PE misplaces 64-bit pixels (gl_test case 44, `wide_target.rs` "Not
-     * covered"), so such a draw is refused instead of storing garbage --
-     * unless every target of it renders into a tiled shadow of its own
-     * ([`wide_targets`]). */
+     * own word. A 64-bit integer target ([`GC_INT_RT_64BPP`]) beside another
+     * draw buffer, 64-bit or narrower (RG32I + R8I + RGB8), is drawn when
+     * every target of the draw renders into a tiled shadow of its own
+     * ([`wide_targets`]). What the shadows cannot serve stays refused: a
+     * target the GL core gave no CPU view of (the shadow is tiled in and
+     * written back on the CPU), a draw bottom-up with a negative stride or
+     * through the 4x scratch of a multisampled framebuffer, two targets
+     * that are one storage. Such a draw would keep the linear path, where
+     * the PE misplaces 64-bit pixels (gl_test case 44, `wide_target.rs`
+     * "Not covered"): refused instead of storing garbage. */
     let multi_wide = n > 1 && wide_targets(gl).is_some();
     if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
         let (gpu, f) = if s == 0 {
@@ -4232,9 +4252,23 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* A 64-bit colour target is rendered into its tiled shadow
      * (wide_target.rs), made current now: the PE writes 64-bit pixels into a
      * LINEAR surface at the wrong places (#6), so without the shadow the
-     * draw is refused. A draw of several 64-bit targets takes one shadow
-     * each ([`wide_targets`]), none pushing out another. */
+     * draw is refused. A draw of several targets with a 64-bit one among
+     * them takes one shadow each ([`wide_targets`]), none pushing out
+     * another.
+     *
+     * A narrower target of such a draw has its newest pixels in its shadow
+     * until its kick retires, and its storage is used in place by every
+     * other draw (sampled by the texture unit, rendered into linear), which
+     * nothing announces as the readers of a 64-bit storage are. So a draw
+     * that does not render into that shadow lets the kicks complete first,
+     * which writes it back (`wide_target::narrow_newer`); and so does a
+     * draw about to tile such a storage into its shadow, since a linear
+     * draw into it may still be in a kick (`wide_target::narrow_due`). */
     let wide_n = wide_targets(gl);
+    let own = wide_n.as_ref().map_or(&[][..], |w| w.list());
+    if (super::wide_target::narrow_newer(own) || super::wide_target::narrow_due(own)) && finish() != 0 {
+        return -1;
+    }
     if wide_target(gl) || wide_n.is_some() {
         let rc = match wide_n {
             Some(w) => super::wide_target::prepare_targets(w.list(), finish),
