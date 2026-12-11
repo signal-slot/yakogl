@@ -201,6 +201,54 @@ table is not in the repository).
 - The CM4 has 4 GB of RAM and the window lies inside System RAM: no change to
   the window (see the facts table).
 
+### First image runs (`rt-bringup`)
+
+2026-12-11, plan #376 item `rt-bringup`, images built from origin/main
+`1258e7c79a2c` in a clean checkout, run with `tools/board.sh reterminal run`
+and the console fed through `BOARD_UART=file:` from the farm's
+`reterminal-console`. Measured on the reTerminal (CM4).
+
+- **Tryboot and the watchdog work on the CM4.** Each run's `reboot "0
+  tryboot"` booted the image from `/boot/firmware` on the eMMC, and the PM
+  watchdog reset brought Linux back (`board.sh reterminal status` answered,
+  the console showed `reterminal login:`). The tryboot flag is one-shot here as
+  on the Pi 4. This settles "whether a watchdog reset boots Linux again" above.
+- **No pi4 probe images are in the tree.** The old `v3d_clear` and
+  `v3d_triangle` samples are gone (`driver/samples/zephyr/README.md`) and
+  there is no watchdog-only image. The bring-up order used what exists: the
+  "watchdog" run was `gl_test` with `CONFIG_V3D_GL_TEST_CASE=66` (a clear
+  alone), the "v3d_clear" run `gl_test` with case 58 (a scissored clear), both
+  through `tools/cts/common-images.sh --cases N reterminal`; the triangle was
+  `examples/triangle` for `rpi_4b`, whose end line is `triangle: PASS|FAIL`,
+  not in the default end lines: run it with
+  `RETERMINAL_END_RE='^triangle: (PASS|FAIL)'`.
+- **Firmware stage.** `tryboot.txt`'s `uart_2ndstage=1` puts the firmware's
+  log on the console: the bootloader's lines (`start4.elf`, `MEM GPU: 76
+  ARM: 948`), then `start4.elf`'s `MESS:` lines, whose clock reads about
+  28 s at `tryboot.txt` and about 30 s when the image is loaded at 0x200000,
+  and `board: watchdog armed` right after it. (These are the firmware's own
+  clock, not seconds since the reboot line; the console file's stamps are
+  when board.sh read the file, so they do not time the stage either.) The normal (Linux) boot after the
+  watchdog reset prints no firmware log (`BOOT_UART=0`, no `uart_2ndstage`).
+- **`back_after`** (seconds from the run's end line to a new boot_id over
+  ssh): about 300 to 325 s for a `gl_test` image (its `V3D_GL_TEST_HOLD_S`
+  keeps the watchdog fed to about 210 s after boot), about 170 s for
+  `examples/triangle` (it holds 60 s after its verdict). All inside
+  `RETURN_BOUND_DEFAULT=300` counted from the end of the hold, so the pi4
+  bounds stay.
+- **Feeding the console file.** The plain mode of
+  `tools/console_unescape.py` drops the input's own line breaks (the text
+  must carry its `\r\n`); appending text with real newlines and no escapes
+  needs no helper. board.sh splits `console.txt` lines on `\n` only, so a
+  file without one never shows the end line. A `gl_test` console of the
+  default list is about 40 KB: copying it through `serial_read` replies takes
+  longer than `RUN_BOUND`'s 420 s, so a run that must keep its whole console
+  sets `RUN_BOUND` higher (1800 was used); the bound only waits for the end
+  line.
+- **The ssh host is named `reterminal`,** the board's own name: board.sh's
+  host-name redaction rewrote `board=reterminal` in `meta.txt` to
+  `<board-host>` until the fix that keeps a host name equal to the board name.
+
 ### How a run becomes a slice (`rt-note-slices`)
 
 A reTerminal (CM4) result is its slice directory and nothing else
