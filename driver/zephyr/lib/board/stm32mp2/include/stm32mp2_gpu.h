@@ -103,10 +103,35 @@ struct yd_mp2_gpu_reset {
 	struct yd_mp2_gpu_err err;
 };
 
+/* What the firmware holds for the GPU (yd_mp2_gpu_fw_state); `have` says
+ * which fields were read (YD_MP2_GPU_FW_*). */
+#define YD_MP2_GPU_FW_PD        (1u << 0) /* pd_state: POWER_STATE_GET of domain 0 */
+#define YD_MP2_GPU_FW_LEVEL     (1u << 1) /* level: PERFORMANCE LEVEL_GET of domain 1 */
+#define YD_MP2_GPU_FW_LIMITS    (1u << 2) /* limit_max, limit_min: LIMITS_GET */
+#define YD_MP2_GPU_FW_SUSTAINED (1u << 3) /* sustained_khz: DOMAIN_ATTRIBUTES */
+#define YD_MP2_GPU_FW_VGPU      (1u << 4) /* vgpu_uv: the voltage domain named like the GPU */
+#define YD_MP2_GPU_FW_GPU_CLOCK (1u << 5) /* gpu_clock_hz: the clock named like the GPU */
+
+struct yd_mp2_gpu_fw {
+	uint32_t have;
+	uint32_t pd_state;      /* 0 on, 0x40000000 off */
+	uint32_t level;
+	uint32_t limit_max;
+	uint32_t limit_min;
+	uint32_t sustained_khz;
+	uint32_t levels;        /* levels DESCRIBE_LEVELS listed */
+	int32_t vgpu_uv;
+	uint32_t queries;       /* SCMI queries sent, and those that failed */
+	uint32_t failed;
+	uint64_t gpu_clock_hz;
+	struct yd_mp2_gpu_err err; /* OP-TEE's open or close (kind OPTEE) */
+};
+
 _Static_assert(sizeof(struct yd_mp2_gpu) == 56, "struct yd_mp2_gpu is the crate's YdMp2Gpu");
 _Static_assert(sizeof(struct yd_mp2_gpu_up) == 36, "struct yd_mp2_gpu_up is the crate's");
 _Static_assert(sizeof(struct yd_mp2_gpu_id) == 56, "struct yd_mp2_gpu_id is the crate's");
 _Static_assert(sizeof(struct yd_mp2_gpu_reset) == 32, "struct yd_mp2_gpu_reset is the crate's");
+_Static_assert(sizeof(struct yd_mp2_gpu_fw) == 64, "struct yd_mp2_gpu_fw is the crate's");
 
 /* OP-TEE opened (capabilities, the shared page registered, a session to the
  * SCMI pseudo-TA, the channel), then: PERFORMANCE domain 1 version, level
@@ -118,6 +143,23 @@ _Static_assert(sizeof(struct yd_mp2_gpu_reset) == 32, "struct yd_mp2_gpu_reset i
  * (a NULL argument, or a channel other than 0, before any SMC: err OPTEE
  * step 1, a 0x101, b the channel). */
 int32_t yd_mp2_gpu_power_on(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_up *out);
+
+/* yd_mp2_gpu_power_on with the performance level `level_khz` set before the
+ * power domain is switched on (OP-TEE refuses a change while the supply is
+ * on); 0 sets the level found, as yd_mp2_gpu_power_on does. */
+int32_t yd_mp2_gpu_power_on_level(const struct yd_mp2_gpu *g, uint32_t level_khz,
+				  struct yd_mp2_gpu_up *out);
+
+/* What the firmware holds for the GPU, changing nothing: OP-TEE opened on
+ * the channel, then read-only SCMI (POWER_STATE_GET of domain 0;
+ * PERFORMANCE PROTOCOL_ATTRIBUTES, DOMAIN_ATTRIBUTES, DESCRIBE_LEVELS,
+ * LIMITS_GET, LEVEL_GET of domain 1; every VOLTAGE domain's name, CONFIG_GET
+ * and LEVEL_GET; every CLOCK's name and RATE_GET of those named like the GPU
+ * or PLL3), the session closed. The SCMI messages and one "fw ..." line per
+ * finding go to the log (OP-TEE's SMCs and frames do not); a failed query is
+ * a "fw ! ..." line and a clear `have` bit. 0, -EIO (OP-TEE refused: err),
+ * -EINVAL. No GPU or RCC register is touched. */
+int32_t yd_mp2_gpu_fw_state(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_fw *out);
 
 /* The identity registers and the hardware database row. -ENODEV when the
  * GPU does not answer (model 0, all ones, or the absent pattern). */

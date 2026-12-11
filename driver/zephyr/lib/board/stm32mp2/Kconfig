@@ -70,6 +70,39 @@ config YAKOGL_STM32MP2_GC_AHB_RESET_RELEASE
 	  retire). The line "gc_power: ahb-reset-release on|off" says which
 	  way the image is built.
 
+config YAKOGL_STM32MP2_GPU_LEVEL_KHZ
+	int "STM32MP257F-DK A35: the GPU's SCMI performance level set at power-on, kHz (0: the level found)"
+	default 0
+	range 0 2000000
+	depends on YAKOGL_STM32MP2_GPU
+	help
+	  gc_board_power_on sets this level of performance domain 1 before
+	  it switches the GPU's power domain on (soc::stm32mp2::power,
+	  Level::Fixed). OP-TEE refuses a level change while the GPU's supply
+	  is on (stm32_gpu_opp.c), which is why it is set before the power-on;
+	  a boot that finds the domain already on may then be refused, and
+	  the layer resets the board with a "gc_power: REFUSED" line. 0, the
+	  default, sets the level LEVEL_GET found (Level::Current), as every
+	  image always did. The line "gc_power: level <kHz> kHz asked" says an
+	  image was built with another.
+
+config YAKOGL_STM32MP2_BOOTSTATE
+	bool "STM32MP257F-DK A35: print the firmware's GPU state and the GPU's registers at bring-up"
+	default n
+	depends on YAKOGL_STM32MP2_GPU && YAKOGL_DRV_GPU_VIVANTE
+	help
+	  bootstate_mp2.c, for the mp2_bootstate probe
+	  (tools/probes/stm32mp257f_dk/mp2_bootstate): before the power-on,
+	  gc_board_power_on reads what the firmware holds for the GPU (the
+	  power domain's state, the performance domain's attributes, levels,
+	  limits and level, every voltage domain, the clocks named like the
+	  GPU or PLL3; read-only SCMI over OP-TEE); the driver's weak hooks
+	  gc_init_mark and gc_render_mark are defined here and read the GPU's
+	  register window 0x000..0x7fc (not 0x010) after the RCC reset's
+	  release, after yd_gc_reset and after yd_gc_hw_init. Every reading is
+	  a "bootstate: ..." line; bootstate_mp2.h keeps them for the probe.
+	  Off by default: no other image has the lines or the hooks.
+
 config YAKOGL_BOARD_STM32MP2
 	def_bool YAKOGL_BOARD && YAKOGL_STM32MP2
 	help

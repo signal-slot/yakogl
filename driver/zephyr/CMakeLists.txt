@@ -269,6 +269,12 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # soc::stm32mp2's GPU power C ABI (gpu_ffi.rs over gpu::vivante's
     # identity table) behind lib/board/stm32mp2/include/stm32mp2_gpu.h
     list(APPEND _yd_features stm32mp2 vivante)
+    # yd_mp2_gpu_fw_state and yd_mp2_gpu_power_on_level only for an image
+    # that asks for them (the mp2_bootstate probe): the archive of every
+    # other DK image stays as it was.
+    if(CONFIG_YAKOGL_STM32MP2_BOOTSTATE OR NOT CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ EQUAL 0)
+      list(APPEND _yd_features stm32mp2-bootstate)
+    endif()
   endif()
   if(CONFIG_YAKOGL_DRV_I2C_STM32MP2 OR CONFIG_YAKOGL_DRV_DSI_STM32 OR CONFIG_YAKOGL_DRV_ADV7535)
     list(APPEND _yd_features stm32mp2) # ffi::mp25_display, ffi::mp25_i2c

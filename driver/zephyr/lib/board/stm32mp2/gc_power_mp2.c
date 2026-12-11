@@ -16,6 +16,11 @@
  * and resets the board through PSCI. A failed power-on does the same: the
  * GPU's state is then unknown and nothing else may touch it.
  *
+ * Two options, both off by default: CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ
+ * sets a fixed performance level (yd_mp2_gpu_power_on_level) instead of the
+ * level found, and CONFIG_YAKOGL_STM32MP2_BOOTSTATE reads the firmware's GPU
+ * state before the power-on (bootstate_mp2.c, the mp2_bootstate probe).
+ *
  * The GPU block is the driver's mapping (0x800 bytes); nothing at or above
  * offset 0x800 is read from the CPU (the crate refuses it before the bus).
  */
@@ -29,6 +34,9 @@
 
 #include "stm32mp2.h"
 #include "stm32mp2_gpu.h"
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE
+#include "bootstate_mp2.h"
+#endif
 
 /* The RCC (st,stm32mp2-rcc at 0x44200000; the pre-study note, section 4):
  * the board's tree has no node for it. One page, RCC_GPUCFGR at +0x83c. */
@@ -88,13 +96,26 @@ int gc_board_power_on(mm_reg_t regs)
 	printk("gc_power: gpu at 0x%lx, rcc 0x%lx at 0x%lx, shm pa 0x%llx\n", (unsigned long)regs,
 	       (unsigned long)MP2_RCC_PHYS, (unsigned long)rcc, (unsigned long long)g.shm_pa);
 
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE
+	/* the firmware's GPU state as the boot left it, before anything is set */
+	mp2_bootstate_fw(&g);
+#endif
+#if CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ != 0
+	/* a fixed level, set before the power domain is switched on */
+	printk("gc_power: level %u kHz asked\n", (unsigned int)CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ);
+	rc = yd_mp2_gpu_power_on_level(&g, CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ, &up);
+#else
 	rc = yd_mp2_gpu_power_on(&g, &up);
+#endif
 	if (rc != 0) {
 		refuse("power-on", rc, &up.err);
 	}
 	printk("gc_power: powered: level %u (found %u), rcc 0x%08x, idle 0x%08x after %u reads\n",
 	       (unsigned int)up.level, (unsigned int)up.level_before, (unsigned int)up.rcc,
 	       (unsigned int)up.idle, (unsigned int)up.idle_reads);
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE
+	mp2_bootstate_powered(regs, &up);
+#endif
 
 	rc = yd_mp2_gpu_identify(&g, &id);
 	if (rc != 0) {

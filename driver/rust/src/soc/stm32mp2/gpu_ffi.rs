@@ -660,6 +660,265 @@ mod abi {
         let hw = unsafe { Hw::new() };
         reset_idle_with(&hw, g.rcc_base, &hw, g.gpu_base, g.idle_reads, clog(g), out)
     }
+
+    #[cfg(feature = "stm32mp2-bootstate")]
+    /// `g->shm` as the [`Shm`], or `None` when it is null or misaligned.
+    ///
+    /// # Safety
+    /// `g->shm` is null or [`YD_MP2_GPU_SHM_SIZE`] bytes owned by the caller
+    /// for the call.
+    unsafe fn shm_of<'a>(g: &YdMp2Gpu) -> Option<&'a mut Shm> {
+        let p = g.shm as *mut Shm;
+        if p.is_null()
+            || !(p as usize).is_multiple_of(YD_MP2_GPU_SHM_ALIGN)
+            || !g.shm_pa.is_multiple_of(YD_MP2_GPU_SHM_ALIGN as u64)
+        {
+            return None;
+        }
+        // SAFETY: the caller's contract; aligned and sized as Shm (any bytes
+        // are a valid Shm).
+        Some(unsafe { &mut *p })
+    }
+
+    #[cfg(feature = "stm32mp2-bootstate")]
+    /// # Safety
+    /// As [`yd_mp2_gpu_power_on`].
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_mp2_gpu_power_on_level(
+        g: *const YdMp2Gpu,
+        level_khz: u32,
+        out: *mut YdMp2GpuUp,
+    ) -> i32 {
+        // SAFETY: the caller's contract.
+        let (Some(g), Some(out)) = (unsafe { cfg(g) }, unsafe { out.as_mut() }) else {
+            return -EINVAL;
+        };
+        // SAFETY: the caller's contract.
+        let Some(shm) = (unsafe { shm_of(g) }) else {
+            return -EINVAL;
+        };
+        // SAFETY: the caller's contract.
+        let (smc, hw) = unsafe { (HwSmc::new(), Hw::new()) };
+        power_on_level_with(
+            smc,
+            shm,
+            g.shm_pa,
+            g.channel,
+            &hw,
+            g.rcc_base,
+            &hw,
+            g.gpu_base,
+            g.idle_reads,
+            level_khz,
+            clog(g),
+            out,
+        )
+    }
+
+    #[cfg(feature = "stm32mp2-bootstate")]
+    /// # Safety
+    /// `g` and `out` valid; `g->shm` as for [`yd_mp2_gpu_power_on`]; the
+    /// secure monitor routes OP-TEE's SMCs. No register is touched.
+    #[no_mangle]
+    pub unsafe extern "C" fn yd_mp2_gpu_fw_state(g: *const YdMp2Gpu, out: *mut YdMp2GpuFw) -> i32 {
+        // SAFETY: the caller's contract.
+        let (Some(g), Some(out)) = (unsafe { cfg(g) }, unsafe { out.as_mut() }) else {
+            return -EINVAL;
+        };
+        // SAFETY: the caller's contract.
+        let Some(shm) = (unsafe { shm_of(g) }) else {
+            return -EINVAL;
+        };
+        // SAFETY: the caller's contract.
+        let smc = unsafe { HwSmc::new() };
+        fw_state_with(smc, shm, g.shm_pa, g.channel, clog(g), out)
+    }
+}
+
+// ---- The boot-state entries (the mp2_bootstate probe) ----------------------
+// yd_mp2_gpu_fw_state and yd_mp2_gpu_power_on_level, under the crate feature
+// stm32mp2-bootstate. Kept below everything else here so that an image
+// without them builds this file's other entries byte for byte as before
+// (their panic locations' line numbers included).
+
+/// `struct yd_mp2_gpu_fw`: what the firmware holds for the GPU
+/// ([`power::fw_state`]); `have` says which fields were read.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdMp2GpuFw {
+    pub have: u32,
+    pub pd_state: u32,
+    pub level: u32,
+    pub limit_max: u32,
+    pub limit_min: u32,
+    pub sustained_khz: u32,
+    pub levels: u32,
+    pub vgpu_uv: i32,
+    pub queries: u32,
+    pub failed: u32,
+    pub gpu_clock_hz: u64,
+    pub err: YdMp2GpuErr,
+}
+
+const _: () = assert!(size_of::<YdMp2GpuFw>() == 64);
+const _: () = assert!(offset_of!(YdMp2GpuFw, vgpu_uv) == 28);
+const _: () = assert!(offset_of!(YdMp2GpuFw, gpu_clock_hz) == 40);
+const _: () = assert!(offset_of!(YdMp2GpuFw, err) == 48);
+
+/// `have` bits of [`YdMp2GpuFw`].
+pub const YD_MP2_GPU_FW_PD: u32 = 1 << 0;
+pub const YD_MP2_GPU_FW_LEVEL: u32 = 1 << 1;
+pub const YD_MP2_GPU_FW_LIMITS: u32 = 1 << 2;
+pub const YD_MP2_GPU_FW_SUSTAINED: u32 = 1 << 3;
+pub const YD_MP2_GPU_FW_VGPU: u32 = 1 << 4;
+pub const YD_MP2_GPU_FW_GPU_CLOCK: u32 = 1 << 5;
+
+fn fw_out(st: &power::FwState) -> YdMp2GpuFw {
+    let mut o = YdMp2GpuFw { levels: st.levels, queries: st.queries, failed: st.failed, ..Default::default() };
+    if let Some(v) = st.pd_state {
+        o.have |= YD_MP2_GPU_FW_PD;
+        o.pd_state = v;
+    }
+    if let Some(v) = st.level {
+        o.have |= YD_MP2_GPU_FW_LEVEL;
+        o.level = v;
+    }
+    if let Some((max, min)) = st.limits {
+        o.have |= YD_MP2_GPU_FW_LIMITS;
+        o.limit_max = max;
+        o.limit_min = min;
+    }
+    if let Some(v) = st.sustained_khz {
+        o.have |= YD_MP2_GPU_FW_SUSTAINED;
+        o.sustained_khz = v;
+    }
+    if let Some(v) = st.vgpu_uv {
+        o.have |= YD_MP2_GPU_FW_VGPU;
+        o.vgpu_uv = v;
+    }
+    if let Some(v) = st.gpu_clock_hz {
+        o.have |= YD_MP2_GPU_FW_GPU_CLOCK;
+        o.gpu_clock_hz = v;
+    }
+    o
+}
+
+/// The level of `yd_mp2_gpu_power_on_level`: 0 is the level found.
+pub fn level_of(khz: u32) -> Level {
+    if khz == 0 {
+        Level::Current
+    } else {
+        Level::Fixed(khz)
+    }
+}
+
+/// The firmware's GPU state over `smc`: OP-TEE opened on `channel` (its SMCs
+/// and frames are not logged: only the `scmi` and `fw` lines of
+/// [`power::fw_state`]), the read-only queries, the session closed. 0 when
+/// the session opened and closed (a failed query is a line and a missing
+/// `have` bit, not an error), `-EIO` when OP-TEE refused it (`out.err`),
+/// `-EINVAL` for another channel.
+pub fn fw_state_with<S: Smc>(smc: S, shm: &mut Shm, shm_pa: u64, channel: u32, log: CLog, out: &mut YdMp2GpuFw) -> i32 {
+    *out = YdMp2GpuFw::default();
+    if channel != power::SCMI_CHANNEL {
+        let a = optee::Error::Unsupported.code() as u32;
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a, b: channel };
+        return -EINVAL;
+    }
+    let mut c = Client::new(smc, shm, shm_pa);
+    if let Err(e) = c.open(0, channel) {
+        log.fmt(format_args!("optee open failed: {:?} (code {})", e, e.code()));
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a: e.code() as u32, b: 0 };
+        let _ = c.close();
+        return -EIO;
+    }
+    let mut l = log;
+    let st = power::fw_state(&mut c, &mut l, &Config::DK);
+    let closed = c.close();
+    *out = fw_out(&st);
+    if let Err(e) = closed {
+        log.fmt(format_args!("optee close failed: {:?} (code {})", e, e.code()));
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_CLOSE, a: e.code() as u32, b: 0 };
+        return -EIO;
+    }
+    0
+}
+
+/// [`power_on_with`] with the performance level set before the power domain
+/// is switched on: `level_khz` ([`level_of`]: 0 is the level found, which is
+/// `power_on_with`). Kept beside it, not under it, so that an image without
+/// this entry compiles `power_on_with` as before.
+///
+/// The power-on over `smc`: OP-TEE opened on `channel`, [`power::power_up`],
+/// the session closed (also after a failure). 0, `-EIO` (the reason in
+/// `out.err`), `-ETIMEDOUT` when the GPU did not report idle, `-EFAULT` for a
+/// GPU access outside the window.
+#[allow(clippy::too_many_arguments)]
+pub fn power_on_level_with<S: Smc, R: Mmio, G: Mmio>(
+    smc: S,
+    shm: &mut Shm,
+    shm_pa: u64,
+    channel: u32,
+    rcc: &R,
+    rcc_base: usize,
+    gpu: &G,
+    gpu_base: usize,
+    idle_reads: u32,
+    level_khz: u32,
+    log: CLog,
+    out: &mut YdMp2GpuUp,
+) -> i32 {
+    *out = YdMp2GpuUp::default();
+    if channel != power::SCMI_CHANNEL {
+        log.fmt(format_args!("optee channel {} refused: only {} carries the GPU", channel, power::SCMI_CHANNEL));
+        let a = optee::Error::Unsupported.code() as u32;
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a, b: channel };
+        return -EINVAL;
+    }
+    let mut c = Client::new(LoggedSmc { smc, log }, shm, shm_pa);
+    if let Err(e) = c.open(0, channel) {
+        log.fmt(format_args!("optee open failed: {:?} (code {})", e, e.code()));
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a: e.code() as u32, b: 0 };
+        let _ = c.close();
+        return -EIO;
+    }
+    let win = Window::new(gpu, gpu_base);
+    let mut l = log;
+    let r = power::power_up(
+        &mut c,
+        &GpuRcc::new(rcc, rcc_base),
+        |off| win.read32(gpu_base + off),
+        &mut l,
+        &Config { level: level_of(level_khz), ..config(idle_reads) },
+    );
+    let closed = c.close();
+    if let Some(off) = win.refused() {
+        out.err = window_err(off);
+        return -EFAULT;
+    }
+    match r {
+        Ok(up) => {
+            out.level_before = up.level_before;
+            out.level = up.level;
+            out.rcc = up.rcc;
+            out.idle = up.idle;
+            out.idle_reads = up.idle_reads;
+        }
+        Err(e) => {
+            let (err, rc) = power_err(e);
+            out.err = err;
+            if let power::Error::IdleTimeout { reads, .. } = e {
+                out.idle_reads = reads;
+            }
+            return rc;
+        }
+    }
+    if let Err(e) = closed {
+        log.fmt(format_args!("optee close failed: {:?} (code {})", e, e.code()));
+        out.err = YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_CLOSE, a: e.code() as u32, b: 0 };
+        return -EIO;
+    }
+    0
 }
 
 #[cfg(test)]
@@ -1091,6 +1350,110 @@ mod tests {
         );
         assert_eq!(bus.events(), smc_evs(&["exchange_capabilities", "register_shm", "open_session", "unregister_shm"]));
         assert!(lines.iter().any(|l| l.starts_with("optee open failed: Tee")));
+    }
+
+    #[test]
+    fn power_on_level_zero_and_the_found_level_are_power_on() {
+        // 0 is Level::Current; the level found (the vectors' 800000) as a
+        // fixed one sends the same bytes: the script is power_on's.
+        assert_eq!(level_of(0), Level::Current);
+        assert_eq!(level_of(400_000), Level::Fixed(400_000));
+        let mut base = vec![];
+        let bus = Bus::new(0x100, &[0x7fff_ffff]);
+        let mut out = YdMp2GpuUp::default();
+        assert_eq!(power_on(with_open_close(up_calls()), &bus, 0, &mut base, &mut out), (0, 0));
+        let want = bus.events();
+        for khz in [0, 800_000] {
+            let bus = Bus::new(0x100, &[0x7fff_ffff]);
+            let rest: Rc<RefCell<VecDeque<Call>>> = Rc::default();
+            let smc = FakeSmc { script: with_open_close(up_calls()).into(), ev: bus.ev.clone(), rest: rest.clone() };
+            let mut shm = Box::new(Shm::new());
+            let mut lines = vec![];
+            let mut o = YdMp2GpuUp::default();
+            let rc = power_on_level_with(
+                smc,
+                &mut shm,
+                PA,
+                0,
+                &bus,
+                RCC_BASE,
+                &bus,
+                GPU_BASE,
+                0,
+                khz,
+                clog(&mut lines),
+                &mut o,
+            );
+            assert_eq!((rc, rest.borrow().len()), (0, 0), "{khz}");
+            assert_eq!((o, bus.events(), &lines), (out, want.clone(), &base), "{khz}");
+        }
+    }
+
+    #[test]
+    fn fw_state_refused_open_and_channel() {
+        let mut s = open_calls();
+        s.truncate(3);
+        s[2].arg_rep = Some(v("open_session_unknown_uuid_reply"));
+        s.push(std_call("unregister_shm", v("unregister_shm_req"), v("unregister_shm_reply")));
+        let bus = Bus::new(0, &[]);
+        let rest: Rc<RefCell<VecDeque<Call>>> = Rc::default();
+        let smc = FakeSmc { script: s.into(), ev: bus.ev.clone(), rest: rest.clone() };
+        let mut shm = Box::new(Shm::new());
+        let mut lines = vec![];
+        let mut out = YdMp2GpuFw::default();
+        assert_eq!(fw_state_with(smc, &mut shm, PA, 0, clog(&mut lines), &mut out), -EIO);
+        assert!(rest.borrow().is_empty());
+        assert_eq!(
+            out,
+            YdMp2GpuFw {
+                err: YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a: 0xffff_0008, b: 0 },
+                ..Default::default()
+            }
+        );
+        // OP-TEE's own SMCs and frames are not on the log, only the failure
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("optee open failed: Tee"));
+        assert!(bus.events().iter().all(|e| matches!(e, Ev::Smc(_))));
+
+        let bus = Bus::new(0, &[]);
+        let smc = FakeSmc { script: VecDeque::new(), ev: bus.ev.clone(), rest: Rc::default() };
+        let mut lines = vec![];
+        assert_eq!(fw_state_with(smc, &mut shm, PA, 1, clog(&mut lines), &mut out), -EINVAL);
+        assert_eq!(out.err, YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a: 0x101, b: 1 });
+        assert!(bus.events().is_empty());
+    }
+
+    #[test]
+    fn fw_out_sets_have_per_field() {
+        let st = power::FwState {
+            pd_state: Some(0x4000_0000),
+            level: None,
+            limits: Some((800_000, 400_000)),
+            sustained_khz: None,
+            levels: 3,
+            vgpu_uv: Some(-1),
+            gpu_clock_hz: Some(0x1_0000_0000),
+            queries: 20,
+            failed: 2,
+        };
+        assert_eq!(
+            fw_out(&st),
+            YdMp2GpuFw {
+                have: YD_MP2_GPU_FW_PD | YD_MP2_GPU_FW_LIMITS | YD_MP2_GPU_FW_VGPU | YD_MP2_GPU_FW_GPU_CLOCK,
+                pd_state: 0x4000_0000,
+                level: 0,
+                limit_max: 800_000,
+                limit_min: 400_000,
+                sustained_khz: 0,
+                levels: 3,
+                vgpu_uv: -1,
+                queries: 20,
+                failed: 2,
+                gpu_clock_hz: 0x1_0000_0000,
+                err: YdMp2GpuErr::default(),
+            }
+        );
+        assert_eq!(fw_out(&power::FwState::default()).have, 0);
     }
 
     #[test]

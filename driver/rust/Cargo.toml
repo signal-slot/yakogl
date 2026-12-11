@@ -51,6 +51,13 @@ rk3588 = []
 # and the display glue (soc::stm32mp2), and the display path's and the I2C
 # controller's entry points (ffi::mp25_display, ffi::mp25_i2c).
 stm32mp2 = []
+# The STM32MP257F's boot-state entries (yd_mp2_gpu_fw_state,
+# yd_mp2_gpu_power_on_level) for the mp2_bootstate probe: a Zephyr build
+# passes it with CONFIG_YAKOGL_STM32MP2_BOOTSTATE or a
+# CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ other than 0, so that every other DK
+# image's archive is what it was. The host tests run the code behind them
+# (gpu_ffi's generic functions) whatever the features.
+stm32mp2-bootstate = ["stm32mp2"]
 # The i.MX 95 (Toradex Verdin iMX95): the GPU power-on and the display's
 # power, pixel clock and DPU scan-out over SCMI and MMIO (soc::imx95).
 imx95 = []

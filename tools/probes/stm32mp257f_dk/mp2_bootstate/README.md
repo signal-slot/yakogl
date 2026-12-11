@@ -1,0 +1,169 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# mp2_bootstate
+
+What sets the STM32MP257F-DK's lane-z level, read in one boot (issues #7
+and #1281). On the DK, gl_test case 189's check 2 (`M * vec3(0.5)`, want
+`0xff303050`) reads blue 0x3f (x1.3125) on some boots and 0x5a (x1.875) on
+others, and check 3 (want `0xff402040`) reads 0x54 or 0x78. dEQP's
+`texture.*` failures follow from the same fault (`u_colorScale.z = 1.0` read
+as 1.3125 or 1.875). The probe reads, in one boot, what could differ
+between such boots: the firmware's operating point and VDDGPU (H1), the real
+GPU clock (H2), GPU state that a warm reset does not clear (H3, the register
+window), and the level itself, which also covers leftover shader-core state (H4).
+
+## Build
+
+```
+root=$PWD
+mods=$(PATH="$ZEPHYR_WS/.venv/bin:$PATH" tools/cts/zephyr-modules.sh "$ZEPHYR_WS")
+(cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zephyr" \
+  west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 \
+    -d "$root/build/zephyr-werror/mp2_bootstate" "$root/tools/probes/stm32mp257f_dk/mp2_bootstate" -- \
+    "-DZEPHYR_MODULES=$mods" "-DYAKOGL_DIR=$root" -DYAKOGL_WERROR=ON)
+```
+
+Run it from the repository root, with a west workspace in `ZEPHYR_WS`
+(`tools/setup-gate-host.sh`) and the Zephyr SDK in `ZEPHYR_SDK_INSTALL_DIR`.
+The image is `build/zephyr-werror/mp2_bootstate/zephyr/zephyr.bin`. To set
+a fixed GPU performance level instead of the one the boot left, add
+`-DCONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ=<kHz>` (one of the
+`fw perf domain 1 level[i]` values). The board layer then sets that level
+before it switches the GPU's power domain on. OP-TEE refuses a level change
+while the supply is on, so a boot that finds the domain already on may be
+refused (`gc_power: REFUSED power-on ...`, then a PSCI reset).
+
+## Run
+
+On `resource:stm32mp257f-dk` with its console and reset resources, through
+the runner. `BOARD_HOST` and `BOARD_UART` come from the farm's lease and
+never go into a file:
+
+```
+tools/board-stm32mp2.sh run build/zephyr-werror/mp2_bootstate/zephyr/zephyr.bin \
+  records/stm32mp257f-dk/<YYYYMMDD-HHMM>-bootstate-<sha8>-<n> mp2_bootstate
+```
+
+Use one run directory per boot. The lane-z level changes between boots, so a
+session runs the image over several boots, both power-cycled (through
+`resource:stm32mp257f-dk-reset` before the run) and warm (the runner's own
+reset into the image), and compares the `bootstate: verdict` lines and the
+readings behind them. A run takes about 15 s after the image starts, most of
+it console output. `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` is 100.
+
+## What it prints
+
+The board layer (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE`,
+`driver/zephyr/lib/board/stm32mp2/bootstate_mp2.c`) prints these lines
+before `main()`:
+
+1. **Firmware state**, inside `gc_board_power_on` and before the power-on:
+   `yd_mp2_gpu_fw_state` (`soc::stm32mp2::power::fw_state`) opens OP-TEE and
+   sends only read messages. These are POWER_STATE_GET of power domain 0;
+   for performance domain 1, PROTOCOL_ATTRIBUTES, DOMAIN_ATTRIBUTES,
+   DESCRIBE_LEVELS, LIMITS_GET and LEVEL_GET; for every VOLTAGE domain, its
+   name, CONFIG_GET and LEVEL_GET; and every CLOCK's name, with RATE_GET of
+   those named like `gpu` or `pll3`. Each request is a `bootstate: scmi > `
+   line before it is sent, and each reply a `bootstate: scmi < ` line. Each
+   finding is a `bootstate: fw ...` line, and a failed query is a
+   `bootstate: fw ! ...` line (the probe goes on). Then the usual
+   `gc_power: ...` power-on lines follow, and `bootstate: power-on level
+   found <kHz> set <kHz>`.
+2. **Register window** 0x000..0x7fc (0x010, INTR_ACKNOWLEDGE, which clears
+   on read, is never read). The window is read at three points: `rcc-release`
+   (right after the power-on, from the driver's `gc_init_mark` IDENTIFY
+   step), `reset` (after `yd_gc_reset`, `gc_init_mark` DONE) and `hw-init`
+   (after `yd_gc_hw_init`, from `gc_render_mark`'s HW step in
+   `gc_render_init`). Each point reads the window twice. Values that are not
+   `0xdeadde..` are printed six to a line as `<off>=<value>`. A register the
+   two reads disagree on is marked `~` and left out of the point's FNV-1a
+   hash, which therefore compares what the boot left and not when it was
+   read.
+
+`src/main.c` then prints:
+
+3. **Clock**: `CONFIG_MP2_BOOTSTATE_CLOCK_WAITS` (1000) front-end WAITs of
+   0xffff cycles and a fence, against one NOP and a fence. Each is timed with
+   CNTPCT, and the probe takes the shortest of three runs. The result is
+   `bootstate: gpu-clock <MHz> (...)`.
+4. **Level**: the probe's own GL draws gl_test case 189's check 2 (`half`)
+   and check 3 (`mods`) over the whole 64x64 frame, with gl_test.c's shaders
+   and `u_x=0.25, u_q=0.125, u_a=0.25, u_b=0.25`. For each it prints one
+   line per row with the count of each blue class (exact / x1.3125 / x1.875
+   / other, +-1), the counts for the even and odd 2-pixel column pairs, and
+   the centre pixel. Then comes the texel pair: a 2x2 RGBA8 texture of
+   (128,128,128,128), drawn once as `texture2D(s, uv) * u_colorScale +
+   u_colorBias` (scale 1, bias 0, dEQP's TextureRenderer form) and once as
+   bare `texture2D`. Blue 128 / 168 / 240 (+-2) is itself a level reading.
+5. **Verdict**:
+   `bootstate: verdict level=<none|low|high|other> found=<kHz> set=<kHz>
+   clk=<MHz> vgpu=<mV|n/a> pd_before=<on|off|n/a> regs=<hw-init hash>`.
+   - `level` is `low` when only exact and x1.3125 blues were seen over the
+     four draws, `high` when only exact and x1.875 were seen, `none` when
+     every pixel is exact, and `other` otherwise.
+   - `vgpu` is the first voltage domain whose name has `gpu`. `n/a` when the
+     firmware names none.
+   - `pd_before` is the GPU power domain before our power-on.
+   - `regs` is the `hw-init` point's hash. The other points' hashes are on
+     their `regs <point> hash` lines.
+
+   Then `mp2_bootstate: PASS: readings complete`, or
+   `mp2_bootstate: FAIL: <step> <err>` when a step could not run, and the
+   layer's end line `mp2: mp2_bootstate done: PSCI SYSTEM_RESET at <n> ms`
+   (the runner's `END_RE`). The runner's verdict is `done` with
+   `result=pass:mp2_bootstate`.
+
+## Expected lines (shape only)
+
+The values below only show the shape. They are not a measurement: no board
+has run this image yet.
+
+```
+bootstate: firmware state before the power-on
+bootstate: scmi > 0544040000000000
+bootstate: scmi < 054404000000000000000040
+bootstate: fw power-domain 0 state 0x40000000 (off)
+bootstate: fw perf version 0x00020000
+bootstate: fw perf domain 1 attributes 0x... rate-limit-us ... sustained-khz ... sustained-level ... name ...
+bootstate: fw perf domain 1 level[0] ... cost ... latency-us ...
+bootstate: fw perf domain 1 limits max ... min ...
+bootstate: fw perf domain 1 level 800000
+bootstate: fw voltage domains N
+bootstate: fw voltage domain 0 <name> config 0x7 level ... uV
+bootstate: fw clocks N
+bootstate: fw clock <id> <name> enabled 1 rate ... Hz
+bootstate: fw queries N failed 0
+bootstate: fw rc 0 have 0x.. err kind 0 step 0 a 0x0 b 0x0
+gc_power: ...
+bootstate: power-on level found 800000 set 800000 (asked 0, 0 = the level found)
+bootstate: regs rcc-release 000=00070900 004=7fffffff 008=... 00c=... 014=... 018=...
+bootstate: regs rcc-release hash 0x........ shown N changing M
+bootstate: regs reset ...
+bootstate: regs reset hash 0x........ shown N changing M
+mp2_bootstate: build <commit>, 1000 WAITs, lifetime 100000 ms
+bootstate: regs hw-init ...
+bootstate: regs hw-init hash 0x........ shown N changing M
+bootstate: gpu-clock 800 (MHz; 800.000 MHz from 1000 WAITs x 65535 cycles in ... ticks, empty ... ticks, cntfrq 40000000 Hz)
+bootstate: half row 00 30:32 3f:0 5a:32 other:0
+...
+bootstate: half cols even 30:.. 3f:.. 5a:.. other:..
+bootstate: half cols odd 30:.. 3f:.. 5a:.. other:..
+bootstate: half pixel (32,32) 0xff5a3050 want 0xff303050; frame exact .. low .. high .. other ..
+bootstate: mods row 00 40:.. 54:.. 78:.. other:..
+...
+bootstate: texel-scaled pixel (32,32) 0x80f08080 want 0x80808080; frame exact .. low .. high .. other ..
+bootstate: texel-bare pixel (32,32) 0x80808080 want 0x80808080; frame exact 4096 low 0 high 0 other 0
+bootstate: texel pair scaled 0x80f08080 bare 0x80808080 (blue 128 none, 168 low, 240 high)
+bootstate: verdict level=high found=800000 set=800000 clk=800 vgpu=n/a pd_before=off regs=........
+mp2_bootstate: PASS: readings complete
+mp2: mp2_bootstate done: PSCI SYSTEM_RESET at ... ms
+```
+
+## Not here
+
+The in-boot level sweep, which powers the GPU down and up again at each
+SCMI level, needs a re-init entry in `gpu_vivante_gc_rust.c` and is a
+separate item (bootstate-sweep). This image reads one level per boot. With
+both options off (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE`,
+`CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ=0`, the defaults), every other DK image
+builds as before.

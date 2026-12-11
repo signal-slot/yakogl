@@ -15,6 +15,12 @@ if(CONFIG_YAKOGL_STM32MP2)
   # the read-back line of its interrupt, GIC SPI 183 (gc_board_irq_connected).
   if(CONFIG_YAKOGL_STM32MP2_GPU AND CONFIG_YAKOGL_DRV_GPU_VIVANTE)
     zephyr_library_sources(gc_power_mp2.c gc_irq_mp2.c)
+    # The boot-state readings for the mp2_bootstate probe (off by default):
+    # the driver's gc_init_mark and gc_render_mark hooks (gc_render.h).
+    if(CONFIG_YAKOGL_STM32MP2_BOOTSTATE)
+      zephyr_library_sources(bootstate_mp2.c)
+      zephyr_library_include_directories(${CMAKE_CURRENT_SOURCE_DIR}/../../../../src/vivante)
+    endif()
   endif()
   # The display path powered for its drivers (display_power_mp2.c over the
   # crate's stm32mp2_display.h) and the LTDC driver's board hooks.

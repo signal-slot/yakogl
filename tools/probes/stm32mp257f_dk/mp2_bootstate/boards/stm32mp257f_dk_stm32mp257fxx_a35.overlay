@@ -1,0 +1,9 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+ *
+ * mp2_bootstate: the GPU only, as the board layer's app.overlay has it for
+ * gc_triangle and gl_test (the SoC's vivante,gc node, the 64 MiB gpu-reserved
+ * carve-out). No display node: the probe reads its frames back.
+ */
+#include "../../../../../driver/zephyr/lib/board/stm32mp2/app.overlay"
