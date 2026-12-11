@@ -1,0 +1,1141 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S3R10: console of the T6 dEQP image, capture 20261211-2049-T6S3R10-d0ef65c6 (done), redacted
+[   36.612154] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   36.613513] r8169 0002:21:00.0 lan2: Link is Down
+[   36.725577] kvm: exiting hardware virtualization
+[   36.726153] kexec_core: Starting new kernel
+[   36.768612] psci: CPU1 killed (polled 0 ms)
+[   36.792377] psci: CPU2 killed (polled 0 ms)
+[   36.808231] psci: CPU3 killed (polled 0 ms)
+[   36.824727] psci: CPU4 killed (polled 0 ms)
+[   36.840637] psci: CPU5 killed (polled 0 ms)
+[   36.856350] psci: CPU6 killed (polled 0 ms)
+[   36.871976] psci: CPU7 killed (polled 0 ms)
+[   36.873734] Bye!
+T6:A EL2 HCR_EL2 0x000000048800003a -> 0x0000000080000002 SCTLR_EL2 0x0000000030400800 VBAR_EL2 0xffffac8e8bc10800 -> 0x00000000104ff000 CNTFRQ_EL0 24000000
+T6:A1 EL1 init done, MMU off
+T6:A2 EL1, MMU off: arming WDT0
+T6:A3 WDT0 arm rc 0 CR 0x00000009 period_ms 22369
+T6:B console up (uart2 through the ns16550 driver)
+yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 600; alive_s 60; proof 0; load 0x10000000
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 600 s of uptime, alive window 60 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004974 -> 0x00004974 0xfec50008 0x000049f4 -> 0x000049f4; HDMI0 pins rc 0: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+t6_deqp: build 750dec0b9
+deqp: case filter 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 47 us
+mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.101_iterations_fragment'..
+mali shaderc table 'IR values': high-water 28 of 4608
+mali shaderc table 'locals': high-water 3 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+mali shaderc table 'NIR instructions': high-water 32 of 1536
+mali shaderc table 'locals': high-water 4 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=334: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a 
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.while_constant_iterations.101_iterations_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.101_iterations_vertex'..
+mali shaderc table 'NIR instructions': high-water 49 of 1536
+mali shaderc table 'BIR instructions': high-water 87 of 1536
+mali shaderc table 'BIR values': high-water 56 of 1536
+mali shaderc table 'FAU words': high-water 14 of 128
+mali shaderc table 'immediates': high-water 6 of 64
+mali shaderc table 'uniform rows': high-water 2 of 256
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 378336 of 524288 bytes
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.101_iterations_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_float_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_float_vertex'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_int_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_highp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_lowp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.basic_mediump_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.compound_statement_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.compound_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.compound_statement_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.compound_statement_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_body_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_body_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_body_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_body_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_break_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_break_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_break_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_continue_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_continue_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.conditional_continue_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.double_continue_fragment'..
+yakogl-wdt: nanopc_t6 first feed at 1005 ms
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.double_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.double_continue_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.double_continue_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.empty_body_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.empty_body_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.empty_body_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.empty_body_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_inout_fragment'..
+mali shaderc table 'locals': high-water 5 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_inout_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_inout_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_inout_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_return_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_return_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_return_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.function_call_return_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_conditional_break_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_conditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_conditional_break_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_conditional_break_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_first_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_first_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_first_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_first_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_last_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_last_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_last_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.infinite_with_unconditional_break_last_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.mixed_break_continue_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.mixed_break_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.mixed_break_continue_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.mixed_break_continue_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_fragment'..
+mali shaderc table 'IR values': high-water 30 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_sequence_fragment'..
+mali shaderc table 'IR values': high-water 38 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_sequence_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_sequence_vertex'..
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_sequence_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_1_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_1_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_tricky_dataflow_2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.no_iterations_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.no_iterations_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.no_iterations_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.no_iterations_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.only_continue_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.only_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.only_continue_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.only_continue_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.post_increment_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.post_increment_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.post_increment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.post_increment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.pre_increment_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.pre_increment_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.pre_increment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.pre_increment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.select_iteration_count_fragment'..
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.select_iteration_count_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.select_iteration_count_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.select_iteration_count_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_statement_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_statement_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_statement_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.sequence_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_iteration_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_iteration_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_iteration_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_iteration_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_statement_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_statement_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.single_statement_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_break_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_break_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_break_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_continue_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_continue_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.unconditional_continue_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.vector_counter_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.vector_counter_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.while_constant_iterations.vector_counter_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.while_constant_iterations.vector_counter_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        69/70 (98.6%)
+  Failed:        0/70 (0.0%)
+  Not supported: 1/70 (1.4%)
+  Warnings:      0/70 (0.0%)
+  Waived:        0/70 (0.0%)
+deqp: done: 69 passed, 0 failed, 1 not supported, 0 warnings, complete=1
+deqp: summary: 70 cases begun, 70 with a result, 0 without
+osal(mali): kicks 70, completed 70; pages 1159 (high-water 1229) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: OK (rc=0)
+t6: deqp done: PSCI SYSTEM_RESET at 2790 ms (2 feeds)
+DDR b8ce94f14b cym 25/09/26-15:48.05,fwver: v1.20
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+ch0 ttot16
+LPDDR4X, 2112MHz
+channel[0] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch1 ttot16
+channel[1] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch2 ttot16
+channel[2] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch3 ttot16
+channel[3] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+Manufacturer ID:0x1
+DQS rds:l0,l1, 
+CH0 RX Vref:25.4%, TX Vref:20.8%,20.8%
+DQ rds:l0 l0 l0 h1 l2 l0 h5 h1 , l0 l0 h3 l0 l0 h7 l0 h2 
+
+DQS rds:h1,h1, 
+CH1 RX Vref:27.5%, TX Vref:21.8%,20.8%
+DQ rds:l0 l0 h4 h2 h3 h2 h2 h1 , h4 h2 h5 h7 h6 h3 h4 h7 
+
+DQS rds:h1,h2, 
+CH2 RX Vref:25.8%, TX Vref:19.8%,20.8%
+DQ rds:l1 h3 h5 l0 h2 h6 h1 h1 , h4 l0 h2 l0 l0 l0 h7 h7 
+
+DQS rds:h1,l0, 
+CH3 RX Vref:26.3%, TX Vref:19.8%,19.8%
+DQ rds:h2 h1 l0 h1 h4 h2 l0 h2 , l0 l0 h4 h4 h5 h1 h6 h6 
+
+stride=0x2, ddr_config=0x4
+hash ch_mask0-1 0x20 0x40, bank_mask0-3 0xa00 0x1400 0x2800 0x0, rank_mask0 0x401000
+change to F1: 528MHz
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+change to F2: 1068MHz
+ch0 ttot12
+ch1 ttot12
+ch2 ttot12
+ch3 ttot12
+change to F3: 1560MHz
+ch0 ttot14
+ch1 ttot14
+ch2 ttot14
+ch3 ttot14
+change to F0: 2112MHz
+ch0 ttot18
+ch1 ttot18
+ch2 ttot16
+ch3 ttot16
+out
+
+U-Boot SPL 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+Trying to boot from MMC2
+## Checking hash(es) for config config-8 ... OK
+## Checking hash(es) for Image atf-1 ... sha256+ OK
+## Checking hash(es) for Image u-boot ... sha256+ OK
+## Checking hash(es) for Image fdt-8 ... sha256+ OK
+## Checking hash(es) for Image atf-2 ... sha256+ OK
+## Checking hash(es) for Image atf-3 ... sha256+ OK
+INFO:    Preloader serial: 2
+NOTICE:  BL31: v2.3():v2.3-868-g040d2de11:derrick.huang, fwver: v1.48
+NOTICE:  BL31: Built : 15:02:44, Dec 19 2024
+INFO:    spec: 0x1
+INFO:    code: 0x88
+INFO:    ext 32k is not valid
+INFO:    ddr: stride-en 4CH
+INFO:    GICv3 without legacy support detected.
+INFO:    ARM GICv3 driver initialized in EL3
+INFO:    valid_cpu_msk=0xff bcore0_rst = 0x0, bcore1_rst = 0x0
+INFO:    l3 cache partition cfg-0
+INFO:    system boots from cpu-hwid-0
+INFO:    disable memory repair
+INFO:    idle_st=0x21fff, pd_st=0x11fff9, repair_st=0xfff70001
+INFO:    dfs DDR fsp_params[0].freq_mhz= 2112MHz
+INFO:    dfs DDR fsp_params[1].freq_mhz= 528MHz
+INFO:    dfs DDR fsp_params[2].freq_mhz= 1068MHz
+INFO:    dfs DDR fsp_params[3].freq_mhz= 1560MHz
+INFO:    BL31: Initialising Exception Handling Framework
+INFO:    BL31: Initializing runtime services
+WARNING: No OPTEE provided by BL2 boot loader, Booting device without OPTEE initialization. SMC`s destined for OPTEE will return SMC_UNK
+ERROR:   Error initializing runtime service opteed_fast
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x800000
+INFO:    SPSR = 0x3c9
+
+
+U-Boot 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+DRAM:  8 GiB
+PMIC:  RK806 (on=0x40, off=0x00)
+Core:  844 devices, 35 uclasses, devicetree: separate
+MMC:   <userhost>: 1, <userhost>: 0
+Loading Environment from nowhere... OK
+In:    <userhost>
+Out:   <userhost>
+Err:   <userhost>
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+Net:   No ethernet found.
+[2KHit any key to stop autoboot: 1[2KHit any key to stop autoboot: 0
+Scanning for bootflows in all bootdevs
+Seq  Method       State   Uclass    Part  Name                      Filename
+---  -----------  ------  --------  ----  ------------------------  ----------------
+Scanning bootdev '<userhost>':
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+pcie_dw_rockchip <userhost>: PCIe-0 Link Fail
+pcie_dw_rockchip <userhost>: PCIe-3 Link Fail
+Scanning bootdev '<userhost>':
+  0  script       ready   mmc          1  <userhost> /boot/boot.scr
+** Booting bootflow '<userhost>' with script
+Boot script loaded from mmc 0:1
+282 bytes read in 10 ms (27.3 KiB/s)
+24011640 bytes read in 146 ms (156.8 MiB/s)
+36063744 bytes read in 222 ms (154.9 MiB/s)
+192747 bytes read in 68 ms (2.7 MiB/s)
+Working FDT set to 12000000
+Trying kaslrseed command... Info: Unknown command can be safely ignored since kaslrseed does not apply to all boards.
+Unknown command 'kaslrseed' - try 'help'
+## Loading init Ramdisk from Legacy Image at 12180000 ...
+   Image Name:   uInitrd
+   Image Type:   AArch64 Linux RAMDisk Image (gzip compressed)
+   Data Size:    24011576 Bytes = 22.9 MiB
+   Load Address: 00000000
+   Entry Point:  00000000
+   Verifying Checksum ... OK
+## Flattened Device Tree blob at 12000000
+   Booting using the fdt blob at 0x12000000
+Working FDT set to 12000000
+   Loading Ramdisk to eb4de000, end ecbc4338 ... OK
+   Loading Device Tree to 00000000eb446000, end 00000000eb4ddfff ... OK
+Working FDT set to eb446000
+[image_setup_libfdt] called
+[image_setup_libfdt] calling fdt_fixup_ethernet
+[fdt_fixup_ethernet] called
+[fdt_fixup_ethernet] alias #0: name='gpio0', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #1: name='gpio1', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #2: name='gpio2', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #3: name='gpio3', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #4: name='gpio4', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #5: name='i2c0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #6: name='i2c1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #7: name='i2c2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #8: name='i2c3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #9: name='i2c4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #10: name='i2c5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #11: name='i2c6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #12: name='i2c7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #13: name='i2c8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #14: name='serial0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #15: name='serial1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #16: name='serial2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #17: name='serial3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #18: name='serial4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #19: name='serial5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #20: name='serial6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #21: name='serial7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #22: name='serial8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #23: name='serial9', path='/<userhost>'
+[fdt_fixup_ethernet] alias #24: name='spi0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #25: name='spi1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #26: name='spi2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #27: name='spi3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #28: name='spi4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #29: name='mmc0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #30: name='mmc1', path='/<userhost>'
+[fdt_fixup_ethernet] SUMMARY: aliases found=31, attempted=0, skipped=0, patched=0
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.18.55-current-rockchip64 (<userhost>) (aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT Sat Oct  3 10:39:03 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: FriendlyElec NanoPC-T6
+[    0.000000] efi: UEFI not found.
+[    0.000000] Reserved memory: created DMA memory pool at 0x00000000e1440000, size 160 MiB
+[    0.000000] OF: reserved mem: initialized node hdmi-receiver-cma, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000e1440000..0x00000000eb43ffff (163840 KiB) nomap non-reusable hdmi-receiver-cma
+[    0.000000] OF: reserved mem: 0x000000000010f000..0x000000000010f0ff (0 KiB) nomap non-reusable <userhost>
+[    0.000000] NUMA: Faking a node at [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x2fef4d400-0x2fef4fbbf]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000000200000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000002ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000000200000-0x00000000e143ffff]
+[    0.000000]   node   0: [mem 0x00000000e1440000-0x00000000eb43ffff]
+[    0.000000]   node   0: [mem 0x00000000eb440000-0x00000000efffffff]
+[    0.000000]   node   0: [mem 0x0000000100000000-0x00000001ffffffff]
+[    0.000000]   node   0: [mem 0x00000002f0000000-0x00000002ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] On node 0, zone DMA: 512 pages in unavailable ranges
+[    0.000000] cma: Reserved 256 MiB at 0x00000000d1400000
+[    0.000000] crashkernel reserved: 0x0000000010000000 - 0x0000000020000000 (256 MB)
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.2
+[    0.000000] percpu: Embedded 34 pages/cpu s100824 r8192 d30248 u139264
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GICv3 CPU interface
+[    0.000000] CPU features: detected: Virtualization Host Extensions
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: Broken broadcast TLBI completion
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: root=UUID=<uuid> rootwait rootfstype=ext4 splash=verbose console=ttyS2,1500000 console=tty1 consoleblank=0 loglevel=7 ubootpart=<uuid> usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u cma=256M crashkernel=<userhost> nanopi6_model=t6 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory
+[    0.000000] Unknown kernel command line parameters "splash=verbose ubootpart=<uuid> nanopi6_model=t6 cgroup_enable=memory cgroup_memory=1", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000cd400000-0x00000000d1400000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2096640
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] ftrace: allocating 56110 entries in 220 pages
+[    0.000000] ftrace: allocated 220 pages with 5 groups
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Rude variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Rude: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Trace: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GIC: enabling workaround for GICv3: non-coherent attribute
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 480 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] GICv3: MBI range [424:479]
+[    0.000000] GICv3: Using MBI frame 0x00000000fe610000
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[    0.000000] ITS [mem 0xfe640000-0xfe65ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100220000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100230000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] ITS [mem 0xfe660000-0xfe67ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100250000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100260000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] GICv3: using LPI property table @0x0000000100270000
+[    0.000000] GIC: using cache flushing for LPI property table
+[    0.000000] GICv3: CPU0: using allocated LPI pending table @0x0000000100280000
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-0[0] { /cpus/<userhost>[0] /cpus/<userhost>[1] /cpus/<userhost>[2] /cpus/<userhost>[3] }
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-1[1] { /cpus/<userhost>[4] /cpus/<userhost>[5] /cpus/<userhost>[6] /cpus/<userhost>[7] }
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000000] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.001206] Console: colour dummy device 80x25
+[    0.001218] printk: legacy console [tty1] enabled
+[    0.002162] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+[    0.002190] pid_max: default: 32768 minimum: 301
+[    0.002306] LSM: initializing lsm=capability,yama,apparmor
+[    0.002375] Yama: becoming mindful.
+[    0.002603] AppArmor: AppArmor initialized
+[    0.002697] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.002734] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.005424] rcu: Hierarchical SRCU implementation.
+[    0.005442] rcu: 	Max phase no-delay instances is 1000.
+[    0.005704] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.006513] EFI services will not be available.
+[    0.006902] smp: Bringing up secondary CPUs ...
+[    0.007487] Detected VIPT I-cache on CPU1
+[    0.007709] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[    0.007723] GICv3: CPU1: using allocated LPI pending table @0x0000000100290000
+[    0.007765] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[    0.008441] Detected VIPT I-cache on CPU2
+[    0.008657] GICv3: CPU2: found redistributor 200 region 0:0x00000000fe6c0000
+[    0.008669] GICv3: CPU2: using allocated LPI pending table @0x00000001002a0000
+[    0.008704] CPU2: Booted secondary processor 0x0000000200 [0x412fd050]
+[    0.009321] Detected VIPT I-cache on CPU3
+[    0.009535] GICv3: CPU3: found redistributor 300 region 0:0x00000000fe6e0000
+[    0.009547] GICv3: CPU3: using allocated LPI pending table @0x00000001002b0000
+[    0.009581] CPU3: Booted secondary processor 0x0000000300 [0x412fd050]
+[    0.010202] CPU features: detected: Spectre-v4
+[    0.010208] CPU features: detected: Spectre-BHB
+[    0.010212] CPU features: detected: SSBS not fully self-synchronizing
+[    0.010215] Detetable entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.177125] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.177211] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.177261] TCP established hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.177809] TCP bind hash table entries: 65536 (order: 9, 2097152 bytes, linear)
+[    0.179389] TCP: Hash tables configured (established 65536 bind 65536)
+[    0.179458] UDP hash table entries: 4096 (order: 6, 262144 bytes, linear)
+[    0.179731] UDP-Lite hash table entries: 4096 (order: 6, 262144 bytes, linear)
+[    0.180060] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.180083] NET: Registered PF_XDP protocol family
+[    0.180095] PCI: CLS 0 bytes, default 64
+[    0.180270] Trying to unpack rootfs image as initramfs...
+[    0.181911] kvm [1]: nv: 568 coarse grained trap handlers
+[    0.182101] kvm [1]: IPA Size Limit: 40 bits
+[    0.182118] kvm [1]: GICv3: no GICV resource entry
+[    0.182124] kvm [1]: disabling GICv2 emulation
+[    0.182148] kvm [1]: GIC system register CPU interface enabled
+[    0.182163] kvm [1]: vgic interrupt IRQ18
+[    0.182188] kvm [1]: VHE mode initialized successfully
+[    0.183048] Initialise system trusted keyrings
+[    0.183084] Key type blacklist registered
+[    0.183223] workingset: timestamp_bits=44 max_order=21 bucket_order=0
+[    0.183494] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.183698] fuse: init (API version 7.45)
+[    0.183922] integrity: Platform Keyring initialized
+[    0.184075] cryptd: max_cpu_qlen set to 1000
+[    0.216670] Key type asymmetric registered
+[    0.216677] Asymmetric key parser 'x509' registered
+[    0.216712] Block layer SCSI generic (1.145258] platform fdba8000.video-codec: Adding to iommu group 3
+[    1.146539] platform fdbac000.video-codec: Adding to iommu group 4
+[    1.147534] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.148395] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.149508] platform fdd90000.vop: Adding to iommu group 5
+[    1.150834] platform fdc70000.video-codec: Adding to iommu group 6
+61 4.00 MiB
+[    1.328861] mmcblk0rpmb: mmc0:0001 A3A561 16.0 MiB, chardev (242:0)
+[    2.306891] rockchip-dw-pcie a40c00000.pcie: Phy link never came up
+[    2.307724] rockchip-dw-pcie a40c00000.pcie: PCI host bridge to bus 0003:30
+[    2.308340] pci_bus 0003:30: root bus resource [bus 30-3f]
+[    2.308825] pci_bus 0003:30: root bus resource [io  0x0000-0xfffff] (bus address [0xf3100000-0xf31fffff])
+[    2.309661] pci_bus 0003:30: root bus resource [mem 0xf3200000-0xf3ffffff]
+[    2.310264] pci_bus 0003:30: root bus resource [mem 0x9c0000000-0x9ffffffff]
+[    2.310909] pci 0003:30:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.311563] pci 0003:30:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.312106] pci 0003:30:00.0: PCI bridge to [bus 01-ff]
+[    2.312569] pci 0003:30:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.313104] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.313702] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.314416] pci 0003:30:00.0: supports D1 D2
+[    2.314804] pci 0003:30:00.0: PME# supported from D0 D1 D3hot
+[    2.315891] pci 0003:30:00.0: Adding to iommu group 7
+[    2.321809] pci 0003:30:00.0: Primary bus is hard wired to 0
+[    2.322312] pci 0003:30:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.323214] pci_bus 0003:31: busn_res: [bus 31-3f] end is updated to 31
+[    2.323808] pci 0003:30:00.0: ROM [mem 0xf3200000-0xf320ffff pref]: assigned
+[    2.324429] pci 0003:30:00.0: PCI bridge to [bus 31]
+[    2.324869] pci_bus 0003:30: resource 4 [io  0x0000-0xfffff]
+[    2.325367] pci_bus 0003:30: resource 5 [mem 0xf3200000-0xf3ffffff]
+[    2.325917] pci_bus 0003:30: resource 6 [mem 0x9c0000000-0x9ffffffff]
+[    2.327912] pcieport 0003:30:00.0: PME: Signaling with IRQ 74
+[    2.328714] pcieport 0003:30:00.0: AER: enabled with IRQ 75
+[    2.329569] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.330594] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.331608] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.332603] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.333597] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.366863] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.367360] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 3
+[    2.368112] xhci-hcd xhci-hcd.1.auto: hcc params 0x0220fe64 hci version 0x110 quirks 0x0000808002000010
+[    2.368955] xhci-hcd xhci-hcd.1.auto: irq 77, io mem 0xfc400000
+[    2.369545] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.370029] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 4
+[    2.370701] xhci-hcd xhci-hcd.1.auto: Host supports USB 3.0 SuperSpeed
+[    2.371359] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.372085] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.372719] usb usb3: Product: xHCI Host Controller
+[    2.373148] usb usb3: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.373772] usb usb3: SerialNumber <serial>
+[    2.374520] hub 3-0:1.0: USB hub found
+[    2.374875] hub 3-0:1.0: 1 port detected
+[    2.375352] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+[    2.376103] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    2.376828] usb usb4: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.377461] usb usb4: Product: xHCI Host Controller
+[    2.377890] usb usb4: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.378513] usb usb4: SerialNumber <serial>
+[    2.379212] hub 4-0:1.0: USB hub found
+[    2.379559] hub 4-0:1.0: 1 port detected
+[    2.382248] fan53555-regulator 2-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.382881] fan53555-regulator 0-0043: FAN53555 Option[10] Rev[1] Detected!
+[    2.383399] ehci-platform fc800000.usb: EHCI Host Controller
+[    2.383469] ohci-platform fc840000.usb: Generic Platform OHCI controller
+[    2.383490] ohci-platform fc840000.usb: new USB bus registered, assigned bus number 5
+[    2.383523] fan53555-regulator 0-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.383599] ohci-platform fc840000.usb: irq 80, io mem 0xfc840000
+[    2.384016] ehci-platform fc800000.usb: new USB bus registered, assigned bus number 6
+[    2.384117] ehci-platform fc800000.usb: irq 79, io mem 0xfc800000
+[    2.388193] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    2.391881] platform fdab0000.npu: Adding to iommu group 8
+[    2.393246] platform fdac0000.npu: Adding to iommu group 9
+[    2.394584] platform fdad0000.npu: Adding to iommu group 10
+[    2.396508] platform fdc38100.video-codec: Adding to iommu group 11
+[    2.397917] platform fdc40100.video-codec: Adding to iommu group 12
+[    2.402777] ehci-platform fc800000.usb: USB 2.0 started, EHCI 1.00
+[    2.403530] usb usb6: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.404273] usb usb6: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.404919] usb usb6: Product: EHCI Host Controller
+[    2.405358] usb usb6: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    2.405992] usb usb6: SerialNumber <serial>
+[    2.406908] hub 6-0:1.0: USB hub found
+[    2.407281] hub 6-0:1.0: 1 port detected
+[    2.408885] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier spi2.0 for /<userhost>/power-controller/<userhost>
+[    2.425467] dwmmc_rockchip fe2c0000.mmc: IDMAC supports 32-bit address mode.
+[    2.426182] dwmmc_rockchip fe2c0000.mmc: Using internal DMA controller.
+[    2.426420] rockchip-dw-pcie a41000000.pcie: host bridge /<userhost> ranges:
+[    2.426837] dwmmc_rockchip fe2c0000.mmc: Version ID is 270a
+[    2.427461] rockchip-dw-pcie a41000000.pcie:       IO 0x00f4100000..0x00f41fffff -> 0x00f4100000
+[    2.427515] dwmmc_rockchip fe2c0000.mmc: DW MMC controller at irq 103,32 bit host data width,256 deep fifo
+[    2.427916] of_cfs_init
+[    2.427943] of_cfs_init: OK
+[    2.427960] rockchip-dw-pcie a41000000.pcie:      MEM 0x00f4200000..0x00f4ffffff -> 0x00f4200000
+[    2.428773] dwmmc_rockchip fe2c0000.mmc: Got CD GPIO
+[    2.429580] rockchip-dw-pcie a41000000.pcie:      MEM 0x0a00000000..0x0a3fffffff -> 0x0a00000000
+[    2.429713] rockchip-dw-pcie a41000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.438233] clk: Disabling unused clocks
+[    2.438995] PM: genpd: Disabling unused power domains
+[    2.442801] mmc_host mmc1: Bus speed (slot 0) = 400000Hz (slot req 400000Hz, actual 400000HZ div = 0)
+[    2.443206] usb usb5: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    2.444375] usb usb5: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.445024] usb usb5: Product: Generic Platform OHCI controller
+[    2.445557] usb usb5: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    2.446195] usb usb5: SerialNumber <serial>
+[    2.447311] hub 5-0:1.0: USB hub found
+[    2.447691] hub 5-0:1.0: 1 port detected
+[    2.459275] Freeing unused kernel memory: 2816K
+[    2.459806] Run /init as init process
+[    2.630766] rockchip-dw-pcie a41000000.pcie: PCIe Gen.2 x1 link up
+[    2.631488] rockchip-dw-pcie a41000000.pcie: PCI host bridge to bus 0004:40
+[    2.632101] pci_bus 0004:40: root bus resource [bus 40-4f]
+[    2.632582] pci_bus 0004:40: root bus resource [io  0x100000-0x1fffff] (bus address [0xf4100000-0xf41fffff])
+[    2.633437] pci_bus 0004:40: root bus resource [mem 0xf4200000-0xf4ffffff]
+[    2.634036] pci_bus 0004:40: root bus resource [mem 0xa00000000-0xa3fffffff]
+[    2.634662] pci 0004:40:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.635333] pci 0004:40:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.635874] pci 0004:40:00.0: PCI bridge to [bus 01-ff]
+[    2.636332] pci 0004:40:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.636864] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.637458] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.638157] pci 0004:40:00.0: supports D1 D2
+[    2.638530] pci 0004:40:00.0: PME# supported from D0 D1 D3hot
+[    2.639448] pci 0004:40:00.0: Adding to iommu group 13
+[    2.645095] pci 0004:40:00.0: Primary bus is hard wired to 0
+[    2.645595] pci 0004:40:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.646392] pci 0004:41:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.647176] pci 0004:41:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.647644] pci 0004:41:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.648212] pci 0004:41:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.649085] pci 0004:41:00.0: supports D1 D2
+[    2.649457] pci 0004:41:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.650478] pci 0004:41:00.0: Adding to iommu group 13
+[    2.662784] pci 0004:41:00.0: ASPM: default states L0s L1
+[    2.663287] pci_bus 0004:41: busn_res: [bus 41-4f] end is updated to 41
+[    2.663875] pci 0004:40:00.0: bridge window [mem 0xf4200000-0xf42fffff]: assigned
+[    2.664527] pci 0004:40:00.0: ROM [mem 0xf4300000-0xf430ffff pref]: assigned
+[    2.665140] pci 0004:40:00.0: bridge window [io  0x100000-0x100fff]: assigned
+[    2.665763] pci 0004:41:00.0: BAR 2 [mem 0xf4200000-0xf420ffff 64bit]: assigned
+[    2.666428] pci 0004:41:00.0: BAR 4 [mem 0xf4210000-0xf4213fff 64bit]: assigned
+[    2.667098] pci 0004:41:00.0: BAR 0 [io  0x100000-0x1000ff]: assigned
+[    2.667668] pci 0004:40:00.0: PCI bridge to [bus 41]
+[    2.668102] pci 0004:40:00.0:   bridge window [io  0x100000-0x100fff]
+[    2.668662] pci 0004:40:00.0:   bridge window [mem 0xf4200000-0xf42fffff]
+[    2.669255] pci_bus 0004:40: resource 4 [io  0x100000-0x1fffff]
+[    2.669770] pci_bus 0004:40: resource 5 [mem 0xf4200000-0xf4ffffff]
+[    2.670316] pci_bus 0004:40: resource 6 [mem 0xa00000000-0xa3fffffff]
+[    2.670879] pci_bus 0004:41: resource 0 [io  0x100000-0x100fff]
+[    2.671395] pci_bus 0004:41: resource 1 [mem 0xf4200000-0xf42fffff]
+[    2.673289] pcieport 0004:40:00.0: PME: Signaling with IRQ 115
+[    2.674323] pcieport 0004:40:00.0: AER: enabled with IRQ 116
+[    2.675345] r8169 0004:41:00.0: enabling device (0000 -> 0003)
+[    2.683589] r8169 0004:41:00.0: can't read MAC address, setting random one
+[    2.693039] r8169 0004:41:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 117
+[    2.693726] r8169 0004:41:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    2.694337] r8169 0004:41:00.0 lan1: renamed from eth0
+[    2.695258] rockchip-dw-pcie a40800000.pcie: host bridge /<userhost> ranges:
+[    2.695928] rockchip-dw-pcie a40800000.pcie:       IO 0x00f2100000..0x00f21fffff -> 0x00f2100000
+[    2.696713] rockchip-dw-pcie a40800000.pcie:      MEM 0x00f2200000..0x00f2ffffff -> 0x00f2200000
+[    2.697492] rockchip-dw-pcie a40800000.pcie:      MEM 0x0980000000..0x09bfffffff -> 0x0980000000
+[    2.698431] rockchip-dw-pcie a40800000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.734634] input: adc-keys-0 as /devices/platform/adc-keys-0/input/input0
+[    2.793550] spi-nor spi5.0: unrecognized JEDEC id bytes: ff ff ff ff ff ff
+[    2.824826] rtc-hym8563 6-0051: registered as rtc0
+[    2.826322] rtc-hym8563 6-0051: setting system clock to 2026-12-11T20:50:19 UTC (1797022219)
+[    2.902891] rockchip-dw-pcie a40800000.pcie: PCIe Gen.2 x1 link up
+[    2.903604] rockchip-dw-pcie a40800000.pcie: PCI host bridge to bus 0002:20
+[    2.904238] pci_bus 0002:20: root bus resource [bus 20-2f]
+[    2.904247] pci_bus 0002:20: root bus resource [io  0x200000-0x2fffff] (bus address [0xf2100000-0xf21fffff])
+[    2.904254] pci_bus 0002:20: root bus resource [mem 0xf2200000-0xf2ffffff]
+[    2.904260] pci_bus 0002:20: root bus resource [mem 0x980000000-0x9bfffffff]
+[    2.904286] pci 0002:20:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.904304] pci 0002:20:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.908074] pci 0002:20:00.0: PCI bridge to [bus 01-ff]
+[    2.908083] pci 0002:20:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.908089] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.908097] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.908140] pci 0002:20:00.0: supports D1 D2
+[    2.910830] pci 0002:20:00.0: PME# supported from D0 D1 D3hot
+[    2.911893] pci 0002:20:00.0: Adding to iommu group 14
+[    2.917292] pci 0002:20:00.0: Primary bus is hard wired to 0
+[    2.917794] pci 0002:20:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.918621] pci 0002:21:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.919423] pci 0002:21:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.919894] pci 0002:21:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.920464] pci 0002:21:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.921411] pci 0002:21:00.0: supports D1 D2
+[    2.921786] pci 0002:21:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.922908] pci 0002:21:00.0: Adding to iommu group 14
+[    2.930838] pci 0002:21:00.0: ASPM: default states L0s L1
+[    2.931334] pci_bus 0002:21: busn_res: [bus 21-2f] end is updated to 21
+[    2.931923] pci 0002:20:00.0: bridge window [mem 0xf2200000-0xf22fffff]: assigned
+[    2.932577] pci 0002:20:00.0: ROM [mem 0xf2300000-0xf230ffff pref]: assigned
+[    2.933193] pci 0002:20:00.0: bridge window [io  0x200000-0x200fff]: assigned
+[    2.933817] pci 0002:21:00.0: BAR 2 [mem 0xf2200000-0xf220ffff 64bit]: assigned
+[    2.934480] pci 0002:21:00.0: BAR 4 [mem 0xf2210000-0xf2213fff 64bit]: assigned
+[    2.935159] pci 0002:21:00.0: BAR 0 [io  0x200000-0x2000ff]: assigned
+[    2.935729] pci 0002:20:00.0: PCI bridge to [bus 21]
+[    2.936163] pci 0002:20:00.0:   bridge window [io  0x200000-0x200fff]
+[    2.936726] pci 0002:20:00.0:   bridge window [mem 0xf2200000-0xf22fffff]
+[    2.937320] pci_bus 0002:20: resource 4 [io  0x200000-0x2fffff]
+[    2.937836] pci_bus 0002:20: resource 5 [mem 0xf2200000-0xf2ffffff]
+[    2.938383] pci_bus 0002:20: resource 6 [mem 0x980000000-0x9bfffffff]
+[    2.938950] pci_bus 0002:21: resource 0 [io  0x200000-0x200fff]
+[    2.939467] pci_bus 0002:21: resource 1 [mem 0xf2200000-0xf22fffff]
+[    2.941078] pcieport 0002:20:00.0: PME: Signaling with IRQ 130
+[    2.941805] pcieport 0002:20:00.0: AER: enabled with IRQ 131
+[    2.942655] r8169 0002:21:00.0: enabling device (0000 -> 0003)
+[    2.955584] r8169 0002:21:00.0: can't read MAC address, setting random one
+[    2.963050] r8169 0002:21:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 132
+[    2.963723] r8169 0002:21:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    2.964988] rockchip-dw-pcie a40000000.pcie: host bridge /<userhost> ranges:
+[    2.965511] r8169 0002:21:00.0 lan2: renamed from eth0
+[    2.965645] rockchip-dw-pcie a40000000.pcie:       IO 0x00f0100000..0x00f01fffff -> 0x00f0100000
+[    2.966884] rockchip-dw-pcie a40000000.pcie:      MEM 0x00f0200000..0x00f0ffffff -> 0x00f0200000
+[    2.967656] rockchip-dw-pcie a40000000.pcie:      MEM 0x0900000000..0x093fffffff -> 0x0900000000
+[    2.980742] rockchip-dw-pcie a40000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.994969] raid6: neonx8   gen()  3468 MB/s
+[    3.063038] raid6: neonx4   gen()  2096 MB/s
+[    3.131039] raid6: neonx2   gen()  1744 MB/s
+[    3.198950] raid6: neonx1   gen()  5174 MB/s
+[    3.266930] raid6: int64x8  gen()  5003 MB/s
+[    3.334989] raid6: int64x4  gen()  5406 MB/s
+[    3.402824] raid6: int64x2  gen()  3741 MB/s
+[    3.471051] raid6: int64x1  gen()  3719 MB/s
+[    3.471429] raid6: using algorithm int64x4 gen() 5406 MB/s
+[    3.538839] raid6: .... xor() 2807 MB/s, rmw enabled
+[    3.539279] raid6: using neon recovery algorithm
+[    3.541772] xor: measuring software checksum speed
+[    3.542403]    8regs           : 15821 MB/sec
+[    3.543017]    32regs          : 15865 MB/sec
+[    3.543564]    arm64_neon      : 19804 MB/sec
+[    3.543944] xor: using function: arm64_neon (19804 MB/sec)
+[    3.568628] Btrfs loaded, zoned=yes, fsverity=yes
+[    3.713298] EXT4-fs (mmcblk0p1): mounted filesystem <uuid> ro with writeback data mode. Quota mode: none.
