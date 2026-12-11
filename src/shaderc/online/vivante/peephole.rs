@@ -25,8 +25,8 @@
 //! Both work on straight-line code only and leave a program alone where a
 //! branch could arrive in between.
 
-use super::alloc::{consumed_lanes, SelDst, SelInstr, SelSrc, VReg};
-use super::build::Src;
+use super::alloc::{consumed_lanes, OpType, SelDst, SelInstr, SelSrc, VReg};
+use super::build::{op_id, Src};
 
 /// The operations a negate or absolute may be moved into: float arithmetic
 /// that applies the modifiers to the value it reads, as `Fneg`/`Fabs` mean
@@ -395,6 +395,122 @@ pub fn retarget_producers(sel: &mut [SelInstr], targets: &[u64]) -> usize {
     moved
 }
 
+/// The number of source operands anywhere in `sel` that read `v`.
+fn reads_of(sel: &[SelInstr], v: VReg) -> usize {
+    sel.iter()
+        .flat_map(|s| s.srcs.iter().flatten())
+        .filter(|r| matches!(**r, SelSrc::Virtual { v: x, .. } if x == v))
+        .count()
+}
+
+/// The one instruction of `sel` that writes `v`, if exactly one does.
+fn sole_writer(sel: &[SelInstr], v: VReg) -> Option<usize> {
+    let mut found = None;
+    for (i, s) in sel.iter().enumerate() {
+        if writes_virtual(s, v) != 0 {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(i);
+        }
+    }
+    found
+}
+
+/// `step(edge, x)` as one compare and one `add` instead of three
+/// instructions. Selection gives `B2f(!(x < edge))` as
+///
+/// ```text
+/// cmp.lt  v1, x, edge, -1:s20     all ones where x < edge, else 0
+/// not.s32 v2, v1
+/// and.u32 d,  v2, 1.0:f20         1.0 where !(x < edge), else 0
+/// ```
+///
+/// Here the compare writes 1.0 where it holds (`cmp` writes its third
+/// source's bits) and the `and` becomes `add d, 1.0, -v1`: 1.0 - 1.0 = +0.0
+/// and 1.0 - 0.0 = 1.0, the same bits as before in every lane, a NaN operand
+/// included (the compare is false, both give 1.0). The `not`, read by nobody
+/// then, is deleted by the dead-code pass that runs next. Four `step`s of
+/// each of `snoise`'s four calls in glmark2's terrain-noise.frag are this
+/// shape (plan #370 item gc-noise-fix-1).
+///
+/// Only when `v1` and `v2` are each written by one instruction and read by
+/// one, the `not` reads `v1` with the identity swizzle within the compare's
+/// lanes, the `and` reads only lanes the `not` wrote, and no branch leaves or
+/// arrives between the compare and the `and`. Returns how many were folded.
+pub fn fold_step_masks(sel: &mut [SelInstr], targets: &[u64]) -> usize {
+    let (Some(not), Some(and), Some(add)) = (op_id("not"), op_id("and"), op_id("add")) else { return 0 };
+    let (Ok(ones), Ok(one)) = (Src::imm_s20(-1), Src::imm_f32(1.0)) else { return 0 };
+    let plain = |s: &SelInstr| s.cond.is_none() && !s.saturate && !s.rtz && s.target.is_none() && s.tex.is_none();
+    let mut folded = 0usize;
+    for k in 0..sel.len() {
+        let a = sel[k];
+        if a.op != and || !plain(&a) || a.ty == OpType::F32 {
+            continue;
+        }
+        let Some(SelDst::Virtual { write_mask: amask, .. }) = a.dst else { continue };
+        /* One operand reads the `not`'s result, the other is 1.0. */
+        let mut it = (0..3).filter(|&n| a.srcs[n].is_some());
+        let (Some(n0), Some(n1), None) = (it.next(), it.next(), it.next()) else { continue };
+        let (vs, lit) = match (a.srcs[n0], a.srcs[n1]) {
+            (Some(SelSrc::Virtual { v, swizzle, neg: false, abs: false }), Some(SelSrc::Physical(p))) if p == one => {
+                ((v, swizzle), a.srcs[n1])
+            }
+            (Some(SelSrc::Physical(p)), Some(SelSrc::Virtual { v, swizzle, neg: false, abs: false })) if p == one => {
+                ((v, swizzle), a.srcs[n0])
+            }
+            _ => continue,
+        };
+        let (v2, asw) = vs;
+        let Some(j) = sole_writer(sel, v2).filter(|&j| j < k) else { continue };
+        let n = sel[j];
+        if n.op != not || !plain(&n) || reads_of(sel, v2) != 1 {
+            continue;
+        }
+        let Some(SelDst::Virtual { write_mask: nmask, .. }) = n.dst else { continue };
+        if consumed_lanes(&a, asw, if amask == 0 { 0xf } else { amask }) & !nmask != 0 {
+            continue;
+        }
+        let Some(SelSrc::Virtual { v: v1, swizzle: [0, 1, 2, 3], neg: false, abs: false }) =
+            n.srcs.iter().flatten().copied().next()
+        else {
+            continue;
+        };
+        if n.srcs.iter().flatten().count() != 1 {
+            continue;
+        }
+        let Some(i) = sole_writer(sel, v1).filter(|&i| i < j) else { continue };
+        let c = sel[i];
+        if c.op.op().name != "cmp"
+            || c.ty != OpType::F32
+            || c.saturate
+            || c.rtz
+            || c.target.is_some()
+            || c.tex.is_some()
+            || c.cond.is_none()
+            || !matches!(c.srcs[2], Some(SelSrc::Physical(p)) if p == ones)
+            || reads_of(sel, v1) != 1
+        {
+            continue;
+        }
+        let Some(SelDst::Virtual { write_mask: cmask, .. }) = c.dst else { continue };
+        if nmask & !cmask != 0 {
+            continue;
+        }
+        if (i + 1..=k).any(|x| is_target(targets, x)) || sel[i..k].iter().any(|s| s.target.is_some()) {
+            continue;
+        }
+        let (Some(lit), Some(dst)) = (lit, a.dst) else { continue };
+        sel[i].srcs[2] = Some(SelSrc::Physical(one));
+        sel[k] = SelInstr::new(add, OpType::F32)
+            .dst(dst)
+            .operand(0, lit)
+            .operand(1, SelSrc::Virtual { v: v1, swizzle: asw, neg: true, abs: false });
+        folded += 1;
+    }
+    folded
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::alloc::OpType;
@@ -614,6 +730,61 @@ mod tests {
             SelInstr::new(mov, OpType::F32).dst(d(2, 0x2)).operand(0, v(1, [0; 4], false)),
         ];
         assert_eq!(retarget_producers(&mut sel, &[0]), 0, "a texture fetch");
+    }
+
+    /// `step`'s `cmp`/`not`/`and` becomes `cmp` writing 1.0 and `add 1.0,
+    /// -v1`; the `not` is left for the dead-code pass.
+    #[test]
+    fn a_step_mask_is_one_compare_and_one_add() {
+        let (cmp, not, and) = (op_id("cmp").unwrap(), op_id("not").unwrap(), op_id("and").unwrap());
+        let ones = SelSrc::Physical(Src::imm_s20(-1).unwrap());
+        let one = Src::imm_f32(1.0).unwrap();
+        let chain = |nsw: [u8; 4], reads_again: bool| {
+            let mut c = SelInstr::new(cmp, OpType::F32)
+                .dst(d(1, 0x7))
+                .operand(0, v(0, [0, 1, 2, 2], false))
+                .operand(1, v(0, [1, 2, 0, 0], false))
+                .operand(2, ones);
+            c.cond = Some(super::super::alloc::Cond::Lt);
+            let mut sel = vec![
+                c,
+                SelInstr::new(not, OpType::S32).dst(d(2, 0x7)).operand(0, v(1, nsw, false)),
+                SelInstr::new(and, OpType::U32)
+                    .dst(d(3, 0x7))
+                    .operand(0, v(2, [0, 1, 2, 3], false))
+                    .operand(1, SelSrc::Physical(one)),
+            ];
+            if reads_again {
+                sel.push(
+                    SelInstr::new(op_id("mov").unwrap(), OpType::F32).dst(d(4, 1)).operand(0, v(1, [0; 4], false)),
+                );
+            }
+            sel
+        };
+        let mut sel = chain([0, 1, 2, 3], false);
+        assert_eq!(fold_step_masks(&mut sel, &[0]), 1);
+        assert!(matches!(sel[0].srcs[2], Some(SelSrc::Physical(p)) if p == one), "{:?}", sel[0]);
+        assert_eq!(sel[2].op, op_id("add").unwrap());
+        assert_eq!(sel[2].ty, OpType::F32);
+        assert!(matches!(sel[2].dst, Some(SelDst::Virtual { v: VReg(3), write_mask: 0x7 })));
+        let lit = sel[2].op.slot_of_operand(0).unwrap();
+        let val = sel[2].op.slot_of_operand(1).unwrap();
+        assert!(matches!(sel[2].srcs[lit], Some(SelSrc::Physical(p)) if p == one), "{:?}", sel[2]);
+        assert!(
+            matches!(
+                sel[2].srcs[val],
+                Some(SelSrc::Virtual { v: VReg(1), swizzle: [0, 1, 2, 3], neg: true, abs: false })
+            ),
+            "{:?}",
+            sel[2]
+        );
+
+        let mut sel = chain([1, 0, 2, 3], false);
+        assert_eq!(fold_step_masks(&mut sel, &[0]), 0, "the not swizzles the compare");
+        let mut sel = chain([0, 1, 2, 3], true);
+        assert_eq!(fold_step_masks(&mut sel, &[0]), 0, "the compare is read again");
+        let mut sel = chain([0, 1, 2, 3], false);
+        assert_eq!(fold_step_masks(&mut sel, &[1 << 2]), 0, "a branch arrives at the and");
     }
 
     #[test]

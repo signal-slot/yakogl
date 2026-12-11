@@ -1918,6 +1918,8 @@ pub fn eliminate_dead(
      * nobody reads any more die below (peephole.rs). */
     let dead = scratch.alloc_filled(n.div_ceil(64), 0u64).map_err(mem)?;
     super::peephole::mark_targets(sel, dead);
+    /* A step's `cmp`/`not`/`and` becomes `cmp`/`add`; the `not` dies below. */
+    super::peephole::fold_step_masks(sel, dead);
     super::peephole::fold_copies(sel, dead);
     dead.fill(0);
     let values = vregs_needed(sel);
