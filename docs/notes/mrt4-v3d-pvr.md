@@ -6,15 +6,19 @@ Design note of plan #368, item `note`, for the items that follow it (`knob`,
 `pvr-render`, `v3d-*`, `pvr-*`, `gltest`, `issues`) and the Pi 4 and AM62P
 board sessions. RC14 (`docs/es3-cts-failures.md`, "RC14. MRT: three draw
 buffers"): the GL core caps the draw-buffer count at the back end's
-`DRAW_TARGETS`, 3 on every GPU (`src/backend.rs`, the `DRAW_TARGETS` const),
-where ES 3.0 asks for 4 (Table 6.34). The V3D's TLB and the PowerVR's
+`DRAW_TARGETS` (`src/backend.rs`, the `DRAW_TARGETS` const). It was 3 on every
+GPU when this note was written; commit `c72c90f8f` (plan #325, item
+`mrt-frameload`) raised the PowerVR arm to 4 unless `report-es2` is set, and
+V3D and GC7000 stay at 3 (`tests/es3_draw_targets_default.rs` pins each).
+ES 3.0 asks for 4 (Table 6.34). The V3D's TLB and the PowerVR's
 end-of-tile programs already reach four; what is missing is the proof that
 four targets are *drawn*, and on the PowerVR the fourth render-target slot of
 the render layer. Plan #368 builds that on the host behind an opt-in knob and
-keeps `DRAW_TARGETS` at 3 until a board draws four. This note gives the words
+kept `DRAW_TARGETS` at 3 until a board draws four; the PowerVR arm has since
+moved (above), V3D's has not. This note gives the words
 of the fourth target on each GPU, the knob's shape (the same as plan #335's
 for the GC7000UL), the gl_test case, the board procedure with its verdict
-lines, and what must hold before `DRAW_TARGETS` flips. **No code comes with
+lines, and what must hold before the V3D `DRAW_TARGETS` arm flips. **No code comes with
 this note, and nothing here was run on a board.**
 
 Sources: Mesa 26.2.1, tag `mesa-26.2.1` (`third_party/mesa-26.2.1/UPSTREAM`,
@@ -285,7 +289,7 @@ written only for `num_rt` 4) is pinned by `render.rs`
 `rc14_the_fourth_pbe_pair_is_written_for_four_targets_only`. The partial
 render's RTA arrays do not move: they count a render-target array's layers,
 not colour attachments, so they keep their own `RTA_MAX_RTS` 3. The back end
-stays at three (`PVR_BACKEND_MAX_RT` = `PVR_RENDER_EOT_PDS_PAIRS`) until
+stayed at three (`PVR_BACKEND_MAX_RT` = `PVR_RENDER_EOT_PDS_PAIRS`) until
 `pvr-backend`. That item generates the four-pair DATA when the switch is on,
 and the knob of section 3 sets the switch before `pvr_render_init`.
 
@@ -437,8 +441,9 @@ Where the knob joins the gate (item `knob`):
   `--lib` list (`knobs_lib_tests`) and no V3D knob clippy row: there is no
   V3D lib test of the knob.
 * **Pinned unchanged without the knob** (item `default-pin`): a default
-  build and a `report-es2` build answer 3 for `GL_MAX_DRAW_BUFFERS` and
-  `GL_MAX_COLOR_ATTACHMENTS`; `tests/es2_report_guard.rs` already pins the ES 2.0
+  V3D build and any `report-es2` build answer 3 for `GL_MAX_DRAW_BUFFERS` and
+  `GL_MAX_COLOR_ATTACHMENTS`, a PowerVR ES 3.0 build answers 4
+  (`tests/es3_draw_targets_default.rs`); `tests/es2_report_guard.rs` already pins the ES 2.0
   refusals of `glDrawBuffers`.
 * **`Cargo.toml`**: the `test-knobs` comment block lists every knob of every
   GPU; the three draw-target knobs join it. No new crate feature, for the
@@ -622,8 +627,8 @@ the register-budget check of `glCheckFramebufferStatus` is missing.
    equal, attachment 3 right, no fault). **On a `MISMATCH`, a fault or a
    wrong attachment 3: stop.** Record the full `cmd3d[24]`-`cmd3d[48]` rows
    and the fault lines in the issue, do not run or record the four-target
-   steps below as evidence, and do not flip `DRAW_TARGETS` to 4 for the
-   PowerVR (§5 item 1 is not met); the stride (or a per-RT offset table from
+   steps below as evidence, and treat the PowerVR arm of `DRAW_TARGETS`
+   (already 4, `c72c90f8f`) as unproven (§5 item 1 is not met); the stride (or a per-RT offset table from
    the DDK's `RGXFWIF_CMD3D` layout) is a new item first.
 3. Boot, run once. Read: the check lines (above); the case line `gl_test: case
    245 mrt4: PASS|FAIL` (the harness's per-case line, `gl_test.c` header);
@@ -657,7 +662,7 @@ satisfied`). Lines are `deqp: Pass|Fail|NotSupported|… <case>`
 The dEQP sample selects `YAKOGL_TEST_KNOBS` and "sets none of them"
 (`driver/samples/zephyr/deqp/Kconfig`), so **it has no draw-target knob in
 this plan's items**: the probe image either (a) is built from a scratch tree
-with `DRAW_TARGETS = 4` in `src/backend.rs` for that GPU (not merged;
+with the V3D arm of `DRAW_TARGETS` in `src/backend.rs` set to 4 (PowerVR already answers 4; not merged;
 #335's route), or (b) gets the same two `CONFIG_*_MRT4` symbols and calls in
 `driver/samples/zephyr/deqp` (`main.cpp`), a small follow-up to the
 `gltest` item, which the planner should add. Expected, with four drawn:
@@ -674,8 +679,13 @@ defect without checking its format against G1-G4.
 
 ## 5. What must hold before DRAW_TARGETS goes to 4
 
-Per GPU, the arm of `src/backend.rs` (`DRAW_TARGETS`) alone; the three move
-independently (GC7000UL is plan #335's).
+Per GPU, the arm of the `DRAW_TARGETS` const in `src/backend.rs` alone; the
+three move independently (GC7000UL is plan #335's). **The PowerVR arm was
+already raised by `c72c90f8f`** (4 in the ES 3.0 report, 3 under `report-es2`),
+so the remaining switch is **V3D only**. The PowerVR items below (1a, 4, 5a)
+are the board evidence that raise still owes, not a gate in front of a
+switch; a `MISMATCH`, a fault or a `GL_FRAMEBUFFER_COMPLETE` over-budget FBO
+there is a defect of the shipped count, to be fixed or the arm lowered again.
 
 1. **A board drew four.** Case 245 `PASS` on that GPU, with the commit and
    image recorded in the run's record, and a comment on the board issue (#313 for
