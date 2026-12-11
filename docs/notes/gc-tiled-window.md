@@ -238,8 +238,8 @@ the copied or the ring-buffered one, where (1)-(3) hold by construction.
 
 The frame floor is untouched: the floor is the latch wait in `board_show`
 (`imx8mp-frame-floor.md:147-195`), not the GPU's time, and W13 changes only
-GPU time of the three slow scenes, which run at 250 to 500 ms
-(`x2-lcdif-1080.md:67-69`), several periods a frame. A VSYNC-bound scene
+GPU time of the three slow scenes, which each span several display periods
+(`x2-lcdif-1080.md:67-69`). A VSYNC-bound scene
 that takes the shadow could only get slower by the RS copy, within its
 period, and its pictures do not change.
 

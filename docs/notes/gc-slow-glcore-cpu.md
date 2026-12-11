@@ -24,7 +24,7 @@ host harness, GC7000 build, at `d0f5813e`.
   1 to 2 ms an A53 frame for terrain, and shadow's and refract's figure is not
   a time at all: 98% of it is one loop, the CPU depth resolve
   (`gc_depth_resolve`), whose board cost is its uncached loads, not its
-  instructions (`gc-slow-shadow-refract.md`, "350 to 1000 ms").
+  instructions (`gc-slow-shadow-refract.md`, the depth-resolve cause).
 - In terrain the instructions are in the back end: the two CPU tiled copies of
   a draw (`tiled_copy::tile`, 38%, with its `memcpy` 13%), the host OSAL's
   zeroing of the copies' memory twice (37% together: 18% is the host OSAL's, 18% is `tiled_copy.rs:427`) and the GPU mipmap chains
@@ -247,7 +247,7 @@ Top 10 functions, self: `gc_depth_resolve` 6 748 957 (97.3%), `emit_draw` 22 454
 4. The 5 mipmap chains of terrain cost 486 K instructions a frame (95 K a
    chain). That is CPU recording of about 9 draws a chain; item `mip-one-kick`
    changes the kicks, not these instructions.
-5. The slow frames on the board (250 ms, 500 ms) are therefore not CPU
+5. The slow frames on the board are many times the CPU cost measured here, so they are not CPU
    instructions in the GL core, and not the shader compiler. They are GPU
    time, the waits, and the uncached memory passes, which an instruction
    count does not show.
