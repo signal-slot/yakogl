@@ -113,6 +113,12 @@ if(CONFIG_YAKOGL)
       "${PVR_DRIVER_SRC}/v3d/v3d_hw.c"
       "${PVR_DRIVER_SRC}/v3d/v3d_frame.c"
       "${PVR_DRIVER_SRC}/v3d/v3d_job71.c"
+      # The 7.1 texture state and TFU records and Mesa's texel tiling, which
+      # the 7.1 table calls from Rust (v3d_tex71.c takes only v3d_tex.h's
+      # types, not v3d_tex.c or v3d_job.c).
+      "${PVR_DRIVER_SRC}/v3d/v3d_tex71.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_tfu71.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_tiling_mesa.c"
       "${YAKOGL_SRC}/v3d/ffi71_layout_check.c"
       "${PVR_DRIVER_SRC}/../zephyr/lib/board/rpi5/rpi5_v3d.c")
     set_source_files_properties(${_yakogl_osal_c} ${_yakogl_gpu_c}

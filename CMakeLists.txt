@@ -224,6 +224,10 @@ elseif(YAKOGL_GPU STREQUAL "v3d71")
   set(_v3d71_c
       "${PVR_DRIVER_SRC}/v3d/v3d_frame.c"
       "${PVR_DRIVER_SRC}/v3d/v3d_job71.c"
+      # The 7.1 texture state and TFU records the 7.1 table calls from Rust
+      # (Mesa's tiling is in the list below, one build of it for both).
+      "${PVR_DRIVER_SRC}/v3d/v3d_tex71.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_tfu71.c"
       "${YAKOGL_SRC}/v3d/ffi71_layout_check.c")
   list(APPEND _c_sources
       "${PVR_DRIVER_SRC}/v3d/v3d_job.c"
