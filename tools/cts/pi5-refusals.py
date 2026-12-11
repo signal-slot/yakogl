@@ -262,7 +262,12 @@ def check(families, tree, mustpass, src):
         if fn.endswith(".rs"):
             with open(os.path.join(src, fn), encoding="utf-8", errors="replace") as f:
                 code += f.read()
-    for fam, cause, source, text, scope in families:
+    for i, (fam, cause, source, text, scope) in enumerate(families):
+        # a case belongs to the first family whose text a line contains: a
+        # line holding this text holds an earlier family's too
+        for early in families[:i]:
+            if early[3] in text:
+                problems.append("%s: its text holds %s's text '%s', which takes every case first" % (fam, early[0], early[3]))
         if source == "v3d71" and text not in code:
             problems.append("%s: the text '%s' occurs in no %s/*.rs" % (fam, text, src))
         for image, (want, globs) in scope.items():
