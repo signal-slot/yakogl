@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The fragment shader of a plan #435 item fclane-refs-mat pair: dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_mat3_fragment, reconstructed through the ShaderMatrixCase template (VK-GL-CTS 93bca01, modules/gles2/functional/es2fShaderMatrixTests.cpp: a dynamic input is an attribute passed through a varying).
