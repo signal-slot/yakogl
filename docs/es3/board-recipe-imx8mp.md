@@ -753,8 +753,12 @@ Rules that hold for every step:
    absent) and the linker's `Memory region`/`RAM:` lines. It exits non-zero when a file is missing. These lines
    go into the slice README. Measured across the three slices and a fourth build at `e6e68ff7`: the stage 1
    shas are the same on every host and on every commit that keeps the VK-GL-CTS pin (`2fff5184…`, `7b842c95…`);
-   `zephyr.bin` and `es3-<hash8>.table.conf` are byte-identical across hosts for one commit; `zephyr.elf` is not
-   (its debug paths), so a README quotes the elf sha of its own build. `imx8mp-gles3-artefacts.sh` matches the
+   `es3-<hash8>.table.conf` is byte-identical across hosts for one commit. `zephyr.bin` is not by the commit
+   alone: two builds of `05769bf2` on two hosts gave sha256 `851891a6` and `464ea9ed`. The bin matches only
+   when the toolchain and the build inputs match too (the Zephyr SDK and compiler, the Zephyr workspace
+   revision, the stage 1 libraries and the build path); `zephyr.elf` also differs by its debug paths. So a
+   README quotes the bin and elf shas of its own build, and `c1` and `slices.py` accept slices by commit, not
+   by image hash. `imx8mp-gles3-artefacts.sh` matches the
    linker's indented `Memory region`/`RAM:`/`FLASH:` rows (the linker right-aligns the region names; earlier
    versions anchored the grep at the line start and printed the header with no `RAM:` row, seen in slice
    rows17-34). The dry run's `footprint <bytes>` line is the fallback when the build log is absent. That fix
