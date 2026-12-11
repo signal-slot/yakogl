@@ -19471,6 +19471,27 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             }
         }
     }
+    /* an fp32 uniform's word narrowed alone ([`Leaf::WideLane`]) that the
+     * colour's words read and no operation made: narrowed here, before
+     * ATEST, which reads it (deqp_defects_widelane_uniftype_float's
+     * `vec4(u)` of a `uniform highp float u`: `FADD.f32 r0.h0, u2.w0,
+     * 0x0.neg`, `ATEST .. r0.h0`, then `IADD.v2u16 r0, r0^.h00, 0x0`) */
+    for r in roots {
+        let lanes = match pr.nodes[r as usize] {
+            P::Leaf(Leaf::Pack { x, y }) => [Some(x), Some(y)],
+            P::Leaf(Leaf::Lane { x, .. }) => [Some(x), None],
+            _ => [None, None],
+        };
+        for n in lanes.into_iter().flatten() {
+            if let P::Leaf(Leaf::WideLane { base, comp }) = pr.nodes[n as usize] {
+                if val[n as usize].is_none() {
+                    let s = [Src::of(Idx::Ubo { base, comp })];
+                    val[n as usize] =
+                        Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?));
+                }
+            }
+        }
+    }
     /* ATEST on the alpha: the constant's half, or the high half of the
      * second pair's word (a uniform word's own half when it is a splat;
      * a lane alone's own conversion, fsconv_alpha3's `ATEST .. r2.h0`) */
@@ -24302,9 +24323,12 @@ fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Re
          * (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^, r0^, 0x0.neg`, then
          * the narrowing) */
         P::Leaf(Leaf::IntLane { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?,
-        P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. }) => {
-            val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00)
-        }
+        P::Leaf(Leaf::WideLane { .. }) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?.swz(Swz::H00),
+        /* an fp32 operation on a uniform's word is made at the colour's
+         * store for a root that is it or its lane ([`select`]'s `wide32`);
+         * read anywhere else (in a packed word, by an operation) it is a
+         * form no reference draws */
+        P::Leaf(Leaf::Wide32 { .. }) => val[x as usize].ok_or(MaliError::FsOperandForm)?.swz(Swz::H00),
         /* read by its `exp2` alone ([`op`]) */
         P::Leaf(Leaf::Raw { .. } | Leaf::RawLane { .. } | Leaf::RawPair { .. }) => {
             return Err(MaliError::Defect(Defect::IrIndex))
