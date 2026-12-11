@@ -383,6 +383,300 @@ pub fn power_down<T: Transport, M: Mmio, L: Log>(
     Ok(())
 }
 
+/// What [`fw_state`] read of the firmware's GPU state; `None` where the query
+/// failed (its line says why).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FwState {
+    /// POWER_STATE_GET of the power domain ([`scmi::POWER_ON`] or
+    /// [`scmi::POWER_OFF`]).
+    pub pd_state: Option<u32>,
+    /// PERFORMANCE_LEVEL_GET of the performance domain.
+    pub level: Option<u32>,
+    /// PERFORMANCE_LIMITS_GET: (maximum, minimum).
+    pub limits: Option<(u32, u32)>,
+    /// PERFORMANCE_DOMAIN_ATTRIBUTES' sustained frequency, kHz.
+    pub sustained_khz: Option<u32>,
+    /// The levels PERFORMANCE_DESCRIBE_LEVELS listed.
+    pub levels: u32,
+    /// VOLTAGE_LEVEL_GET of the first voltage domain whose name has "gpu".
+    pub vgpu_uv: Option<i32>,
+    /// CLOCK_RATE_GET of the first clock whose name has "gpu".
+    pub gpu_clock_hz: Option<u64>,
+    /// Queries sent, and those that failed.
+    pub queries: u32,
+    pub failed: u32,
+}
+
+/// Most voltage domains, clocks and performance levels [`fw_state`] walks.
+pub const FW_MAX_VOLTAGE_DOMAINS: u32 = 64;
+pub const FW_MAX_CLOCKS: u32 = 256;
+pub const FW_MAX_LEVELS: u32 = 32;
+
+/// The return values of a query: the words after the status.
+struct Values {
+    w: [u32; (MAX_MSG - 8) / 4],
+    n: usize,
+}
+
+impl Values {
+    fn get(&self, i: usize) -> u32 {
+        if i < self.n {
+            self.w[i]
+        } else {
+            0
+        }
+    }
+
+    /// Four words from `first` as a NUL-padded name, printable ASCII only.
+    fn name(&self, first: usize) -> Name {
+        let mut n = Name { b: [0; scmi::NAME_LEN], len: 0 };
+        for i in 0..scmi::NAME_LEN {
+            let c = self.get(first + i / 4).to_le_bytes()[i % 4];
+            if c == 0 {
+                break;
+            }
+            n.b[i] = if c.is_ascii_graphic() { c } else { b'?' };
+            n.len = i + 1;
+        }
+        n
+    }
+}
+
+/// A domain or clock name as [`Values::name`] read it.
+struct Name {
+    b: [u8; scmi::NAME_LEN],
+    len: usize,
+}
+
+impl Name {
+    fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.b[..self.len]).unwrap_or("?")
+    }
+    /// Whether the name has `needle` (lower case ASCII), ignoring case.
+    fn has(&self, needle: &str) -> bool {
+        let n = needle.as_bytes();
+        n.len() <= self.len && self.b[..self.len].windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+    }
+}
+
+/// One read-only query with [`TOKEN`], logged as [`call`] logs it; on any
+/// failure one line `fw ! <what>: <why>` and `None`.
+fn query<T: Transport, L: Log>(
+    t: &mut T,
+    log: &mut L,
+    st: &mut FwState,
+    what: &str,
+    (proto, msg): (u8, u8),
+    words: &[u32],
+    want: usize,
+) -> Option<Values> {
+    st.queries += 1;
+    let hdr = scmi::header(proto, msg, TOKEN);
+    let mut tx = [0u8; MAX_MSG];
+    let len = scmi::encode(&mut tx, hdr, words).ok()?;
+    log_hex(log, "scmi > ", &tx[..len]);
+    let mut rx = [0u8; MAX_MSG];
+    let why = match t.transfer(&tx[..len], &mut rx) {
+        Err(code) => Some(("transport", code)),
+        Ok(got) => {
+            log_hex(log, "scmi < ", &rx[..got.min(MAX_MSG)]);
+            if !(8..=MAX_MSG).contains(&got) {
+                Some(("length", got as i32))
+            } else if scmi::word(&rx, 0) != hdr {
+                Some(("echo", scmi::word(&rx, 0) as i32))
+            } else if scmi::word(&rx, 1) as i32 != scmi::STATUS_SUCCESS {
+                Some(("status", scmi::word(&rx, 1) as i32))
+            } else if (got - 8) / 4 < want {
+                Some(("length", got as i32))
+            } else {
+                let mut v = Values { w: [0; (MAX_MSG - 8) / 4], n: (got - 8) / 4 };
+                for (i, w) in v.w.iter_mut().enumerate().take(v.n) {
+                    *w = scmi::word(&rx, 2 + i);
+                }
+                return Some(v);
+            }
+        }
+    };
+    st.failed += 1;
+    if let Some((kind, code)) = why {
+        log_fmt(log, format_args!("fw ! {}: {} {}", what, kind, code));
+    }
+    None
+}
+
+/// Read, and change nothing of, what the firmware holds for the GPU: the
+/// power domain's state, the performance domain (PROTOCOL_ATTRIBUTES,
+/// DOMAIN_ATTRIBUTES, DESCRIBE_LEVELS, LIMITS_GET, LEVEL_GET), every voltage
+/// domain's name, CONFIG_GET and LEVEL_GET, and the name of every clock with
+/// CLOCK_RATE_GET of those named like the GPU or PLL3. Only read messages
+/// are sent (no `*_SET`, no POWER_STATE_SET), only to the GPU's power and
+/// performance domains, and every failure is a line, never a stop: a probe
+/// reads all it can. One `fw ...` line per finding beside the `scmi >` /
+/// `scmi <` lines.
+pub fn fw_state<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Config) -> FwState {
+    let mut st = FwState::default();
+    let (pd, d) = (cfg.power_domain, cfg.perf_domain);
+
+    if let Some(v) = query(t, log, &mut st, "power state", (scmi::PROTO_POWER, scmi::POWER_STATE_GET), &[pd], 1) {
+        let s = v.get(0);
+        let what = match s {
+            scmi::POWER_ON => "on",
+            scmi::POWER_OFF => "off",
+            _ => "other",
+        };
+        log_fmt(log, format_args!("fw power-domain {} state 0x{:08x} ({})", pd, s, what));
+        st.pd_state = Some(s);
+    }
+
+    let mut perf_major = VERSION_MAJOR;
+    if let Some(v) = query(t, log, &mut st, "perf version", (scmi::PROTO_PERF, scmi::PROTOCOL_VERSION), &[], 1) {
+        perf_major = v.get(0) >> 16;
+        log_fmt(log, format_args!("fw perf version 0x{:08x}", v.get(0)));
+    }
+    if let Some(v) = query(t, log, &mut st, "perf attributes", (scmi::PROTO_PERF, scmi::PROTOCOL_ATTRIBUTES), &[], 1) {
+        log_fmt(
+            log,
+            format_args!(
+                "fw perf attributes 0x{:08x} domains {} stats 0x{:08x}{:08x}+{}",
+                v.get(0),
+                v.get(0) & 0xffff,
+                v.get(2),
+                v.get(1),
+                v.get(3)
+            ),
+        );
+    }
+    if let Some(v) =
+        query(t, log, &mut st, "perf domain attributes", (scmi::PROTO_PERF, scmi::PERF_DOMAIN_ATTRIBUTES), &[d], 8)
+    {
+        log_fmt(
+            log,
+            format_args!(
+                "fw perf domain {} attributes 0x{:08x} rate-limit-us {} sustained-khz {} sustained-level {} name {}",
+                d,
+                v.get(0),
+                v.get(1) & 0xfffff,
+                v.get(2),
+                v.get(3),
+                v.name(4).as_str()
+            ),
+        );
+        st.sustained_khz = Some(v.get(2));
+    }
+    // DESCRIBE_LEVELS (DEN0056 4.5.3.5): count in bits 11:0, remaining in
+    // 31:16, then per level value, power cost, latency (and, from version
+    // 4.0, the indicative frequency).
+    let per = if perf_major >= 4 { 4 } else { 3 };
+    let mut index = 0u32;
+    while index < FW_MAX_LEVELS {
+        let Some(v) =
+            query(t, log, &mut st, "perf levels", (scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS), &[d, index], 1)
+        else {
+            break;
+        };
+        let (count, remaining) = (v.get(0) & 0xfff, v.get(0) >> 16);
+        let fits = ((v.n - 1) / per) as u32;
+        let count = count.min(fits);
+        for i in 0..count as usize {
+            log_fmt(
+                log,
+                format_args!(
+                    "fw perf domain {} level[{}] {} cost {} latency-us {}",
+                    d,
+                    index + i as u32,
+                    v.get(1 + per * i),
+                    v.get(2 + per * i),
+                    v.get(3 + per * i) & 0xffff
+                ),
+            );
+        }
+        index += count;
+        if count == 0 || remaining == 0 {
+            break;
+        }
+    }
+    st.levels = index;
+    if let Some(v) = query(t, log, &mut st, "perf limits", (scmi::PROTO_PERF, scmi::PERF_LIMITS_GET), &[d], 2) {
+        log_fmt(log, format_args!("fw perf domain {} limits max {} min {}", d, v.get(0), v.get(1)));
+        st.limits = Some((v.get(0), v.get(1)));
+    }
+    if let Some(v) = query(t, log, &mut st, "perf level", (scmi::PROTO_PERF, scmi::PERF_LEVEL_GET), &[d], 1) {
+        log_fmt(log, format_args!("fw perf domain {} level {}", d, v.get(0)));
+        st.level = Some(v.get(0));
+    }
+
+    let mut nvolt = 0;
+    if let Some(v) =
+        query(t, log, &mut st, "voltage attributes", (scmi::PROTO_VOLTAGE, scmi::PROTOCOL_ATTRIBUTES), &[], 1)
+    {
+        nvolt = (v.get(0) & 0xffff).min(FW_MAX_VOLTAGE_DOMAINS);
+        log_fmt(log, format_args!("fw voltage domains {}", v.get(0) & 0xffff));
+    }
+    for vd in 0..nvolt {
+        let Some(a) = query(
+            t,
+            log,
+            &mut st,
+            "voltage domain attributes",
+            (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_DOMAIN_ATTRIBUTES),
+            &[vd],
+            5,
+        ) else {
+            continue;
+        };
+        let name = a.name(1);
+        let config =
+            query(t, log, &mut st, "voltage config", (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_CONFIG_GET), &[vd], 1)
+                .map(|v| v.get(0) & 0xf);
+        let level = query(t, log, &mut st, "voltage level", (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_LEVEL_GET), &[vd], 1)
+            .map(|v| v.get(0) as i32);
+        let mut l = Line::new();
+        let _ = core::fmt::Write::write_fmt(&mut l, format_args!("fw voltage domain {} {}", vd, name.as_str()));
+        let _ = match config {
+            Some(c) => core::fmt::Write::write_fmt(&mut l, format_args!(" config 0x{:x}", c)),
+            None => core::fmt::Write::write_str(&mut l, " config n/a"),
+        };
+        let _ = match level {
+            Some(uv) => core::fmt::Write::write_fmt(&mut l, format_args!(" level {} uV", uv)),
+            None => core::fmt::Write::write_str(&mut l, " level n/a"),
+        };
+        log.line(l.as_str());
+        if st.vgpu_uv.is_none() && name.has("gpu") {
+            st.vgpu_uv = level;
+        }
+    }
+
+    let mut nclk = 0;
+    if let Some(v) = query(t, log, &mut st, "clock attributes", (scmi::PROTO_CLOCK, scmi::PROTOCOL_ATTRIBUTES), &[], 1)
+    {
+        nclk = (v.get(0) & 0xffff).min(FW_MAX_CLOCKS);
+        log_fmt(log, format_args!("fw clocks {}", v.get(0) & 0xffff));
+    }
+    for c in 0..nclk {
+        let Some(a) = query(t, log, &mut st, "clock attributes", (scmi::PROTO_CLOCK, scmi::CLOCK_ATTRIBUTES), &[c], 5)
+        else {
+            continue;
+        };
+        let name = a.name(1);
+        if !(name.has("gpu") || name.has("pll3")) {
+            continue;
+        }
+        let on = a.get(0) & 1 != 0;
+        match query(t, log, &mut st, "clock rate", (scmi::PROTO_CLOCK, scmi::CLOCK_RATE_GET), &[c], 2) {
+            Some(r) => {
+                let hz = r.get(0) as u64 | (r.get(1) as u64) << 32;
+                log_fmt(log, format_args!("fw clock {} {} enabled {} rate {} Hz", c, name.as_str(), on as u8, hz));
+                if st.gpu_clock_hz.is_none() && name.has("gpu") {
+                    st.gpu_clock_hz = Some(hz);
+                }
+            }
+            None => log_fmt(log, format_args!("fw clock {} {} enabled {} rate n/a", c, name.as_str(), on as u8)),
+        }
+    }
+    log_fmt(log, format_args!("fw queries {} failed {}", st.queries, st.failed));
+    st
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -966,5 +1260,190 @@ mod tests {
         assert_eq!(Status::from_code(-2), Status::InvalidParameters);
         assert_eq!(Status::from_code(-10), Status::ProtocolError);
         assert_eq!(Status::from_code(-42), Status::Other(-42));
+    }
+
+    /// The firmware [`fw_state`] reads: answers each read message from a
+    /// table and records every request (protocol, message, payload).
+    struct Fw {
+        sent: Vec<(u8, u8, Vec<u32>)>,
+        levels: Vec<u32>,
+        per_reply: usize,
+        fail: Option<(u8, u8)>,
+    }
+
+    fn name4(s: &str) -> [u32; 4] {
+        let mut b = [0u8; 16];
+        b[..s.len()].copy_from_slice(s.as_bytes());
+        [0, 4, 8, 12].map(|i| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]))
+    }
+
+    impl Fw {
+        fn new() -> Fw {
+            Fw { sent: vec![], levels: vec![400_000, 600_000, 800_000], per_reply: 9, fail: None }
+        }
+        fn answer(&self, proto: u8, msg: u8, p: &[u32]) -> Result<Vec<u32>, i32> {
+            if self.fail == Some((proto, msg)) {
+                return Err(scmi::STATUS_DENIED);
+            }
+            let n = |s: &str, first: u32| {
+                let w = name4(s);
+                vec![first, w[0], w[1], w[2], w[3]]
+            };
+            Ok(match (proto, msg) {
+                (scmi::PROTO_POWER, scmi::POWER_STATE_GET) => vec![scmi::POWER_OFF],
+                (scmi::PROTO_PERF, scmi::PROTOCOL_VERSION) => vec![0x0002_0000],
+                (scmi::PROTO_PERF, scmi::PROTOCOL_ATTRIBUTES) => vec![2, 0, 0, 0],
+                (scmi::PROTO_PERF, scmi::PERF_DOMAIN_ATTRIBUTES) => {
+                    let w = name4("gpu");
+                    vec![0, 1000, 800_000, 800_000, w[0], w[1], w[2], w[3]]
+                }
+                (scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS) => {
+                    let from = p[1] as usize;
+                    let to = (from + self.per_reply).min(self.levels.len());
+                    let mut v = vec![(to - from) as u32 | ((self.levels.len() - to) as u32) << 16];
+                    for l in &self.levels[from..to] {
+                        v.extend([*l, *l / 1000, 100]);
+                    }
+                    v
+                }
+                (scmi::PROTO_PERF, scmi::PERF_LIMITS_GET) => vec![800_000, 400_000],
+                (scmi::PROTO_PERF, scmi::PERF_LEVEL_GET) => vec![600_000],
+                (scmi::PROTO_VOLTAGE, scmi::PROTOCOL_ATTRIBUTES) => vec![2],
+                (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_DOMAIN_ATTRIBUTES) => n(["vddcore", "VDDGPU"][p[0] as usize], 0),
+                (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_CONFIG_GET) => vec![7],
+                (scmi::PROTO_VOLTAGE, scmi::VOLTAGE_LEVEL_GET) => vec![[820_000, 900_000][p[0] as usize]],
+                (scmi::PROTO_CLOCK, scmi::PROTOCOL_ATTRIBUTES) => vec![3],
+                (scmi::PROTO_CLOCK, scmi::CLOCK_ATTRIBUTES) => {
+                    n(["ck_icn_ls", "ck_pll3", "ck_ker_gpu"][p[0] as usize], 1)
+                }
+                (scmi::PROTO_CLOCK, scmi::CLOCK_RATE_GET) => vec![[0, 1_600_000_000, 800_000_000][p[0] as usize], 0],
+                _ => panic!("unexpected message {proto:#x}/{msg:#x}"),
+            })
+        }
+    }
+
+    impl Transport for Fw {
+        fn transfer(&mut self, tx: &[u8], rx: &mut [u8]) -> Result<usize, i32> {
+            let hdr = scmi::word(tx, 0);
+            let (msg, proto) = ((hdr & 0xff) as u8, ((hdr >> 10) & 0xff) as u8);
+            let p: Vec<u32> = (1..tx.len() / 4).map(|i| scmi::word(tx, i)).collect();
+            self.sent.push((proto, msg, p.clone()));
+            let (status, vals) = match self.answer(proto, msg, &p) {
+                Ok(v) => (0, v),
+                Err(s) => (s, vec![]),
+            };
+            rx[..4].copy_from_slice(&hdr.to_le_bytes());
+            rx[4..8].copy_from_slice(&status.to_le_bytes());
+            for (i, v) in vals.iter().enumerate() {
+                rx[8 + 4 * i..12 + 4 * i].copy_from_slice(&v.to_le_bytes());
+            }
+            Ok(8 + 4 * vals.len())
+        }
+    }
+
+    fn fw_lines(log: &Lines) -> Vec<&str> {
+        log.0.iter().map(String::as_str).filter(|l| l.starts_with("fw ")).collect()
+    }
+
+    #[test]
+    fn fw_state_reads_everything_and_sets_nothing() {
+        let mut t = Fw::new();
+        let mut log = Lines::default();
+        let st = fw_state(&mut t, &mut log, &Config::DK);
+        assert_eq!(
+            st,
+            FwState {
+                pd_state: Some(scmi::POWER_OFF),
+                level: Some(600_000),
+                limits: Some((800_000, 400_000)),
+                sustained_khz: Some(800_000),
+                levels: 3,
+                vgpu_uv: Some(900_000),
+                gpu_clock_hz: Some(800_000_000),
+                queries: 20,
+                failed: 0,
+            }
+        );
+        assert_eq!(
+            fw_lines(&log),
+            [
+                "fw power-domain 0 state 0x40000000 (off)",
+                "fw perf version 0x00020000",
+                "fw perf attributes 0x00000002 domains 2 stats 0x0000000000000000+0",
+                "fw perf domain 1 attributes 0x00000000 rate-limit-us 1000 sustained-khz 800000 sustained-level 800000 name gpu",
+                "fw perf domain 1 level[0] 400000 cost 400 latency-us 100",
+                "fw perf domain 1 level[1] 600000 cost 600 latency-us 100",
+                "fw perf domain 1 level[2] 800000 cost 800 latency-us 100",
+                "fw perf domain 1 limits max 800000 min 400000",
+                "fw perf domain 1 level 600000",
+                "fw voltage domains 2",
+                "fw voltage domain 0 vddcore config 0x7 level 820000 uV",
+                "fw voltage domain 1 VDDGPU config 0x7 level 900000 uV",
+                "fw clocks 3",
+                "fw clock 1 ck_pll3 enabled 1 rate 1600000000 Hz",
+                "fw clock 2 ck_ker_gpu enabled 1 rate 800000000 Hz",
+                "fw queries 20 failed 0",
+            ]
+        );
+        // Read messages only, the GPU's domains only: no *_SET, no
+        // POWER_STATE_SET, nothing to performance domain 0 (the CPU's).
+        for (proto, msg, p) in &t.sent {
+            match *proto {
+                scmi::PROTO_POWER => assert_eq!((*msg, p.as_slice()), (scmi::POWER_STATE_GET, &[POWER_DOMAIN][..])),
+                scmi::PROTO_PERF => {
+                    assert!([0, 1, 3, 4, 6, 8].contains(msg), "perf {msg:#x}");
+                    if *msg >= 3 {
+                        assert_eq!(p[0], PERF_DOMAIN);
+                    }
+                }
+                scmi::PROTO_VOLTAGE => assert!([1, 3, 6, 8].contains(msg), "voltage {msg:#x}"),
+                scmi::PROTO_CLOCK => assert!([1, 3, 6].contains(msg), "clock {msg:#x}"),
+                p => panic!("protocol {p:#x}"),
+            }
+        }
+        // the request is on the log before its reply
+        assert_eq!(log.0[0], "scmi > 0544040000000000");
+    }
+
+    #[test]
+    fn fw_state_walks_levels_over_several_replies() {
+        let mut t = Fw::new();
+        t.levels = (1..=7).map(|i| i * 100_000).collect();
+        t.per_reply = 3;
+        let mut log = Lines::default();
+        let st = fw_state(&mut t, &mut log, &Config::DK);
+        assert_eq!(st.levels, 7);
+        let idx: Vec<u32> = t
+            .sent
+            .iter()
+            .filter(|(pr, m, _)| (*pr, *m) == (scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS))
+            .map(|s| s.2[1])
+            .collect();
+        assert_eq!(idx, [0, 3, 6]);
+        assert!(fw_lines(&log).contains(&"fw perf domain 1 level[6] 700000 cost 700 latency-us 100"));
+    }
+
+    #[test]
+    fn fw_state_failure_is_a_line_and_the_rest_is_read() {
+        let mut t = Fw::new();
+        t.fail = Some((scmi::PROTO_VOLTAGE, scmi::VOLTAGE_LEVEL_GET));
+        let mut log = Lines::default();
+        let st = fw_state(&mut t, &mut log, &Config::DK);
+        assert_eq!((st.vgpu_uv, st.failed, st.gpu_clock_hz), (None, 2, Some(800_000_000)));
+        let l = fw_lines(&log);
+        assert!(l.contains(&"fw ! voltage level: status -3"));
+        assert!(l.contains(&"fw voltage domain 1 VDDGPU config 0x7 level n/a"));
+        assert_eq!(*l.last().unwrap(), "fw queries 20 failed 2");
+        // a transport failure too
+        struct Dead;
+        impl Transport for Dead {
+            fn transfer(&mut self, _: &[u8], _: &mut [u8]) -> Result<usize, i32> {
+                Err(-5)
+            }
+        }
+        let mut log = Lines::default();
+        let st = fw_state(&mut Dead, &mut log, &Config::DK);
+        assert_eq!(st, FwState { queries: 9, failed: 9, ..FwState::default() });
+        assert_eq!(fw_lines(&log)[0], "fw ! power state: transport -5");
     }
 }

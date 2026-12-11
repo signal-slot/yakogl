@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config MP2_BOOTSTATE_CLOCK_WAITS
+	int "Front-end WAITs of 0xffff cycles in the GPU clock measurement"
+	default 1000
+	range 10 4000
+	help
+	  The measured run is this many WAITs and a fence, the empty run one
+	  NOP and a fence; the clock is the WAITs' cycles over the difference
+	  of their CNTPCT times. 1000 is about 82 ms at 800 MHz.
+
+config MP2_BOOTSTATE_WAIT_MS
+	int "Bound on each GPU fence of the probe, ms"
+	default 5000
+	range 100 20000
+
+source "Kconfig.zephyr"
