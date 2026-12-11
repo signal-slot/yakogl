@@ -20,12 +20,20 @@
  *            (display_blanking_off). A window (or a part of it) of the
  *            mode's width at the chain's pitch, with the mode's height of
  *            rows of this layer's window from its first row on, is scanned
- *            in place: stm32_ltdc_set_fb() points the layer at it and waits
- *            for the vblank reload. Any other window is copied into the
- *            driver's own frame buffer (the fallback, counted:
- *            board_show_copied) and the layer pointed back at it. Every
- *            show then waits for one frame (stm32_ltdc_wait_frame). Without
- *            the display, -ENOTSUP, as before.
+ *            in place: stm32_ltdc_set_fb() points the layer at it. Any
+ *            other window is copied into the driver's own frame buffer (the
+ *            fallback, counted: board_show_copied) and the layer pointed
+ *            back at it. Either way the show is the vblank reload set_fb
+ *            waits for: one frame boundary per show, and no further frame
+ *            wait (a second one, stm32_ltdc_wait_frame, made a frame that
+ *            renders in under two periods take three:
+ *            docs/notes/stm32mp257f-dk-glmark2.md 6.3). When set_fb
+ *            returns the LTDC has taken the new address at the vertical
+ *            blanking, so a buffer shown before (the other part of a split
+ *            window) is no longer fetched and the GPU may render into it;
+ *            the shown one is scanned from the next frame's first line.
+ *            host/show_model.c pins both paths. Without the display,
+ *            -ENOTSUP, as before.
  *   record   the yk-record line on USART2 (common/record.c)
  *   watchdog OP-TEE's arm,smc-wdt, armed at boot by stm32mp2_wdog.c
  *            (its "gc_wdog_arm: armed" line), and the layer's lifetime
@@ -162,7 +170,6 @@ int board_show(const struct board_window *win)
 	const struct stm32_ltdc_status *st;
 	struct stm32_ltdc_fb fb;
 	uint64_t scan;
-	uint32_t isr = 0;
 	int rc;
 
 	if (!device_is_ready(dev)) {
@@ -210,6 +217,10 @@ int board_show(const struct board_window *win)
 		}
 		scan = 0u; /* the driver's own buffer */
 	}
+	/* The present: the layer's address, taken by the LTDC at the vertical
+	 * blanking (the one frame boundary of this show). No frame is waited
+	 * for after it: the buffer shown before is no longer fetched once the
+	 * reload is taken. */
 	rc = stm32_ltdc_set_fb(dev, scan);
 	if (rc != 0) {
 		printk("board: stm32_ltdc_set_fb(0x%llx): %d\n", (unsigned long long)scan, rc);
@@ -218,11 +229,6 @@ int board_show(const struct board_window *win)
 	if (!s_shown) {
 		s_shown = true;
 		printk("board: the LTDC scans 0x%llx\n", (unsigned long long)st->fb_phys);
-	}
-	rc = stm32_ltdc_wait_frame(dev, &isr);
-	if (rc != 0) {
-		printk("board: stm32_ltdc_wait_frame: %d (isr 0x%x)\n", rc, isr);
-		return rc;
 	}
 	return 0;
 #else
