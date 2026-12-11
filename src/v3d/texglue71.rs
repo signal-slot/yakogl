@@ -60,8 +60,8 @@
 //!
 //! Pure: the siblings are reached through `super::`, so a test includes this
 //! with `#[path]` next to `format71.rs`, `texstate71.rs`, `texture71.rs`,
-//! `sampler71.rs` and `texuni71.rs` (tests/v3d71_texglue.rs). Not in
-//! `src/v3d/mod.rs` yet.
+//! `sampler71.rs` and `texuni71.rs` (tests/v3d71_texglue.rs). Core-only:
+//! in every `gpu-v3d71` build (`src/v3d/mod.rs`).
 //!
 //! How the 7.1 table calls it:
 //! ```text
@@ -74,7 +74,7 @@
 
 #![allow(dead_code)]
 
-use std::fmt;
+use core::fmt;
 
 use super::format71;
 use super::sampler71::{self, Border, Filter, Input, MipFilter, Sampler71, Wrap};

@@ -36,6 +36,11 @@ const FILES: &[&str] = &[
     "fill71.rs",
     "backend71.rs",
     "table71.rs",
+    "texture71.rs",
+    "texglue71.rs",
+    "texfill71.rs",
+    "mip71.rs",
+    "tfuplan71.rs",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
