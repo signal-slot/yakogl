@@ -1412,25 +1412,31 @@ finding, and a run that ends any other verdict is still a row.
 - At every stop the board is left as found, `tools/board.sh x2 status` is run
   once more and quoted, and nothing goes into `README.md`.
 
-### The rows to fill
+### Where session A's results go
 
-X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
-`SHA`, the verdict lines and the record words:
+X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). A
+board result is its record, and the record is a slice directory, never a row
+in a note (owner rule of 2026-12-06, `CLAUDE.md`, "A board result is its
+record"):
 
-- `docs/notes/x2-glmark2-slow-scenes.md`: a row per scene and arm (ms a frame,
-  the pages 1, 3 and 4 words, the picture line, the verdict line) and a row
-  per gl_test case and arm with its CASE record. The "What is left" section
-  there is replaced by them. A `console-green` grade
-  ("Console-green (X2, one-boot A/B images)" above) goes into the table's
-  verdict column beside the `verdict=` line, as its own word, never in place
-  of it and never as `green`.
-- `docs/notes/gc-slow-terrain.md` and `docs/notes/gc-slow-shadow-refract.md`:
-  the off/on ms a frame for their scenes, beside the prediction (terrain:
-  0.75 to 1.6 ms, `gc-terrain-overdraw.md`), which is compared and not edited.
-- This note: "What this note does not settle" loses the bullets session A
-  answers (the RS rate for 800x600, the RA's early depth with a TILED colour
-  under SINGLE_BUFFER(2), how many of terrain's fragments early depth
-  rejects), each with its row and commit.
+- The glmark2 and gl_test A/B results become slice directories
+  `tools/cts/log/<date>-x2-glmark2-<...>-<sha8>/` (and the gl_test slice
+  beside it; `tools/cts/log/README.md`), made from the one-boot A/B console
+  with `tools/cts/x2-glmark2-scenes.sh --ab-slice` (read the script's usage).
+  Each says in its README that it was measured on the Armadillo-X2, carries
+  the knob arm in `cases.tsv` (`gc_tiled_rt=off|on`), keeps the run's own
+  `verdict=` line, and is checked by `python3 tools/cts/slices.py check <dir>`.
+  A pull request with a result adds that directory and nothing else.
+- `docs/notes/x2-glmark2-slow-scenes.md`, `gc-slow-terrain.md` and
+  `gc-slow-shadow-refract.md` gain the cause and the gain or loss per scene in
+  words, with the slice paths. They never carry the figures. The terrain
+  prediction in `gc-terrain-overdraw.md` stays a prediction, compared against
+  the slice in words and not edited.
+- The console-green grade ("Console-green (X2, one-boot A/B images)" above)
+  is written into the slice's README or notes as a word beside the
+  `verdict=` line, never in place of it and never as `green`.
+- "What this note does not settle" below loses the bullets session A answers,
+  each replaced by the slice path that answers it.
 - The report gives the comment texts for #1204, #1106 and #15, and the title
   and text of a new issue for each new defect. Agents never run `gh`.
 
