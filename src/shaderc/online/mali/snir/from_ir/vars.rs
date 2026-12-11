@@ -24,7 +24,7 @@ pub(super) fn uniform_at(m: &Module<'_>, dword_off: u16) -> Option<(usize, At)> 
     })?;
     let d = &m.uniforms[u];
     let (_, _, cols, _) = uniform_type(d.gl_type)?;
-    let elems = u16::from(d.array_len.max(1));
+    let elems = d.array_len.max(1);
     let elem_dw = d.dwords / elems;
     let col_dw = elem_dw / u16::from(cols);
     if elem_dw == 0 || col_dw == 0 {

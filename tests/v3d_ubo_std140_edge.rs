@@ -5,9 +5,7 @@
 //! and last dword of a block of plain vectors; this file packs a block to
 //! exactly 16384 bytes whose tail is a `column_major mat4 cm[2]` (128 bytes),
 //! a `row_major mat4 rm[3]` (192 bytes) and a `vec4 last` (16 bytes), the
-//! 1003 vec4 before them being `h0..h3` (250, 250, 250, 253 entries:
-//! `UniformRow::array_len` is a u8, so no member can hold 1003; a plan item
-//! studies that limit). Then:
+//! 1003 vec4 before them being `h0..h3` (250, 250, 250, 253 entries). Then:
 //!
 //! - the sim: a fragment shader reads chosen matrix elements and `last` as
 //!   `gl_FragDepth`. The program is linked and drawn through the GL API

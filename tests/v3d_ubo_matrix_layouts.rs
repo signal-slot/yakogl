@@ -4,8 +4,8 @@
 //! block that is exactly 16384 bytes on the V3D build. The block holds
 //! `mat2 mat3 mat4 mat2x3 mat2x4 mat3x2 mat3x4 mat4x2 mat4x3`, each once as
 //! `column_major` (`cm22`, `cm33`, ...) and once as `row_major` (`rm22`, ...),
-//! 864 bytes in all, behind filler `vec4 h0..h3` (970 vec4, 15520 bytes;
-//! `UniformRow::array_len` is a u8) so that the last matrix ends at byte 16384.
+//! 864 bytes in all, behind filler `vec4 h0..h3` (970 vec4, 15520 bytes) so
+//! that the last matrix ends at byte 16384.
 //! `matCxR` has C columns and R rows. std140 strides the major axis to 16
 //! bytes: a column-major matrix is C columns of 16 bytes, a row-major one R
 //! rows of 16 bytes (a mat3 is 3 columns strided 4 dwords, see

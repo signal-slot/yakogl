@@ -1489,8 +1489,8 @@ pub fn reflect_uniforms(glsl: &str, gl_names: &GlNames) -> R<(Vec<Uniform>, i64)
         if u.name.chars().count() >= NAME_MAX {
             exit!("glsl2usc: uniform name '{}' is longer than SHC_UNIFORM_NAME_MAX-1 ({})", u.name, NAME_MAX - 1);
         }
-        if u.array_len > 255 {
-            exit!("glsl2usc: uniform array '{}' longer than 255", u.name);
+        if u.array_len > i64::from(u16::MAX) {
+            exit!("glsl2usc: uniform array '{}' longer than 65535 (shc_uniform.array_len)", u.name);
         }
     }
     if uniforms.len() > 255 {

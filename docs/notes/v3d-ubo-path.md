@@ -51,9 +51,10 @@ limited to 64 vec4 per block, it is limited to 256 *components per read*
 (`MAX_SELECTED`, `prepare.rs:1394-1398`): 64 vec4 per *array*. A block of 16
 arrays of 64 vec4 (1024 vec4 in all) indexes correctly now
 (`v3d_ubo_large_sim.rs:125-145`, not ignored); one array of 65 or 255 vec4
-does not (`:147-160`, `#[ignore]`d). An array of 256 vec4 is refused earlier by
-the front end: `UniformRow::array_len` is a `u8`
-(`src/shaderc/online/reflect.rs:813`, study `uniform-array-len-study`). The
+does not (`:147-160`, `#[ignore]`d). The front end carries an array of any
+length a row's 65535 dwords hold (`UniformRow::array_len` is a `u16`), so a
+`vec4[1024]` read by constant index works and one read by a run-time index
+stops at `MAX_SELECTED`. The
 compare-select path needs no address and is right for a lane-divergent
 index, so it stays for short arrays (cheap, no staging); the long-array path
 below replaces it only past `MAX_SELECTED`.

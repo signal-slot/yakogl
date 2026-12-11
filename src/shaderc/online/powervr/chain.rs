@@ -2578,9 +2578,9 @@ fn compile_fragment_with<'a>(
 
 /// Does sampler row (binding, array_len) cover a sampled binding? Element
 /// k of an array of samplers is binding `binding + k`.
-fn row_sampled(binding: u8, array_len: u8, sampled: &[u8]) -> bool {
-    let end = u16::from(binding) + u16::from(array_len.max(1));
-    sampled.iter().any(|&b| (u16::from(binding)..end).contains(&u16::from(b)))
+fn row_sampled(binding: u8, array_len: u16, sampled: &[u8]) -> bool {
+    let end = u32::from(binding) + u32::from(array_len.max(1));
+    sampled.iter().any(|&b| (u32::from(binding)..end).contains(&u32::from(b)))
 }
 
 /// The sampler whose stacked layer count block dword `dword` holds: the
@@ -2611,7 +2611,7 @@ fn descriptor_bindings<'a>(
     }
     for d in decls.iter().filter(|d| d.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
         if row_sampled(d.binding, d.array_len, sampled) {
-            for k in 0..u16::from(d.array_len.max(1)) {
+            for k in 0..d.array_len.max(1) {
                 if let Some(e) = all.get_mut(usize::from(d.binding) + usize::from(k)) {
                     *e = true;
                 }
@@ -2686,7 +2686,7 @@ mod tests {
         let decl = |name, binding, array_len| ir::UniformDecl {
             name,
             dword_off: crate::shaderc::SHC_UNIFORM_NO_BLOCK,
-            dwords: u16::from(array_len),
+            dwords: array_len,
             gl_type: 0x8B60,
             array_len,
             binding,

@@ -56,7 +56,9 @@ pub struct UniformRow<'a> {
     pub dword_off: u16,
     pub dwords: u16,
     pub gl_type: u16,
-    pub array_len: u8,
+    /// The elements of an array, 1 for anything else. As wide as `dwords`,
+    /// which bounds it: an element is a dword at least ([`ARRAY_TOO_LONG`]).
+    pub array_len: u16,
     /// Samplers: the texture unit. Zero for a block member.
     pub binding: u8,
     /// Elements per outer index of a flattened array-of-structs member.
@@ -803,22 +805,33 @@ fn push_block_member<'a>(
      * packed at its own size. */
     let stride = if ty.array_len.is_some() { size.div_ceil(align) * align } else { size };
     let off = block_dw.div_ceil(align) * align;
+    /* The row's storage is what bounds an array: its dwords are 16 bits, as
+     * every offset into a stage's uniforms is. An element is a dword at
+     * least, so a length whose dwords fit is itself 16 bits. */
+    let Some(dwords) = stride.checked_mul(count).and_then(|d| u16::try_from(d).ok()) else {
+        let why = if ty.array_len.is_some() { ARRAY_TOO_LONG } else { "this declaration is too large" };
+        return Err(Error::new(line, name, why));
+    };
     out.push(
         a,
         UniformRow {
             name,
             dword_off: fit_u16(off, line, name)?,
-            dwords: fit_u16(stride * count, line, name)?,
+            dwords,
             gl_type,
-            array_len: fit_u8(count, line, name)?,
+            array_len: fit_u16(count, line, name)?,
             binding: 0,
             inner: 1,
             statically_used: true,
             is_array: ty.array_len.is_some(),
         },
     )?;
-    Ok(off + stride * count)
+    Ok(off + u32::from(dwords))
 }
+
+/// The refusal of a uniform array whose row would pass 65535 dwords: a
+/// `float` array of 65536 elements, a `vec4` array of 16384.
+pub const ARRAY_TOO_LONG: &str = "this array is too long: a uniform's storage is at most 65535 dwords";
 
 /// One uniform as DECLARED, for the rule that joins the two stages.
 ///
@@ -1109,7 +1122,7 @@ fn sampler_row<'a>(
     let Some((_, _, gl_type)) = type_layout(base) else {
         return Err(Error::new(line, name, "unsupported sampler type"));
     };
-    if *next + count > MAX_SAMPLER_BINDINGS {
+    if next.saturating_add(count) > MAX_SAMPLER_BINDINGS {
         return Err(Error::new(line, name, "the samplers need more than the 16 texture bindings a stage has"));
     }
     let row = UniformRow {
@@ -1117,7 +1130,7 @@ fn sampler_row<'a>(
         dword_off: NO_BLOCK,
         dwords: fit_u16(count, line, name)?,
         gl_type,
-        array_len: fit_u8(count, line, name)?,
+        array_len: fit_u16(count, line, name)?,
         binding: fit_u8(*next, line, name)?,
         inner: 1,
         statically_used: true,
@@ -1211,7 +1224,7 @@ fn array_len<'a>(ast: &Ast<'a>, ty: &TypeSpec<'a>, name: &'a str, line: u32) -> 
         return Ok(1);
     };
     match const_int_expr(ast, e) {
-        Some(n) if n > 0 => Ok(n as u32),
+        Some(n) if n > 0 => u32::try_from(n).map_err(|_| Error::new(line, name, "this array size is too large")),
         Some(_) => Err(Error::new(line, name, "an array size must be greater than zero")),
         None => Err(Error::new(line, name, "an array size must be a constant expression")),
     }
@@ -1515,7 +1528,7 @@ mod tests {
         }
     }
 
-    type Row = (std::string::String, u16, u16, u16, u8, u8);
+    type Row = (std::string::String, u16, u16, u16, u16, u8);
 
     fn rows(r: &Reflection<'_>) -> std::vec::Vec<Row> {
         r.uniforms
@@ -1524,7 +1537,7 @@ mod tests {
             .collect()
     }
 
-    fn row(name: &str, off: u16, dwords: u16, gl_type: u16, len: u8, binding: u8) -> Row {
+    fn row(name: &str, off: u16, dwords: u16, gl_type: u16, len: u16, binding: u8) -> Row {
         (name.to_string(), off, dwords, gl_type, len, binding)
     }
 
@@ -1689,12 +1702,86 @@ mod tests {
             "precision mediump float;\nuniform sampler2D a;\nuniform sampler2D s[3];\n\
              struct T { samplerCube c[2]; sampler2D d; };\nuniform T t;\nvoid main() {}",
         );
-        let rows: std::vec::Vec<(&str, u8, u8, u16)> =
+        let rows: std::vec::Vec<(&str, u8, u16, u16)> =
             r.uniforms.iter().map(|u| (u.name, u.binding, u.array_len, u.dword_off)).collect();
         assert_eq!(
             rows,
             [("a", 0, 1, NO_BLOCK), ("s", 1, 3, NO_BLOCK), ("t.c", 4, 2, NO_BLOCK), ("t.d", 6, 1, NO_BLOCK)]
         );
+    }
+
+    /// What `src` reflects to as a vertex shader, uniform blocks included:
+    /// the rows, and each block member's (GL name, row, array size, array
+    /// stride) and each block's data size.
+    #[allow(clippy::type_complexity)]
+    fn with_blocks(
+        src: &str,
+    ) -> Result<
+        (std::vec::Vec<Row>, std::vec::Vec<(std::string::String, u16, u16, u32)>, std::vec::Vec<u32>),
+        std::string::String,
+    > {
+        let mut buf = std::vec![0u8; 1 << 20];
+        let a = Arena::new(&mut buf);
+        let why = |e: Error<'_>| std::format!("{:?}: {}", e.tok, e.msg);
+        let pre = pp::preprocess(&a, src).map_err(why)?;
+        let ast = parser::parse(&a, pre.tokens).map_err(why)?;
+        let ast = parser::resolve_io(&a, ast, crate::shaderc::online::sema::Stage::Vertex).map_err(why)?;
+        let r = reflect(&a, &ast).map_err(why)?;
+        let t = block_table(&a, &ast, &r).map_err(why)?;
+        let members = t.members.iter().map(|m| (m.name.to_string(), m.row, m.array_size, m.array_stride)).collect();
+        Ok((rows(&r), members, t.blocks.iter().map(|b| b.data_size).collect()))
+    }
+
+    /// The largest `vec4` array a std140 block of 16384 bytes (the ES 3.0
+    /// minimum of GL_MAX_UNIFORM_BLOCK_SIZE) holds, 1024 elements, is one
+    /// row of that length and one block member of that size.
+    #[test]
+    fn a_block_array_of_1024_vec4_keeps_its_length() {
+        let src = "#version 300 es\n\
+            layout(std140) uniform LinePaintPropertiesUniform { vec4 properties[1024]; } u_lpp_properties;\n\
+            in vec4 a;\nvoid main() { gl_Position = a + u_lpp_properties.properties[1023]; }\n";
+        let (rows, members, blocks) = with_blocks(src).expect("reflects");
+        assert_eq!(rows, [row("u_lpp_properties.properties", 0, 4096, 0x8B52, 1024, 0)]);
+        assert_eq!(members, [("LinePaintPropertiesUniform.properties".to_string(), 0, 1024, 16)]);
+        assert_eq!(blocks, [16384]);
+        /* a `float` array of as many elements: a dword each in the row, a
+         * vec4 slot each in the buffer */
+        let src = "#version 300 es\nlayout(std140) uniform B { float f[1024]; };\nin vec4 a;\n\
+            void main() { gl_Position = a * f[1023]; }\n";
+        let (rows, members, blocks) = with_blocks(src).expect("reflects");
+        assert_eq!(rows, [row("f", 0, 1024, 0x1406, 1024, 0)]);
+        assert_eq!((members, blocks), (std::vec![("f".to_string(), 0, 1024, 16)], std::vec![16384]));
+    }
+
+    /// A row holds 65535 dwords: the longest arrays are `vec4[16383]` and
+    /// `float[65535]`, in a block or out of one, and the next length is
+    /// refused by name with [`ARRAY_TOO_LONG`], not cut short.
+    #[test]
+    fn the_first_array_a_row_cannot_hold_is_refused_by_name() {
+        let block = |n: u32| {
+            with_blocks(&std::format!(
+                "#version 300 es\nlayout(std140) uniform B {{ vec4 p[{n}]; }} b;\nin vec4 a;\n\
+                 void main() {{ gl_Position = a + b.p[0]; }}\n"
+            ))
+        };
+        let (got, members, _) = block(16383).expect("65532 dwords fit");
+        assert_eq!(got, [row("b.p", 0, 65532, 0x8B52, 16383, 0)]);
+        assert_eq!(members[0].2, 16383);
+        assert_eq!(block(16384).unwrap_err(), std::format!("{:?}: {ARRAY_TOO_LONG}", "b.p"));
+
+        let plain = |n: u32| std::format!("uniform float f[{n}];\nvoid main() {{}}");
+        let (longest, next) = (plain(65535), plain(65536));
+        let mut buf = std::vec![0u8; 1 << 18];
+        assert_eq!(rows(&ok(&mut buf, &longest)), [row("f", 0, 65535, 0x1406, 65535, 0)]);
+        let mut buf = std::vec![0u8; 1 << 18];
+        let Err(e) = reflect_src(&mut buf, &next) else { panic!("65536 dwords reflected") };
+        assert_eq!((e.tok, e.msg), ("f", ARRAY_TOO_LONG));
+        /* an array of samplers runs out of texture bindings first */
+        let mut buf = std::vec![0u8; 1 << 18];
+        let Err(e) = reflect_src(&mut buf, "uniform sampler2D s[65536];\nvoid main() {}") else {
+            panic!("65536 samplers reflected")
+        };
+        assert!(e.msg.contains("16 texture bindings"), "{}", e.msg);
     }
 
     /// Past the 16th binding is refused by name, not wrapped onto another

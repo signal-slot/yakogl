@@ -51,11 +51,15 @@ const LOC_POOL: usize = MAX_PROGRAMS * 255;
 
 /// A uniform location is `index | element << LOC_ELEM_SHIFT`: the index of
 /// the program's location entry in the low 16 bits (`PROG_MAX_UNIFORMS`
-/// fits), the array element above (an array has at most 255 elements,
-/// `ShcUniform::array_len`), so a location is never negative.
+/// fits), the array element in the 15 bits above, so a location is never
+/// negative. Only a default-block uniform has a location, and its array is
+/// at most `MAX_UNIFORM_DWORDS` elements long (an element is a dword at
+/// least, and the link packs the stage's uniforms into that many); a
+/// uniform block's member, whose array may be longer, has none.
 const LOC_ELEM_SHIFT: u32 = 16;
 const LOC_INDEX_MASK: u32 = (1 << LOC_ELEM_SHIFT) - 1;
 const _: () = assert!(PROG_MAX_UNIFORMS <= LOC_INDEX_MASK as usize + 1);
+const _: () = assert!(MAX_UNIFORM_DWORDS <= 1 << (31 - LOC_ELEM_SHIFT));
 
 /// One uniform location: where the value lives in each stage's block.
 #[derive(Clone, Copy)]
@@ -2794,7 +2798,7 @@ fn uniform_entry(c: &mut GlContext, st: &ProgState, program: GLuint, location: G
         (declared, array_len - elem)
     };
     let stride = r.dwords as u32 / array_len;
-    /* offsets are u16 and elem < 256: no overflow */
+    /* the element is inside the row, whose dwords are a u16: no overflow */
     let base = (elem * stride) as i32;
     Some(UniformEntry {
         class,
@@ -4403,7 +4407,7 @@ mod tests {
                  * the row of that name, or element j of the row `name[j]`
                  * belongs to, at the row's binding + j. */
                 let pr = &gl.ctx().objs().programs[obj_index(p)];
-                let rows: std::vec::Vec<(std::string::String, u8, u8)> = pr
+                let rows: std::vec::Vec<(std::string::String, u8, u16)> = pr
                     .rfs
                     .uniform_table()
                     .iter()
@@ -4417,7 +4421,7 @@ mod tests {
                     let binding = rows.iter().find(|r| r.0 == *name).map(|r| r.1).or_else(|| {
                         let (base, j) = name.rsplit_once('[')?;
                         let j: u8 = j.trim_end_matches(']').parse().ok()?;
-                        rows.iter().find(|r| r.0 == base && j < r.2).map(|r| r.1 + j)
+                        rows.iter().find(|r| r.0 == base && u16::from(j) < r.2).map(|r| r.1 + j)
                     });
                     let binding = binding.unwrap_or_else(|| panic!("{name}: no sampler row among {rows:?}"));
                     let want = gl.ctx().objs().textures[names[i] as usize].mem.gpu;
@@ -5208,7 +5212,7 @@ mod tests {
         assert_eq!((attrib_loc(p, "p"), attrib_loc(p, "q")), (2, 2));
     }
 
-    fn uni(name: &str, dword_off: u16, dwords: u16, gl_type: u32, array_len: u8) -> ShcUniform {
+    fn uni(name: &str, dword_off: u16, dwords: u16, gl_type: u32, array_len: u16) -> ShcUniform {
         let mut u = ShcUniform { dword_off, dwords, gl_type: gl_type as u16, array_len, inner: 1, ..ShcUniform::ZERO };
         util::set_name(&mut u.name, name.as_bytes());
         u
@@ -5744,12 +5748,12 @@ mod tests {
             .map_err(|()| String::from_utf8(log_text(&log).to_vec()).unwrap())
     }
 
-    /// `rows` vec4s in rows of at most 255 elements (`array_len` is a byte).
+    /// `rows` vec4s in arrays of at most 255 elements.
     fn vec4_rows(rows: usize) -> Vec<ShcUniform> {
         (0..rows.div_ceil(255))
             .map(|k| {
                 let n = (rows - k * 255).min(255);
-                uni(&std::format!("v{k}"), 0, (4 * n) as u16, GL_FLOAT_VEC4, n as u8)
+                uni(&std::format!("v{k}"), 0, (4 * n) as u16, GL_FLOAT_VEC4, n as u16)
             })
             .collect()
     }
@@ -5825,7 +5829,7 @@ mod tests {
 
     /// An array of `n` 2D samplers from `binding` on: `n` active samplers.
     fn samplers(name: &str, binding: u8, n: u8) -> ShcUniform {
-        let mut u = uni(name, SHC_UNIFORM_NO_BLOCK, n as u16, GL_SAMPLER_2D, n);
+        let mut u = uni(name, SHC_UNIFORM_NO_BLOCK, u16::from(n), GL_SAMPLER_2D, u16::from(n));
         u.binding = binding;
         u
     }
@@ -7244,7 +7248,7 @@ mod tests {
     /// .dimensionsInverted vec4[4] @440, u_suns.count @456. The vertex stage:
     /// u_xf.mvp and u_xf.model mat4 @0 and @16, u_xf.normalMatrix mat3 @32.
     fn lit_program(gl: &TestGl) -> GLuint {
-        let flat = |name: &str, off: u16, dwords: u16, ty: u32, len: u8, inner: u8| {
+        let flat = |name: &str, off: u16, dwords: u16, ty: u32, len: u16, inner: u8| {
             let mut u = uni(name, off, dwords, ty, len);
             u.inner = inner;
             u

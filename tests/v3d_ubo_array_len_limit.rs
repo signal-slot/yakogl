@@ -1,30 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! How long one uniform block member array can be on the V3D today.
+//! How long one uniform block member array can be on the V3D.
 //!
-//! `UniformRow::array_len` is a `u8` (src/shaderc/online/reflect.rs:59, and
-//! src/shaderc/mod.rs:948 for the copy the GL core reads). The front end
-//! fills it with `fit_u8(count, ..)` (reflect.rs:813 for a block member,
-//! reflect.rs:1120 for a default-block uniform; `fit_u8` is reflect.rs:1481),
-//! and `fit_u8` fails with "too many of this kind of declaration" past 255.
-//! So a block member array is at most 255 elements long, and a 16384-byte
-//! block (1024 vec4) cannot declare `vec4[1024]`; it needs several members.
+//! `UniformRow::array_len` is a `u16` and so is the row's `dwords`
+//! (src/shaderc/online/reflect.rs), which counts the member's components: a
+//! `vec4` array's is four an element. The dwords are what a long array runs
+//! out of first: `vec4[16383]` is 65532 dwords, `vec4[16384]` is 65536 and is
+//! refused by name (`reflect::ARRAY_TOO_LONG`). A 16384-byte block, the size
+//! GL_MAX_UNIFORM_BLOCK_SIZE reports, is `vec4[1024]`.
 //!
 //! This file pins, on the V3D build without report-es2 and on the host QPU sim
 //! (the rig of tests/v3d_ubo_dynamic_index_limit.rs, constant indexes):
 //!
-//! * `vec4[255]` and `float[255]` in a block compile, the reflection holds the
-//!   declared length (`array_len == 255`, the row's dwords 1020 or 255: a silent
-//!   truncation would show there, which is what `GL_UNIFORM_SIZE` reads), and
-//!   the first and last element read their dwords.
-//! * `vec4[256]` and `vec4[1024]` are refused with the `fit_u8` text (the GL
-//!   core's link log is the compile error). Nothing is accepted and cut short.
+//! * `vec4[255]`, `vec4[256]`, `vec4[1024]` and `float[255]` in a block
+//!   compile, the reflection holds the declared length (`array_len`, and the
+//!   row's dwords: a silent truncation would show there, which is what
+//!   `GL_UNIFORM_SIZE` reads), and the first and last element read their
+//!   dwords.
+//! * `vec4[16384]` is refused with that text (the GL core's link log is the
+//!   compile error). Nothing is accepted and cut short.
 //! * `vec4[255] x 4 + vec4[4]` fills 1024 vec4 = 16384 bytes, and reads at
 //!   the first and last dword.
-//!
-//! When `array_len` is widened the two refusal cases become reads (check
-//! `array_len` against the declared length, 256 and 1024, and read the last
-//! element); the rest stays as it is.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_ubo_array_len_limit
@@ -45,8 +41,8 @@ const TARGET: Target = Target { vpm_size: 65536 };
 
 const VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec2 a_coord;\nout highp vec2 v_coord;\nvoid main (void)\n{\n    gl_Position = a_position;\n    v_coord = a_coord;\n}\n";
 
-/// The refusal of a count past a u8 (reflect.rs `fit_u8`).
-const TOO_MANY: &str = "too many of this kind of declaration";
+/// The refusal of an array whose row's dwords pass a u16.
+const TOO_LARGE: &str = yakogl::shaderc::online::reflect::ARRAY_TOO_LONG;
 
 /// The distinct value of block dword `k`.
 fn value(k: usize) -> f32 {
@@ -54,7 +50,7 @@ fn value(k: usize) -> f32 {
 }
 
 /// One uniform row as the reflection holds it: name, `array_len`, dwords.
-type Row = (String, u8, u16);
+type Row = (String, u16, u16);
 
 /// The depth lane 0 writes for `fs`, and the reflection's rows, or why the
 /// form is not run (compile error, a stream word the model does not carry).
@@ -117,12 +113,12 @@ fn read_ok(members: &[(&str, &str, usize)], read: &str, dword: usize) {
     }
 }
 
-/// The block is refused with the `fit_u8` text, not accepted cut short.
+/// The block is refused with [`TOO_LARGE`], not accepted cut short.
 fn refused(members: &[(&str, &str, usize)]) {
     let src = fs(members, "m0[0].x");
     match run(&src) {
         Ok((v, rows)) => panic!("accepted ({v}), a silent truncation? rows {rows:?}\n{src}"),
-        Err(why) => assert!(why.starts_with("lower: ") && why.contains(TOO_MANY), "log: {why}"),
+        Err(why) => assert!(why.starts_with("lower: ") && why.contains(TOO_LARGE), "log: {why}"),
     }
 }
 
@@ -144,13 +140,24 @@ fn float_255_first_and_last_element() {
 }
 
 #[test]
-fn vec4_256_is_refused_not_cut_short() {
-    refused(&[("vec4", "m0", 256)]);
+fn vec4_256_first_and_last_element() {
+    let m = [("vec4", "m0", 256)];
+    read_ok(&m, "m0[0].x", 0);
+    read_ok(&m, "m0[255].w", 255 * 4 + 3);
 }
 
+/// The whole 16384-byte block as one array.
 #[test]
-fn vec4_1024_is_refused_not_cut_short() {
-    refused(&[("vec4", "m0", 1024)]);
+fn vec4_1024_first_and_last_element() {
+    let m = [("vec4", "m0", 1024)];
+    read_ok(&m, "m0[0].x", 0);
+    read_ok(&m, "m0[1023].w", 4095);
+}
+
+/// 65536 dwords: the first length of a `vec4` array the row cannot hold.
+#[test]
+fn vec4_16384_is_refused_not_cut_short() {
+    refused(&[("vec4", "m0", 16384)]);
 }
 
 /// 4 x vec4[255] + vec4[4] = 1024 vec4 = 16384 bytes, 4096 dwords.

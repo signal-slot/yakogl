@@ -512,8 +512,7 @@ void main() { o = d + ba.a + bb.b; }
         });
     }
 
-    /// 16384 bytes as 4 * `vec4[255]` + `vec4[4]` (1024 vec4s; a single
-    /// `vec4[1024]` is refused by the u8 array length, reflect.rs `fit_u8`).
+    /// 16384 bytes as 4 * `vec4[255]` + `vec4[4]` (1024 vec4s).
     /// The online front end takes the 4096-dword stage array: the table is
     /// built from the lowered module's own reflection.
     #[test]

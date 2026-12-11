@@ -196,7 +196,7 @@ void main() { gl_FragColor = vec4(b, b.x == b.z ? 1.0 : 0.0); }
 #[test]
 fn the_conversion_covers_a_bool_array_and_leaves_floats_alone() {
     use crate::shaderc::{ShcUniform, SHC_UNIFORM_NO_BLOCK};
-    let row = |off: u16, dwords: u16, gl_type: u32, array_len: u8| ShcUniform {
+    let row = |off: u16, dwords: u16, gl_type: u32, array_len: u16| ShcUniform {
         dword_off: off,
         dwords,
         gl_type: gl_type as u16,

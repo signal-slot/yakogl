@@ -346,7 +346,7 @@ fn vs_block(rows: &[UboRow], table: &[crate::shaderc::ShcUniform], gl: &[u32]) -
     block_of(ShaderStage::VERTEX, rows, &words)
 }
 
-fn leaf(off: u16, dwords: u16, gl_type: u32, array_len: u8) -> crate::shaderc::ShcUniform {
+fn leaf(off: u16, dwords: u16, gl_type: u32, array_len: u16) -> crate::shaderc::ShcUniform {
     crate::shaderc::ShcUniform {
         dword_off: off,
         dwords,

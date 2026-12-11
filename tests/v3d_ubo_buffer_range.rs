@@ -178,7 +178,7 @@ fn err() -> GLenum {
 const TARGET: Target = Target { vpm_size: 65536 };
 const VS: &str = "#version 300 es\nin highp vec4 a_position;\nvoid main (void)\n{\n    gl_Position = a_position;\n}\n";
 /// Members per block and entries per member: 8 x 128 vec4 = 4096 dwords =
-/// 16384 bytes (`UniformRow::array_len` is a u8, so no member holds 1024).
+/// 16384 bytes.
 const MEMBERS: usize = 8;
 const LEN: usize = 128;
 const BLOCK_BYTES: usize = MEMBERS * LEN * 16;

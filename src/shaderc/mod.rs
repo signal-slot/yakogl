@@ -1006,7 +1006,9 @@ pub struct ShcUniform {
     pub dword_off: u16,
     pub dwords: u16,
     pub gl_type: u16,
-    pub array_len: u8,
+    /// The elements of an array, 1 for anything else. An element is a dword
+    /// at least, so `dwords` bounds it.
+    pub array_len: u16,
     /// Samplers: descriptor binding (texture unit).
     pub binding: u8,
     /// Elements per outer index of a flattened array-of-structs member (0 = 1).
@@ -1556,7 +1558,11 @@ impl ShcShader {
         self.uniform_table()
             .iter()
             .filter(|su| su.dword_off == SHC_UNIFORM_NO_BLOCK)
-            .flat_map(|su| (0..su.array_len.max(1)).map(move |k| (su.binding.saturating_add(k), su.gl_type)))
+            /* a binding is a byte, so an element past it saturates as the sum does */
+            .flat_map(|su| {
+                (0..su.array_len.max(1))
+                    .map(move |k| (su.binding.saturating_add(u8::try_from(k).unwrap_or(u8::MAX)), su.gl_type))
+            })
     }
 }
 

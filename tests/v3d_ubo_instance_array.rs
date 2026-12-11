@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! A uniform block instance array on the V3D at the 16384-byte bound
 //! (`uniform B { ... } b[4];`, docs/notes/ubo-limits.md): each instance is a
-//! block of 16384 bytes (16 members of `vec4[64]`; an array is at most 255
-//! long, `UniformRow::array_len` is a u8) with its own binding.
+//! block of 16384 bytes (16 members of `vec4[64]`) with its own binding.
 //!
 //! * a fragment shader reads `b[0]` and `b[3]` at their first and last dword
 //!   by constant indexes: the draw's uniform array (what the back end hands

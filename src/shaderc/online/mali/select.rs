@@ -347,8 +347,8 @@ const JOIN_LOADS: usize = 256;
 const _: () = assert!(MAX_JOINED >= 128);
 
 /// The rows one stage's layout holds: a mediump fragment shader's array
-/// takes one row an element ([`UboLayout::fs16`]) and the front end's
-/// `array_len` is a `u8`, so one array of up to 255 elements fits (case
+/// takes one row an element ([`UboLayout::fs16`]), so one array of up to
+/// 256 elements fits and a longer one is [`MaliError::UboRowsFull`] (case
 /// 166's `vec4 u_p[70]`, unitype_166b, is 70 rows that the program only
 /// pushes; docs/notes/mali-ubo-rows.md).
 pub const MAX_LAYOUT_ROWS: usize = 256;
@@ -428,7 +428,7 @@ impl UboLayout {
          * (nir.rs `matrix_array`; fp16, each column from a word of its
          * own: deqp_vsuarr_init_mat4's 24 words) */
         if let Some((cols, rows, stride, elem)) = nir::matrix_array(u) {
-            for e in 0..u16::from(u.array_len) {
+            for e in 0..u.array_len {
                 for c in 0..cols {
                     self.push(u.dword_off + e * elem + c * stride, rows, halves)?;
                     self.split_last();
@@ -448,7 +448,7 @@ impl UboLayout {
              * or a vec3 the front end pads (an fp32 struct member's, packed
              * in Mesa's block, deqp_uniarray_struct) */
             (_, Some((stride, comps))) if halves || stride != comps => {
-                for e in 0..u16::from(u.array_len) {
+                for e in 0..u.array_len {
                     self.push(u.dword_off + e * stride, comps, halves)?;
                     self.split_last();
                 }
@@ -785,8 +785,11 @@ impl UboLayout {
              * rows, element after element (deqp_fsunif_arr_mat4's `mediump
              * mat4 u_var[3]`: `u2.w0` to `u13.w1`, a column two words) */
             if let (Some((cols, rows, stride)), true) = (nir::matrix_cols(u.gl_type), u.array_len > 1) {
-                let n = u16::from(u.array_len);
-                if u.dwords != n * cols * stride && u.dwords != (n * cols - 1) * stride + rows {
+                let n = u.array_len;
+                /* in 32 bits: the products of an array of another shape can
+                 * pass a u16; one of this shape is `u.dwords` long */
+                let (all, dwords) = (u32::from(n) * u32::from(cols), u32::from(u.dwords));
+                if dwords != all * u32::from(stride) && dwords != (all - 1) * u32::from(stride) + u32::from(rows) {
                     return Err(MaliError::FsUniform);
                 }
                 for c in 0..n * cols {
@@ -805,7 +808,7 @@ impl UboLayout {
             }
             /* the element's front-end stride: a vec3's is 4 */
             let stride = nir::array_element(u).map_or(comps, |(s, _)| s);
-            for e in 0..u16::from(u.array_len.max(1)) {
+            for e in 0..u.array_len.max(1) {
                 l.push(u.dword_off + e * stride, comps, halves)?;
                 /* as the other two layouts mark them; a struct's member too:
                  * Mesa loads each word of it the shader reads alone

@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Do `int`, `uint`, `bool` and `ivec4` / `uvec4` members read right at the
 //! very end of a 16384-byte std140 block on the V3D? The block is 1023 vec4
-//! of padding (seven `vec4 m[128]` and one `vec4 m7[127]`: an array is at most
-//! 255 long, `UniformRow::array_len` is a u8) and then the tail: `vec3 p; T t;`
+//! of padding (seven `vec4 m[128]` and one `vec4 m7[127]`) and then the tail:
+//! `vec3 p; T t;`
 //! (`t` at byte 16380, the last dword) for a scalar `T`, or `T t` at byte
 //! 16368 for a four-component one. A fragment shader writes the tail to
 //! `gl_FragDepth` (`float(t)`, or a `bool` as 0.25 / 0.75), and the QPU
