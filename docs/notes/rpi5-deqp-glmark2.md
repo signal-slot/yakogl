@@ -497,11 +497,13 @@ this build (the texture path is host-test only)`**: 2-4 `texture`, 10-11
 given on 7.1 yet`**: 25-27 `conditionals`, 28-29 `function`, 30-32 `loop`.
 No other refusal. One finding outside the list, in all 33 entries: canvas
 init's first `glClear` into the off-screen FBO raises `GL error 0x506`
-(`GL_INVALID_FRAMEBUFFER_OPERATION`), so every `glmark2-picture:` is black
-(crc16 7282); the 12 entries' draws are recorded, their pixels are not shown
-to land. The scratch run below saw the same error. The host harness's item 5
-bar is met; the board run (item 13) still waits for P10, the `gl_FragCoord`
-y transform and this clear.*
+(`GL_INVALID_FRAMEBUFFER_OPERATION`). That error leaves one GL error line at
+init and does not block the scene draws, which reach complete FBOs, so it is
+not what blocks item 13 and is not tied to the black pictures. Item 13 is
+blocked by two separate causes: P10's texture wiring (the 13 texture-refused
+entries; plan #384) and the 7.1 `gl_FragCoord` y transform (the 8 refused
+entries; a Rust fix in `uniform71.rs`, `fill71.rs` and `backend71.rs`, handed
+to plan #384). The host harness's item 5 bar is met.*
 
 *2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still reads V3D 4.2 (`src/gl/state.rs:1113`), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The texture refusal below is still `REF_NO_TEXTURES`.*
 
