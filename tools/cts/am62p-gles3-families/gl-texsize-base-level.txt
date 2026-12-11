@@ -6,12 +6,15 @@
 # so textureSize answers level 0. Issue #313; 2D fixed by 4c0bcd77, cube and 2D
 # array by 962db06b; 3D not named.
 
-# Undecided (issue #25373): the hand-set family column of the retired
-# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
-# not decide it: these are 2D samplers; the 2D fix 4c0bcd77 is in the build
-# they ran on (ab961f4e) and they still fail; the old rules gave
-# uninvestigated-shaders-texture-functions. One case a line until the owner
-# decides.
+# Cause of the shaders.texture_functions.texturesize cases below: dEQP makes a
+# glTexStorage2D texture, uploads nothing and sets GL_TEXTURE_BASE_LEVEL above
+# 0. The texture was never filled, so it lost its level count at that base
+# level and textureSize answered the wrong size (the 2D fix 4c0bcd77 was in
+# their build ab961f4e, yet they failed). Fixed by 4c0bcd77 (2D), 962db06b
+# (cube and 2D array) and 95479389d (a never-filled glTexStorage2D texture
+# keeps its whole level count at a base level above 0), an ancestor of
+# ff166d68. The family stays until the ff166d68 board slice of the
+# texture_functions row shows these cases passing.
 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_fragment
 dEQP-GLES3.functional.shaders.texture_functions.texturesize.isampler2d_vertex
 dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2d_fixed_fragment
