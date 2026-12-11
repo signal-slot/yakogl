@@ -3498,11 +3498,19 @@ for f in "${CONFIGS[@]}"; do
   *precompiled-shaders*) tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-powervr.rs") ;;
   esac
   # A change confined to tests/ builds and runs the targets it reaches only
-  # (TEST_TARGETS, tools/check_tests_reach.py).
-  pick=() clip=(--all-targets)
+  # (TEST_TARGETS, tools/check_tests_reach.py), and of those the ones that
+  # hold code in this feature set (tools/check_live_tests.py): a target whose
+  # cfg is false here has no test to run, and the runner calls a run of no
+  # test a failure. When the tool cannot tell, every target is named.
+  pick=() clip=(--all-targets) none_live=0
   if tests_narrow_row; then
-    for t in $TEST_TARGETS; do pick+=(--test "$t"); done
-    clip=("${pick[@]}")
+    clip=()
+    for t in $TEST_TARGETS; do clip+=(--test "$t"); done
+    empty=$(python3 -I tools/check_live_tests.py --split --no-default-features "$f" 2>/dev/null | sed -n 's/^empty //p' | tr '\n' ' ')
+    for t in $TEST_TARGETS; do
+      case " $empty " in *" $t "*) ;; *) pick+=(--test "$t") ;; esac
+    done
+    [ "${#pick[@]}" -gt 0 ] || none_live=1
   fi
   [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
   step "clippy  $f" "${tier[@]}" cargo clippy --no-default-features --features "$f" "${clip[@]}"
@@ -3511,7 +3519,11 @@ for f in "${CONFIGS[@]}"; do
   # and hides the rest: on 2026-09-23 a gate red on deqp_repro_shaders never
   # ran encoding_vocabulary, whose own failure surfaced a push later.
   [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
-  step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" ${pick[@]+"${pick[@]}"}
+  if [ "$none_live" -eq 1 ]; then
+    step "test    $f" echo "none of the targets the change reaches holds code in $f (tools/check_live_tests.py): ${TEST_TARGETS% }"
+  else
+    step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" ${pick[@]+"${pick[@]}"}
+  fi
 done
 
 # An image without the compiler: the precompiled shaders the whole back end
