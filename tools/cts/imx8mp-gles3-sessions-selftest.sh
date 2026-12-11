@@ -370,4 +370,18 @@ case "$(mrow 1 4)" in entry:*) fail "unmeasured entry claims a measured time";; 
 python3 "$py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" --pi4-table "$tmp/pi4.txt" \
   --gles2-results /nonexistent --group-rates --board-slices "$tmp/log/*-imx8mp-gles3-*-rows*" > "$tmp/g.tsv" || fail "--group-rates run"
 [ "$(awk -F'\t' '$1 == 0 {print $4}' "$tmp/g.tsv")" = x2:rows01-01 ] || fail "--group-rates source"
+# --x2 with the default --board-slices: a log directory holding slices of two campaign commits (as the tree does) is
+# planned from --x2-commit's slices alone; without --x2 the same default still refuses the mix (exit 2)
+mkdir -p "$tmp/cts/log"
+cp "$py" "$tmp/cts/"
+cp -r "$sl" "$tmp/cts/log/"
+cp -r "$sl2" "$tmp/cts/log/"
+runlog() { python3 "$tmp/cts/imx8mp-gles3-sessions.py" --table "$tmp/table.txt" --mustpass "$tmp/mustpass.txt" --record "$tmp/rec" \
+             --pi4-table "$tmp/pi4.txt" --gles2-results /nonexistent "$@"; }
+rc=0; runlog > /dev/null 2> "$tmp/dl.err" || rc=$?
+[ "$rc" = 2 ] && grep -q 'campaign commits' "$tmp/dl.err" || fail "the default glob did not refuse two commits (rc $rc): $(cat "$tmp/dl.err")"
+rc=0; runlog --x2 --x2-commit 9bc82915 > "$tmp/dl.out" 2> "$tmp/dl.err" || rc=$?
+! grep -q 'campaign commits' "$tmp/dl.err" || fail "--x2 still reads the other commit's slices: $(cat "$tmp/dl.err")"
+grep -q '05769bf2' "$tmp/dl.out" && fail "--x2 plan names the other commit's slices"
+grep -q 'imx8mp-gles3-\*9bc82915-rows\*' "$tmp/dl.out" || fail "--x2 header lacks the narrowed glob: $(head -3 "$tmp/dl.out")"
 echo "imx8mp-gles3-sessions-selftest: ok"

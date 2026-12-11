@@ -54,7 +54,7 @@ campaign commit; 'x2-' is the form imx8mp-gles3-slice.py gives an Armadillo-X2 s
 the board each entry was measured on: 'imx8mp:rows<AA>-<BB>' or 'x2:rows<AA>-<BB>' (a group pooled from both
 boards names the board per slice). Slices naming more than one commit are refused with exit 2 and a message,
 never mixed (imx8mp-gles3-merge.py --check refuses them the same way): pass an explicit --board-slices glob for
-one commit when the default reaches two campaigns; Verdin and Armadillo-X2 slices of one commit are not mixed
+one commit when the default reaches two campaigns (--x2 narrows the default to --x2-commit's slices itself); Verdin and Armadillo-X2 slices of one commit are not mixed
 that way (merge --check accepts them together too). A matched directory whose name does not follow this pattern
 is skipped with a note. Entries whose cases are all of one group are pooled per group (sum of seconds / sum of
 cases); entries of mixed groups give every group still without a rate their pooled per-case rate. back_after is
@@ -470,8 +470,9 @@ def main():
     ap.add_argument('--record', default=os.path.join(HERE, 'log', '2026-10-31-pi4-gles3-a'))
     ap.add_argument('--pi4-table', default=os.path.join(HERE, 'pi4-gles3-tree.txt'))
     ap.add_argument('--gles2-results', default=os.path.join(HERE, 'log', '2026-10-03-imx8mp-gles2-29460f96', 'results.tsv'))
-    ap.add_argument('--board-slices', default=os.path.join(HERE, 'log', '*-imx8mp-gles3-*-rows*'),
-                    help='glob of the committed board slice directories (verdicts.txt, results.tsv) for the measured '
+    ap.add_argument('--board-slices', default=None,
+                    help='(default log/*-imx8mp-gles3-*-rows*; with --x2 only the slices of --x2-commit) '
+                         'glob of the committed board slice directories (verdicts.txt, results.tsv) for the measured '
                          'rates; slices of any campaign commit and of either GC7000UL board (board.sh imx8mp or '
                          'board.sh x2), but more than one commit among them is refused')
     ap.add_argument('--no-board-rates', action='store_true', help='ignore the board slices (Pi 4 and assumed rates only)')
@@ -493,6 +494,10 @@ def main():
     g.add_argument('--sessions', type=int, help='print N contiguous row ranges with balanced totals')
     g.add_argument('--session-budget', type=float, help='print row ranges filled up to this many seconds')
     a = ap.parse_args()
+    if a.board_slices is None:
+        # --x2 plans one campaign (--x2-commit); the tree also holds the slices of earlier campaign commits, which
+        # board_rates would refuse as a mix
+        a.board_slices = os.path.join(HERE, 'log', '*-imx8mp-gles3-*%s-rows*' % (a.x2_commit if a.x2 else ''))
 
     if a.x2 and (a.gles2 or a.rows is not None or a.sessions or a.session_budget):
         print('error: --x2 does not combine with --gles2, --rows, --sessions or --session-budget', file=sys.stderr)
