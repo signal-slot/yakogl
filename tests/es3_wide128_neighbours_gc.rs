@@ -356,9 +356,9 @@ const SIX: [Kind; 6] = [Kind::Rgba8, Kind::Rgba16F, Kind::R32F, Kind::Shadow, Ki
 
 impl Kind {
     /// Every unit is read through a `sampler2D`: the online compiler does not
-    /// select a shadow sampler or an integer result yet ("an ES 3.00 texture
-    /// look-up (a shadow sampler, an integer result, ...) is not selected
-    /// yet"), so a program with one is refused at compile time. The binding
+    /// select a shadow sampler or an integer result yet (refused by family,
+    /// src/shaderc/online/select/tex_es3.rs), so a program with one is
+    /// refused at compile time. The binding
     /// does not depend on it: the descriptor of a unit comes from the
     /// texture bound to it, whatever the program's sampler type (a mismatch
     /// reads undefined texels, which the descriptor pins do not look at).

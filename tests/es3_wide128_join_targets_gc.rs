@@ -196,13 +196,15 @@ fn the_vertex_stage_splits_every_form() {
 #[test]
 fn offset_and_gradient_forms_are_refused_by_the_plain_compile() {
     let _g = serial();
-    let refusal = "online shaderc: the code generator refused this fragment shader: Select(Unsupported(\"an ES 3.00 \
-                   texture look-up (a shadow sampler, an integer result, a gradient, an offset or a cube fetch) is \
-                   not selected yet\"))";
-    for (name, body) in [
-        ("textureOffset", "o = textureOffset(s, uv, ivec2(1, 2));"),
-        ("texelFetchOffset", "o = texelFetchOffset(s, ivec2(uv), 0, ivec2(1, 2));"),
-        ("textureGrad", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));"),
+    let refusal = |family: &str| {
+        format!("online shaderc: the code generator refused this fragment shader: Select(Unsupported(\"{family}\"))")
+    };
+    let offset = "a GC7000 offset look-up (textureOffset, texelFetchOffset) is not selected yet";
+    let grad = "a GC7000 gradient look-up (textureGrad) is not selected yet";
+    for (name, body, family) in [
+        ("textureOffset", "o = textureOffset(s, uv, ivec2(1, 2));", offset),
+        ("texelFetchOffset", "o = texelFetchOffset(s, ivec2(uv), 0, ivec2(1, 2));", offset),
+        ("textureGrad", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));", grad),
     ] {
         let src = fs("uniform highp sampler2D s;", "vec4", body);
         match try_compile(SHC_STAGE_FRAGMENT, &src) {
@@ -210,7 +212,7 @@ fn offset_and_gradient_forms_are_refused_by_the_plain_compile() {
                 release_shader(&sh);
                 panic!("{name} compiles now: move it to the split check");
             }
-            Err(log) => assert_eq!(log, refusal, "{name}"),
+            Err(log) => assert_eq!(log, refusal(family), "{name}"),
         }
     }
 }

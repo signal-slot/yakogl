@@ -540,7 +540,8 @@ fn compare_state_on_the_integer_classes_is_ignored_by_integer_samplers() {
 /// section 3.8.14, no error): no panic and GL_NO_ERROR whether the texture
 /// carries the compare state, a sampler object does, or neither does. Today
 /// the code generator refuses every shadow look-up by name before any texture
-/// is involved ("a shadow sampler ... is not selected yet"): the shader does
+/// is involved ("a GC7000 shadow look-up is not selected yet",
+/// src/shaderc/online/select/tex_shadow.rs): the shader does
 /// not compile and the info log says so. Should a later change select shadow
 /// look-ups, the draw is drawn or dropped, the same each time, and the test
 /// checks that instead.
@@ -553,7 +554,7 @@ fn a_shadow_sampler_on_an_rgba32f_texture_raises_no_error() {
         let b = draw_once(class, "sampler2DShadow", "vec3(0.5, 0.5, 0.5)", mode);
         assert_eq!(a.refused.is_some(), b.refused.is_some(), "compare on {mode:?}: refused the same each time");
         if let Some(log) = &a.refused {
-            assert!(log.contains("shadow sampler"), "compare on {mode:?}: the refusal names the shadow sampler: {log}");
+            assert!(log.contains("shadow look-up"), "compare on {mode:?}: the refusal names the shadow look-up: {log}");
             seen.push("the shader is refused by name");
             continue;
         }

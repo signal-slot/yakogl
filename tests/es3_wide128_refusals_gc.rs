@@ -24,7 +24,7 @@
 //!   companion on a unit the shader samples itself
 //!   (src/shaderc/online/vivante/wide128.rs). But the plain compile of the GC7000
 //!   does not select an ES 3.00 offset, gradient or integer-shadow look-up at
-//!   all ("an ES 3.00 texture look-up ... is not selected yet"): glCompileShader
+//!   all (refused by family, src/shaderc/online/select/tex_es3.rs): glCompileShader
 //!   fails, so no program with one can be linked or drawn. A shadow sampler
 //!   takes a depth texture, no 128-bit class. The companions are packed after
 //!   the stage's own slots, so none is a unit the shader samples. Past the
