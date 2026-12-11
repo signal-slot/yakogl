@@ -3,7 +3,15 @@
 #
 # The claims of tools/gate/: lib.sh and cargo.sh are part of tools/check.sh,
 # which sources them, and every row's script may source them too. A change
-# of one reaches every row, as a change of tools/check.sh does.
+# of one reaches every row, as a change of tools/check.sh does. Its other
+# helpers' paths stay in the tools scope (the last block of
+# tools/check.rows); a row script's own rows are under rows/.
 
 paths: lib.sh cargo.sh
 scope: all
+
+# the build-directory pruning of a full run on a small disk
+# (YAKOGL_CHECK_PRUNE=1): set_prune.sh, cargo.sh's hold on a build
+# directory, and check.sh's prune_sets and lane_writer_sets
+row: tools   gate build-directory pruning: idle builds go least recently used first (set_prune_selftest.sh)
+run: tools/gate/set_prune_selftest.sh

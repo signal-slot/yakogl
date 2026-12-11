@@ -150,12 +150,32 @@ cargo() {
   b=$(cargo_build "$@")
   [ -z "${ROW_SEQ-}" ] || echo "${b:-.}" >> "$ROWS_ABS/$ROW_SEQ.sets"
   if [ -n "$b" ]; then
+    gate_set_hold "$b"
     CARGO_TARGET_DIR="$GATE_TARGET/set/$b" command cargo "$@"
   else
     command cargo "$@"
   fi
 }
 
+# gate_set_hold <build>: this process uses $GATE_TARGET/set/<build> until it
+# ends. A shared flock on $GATE_TARGET/set/.held/<build>, taken before the
+# build and kept on an open descriptor, so it also covers what the process
+# does with the outputs after cargo (cargo_test runs the test binaries it
+# built). tools/gate/set_prune.sh removes a build directory only while it
+# holds that lock exclusively, so never one in use; it waits for nothing,
+# and a cargo that asks while a removal runs waits for it and then builds
+# again. The file's mtime is the build's last use, the order in which
+# set_prune.sh removes. A process holds each build once (GATE_SET_HELD).
+declare -gA GATE_SET_HELD=()
+gate_set_hold() {
+  local d="$GATE_TARGET/set/.held" fd
+  if [ -z "${GATE_SET_HELD[$BASHPID:$1]-}" ]; then
+    mkdir -p "$d" && exec {fd}>> "$d/$1" && flock -s "$fd" || return 0
+    GATE_SET_HELD[$BASHPID:$1]=$fd
+  fi
+  touch "$d/$1" 2>/dev/null
+  return 0
+}
 # cargo_state [row]: the state the functions above read. GATE_TARGET is the
 # gate's target directory, GATE_TARGET_ENV the CARGO_TARGET_DIR it started
 # with, BUILD_ENV0 the build environment it started with. check.sh calls it
