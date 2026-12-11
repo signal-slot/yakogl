@@ -1925,10 +1925,11 @@ closure_vars() {
 }
 # The variables the gate changes as it plans, its start time (gate_t0, a
 # second more or less as the host is busy), those of the host's free memory
-# at the start (the compilers' budget), the set-up's loop over old jobserver
+# at the start (the compilers' budget, also as YAKOGL_CHECK_MEM_BUDGET_MB,
+# which order_runs reads), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS budget avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2722,9 +2723,10 @@ for line in sys.stdin:
     nextest_run "$logs" || return 1
   fi
   # The targets the change edits, once they passed: their tests in other
-  # orders (order_runs). One binary's order runs are ORDER_ONE +
+  # orders (order_runs). One binary's order runs are up to ORDER_ONE +
   # ORDER_THREADS + 1 processes at once, so as many binaries run at once as
-  # keep that near YAKOGL_CHECK_TEST_JOBS processes (one at least).
+  # keep that near YAKOGL_CHECK_TEST_JOBS processes (one at least): the
+  # cores. Their memory is booked from the budget by each run (order_runs).
   local t_order=${EPOCHREALTIME/,/.} ordered=0 order_slots
   order_slots=$((TEST_JOBS / (ORDER_ONE + ORDER_THREADS + 1)))
   [ "$order_slots" -ge 1 ] || order_slots=1
@@ -3016,33 +3018,65 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
 # test process alone (the compiler never sees it). A toolchain that drops the
 # option makes libtest exit with an error: every run fails, none passes
 # (tools/check_order_selftest.sh runs an order-independent probe through it).
+#
+# The runs' memory comes from the compilers' budget (tools/check_rustc_slot.py
+# --run): a test binary can be as large as a compiler, and its runs at once
+# as large as several. The first run on threads runs first and alone, booking
+# nothing, as the row's own run of the binary does; the peak of its process
+# tree, with a quarter on top as a compiler's class has, is what every other
+# run books (each test alone too, each process in turn). So the runs start as
+# the budget has room for them, beside the compilers of the other rows, and
+# never book more than the budget together; a run whose peak is above what it
+# booked is named, as the margin's measure. A check.sh without slots of its
+# own or of an outer run (under a make jobserver) makes them for its order
+# runs, the budget as check.sh's: MemAvailable less MEM_KEEP_MB.
+#
 # Prints one line per failed run with the command that reproduces it, and
 # returns 1 when a run failed. The logs are <log dir>/order.*.log.
 ORDER_ONE=4
 ORDER_THREADS=8
+# order_run <k> <MB>: order_runs' k-th shuffled run with <MB> of the budget
+# booked, from order_runs' variables (exe, dir, out, base, slot, filter); its
+# files are <log dir>/order.<one|threads>-<seed>.{log,rc,peak}.
+order_run() {
+  local seed=$((base + $1)) kind=threads
+  local -a one=()
+  [ "$1" -le "$ORDER_ONE" ] && kind=one && one=(--test-threads 1)
+  (cd "$dir" && RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$dir "$slot" --run "$2" "$out/order.$kind-$seed.peak" \
+    "$exe" -Z unstable-options --shuffle-seed "$seed" "${one[@]}" "${filter[@]}" > "$out/order.$kind-$seed.log" 2>&1
+  echo $? > "$out/order.$kind-$seed.rc")
+}
 order_runs() {
-  local exe=$1 dir=$2 out=$3 base k seed t f rc=0 n=0
+  local exe=$1 dir=$2 out=$3 base k seed t f rc=0 n=0 first peak book over
+  local slot=$PWD/tools/check_rustc_slot.py
   shift 3
   local -a filter=("$@")
   mkdir -p "$out" || return 1
+  if [ -z "${YAKOGL_CHECK_SLOTS_DIR-}" ]; then
+    local avail
+    avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
+    mkdir -p "$PWD/$TEST_RUN/order-slots" || return 1
+    export YAKOGL_CHECK_SLOTS_DIR=$PWD/$TEST_RUN/order-slots \
+      YAKOGL_CHECK_MEM_BUDGET_MB=${YAKOGL_CHECK_MEM_BUDGET_MB:-$((avail > 2048 + 128 ? avail - 2048 : 128))}
+  fi
   base=$((16#$(sha256sum < "$exe" | cut -c1-7)))
+  first=$((ORDER_ONE + 1))
+  order_run "$first" 0
+  peak=$(cat "$out/order.threads-$((base + first)).peak" 2>/dev/null)
+  # no peak (the wrapper could not run): the whole budget, one run at a time
+  [[ $peak =~ ^[0-9]+$ ]] && book=$(((peak * 5 / 4 + 1023) / 1024)) || book=$YAKOGL_CHECK_MEM_BUDGET_MB
+  [ "$book" -ge 1 ] || book=1
   for ((k = 1; k <= ORDER_ONE + ORDER_THREADS; k++)); do
-    seed=$((base + k))
-    if [ "$k" -le "$ORDER_ONE" ]; then
-      (cd "$dir" && RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$dir "$exe" -Z unstable-options --shuffle-seed "$seed" \
-        --test-threads 1 "${filter[@]}" > "$out/order.one-$seed.log" 2>&1; echo $? > "$out/order.one-$seed.rc") &
-    else
-      (cd "$dir" && RUSTC_BOOTSTRAP=1 CARGO_MANIFEST_DIR=$dir "$exe" -Z unstable-options --shuffle-seed "$seed" \
-        "${filter[@]}" > "$out/order.threads-$seed.log" 2>&1; echo $? > "$out/order.threads-$seed.rc") &
-    fi
+    [ "$k" -eq "$first" ] || order_run "$k" "$book" &
   done
   # each test alone; the names as libtest lists them, the same filter
   (
     cd "$dir" || exit 2
     names=$(CARGO_MANIFEST_DIR=$dir "$exe" --list --format terse "${filter[@]}" 2>"$out/order.alone.log") || exit 2
-    st=0
+    st=0 i=0
     while IFS= read -r t; do
-      CARGO_MANIFEST_DIR=$dir "$exe" --exact "$t" >> "$out/order.alone.log" 2>&1 ||
+      i=$((i + 1))
+      CARGO_MANIFEST_DIR=$dir "$slot" --run "$book" "$out/order.alone-$i.peak" "$exe" --exact "$t" >> "$out/order.alone.log" 2>&1 ||
         { st=1; echo "order: alone: $t failed" >> "$out/order.alone.log"; echo "$t" >> "$out/order.alone.failed"; }
     done < <(printf '%s\n' "$names" | sed -n 's/: test$//p')
     exit "$st"
@@ -3064,6 +3098,13 @@ order_runs() {
     grep -hE '^test .* FAILED$|panicked at' "$t.log" | sort -u | head -5 | sed 's/^/         /'
   done
   [ "$rc" -eq 0 ] && echo "order: $n runs passed ($ORDER_ONE shuffled in one thread, $ORDER_THREADS shuffled on threads, each test alone)"
+  echo "order: the first run on threads peaked at $((${peak:-0} / 1024)) MB alone; every other run booked $book MB of the $YAKOGL_CHECK_MEM_BUDGET_MB MB budget"
+  for f in "$out"/order.*.peak; do
+    [ -f "$f" ] && [ "$f" != "$out/order.threads-$((base + first)).peak" ] || continue
+    over=$(cat "$f")
+    [[ $over =~ ^[0-9]+$ ]] && [ $((over / 1024)) -gt "$book" ] &&
+      t=${f##*/order.} && echo "order: ${t%.peak} peaked at $((over / 1024)) MB, above the $book MB it booked"
+  done
   return "$rc"
 }
 

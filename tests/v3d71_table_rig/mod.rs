@@ -13,9 +13,11 @@
 //! addresses from [`GPU_BASE`] (never reused, so a test can read what a job
 //! named after the table freed it), `query` answers the VPM size, the hub
 //! identity ([`set_ident`]) and the draw budget ([`set_draws_per_job`]),
-//! `submit` records the `V3dKick` with a copy of the whole memory as the job
-//! found it ([`kicks`]), `wait` completes the fence it is given and
-//! `completed` reports the last one. Every log line is kept ([`log_lines`]).
+//! `submit` records the `V3dKick` with a copy of the memory as the job found
+//! it ([`kicks`]: the carve-out up to the end of its last allocation, the
+//! only part anything has written; a kick and its clones share one copy),
+//! `wait` completes the fence it is given and `completed` reports the last
+//! one. Every log line is kept ([`log_lines`]).
 //!
 //! # The C builder
 //!
@@ -41,7 +43,7 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use yakogl::backend;
 use yakogl::osal::{
@@ -66,11 +68,13 @@ pub const GPU_BYTES: usize = 8 * 1024 * 1024;
 pub const PI5_IDENT: [u32; 2] = [0x0008_1117, 0x0002_0a10];
 
 /// One submitted job: the descriptor and the memory as the submit found it.
+/// The copy ends where the last allocation made before the submit ends: the
+/// carve-out past it is still zeros. Cloning a `Kick` shares the copy.
 #[derive(Clone)]
 pub struct Kick {
     pub kick: V3dKick,
     pub fence: i64,
-    mem: Vec<u8>,
+    mem: Arc<[u8]>,
     /// The allocations not freed when the job was submitted.
     pub live: Vec<(u32, usize)>,
 }
@@ -79,7 +83,18 @@ impl Kick {
     /// `len` bytes at GPU address `gpu`, as the job would read them.
     pub fn at(&self, gpu: u32, len: usize) -> &[u8] {
         let off = (gpu - GPU_BASE) as usize;
+        assert!(
+            off + len <= self.mem.len(),
+            "{len} bytes at {gpu:#x} reach past the memory allocated when job {} was submitted (up to {:#x})",
+            self.fence,
+            GPU_BASE as usize + self.mem.len()
+        );
         &self.mem[off..off + len]
+    }
+    /// The whole copy: the carve-out from `GPU_BASE` up to the end of the
+    /// last allocation the submit found.
+    pub fn mem(&self) -> &[u8] {
+        &self.mem
     }
     pub fn bcl(&self) -> &[u8] {
         self.at(self.kick.bcl_start, (self.kick.bcl_end - self.kick.bcl_start) as usize)
@@ -188,7 +203,7 @@ unsafe extern "C" fn p_submit(desc: *const c_void, len: usize) -> i64 {
     world(|w| {
         w.fence += 1;
         let live = w.allocs.iter().filter(|a| !a.2).map(|a| (a.0, a.1)).collect();
-        let k = Kick { kick, fence: w.fence, mem: w.mem.clone(), live };
+        let k = Kick { kick, fence: w.fence, mem: Arc::from(&w.mem[..w.next]), live };
         w.kicks.push(k);
         w.fence
     })

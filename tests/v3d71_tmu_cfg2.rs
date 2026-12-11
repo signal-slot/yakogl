@@ -32,7 +32,7 @@ mod v3d71_table_rig;
 use std::collections::HashMap;
 use std::ffi::c_void;
 
-use v3d71_table_rig::{kicks, live_allocs, log_lines, logs_with, rig, Kick, Rig, GPU_BASE, GPU_BYTES};
+use v3d71_table_rig::{kicks, live_allocs, log_lines, logs_with, rig, Kick, Rig};
 use yakogl::backend;
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
@@ -327,12 +327,12 @@ unsafe fn texture(cube: bool) {
 /// memory by the pair P0 (the texture record at `recs`) and P1 (the sampler
 /// record 24 bytes after it), then every following word that is a P2 (Op
 /// field 15 and nothing above bit 24 but LOD Query, the words after P1 of
-/// these one-sample programs are otherwise zero or a float constant).
+/// these one-sample programs are otherwise zero or a float constant). The
+/// memory past the job's copy is still zeros: a word there reads as 0.
 fn stream(k: &Kick, recs: u32) -> Vec<u32> {
-    let mem = k.at(GPU_BASE, GPU_BYTES);
-    let w = |i: usize| u32::from_le_bytes(mem[i * 4..i * 4 + 4].try_into().unwrap());
-    let hits: Vec<usize> =
-        (0..GPU_BYTES / 4 - 3).filter(|&i| w(i) & !0xf == recs && w(i + 1) & !7 == recs + 24).collect();
+    let mem = k.mem();
+    let w = |i: usize| mem.get(i * 4..i * 4 + 4).map_or(0, |b| u32::from_le_bytes(b.try_into().unwrap()));
+    let hits: Vec<usize> = (0..mem.len() / 4).filter(|&i| w(i) & !0xf == recs && w(i + 1) & !7 == recs + 24).collect();
     assert_eq!(hits.len(), 1, "one P0/P1 pair in the job, found at {hits:x?}");
     let i = hits[0];
     let mut s = vec![w(i), w(i + 1)];
