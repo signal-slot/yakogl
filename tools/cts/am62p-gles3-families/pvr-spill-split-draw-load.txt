@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# pvr-spill-split-draw-load: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. PowerVR: the precision matrixcompmult and transpose cases (mat4
+# shapes; rows 7-9 of the tree at 1d662b3e) draw with 16.4k-point client
+# arrays that pass half the GENERAL arena at 64 bytes or more a vertex, so the
+# draw splits across kicks. The next kick's frame load did not restore the
+# spilled tile-buffer attachments, and the spilled clear was not drawn. The
+# cause is the spilled-attachment load and clear across split draws:
+# record_attachment_loads (src/pvr/backend.rs:5114) and record_tile_load
+# (src/pvr/backend.rs:5246). Commit 86ab29e89 addresses it (spilled
+# attachments restored by the frame load, spilled clear drawn). This is not
+# the half-float array spill of pvr-f16-array-tilebuffer-spill. Issue #313.
+# The next board run at a commit containing 86ab29e89 (tree-r6) decides
+# whether the family is fixed; once these cases pass, drop the family.
+dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*	^Shader output 0 is outside acceptable range$
+dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	^Shader output 0 is outside acceptable range$
