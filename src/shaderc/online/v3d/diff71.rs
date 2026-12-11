@@ -868,7 +868,7 @@ fn textures(ms: [&Module<'_>; 2]) -> Vec<Texture> {
     for m in ms {
         for d in m.uniforms.iter().filter(|d| d.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
             for k in 0..d.array_len.max(1) {
-                if let Some(c) = cube.get_mut(usize::from(d.binding + k)) {
+                if let Some(c) = cube.get_mut(usize::from(d.binding) + usize::from(k)) {
                     *c |= d.gl_type == GL_SAMPLER_CUBE;
                 }
             }

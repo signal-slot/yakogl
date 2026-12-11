@@ -73,7 +73,7 @@ unsafe extern "C" fn b_ok() -> i32 {
 /// (name, dword offset, dwords, elements) and the block's dwords.
 #[derive(Clone, Default)]
 struct Stage {
-    rows: Vec<(String, u16, u16, u8)>,
+    rows: Vec<(String, u16, u16, u16)>,
     block: Vec<u32>,
 }
 
@@ -1738,6 +1738,118 @@ mod es3 {
                 }
                 glUseProgram(0);
                 glDeleteProgram(p);
+            }
+        }
+    }
+
+    /// One `vec4` array that fills a std140 block of the size the build
+    /// reports, declared as Mapbox GL JS declares its line program's paint
+    /// properties (its `MAX_UBO_SIZE_VEC4` is GL_MAX_UNIFORM_BLOCK_SIZE / 16:
+    /// 1024 for 16384 bytes, and past 255 on every build). The member is one
+    /// active uniform of that many elements, and a draw hands the back end
+    /// the row with the buffer's values in it, the last element's included:
+    /// with the shader reading the last element by a constant index, and by
+    /// one known at run time as that program does.
+    #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses these uniform-block shaders by name (each failing case's log names the refusal)"
+    )]
+    fn one_vec4_array_fills_a_block_of_the_reported_size() {
+        let _g = context();
+        // SAFETY: plain GL calls on handles this test owns; every pointer
+        // outlives its call and holds what is asked.
+        unsafe {
+            let mut bytes: GLint = 0;
+            glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &mut bytes);
+            let n = bytes as usize / 16;
+            assert!(n > 255, "GL_MAX_UNIFORM_BLOCK_SIZE {bytes}");
+            #[cfg(any(feature = "gpu-powervr", feature = "gpu-v3d"))]
+            assert_eq!(n, 1024, "GL_MAX_UNIFORM_BLOCK_SIZE {bytes}");
+            let last = n - 1;
+            /* `a_position.w` is 1.0 */
+            for pick in [format!("{last}"), format!("int(a_position.w) + {}", last - 1)] {
+                let vs_src = format!(
+                    "#version 300 es\n\
+                 layout(std140) uniform LinePaintPropertiesUniform {{vec4 properties[{n}];}} u_lpp_properties;\n\
+                 in highp vec4 a_position;\nout highp vec4 v_c;\n\
+                 void main() {{ gl_Position = a_position; v_c = u_lpp_properties.properties[{pick}]; }}\n"
+                );
+                let fs_src =
+                    "#version 300 es\nprecision highp float;\nin vec4 v_c;\nout vec4 o;\nvoid main() { o = v_c; }\n";
+                let p = glCreateProgram();
+                glAttachShader(p, shader(GL_VERTEX_SHADER, &vs_src).unwrap_or_else(|e| panic!("vertex shader: {e}")));
+                glAttachShader(
+                    p,
+                    shader(GL_FRAGMENT_SHADER, fs_src).unwrap_or_else(|e| panic!("fragment shader: {e}")),
+                );
+                glLinkProgram(p);
+                let mut ok: GLint = 0;
+                glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+                let mut log = [0 as c_char; 1024];
+                glGetProgramInfoLog(p, 1024, core::ptr::null_mut(), log.as_mut_ptr());
+                assert_eq!(ok, 1, "link: {}", core::ffi::CStr::from_ptr(log.as_ptr()).to_string_lossy());
+
+                /* the reflection: one active uniform of n elements */
+                let names = [c"LinePaintPropertiesUniform.properties".as_ptr()];
+                let mut index = GL_INVALID_INDEX;
+                glGetUniformIndices(p, 1, names.as_ptr(), &mut index);
+                assert_ne!(index, GL_INVALID_INDEX);
+                let iv = |pname: GLenum| {
+                    let mut v: GLint = -1;
+                    glGetActiveUniformsiv(p, 1, &index, pname, &mut v);
+                    v
+                };
+                assert_eq!(
+                    (iv(GL_UNIFORM_SIZE), iv(GL_UNIFORM_ARRAY_STRIDE), iv(GL_UNIFORM_OFFSET), iv(GL_UNIFORM_TYPE)),
+                    (n as GLint, 16, 0, GL_FLOAT_VEC4 as GLint)
+                );
+                let (mut len, mut size, mut ty): (GLsizei, GLint, GLenum) = (0, -1, 0);
+                let mut name = [0 as c_char; 128];
+                glGetActiveUniform(p, index, 128, &mut len, &mut size, &mut ty, name.as_mut_ptr());
+                assert_eq!(
+                    (size, ty, core::ffi::CStr::from_ptr(name.as_ptr()).to_str().unwrap()),
+                    (n as GLint, GL_FLOAT_VEC4, "LinePaintPropertiesUniform.properties[0]")
+                );
+                let blk = glGetUniformBlockIndex(p, c"LinePaintPropertiesUniform".as_ptr());
+                assert_ne!(blk, GL_INVALID_INDEX);
+                let mut data_size: GLint = -1;
+                glGetActiveUniformBlockiv(p, blk, GL_UNIFORM_BLOCK_DATA_SIZE, &mut data_size);
+                assert_eq!(data_size, bytes);
+                assert_eq!(err(), GL_NO_ERROR);
+
+                /* the draw: component c of element e is 4 * e + c + 0.25 */
+                let data: Vec<f32> = (0..4 * n).map(|k| k as f32 + 0.25).collect();
+                glUseProgram(p);
+                glUniformBlockBinding(p, blk, 0);
+                let mut buf = 0u32;
+                glGenBuffers(1, &mut buf);
+                glBindBuffer(GL_UNIFORM_BUFFER, buf);
+                glBufferData(GL_UNIFORM_BUFFER, bytes as GLsizeiptr, data.as_ptr() as *const c_void, GL_STATIC_DRAW);
+                glBindBufferBase(GL_UNIFORM_BUFFER, 0, buf);
+                static POS: [f32; 16] =
+                    [-1.0, -1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0];
+                static IDX: [u16; 6] = [0, 1, 2, 2, 1, 3];
+                let loc = glGetAttribLocation(p, c"a_position".as_ptr());
+                glBindBuffer(GL_ARRAY_BUFFER, 0);
+                glVertexAttribPointer(loc as u32, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
+                glEnableVertexAttribArray(loc as u32);
+                *DRAWN.lock().unwrap() = None;
+                glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, IDX.as_ptr() as *const c_void);
+                glDisableVertexAttribArray(loc as u32);
+                glDeleteBuffers(1, &buf);
+                assert_eq!(err(), GL_NO_ERROR);
+                glUseProgram(0);
+                glDeleteProgram(p);
+
+                let (vst, _) = DRAWN.lock().unwrap().take().expect("a draw reached the back end");
+                let row = vst.rows.iter().find(|r| r.0 == "u_lpp_properties.properties").expect("the member's row");
+                assert_eq!((usize::from(row.2), usize::from(row.3)), (4 * n, n), "the row's dwords and elements");
+                for e in [0, 255, 256, last] {
+                    let at = usize::from(row.1) + 4 * e;
+                    let got: Vec<f32> = vst.block[at..at + 4].iter().map(|w| f32::from_bits(*w)).collect();
+                    assert_eq!(got, data[4 * e..4 * e + 4], "properties[{e}]");
+                }
             }
         }
     }

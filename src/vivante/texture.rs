@@ -975,7 +975,10 @@ fn declared_samplers(sh: &ShcShader) -> impl Iterator<Item = u8> + '_ {
     sh.uniform_table()
         .iter()
         .filter(|u| u.dword_off == SHC_UNIFORM_NO_BLOCK)
-        .flat_map(|u| (0..u.array_len.max(1)).map(move |k| u.binding.saturating_add(k)))
+        /* a binding is a byte, so an element past it saturates as the sum does */
+        .flat_map(|u| {
+            (0..u.array_len.max(1)).map(move |k| u.binding.saturating_add(u8::try_from(k).unwrap_or(u8::MAX)))
+        })
 }
 
 #[cfg(test)]

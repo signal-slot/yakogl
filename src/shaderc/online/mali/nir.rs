@@ -1033,8 +1033,11 @@ pub(super) fn array_element(u: &ir::UniformDecl<'_>) -> Option<(u16, u16)> {
         GL_INT_VEC4 | GL_UNSIGNED_INT_VEC4 | GL_BOOL_VEC4 => (4, 4),
         _ => return None,
     };
-    let n = u16::from(u.array_len);
-    (u.dwords == stride * n || u.dwords == stride * (n - 1) + comps).then_some((stride, comps))
+    /* in 32 bits: the products of an array that does not have this shape
+     * can pass a u16 */
+    let (n, dwords) = (u32::from(u.array_len), u32::from(u.dwords));
+    let (s, c) = (u32::from(stride), u32::from(comps));
+    (dwords == s * n || dwords == s * (n - 1) + c).then_some((stride, comps))
 }
 
 /// The load Mesa makes of front-end dword `dword` of array `u`
@@ -1072,8 +1075,9 @@ pub(super) fn matrix_array(u: &ir::UniformDecl<'_>) -> Option<(u16, u16, u16, u1
     }
     let (cols, rows, stride) = matrix_cols(u.gl_type)?;
     let elem = cols * stride;
-    let n = u16::from(u.array_len);
-    (u.dwords == elem * n || u.dwords == elem * (n - 1) + (cols - 1) * stride + rows)
+    /* in 32 bits, as [`array_element`] */
+    let (n, dwords, e) = (u32::from(u.array_len), u32::from(u.dwords), u32::from(elem));
+    (dwords == e * n || dwords == e * (n - 1) + u32::from((cols - 1) * stride + rows))
         .then_some((cols, rows, stride, elem))
 }
 

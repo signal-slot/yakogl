@@ -32,9 +32,8 @@ const TARGET: Target = Target { vpm_size: 65536 };
 
 const VS: &str = "#version 300 es\nin highp vec4 a_position;\nin highp vec2 a_coord;\nout highp vec2 v_coord;\nvoid main (void)\n{\n    gl_Position = a_position;\n    v_coord = a_coord;\n}\n";
 
-/// A block of `k` members `m0 .. m{k-1}`, each `vec4 m[len]` (`len` is at
-/// most 255: `UniformRow::array_len` is a u8), and `gl_FragDepth =
-/// <index>.<comp>`.
+/// A block of `k` members `m0 .. m{k-1}`, each `vec4 m[len]`, and
+/// `gl_FragDepth = <index>.<comp>`.
 fn fs(k: usize, len: usize, index: &str, comp: char) -> String {
     let members: String = (0..k).map(|m| format!("highp vec4 m{m}[{len}]; ")).collect();
     format!(
@@ -150,8 +149,7 @@ fn dynamic_index_in_one_65_entry_array() {
     check(1, 65, 64, true);
 }
 
-/// One array of 255 vec4 (1020 dwords): the same limit, at the longest array
-/// the reflection can hold.
+/// One array of 255 vec4 (1020 dwords): the same limit.
 #[test]
 #[ignore = "src/shaderc/online/v3d/prepare.rs:1396: LoadUniformIdx selects among at most MAX_SELECTED = 256 components (no ldunifa yet)"]
 fn dynamic_index_in_one_255_entry_array() {
@@ -160,7 +158,13 @@ fn dynamic_index_in_one_255_entry_array() {
 
 /// One array of 256 vec4 (the block of 1024 vec4 as 4 x 256).
 #[test]
-#[ignore = "src/shaderc/online/reflect.rs:813: UniformRow::array_len is a u8 (fit_u8), so an array of 256 elements is rejected by the front end"]
 fn const_index_in_one_256_entry_array() {
     check(1, 256, 255, false);
+}
+
+/// The whole block as one array, `vec4 m0[1024]`: its first and last entry.
+#[test]
+fn const_index_in_one_1024_entry_array() {
+    check(1, 1024, 0, false);
+    check(1, 1024, 1023, false);
 }

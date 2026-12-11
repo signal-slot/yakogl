@@ -16,14 +16,12 @@
 //! Every case is `layout(std140) uniform Data0 { highp vec4 v0[64]; highp
 //! vec4 v1[64]; ... };`: N = size / 16 vec4 in arrays of CHUNK (64) --
 //! std140 lays consecutive arrays of vec4 out back to back, so the block is
-//! the flat vec4 array of N elements. (A single `vec4 v[N]` with N > 255 did
-//! not compile while `UniformRow::array_len` was a u8: `fit_u8` in
-//! src/shaderc/online/reflect.rs refused it, "too many of this kind of
-//! declaration"; 6144 bytes are 384 vec4 already. The 16384-byte block is a
-//! vec4[1024] in the dEQP cases (`ubo.2_level_array`, `max_block_size`); the
-//! 16-bit `array_len` of 005f5803 lets the front end carry it, and the
-//! ignored `a_single_vec4_array_of_1024_elements_compiles` waits on ldunifa
-//! only.) A distinct float in every component (`value`, below 1024), bound
+//! the flat vec4 array of N elements. (The 16384-byte block is one
+//! vec4[1024] in the dEQP cases (`ubo.2_level_array`, `max_block_size`) and
+//! in Mapbox GL JS' line program: `a_single_vec4_array_of_1024_elements_*`
+//! declare it so, read by constant index; the ignored one, by a run-time
+//! index, waits on ldunifa.) A distinct float in every component (`value`,
+//! below 1024), bound
 //! with glUniformBlockBinding and glBindBufferRange. The element is a
 //! constant index (the last element, N - 1, always among them), not a
 //! `uniform int` set per draw as the task asked: a run-time index into an
@@ -215,10 +213,9 @@ fn err() -> GLenum {
 
 const VS_PLAIN: &str = "#version 300 es\nin highp vec4 a_position;\nvoid main() { gl_Position = a_position; }\n";
 
-/// Vec4 per array of a block. Two limits of today's compiler set it: an
-/// array past 255 elements is refused by the front end, and an array read at
-/// a run-time index is selected from element by element, 256 dwords at most
-/// (`MAX_SELECTED`, v3d/prepare.rs, "no ldunifa yet"): 64 vec4.
+/// Vec4 per array of a block: an array read at a run-time index is selected
+/// from element by element, 256 dwords at most (`MAX_SELECTED`,
+/// v3d/prepare.rs, "no ldunifa yet"): 64 vec4.
 const CHUNK: usize = 64;
 
 /// `n` vec4 as arrays `<prefix>0 .. <prefix>k` of at most CHUNK.
@@ -566,15 +563,73 @@ fn two_blocks_past_16384_bytes_in_one_program_vertex() {
     two_blocks(Stage::Vertex);
 }
 
-/// The block the dEQP cases use: one `vec4 v[1024]`, read at a run-time
-/// index. The front end refuses it while `UniformRow::array_len` is u8
-/// (reflect.rs `fit_u8`; 005f5803 widens it); past that the V3D code
-/// generator refuses the run-time index into an array this long
-/// (src/shaderc/online/v3d/prepare.rs:1407, "no ldunifa yet"), the same
-/// defect as the 128-vec4 test below.
+/// `GL_UNIFORM_SIZE` and the name of the member `name` of a linked program
+/// of `vs`/`fs`, as glGetActiveUniform and glGetActiveUniformsiv give them.
+fn active_size(vs: &str, fs: &str, name: &str) -> Result<(GLint, GLint, String), String> {
+    let _g = context();
+    let vs = shader(GL_VERTEX_SHADER, vs).map_err(|e| format!("vertex shader: {e}"))?;
+    let fs = shader(GL_FRAGMENT_SHADER, fs).map_err(|e| format!("fragment shader: {e}"))?;
+    let name = CString::new(name).unwrap();
+    // SAFETY: plain GL calls on handles this case owns; every pointer
+    // outlives its call and holds what is asked.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, vs);
+        glAttachShader(p, fs);
+        glLinkProgram(p);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        let names: [*const c_char; 1] = [name.as_ptr()];
+        let mut index = GL_INVALID_INDEX;
+        glGetUniformIndices(p, 1, names.as_ptr(), &mut index);
+        let (mut by_iv, mut size, mut ty, mut len): (GLint, GLint, GLenum, GLsizei) = (-1, -1, 0, 0);
+        let mut text = [0 as c_char; 128];
+        if ok == 1 && index != GL_INVALID_INDEX {
+            glGetActiveUniformsiv(p, 1, &index, GL_UNIFORM_SIZE, &mut by_iv);
+            glGetActiveUniform(p, index, 128, &mut len, &mut size, &mut ty, text.as_mut_ptr());
+        }
+        let error = glGetError();
+        glDeleteProgram(p);
+        if ok != 1 || index == GL_INVALID_INDEX || error != GL_NO_ERROR {
+            return Err(format!("link status {ok}, index {index:#x}, error {error:#x}"));
+        }
+        Ok((by_iv, size, core::ffi::CStr::from_ptr(text.as_ptr()).to_string_lossy().into_owned()))
+    }
+}
+
+/// The shape of the block Mapbox GL JS' line program declares (its
+/// `LinePaintPropertiesUniform`, of GL_MAX_UNIFORM_BLOCK_SIZE / 16 vec4),
+/// under the block name this harness binds.
+const LINE_PAINT: &str = "layout(std140) uniform Data0 { highp vec4 properties[1024]; } u_lpp_properties;\n";
+
+/// One `vec4[1024]` filling the block is an active uniform of size 1024,
+/// and each stage reads its first, 256th, 257th and last element by
+/// constant index.
 #[test]
-#[ignore = "needs ldunifa: a run-time index into vec4[1024] is refused by v3d/prepare.rs:1407 (and by array_len: u8 until 005f5803 merges)"]
-fn a_single_vec4_array_of_1024_elements_compiles() {
+fn a_single_vec4_array_of_1024_elements_is_reflected_and_read() {
+    assert_eq!(reported_block_size(), ES3_BLOCK);
+    let decl = LINE_PAINT;
+    let pick = |i: usize| format!("u_lpp_properties.properties[{i}]");
+    let got = active_size(&vs_picking(decl, &pick(1023)), FS_FLAT_IN, "Data0.properties").unwrap();
+    assert_eq!(got, (1024, 1024, "Data0.properties[0]".to_string()));
+    for i in [0, 255, 256, 1023] {
+        let want: [f32; 4] = core::array::from_fn(|k| value(0, i, k));
+        let vs = vs_picking(decl, &pick(i));
+        assert_eq!(read_back(&vs, FS_FLAT_IN, Stage::Vertex, &[ES3_BLOCK], 0), Ok(want), "vertex, element {i}");
+        let fs = fs_picking(decl, &pick(i));
+        assert_eq!(read_back(VS_PLAIN, &fs, Stage::Fragment, &[ES3_BLOCK], 0), Ok(want), "fragment, element {i}");
+    }
+}
+
+/// The block the dEQP cases use: one `vec4 v[1024]`, read at a run-time
+/// index. The V3D code generator refuses the run-time index into an array
+/// this long (src/shaderc/online/v3d/prepare.rs, "no ldunifa yet"), the
+/// same defect as the 128-vec4 test below.
+#[test]
+#[ignore = "needs ldunifa: a run-time index into vec4[1024] is refused by v3d/prepare.rs (MAX_SELECTED)"]
+fn a_single_vec4_array_of_1024_elements_is_read_at_a_run_time_index() {
     let decl = "layout(std140) uniform Data0 { highp vec4 v[1024]; };\nuniform int u_idx;\n";
     let fs = fs_picking(decl, "v[u_idx]");
     let got = read_back(VS_PLAIN, &fs, Stage::Fragment, &[ES3_BLOCK], 1023).unwrap();

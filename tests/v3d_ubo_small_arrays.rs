@@ -3,9 +3,8 @@
 //! `float`, `int`, `uint` and `vec2` arrays at the end of a 16384-byte
 //! std140 uniform block on the V3D (docs/notes/ubo-limits.md section 8):
 //! `f[K]`, `i[K]`, `u[K]` and `v[K]` for K = 4..8, behind padding `vec4`
-//! arrays (at most 255 entries apiece, `UniformRow::array_len` is a u8) and
-//! a closing run of four scalar `float`s, so the block is exactly 16384
-//! bytes. In std140 (ES 3.0 2.12.6.4) every element of such an array takes
+//! arrays (at most 255 entries apiece) and a closing run of four scalar
+//! `float`s, so the block is exactly 16384 bytes. In std140 (ES 3.0 2.12.6.4) every element of such an array takes
 //! its own 16-byte slot -- `GL_UNIFORM_ARRAY_STRIDE` is 16 for `float`,
 //! `int`, `uint` and `vec2` arrays alike -- and only the first 4 (scalar)
 //! or 8 (vec2) bytes of the slot are the element's; consecutive scalar
@@ -199,7 +198,7 @@ const BLOCK_DWORDS: usize = BLOCK_BYTES / 4;
 /// The `K` of the four small-element arrays: `f[K]`, `i[K]`, `u[K]`, `v[K]`.
 const K_RANGE: [usize; 5] = [4, 5, 6, 7, 8];
 
-/// A `vec4` array holds at most 255 entries (`UniformRow::array_len` is a u8).
+/// The entries of one padding `vec4` array, at most.
 const PAD_MAX: usize = 255;
 
 /// The fourth padding array: `K` slots apiece for the four arrays and one

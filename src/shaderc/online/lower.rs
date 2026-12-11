@@ -4493,7 +4493,7 @@ impl<'a> Lower<'_, 'a> {
         let Some(comps) = components_of(u.gl_type) else {
             return Err(self.err(name, "indexing this uniform type is not lowered yet"));
         };
-        let len = u16::from(u.array_len.max(1));
+        let len = u.array_len.max(1);
         let stride_dw = u.dwords / len;
         let index = self.value(idx, 1, out)?;
         let v = self.push_instr(Op::LoadUniformIdx { base_dw: u.dword_off, stride_dw, len, index, comps })?;

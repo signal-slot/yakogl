@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! One uniform block of 16384 bytes declared in both stages of a V3D program.
-//! `Big` is 8 members of `highp vec4 m[128]` (`UniformRow::array_len` is a u8,
-//! so a member holds at most 255 vec4), declared the same in the vertex and
-//! the fragment shader.
+//! `Big` is 8 members of `highp vec4 m[128]`, declared the same in the vertex
+//! and the fragment shader.
 //!
 //! * GL level (the host context of `es3_limits_v3d`, the real shader
 //!   compiler): the program links, `GL_ACTIVE_UNIFORM_BLOCKS` counts the block
