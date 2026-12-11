@@ -303,14 +303,15 @@ fn switches_now() -> u8 {
     pvr
 }
 
-/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1 or 2;
-/// any other mode reads as the profile's and keys as 0.
+/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1, 2 or
+/// 3; any other mode reads as the profile's and keys as 0.
 #[cfg(feature = "gpu-vivante")]
 fn lane_z_switch() -> u8 {
     use crate::vivante::knobs_lane_z as k;
     match k::mode() {
         k::LANE_Z_LITERALS_IMMEDIATE => 1,
         k::LANE_Z_LITERALS_CONSTANT_FILE => 2,
+        k::LANE_Z_LITERALS_CONSTANT_FILE_INT => 3,
         _ => 0,
     }
 }
