@@ -285,31 +285,21 @@ So the 0.34 ms of FINDINGS-gc.md was the new allocation at every map, not the co
 
 The update calls drop by about a third (0.062 to 0.040 ms a frame). The frame does not show it: glmark2's own time is 80% of the frame and moves with the host's load by more than the change (the map rows, which this commit does not touch, read 0.356 to 0.455 ms across the same four runs). The host's allocation is cheap (the OSAL reuses freed memory), so this harness understates what the board saves. The ignored timing test in `tests/gl_buffer_retired_reuse.rs` (`docs/notes/gl-buffer-update.md`, "Done") isolates the calls: 0.055 to 0.024 ms a frame, 800 to 0 allocations in 200 frames. Not run on a board.
 
-## On the board, after the GC mipmap offer (main `a917d123`, 2026-10-20)
+## On the board, after the GC mipmap offer (#1106)
 
-The per-scene record (`tools/board.sh imx8mp gm ... pictures`, 66 boots, all
-`verdict=done`; `records/imx8mp/20261020-2100-glmark2-a917d123/`) of an
-image that holds `dc033dc44` (the GL core offers glmark2's rendered-into
-RGBA8 chains to the GC7000 path, #1106). The score run of the same image
-reads 42, 33 ran, 0 failed, 0 GL errors.
+A board image that holds `dc033dc44` (the GL core offers glmark2's
+rendered-into RGBA8 chains to the GC7000 path, #1106) was run per scene. At
+this resolution the offer did not move the slow scenes (terrain, shadow and
+refract): they behave as before the offer. The board result of that run is
+not kept in this note (a board result is its slice directory under
+`tools/cts/log/`).
 
-| scene | ms a frame | FPS (integer) |
-|---|---:|---:|
-| terrain | 250 | 4 |
-| shadow | 500 | 2 |
-| refract | 500 | 2 |
+The page record carries no `gc_backend_mip_chains` count and no CPU-refusal
+counters (no console), so whether the chains reach the GPU path on the board
+was not shown by that run; a run that prints the frame-1 arena line would
+show it. The GPU chain has been taken on the board since `445c5653`.
 
-ms a frame is 1000 / the integer FPS, so a scene is up to one FPS step
-faster than it reads. All 33 scenes sum to 1934.56 ms (1932.65 at
-`445c5653`): at this resolution the offer moved no scene, and terrain,
-shadow and refract are as before the offer. The page record carries no
-`gc_backend_mip_chains` count and no CPU-refusal counters (no console), so
-whether the chains now reach the GPU path on the board is not shown by this
-run; a run that prints the frame-1 arena line would show it. The pictures
-match the earlier column in all 33 scenes by value (terrain mean 119 129 45,
-refract 22 18 29), not looked at by eye.
-
-Where terrain's 250 ms go (52 kicks, GPU-bound, the GPU chain taken on the board since `445c5653`): [gc-slow-terrain.md](gc-slow-terrain.md).
+Where terrain's time goes: [gc-slow-terrain.md](gc-slow-terrain.md).
 
 ## Slow scenes on the board (plan #328)
 
