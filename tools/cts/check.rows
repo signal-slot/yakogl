@@ -52,6 +52,14 @@ rowkey: key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpas
 row: tools   glmark2-pictures.txt columns (live table through glmark2-pictures-column.py --check)
 run: bash -c 'for c in imx8mp am62p pi4; do python3 tools/cts/glmark2-pictures-column.py tools/cts/glmark2-pictures.txt "$c" --check || exit 1; done'
 
+# tools/cts/selftest-pi4-ring-session.sh: pi4-ring-session.sh (a Pi 4 GLES3
+# session whose consoles come from the image's RAM ring, issue #27027) with a
+# fake ssh and a fake board.sh: the stale ring cleared, no ring, a wrapped
+# ring, no end line, a wrong build, rc 5 stopping the chain, and a complete
+# console that pi4-session-readme.py --slice takes. Host only.
+row: tools   selftest-pi4-ring-session.sh (pi4-ring-session.sh judges each image's RAM-ring console; rc 5 stops the chain)
+run: selftest_row tools/cts/selftest-pi4-ring-session.sh
+
 # tools/cts/slices-unnamed-selftest.sh: slices.py state --cases Unnamed names
 # the mustpass cases no slice names (a row that aborted wrote no slice), on
 # synthetic slices. Host only.
