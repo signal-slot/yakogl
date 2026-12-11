@@ -8,7 +8,9 @@ rules, the Y flip, the vblank swap and restore, what the 2026-11-25
 `rpi5_scanout32` run does and does not answer, the verdict lines, and the
 order of items G1-G5.
 
-Status: G2-G3 built, board run pending (2026-12-05).
+Status: the probe `tools/probes/rpi_5/rpi5_gl_scanout` exists, its host
+self-tests and -Werror image are green, and the board session (G4) is
+pending (2026-12-11).
 `tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror and
 its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`); G4 (the
 board session) and G5 (records) are not done, and nothing below marked
