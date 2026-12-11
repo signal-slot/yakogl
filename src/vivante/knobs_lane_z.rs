@@ -16,10 +16,21 @@
 //! - [`LANE_Z_LITERALS_IMMEDIATE`] (1): every float literal an f20
 //!   immediate, as on the i.MX8MP;
 //! - [`LANE_Z_LITERALS_CONSTANT_FILE`] (2): every float literal in the
-//!   constant file, as on the ST row.
+//!   constant file, as on the ST row;
+//! - [`LANE_Z_LITERALS_CONSTANT_FILE_INT`] (3): mode 2, and the integer
+//!   literals of the wide-mask sites too (plan #375's lane-z-int-knob): a
+//!   `ConstI32` / `ConstBool` operand (`Sel::int_literal_src`) and the s20
+//!   constants of the `B2i`, `I2b` and `Ineg` lowerings
+//!   (`shaderc::online::vivante::builtins::int_literal_of`) are read from the constant file
+//!   instead of an s20 immediate. No profile does this; it exists so that a
+//!   board run can A/B the integer immediates (s20, u20 after
+//!   `legal_copy`), which no board run has checked for the lane-z fault.
+//!   The all-ones "true" of a `cmp` (`builtins::compare`, `-1:s20`) stays
+//!   an immediate: the suspected fault sets bits 8-10, which all-ones has
+//!   set already. Pinned in tests/vivante_st_int_literals.rs.
 //!
-//! Any other value reads as 0. Only the float literals move; the integer
-//! immediates (s20, u20) are not affected.
+//! Any other value reads as 0. Modes 0-2 move only the float literals; the
+//! integer immediates are left as they are.
 //!
 //! The knob's name and how a board session selects it: the C setter
 //! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
@@ -48,21 +59,37 @@ pub const LANE_Z_LITERALS_PROFILE: i32 = 0;
 pub const LANE_Z_LITERALS_IMMEDIATE: i32 = 1;
 /// Every float literal in the constant file.
 pub const LANE_Z_LITERALS_CONSTANT_FILE: i32 = 2;
+/// Every float literal and the wide-mask integer literals in the constant
+/// file. Never a profile's placement: a test mode only.
+pub const LANE_Z_LITERALS_CONSTANT_FILE_INT: i32 = 3;
 
 /// Whether a float literal may be an f20 immediate under `mode`: the
 /// profile's answer for [`LANE_Z_LITERALS_PROFILE`] and any unknown value.
 pub const fn f20_literals_for(mode: i32) -> bool {
     match mode {
         LANE_Z_LITERALS_IMMEDIATE => true,
-        LANE_Z_LITERALS_CONSTANT_FILE => false,
+        LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
         _ => super::backend::READS_LANE_Z_LITERALS,
     }
+}
+
+/// Whether an integer literal at a wide-mask site may be an s20 immediate
+/// under `mode`: false only for [`LANE_Z_LITERALS_CONSTANT_FILE_INT`]; every
+/// profile and every other mode keeps the immediates.
+pub const fn s20_literals_for(mode: i32) -> bool {
+    mode != LANE_Z_LITERALS_CONSTANT_FILE_INT
 }
 
 /// Whether a float literal compiled now may be an f20 immediate: what
 /// `shaderc::online::select::SelectOptions::now` hands selection.
 pub fn f20_literals() -> bool {
     f20_literals_for(mode())
+}
+
+/// Whether a wide-mask integer literal compiled now may be an s20
+/// immediate: what `SelectOptions::now` hands selection (`s20_literals`).
+pub fn s20_literals() -> bool {
+    s20_literals_for(mode())
 }
 
 /// The knob as it stands: [`LANE_Z_LITERALS_PROFILE`] unless a test set it.
@@ -99,7 +126,8 @@ pub fn set_mode(mode: i32) -> i32 {
 }
 
 /// The C knob: set the lane-z literal placement for the shaders compiled
-/// from now on (0 the profile's, 1 f20 immediates, 2 the constant file);
+/// from now on (0 the profile's, 1 f20 immediates, 2 the constant file, 3
+/// the constant file for the wide-mask integer literals too);
 /// returns the previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].

@@ -226,10 +226,24 @@ pub fn float_literal_of(op: AluOp) -> Option<f32> {
     }
 }
 
-/// [`lower`], with the operand that carries [`float_literal_of`]`(op)` given
-/// by the caller (a constant-file read) in place of the f20 immediate: for a
-/// core that misreads f20 immediates in lane z (`select::SelectOptions`).
-/// The same sequence as [`lower`] otherwise.
+/// The integer constant [`lower`]'s sequence for `op` reads as an s20
+/// immediate across every lane: 1 for `B2i` (the `and` mask), 0 for `I2b`
+/// (the compare) and `Ineg` (`add 0, -x`). `None` for every other operation.
+/// Only the lane-z knob's mode 3 hands these in from the constant file
+/// (`select::SelectOptions::s20_literals`).
+pub fn int_literal_of(op: AluOp) -> Option<i32> {
+    match op {
+        AluOp::B2i => Some(1),
+        AluOp::I2b | AluOp::Ineg => Some(0),
+        _ => None,
+    }
+}
+
+/// [`lower`], with the operand that carries [`float_literal_of`]`(op)` or
+/// [`int_literal_of`]`(op)` given by the caller (a constant-file read) in
+/// place of the immediate: for a core that misreads f20 immediates in lane z
+/// (`select::SelectOptions`), and for the knob that A/Bs the s20 ones. The
+/// same sequence as [`lower`] otherwise.
 pub fn lower_with_literal(
     op: AluOp,
     ty: OpType,
@@ -347,7 +361,10 @@ fn lower_inner(
             Ok(())
         }
         B2i => {
-            let one = imm(Src::imm_s20(1))?;
+            let one = match literal {
+                Some(k) => k,
+                None => imm(Src::imm_s20(1))?,
+            };
             out(inst("and", ty)?.dst(dst).operand(0, srcs[0]).operand(1, one));
             Ok(())
         }
@@ -365,7 +382,10 @@ fn lower_inner(
             compare(Cond::Ne, OpType::F32, dst, srcs[0], zero, out)
         }
         I2b => {
-            let zero = imm(Src::imm_s20(0))?;
+            let zero = match literal {
+                Some(k) => k,
+                None => imm(Src::imm_s20(0))?,
+            };
             compare(Cond::Ne, OpType::S32, dst, srcs[0], zero, out)
         }
 
@@ -378,7 +398,10 @@ fn lower_inner(
          * transcribed rather than invented, and it is the first thing to
          * suspect if an integer subtraction comes out wrong on the board. */
         Ineg => {
-            let zero = imm(Src::imm_s20(0))?;
+            let zero = match literal {
+                Some(k) => k,
+                None => imm(Src::imm_s20(0))?,
+            };
             let mut x = srcs[0];
             apply_modifier(&mut x, true, false)?;
             out(inst("add", ty)?.dst(dst).operand(0, zero).operand(1, x));

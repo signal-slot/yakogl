@@ -646,6 +646,9 @@ struct Sel<'a> {
     /// [`SelectOptions::f20_literals`]: a float literal may be an f20
     /// immediate. False reads every one from the constant file.
     f20_literals: bool,
+    /// [`SelectOptions::s20_literals`]: a wide-mask integer literal may be
+    /// an s20 immediate. False reads every one from the constant file.
+    s20_literals: bool,
 }
 
 /// `Sel::reg_of` entry of a register left out of the constant file.
@@ -2063,9 +2066,10 @@ impl<'a> Sel<'a> {
 
     /// An integer-typed literal (`ConstI32`, or `ConstBool` as its mask):
     /// an s20 immediate when every lane holds one value that fits, the
-    /// constant file otherwise.
+    /// constant file otherwise -- and always the constant file when
+    /// [`SelectOptions::s20_literals`] is false (the lane-z knob's mode 3).
     fn int_literal_src(&mut self, bits: [u32; 4], swizzle: [u8; 4]) -> Result<SelSrc, SelectError> {
-        if bits.iter().all(|b| *b == bits[0]) {
+        if self.s20_literals && bits.iter().all(|b| *b == bits[0]) {
             if let Ok(imm) = build::Src::imm_s20(bits[0] as i32) {
                 return Ok(SelSrc::Physical(imm));
             }
@@ -2208,14 +2212,22 @@ impl<'a> Sel<'a> {
     }
 
     /// The constant a lowering's `B2f` (1.0) or `F2b` (0.0) reads, from the
-    /// constant file, when [`SelectOptions::f20_literals`] is false; `None`
-    /// (the lowering's own f20 immediate) otherwise and for every other
-    /// operation.
+    /// constant file, when [`SelectOptions::f20_literals`] is false; the
+    /// one of its `B2i` (1), `I2b` (0) or `Ineg` (0), from the constant
+    /// file, when [`SelectOptions::s20_literals`] is false; `None` (the
+    /// lowering's own immediate) otherwise and for every other operation.
     fn lowering_literal(&mut self, op: ir::AluOp) -> Result<Option<SelSrc>, SelectError> {
-        match builtins::float_literal_of(op) {
-            Some(v) if !self.f20_literals => Ok(Some(self.const_file_src([v.to_bits(); 4], ir::SWIZZLE_IDENTITY)?)),
-            _ => Ok(None),
+        if let Some(v) = builtins::float_literal_of(op) {
+            if !self.f20_literals {
+                return Ok(Some(self.const_file_src([v.to_bits(); 4], ir::SWIZZLE_IDENTITY)?));
+            }
         }
+        if let Some(v) = builtins::int_literal_of(op) {
+            if !self.s20_literals {
+                return Ok(Some(self.const_file_src([v as u32; 4], ir::SWIZZLE_IDENTITY)?));
+            }
+        }
+        Ok(None)
     }
 
     /// `s` without a negate or absolute: itself when it carries none, else a
@@ -5241,20 +5253,31 @@ pub struct SelectOptions {
     /// not yet board-confirmed). The integer immediates (s20, u20) are not
     /// affected.
     pub f20_literals: bool,
+    /// A wide-mask integer literal may be an s20 immediate: an integer or
+    /// bool operand (`Sel::int_literal_src`) and the constants of the
+    /// `B2i`, `I2b` and `Ineg` lowerings (`builtins::int_literal_of`).
+    /// True on every profile; false only under the lane-z literal knob's
+    /// mode 3 (`vivante::knobs_lane_z::LANE_Z_LITERALS_CONSTANT_FILE_INT`),
+    /// which reads them from the constant file so that a board run can A/B
+    /// the integer immediates against the lane-z fault.
+    pub s20_literals: bool,
 }
 
 impl SelectOptions {
     /// The options of the part this library is built for
     /// (`vivante::profile::ACTIVE`).
-    pub const BUILT: SelectOptions = SelectOptions { f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS };
+    pub const BUILT: SelectOptions =
+        SelectOptions { f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS, s20_literals: true };
 
     /// The options a compile takes now: [`Self::BUILT`], unless a test has
     /// set the lane-z literal knob (`vivante::knobs_lane_z`,
     /// `gc_debug_set_lane_z_literals`, `test-knobs` builds and host tests
     /// only), which forces the float literals into f20 immediates or the
-    /// constant file. Without the knob it is [`Self::BUILT`].
+    /// constant file, and under its mode 3 the wide-mask integer literals
+    /// into the constant file too. Without the knob it is [`Self::BUILT`].
     pub fn now() -> SelectOptions {
-        SelectOptions { f20_literals: crate::vivante::knobs_lane_z::f20_literals() }
+        use crate::vivante::knobs_lane_z as k;
+        SelectOptions { f20_literals: k::f20_literals(), s20_literals: k::s20_literals() }
     }
 }
 
@@ -5429,6 +5452,7 @@ fn select_from<'a>(
         reg_of: &[],
         first_literal: 0,
         f20_literals: opts.f20_literals,
+        s20_literals: opts.s20_literals,
     };
     s.uniform_block(members)?;
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing
@@ -7501,7 +7525,8 @@ mod tests {
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true }).expect("selects");
+            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true, s20_literals: true })
+                .expect("selects");
             let imm = s
                 .instrs
                 .iter()
@@ -7883,7 +7908,8 @@ mod tests {
         };
         store::with_scratch(|a| {
             /* the i.MX8MP's row: the ST row has no f20 immediates */
-            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true }).expect("selects");
+            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true, s20_literals: true })
+                .expect("selects");
             assert!(s.consts.is_empty(), "an immediate needs no constant file");
             assert_eq!(s.instrs.len(), 1);
         })
@@ -8827,9 +8853,9 @@ mod lane_z_literal_tests {
     use crate::shaderc::online::abi::ConstSlot;
 
     /// The STM32MP257F's row (`reads_lane_z_literals` false).
-    const ST: SelectOptions = SelectOptions { f20_literals: false };
+    const ST: SelectOptions = SelectOptions { f20_literals: false, s20_literals: true };
     /// The i.MX8MP's row.
-    const IMX8MP: SelectOptions = SelectOptions { f20_literals: true };
+    const IMX8MP: SelectOptions = SelectOptions { f20_literals: true, s20_literals: true };
 
     fn is_f20(p: &build::Src) -> bool {
         p.is_immediate() && (p.amode >> 1) & 3 == 0
