@@ -84,6 +84,10 @@ v3d-fbo-color-image	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.
 #
 # ---- texture ----
 RC5-shadow	dEQP-GLES3.functional.texture.shadow.*		186be0e57
+# ETC2/EAC rows of texture.format in the older slices (b1b5b845), ahead of the RC2 rule,
+# which would take them by its glob alone; causes in the 'older slices only' section below.
+v3d-ns-gap-etc2-eac	dEQP-GLES3.functional.texture.format.compressed.*	Compressed texture format not supported
+v3d-oom-etc2-not-sampled	dEQP-GLES3.functional.texture.format.compressed.*	OUT_OF_MEMORY
 RC2-format-rgba32f	dEQP-GLES3.functional.texture.format.*		e715a4911
 v3d-texture-mipmap	dEQP-GLES3.functional.texture.mipmap.*		5a06b43dc
 v3d-texture-specification	dEQP-GLES3.functional.texture.specification.*		e715a4911
@@ -95,3 +99,35 @@ RC10-state-query-integers	dEQP-GLES3.functional.state_query.integers.*,dEQP-GLES
 RC10-state-query-misc	dEQP-GLES3.functional.state_query.*		5e94999a2
 RC3-transform-feedback-lifetime	dEQP-GLES3.functional.lifetime.*
 G8-negative-api	dEQP-GLES3.functional.negative_api.*
+#
+# ---- older slices only: cases a newer slice of the tree passes ----
+# These rules place the not-pass cases of the older Pi 4 slices (0ff58329, b1b5b845),
+# each read alone; a newer slice passes every one of them, so the current state
+# holds none, and the 4th column stays empty (pi4-rerun-set.py reruns nothing for them).
+# Each cause is the board console's own line before the verdict.
+# 'Requirement not satisfied': limits below the ES 3.0 minimum (varyings, uniform block,
+# compressed-format list), RC10.
+RC10-implementation-limits	dEQP-GLES3.functional.implementation_limits.*	Requirement not satisfied
+# 'Program(NotYet("gl_FragDepth"))': the depth-clamp programs write gl_FragDepth.
+v3d-compile-small-fragdepth	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.*,dEQP-GLES3.functional.fbo.depth.depth_write_clamp.*	ompile
+# 'Program(NotYet("a texture look-up other than ND or cube"))': 2D-array and 3D look-ups.
+v3d-compile-2darray-3d-lookup	dEQP-GLES3.functional.texture.filtering.2d_array.*,dEQP-GLES3.functional.texture.filtering.3d.*,dEQP-GLES3.functional.texture.vertex.2d_array.*,dEQP-GLES3.functional.texture.vertex.3d.*	ompile
+# R32F colour attachments reported complete without GL_EXT_color_buffer_float.
+RC2-fbo-completeness-float-renderable	dEQP-GLES3.functional.fbo.completeness.renderable.renderbuffer.color0.r32f,dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32f	checked as complete, expected incomplete
+# R and RG integer (and RGB16F) colour attachments reported incomplete.
+v3d-fbo-color-attachment-incomplete	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.*	checked is incomplete, expected complete
+v3d-fbo-color-attachment-incomplete	dEQP-GLES3.functional.fbo.invalidate.format.*	GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT
+# 'glBlitFramebuffer: a depth blit into the window ... / a stencil blit other than between
+# renderbuffers ... is not implemented (GL_INVALID_OPERATION)'.
+v3d-blit-depth-stencil-invalid-op	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_*,dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_*	GL_INVALID_OPERATION
+# RG16F colour output arrays: image comparison.
+v3d-fragout-array-rg16f-image	dEQP-GLES3.functional.fragment_out.array.float.rg16f_*	Image comparison failed
+# The ETC2/EAC formats refused at upload (before plan #354); ES 3.0 requires all ten.
+v3d-ns-gap-etc2-eac	dEQP-GLES3.functional.texture.wrap.etc2_*,dEQP-GLES3.functional.texture.wrap.eac_*	Compressed texture format not supported
+# 'draw refused: a texel format the V3D does not sample (ETC2, ...)', reported as GL_OUT_OF_MEMORY.
+v3d-oom-etc2-not-sampled	dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.*	OUT_OF_MEMORY
+# 'draw refused: a scissored or masked colour clear of an integer colour target'.
+v3d-oom-int-clear-refused	dEQP-GLES3.functional.fragment_ops.scissor.clear_int_buffer,dEQP-GLES3.functional.pbo.renderbuffer.*_clears	OUT_OF_MEMORY
+# 'Program(NotYet("a flat varying past input 31"))': the link fails and dEQP reports an
+# array capture as NotSupported.
+v3d-ns-gap-tf-flat-varying-past-31	dEQP-GLES3.functional.transform_feedback.random_full_array_capture.*	Capturing arrays is not supported
