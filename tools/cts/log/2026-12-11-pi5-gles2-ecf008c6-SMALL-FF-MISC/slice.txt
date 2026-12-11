@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-pi5-gles2-ecf008c6-SMALL-FF-MISC: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gles2
+commit=ecf008c6436c4059abc1a50b0ab717119f79419f
+date=2026-12-11
+result=cases
+listed=all
+scope=images SMALL, FF and MISC of tools/cts/pi5-full-tree.txt (TREE_ROWS=6,9,19, 0-based: FF 6, MISC 9, SMALL 19)

@@ -1,0 +1,367 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image MISC at ecf008c6 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build ecf008c64
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.multisample.*,dEQP-GLES2.functional.lifetime.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8034 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30ea000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth
+v3d_deqp: case #0 P 125ms k0/6 c2984/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored'..
+yakogl/v3d71: clear program built: 336 bytes of code
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored
+v3d_deqp: case #1 P 62ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_scissored
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked
+v3d_deqp: case #2 P 54ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil
+v3d_deqp: case #3 P 71ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked
+v3d_deqp: case #4 P 93ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored
+v3d_deqp: case #5 P 89ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked
+v3d_deqp: case #6 P 82ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil
+v3d_deqp: case #7 P 53ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_masked'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_masked
+v3d_deqp: case #8 P 83ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_masked
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored
+v3d_deqp: case #9 P 63ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked'..
+deqp: Pass dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked
+v3d_deqp: case #10 P 72ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer
+v3d_deqp: case #11 P 28ms k2/12 c2985/3113 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program
+v3d_deqp: case #12 P 26ms k2/12 c2985/3113 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer
+v3d_deqp: case #13 P 26ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer
+v3d_deqp: case #14 P 28ms k2/12 c3049/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program
+v3d_deqp: case #15 P 26ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer
+v3d_deqp: case #16 P 26ms k2/12 c3070/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer
+v3d_deqp: case #17 P 28ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer
+v3d_deqp: case #18 P 27ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind.buffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind.buffer
+v3d_deqp: case #19 P 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind.buffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind.framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind.framebuffer
+v3d_deqp: case #20 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind.framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind.renderbuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind.renderbuffer
+v3d_deqp: case #21 P 21ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind.renderbuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind.texture'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind.texture
+v3d_deqp: case #22 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind.texture
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.buffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.buffer
+v3d_deqp: case #23 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.buffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer
+v3d_deqp: case #24 P 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer
+v3d_deqp: case #25 P 23ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.bind_no_gen.texture'..
+deqp: Pass dEQP-GLES2.functional.lifetime.bind_no_gen.texture
+v3d_deqp: case #26 P 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.bind_no_gen.texture
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.buffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.buffer
+v3d_deqp: case #27 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.buffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.framebuffer
+v3d_deqp: case #28 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.program'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.program
+v3d_deqp: case #29 P 21ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.program
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.renderbuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.renderbuffer
+v3d_deqp: case #30 P 21ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.renderbuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.shader'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.shader
+v3d_deqp: case #31 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.shader
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete.texture'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete.texture
+v3d_deqp: case #32 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete.texture
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete_bound.buffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.buffer
+v3d_deqp: case #33 P 21ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete_bound.buffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete_bound.framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.framebuffer
+v3d_deqp: case #34 P 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete_bound.framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer
+v3d_deqp: case #35 P 23ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete_bound.texture'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete_bound.texture
+v3d_deqp: case #36 P 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete_bound.texture
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.delete_used.program'..
+deqp: Pass dEQP-GLES2.functional.lifetime.delete_used.program
+v3d_deqp: case #37 P 21ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.delete_used.program
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.buffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.buffer
+v3d_deqp: case #38 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.buffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.framebuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.framebuffer
+v3d_deqp: case #39 P 19ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.framebuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.program'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.program
+v3d_deqp: case #40 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.program
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.renderbuffer'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.renderbuffer
+v3d_deqp: case #41 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.renderbuffer
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.shader'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.shader
+v3d_deqp: case #42 P 20ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.shader
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.lifetime.gen.texture'..
+deqp: Pass dEQP-GLES2.functional.lifetime.gen.texture
+v3d_deqp: case #43 P 19ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.lifetime.gen.texture
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.multisample.common_edge_big_quad'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_big_quad
+v3d_deqp: case #44 N 22ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.common_edge_big_quad
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.common_edge_small_quads'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_small_quads
+v3d_deqp: case #45 N 25ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.common_edge_small_quads
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.common_edge_viewport_quad'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.common_edge_viewport_quad
+v3d_deqp: case #46 N 27ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.common_edge_viewport_quad
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage
+v3d_deqp: case #47 N 27ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.constancy_both'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both
+v3d_deqp: case #48 N 25ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.constancy_both
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.constancy_both_inverted'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_both_inverted
+v3d_deqp: case #49 N 25ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.constancy_both_inverted
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage
+v3d_deqp: case #50 N 27ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.constancy_sample_coverage
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted
+v3d_deqp: case #51 N 28ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.depth'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.depth
+v3d_deqp: case #52 N 24ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.depth
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.num_samples_line'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_line
+v3d_deqp: case #53 N 23ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.num_samples_line
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.num_samples_polygon'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.num_samples_polygon
+v3d_deqp: case #54 N 25ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.num_samples_polygon
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage
+v3d_deqp: case #55 N 27ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage
+v3d_deqp: case #56 N 29ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.proportionality_sample_coverage
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted
+v3d_deqp: case #57 N 29ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.sample_coverage_invert'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.sample_coverage_invert
+v3d_deqp: case #58 N 28ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.sample_coverage_invert
+  NotSupported (No multisample buffers)
+
+Test case 'dEQP-GLES2.functional.multisample.stencil'..
+deqp: NotSupported dEQP-GLES2.functional.multisample.stencil
+v3d_deqp: case #59 N 23ms k2/12 c2985/3156 r0 dEQP-GLES2.functional.multisample.stencil
+  NotSupported (No multisample buffers)
+
+DONE!
+
+Test run totals:
+  Passed:        44/60 (73.3%)
+  Failed:        0/60 (0.0%)
+  Not supported: 16/60 (26.7%)
+  Warnings:      0/60 (0.0%)
+  Waived:        0/60 (0.0%)
+deqp: done: 44 passed, 0 failed, 16 not supported, 0 warnings, complete=1
+deqp: summary: 60 cases begun, 60 with a result, 0 without
+v3d_deqp DONE, none failed: build ecf008c64, filter 'dEQP-GLES2.functional.depth_stencil_clear.*,dEQP-GLES2.functional.multisample.*,dEQP-GLES2.functional.l...
+  60 cases in 1995 ms, record at 2 s after boot, reset at ~250 s
+  totals: P 44 N 16  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 44 passed, 0 failed, 16 not supported, 0 warnings, complete=1
+  summary: 60 cases begun, 60 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 2 at #1, last 2, high-water 12, before #44 (first not passed) 2; slowest #0 125 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2985, high-water 3156
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 91 submitted, 91 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528256 bytes used now, 3231744 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 1/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPNNNNNNNNNNNNNNNN
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: clear program built: 336 bytes of code
+not passed, by group (count, letters; reasons by count, F/R before N):
+  multisample                                                16 N16                    16x No multisample buffers
+   44 N multisample.common_edge_big_quad                 22ms k2/12 c2985/3156           No multisample buffers
+   45 N multisample.common_edge_small_quads              25ms k2/12 c2985/3156           No multisample buffers
+   46 N multisample.common_edge_viewport_quad            27ms k2/12 c2985/3156           No multisample buffers
+   47 N multisample.constancy_alpha_to_coverage          27ms k2/12 c2985/3156           No multisample buffers
+   48 N multisample.constancy_both                       25ms k2/12 c2985/3156           No multisample buffers
+   49 N multisample.constancy_both_inverted              25ms k2/12 c2985/3156           No multisample buffers
+   50 N multisample.constancy_sample_coverage            27ms k2/12 c2985/3156           No multisample buffers
+   51 N multisample.constancy_sample_coverage_inverted   28ms k2/12 c2985/3156           No multisample buffers
+   52 N multisample.depth                                24ms k2/12 c2985/3156           No multisample buffers
+   53 N multisample.num_samples_line                     23ms k2/12 c2985/3156           No multisample buffers
+   54 N multisample.num_samples_polygon                  25ms k2/12 c2985/3156           No multisample buffers
+   55 N multisample.proportionality_alpha_to_coverage    27ms k2/12 c2985/3156           No multisample buffers
+   56 N multisample.proportionality_sample_coverage      29ms k2/12 c2985/3156           No multisample buffers
+   57 N ~sample.proportionality_sample_coverage_inverted 29ms k2/12 c2985/3156           No multisample buffers
+   58 N multisample.sample_coverage_invert               28ms k2/12 c2985/3156           No multisample buffers
+   59 N multisample.stencil                              23ms k2/12 c2985/3156           No multisample buffers
+v3d_deqp: build ecf008c64 DONE, none failed: 60 cases, P 44 F 0 R 0 N 16 other 0

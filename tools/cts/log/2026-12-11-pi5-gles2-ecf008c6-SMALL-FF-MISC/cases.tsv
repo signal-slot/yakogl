@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-pi5-gles2-ecf008c6-SMALL-FF-MISC: one line per case, read from dEQP consoles (3) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.buffer.write.basic.array_dynamic_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic.array_static_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic.array_stream_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic.element_array_dynamic_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic.element_array_static_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic.element_array_stream_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.array_dynamic_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.array_static_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.array_stream_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_dynamic_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_static_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.basic_subdata.element_array_stream_draw	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.high_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.high_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.high_3	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.low_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.low_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.low_3	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.middle_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.middle_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.middle_3	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.whole_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.whole_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.whole_3	Pass	-	
+dEQP-GLES2.functional.buffer.write.partial_specify.whole_4	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.0	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.1	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.2	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.3	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.4	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.5	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.6	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.7	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.8	Pass	-	
+dEQP-GLES2.functional.buffer.write.random.9	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.different_size	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.different_target_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.different_target_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.different_usage	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.identical_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.identical_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.random_1	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.random_2	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.random_3	Pass	-	
+dEQP-GLES2.functional.buffer.write.recreate_store.random_4	Pass	-	
+dEQP-GLES2.functional.buffer.write.use.index_array.array	Pass	-	
+dEQP-GLES2.functional.buffer.write.use.index_array.element_array	Pass	-	
+dEQP-GLES2.functional.buffer.write.use.vertex_array.array	Pass	-	
+dEQP-GLES2.functional.buffer.write.use.vertex_array.element_array	Pass	-	
+dEQP-GLES2.functional.color_clear.complex_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.complex_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.long_masked_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.long_masked_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.long_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.long_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.masked_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.masked_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.masked_scissored_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.masked_scissored_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.multiple_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.multiple_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.scissored_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.scissored_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.short_scissored_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.single_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.single_rgba	Pass	-	
+dEQP-GLES2.functional.color_clear.subclears_rgb	Pass	-	
+dEQP-GLES2.functional.color_clear.subclears_rgba	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_2fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_3fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.float.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat2.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat3.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_2fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_3fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.mat4.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec2.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec3.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_1fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_2fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_3fv	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4f	Pass	-	
+dEQP-GLES2.functional.default_vertex_attrib.vec4.vertex_attrib_4fv	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.0_8_to_third	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.clamp_both	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.clamp_far	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.clamp_near	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.default	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.half_to_half	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:219
+dEQP-GLES2.functional.depth_range.compare.half_to_one	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.half_to_zero	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.one_to_half	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.one_to_one	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:219
+dEQP-GLES2.functional.depth_range.compare.reverse	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.third_to_0_8	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.zero_to_half	Pass	-	
+dEQP-GLES2.functional.depth_range.compare.zero_to_zero	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:219
+dEQP-GLES2.functional.depth_range.write.0_8_to_third	Pass	-	
+dEQP-GLES2.functional.depth_range.write.clamp_both	Pass	-	
+dEQP-GLES2.functional.depth_range.write.clamp_far	Pass	-	
+dEQP-GLES2.functional.depth_range.write.clamp_near	Pass	-	
+dEQP-GLES2.functional.depth_range.write.default	Pass	-	
+dEQP-GLES2.functional.depth_range.write.half_to_half	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:337
+dEQP-GLES2.functional.depth_range.write.half_to_one	Pass	-	
+dEQP-GLES2.functional.depth_range.write.half_to_zero	Pass	-	
+dEQP-GLES2.functional.depth_range.write.one_to_half	Pass	-	
+dEQP-GLES2.functional.depth_range.write.one_to_one	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:337
+dEQP-GLES2.functional.depth_range.write.reverse	Pass	-	
+dEQP-GLES2.functional.depth_range.write.third_to_0_8	Pass	-	
+dEQP-GLES2.functional.depth_range.write.zero_to_half	Pass	-	
+dEQP-GLES2.functional.depth_range.write.zero_to_zero	Fail	-	glGetError() returned GL_INVALID_OPERATION at es2fDepthRangeTests.cpp:337
+dEQP-GLES2.functional.depth_stencil_clear.depth	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_scissored_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.depth_stencil_scissored_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_masked	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored	Pass	-	
+dEQP-GLES2.functional.depth_stencil_clear.stencil_scissored_masked	Pass	-	
+dEQP-GLES2.functional.dither.disabled.gradient_alpha	Pass	-	
+dEQP-GLES2.functional.dither.disabled.gradient_blue	Pass	-	
+dEQP-GLES2.functional.dither.disabled.gradient_green	Pass	-	
+dEQP-GLES2.functional.dither.disabled.gradient_red	Pass	-	
+dEQP-GLES2.functional.dither.disabled.gradient_white	Pass	-	
+dEQP-GLES2.functional.dither.disabled.unicolored_quad_alpha	Pass	-	
+dEQP-GLES2.functional.dither.disabled.unicolored_quad_blue	Pass	-	
+dEQP-GLES2.functional.dither.disabled.unicolored_quad_green	Pass	-	
+dEQP-GLES2.functional.dither.disabled.unicolored_quad_red	Pass	-	
+dEQP-GLES2.functional.dither.disabled.unicolored_quad_white	Pass	-	
+dEQP-GLES2.functional.dither.enabled.gradient_alpha	Pass	-	
+dEQP-GLES2.functional.dither.enabled.gradient_blue	Pass	-	
+dEQP-GLES2.functional.dither.enabled.gradient_green	Pass	-	
+dEQP-GLES2.functional.dither.enabled.gradient_red	Pass	-	
+dEQP-GLES2.functional.dither.enabled.gradient_white	Pass	-	
+dEQP-GLES2.functional.dither.enabled.unicolored_quad_alpha	Pass	-	
+dEQP-GLES2.functional.dither.enabled.unicolored_quad_blue	Pass	-	
+dEQP-GLES2.functional.dither.enabled.unicolored_quad_green	Pass	-	
+dEQP-GLES2.functional.dither.enabled.unicolored_quad_red	Pass	-	
+dEQP-GLES2.functional.dither.enabled.unicolored_quad_white	Pass	-	
+dEQP-GLES2.functional.flush_finish.finish	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.finish_wait	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.flush	CompatibilityWarning	-	Suspicious performance behavior
+dEQP-GLES2.functional.flush_finish.flush_wait	Pass	-	
+dEQP-GLES2.functional.flush_finish.wait	Pass	-	
+dEQP-GLES2.functional.implementation_limits.aliased_line_width_range	Pass	-	
+dEQP-GLES2.functional.implementation_limits.aliased_point_size_range	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_combined_texture_image_units	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_cube_map_texture_size	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_fragment_uniform_vectors	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_renderbuffer_size	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_texture_image_units	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_texture_size	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_varying_vectors	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_vertex_attribs	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_vertex_texture_image_units	Pass	-	
+dEQP-GLES2.functional.implementation_limits.max_vertex_uniform_vectors	Pass	-	
+dEQP-GLES2.functional.implementation_limits.num_compressed_texture_formats	Pass	-	
+dEQP-GLES2.functional.implementation_limits.num_shader_binary_formats	Pass	-	
+dEQP-GLES2.functional.implementation_limits.shader_compiler	Pass	-	
+dEQP-GLES2.functional.implementation_limits.subpixel_bits	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.shader_program	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_input.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.shader_program	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_name.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_output.renderbuffer_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.attach.deleted_output.texture_framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.bind_no_gen.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.program	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.shader	Pass	-	
+dEQP-GLES2.functional.lifetime.delete.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_bound.texture	Pass	-	
+dEQP-GLES2.functional.lifetime.delete_used.program	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.buffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.framebuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.program	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.renderbuffer	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.shader	Pass	-	
+dEQP-GLES2.functional.lifetime.gen.texture	Pass	-	
+dEQP-GLES2.functional.multisample.common_edge_big_quad	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.common_edge_small_quads	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.common_edge_viewport_quad	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_both	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_both_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_sample_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.depth	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.num_samples_line	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.num_samples_polygon	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.sample_coverage_invert	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.multisample.stencil	NotSupported	-	No multisample buffers
+dEQP-GLES2.functional.prerequisite.clear_color	Pass	-	
+dEQP-GLES2.functional.prerequisite.read_pixels	Pass	-	
+dEQP-GLES2.functional.prerequisite.state_reset	Pass	-	
+dEQP-GLES2.functional.read_pixels.choose_align_1	Pass	-	
+dEQP-GLES2.functional.read_pixels.choose_align_2	Pass	-	
+dEQP-GLES2.functional.read_pixels.choose_align_4	Pass	-	
+dEQP-GLES2.functional.read_pixels.choose_align_8	Pass	-	
+dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_1	Pass	-	
+dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_2	Pass	-	
+dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_4	Pass	-	
+dEQP-GLES2.functional.read_pixels.rgba_ubyte_align_8	Pass	-	
+dEQP-GLES2.functional.shader_api.compile_link.compile_fragment_shader	Pass	-	
+dEQP-GLES2.functional.shader_api.compile_link.compile_vertex_shader	Pass	-	
+dEQP-GLES2.functional.shader_api.compile_link.link_vertex_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.create_delete.create_fragment_shader	Pass	-	
+dEQP-GLES2.functional.shader_api.create_delete.create_vertex_shader	Pass	-	
+dEQP-GLES2.functional.shader_api.create_delete.delete_vertex_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.delete_shader_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.delete_shader_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.detach_shader_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.detach_shader_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.reattach_shader_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.reattach_shader_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.recompile_shader_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.recompile_shader_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.replace_shader_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.replace_shader_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.replace_source_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.program_state.replace_source_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.replace_source_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.replace_source_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_null_terminated_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_random_negative_length_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_2_specify_lengths_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_null_terminated_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_random_negative_length_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_4_specify_lengths_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_null_terminated_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_random_negative_length_vertex	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_fragment	Pass	-	
+dEQP-GLES2.functional.shader_api.shader_source.split_source_8_specify_lengths_vertex	Pass	-	
+dEQP-GLES2.info.extensions	Pass	-	
+dEQP-GLES2.info.render_target	Pass	-	
+dEQP-GLES2.info.renderer	Pass	-	
+dEQP-GLES2.info.shading_language_version	Pass	-	
+dEQP-GLES2.info.vendor	Pass	-	
+dEQP-GLES2.info.version	Pass	-	
