@@ -68,11 +68,22 @@
 //! latched value that differs from `ECRCR` latches `ISR.CRCIF`. No ordering
 //! rule is attached to it.
 //!
-//! Status as the block shows it: `LTDC_IDR` 0x040101, `LCR` 2 layers, `GC2R`
-//! a 64-bit bus; the DSI `VERSION` 1.41;
+//! Status as the block shows it: `LTDC_IDR` 0x040101, `LCR` 3 layers, `GC1R`
+//! and `GC2R` (a 64-bit bus, rotation able), the read-only dither widths in
+//! `GCR`, each layer's `LxC0R`/`LxC1R`; the DSI `VERSION` 1.41;
 //! `PHY_STATUS` `PHY_LOCK` and the clock lane's stop state follow the rules
-//! above. Any other offset in the two blocks reads and writes as plain
-//! storage; an access outside them, or a byte access, panics.
+//! above. A write to a read-only register is a violation.
+//!
+//! **Reset values** ([`Mp25Display::new`]): the registers that read non-zero
+//! after the reset and that no driver of ours writes, as the DK read them
+//! under ST's Linux (driver/docs/stm32mp257f-dk-display-dump-linux.txt,
+//! compared by `golden::linux_dump_matches`). Linux pulses both blocks'
+//! resets at probe (r3.1 ltdc.c:2723-2728 while `LTDCEN` is clear,
+//! dw-mipi-dsi.c:1218-1238 while `PWR_UP` is clear), and what it writes
+//! afterwards does not reach these: the values are the silicon's. See
+//! [`LTDC_RESET`], [`DSI_RESET`] and the read-only constants for the source
+//! of each. Any other offset in the two blocks reads and writes as plain
+//! storage, 0 after reset; an access outside them, or a byte access, panics.
 
 use crate::ip::dw_mipi_dsi::regs as h;
 use crate::ip::stm32_dsi_phy::regs as w;
@@ -97,6 +108,59 @@ const L1CFBLR: u32 = 0x138;
 /// How far `CPSR.CYPOS` moves on each read of `CPSR` while the block runs.
 pub const LINES_PER_CPSR_READ: u32 = 3;
 const DSI_VERSION_VALUE: u32 = w::HWVER_141 | 0x2a;
+
+/// `LCR`: three layers (the DK's dump; r3.1 ltdc.c:2413 reads it as the
+/// layer count, and the MP25 device tree's firewall ids name l1l2 and l3).
+const LCR_VALUE: u32 = 3;
+/// `GC1R` (0x1c), read only: the block's abilities (r3.1 ltdc.c:148-163;
+/// 8-bit R/G/B outputs, precise blending, shadow registers, programmable
+/// timings and polarities, status registers, ...), as the DK reads it.
+const GC1R: u32 = 0x1c;
+const GC1R_VALUE: u32 = 0x6be4_d888;
+/// `GC2R`, read only: `BW` 3 (a 64-bit bus, ltdc.c:169), `ROTA` (bit 10,
+/// ltdc.c:171) and the other ability bits 8-15 as the DK reads them.
+const GC2R_VALUE: u32 = 0xbf30;
+/// `GCR` bits 4-6, 8-10, 12-14: the dither widths `DBW`, `DGW`, `DRW`, read
+/// only (the LTDC's `GCR` layout of the MP1 family's RM0436; ltdc.c names no
+/// field there and never writes them). The DK reads 2 in each.
+const GCR_RO_MASK: u32 = 0x7770;
+const GCR_RO_VALUE: u32 = 0x2220;
+/// Per layer (0x100 apart, `ltdc_layer_regs_a2`): `LxC0R` (0x00) and `LxC1R`
+/// (0x04), the layer's read-only configuration (ltdc.c:97-98, `LXCR_C1R_*`
+/// :238-241: YCbCr and scaling abilities). Layer 3 has none of the `C1R`
+/// abilities.
+const LAYER_RO: [(u32, u32); 6] = [
+    (0x100, 0xff50_a075),
+    (0x104, 0x8000_0007),
+    (0x200, 0xff50_a075),
+    (0x204, 0x8000_0007),
+    (0x300, 0xff50_a075),
+    (0x304, 0),
+];
+/// The writable LTDC registers that leave reset non-zero, per layer: `CACR`
+/// (0x20) 0xff (opaque), `BFCR` (0x28) `BF1` 6 / `BF2` 7 with `BOR` the layer
+/// index (ltdc.c:229-231), `FPF0R` (0x74) and `FPF1R` (0x78) the flexible
+/// format's defaults, which ltdc.c writes only for a flexible format
+/// (ltdc_set_flexible_pixel_format, :912-917; XR24 is native, `PFCR` 0).
+pub const LTDC_RESET: [(u32, u32); 12] = [
+    (0x120, 0xff),
+    (0x128, 0x0_0607),
+    (0x174, 0x2_1100),
+    (0x178, 0x12_3110),
+    (0x220, 0xff),
+    (0x228, 0x1_0607),
+    (0x274, 0x2_1100),
+    (0x278, 0x12_3110),
+    (0x320, 0xff),
+    (0x328, 0x2_0607),
+    (0x374, 0x2_1100),
+    (0x378, 0x12_3110),
+];
+/// The DSI wrapper's `WPCR0` (0x418) leaves reset with `UIX4` 0x10. ST's r3.1
+/// Linux and U-Boot write `WPCR0_UIX4` only on the 1.30/1.31 wrapper (the
+/// MP1's PLL path, dw_mipi_dsi-stm.c:748, U-Boot stm32_dsi.c:1277); the 1.41
+/// wrapper's code and ours leave it alone.
+pub const DSI_RESET: [(u32, u32); 1] = [(0x418, 0x10)];
 
 /// Host registers that Linux writes only with the host in reset.
 const HOST_CONFIG: [u32; 18] = [
@@ -146,12 +210,25 @@ struct State {
 }
 
 /// The model; see the module text. Pass `&model` as the [`Mmio`].
-#[derive(Default)]
 pub struct Mp25Display {
     s: RefCell<State>,
 }
 
+impl Default for Mp25Display {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn is_layer_ro(off: u32) -> bool {
+    LAYER_RO.iter().any(|(o, _)| *o == off)
+}
+
 impl State {
+    fn reset() -> Self {
+        State { ltdc: LTDC_RESET.into_iter().collect(), dsi: DSI_RESET.into_iter().collect(), ..State::default() }
+    }
+
     fn violate(&mut self, what: String) {
         self.violations.push(what);
     }
@@ -316,8 +393,11 @@ impl State {
     fn ltdc_read(&mut self, off: u32) -> u32 {
         match off {
             l::IDR => l::HWVER_40101,
-            l::LCR => 2,
-            l::GC2R => 3 << 4,
+            l::LCR => LCR_VALUE,
+            GC1R => GC1R_VALUE,
+            l::GC2R => GC2R_VALUE,
+            l::GCR => self.ltdc_get(off) & !GCR_RO_MASK | GCR_RO_VALUE,
+            _ if is_layer_ro(off) => LAYER_RO.iter().find(|(o, _)| *o == off).map_or(0, |&(_, v)| v),
             // the latched flags; LIF latches only while IER.LIE is set (r3.1
             // ltdc.c never relies on it otherwise, ltdc_crtc_enable_vblank
             // :1454-1456; the DK did not show it with LIE clear, board-display3)
@@ -351,8 +431,12 @@ impl State {
 
     fn ltdc_write(&mut self, off: u32, v: u32) {
         match off {
-            l::IDR | l::LCR | l::GC2R | l::ISR | l::CCRCR => {
+            l::IDR | l::LCR | GC1R | l::GC2R | l::ISR | l::CCRCR => {
                 self.violate(format!("LTDC: write to read-only {off:#x}"));
+            }
+            _ if is_layer_ro(off) => self.violate(format!("LTDC: write to read-only {off:#x}")),
+            l::GCR => {
+                self.ltdc.insert(off, v & !GCR_RO_MASK);
             }
             l::ICR => self.isr &= !v,
             l::LIPCR if self.lipcr_ignores_writes => {}
@@ -382,8 +466,9 @@ impl State {
 }
 
 impl Mp25Display {
+    /// The blocks as they leave reset (see the module text).
     pub fn new() -> Self {
-        Self::default()
+        Mp25Display { s: RefCell::new(State::reset()) }
     }
 
     /// Every ordering rule the drivers broke so far, in order.
@@ -682,6 +767,25 @@ mod tests {
         assert_eq!(ltdc.configure(&m, &HD720_60, &l::Output::default(), &layer).unwrap().lipcr, 0);
         m.lipcr_ignores_writes(false);
         assert_eq!(ltdc.configure(&m, &HD720_60, &l::Output::default(), &layer).unwrap().lipcr, 745);
+    }
+
+    #[test]
+    fn mp25_display_model_read_only_and_reset_values() {
+        let m = Mp25Display::new();
+        let rd = |o: u32| m.read32(LTDC_BASE + o as usize);
+        assert_eq!((rd(l::LCR), rd(GC1R), rd(l::GC2R)), (3, 0x6be4_d888, 0xbf30));
+        assert_eq!((rd(0x100), rd(0x304)), (0xff50_a075, 0));
+        assert_eq!((rd(0x128), rd(0x228), rd(0x328)), (0x607, 0x1_0607, 0x2_0607));
+        assert_eq!(m.dsi_reg(0x418), 0x10);
+        // GCR's dither widths read 2 whatever is written
+        assert_eq!(rd(l::GCR), 0x2220);
+        m.write32(LTDC_BASE + l::GCR as usize, 0x7771);
+        assert_eq!(rd(l::GCR), 0x2221);
+        assert!(m.violations().is_empty());
+        m.write32(LTDC_BASE + 0x104, 0);
+        m.write32(LTDC_BASE + GC1R as usize, 0);
+        assert_eq!(rd(0x104), 0x8000_0007);
+        assert_eq!(m.violations().len(), 2);
     }
 
     #[test]
