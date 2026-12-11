@@ -1,0 +1,1095 @@
+Writing test log into /root/yakogl-mali/1258e7c7/T6S3R15.r0.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL'
+yakogl-mali: loaded build=1258e7c79 lib=/root/yakogl-mali/1258e7c7/lib/libGLESv2.so.2
+yakogl-mali-panthor: /dev/dri/renderD128 panthor 1.5.0, gpu_id 0xa8670005, tiler_features 0x809, csif cs_reg_count 96 unpreserved 4; vm 1, group 1, tiler heap ctx 0x800000015000 first chunk 0x800000a00000 chunk 0x200000
+yakogl: mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+yakogl: mali arena 'context': high-water 832 of 4096 bytes
+yakogl: mali shaderc table 'IR values': high-water 2 of 4608
+yakogl: mali shaderc table 'NIR instructions': high-water 23 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 57 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 33 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 11 of 128
+yakogl: mali shaderc table 'immediates': high-water 5 of 64
+yakogl: mali shaderc table 'uniform rows': high-water 1 of 256
+yakogl: mali shaderc table 'fragment pair nodes': high-water 2 of 255
+yakogl: mali: clear program built: 256 + 128 bytes of code
+yakogl: mali: colour preload program built: 128 bytes of code
+yakogl: mali: depth preload program built: 128 bytes of code
+yakogl: mali: stencil preload program built: 128 bytes of code
+yakogl: mali: depth/stencil preload program built: 128 bytes of code
+yakogl: mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.0'..
+yakogl: mali shaderc table 'IR values': high-water 168 of 4608
+yakogl: mali shaderc table 'locals': high-water 18 of 512
+yakogl: yakogl-refusal: form=1
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=1110: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+yakogl: mali shaderc table 'fragment pair nodes': high-water 10 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=669: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+yakogl: mali arena 'desc': high-water 288 of 1048576 bytes
+yakogl: mali arena 'cs': high-water 104 of 393216 bytes
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.1'..
+yakogl: mali shaderc table 'NIR instructions': high-water 39 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 12 of 128
+yakogl: mali shaderc table 'locals': high-water 21 of 512
+yakogl: mali shaderc table 'fragment pair nodes': high-water 14 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1080: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.10'..
+yakogl: mali shaderc table 'immediates': high-water 6 of 64
+yakogl: mali shaderc table 'fragment pair nodes': high-water 17 of 255
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.11'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=874: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.12'..
+yakogl: mali shaderc table 'NIR instructions': high-water 58 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 95 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 52 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 19 of 128
+yakogl: mali shaderc table 'immediates': high-water 7 of 64
+yakogl: mali shaderc table 'uniform rows': high-water 3 of 256
+yakogl: mali arena 'desc': high-water 1072 of 1048576 bytes
+yakogl: mali arena 'data': high-water 76 of 262144 bytes
+yakogl: mali arena 'code': high-water 512 of 131072 bytes
+yakogl: mali arena 'spds': high-water 96 of 32768 bytes
+yakogl: mali arena 'cs': high-water 432 of 393216 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.13'..
+yakogl: mali arena 'desc': high-water 1136 of 1048576 bytes
+yakogl: mali arena 'data': high-water 140 of 262144 bytes
+yakogl: mali arena 'code': high-water 640 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.14'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=508: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.15'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=910: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.16'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=135: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.17'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.18'..
+yakogl: mali shaderc table 'locals': high-water 23 of 512
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.19'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=597: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.2'..
+yakogl: mali shaderc table 'BIR instructions': high-water 109 of 1536
+yakogl: mali shaderc table 'immediates': high-water 8 of 64
+yakogl: mali arena 'desc': high-water 1200 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.20'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.21'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.22'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.23'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=673: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.24'..
+yakogl: mali shaderc table 'IR values': high-water 195 of 4608
+yakogl: mali shaderc table 'locals': high-water 27 of 512
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.25'..
+yakogl: mali arena 'desc': high-water 1264 of 1048576 bytes
+yakogl: mali arena 'data': high-water 220 of 262144 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.26'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1290: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.27'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=520: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.28'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1089: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a const
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.29'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.3'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1042: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.30'..
+yakogl: mali arena 'code': high-water 768 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.31'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.32'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=769: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.33'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.34'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=792: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.35'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.36'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.37'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=1069: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.38'..
+yakogl: mali arena 'desc': high-water 1328 of 1048576 bytes
+yakogl: mali arena 'data': high-water 236 of 262144 bytes
+yakogl: mali arena 'code': high-water 896 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.39'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=305: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.4'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1020: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.40'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=912: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.41'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=843: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=803: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.42'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=472: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.43'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 18 of 255
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.44'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=891: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.45'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.46'..
+yakogl: mali shaderc table 'FAU words': high-water 20 of 128
+yakogl: mali shaderc table 'immediates': high-water 12 of 64
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.47'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1047: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.48'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=411: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.49'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.5'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 20 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1015: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.50'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.51'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=974: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.52'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.53'..
+yakogl: mali shaderc table 'NIR instructions': high-water 80 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 158 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 87 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 31 of 128
+yakogl: mali shaderc table 'immediates': high-water 21 of 64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.54'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.55'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.56'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.57'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.58'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.59'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=581: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.6'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.60'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.61'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=343: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.62'..
+yakogl: mali shaderc table 'IR values': high-water 198 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.63'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=605: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.64'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=651: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.65'..
+yakogl: mali shaderc table 'locals': high-water 29 of 512
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.66'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.67'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.68'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.69'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.7'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.70'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=943: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.71'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=519: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.72'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.73'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=997: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.74'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=700: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.75'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1029: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a const
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.76'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.77'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1177: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.78'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=643: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.79'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.8'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.80'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.81'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.82'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.83'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.84'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.85'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.86'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=216: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.87'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.88'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.89'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=245: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.9'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.90'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.91'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.92'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.93'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=430: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.94'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.95'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 28 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=592: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.96'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=368: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.97'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=275: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.98'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=811: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.99'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.0'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=669: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.1'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1080: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.10'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.11'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=874: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.12'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.13'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.14'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=508: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.15'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=910: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.16'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=135: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.17'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.18'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.19'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=597: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.2'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.20'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.21'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.22'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.23'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=673: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.24'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.25'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.26'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1290: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.27'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=520: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.28'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1089: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a const
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.29'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.3'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1042: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.30'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.31'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.32'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=769: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.33'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.34'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=792: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.35'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.36'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.37'..
+yakogl: mali shaderc table 'BIR instructions': high-water 174 of 1536
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.38'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.39'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=305: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.4'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1020: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.40'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=912: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.41'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=803: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.42'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=472: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.43'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.44'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=891: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.45'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.46'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.47'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1047: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.48'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=411: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.49'..
+yakogl: yakogl-refusal: link errno=-95 program=2: online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('f')
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.5'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1015: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.50'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.51'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=974: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.52'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.53'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.54'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.55'..
+yakogl: mali arena 'desc': high-water 1392 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.56'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.57'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.58'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.59'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=581: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.6'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.60'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.61'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=343: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.62'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.63'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=605: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.64'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=651: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.65'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.66'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.67'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.68'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.69'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.7'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.70'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=943: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.71'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.72'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.73'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=997: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.74'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=700: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.75'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1029: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a const
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.76'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.77'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=1177: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.78'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=643: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.79'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.8'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.80'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.81'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.82'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.83'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.84'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.85'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.86'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=216: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.87'..
+yakogl: mali shaderc table 'BIR instructions': high-water 195 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 93 of 1536
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.88'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.89'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=245: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.9'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.90'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.91'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.92'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.93'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=430: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.94'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.95'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=592: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.96'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=368: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.97'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=275: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own f
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.98'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=811: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.99'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.0'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.1'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.10'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.11'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.12'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.13'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.14'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.15'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.16'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.17'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.18'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.19'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=633: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.2'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.20'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.21'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.22'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.23'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.24'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=1009: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.25'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.26'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.27'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.28'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=872: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.29'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.3'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.30'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.31'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.32'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.33'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.34'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.35'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.36'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.37'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.38'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.39'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.4'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.40'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.41'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.42'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.43'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.44'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.45'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.46'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.47'..
+yakogl: yakogl-refusal: link errno=-95 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant i
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.48'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=443: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.49'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=468: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.5'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.50'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.51'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.52'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.53'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.54'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.55'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=764: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.56'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.57'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.58'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.59'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.6'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.60'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.61'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.62'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.63'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.64'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.65'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.66'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.67'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.68'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.69'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.7'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.70'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.71'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.72'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.73'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.74'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=718: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.75'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=826: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.76'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.77'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.78'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=666: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, 
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.79'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.8'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.80'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.81'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.82'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.83'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.84'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.85'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.86'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.87'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.88'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.89'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.9'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.90'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.91'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.92'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.93'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.94'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.95'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.96'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=390: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.97'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.98'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.99'..
+  Pass (Pass)
+yakogl-mali-exit: draws=192 refused=110 first_refused=compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet) gpu_faults=0 job_timeouts=0
+
+DONE!
+
+Test run totals:
+  Passed:        192/300 (64.0%)
+  Failed:        108/300 (36.0%)
+  Not supported: 0/300 (0.0%)
+  Warnings:      0/300 (0.0%)
+  Waived:        0/300 (0.0%)

@@ -1,0 +1,1380 @@
+Writing test log into /root/yakogl-mali/1258e7c7/T6S2R12.r0.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL'
+yakogl-mali: loaded build=1258e7c79 lib=/root/yakogl-mali/1258e7c7/lib/libGLESv2.so.2
+yakogl-mali-panthor: /dev/dri/renderD128 panthor 1.5.0, gpu_id 0xa8670005, tiler_features 0x809, csif cs_reg_count 96 unpreserved 4; vm 1, group 1, tiler heap ctx 0x800000015000 first chunk 0x800000a00000 chunk 0x200000
+yakogl: mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+yakogl: mali arena 'context': high-water 832 of 4096 bytes
+yakogl: mali shaderc table 'IR values': high-water 2 of 4608
+yakogl: mali shaderc table 'NIR instructions': high-water 23 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 57 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 33 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 11 of 128
+yakogl: mali shaderc table 'immediates': high-water 5 of 64
+yakogl: mali shaderc table 'uniform rows': high-water 1 of 256
+yakogl: mali shaderc table 'fragment pair nodes': high-water 2 of 255
+yakogl: mali: clear program built: 256 + 128 bytes of code
+yakogl: mali: colour preload program built: 128 bytes of code
+yakogl: mali: depth preload program built: 128 bytes of code
+yakogl: mali: stencil preload program built: 128 bytes of code
+yakogl: mali: depth/stencil preload program built: 128 bytes of code
+yakogl: mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_float_fragment'..
+yakogl: mali shaderc table 'IR values': high-water 4 of 4608
+yakogl: mali shaderc table 'NIR instructions': high-water 32 of 1536
+yakogl: mali shaderc table 'IR values': high-water 19 of 4608
+yakogl: mali shaderc table 'locals': high-water 3 of 512
+yakogl: yakogl-refusal: form=1
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=234: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_float_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 21 of 4608
+yakogl: mali shaderc table 'NIR instructions': high-water 39 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 59 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 13 of 128
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_zero'
+yakogl: yakogl: program 2 has no uniform 'ui_one'
+yakogl: yakogl: program 2 has no uniform 'ui_two'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: yakogl: program 2 has no uniform 'uv4_white'
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali arena 'desc': high-water 1136 of 1048576 bytes
+yakogl: mali arena 'data': high-water 378336 of 524288 bytes
+yakogl: mali arena 'code': high-water 640 of 131072 bytes
+yakogl: mali arena 'spds': high-water 96 of 32768 bytes
+yakogl: mali arena 'cs': high-water 432 of 393216 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=233: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec2_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 46 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 67 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 42 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 14 of 128
+yakogl: mali shaderc table 'immediates': high-water 6 of 64
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_zero'
+yakogl: yakogl: program 2 has no uniform 'ui_one'
+yakogl: yakogl: program 2 has no uniform 'ui_two'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: yakogl: program 2 has no uniform 'uv4_white'
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali arena 'code': high-water 768 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=235: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec3_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 49 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 71 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 46 of 1536
+yakogl: yakogl: program 2 has no uniform 'ub_true'
+yakogl: yakogl: program 2 has no uniform 'ub_false'
+yakogl: yakogl: program 2 has no uniform 'ub4_true'
+yakogl: yakogl: program 2 has no uniform 'ub4_false'
+yakogl: yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui_zero'
+yakogl: yakogl: program 2 has no uniform 'ui_one'
+yakogl: yakogl: program 2 has no uniform 'ui_two'
+yakogl: yakogl: program 2 has no uniform 'ui_three'
+yakogl: yakogl: program 2 has no uniform 'ui_four'
+yakogl: yakogl: program 2 has no uniform 'ui_five'
+yakogl: yakogl: program 2 has no uniform 'ui_six'
+yakogl: yakogl: program 2 has no uniform 'ui_seven'
+yakogl: yakogl: program 2 has no uniform 'ui_eight'
+yakogl: yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: yakogl: program 2 has no uniform 'ui2_one'
+yakogl: yakogl: program 2 has no uniform 'ui2_two'
+yakogl: yakogl: program 2 has no uniform 'ui2_four'
+yakogl: yakogl: program 2 has no uniform 'ui2_five'
+yakogl: yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: yakogl: program 2 has no uniform 'ui3_one'
+yakogl: yakogl: program 2 has no uniform 'ui3_two'
+yakogl: yakogl: program 2 has no uniform 'ui3_four'
+yakogl: yakogl: program 2 has no uniform 'ui3_five'
+yakogl: yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: yakogl: program 2 has no uniform 'ui4_one'
+yakogl: yakogl: program 2 has no uniform 'ui4_two'
+yakogl: yakogl: program 2 has no uniform 'ui4_four'
+yakogl: yakogl: program 2 has no uniform 'ui4_five'
+yakogl: yakogl: program 2 has no uniform 'uf_zero'
+yakogl: yakogl: program 2 has no uniform 'uf_one'
+yakogl: yakogl: program 2 has no uniform 'uf_two'
+yakogl: yakogl: program 2 has no uniform 'uf_three'
+yakogl: yakogl: program 2 has no uniform 'uf_four'
+yakogl: yakogl: program 2 has no uniform 'uf_five'
+yakogl: yakogl: program 2 has no uniform 'uf_six'
+yakogl: yakogl: program 2 has no uniform 'uf_seven'
+yakogl: yakogl: program 2 has no uniform 'uf_eight'
+yakogl: yakogl: program 2 has no uniform 'uf_half'
+yakogl: yakogl: program 2 has no uniform 'uf_third'
+yakogl: yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: yakogl: program 2 has no uniform 'uv2_half'
+yakogl: yakogl: program 2 has no uniform 'uv2_one'
+yakogl: yakogl: program 2 has no uniform 'uv2_two'
+yakogl: yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: yakogl: program 2 has no uniform 'uv3_half'
+yakogl: yakogl: program 2 has no uniform 'uv3_one'
+yakogl: yakogl: program 2 has no uniform 'uv3_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: yakogl: program 2 has no uniform 'uv4_half'
+yakogl: yakogl: program 2 has no uniform 'uv4_one'
+yakogl: yakogl: program 2 has no uniform 'uv4_two'
+yakogl: yakogl: program 2 has no uniform 'uv4_black'
+yakogl: yakogl: program 2 has no uniform 'uv4_gray'
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=237: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.highp_vec4_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 52 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 80 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 52 of 1536
+yakogl: mali arena 'code': high-water 896 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=240: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=330: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=239: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec2_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=329: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=241: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec3_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=331: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp.mediump_vec4_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=333: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=212: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=211: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=213: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=215: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=218: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=217: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=219: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=221: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.exp2.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_float_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 4 of 255
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=224: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec3_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 8 of 255
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec4_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 10 of 255
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.inversesqrt.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=241: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_float_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 23 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec2_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 19 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=240: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 20 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=242: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec4_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 22 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=244: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.highp_vec4_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 54 of 1536
+yakogl: mali shaderc table 'BIR instructions': high-water 87 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 60 of 1536
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=337: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec2_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=336: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec3_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=338: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log.mediump_vec4_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=340: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowere
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=212: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=211: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=213: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=215: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.log2.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_float_fragment'..
+yakogl: mali shaderc table 'BIR instructions': high-water 93 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 15 of 128
+yakogl: mali shaderc table 'immediates': high-water 7 of 64
+yakogl: mali shaderc table 'locals': high-water 4 of 512
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=270: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_float_vertex'..
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali arena 'desc': high-water 1200 of 1048576 bytes
+yakogl: mali arena 'data': high-water 516720 of 786432 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=269: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec2_vertex'..
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=272: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=275: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.highp_vec4_vertex'..
+yakogl: mali shaderc table 'BIR values': high-water 61 of 1536
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=282: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=285: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.pow.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=240: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.exponential.sqrt.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.equal.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.greaterThanEqual.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThan.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.lessThanEqual.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.lowp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.float_compare.notEqual.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.cross.highp_vec3_fragment'..
+yakogl: mali shaderc table 'IR values': high-water 24 of 4608
+yakogl: mali shaderc table 'fragment pair nodes': high-water 25 of 255
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.cross.highp_vec3_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 26 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.cross.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=314: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.cross.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_float_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 27 of 4608
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec4_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 28 of 255
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.distance.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.dot.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_fragment'..
+yakogl: mali shaderc table 'BIR instructions': high-water 138 of 1536
+yakogl: mali shaderc table 'BIR values': high-water 66 of 1536
+yakogl: mali shaderc table 'FAU words': high-water 19 of 128
+yakogl: mali shaderc table 'immediates': high-water 11 of 64
+yakogl: mali shaderc table 'locals': high-water 5 of 512
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=367: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_float_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 29 of 4608
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+yakogl: mali arena 'desc': high-water 1264 of 1048576 bytes
+yakogl: mali arena 'data': high-water 655104 of 1048576 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=366: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec2_vertex'..
+yakogl: mali arena 'data': a chunk of 262144 bytes for a block of 138384
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=370: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=374: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.highp_vec4_vertex'..
+yakogl: mali shaderc table 'NIR instructions': high-water 55 of 1536
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=381: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=380: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=384: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=388: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lo
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.faceforward.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.length.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.normalize.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=396: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec2_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=303: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered y
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=306: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=309: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.highp_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=406: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec3_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=316: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifor
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec4_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=319: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.reflect.mediump_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_fragment'..
+yakogl: mali shaderc table 'IR values': high-water 40 of 4608
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=363: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_float_float_vertex'..
+yakogl: mali shaderc table 'IR values': high-water 42 of 4608
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=457: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=362: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec2_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=456: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=365: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec3_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=459: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=368: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.highp_vec4_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=462: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=377: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_float_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=471: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=376: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec2_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=470: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_fragment'..
+yakogl: yakogl-refusal: compile errno=-95 shader=5 stage=fragment bytes=379: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec3_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=473: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_fragment'..
+yakogl: mali shaderc table 'fragment pair nodes': high-water 63 of 255
+yakogl: mali arena 'desc': high-water 1328 of 1048576 bytes
+yakogl: mali arena 'code': high-water 1152 of 131072 bytes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.geometric.refract.mediump_vec4_float_vertex'..
+yakogl: yakogl-refusal: compile errno=-95 shader=3 stage=vertex bytes=476: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+yakogl-mali-exit: draws=264 refused=72 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) gpu_faults=0 job_timeouts=0
+
+DONE!
+
+Test run totals:
+  Passed:        264/336 (78.6%)
+  Failed:        72/336 (21.4%)
+  Not supported: 0/336 (0.0%)
+  Warnings:      0/336 (0.0%)
+  Waived:        0/336 (0.0%)
