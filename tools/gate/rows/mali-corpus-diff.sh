@@ -15,4 +15,4 @@ set -u
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-grep -q '^Ran 9 tests in ' <<<"$out" || { echo "corpus_diff: not the 9 planned tests"; exit 1; }
+printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; exit 1; }

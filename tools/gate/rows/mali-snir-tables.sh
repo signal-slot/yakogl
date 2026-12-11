@@ -33,5 +33,5 @@ done
 out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_tables.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -3
-grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_tables: not OK, or a test skipped"; exit 1; }
-out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && grep -qx 'OK' <<<"$out" || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; exit 1; }
+printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; exit 1; }
+out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; exit 1; }

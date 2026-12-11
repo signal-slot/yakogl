@@ -11,4 +11,4 @@
 set -u
 out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-grep -q '^Ran 13 tests in ' <<<"$out" || { echo "sweep_shrink: not the 13 planned tests"; exit 1; }
+printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; exit 1; }

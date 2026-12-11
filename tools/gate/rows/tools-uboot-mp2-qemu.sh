@@ -16,12 +16,12 @@ out=$(driver/tools/uboot-mp2/qemu/run.sh 2>&1)
 status=$?
 printf '%s\n' "$out"
 [ "$status" -eq 0 ] || exit "$status"
-if grep -q '^run.sh: skip:' <<<"$out"; then
+if printf '%s\n' "$out" | grep -q '^run.sh: skip:'; then
   # the gate reads the gap marker only when the row's command fails
   row_gap
   exit 77
 fi
-grep -Eq '^run.sh: [0-9]+ ok, 0 failed' <<<"$out" || {
+printf '%s\n' "$out" | grep -Eq '^run.sh: [0-9]+ ok, 0 failed' || {
   echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
   exit 1
 }

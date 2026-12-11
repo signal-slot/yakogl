@@ -30,7 +30,7 @@ rm -rf "$d"
 python3 tools/am62p-mkboot.py stage2-vectors "$d" > /dev/null || exit 1
 out=$(BS2_VECTORS="$d" cargo test -q -p yakogl-boot-stage2 mkboot_vectors -- --nocapture 2>&1) ||
   { printf '%s\n' "$out" | tail -20; exit 1; }
-grep -qE '^mkboot_vectors: [0-9]+ images verified' <<<"$out" || {
+printf '%s\n' "$out" | grep -qE '^mkboot_vectors: [0-9]+ images verified' || {
   echo "mkboot_vectors passed without its verified line"
   exit 1
 }

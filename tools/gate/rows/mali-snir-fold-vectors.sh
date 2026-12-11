@@ -32,4 +32,4 @@ echo "nir_fold_vectors.txt == nir_fold_vectors.sh on MESA_PAN_TREE ($(grep -vc '
 out=$(PYTHONDONTWRITEBYTECODE=1 MESA_PAN_TREE=$MESA_PAN_TREE python3 -I tools/mali/test_gen_nir_folds.py 2>&1) ||
   { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -3
-grep -qx 'OK' <<<"$out" || { echo "test_gen_nir_folds: not OK, or a test skipped"; exit 1; }
+printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_folds: not OK, or a test skipped"; exit 1; }
