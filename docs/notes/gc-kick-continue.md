@@ -402,7 +402,7 @@ The gain, from `gc-slow-stream-diff.md`'s per-kick cost of 0.03 to 0.08 ms
 of GPU time: terrain 8 boundaries after mip-one-kick come to 0.24 to
 0.64 ms; shadow and refract 1 each come to 0.03 to 0.08 ms. On top come one
 interrupt and one `frame_open` check a boundary on the CPU. These are small
-next to the scenes' 250 and 500 ms, as finding 2 (b) said. The step matters
+next to the slow scenes' frames, as finding 2 (b) said. The step matters
 more for what it removes than for its own time:
 - the frames-ring pressure (below);
 - the per-kick re-emission of state;
