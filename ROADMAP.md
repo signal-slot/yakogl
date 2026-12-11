@@ -143,8 +143,10 @@ out of the tree (`da11eb6b`). The state of each checklist line is in
   which the check verifies against at each figure's record commit. The glmark2 figures wait for #1196.
 - The README glmark2 table from one commit (#1196): it still mixes the
   2026-10-20 run with the AM62P's `86d0b482` (2026-10-28).
-- The `CONTRIBUTING.md` walk (line 3): met on 2026-11-12, fresh clone of
-  `570cd8c6`, `--quick` 181 ok, 0 failed, 0 gap(s).
+- The `CONTRIBUTING.md` walk (line 3) and the README walkthrough (line 6):
+  met. A fresh clone of `origin/main`, README and then CONTRIBUTING followed
+  as written, ends in a `tools/check.sh --quick` with nothing failed and no
+  gap; the record is `docs/release/readme-walkthrough.md`.
 - A green full `tools/check.sh` on the snapshot (line 12; its re-run is
   #344's): line 12 was met at `c66bea9f` (2026-11-11, full gate 222 ok, 0
   failed, 0 gap(s), recorded in `4946e879`), which holds for that commit
