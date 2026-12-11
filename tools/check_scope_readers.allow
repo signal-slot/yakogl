@@ -32,11 +32,8 @@ not-read: tools/check_scope_selftest.sh names *	the scope map's self-test names 
 gen tools/pco_shc/spm_load == gen_spm_load.py capture (capture_spm_load of PCO_SHC's build) reads tools/cts/deps-env.sh	plan #374, item scope-readers-fix
 run mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE) reads tools/mali/testdata/	plan #374, item scope-readers-fix
 run mali route.sh measure on tools/mali/testdata (one row per pair) reads tools/mali/testdata/	plan #374, item scope-readers-fix
-run pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers) reads tools/gate/lib.sh	plan #374, item scope-readers-fix
 run pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
-run pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer) reads tools/gate/lib.sh	plan #374, item scope-readers-fix
 run pvr rgxlayer_check (DDK RGXStart/RGXStop/image loader on the Rust rgxlayer) reads tools/pvr/km/README.md	plan #374, item scope-readers-fix
-run v3d71 host checks (tools/v3d/check71.sh) reads tools/gate/lib.sh	plan #374, item scope-readers-fix
 test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_487d.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
 test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_77c5.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix
 test host-test,gpu-mali,shaderc-online,no-shader-table (tests/mali_arith_const.rs) reads tools/mali/testdata/	plan #374, item scope-readers-fix

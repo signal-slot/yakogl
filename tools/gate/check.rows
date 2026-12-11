@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The claims of tools/gate/: lib.sh and cargo.sh are part of tools/check.sh,
+# which sources them, and every row's script may source them too. A change
+# of one reaches every row, as a change of tools/check.sh does.
+
+paths: lib.sh cargo.sh
+scope: all
