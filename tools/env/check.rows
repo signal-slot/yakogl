@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+scope: tools
+
+# gate_prune.sh on a fake target tree: every mode, both cargo build-dir
+# layouts (<profile>/deps and <profile>/build/<pkg>/<hash>/out), refusals.
+row: tools   gate_prune.sh (modes, old and new build-dir layout, refusals; fake tree)
+run: bash tools/env/gate_prune_selftest.sh
