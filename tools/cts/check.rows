@@ -63,3 +63,10 @@ run: no_board_env bash tools/cts/slices-unnamed-selftest.sh
 # directories. Host only.
 row: tools   t6-tree-slice-selftest.sh (t6-tree-slice.py writes a checked t6-gles2 slice from the tree's console records)
 run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
+
+# tools/cts/t6-gles2-families-selftest.sh: the form of t6-gles2-families.txt
+# (the T6 dEQP-GLES2 cause rules) and its classification of a fixture of
+# board messages under tools/cts/testdata/t6-gles2-families/. Reads no record.
+# Host only.
+row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
+run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh

@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Fixture of tools/cts/t6-gles2-families-selftest.sh: <case> TAB <board message> TAB <family
+# the rules must give>. Messages as the board prints them ('Valhall: <text> is not lowered yet').
+dEQP-GLES2.functional.shaders.a	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet	FRAGCOLOR_LANE
+dEQP-GLES2.functional.shaders.b	Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet	ARITH_CHAIN
+dEQP-GLES2.functional.shaders.c	Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet	ARITH
+dEQP-GLES2.functional.shaders.d	Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet	ARITH_OPFORM
+dEQP-GLES2.functional.shaders.e	Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites) is not lowered yet	VARYUNIFORM
+dEQP-GLES2.functional.shaders.f	Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet	VARYLINK
+dEQP-GLES2.functional.shaders.g	Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet	FSLOOP_KEPT
+dEQP-GLES2.functional.shaders.h	Valhall: a loop in a vertex shader is not lowered yet	VSLOOP
+dEQP-GLES2.functional.shaders.i	Valhall: a vertex shader texture look-up other than 2D or cube look-ups at a level (a size query), or its fp16 texels read by a mediump operation other than a product or sum, is not lowered yet	TEX_VERTEX
+dEQP-GLES2.functional.shaders.j	Valhall: a program longer than the back end's 1536-instruction table (or a block longer than 512) is not lowered yet	TABLE_FULL
+dEQP-GLES2.functional.shaders.k	Valhall: a uniform array is not lowered yet	UNIFORM_ARRAY
+dEQP-GLES2.functional.shaders.l	Valhall: a refusal text nobody wrote a rule for is not lowered yet	MALI_REFUSAL_OTHER
+dEQP-GLES2.functional.shaders.m	Valhall back end defect: an invariant of the pipeline did not hold	DEFECT
+dEQP-GLES2.functional.shaders.n	Compile failed	compile-refused-text-missing
+dEQP-GLES2.functional.shaders.o	expected shaders to compile and link properly, but failed to link.	link-refused-text-missing
+dEQP-GLES2.functional.shaders.p	Shader is not supported	ns-shader-not-supported
+dEQP-GLES2.functional.shaders.q	Loop type is not supported	ns-loop-not-supported
+dEQP-GLES2.functional.shaders.r	Image comparison failed	render-failure
+dEQP-GLES2.functional.shaders.s	console lost during the row	CONSOLE_LOST
+dEQP-GLES2.functional.shaders.t	row timed out	TIMEOUT
+dEQP-GLES2.functional.shaders.u	kernel panic in the row	CRASH
