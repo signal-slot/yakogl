@@ -276,10 +276,10 @@ fn known_gaps() -> Vec<(&'static str, &'static str)> {
             ("MAX_DRAW_BUFFERS", "3, not 4: gl/context.rs MAX_DRAW_BUFFERS = CAP_COLOR_ATTACHMENTS; the mrt4 item"),
         ]);
     }
-    if !cfg!(feature = "gpu-v3d") {
+    if !cfg!(any(feature = "gpu-v3d", feature = "gpu-vivante")) {
         // the V3D reads a stage's uniform blocks past its default block (gl/context.rs
-        // MAX_UNIFORM_BLOCK_SIZE, MAX_STAGE_UNIFORM_DWORDS); the other back ends upload the
-        // default block only
+        // MAX_UNIFORM_BLOCK_SIZE, MAX_STAGE_UNIFORM_DWORDS), and the GC7000 loads them from
+        // memory (tests/gc_ubo_memory_load.rs); the other back ends upload the default block only
         v.extend_from_slice(&[
             (
                 "MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS",

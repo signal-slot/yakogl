@@ -105,14 +105,23 @@ pub const MAX_STAGE_UNIFORM_BLOCKS: usize = 12;
 /// per-draw copy of the stage array in memory, not from shared registers
 /// (docs/notes/pvr-ubo-memory-load.md).
 ///
-/// The other GPUs, and the V3D and PowerVR under `report-es2`: one block at most the
+/// GC7000: 16384 as well. A block member is read with `load` from the
+/// per-draw copy of the stage array in memory (select.rs `block_read` and
+/// `LoadUniformIdx`, vivante/backend.rs `ubo_copy`), as Mesa's etnaviv reads
+/// a user block; it takes no constant register, so the block is not bounded
+/// by the constant file (docs/notes/gc-ubo-const-limit.md,
+/// tests/gc_ubo_memory_load.rs).
+///
+/// The Mali, and the three above under `report-es2`: one block at most the
 /// stage's default block, MAX_UNIFORM_DWORDS * 4 = 6144 bytes: the GL core
-/// stages at most MAX_UNIFORM_DWORDS dwords a stage for their back ends
-/// (draw.rs), and the GC7000 holds the blocks in its constant file
-/// (docs/notes/gc-ubo-const-limit.md).
-#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
+/// stages at most MAX_UNIFORM_DWORDS dwords a stage for the back end
+/// (draw.rs).
+#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"), not(feature = "report-es2")))]
 pub const MAX_UNIFORM_BLOCK_SIZE: usize = crate::gl::limits::ES3_MIN_MAX_UNIFORM_BLOCK_SIZE;
-#[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
+#[cfg(not(all(
+    any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"),
+    not(feature = "report-es2")
+)))]
 pub const MAX_UNIFORM_BLOCK_SIZE: usize = MAX_UNIFORM_DWORDS * 4;
 /// GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS and
 /// GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS, and the dwords one stage's
@@ -128,15 +137,22 @@ pub const MAX_UNIFORM_BLOCK_SIZE: usize = MAX_UNIFORM_DWORDS * 4;
 /// memory (docs/notes/pvr-ubo-memory-load.md), the default block stays in
 /// shared registers.
 ///
-/// The other GPUs, and both under `report-es2`: MAX_UNIFORM_DWORDS, the
+/// GC7000: the same formula and value; the blocks are read by `load` from
+/// memory, the default block stays in the constant file
+/// (docs/notes/gc-ubo-const-limit.md).
+///
+/// The Mali, and the three above under `report-es2`: MAX_UNIFORM_DWORDS, the
 /// blocks share the default block.
-#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
+#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"), not(feature = "report-es2")))]
 pub const MAX_STAGE_UNIFORM_DWORDS: usize = crate::gl::limits::combined_uniform_components(
     MAX_UNIFORM_DWORDS,
     MAX_STAGE_UNIFORM_BLOCKS,
     MAX_UNIFORM_BLOCK_SIZE,
 );
-#[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
+#[cfg(not(all(
+    any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante"),
+    not(feature = "report-es2")
+)))]
 pub const MAX_STAGE_UNIFORM_DWORDS: usize = MAX_UNIFORM_DWORDS;
 /* the draw carries a stage's dwords in a u16 (GlesDraw::*_uniform_dwords,
  * GlProgram::*_uniform_cap) */

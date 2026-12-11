@@ -1518,10 +1518,11 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
          * (program.rs): a stage takes ES 3.0's twelve, a program
          * PROG_MAX_BLOCKS. One block's size and the combined components are
          * the GPU's (context.rs MAX_UNIFORM_BLOCK_SIZE,
-         * MAX_STAGE_UNIFORM_DWORDS): the V3D and the PowerVR
-         * (blocks read by ld from memory) 16384 bytes and ES 3.0's
-         * formula, 50688; the others the default block, 6144 bytes and 1536
-         * (the gap list of RESULTS.md at 275bb1519). */
+         * MAX_STAGE_UNIFORM_DWORDS): the V3D, the PowerVR (blocks read by
+         * ld from memory) and the GC7000 (blocks read by load from memory)
+         * 16384 bytes and ES 3.0's formula, 50688; the Mali the default
+         * block, 6144 bytes and 1536 (the gap list of RESULTS.md at
+         * 275bb1519). */
         GL_MAX_VERTEX_UNIFORM_BLOCKS | GL_MAX_FRAGMENT_UNIFORM_BLOCKS => context::MAX_STAGE_UNIFORM_BLOCKS as GLint,
         GL_MAX_COMBINED_UNIFORM_BLOCKS => super::program::PROG_MAX_BLOCKS as GLint,
         GL_MAX_UNIFORM_BUFFER_BINDINGS => context::MAX_UNIFORM_BUFFER_BINDINGS as GLint,
@@ -3503,11 +3504,12 @@ mod tests {
         assert_eq!(geti1(GL_MAX_COLOR_ATTACHMENTS), targets);
         /* Uniform blocks (flattened into each stage's array behind the
          * default block): twelve a stage, 24 a program, 24 binding points on
-         * every GPU. V3D and PowerVR: one block of ES 3.0's 16384 bytes and
-         * ES 3.0's formula for the combined components, 1536 + 12 * 4096 =
-         * 50688: the V3D reads the whole array through the uniform stream,
-         * the PowerVR reads block members with ld from it in memory
-         * (context.rs, docs/notes/pvr-ubo-memory-load.md). The others: one
+         * every GPU. V3D, PowerVR and GC7000: one block of ES 3.0's 16384
+         * bytes and ES 3.0's formula for the combined components, 1536 +
+         * 12 * 4096 = 50688: the V3D reads the whole array through the
+         * uniform stream, the PowerVR reads block members with ld from it in
+         * memory (context.rs, docs/notes/pvr-ubo-memory-load.md), the GC7000
+         * with load (docs/notes/gc-ubo-const-limit.md). The Mali: one
          * block no larger than a stage's default block (6144 bytes, below
          * ES 3.0's 16384), and the default block's 1536 combined, which the
          * blocks share -- below ES 3.0's formula minimum. */
@@ -3515,8 +3517,11 @@ mod tests {
         assert_eq!(geti1(GL_MAX_FRAGMENT_UNIFORM_BLOCKS), 12);
         assert_eq!(geti1(GL_MAX_COMBINED_UNIFORM_BLOCKS), 24);
         assert_eq!(geti1(GL_MAX_UNIFORM_BUFFER_BINDINGS), 24);
-        let (block, combined) =
-            if cfg!(any(feature = "gpu-v3d", feature = "gpu-powervr")) { (16384, 50688) } else { (6144, 1536) };
+        let (block, combined) = if cfg!(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante")) {
+            (16384, 50688)
+        } else {
+            (6144, 1536)
+        };
         assert_eq!(geti1(GL_MAX_UNIFORM_BLOCK_SIZE), block);
         assert_eq!(geti1(GL_MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS), combined);
         assert_eq!(geti1(GL_MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS), combined);
