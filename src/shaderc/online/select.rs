@@ -5858,9 +5858,12 @@ fn varying_columns(decls: &[ir::IoDecl<'_>], d: &ir::IoDecl<'_>) -> u8 {
         return 1;
     }
     match d.gl_type {
-        0x8b5a => 2,
-        0x8b5b => 3,
-        0x8b5c => 4,
+        /* mat2, mat2x3, mat2x4 */
+        0x8b5a | 0x8b65 | 0x8b66 => 2,
+        /* mat3, mat3x2, mat3x4 */
+        0x8b5b | 0x8b67 | 0x8b68 => 3,
+        /* mat4, mat4x2, mat4x3 */
+        0x8b5c | 0x8b69 | 0x8b6a => 4,
         _ => 1,
     }
 }
@@ -6013,7 +6016,17 @@ mod tests {
     #[test]
     fn a_matrix_attribute_read_through_column_one_alone_is_in_the_program() {
         let _s = store::test_lock();
-        for (gl_type, cols) in [(0x8b5au16, 2u8), (0x8b5b, 3), (0x8b5c, 4)] {
+        for (gl_type, cols) in [
+            (0x8b5au16, 2u8),
+            (0x8b5b, 3),
+            (0x8b5c, 4),
+            (0x8b65, 2),
+            (0x8b66, 2),
+            (0x8b67, 3),
+            (0x8b68, 3),
+            (0x8b69, 4),
+            (0x8b6a, 4),
+        ] {
             let inputs = [
                 io("a_position", ir::IoKind::Attribute, 0),
                 ir::IoDecl { gl_type, components: cols, ..io("a_value", ir::IoKind::Attribute, 1) },
