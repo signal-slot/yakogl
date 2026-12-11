@@ -19,8 +19,7 @@
 #   qw-*          a QualityWarning (the case passes its tolerance with a warning).
 # The 4th column is the commit on main whose host fix changes the family's board verdict
 # (tools/cts/pi4-rerun-set.py reads it to list the images the reTerminal reruns). A family
-# with no commit is not fixed on main: texture.shadow (RC5), the builtin_functions
-# precision programs (they wait for four draw targets, plan #368), the RC8, RC14 and
+# with no commit is not fixed on main: texture.shadow (RC5), the RC8, RC14 and
 # fragment_out RC14 rows, the compile rows of fragment_out.random and the depth-stencil
 # fbo.render rows. Where a family's fixes are several commits, the latest is named.
 #
@@ -37,6 +36,11 @@ ns-allowed-default-fb-no-multisample	dEQP-GLES3.functional.multisample.default_f
 # ---- RC14 / plan #368: MRT, draw-buffer count ----
 RC14-limit-max-draw-buffers	dEQP-GLES3.functional.implementation_limits.max_draw_buffers,dEQP-GLES3.functional.implementation_limits.max_color_attachments,dEQP-GLES3.functional.state_query.integers.max_draw_buffers_*,dEQP-GLES3.functional.state_query.integers.max_color_attachments_*
 RC14-constexpr-max-draw-buffers	dEQP-GLES3.functional.shaders.constant_expressions.other.complex_fragment,dEQP-GLES3.functional.shaders.constant_expressions.other.complex_vertex	failed to compile
+# A four-column matrix output (mat4, mat4x2, mat4x3) takes fragment output locations 0-3
+# and the V3D reports 3 draw buffers: 'link error: fragment output at location 3 ends at 4,
+# beyond the 3 draw buffers' (slice 2026-12-09-reterminal-gles3-186be0e5, RBF.console.txt,
+# measured on the reTerminal). The builtin compile itself is fixed.
+RC14-builtin-precision-mat4-outputs	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*.mat4x3,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*.mat4x3,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x2,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*.mat4x3
 #
 # ---- NotSupported that ES 3.0 allows ----
 ns-allowed-ext-draw-buffers-indexed	dEQP-GLES3.*	GL_EXT_draw_buffers_indexed|GL_KHR_blend_equation_advanced
