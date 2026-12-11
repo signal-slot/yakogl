@@ -1,0 +1,2276 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S1R21: console of the T6 dEQP image, capture 20261211-1523-T6S1R21-879e7e61 (done), redacted
+[   29.883817] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   29.885148] r8169 0002:21:00.0 lan2: Link is Down
+[   29.996479] kvm: exiting hardware virtualization
+[   29.997143] kexec_core: Starting new kernel
+[   30.036582] psci: CPU1 killed (polled 0 ms)
+[   30.064302] psci: CPU2 killed (polled 0 ms)
+[   30.084270] psci: CPU3 killed (polled 0 ms)
+[   30.100618] psci: CPU4 killed (polled 0 ms)
+[   30.116529] psci: CPU5 killed (polled 0 ms)
+[   30.132235] psci: CPU6 killed (polled 0 ms)
+[   30.143988] psci: CPU7 killed (polled 0 ms)
+[   30.145145] Bye!
+T6:A EL2 HCR_EL2 0x000000048800003a -> 0x0000000080000002 SCTLR_EL2 0x0000000030400800 VBAR_EL2 0xffffaf2caa410800 -> 0x00000000104ff000 CNTFRQ_EL0 24000000
+T6:A1 EL1 init done, MMU off
+T6:A2 EL1, MMU off: arming WDT0
+T6:A3 WDT0 arm rc 0 CR 0x00000009 period_ms 22369
+T6:B console up (uart2 through the ns16550 driver)
+yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 600; alive_s 60; proof 0; load 0x10000000
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 600 s of uptime, alive window 60 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004974 -> 0x00004974 0xfec50008 0x000049f4 -> 0x000049f4; HDMI0 pins rc 0: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+t6_deqp: build 750dec0b9
+deqp: case filter 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.*,dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 47 us
+mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_both'..
+mali shaderc table 'IR values': high-water 107 of 4608
+mali shaderc table 'locals': high-water 5 of 512
+mali shaderc table 'NIR instructions': high-water 102 of 1536
+mali shaderc table 'BIR values': high-water 35 of 1536
+mali shaderc table 'FAU words': high-water 31 of 128
+mali shaderc table 'uniform rows': high-water 4 of 256
+mali shaderc table 'IR values': high-water 113 of 4608
+mali shaderc table 'locals': high-water 6 of 512
+mali shaderc table 'BIR values': high-water 37 of 1536
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_fragment'..
+mali shaderc table 'BIR values': high-water 38 of 1536
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_both'..
+mali shaderc table 'IR values': high-water 202 of 4608
+mali shaderc table 'locals': high-water 9 of 512
+mali shaderc table 'NIR instructions': high-water 297 of 1536
+mali shaderc table 'BIR instructions': high-water 70 of 1536
+mali shaderc table 'BIR values': high-water 70 of 1536
+mali shaderc table 'FAU words': high-water 34 of 128
+mali shaderc table 'IR values': high-water 208 of 4608
+mali shaderc table 'locals': high-water 10 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_both'..
+mali shaderc table 'immediates': high-water 7 of 64
+mali shaderc table 'immediates': high-water 8 of 64
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_vertex'..
+mali shaderc table 'FAU words': high-water 38 of 128
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_both'..
+mali shaderc table 'IR values': high-water 312 of 4608
+mali shaderc table 'locals': high-water 17 of 512
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+mali shaderc table 'IR values': high-water 318 of 4608
+mali shaderc table 'locals': high-water 18 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.array_in_struct.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bool_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec2_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_apiyakogl-wdt: nanopc_t6 first feed at 1005 ms
+_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_both'..
+mali shaderc table 'fragment pair nodes': high-water 11 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_both'..
+mali shaderc table 'fragment pair nodes': high-water 24 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bool_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.bvec4_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_both'..
+mali shaderc table 'fragment pair nodes': high-water 60 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bool_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.bvec4_api_int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_array_first_elem_without_brackets.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=627: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=626: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic_struct.sampler2D_samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.both'..
+mali shaderc table 'uniform rows': high-water 7 of 256
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_basic_array.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.both'..
+mali shaderc table 'IR values': high-water 398 of 4608
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3326: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowe
+mali shaderc table 'IR values': high-water 404 of 4608
+mali shaderc table 'NIR instructions': high-water 418 of 1536
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3280: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3279: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.vertex'..
+mali shaderc table 'NIR instructions': high-water 670 of 1536
+mali shaderc table 'BIR instructions': high-water 164 of 1536
+mali shaderc table 'BIR values': high-water 154 of 1536
+mali shaderc table 'FAU words': high-water 87 of 128
+mali shaderc table 'immediates': high-water 10 of 64
+mali shaderc table 'uniform rows': high-water 24 of 256
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.multiple_nested_structs_arrays.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1244: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_both'..
+mali shaderc table 'locals': high-water 19 of 512
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+mali shaderc table 'locals': high-water 20 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.nested_structs_arrays.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=864: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=865: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.struct_in_array.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_both'..
+mali arena 'desc': high-water 1264 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 1024 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_both'..
+mali arena 'code': high-water 1152 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.array_in_struct.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_both'..
+  cube-bind: 0x40003f2000 unit 0 kick 206 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x13806000 - not dumped
+  cube-bind: 0x40003f2000 unit 0 kick 206 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x13806000 - not dumped
+mali arena 'desc': high-water 1520 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_fragment'..
+  cube-bind: 0x40003f2000 unit 0 kick 207 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x13806000 - not dumped
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_vertex'..
+  cube-bind: 0x40003f2000 unit 0 kick 208 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x13806000 - not dumped
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_both'..
+mali arena 'desc': high-water 1648 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_array.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=627: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=626: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_vertex'..
+  cube-bind: 0x40003f2000 unit 1 kick 250 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x13806000 - not dumped
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.basic_struct.sampler2D_samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_basic_array.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3326: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowe
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3280: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3279: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.vertex'..
+mali arena 'code': high-water 1664 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.multiple_nested_structs_arrays.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1244: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.nested_structs_arrays.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=864: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=865: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.by_value.render.struct_in_array.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=812: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=813: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_both'..
+mali shaderc table 'locals': high-water 31 of 512
+mali shaderc table 'locals': high-water 32 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1354: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1349: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=902: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=902: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.unused_uniforms.sampler2D_samplerCube_vertex
+  Pass (Passed)
+
+DONE!
+
+Test run totals:
+  Passed:        246/294 (83.7%)
+  Failed:        48/294 (16.3%)
+  Not supported: 0/294 (0.0%)
+  Warnings:      0/294 (0.0%)
+  Waived:        0/294 (0.0%)
+deqp: done: 246 passed, 48 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 294 cases begun, 294 with a result, 0 without
+osal(mali): kicks 295, completed 295; pages 940 (high-water 1024) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+t6: deqp done: PSCI SYSTEM_RESET at 9769 ms (9 feeds)
+DDR b8ce94f14b cym 25/09/26-15:48.05,fwver: v1.20
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+ch0 ttot16
+LPDDR4X, 2112MHz
+channel[0] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch1 ttot16
+channel[1] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch2 ttot16
+channel[2] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch3 ttot16
+channel[3] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+Manufacturer ID:0x1
+DQS rds:l0,l1, 
+CH0 RX Vref:25.4%, TX Vref:20.8%,20.8%
+DQ rds:l1 l0 l0 h1 l2 l0 h6 h1 , l0 l0 h3 l0 l0 h7 l0 h2 
+
+DQS rds:h1,h1, 
+CH1 RX Vref:26.7%, TX Vref:20.8%,20.8%
+DQ rds:l1 l0 h2 h2 h2 h1 h1 l0 , h2 h1 h3 h6 h5 h1 h3 h4 
+
+DQS rds:h1,h2, 
+CH2 RX Vref:26.3%, TX Vref:18.8%,19.8%
+DQ rds:l1 h3 h4 l0 h1 h4 h1 l0 , h3 l0 h2 l0 l0 l1 h7 h7 
+
+DQS rds:h1,l0, 
+CH3 RX Vref:25.8%, TX Vref:19.8%,19.8%
+DQ rds:h2 h2 l0 h1 h5 h2 l0 h3 , l0 l0 h5 h4 h6 h1 h7 h5 
+
+stride=0x2, ddr_config=0x4
+hash ch_mask0-1 0x20 0x40, bank_mask0-3 0xa00 0x1400 0x2800 0x0, rank_mask0 0x401000
+change to F1: 528MHz
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+change to F2: 1068MHz
+ch0 ttot12
+ch1 ttot12
+ch2 ttot12
+ch3 ttot12
+change to F3: 1560MHz
+ch0 ttot14
+ch1 ttot14
+ch2 ttot14
+ch3 ttot14
+change to F0: 2112MHz
+ch0 ttot18
+ch1 ttot18
+ch2 ttot16
+ch3 ttot16
+out
+
+U-Boot SPL 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+Trying to boot from MMC2
+## Checking hash(es) for config config-8 ... OK
+## Checking hash(es) for Image atf-1 ... sha256+ OK
+## Checking hash(es) for Image u-boot ... sha256+ OK
+## Checking hash(es) for Image fdt-8 ... sha256+ OK
+## Checking hash(es) for Image atf-2 ... sha256+ OK
+## Checking hash(es) for Image atf-3 ... sha256+ OK
+INFO:    Preloader serial: 2
+NOTICE:  BL31: v2.3():v2.3-868-g040d2de11:derrick.huang, fwver: v1.48
+NOTICE:  BL31: Built : 15:02:44, Dec 19 2024
+INFO:    spec: 0x1
+INFO:    code: 0x88
+INFO:    ext 32k is not valid
+INFO:    ddr: stride-en 4CH
+INFO:    GICv3 without legacy support detected.
+INFO:    ARM GICv3 driver initialized in EL3
+INFO:    valid_cpu_msk=0xff bcore0_rst = 0x0, bcore1_rst = 0x0
+INFO:    l3 cache partition cfg-0
+INFO:    system boots from cpu-hwid-0
+INFO:    disable memory repair
+INFO:    idle_st=0x21fff, pd_st=0x11fff9, repair_st=0xfff70001
+INFO:    dfs DDR fsp_params[0].freq_mhz= 2112MHz
+INFO:    dfs DDR fsp_params[1].freq_mhz= 528MHz
+INFO:    dfs DDR fsp_params[2].freq_mhz= 1068MHz
+INFO:    dfs DDR fsp_params[3].freq_mhz= 1560MHz
+INFO:    BL31: Initialising Exception Handling Framework
+INFO:    BL31: Initializing runtime services
+WARNING: No OPTEE provided by BL2 boot loader, Booting device without OPTEE initialization. SMC`s destined for OPTEE will return SMC_UNK
+ERROR:   Error initializing runtime service opteed_fast
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x800000
+INFO:    SPSR = 0x3c9
+
+
+U-Boot 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+DRAM:  8 GiB
+PMIC:  RK806 (on=0x40, off=0x00)
+Core:  844 devices, 35 uclasses, devicetree: separate
+MMC:   <userhost>: 1, <userhost>: 0
+Loading Environment from nowhere... OK
+In:    <userhost>
+Out:   <userhost>
+Err:   <userhost>
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+Net:   No ethernet found.
+[2KHit any key to stop autoboot: 1[2KHit any key to stop autoboot: 0
+Scanning for bootflows in all bootdevs
+Seq  Method       State   Uclass    Part  Name                      Filename
+---  -----------  ------  --------  ----  ------------------------  ----------------
+Scanning bootdev '<userhost>':
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+pcie_dw_rockchip <userhost>: PCIe-0 Link Fail
+pcie_dw_rockchip <userhost>: PCIe-3 Link Fail
+Scanning bootdev '<userhost>':
+  0  script       ready   mmc          1  <userhost> /boot/boot.scr
+** Booting bootflow '<userhost>' with script
+Boot script loaded from mmc 0:1
+282 bytes read in 11 ms (24.4 KiB/s)
+24011640 bytes read in 151 ms (151.7 MiB/s)
+36063744 bytes read in 216 ms (159.2 MiB/s)
+192747 bytes read in 68 ms (2.7 MiB/s)
+Working FDT set to 12000000
+Trying kaslrseed command... Info: Unknown command can be safely ignored since kaslrseed does not apply to all boards.
+Unknown command 'kaslrseed' - try 'help'
+## Loading init Ramdisk from Legacy Image at 12180000 ...
+   Image Name:   uInitrd
+   Image Type:   AArch64 Linux RAMDisk Image (gzip compressed)
+   Data Size:    24011576 Bytes = 22.9 MiB
+   Load Address: 00000000
+   Entry Point:  00000000
+   Verifying Checksum ... OK
+## Flattened Device Tree blob at 12000000
+   Booting using the fdt blob at 0x12000000
+Working FDT set to 12000000
+   Loading Ramdisk to eb4de000, end ecbc4338 ... OK
+   Loading Device Tree to 00000000eb446000, end 00000000eb4ddfff ... OK
+Working FDT set to eb446000
+[image_setup_libfdt] called
+[image_setup_libfdt] calling fdt_fixup_ethernet
+[fdt_fixup_ethernet] called
+[fdt_fixup_ethernet] alias #0: name='gpio0', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #1: name='gpio1', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #2: name='gpio2', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #3: name='gpio3', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #4: name='gpio4', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #5: name='i2c0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #6: name='i2c1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #7: name='i2c2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #8: name='i2c3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #9: name='i2c4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #10: name='i2c5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #11: name='i2c6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #12: name='i2c7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #13: name='i2c8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #14: name='serial0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #15: name='serial1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #16: name='serial2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #17: name='serial3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #18: name='serial4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #19: name='serial5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #20: name='serial6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #21: name='serial7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #22: name='serial8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #23: name='serial9', path='/<userhost>'
+[fdt_fixup_ethernet] alias #24: name='spi0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #25: name='spi1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #26: name='spi2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #27: name='spi3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #28: name='spi4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #29: name='mmc0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #30: name='mmc1', path='/<userhost>'
+[fdt_fixup_ethernet] SUMMARY: aliases found=31, attempted=0, skipped=0, patched=0
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.18.55-current-rockchip64 (<userhost>) (aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT Sat Oct  3 10:39:03 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: FriendlyElec NanoPC-T6
+[    0.000000] efi: UEFI not found.
+[    0.000000] Reserved memory: created DMA memory pool at 0x00000000e1440000, size 160 MiB
+[    0.000000] OF: reserved mem: initialized node hdmi-receiver-cma, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000e1440000..0x00000000eb43ffff (163840 KiB) nomap non-reusable hdmi-receiver-cma
+[    0.000000] OF: reserved mem: 0x000000000010f000..0x000000000010f0ff (0 KiB) nomap non-reusable <userhost>
+[    0.000000] NUMA: Faking a node at [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x2fef4d400-0x2fef4fbbf]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000000200000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000002ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000000200000-0x00000000e143ffff]
+[    0.000000]   node   0: [mem 0x00000000e1440000-0x00000000eb43ffff]
+[    0.000000]   node   0: [mem 0x00000000eb440000-0x00000000efffffff]
+[    0.000000]   node   0: [mem 0x0000000100000000-0x00000001ffffffff]
+[    0.000000]   node   0: [mem 0x00000002f0000000-0x00000002ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] On node 0, zone DMA: 512 pages in unavailable ranges
+[    0.000000] cma: Reserved 256 MiB at 0x00000000d1400000
+[    0.000000] crashkernel reserved: 0x0000000010000000 - 0x0000000020000000 (256 MB)
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.2
+[    0.000000] percpu: Embedded 34 pages/cpu s100824 r8192 d30248 u139264
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GICv3 CPU interface
+[    0.000000] CPU features: detected: Virtualization Host Extensions
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: Broken broadcast TLBI completion
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: root=UUID=<uuid> rootwait rootfstype=ext4 splash=verbose console=ttyS2,1500000 console=tty1 consoleblank=0 loglevel=7 ubootpart=<uuid> usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u cma=256M crashkernel=<userhost> nanopi6_model=t6 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory
+[    0.000000] Unknown kernel command line parameters "splash=verbose ubootpart=<uuid> nanopi6_model=t6 cgroup_enable=memory cgroup_memory=1", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000cd400000-0x00000000d1400000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2096640
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] ftrace: allocating 56110 entries in 220 pages
+[    0.000000] ftrace: allocated 220 pages with 5 groups
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Rude variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Rude: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Trace: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GIC: enabling workaround for GICv3: non-coherent attribute
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 480 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] GICv3: MBI range [424:479]
+[    0.000000] GICv3: Using MBI frame 0x00000000fe610000
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[    0.000000] ITS [mem 0xfe640000-0xfe65ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100220000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100230000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] ITS [mem 0xfe660000-0xfe67ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100250000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100260000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] GICv3: using LPI property table @0x0000000100270000
+[    0.000000] GIC: using cache flushing for LPI property table
+[    0.000000] GICv3: CPU0: using allocated LPI pending table @0x0000000100280000
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-0[0] { /cpus/<userhost>[0] /cpus/<userhost>[1] /cpus/<userhost>[2] /cpus/<userhost>[3] }
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-1[1] { /cpus/<userhost>[4] /cpus/<userhost>[5] /cpus/<userhost>[6] /cpus/<userhost>[7] }
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000000] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.001201] Console: colour dummy device 80x25
+[    0.001213] printk: legacy console [tty1] enabled
+[    0.002157] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+[    0.002185] pid_max: default: 32768 minimum: 301
+[    0.002301] LSM: initializing lsm=capability,yama,apparmor
+[    0.002370] Yama: becoming mindful.
+[    0.002598] AppArmor: AppArmor initialized
+[    0.002692] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.002728] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.005420] rcu: Hierarchical SRCU implementation.
+[    0.005438] rcu: 	Max phase no-delay instances is 1000.
+[    0.005703] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.006511] EFI services will not be available.
+[    0.006899] smp: Bringing up secondary CPUs ...
+[    0.007485] Detected VIPT I-cache on CPU1
+[    0.007709] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[    0.007722] GICv3: CPU1: using allocated LPI pending table @0x0000000100290000
+[    0.007765] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[    0.008441] Detected VIPT I-cache on CPU2
+[    0.008656] GICv3: CPU2: found redistributor 200 region 0:0x00000000fe6c0000
+[    0.008668] GICv3: CPU2: using allocated LPI pending table @0x00000001002a0000
+[    0.008705] CPU2: Booted secondary processor 0x0000000200 [0x412fd050]
+[    0.009322] Detected VIPT I-cache on CPU3
+[    0.009538] GICv3: CPU3: found redistributor 300 region 0:0x00000000fe6e0000
+[    0.009550] GICv3: CPU3: using allocated LPI pending table @0x00000001002b0000
+[    0.009585] CPU3: Booted secondary processor 0x0000000300 [0x412fd050]
+[    0.010205] CPU features: detected: Spectre-v4
+[    0.010211] CPU features: detected: Spectre-BHB
+[    0.010216] CPU features: detected: SSBS not fully self-synchronizing
+[    0.010218] Detected PIPT I-cache on CPU4
+[    0.010329] GICv3: CPU4: found redistributor 400 region 0:0x00000000fe700000
+[    0.010337] GICv3: CPU4: using allocated LPI pending table @0x00000001002c0000
+[    0.010361] CPU4: Booted secondary processor 0x0000000400 [0x414fd0b0]
+[    0.010945] Detected PIPT I-cache on CPU5
+[    0.011064] GICv3: CPU5: found redistributor 500 region 0:0x00000000fe720000
+[    0.011073] GICv3: CPU5: using allocated LPI pending table @0x00000001002d0000
+[    0.011097] CPU5: Booted secondary processor 0x0000000500 [0x414fd0b0]
+[    0.011674] Detected PIPT I-cache on CPU6
+[    0.011790] GICv3: CPU6: found redistributor 600 region 0:0x00000000fe740000
+[    0.011799] GICv3: CPU6: using allocated LPI pending table @0x00000001002e0000
+[    0.011823] CPU6: Booted secondary processor 0x0000000600 [0x414fd0b0]
+[    0.012588] Detected PIPT I-cache on CPU7
+[    0.012705] GICv3: CPU7: found redistributor 700 region 0:0x00000000fe760000
+[    0.012714] GICv3: CPU7: using allocated LPI pending table @0x00000001002f0000
+[    0.012738] CPU7: Booted secondary processor 0x0000000700 [0x414fd0b0]
+[    0.012812] smp: Brought up 1 node, 8 CPUs
+[    0.013085] SMP: Total of 8 processors activated.
+[    0.013096] CPU: All CPU(s) started at EL2
+[    0.013108] CPU features: detected: 32-bit EL0 Support
+[    0.013120] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.013137] CPU features: detected: Common not Private translations
+[    0.013150] CPU features: detected: CRC32 instructions
+[    0.013166] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.013179] CPU features: detected: LSE atomic instructions
+[    0.013191] CPU features: detected: Privileged Access Never
+[    0.013203] CPU features: detected: PMUv3
+[    0.013214] CPU features: detected: RAS Extension Support
+[    0.013230] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.013301] alternatives: applying system-wide alternatives
+[    0.016166] CPU features: detected: Hardware dirty bit manag PCI: CLS 0 bytes, default 64
+[    0.180102] Trying to unpack rootfs image as initramfs...
+[    0.181744] kvm [1]: nv: 568 coarse grained trap handlers
+[    0.181934] kvm [1]: IPA Size Limit: 40 bits
+[    0.181951] kvm [1]: GICv3: no GICV resource entry
+[    0.181957] kvm [1]: disabling GICv2 emulation
+[    0.181982] kvm [1]: GIC system register CPU interface enabled
+[    0.181997] kvm [1]: vgic interrupt IRQ18
+[    0.182023] kvm [1]: VHE mode initialized successfullySCSI generic (bsg) driver version 0.4 loaded (major 245)
+[    0.216744] io scheduler mq-deadline registered
+[    0.216756] io scheduler kyber registered
+[    0.216787] io scheduler bfq registered
+[    0.959887] Freeing initrd memory: 23448K
+[    0.962889] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.966187] dma-pl330 fea10000.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.966201] dma-pl330 fea10000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.967143] dma-pl330 fea30000.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.967159] dma-pl330 fea30000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.967939] dma-pl330 fed10000.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.967950] dma-pl330 fed10000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.969587] Serial: 8250/16550 driver, 8 ports, IRQ sharing disabled
+[    0.971135] printk: legacy console [ttyS2] disabled
+[    0.971285] feb50000.serial: ttyS2 at MMIO 0xfeb50000 (irq = 41, base_baud = 1500000) is a 16550A
+[    0.971341] printk: legacy console [ttyS2] enabled
+[    1.126557] Serial: AMBA driver
+[    1.127295] arm-smmu-v3 fc900000.iommu: ias 48-bit, oas 48-bit (features 0x001c1eaf)
+[    1.128307] arm-smmu-v3 fc900000.iommu: allocated 65536 entries for cmdq
+[    1.129286] arm-smmu-v3 fc900000.iommu: allocated 32768 entries for evtq
+m fdba8000.video-codec: Adding to iommu group 3
+[    1.139341] platform fdbac000.video-codec: Adding to iommu group 4
+[    1.140321] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.141179] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.142292] platform fdd90000.vop: Adding to iommu group 5
+[    1.143608] platform fdc70000.video-codec: Adding to iommu group 6
+[    1.148485] loop: module loaded
+[    1.149523] Key type psk registered
+[    1.151807] /<userhost>/<userhost>: Fixed dependency cycle(s) with /<userhost>/<userhost>/regulators/dcdc-reg7
+[    1.152706] /<userhost>/<userhost>: Fixed dependency cycle(s) with /<userhost>/<userhost>/dvs3-null-pins
+[    1.153511] /<userhost>/<userhost>: Fixed dependency cycle(s) with /<userhost>/<userhost>/dvs2-null-pins
+[    1.154313] /<userhost>/<userhost>: Fixed dependency cycle(s) with /<userhost>/<userhost>/dvs1-null-pins
+[    1.156782] thunder_xcv, ver 1.0
+[    1.157085] thunder_bgx, ver 1.0
+[    1.157386] nicpf, ver 1.0
+[    1.161246] usbcore: registered new interface driver usb-storage
+[    1.161913] usbcore: registered new device driver onboard-usb-dev
+[    1.162746] ehci-platform fc880000.usb: EHCI Host Controller
+[    1.162760] ohci-platform fc8c0000.usb: Generic Platform OHCI controller
+[    1.163254] ehci-platform fc880000.usb: new USB bus registered, assigned bus number 1
+[    1.163273] ohci-platform fc8c0000.usb: new USB bus registered, assigned bus number 2
+[    1.163905] ehci-platform fc880000.usb: irq 53, io mem 0xfc880000
+[    1.164502] mousedev: PS/2 mouse device common for all mice
+[    1.164638] ohci-platform fc8c0000.usb: irq 54, io mem 0xfc8c0000
+[    1.164678] i2c_dev: i2c /dev entries driver
+[    1.165728] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    1.169174] /<userhost>/<userhost>/connector: Fixed dependency cycle(s) with /<userhost>
+[    1.169961] /<userhost>/<userhost>/connector: Fixed dependency cycle(s) with /<userhost>
+[    1.171199] /<userhost>: Fixed dependency cycle(s) with /<userhost>/<userhost>
+[    1.171888] /<userhost>/<userhost>: Fixed dependency cycle(s) with /<userhost>
+ce driver
+[    1.176435] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    1.176901] sdhci: Copyright(c) Pierre Ossman
+[    1.176908] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    1.176924] Synopsys Designware Multimedia Card Interface Driver
+[    1.177634] usb usb1: Product: EHCI Host Controller
+[    1.178312] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.178648] usb usb1: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    1.180385] arm-scmi arm-scmi.0.auto: Using scmi_smc_transport
+[    1.180720] usb usb1: SerialNumber <serial>
+[    1.180727] arm-scmi arm-scmi.0.auto: SCMI max-rx-timeout: 30ms / max-msg-size: 104bytes / max-msg: 20
+[    1.181636] hub 1-0:1.0: USB hub found
+[    1.181712] scmi_protocol scmi_dev.1: Enabled polling mode TX channel - prot_id:16
+[    1.182468] hub 1-0:1.0: 1 port detected
+[    1.182931] arm-scmi arm-scmi.0.auto: SCMI Notifications - Core Enabled.
+[    1.184414] arm-scmi arm-scmi.0.auto: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
+[ stered new interface driver usbhid
+[    1.188528] usbhid: USB HID core driver
+[    1.189610] rockchip-dfi fe060000.dfi: dfi initialized, dram type: 0x8, channels: 4
+[    1.191979] hw perfevents: enabled with armv8_cortex_a55 PMU driver, 7 (0,8000003f) counters available
+[    1.193620] hw perfevents: enabled with armv8_cortex_a76 PMU driver, 7 (0,8000003f) counters available
+[    1.195958] NET: Registered PF_INET6 protocol family
+ br_netfilter if you need this.
+[    1.199923] Key type dns_resolver registered
+[    1.204297] registered taskstats version 1
+[    1.204906] Loading compiled-in X.509 certificates
+[    1.210196] zswap: loaded using pool zstd
+[    1.210700] Demotion targets for Node 0: null
+[    1.211147] Key type .fscrypt registered
+[    1.211427] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
+[    1.211493] Key type fscrypt-provisioning registered
+[    1.211646] Key type encrypted registered
+[    1.212900] AppArmor: AppArmor sha256 policy hashing enabled
+[    1.227040] usb usb2: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    1.227802] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    1.228448] usb usb2: Product: Generic Platform OHCI controller
+[    1.228977] usb usb2: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    1.229612] usb usb2: SerialNumber <serial>
+[    1.230529] hub 2-0:1.0: USB hub found
+[    1.230956] hub 2-0:1.0: 1 port detected
+[    1.232518] rockchip-dw-pcie a40c00000.pcie: host bridge /<userhost> ranges:
+[    1.233174] rockchip-dw-pcie a40c00000.pcie:       IO 0x00f3100000..0x00f31fffff -> 0x00f3100000
+[    1.233949] rockchip-dw-pcie a40c00000.pcie:      MEM 0x00f3200000..0x00f3ffffff -> 0x00f3200000
+[    1.234720] rockchip-dw-pcie a40c00000.pcie:      MEM 0x09c0000000..0x09ffffffff -> 0x09c0000000
+[    1.235612] rockchip-dw-pcie a40c00000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    1.311584] sdhci-dwcmshc fe2e0000.mmc: Can't reduce the clock below 52MHz in HS200/HS400 mode
+[    1.312757] mmc0: new HS400 Enhanced strobe MMC card at address 0001
+[    1.313792] mmcblk0: mmc0:0001 A3A561 57.6 GiB
+[    1.317719]  mmcblk0: p1
+[    1.318298] mmcblk0boot0: mmc0:0001 A3A561 4.00 MiB
+[    1.319870] mmcblk0boot1: mmc0:0001 A3A561 4.00 MiB
+[    1.321377] mmcblk0rpmb: mmc0:0001 A3A561 16.0 MiB, chardev (242:0)
+[    2.298863] rockchip-dw-pcie a40c00000.pcie: Phy link never came up
+[    2.299695] rockchip-dw-pcie a40c00000.pcie: PCI host bridge to bus 0003:30
+[    2.300312] pci_bus 0003:30: root bus resource [bus 30-3f]
+[    2.300796] pci_bus 0003:30: root bus resource [io  0x0000-0xfffff] (bus address [0xf3100000-0xf31fffff])
+[    2.301634] pci_bus 0003:30: root bus resource [mem 0xf3200000-0xf3ffffff]
+[    2.302237] pci_bus 0003:30: root bus resource [mem 0x9c0000000-0x9ffffffff]
+[    2.302886] pci 0003:30:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.303539] pci 0003:30:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.304083] pci 0003:30:00.0: PCI bridge to [bus 01-ff]
+[    2.304545] pci 0003:30:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.305081] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.305679] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.306392] pci 0003:30:00.0: supports D1 D2
+[    2.306775] pci 0003:30:00.0: PME# supported from D0 D1 D3hot
+[    2.307862] pci 0003:30:00.0: Adding to iommu group 7
+[    2.313953] pci 0003:30:00.0: Primary bus is hard wired to 0
+[    2.314456] pci 0003:30:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.315370] pci_bus 0003:31: busn_res: [bus 31-3f] end is updated to 31
+[    2.315963] pci 0003:30:00.0: ROM [mem 0xf3200000-0xf320ffff pref]: assigned
+[    2.316584] pci 0003:30:00.0: PCI bridge to [bus 31]
+[    2.317024] pci_bus 0003:30: resource 4 [io  0x0000-0xfffff]
+[    2.317523] pci_bus 0003:30: resource 5 [mem 0xf3200000-0xf3ffffff]
+[    2.318073] pci_bus 0003:30: resource 6 [mem 0x9c0000000-0x9ffffffff]
+[    2.320115] pcieport 0003:30:00.0: PME: Signaling with IRQ 74
+[    2.320961] pcieport 0003:30:00.0: AER: enabled with IRQ 75
+[    2.321828] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.322883] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.323879] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.324874] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.325866] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.358857] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.359351] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 3
+[    2.360106] xhci-hcd xhci-hcd.1.auto: hcc params 0x0220fe64 hci version 0x110 quirks 0x0000808002000010
+[    2.360950] xhci-hcd xhci-hcd.1.auto: irq 77, io mem 0xfc400000
+[    2.361543] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.362030] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 4
+[    2.362703] xhci-hcd xhci-hcd.1.auto: Host supports USB 3.0 SuperSpeed
+[    2.363365] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.364092] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.364725] usb usb3: Product: xHCI Host Controller
+[    2.365153] usb usb3: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.365778] usb usb3: SerialNumber <serial>
+[    2.366525] hub 3-0:1.0: USB hub found
+[    2.366881] hub 3-0:1.0: 1 port detected
+[    2.367362] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+[    2.368111] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    2.368836] usb usb4: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.369469] usb usb4: Product: xHCI Host Controller
+[    2.369898] usb usb4: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.370522] usb usb4: SerialNumber <serial>
+[    2.371230] hub 4-0:1.0: USB hub found
+[    2.371571] hub 4-0:1.0: 1 port detected
+[    2.374139] fan53555-regulator 2-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.374677] fan53555-regulator 0-0043: FAN53555 Option[10] Rev[1] Detected!
+[    2.374865] ehci-platform fc800000.usb: EHCI Host Controller
+[    2.374938] ohci-platform fc840000.usb: Generic Platform OHCI controller
+[    2.374951] ohci-platform fc840000.usb: new USB bus registered, assigned bus number 5
+[    2.375014] ohci-platform fc840000.usb: irq 80, io mem 0xfc840000
+[    2.375323] fan53555-regulator 0-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.378303] ehci-platform fc800000.usb: new USB bus registered, assigned bus number 6
+[    2.379064] ehci-platform fc800000.usb: irq 78, io mem 0xfc800000
+[    2.379463] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    2.383368] platform fdab0000.npu: Adding to iommu group 8
+[    2.384549] platform fdac0000.npu: Adding to iommu group 9
+[    2.385641] platform fdad0000.npu: Adding to iommu group 10
+[    2.387550] platform fdc38100.video-codec: Adding to iommu group 11
+[    2.388982] platform fdc40100.video-codec: Adding to iommu group 12
+[    2.390749] ehci-platform fc800000.usb: USB 2.0 started, EHCI 1.00
+[    2.391379] usb usb6: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.392106] usb usb6: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.392740] usb usb6: Product: EHCI Host Controller
+[    2.393168] usb usb6: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    2.393793] usb usb6: SerialNumber <serial>
+[    2.394552] hub 6-0:1.0: USB hub found
+[    2.394905] hub 6-0:1.0: 1 port detected
+[    2.400249] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier spi2.0 for /<userhost>/power-controller/<userhost>
+[    2.414839] of_cfs_init
+[    2.415091] of_cfs_init: OK
+[    2.418570] rockchip-dw-pcie a41000000.pcie: host bridge /<userhost> ranges:
+[    2.419271] rockchip-dw-pcie a41000000.pcie:       IO 0x00f4100000..0x00f41fffff -> 0x00f4100000
+[    2.420044] rockchip-dw-pcie a41000000.pcie:      MEM 0x00f4200000..0x00f4ffffff -> 0x00f4200000
+[    2.420813] rockchip-dw-pcie a41000000.pcie:      MEM 0x0a00000000..0x0a3fffffff -> 0x0a00000000
+[    2.421701] rockchip-dw-pcie a41000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.425472] clk: Disabling unused clocks
+[    2.426459] PM: genpd: Disabling unused power domains
+[    2.435076] usb usb5: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    2.435837] usb usb5: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.436486] usb usb5: Product: Generic Platform OHCI controller
+[    2.437017] usb usb5: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    2.437654] usb usb5: SerialNumber <serial>
+[    2.439096] hub 5-0:1.0: USB hub found
+[    2.439504] hub 5-0:1.0: 1 port detected
+[    2.443700] Freeing unused kernel memory: 2816K
+[    2.444391] Run /init as init process
+[    2.626744] rockchip-dw-pcie a41000000.pcie: PCIe Gen.2 x1 link up
+[    2.627363] rockchip-dw-pcie a41000000.pcie: PCI host bridge to bus 0004:40
+[    2.627974] pci_bus 0004:40: root bus resource [bus 40-4f]
+[    2.628455] pci_bus 0004:40: root bus resource [io  0x100000-0x1fffff] (bus address [0xf4100000-0xf41fffff])
+[    2.629311] pci_bus 0004:40: root bus resource [mem 0xf4200000-0xf4ffffff]
+[    2.629912] pci_bus 0004:40: root bus resource [mem 0xa00000000-0xa3fffffff]
+[    2.630543] pci 0004:40:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.631247] pci 0004:40:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.631790] pci 0004:40:00.0: PCI bridge to [bus 01-ff]
+[    2.632251] pci 0004:40:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.632785] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.633382] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.634088] pci 0004:40:00.0: supports D1 D2
+[    2.634463] pci 0004:40:00.0: PME# supported from D0 D1 D3hot
+[    2.635583] pci 0004:40:00.0: Adding to iommu group 13
+[    2.655935] pci 0004:40:00.0: Primary bus is hard wired to 0
+[    2.656471] pci 0004:40:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.657331] pci 0004:41:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.658107] pci 0004:41:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.658585] pci 0004:41:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.659176] pci 0004:41:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.660075] pci 0004:41:00.0: supports D1 D2
+[    2.660456] pci 0004:41:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.661716] pci 0004:41:00.0: Adding to iommu group 13
+[    2.667188] input: adc-keys-0 as /devices/platform/adc-keys-0/input/input0
+[    2.667702] pci 0004:41:00.0: ASPM: default states L0s L1
+[    2.668318] pci_bus 0004:41: busn_res: [bus 41-4f] end is updated to 41
+[    2.668926] pci 0004:40:00.0: bridge window [mem 0xf4200000-0xf42fffff]: assigned
+[    2.669589] pci 0004:40:00.0: ROM [mem 0xf4300000-0xf430ffff pref]: assigned
+[    2.670218] pci 0004:40:00.0: bridge window [io  0x100000-0x100fff]: assigned
+[    2.670881] pci 0004:41:00.0: BAR 2 [mem 0xf4200000-0xf420ffff 64bit]: assigned
+[    2.671558] pci 0004:41:00.0: BAR 4 [mem 0xf4210000-0xf4213fff 64bit]: assigned
+[    2.672248] pci 0004:41:00.0: BAR 0 [io  0x100000-0x1000ff]: assigned
+[    2.672832] pci 0004:40:00.0: PCI bridge to [bus 41]
+[    2.673279] pci 0004:40:00.0:   bridge window [io  0x100000-0x100fff]
+[    2.673855] pci 0004:40:00.0:   bridge window [mem 0xf4200000-0xf42fffff]
+[    2.674469] pci_bus 0004:40: resource 4 [io  0x100000-0x1fffff]
+[    2.675020] pci_bus 0004:40: resource 5 [mem 0xf4200000-0xf4ffffff]
+[    2.675790] pci_bus 0004:40: resource 6 [mem 0xa00000000-0xa3fffffff]
+[    2.676381] pci_bus 0004:41: resource 0 [io  0x100000-0x100fff]
+[    2.676909] pci_bus 0004:41: resource 1 [mem 0xf4200000-0xf42fffff]
+[    2.684580] pcieport 0004:40:00.0: PME: Signaling with IRQ 113
+[    2.685221] pcieport 0004:40:00.0: AER: enabled with IRQ 114
+[    2.686214] r8169 0004:41:00.0: enabling device (0000 -> 0003)
+[    2.699481] r8169 0004:41:00.0: can't read MAC address, setting random one
+[    2.709071] r8169 0004:41:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 115
+[    2.709759] r8169 0004:41:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    2.711296] rockchip-dw-pcie a40800000.pcie: host bridge /<userhost> ranges:
+[    2.711980] rockchip-dw-pcie a40800000.pcie:       IO 0x00f2100000..0x00f21fffff -> 0x00f2100000
+[    2.712764] rockchip-dw-pcie a40800000.pcie:      MEM 0x00f2200000..0x00f2ffffff -> 0x00f2200000
+[    2.713544] rockchip-dw-pcie a40800000.pcie:      MEM 0x0980000000..0x09bfffffff -> 0x0980000000
+[    2.714448] rockchip-dw-pcie a40800000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.715663] spi-nor spi5.0: unrecognized JEDEC id bytes: ff ff ff ff ff ff
+[    2.772910] rtc-hym8563 6-0051: registered as rtc0
+[    2.774386] rtc-hym8563 6-0051: setting system clock to 2026-12-11T15:24:19 UTC (1797002659)
+[    2.810138] r8169 0004:41:00.0 lan1: renamed from eth0
+[    2.898839] raid6: neonx8   gen()  3446 MB/s
+[    2.914824] rockchip-dw-pcie a40800000.pcie: PCIe Gen.2 x1 link up
+[    2.915497] rockchip-dw-pcie a40800000.pcie: PCI host bridge to bus 0002:20
+[    2.916118] pci_bus 0002:20: root bus resource [bus 20-2f]
+[    2.916607] pci_bus 0002:20: root bus resource [io  0x200000-0x2fffff] (bus address [0xf2100000-0xf21fffff])
+[    2.917472] pci_bus 0002:20: root bus resource [mem 0xf2200000-0xf2ffffff]
+[    2.918080] pci_bus 0002:20: root bus resource [mem 0x980000000-0x9bfffffff]
+[    2.918725] pci 0002:20:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.919398] pci 0002:20:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.919945] pci 0002:20:00.0: PCI bridge to [bus 01-ff]
+[    2.920412] pci 0002:20:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.920951] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.921553] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.922272] pci 0002:20:00.0: supports D1 D2
+[    2.922652] pci 0002:20:00.0: PME# supported from D0 D1 D3hot
+[    2.966878] raid6: neonx4   gen()  3394 MB/s
+[    2.967073] pci 0002:20:00.0: Adding to iommu group 14
+[    3.035038] raid6: neonx2   gen()  6223 MB/s
+[    3.049209] pci 0002:20:00.0: Primary bus is hard wired to 0
+[    3.049730] pci 0002:20:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    3.050606] pci 0002:21:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    3.051391] pci 0002:21:00.0: BAR 0 [io  0x0000-0x00ff]
+[    3.051869] pci 0002:21:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    3.052446] pci 0002:21:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    3.053343] pci 0002:21:00.0: supports D1 D2
+[    3.053722] pci 0002:21:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    3.103052] raid6: neonx1   gen()  7699 MB/s
+[    3.103411] pci 0002:21:00.0: Adding to iommu group 14
+[    3.110968] pci 0002:21:00.0: ASPM: default states L0s L1
+[    3.111514] pci_bus 0002:21: busn_res: [bus 21-2f] end is updated to 21
+[    3.112145] pci 0002:20:00.0: bridge window [mem 0xf2200000-0xf22fffff]: assigned
+[    3.112829] pci 0002:20:00.0: ROM [mem 0xf2300000-0xf230ffff pref]: assigned
+[    3.113471] pci 0002:20:00.0: bridge window [io  0x200000-0x200fff]: assigned
+[    3.114125] pci 0002:21:00.0: BAR 2 [mem 0xf2200000-0xf220ffff 64bit]: assigned
+[    3.114846] pci 0002:21:00.0: BAR 4 [mem 0xf2210000-0xf2213fff 64bit]: assigned
+[    3.115546] pci 0002:21:00.0: BAR 0 [io  0x200000-0x2000ff]: assigned
+[    3.116144] pci 0002:20:00.0: PCI bridge to [bus 21]
+[    3.116601] pci 0002:20:00.0:   bridge window [io  0x200000-0x200fff]
+[    3.117188] pci 0002:20:00.0:   bridge window [mem 0xf2200000-0xf22fffff]
+[    3.117809] pci_bus 0002:20: resource 4 [io  0x200000-0x2fffff]
+[    3.118348] pci_bus 0002:20: resource 5 [mem 0xf2200000-0xf2ffffff]
+[    3.118941] pci_bus 0002:20: resource 6 [mem 0x980000000-0x9bfffffff]
+[    3.119528] pci_bus 0002:21: resource 0 [io  0x200000-0x200fff]
+[    3.120062] pci_bus 0002:21: resource 1 [mem 0xf2200000-0xf22fffff]
+[    3.123076] pcieport 0002:20:00.0: PME: Signaling with IRQ 128
+[    3.124154] pcieport 0002:20:00.0: AER: enabled with IRQ 129
+[    3.125253] r8169 0002:21:00.0: enabling device (0000 -> 0003)
+[    3.139510] r8169 0002:21:00.0: can't read MAC address, setting random one
+[    3.150971] r8169 0002:21:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 130
+[    3.151648] r8169 0002:21:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    3.152214] r8169 0002:21:00.0 lan2: renamed from eth0
+[    3.153828] dwmmc_rockchip fe2c0000.mmc: IDMAC supports 32-bit address mode.
+[    3.154479] dwmmc_rockchip fe2c0000.mmc: Using internal DMA controller.
+[    3.155091] dwmmc_rockchip fe2c0000.mmc: Version ID is 270a
+[    3.155390] rockchip-drm display-subsystem: bound fdd90000.vop (ops 0xffffdc963f5bfd10)
+[    3.155608] dwmmc_rockchip fe2c0000.mmc: DW MMC controller at irq 131,32 bit host data width,256 deep fifo
+[    3.157114] dwhdmiqp-rockchip fde80000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    3.157989] dwmmc_rockchip fe2c0000.mmc: Got CD GPIO
+[    3.158023] rockchip-drm display-subsystem: bound fde80000.hdmi (ops 0xffffdc963f5c83e8)
+[    3.159916] dwhdmiqp-rockchip fdea0000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    3.160768] rockchip-drm display-subsystem: bound fdea0000.hdmi (ops 0xffffdc963f5c83e8)
+[    3.162133] [drm] Initialized rockchip 1.0.0 for display-subsystem on minor 0
+[    3.170802] raid6: int64x8  gen()  4977 MB/s
+[    3.170827] mmc_host mmc1: Bus speed (slot 0) = 400000Hz (slot req 400000Hz, actual 400000HZ div = 0)
+[    3.238939] raid6: int64x4  gen()  5412 MB/s
+[    3.306870] raid6: int64x2  gen()  4499 MB/s
+[    3.364304] Console: switching to colour frame buffer device 240x67
+[    3.374938] raid6: int64x1  gen()  3714 MB/s
+[    3.374941] raid6: using algorithm neonx1 gen() 7699 MB/s
+[    3.397569] rockchip-drm display-subsystem: [drm] fb0: rockchipdrmfb frame buffer device
+[    3.443098] raid6: .... xor() 6409 MB/s, rmw enabled
+[    3.443619] raid6: using neon recovery algorithm
+[    3.447425] xor: measuring software checksum speed
+[    3.449065]    8regs           :  2861 MB/sec
+[    3.450628]    32regs          :  2864 MB/sec
+[    3.452060]    arm64_neon      :  3557 MB/sec
+[    3.452477] xor: using function: arm64_neon (3557 MB/sec)
+[    3.461811] rockchip-dw-pcie a40000000.pcie: host bridge /<userhost> ranges:
+[    3.462569] rockchip-dw-pcie a40000000.pcie:       IO 0x00f0100000..0x00f01fffff -> 0x00f0100000
+[    3.463464] rockchip-dw-pcie a40000000.pcie:      MEM 0x00f0200000..0x00f0ffffff -> 0x00f0200000
+[    3.464313] rockchip-dw-pcie a40000000.pcie:      MEM 0x0900000000..0x093fffffff -> 0x0900000000
+[    3.477320] rockchip-dw-pcie a40000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    3.492625] Btrfs loaded, zoned=yes, fsverity=yes
+[    3.639059] EXT4-fs (mmcblk0p1): mounted filesystem <uuid> ro with writeback data mode. Quota mode: none.
+[    3.920569] systemd[1]: Inserted module 'autofs4'
+[    3.979360] systemd[1]: systemd 257.13-1~deb13u1 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +IPE +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF -XKBCOMMON -UTMP +SYSVINIT +LIBARCHIVE)
+[    3.982469] systemd[1]: Detected architecture arm64.
+[    3.986471] systemd[1]: Hostname set to <<board-host>>.
+[    4.099455] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
+[    4.134794] dw-apb-uart feb50000.serial: forbid DMA for kernel console
+[    4.294417] systemd[1]: Queued start job for default target graphical.target.
+[    4.315288] systemd[1]: Created slice system-getty.slice - Slice /system/getty.
+[    4.316741] systemd[1]: Created slice system-modprobe.slice - Slice /system/modprobe.
+[    4.320247] systemd[1]: Created slice system-serial\x2dgetty.slice - Slice /system/serial-getty.
+[    4.323851] systemd[1]: Created slice user.slice - User and Session Slice.
+[    4.326620] systemd[1]: Started systemd-ask-password-console.path - Dispatch Password Requests to Console Directory Watch.
+[    4.329347] systemd[1]: Started systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+[    4.331965] systemd[1]: Set up automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+[    4.334492] systemd[1]: Expecting device dev-ttyS2.device - <uart>
+[    4.336559] systemd[1]: Reached target paths.target - Path Units.
+[    4.338505] systemd[1]: Reached target remote-fs.target - Remote File Systems.
+[    4.340958] systemd[1]: Reached target slices.target - Slice Units.
+[    4.342953] systemd[1]: Reached target swap.target - Swaps.
+[    4.345076] systemd[1]: Listening on syslog.socket - Syslog Socket.
+[    4.348520] systemd[1]: Listening on systemd-creds.socket - Credential Encryption/Decryption.
+[    4.350959] systemd[1]: Listening on systemd-initctl.socket - initctl Compatibility Named Pipe.
+[    4.353393] systemd[1]: Listening on systemd-journald-dev-log.socket - Journal Socket (/dev/log).
+[    4.356079] systemd[1]: Listening on systemd-journald.socket - Journal Sockets.
+[    4.358788] systemd[1]: Listening on systemd-networkd.socket - Network Service Netlink Socket.
+[    4.361159] systemd[1]: systemd-pcrextend.socket - TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.362957] systemd[1]: systemd-pcrlock.socket - Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.364949] systemd[1]: Listening on systemd-udevd-control.socket - udev Control Socket.
+[    4.367504] systemd[1]: Listening on systemd-udevd-kernel.socket - udev Kernel Socket.
+[    4.372289] systemd[1]: Mounting dev-hugepages.mount - Huge Pages File System...
+[    4.376578] systemd[1]: Mounting dev-mqueue.mount - POSIX Message Queue File System...
+[    4.380719] systemd[1]: Mounting run-lock.mount - Legacy Locks Directory /run/lock...
+[    4.384694] systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+[    4.388009] systemd[1]: Mounting sys-kernel-tracing.mount - Kernel Trace File System...
+[    4.391865] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    4.395860] systemd[1]: Starting keyboard-setup.service - Set the console keyboard layout...
+[    4.399584] systemd[1]: Starting kmod-static-nodes.service - Create List of Static Device Nodes...
+[    4.403274] systemd[1]: Starting <userhost> - Load Kernel Module configfs...
+[    4.407261] systemd[1]: Starting <userhost> - Load Kernel Module drm...
+[    4.410645] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    4.414289] systemd[1]: Starting <userhost> - Load Kernel Module fuse...
+[    4.416698] systemd[1]: netplan-ovs-cleanup.service - OpenVSwitch configuration for cleanup skipped, unmet condition check ConditionFileIsExecutable=/usr/bin/ovs-vsctl
+[    4.418936] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    4.423221] systemd[1]: Starting systemd-modules-load.service - Load Kernel Modules...
+[    4.426912] systemd[1]: Starting systemd-network-generator.service - Generate Network Units from Kernel Command Line...
+[    4.429833] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.431872] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.433191] systemd[1]: Starting systemd-udev-load-credentials.service - Load udev Rules from Credentials...
+[    4.438797] systemd[1]: Starting systemd-udev-trigger.service - Coldplug All udev Devices...
+[    4.444090] systemd[1]: Mounted dev-hugepages.mount - Huge Pages File System.
+[    4.446938] systemd[1]: Mounted dev-mqueue.mount - POSIX Message Queue File System.
+[    4.449532] systemd[1]: Mounted run-lock.mount - Legacy Locks Directory /run/lock.
+[    4.451987] systemd[1]: Mounted sys-kernel-debug.mount - Kernel Debug File System.
+[    4.454977] systemd[1]: Mounted sys-kernel-tracing.mount - Kernel Trace File System.
+[    4.457558] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    4.459145] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    4.461917] systemd[1]: Finished kmod-static-nodes.service - Create List of Static Device Nodes.
+[    4.464626] systemd[1]: <userhost>: Deactivated successfully.
+[    4.466218] systemd[1]: Finished <userhost> - Load Kernel Module configfs.
+[    4.468872] systemd[1]: <userhost>: Deactivated successfully.
+[    4.470443] systemd[1]: Finished <userhost> - Load Kernel Module drm.
+[    4.473152] systemd[1]: <userhost>: Deactivated successfully.
+[    4.474691] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    4.477190] systemd[1]: <userhost>: Deactivated successfully.
+[    4.478635] systemd[1]: Finished <userhost> - Load Kernel Module fuse.
+[    4.481202] systemd[1]: Finished systemd-modules-load.service - Load Kernel Modules.
+[    4.484041] systemd[1]: Finished systemd-network-generator.service - Generate Network Units from Kernel Command Line.
+[    4.487798] systemd[1]: Finished systemd-udev-load-credentials.service - Load udev Rules from Credentials.
+[    4.491892] systemd[1]: Reached target network-pre.target - Preparation for Network.
+[    4.495934] systemd[1]: Mounting sys-fs-fuse-connections.mount - FUSE Control File System...
+[    4.499691] systemd[1]: Mounting sys-kernel-config.mount - Kernel Configuration File System...
+[    4.502068] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    4.505905] systemd[1]: Starting systemd-remount-fs.service - Remount Root and Kernel File Systems...
+[    4.509790] systemd[1]: Starting systemd-sysctl.service - Apply Kernel Variables...
+[    4.514049] systemd[1]: Starting systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully...
+[    4.523691] systemd[1]: Mounted sys-fs-fuse-connections.mount - FUSE Control File System.
+[    4.526882] systemd[1]: Mounted sys-kernel-config.mount - Kernel Configuration File System.
+[    4.529930] systemd[1]: Finished keyboard-setup.service - Set the console keyboard layout.
+[    4.539258] systemd[1]: Finished systemd-sysctl.service - Apply Kernel Variables.
+[    4.542822] rockchip-dw-pcie a40000000.pcie: Phy link never came up
+[    4.544935] rockchip-dw-pcie a40000000.pcie: PCI host bridge to bus 0000:00
+[    4.547122] pci_bus 0000:00: root bus resource [bus 00-0f]
+[    4.549164] pci_bus 0000:00: root bus resource [io  0x300000-0x3fffff] (bus address [0xf0100000-0xf01fffff])
+[    4.551605] pci_bus 0000:00: root bus resource [mem 0xf0200000-0xf0ffffff]
+[    4.553664] pci_bus 0000:00: root bus resource [mem 0x900000000-0x93fffffff]
+[    4.555848] pci 0000:00:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    4.557996] pci 0000:00:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    4.559921] EXT4-fs (mmcblk0p1): re-mounted <uuid> r/w.
+[    4.559938] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.559964] systemd[1]: Finished systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+[    4.565874] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    4.565885] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    4.565894] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    4.570894] pci 0000:00:00.0: supports D1 D2
+[    4.572524] pci 0000:00:00.0: PME# supported from D0 D1 D3hot
+[    4.575347] systemd[1]: Finished systemd-remount-fs.service - Remount Root and Kernel File Systems.
+[    4.578413] pci 0000:00:00.0: Adding to iommu group 15
+[    4.578582] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    4.582671] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    4.586833] systemd[1]: Starting systemd-random-seed.service - Load/Save OS Random Seed...
+[    4.590015] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    4.594420] systemd[1]: Starting systemd-resolved.service - Network Name Resolution...
+[    4.596150] pci_bus 0000:01: busn_res: can not insert [bus 01-ff] under [bus 00-0f] (conflicts with (null) [bus 00-0f])
+[    4.596428] pci 0000:00:00.0: ROM [mem 0xf0200000-0xf020ffff pref]: assigned
+[    4.596441] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.596454] pci_bus 0000:00: resource 4 [io  0x300000-0x3fffff]
+[    4.596461] pci_bus 0000:00: resource 5 [mem 0xf0200000-0xf0ffffff]
+[    4.596466] pci_bus 0000:00: resource 6 [mem 0x900000000-0x93fffffff]
+[    4.599760] pcieport 0000:00:00.0: PME: Signaling with IRQ 147
+[    4.608691] pcieport 0000:00:00.0: AER: enabled with IRQ 148
+[    4.610871] systemd[1]: Starting systemd-timesyncd.service - Network Time Synchronization...
+[    4.614596] systemd[1]: Starting systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev...
+[    4.617712] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.633341] systemd[1]: Finished systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+[    4.636300] systemd[1]: Finished systemd-udev-trigger.service - Coldplug All udev Devices.
+[    4.638852] systemd[1]: Reached target local-fs-pre.target - Preparation for Local File Systems.
+[    4.642813] systemd[1]: Starting systemd-udevd.service - Rule-based Manager for Device Events and Files...
+[    4.677680] systemd[1]: Started systemd-timesyncd.service - Network Time Synchronization.
+[    4.683097] systemd[1]: Reached target time-set.target - System Time Set.
+[    4.712754] systemd[1]: Started systemd-udevd.service - Rule-based Manager for Device Events and Files.
+[    4.717991] systemd[1]: Starting systemd-networkd.service - Network Configuration...
+[    4.786152] systemd[1]: Found device dev-ttyS2.device - <uart>
+[    4.822993] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    4.838175] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    4.840602] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    4.882650] systemd[1]: Started systemd-networkd.service - Network Configuration.
+[    4.887273] systemd[1]: Starting systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd...
+[    4.910818] Realtek Internal NBASE-T PHY r8169-4-4100:00: attached PHY driver (mii_bus:phy_addr=r8169-4-4100:00, irq=MAC)
+[    4.959725] systemd[1]: Reached target usb-gadget.target - Hardware activated USB gadget.
+[    4.965414] mc: Linux media interface: v0.10
+[    4.965560] panthor fb000000.gpu: [drm] clock rate = 198000000
+[    4.968048] [drm] Initialized rocket 0.0.0 for rknn on minor 0
+[    4.970604] rocket fdab0000.npu: Rockchip NPU core 0 version: 1179210309
+[    4.973211] rocket fdac0000.npu: Rockchip NPU core 1 version: 1179210309
+[    4.976182] rocket fdad0000.npu: Rockchip NPU core 2 version: 1179210309
+[    4.979885] panthor fb000000.gpu: [drm] Mali-G610 id 0xa867 major 0x0 minor 0x0 status 0x5
+[    4.981941] videodev: Linux video capture interface: v2.00
+[    4.983813] panthor fb000000.gpu: [drm] Features: L2:0x7120306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+[    4.985998] panthor fb000000.gpu: [drm] shader_present=0x50005 l2_present=0x1 tiler_present=0x1
+[    5.002118] panthor fb000000.gpu: [drm] Firmware protected mode entry not be supported, ignoring
+[    5.008442] panthor fb000000.gpu: [drm] Firmware git sha: 95a25d71030715381f33105394285e1dcc860a65 
+[    5.010514] panthor fb000000.gpu: [drm] CSF FW using interface v1.5.0, Features 0x0 Instrumentation features 0x71
+[    5.012727] [drm] Initialized panthor 1.5.0 for fb000000.gpu on minor 1
+[    5.027524] hantro-vpu fdb50000.video-codec: registered rockchip,rk3328-vpu-dec as /dev/video0
+[    5.030823] hantro-vpu fdba0000.video-codec: registered rockchip,rk3588-vepu121-enc as /dev/video1
+[    5.031487] rkvdec fdc40100.video-codec: missing multi-core support, ignoring this instance
+[    5.032678] hantro-vpu fdba4000.video-codec: missing multi-core support, ignoring this instance
+[    5.033998] rockchip-rga fdb80000.rga: HW Version: 0x03.02
+[    5.035211] hantro-vpu fdba8000.video-codec: missing multi-core support, ignoring this instance
+[    5.035607] rockchip-rga fdb80000.rga: Registered rockchip-rga as /dev/video3
+[    5.036999] hantro-vpu fdbac000.video-codec: missing multi-core support, ignoring this instance
+[    5.040750] snps_hdmirx fdee0000.hdmi_receiver: assigned reserved memory node hdmi-receiver-cma
+[    5.041771] hantro-vpu fdc70000.video-codec: registered rockchip,rk3588-av1-vpu-dec as /dev/video4
+[    5.049515] random: crng init done
+[    5.059038] systemd[1]: Finished systemd-random-seed.service - Load/Save OS Random Seed.
+[    5.066361] systemd[1]: first-boot-complete.target - First Boot Complete skipped, unmet condition check ConditionFirstBoot=yes
+[    5.089346] rk2-crypto fe370000.crypto: will run requests pump with realtime priority
+[    5.092105] rk2-crypto fe370000.crypto: Registers crypto algos
+[    5.093376] rk2-crypto fe370000.crypto: Register ecb(aes) as ecb-aes-rk2
+[    5.094622] rk2-crypto fe370000.crypto: Register cbc(aes) as cbc-aes-rk2
+[    5.094808] r8169 0004:41:00.0 lan1: Link is Down
+[    5.095329] rk2-crypto fe370000.crypto: Register xts(aes) as xts-aes-rk2
+[    5.098200] rk2-crypto fe370000.crypto: Register md5 as rk2-md5 3
+[    5.099503] rk2-crypto fe370000.crypto: Register sha1 as rk2-sha1 4
+[    5.100802] rk2-crypto fe370000.crypto: Register sha256 as rk2-sha256 5
+[    5.102101] rk2-crypto fe370000.crypto: Register sha384 as rk2-sha384 6
+[    5.103435] rk2-crypto fe370000.crypto: Register sha512 as rk2-sha512 7
+[    5.104722] rk2-crypto fe370000.crypto: Register sm3 as rk2-sm3 8
+[    5.121100] input: rk805 pwrkey as /devices/platform/feb20000.spi/spi_master/spi2/spi2.0/rk805-pwrkey.4.auto/input/input1
+[    5.122802] Realtek Internal NBASE-T PHY r8169-2-2100:00: attached PHY driver (mii_bus:phy_addr=r8169-2-2100:00, irq=MAC)
+[    5.164479] Registered IR keymap rc-empty
+[    5.174869] rc rc0: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0
+[    5.185599] rc rc0: lirc_dev: driver gpio_ir_recv registered at minor = 0, raw IR receiver, no transmitter
+[    5.214345] input: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0/input2
+[    5.250985] systemd[1]: Listening on systemd-rfkill.socket - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[    5.284613] input: realtek,rt5616-codec Headphones as /devices/platform/sound/sound/card2/input3
+[    5.298911] r8169 0002:21:00.0 lan2: Link is Down
+[    5.313429] systemd[1]: Started systemd-resolved.service - Network Name Resolution.
+[    5.316510] systemd[1]: Finished systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd.
+[    5.332059] systemd[1]: Reached target nss-lookup.target - Host and Network Name Lookups.
+[    5.385587] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    5.392437] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    5.395019] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    5.397607] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    5.399482] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.399567] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    5.399586] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.399599] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.402315] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    5.413144] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    5.417637] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    5.422453] systemd[1]: <userhost>: Deactivated successfully.
+[    5.425737] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    5.429548] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    5.446367] systemd[1]: Mounting tmp.mount - /tmp...
+[    5.472895] systemd[1]: Mounted tmp.mount - /tmp.
+[    5.478087] systemd[1]: Reached target local-fs.target - Local File Systems.
+[    5.486291] systemd[1]: Listening on systemd-sysext.socket - System Extension Image Management.
+[    5.492790] systemd[1]: Starting armbian-zram-config.service - Armbian ZRAM config...
+[    5.499084] systemd[1]: Starting console-setup.service - Set console font and keymap...
+[    5.506858] systemd[1]: Starting systemd-binfmt.service - Set Up Additional Binary Formats...
+[    5.510722] systemd[1]: systemd-machine-id-commit.service - Save Transient machine-id to Disk skipped, unmet condition check ConditionPathIsMountPoint=/etc/machine-id
+[    5.527627] systemd[1]: Finished console-setup.service - Set console font and keymap.
+[    5.534320] systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 457 (systemd-binfmt)
+[    5.541402] systemd[1]: Mounting proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System...
+[    5.573794] systemd[1]: Mounted proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System.
+[    5.585494] systemd[1]: Finished systemd-binfmt.service - Set Up Additional Binary Formats.
+[    5.633102] zram: Added device: zram0
+[    5.637090] zram: Added device: zram1
+[    5.639532] zram: Added device: zram2
+[    5.688992] zram0: detected capacity change from 0 to 7699224
+[    5.709407] Adding 3849608k swap on /dev/zram0.  Priority:5 extents:1 across:3849608k SS
+[    5.750577] zram1: detected capacity change from 0 to 102400
+[    5.792446] systemd[1]: Finished armbian-zram-config.service - Armbian ZRAM config.
+[    5.801715] systemd[1]: Starting armbian-ramlog.service - Armbian memory supported logging...
+[    5.861017] EXT4-fs (zram1): mounted filesystem <uuid> r/w without journal. Quota mode: none.
+[    6.110266] systemd[1]: Finished armbian-ramlog.service - Armbian memory supported logging.
+[    6.124046] systemd[1]: Starting systemd-journald.service - Journal Service...
+[    6.187191] systemd-journald[546]: Collecting audit messages is disabled.
+[    6.249637] systemd[1]: Started systemd-journald.service - Journal Service.
+[    6.294978] systemd-journald[546]: Received client request to flush runtime journal.
+[    6.303569] systemd-journald[546]: /var/log/journal/1143c17d173548ea9bcd46741d53dcc2/system.journal: Realtime clock jumped backwards relative to last journal entry, rotating.
+[    6.306242] systemd-journald[546]: Rotating system journal.
+[    6.749978] systemd-journald[546]: Received client request to relinquish /var/log/journal/1143c17d173548ea9bcd46741d53dcc2 access.
+[    7.255498] NOTICE: Automounting of tracing to debugfs is deprecated and will be removed in 2030
+[    7.394521] tun: Universal TUN/TAP device driver, 1.6
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n[    7.893163] r8169 0002:21:00.0 lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+
+<board-host> login: root (automatic login)
+
+#### t6-uart-rfc2217: 2026-12-11 15:24:32: no byte of the board since 15:24:24.9 and no answer to the question for its baud rate (RFC 2217 SET-BAUDRATE 0) in 3.0 s: the connection carried nothing for 8.0 s; the connection is dropped and opened again

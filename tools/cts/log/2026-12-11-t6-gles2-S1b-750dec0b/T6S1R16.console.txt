@@ -1,0 +1,952 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S1R16: console of the T6 dEQP image, capture 20261211-1542-T6S1R16-35b684b2 (console-lost), redacted
+[   38.316123] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   38.317589] r8169 0002:21:00.0 lan2: Link is Down
+[   38.425962] kvm: exiting hardware virtualization
+[   38.426539] kexec_core: Starting new kernel
+[   38.496628] psci: CPU1 killed (polled 0 ms)
+[   38.512405] psci: CPU2 killed (polled 0 ms)
+[   38.528261] psci: CPU3 killed (polled 0 ms)
+[   38.544663] psci: CPU4 killed (polled 0 ms)
+[   38.560568] psci: CPU5 killed (polled 0 ms)
+[   38.576267] psci: CPU6 killed (polled 0 ms)
+[   38.588028] psci: CPU7 killed (polled 0 ms)
+[   38.589265] Bye!
+T6:A EL2 HCR_EL2 0x000000048800003a -> 0x0000000080000002 SCTLR_EL2 0x0000000030400800 VBAR_EL2 0xffffb091e5410800 -> 0x00000000104ff000 CNTFRQ_EL0 24000000
+T6:A1 EL1 init done, MMU off
+T6:A2 EL1, MMU off: arming WDT0
+T6:A3 WDT0 arm rc 0 CR 0x00000009 period_ms 22369
+T6:B console up (uart2 through the ns16550 driver)
+yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 600; alive_s 60; proof 0; load 0x10000000
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 600 s of uptime, alive window 60 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004974 -> 0x00004974 0xfec50008 0x000049f4 -> 0x000049f4; HDMI0 pins rc 0: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+t6_deqp: build 750dec0b9
+deqp: case filter 'dEQP-GLES2.functional.texture.specification.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 46 us
+mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha'..
+GL error 0x500 in glGetIntegerv
+mali shaderc table 'IR values': high-water 4 of 4608
+mali shaderc table 'NIR instructions': high-water 28 of 1536
+mali shaderc table 'IR values': high-water 32 of 4608
+mali shaderc table 'locals': high-water 5 of 512
+mali shaderc table 'fragment pair nodes': high-water 17 of 255
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 108 of 262144 bytes
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+mali arena 'desc': high-water 2304 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.2d_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 33 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+mali arena 'desc': high-water 3392 of 1048576 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+  cube-bind: 0x40003f3000 unit 0 kick 34 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 35 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 36 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 37 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 38 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 39 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 40 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 41 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 42 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 43 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 44 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 45 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 46 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 47 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 48 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 49 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 50 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 51 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 52 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 53 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 54 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 55 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 56 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 57 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 58 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 59 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 60 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 61 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 62 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 64 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 65 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 66 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 67 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 68 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 69 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 70 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 71 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 72 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 73 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 74 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 75 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 76 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 77 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 78 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 79 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 80 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 81 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 82 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 83 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 84 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 85 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 86 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 87 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 88 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 89 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 90 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 91 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 92 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 93 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 95 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 96 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 97 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 98 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 99 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 100 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 101 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 102 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 103 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 104 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 105 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 106 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 107 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 108 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 109 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 110 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 111 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 112 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 113 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 114 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 115 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 116 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 117 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 118 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 119 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 120 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 121 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 122 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 123 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 124 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 126 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 127 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 128 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 129 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 130 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+yakogl-wdt: nanopc_t6 first feed at 1005 ms
+  cube-bind: 0x40003f3000 unit 0 kick 131 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 132 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 133 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 134 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 135 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 136 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 137 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 138 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 139 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 140 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 141 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 142 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 143 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 144 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 145 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 146 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 147 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 148 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 149 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 150 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 151 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 152 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 153 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 154 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 155 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 157 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 158 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 159 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 160 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 161 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 162 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 163 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 164 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 165 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 166 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 167 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 168 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 169 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 170 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 171 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 172 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 173 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 174 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 175 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 176 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 177 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 178 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 179 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 180 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 181 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 182 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 183 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 184 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 185 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 186 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copyteximage2d.cube_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_luminance_alpha
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgb
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba'..
+GL error 0x500 in glGetIntegerv
+deqp: Pass dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.2d_rgba
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.specification.basic_copytexsubimage2d.cube_alpha'..
+GL error 0x500 in glGetIntegerv
+  cube-bind: 0x40003f3000 unit 0 kick 218 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 219 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 220 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 221 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 222 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 223 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+  cube-bind: 0x40003f3000 unit 0 kick 224 (draw)
+  cube(draw) @0x40003f3000 64x64 x6: fmt 0, cpu 0x13807000 - not dumped
+#### t6-uart-rfc2217: 2026-12-11 15:43:16: no byte of the board since 15:43:08.0 and no answer to the question for its baud rate (RFC 2217 SET-BAUDRATE 0) in 3.0 s: the connection carried nothing for 8.0 s; the connection is dropped and opened again
+#### t6-uart-rfc2217: 2026-12-11 15:43:34: the line set again at 15:43:34.7: the board's bytes from 15:43:08.0 (the last one read) to 15:43:34.7 are lost, if it sent any
+[    2.298881] rockchip-dw-pcie a40c00000.pcie: Phy link never came up
+[    2.299712] rockchip-dw-pcie a40c00000.pcie: PCI host bridge to bus 0003:30
+[    2.300328] pci_bus 0003:30: root bus resource [bus 30-3f]
+[    2.300813] pci_bus 0003:30: root bus resource [io  0x0000-0xfffff] (bus address [0xf3100000-0xf31fffff])
+[    2.301651] pci_bus 0003:30: root bus resource [mem 0xf3200000-0xf3ffffff]
+[    2.302253] pci_bus 0003:30: root bus resource [mem 0x9c0000000-0x9ffffffff]
+[    2.302906] pci 0003:30:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.303559] pci 0003:30:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.304103] pci 0003:30:00.0: PCI bridge to [bus 01-ff]
+[    2.304565] pci 0003:30:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.305100] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.305697] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.306411] pci 0003:30:00.0: supports D1 D2
+[    2.306794] pci 0003:30:00.0: PME# supported from D0 D1 D3hot
+[    2.307880] pci 0003:30:00.0: Adding to iommu group 7
+[    2.313809] pci 0003:30:00.0: Primary bus is hard wired to 0
+[    2.314313] pci 0003:30:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.315224] pci_bus 0003:31: busn_res: [bus 31-3f] end is updated to 31
+[    2.315816] pci 0003:30:00.0: ROM [mem 0xf3200000-0xf320ffff pref]: assigned
+[    2.316436] pci 0003:30:00.0: PCI bridge to [bus 31]
+[    2.316877] pci_bus 0003:30: resource 4 [io  0x0000-0xfffff]
+[    2.317375] pci_bus 0003:30: resource 5 [mem 0xf3200000-0xf3ffffff]
+[    2.317924] pci_bus 0003:30: resource 6 [mem 0x9c0000000-0x9ffffffff]
+[    2.319920] pcieport 0003:30:00.0: PME: Signaling with IRQ 74
+[    2.320776] pcieport 0003:30:00.0: AER: enabled with IRQ 75
+[    2.321634] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.322657] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.323669] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.324665] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.325660] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.358852] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.359347] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 3
+[    2.360098] xhci-hcd xhci-hcd.1.auto: hcc params 0x0220fe64 hci version 0x110 quirks 0x0000808002000010
+[    2.360941] xhci-hcd xhci-hcd.1.auto: irq 77, io mem 0xfc400000
+[    2.361530] xhci-hcd xhci-hcd.1.auto: xHCI Host Controller
+[    2.362016] xhci-hcd xhci-hcd.1.auto: new USB bus registered, assigned bus number 4
+[    2.362692] xhci-hcd xhci-hcd.1.auto: Host supports USB 3.0 SuperSpeed
+[    2.363346] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.364073] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.364706] usb usb3: Product: xHCI Host Controller
+[    2.365134] usb usb3: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.365759] usb usb3: SerialNumber <serial>
+[    2.366508] hub 3-0:1.0: USB hub found
+[    2.366863] hub 3-0:1.0: 1 port detected
+[    2.367341] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+[    2.368090] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    2.368815] usb usb4: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.369448] usb usb4: Product: xHCI Host Controller
+[    2.369878] usb usb4: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.370502] usb usb4: SerialNumber <serial>
+[    2.371213] hub 4-0:1.0: USB hub found
+[    2.371554] hub 4-0:1.0: 1 port detected
+[    2.374187] fan53555-regulator 2-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.374688] fan53555-regulator 0-0043: FAN53555 Option[10] Rev[1] Detected!
+[    2.375262] fan53555-regulator 0-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.375463] ehci-platform fc800000.usb: EHCI Host Controller
+[    2.375530] ohci-platform fc840000.usb: Generic Platform OHCI controller
+[    2.375551] ohci-platform fc840000.usb: new USB bus registered, assigned bus number 5
+[    2.375650] ohci-platform fc840000.usb: irq 80, io mem 0xfc840000
+[    2.378469] ehci-platform fc800000.usb: new USB bus registered, assigned bus number 6
+[    2.379325] ehci-platform fc800000.usb: irq 79, io mem 0xfc800000
+[    2.381259] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    2.384922] platform fdab0000.npu: Adding to iommu group 8
+[    2.386309] platform fdac0000.npu: Adding to iommu group 9
+[    2.387717] platform fdad0000.npu: Adding to iommu group 10
+[    2.389677] platform fdc38100.video-codec: Adding to iommu group 11
+[    2.390783] ehci-platform fc800000.usb: USB 2.0 started, EHCI 1.00
+[    2.391160] platform fdc40100.video-codec: Adding to iommu group 12
+[    2.391545] usb usb6: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.392650] usb usb6: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.393311] usb usb6: Product: EHCI Host Controller
+[    2.393764] usb usb6: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    2.394409] usb usb6: SerialNumber <serial>
+[    2.395362] hub 6-0:1.0: USB hub found
+[    2.395749] hub 6-0:1.0: 1 port detected
+[    2.405142] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier spi2.0 for /<userhost>/power-controller/<userhost>
+[    2.419514] rockchip-dw-pcie a40800000.pcie: host bridge /<userhost> ranges:
+[    2.420218] rockchip-dw-pcie a40800000.pcie:       IO 0x00f2100000..0x00f21fffff -> 0x00f2100000
+[    2.421028] rockchip-dw-pcie a40800000.pcie:      MEM 0x00f2200000..0x00f2ffffff -> 0x00f2200000
+[    2.421829] rockchip-dw-pcie a40800000.pcie:      MEM 0x0980000000..0x09bfffffff -> 0x0980000000
+[    2.424005] rockchip-dw-pcie a40800000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.434843] usb usb5: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    2.435573] usb usb5: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.436207] usb usb5: Product: Generic Platform OHCI controller
+[    2.436727] usb usb5: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    2.437354] usb usb5: SerialNumber <serial>
+[    2.438286] hub 5-0:1.0: USB hub found
+[    2.438633] hub 5-0:1.0: 1 port detected
+[    2.622943] rockchip-dw-pcie a40800000.pcie: PCIe Gen.2 x1 link up
+[    2.623667] rockchip-dw-pcie a40800000.pcie: PCI host bridge to bus 0002:20
+[    2.624301] pci_bus 0002:20: root bus resource [bus 20-2f]
+[    2.624801] pci_bus 0002:20: root bus resource [io  0x100000-0x1fffff] (bus address [0xf2100000-0xf21fffff])
+[    2.625676] pci_bus 0002:20: root bus resource [mem 0xf2200000-0xf2ffffff]
+[    2.626291] pci_bus 0002:20: root bus resource [mem 0x980000000-0x9bfffffff]
+[    2.627011] pci 0002:20:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.627666] pci 0002:20:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.628208] pci 0002:20:00.0: PCI bridge to [bus 01-ff]
+[    2.628669] pci 0002:20:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.629204] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.629802] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.630517] pci 0002:20:00.0: supports D1 D2
+[    2.630918] pci 0002:20:00.0: PME# supported from D0 D1 D3hot
+[    2.632029] pci 0002:20:00.0: Adding to iommu group 13
+[    2.648413] pci 0002:20:00.0: Primary bus is hard wired to 0
+[    2.648922] pci 0002:20:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.649769] pci 0002:21:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.650555] pci 0002:21:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.651088] pci 0002:21:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.651721] pci 0002:21:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.652640] pci 0002:21:00.0: supports D1 D2
+[    2.653024] pci 0002:21:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.654334] pci 0002:21:00.0: Adding to iommu group 13
+[    2.662831] pci 0002:21:00.0: ASPM: default states L0s L1
+[    2.663337] pci_bus 0002:21: busn_res: [bus 21-2f] end is updated to 21
+[    2.663939] pci 0002:20:00.0: bridge window [mem 0xf2200000-0xf22fffff]: assigned
+[    2.664602] pci 0002:20:00.0: ROM [mem 0xf2300000-0xf230ffff pref]: assigned
+[    2.665225] pci 0002:20:00.0: bridge window [io  0x100000-0x100fff]: assigned
+[    2.665858] pci 0002:21:00.0: BAR 2 [mem 0xf2200000-0xf220ffff 64bit]: assigned
+[    2.666532] pci 0002:21:00.0: BAR 4 [mem 0xf2210000-0xf2213fff 64bit]: assigned
+[    2.667277] pci 0002:21:00.0: BAR 0 [io  0x100000-0x1000ff]: assigned
+[    2.667894] pci 0002:20:00.0: PCI bridge to [bus 21]
+[    2.668359] pci 0002:20:00.0:   bridge window [io  0x100000-0x100fff]
+[    2.668966] pci 0002:20:00.0:   bridge window [mem 0xf2200000-0xf22fffff]
+[    2.669621] pci_bus 0002:20: resource 4 [io  0x100000-0x1fffff]
+[    2.670164] pci_bus 0002:20: resource 5 [mem 0xf2200000-0xf2ffffff]
+[    2.670734] pci_bus 0002:20: resource 6 [mem 0x980000000-0x9bfffffff]
+[    2.671347] pci_bus 0002:21: resource 0 [io  0x100000-0x100fff]
+[    2.671887] pci_bus 0002:21: resource 1 [mem 0xf2200000-0xf22fffff]
+[    2.675933] pcieport 0002:20:00.0: PME: Signaling with IRQ 113
+[    2.676859] pcieport 0002:20:00.0: AER: enabled with IRQ 114
+[    2.678400] dwmmc_rockchip fe2c0000.mmc: IDMAC supports 32-bit address mode.
+[    2.678517] rockchip-dw-pcie a41000000.pcie: host bridge /<userhost> ranges:
+[    2.679042] dwmmc_rockchip fe2c0000.mmc: Using internal DMA controller.
+[    2.679059] rockchip-dw-pcie a41000000.pcie:       IO 0x00f4100000..0x00f41fffff -> 0x00f4100000
+[    2.679683] dwmmc_rockchip fe2c0000.mmc: Version ID is 270a
+[    2.679699] rockchip-dw-pcie a41000000.pcie:      MEM 0x00f4200000..0x00f4ffffff -> 0x00f4200000
+[    2.680271] dwmmc_rockchip fe2c0000.mmc: DW MMC controller at irq 115,32 bit host data width,256 deep fifo
+[    2.680679] dwmmc_rockchip fe2c0000.mmc: Got CD GPIO
+[    2.681042] rockchip-dw-pcie a41000000.pcie:      MEM 0x0a00000000..0x0a3fffffff -> 0x0a00000000
+[    2.684476] rockchip-dw-pcie a41000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.697377] mmc_host mmc1: Bus speed (slot 0) = 400000Hz (slot req 400000Hz, actual 400000HZ div = 0)
+[    2.887046] rockchip-dw-pcie a41000000.pcie: PCIe Gen.2 x1 link up
+[    2.887942] rockchip-dw-pcie a41000000.pcie: PCI host bridge to bus 0004:40
+[    2.888622] pci_bus 0004:40: root bus resource [bus 40-4f]
+[    2.889161] pci_bus 0004:40: root bus resource [io  0x200000-0x2fffff] (bus address [0xf4100000-0xf41fffff])
+[    2.890082] pci_bus 0004:40: root bus resource [mem 0xf4200000-0xf4ffffff]
+[    2.890734] pci_bus 0004:40: root bus resource [mem 0xa00000000-0xa3fffffff]
+[    2.891523] pci 0004:40:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.892251] pci 0004:40:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.892846] pci 0004:40:00.0: PCI bridge to [bus 01-ff]
+[    2.893359] pci 0004:40:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.893943] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.894594] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.895452] pci 0004:40:00.0: supports D1 D2
+[    2.895875] pci 0004:40:00.0: PME# supported from D0 D1 D3hot
+[    2.898189] pci 0004:40:00.0: Adding to iommu group 14
+[    2.907496] pci 0004:40:00.0: Primary bus is hard wired to 0
+[    2.908044] pci 0004:40:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.908882] pci 0004:41:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.909660] pci 0004:41:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.910139] pci 0004:41:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.910717] pci 0004:41:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.911630] pci 0004:41:00.0: supports D1 D2
+[    2.912012] pci 0004:41:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.913206] pci 0004:41:00.0: Adding to iommu group 14
+[    2.918824] pci 0004:41:00.0: ASPM: default states L0s L1
+[    2.919376] pci_bus 0004:41: busn_res: [bus 41-4f] end is updated to 41
+[    2.919986] pci 0004:40:00.0: bridge window [mem 0xf4200000-0xf42fffff]: assigned
+[    2.920656] pci 0004:40:00.0: ROM [mem 0xf4300000-0xf430ffff pref]: assigned
+[    2.921286] pci 0004:40:00.0: bridge window [io  0x200000-0x200fff]: assigned
+[    2.921927] pci 0004:41:00.0: BAR 2 [mem 0xf4200000-0xf420ffff 64bit]: assigned
+[    2.922609] pci 0004:41:00.0: BAR 4 [mem 0xf4210000-0xf4213fff 64bit]: assigned
+[    2.923343] pci 0004:41:00.0: BAR 0 [io  0x200000-0x2000ff]: assigned
+[    2.923932] pci 0004:40:00.0: PCI bridge to [bus 41]
+[    2.924379] pci 0004:40:00.0:   bridge window [io  0x200000-0x200fff]
+[    2.924955] pci 0004:40:00.0:   bridge window [mem 0xf4200000-0xf42fffff]
+[    2.925563] pci_bus 0004:40: resource 4 [io  0x200000-0x2fffff]
+[    2.926093] pci_bus 0004:40: resource 5 [mem 0xf4200000-0xf4ffffff]
+[    2.926652] pci_bus 0004:40: resource 6 [mem 0xa00000000-0xa3fffffff]
+[    2.927274] pci_bus 0004:41: resource 0 [io  0x200000-0x200fff]
+[    2.927828] pci_bus 0004:41: resource 1 [mem 0xf4200000-0xf42fffff]
+[    2.930389] pcieport 0004:40:00.0: PME: Signaling with IRQ 127
+[    2.931294] pcieport 0004:40:00.0: AER: enabled with IRQ 128
+[    2.940076] of_cfs_init
+[    2.940354] of_cfs_init: OK
+[    2.954362] clk: Disabling unused clocks
+[    2.955401] PM: genpd: Disabling unused power domains
+[    2.958033] Freeing unused kernel memory: 2816K
+[    2.958563] Run /init as init process
+[    3.196486] input: adc-keys-0 as /devices/platform/adc-keys-0/input/input0
+[    3.220863] r8169 0002:21:00.0: enabling device (0000 -> 0003)
+[    3.232736] r8169 0002:21:00.0: can't read MAC address, setting random one
+[    3.239813] r8169 0002:21:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 129
+[    3.240498] r8169 0002:21:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    3.241801] r8169 0004:41:00.0: enabling device (0000 -> 0003)
+[    3.243991] spi-nor spi5.0: unrecognized JEDEC id bytes: ff ff ff ff ff ff
+[    3.251598] r8169 0004:41:00.0: can't read MAC address, setting random one
+[    3.256084] rockchip-dw-pcie a40000000.pcie: host bridge /<userhost> ranges:
+[    3.256745] rockchip-dw-pcie a40000000.pcie:       IO 0x00f0100000..0x00f01fffff -> 0x00f0100000
+[    3.257516] rockchip-dw-pcie a40000000.pcie:      MEM 0x00f0200000..0x00f0ffffff -> 0x00f0200000
+[    3.257936] r8169 0004:41:00.0 eth1: RTL8125B, <mac>, XID 641, IRQ 131
+[    3.258284] rockchip-dw-pcie a40000000.pcie:      MEM 0x0900000000..0x093fffffff -> 0x0900000000
+[    3.258289] r8169 0004:41:00.0 eth1: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    3.271848] rockchip-dw-pcie a40000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    3.292885] rtc-hym8563 6-0051: registered as rtc0
+[    3.294369] rtc-hym8563 6-0051: setting system clock to 2026-12-11T15:43:36 UTC (1797003816)
+[    3.343025] r8169 0004:41:00.0 lan1: renamed from eth1
+[    3.343753] r8169 0002:21:00.0 lan2: renamed from eth0
+[    3.434884] raid6: neonx8   gen()  1894 MB/s
+[    3.502907] raid6: neonx4   gen()  2092 MB/s
+[    3.570829] raid6: neonx2   gen()  9621 MB/s
+[    3.638834] raid6: neonx1   gen()  7710 MB/s
+[    3.706930] raid6: int64x8  gen()  5003 MB/s
+[    3.775026] raid6: int64x4  gen()  5416 MB/s
+[    3.842827] raid6: int64x2  gen()  4501 MB/s
+[    3.910835] raid6: int64x1  gen()  3718 MB/s
+[    3.911214] raid6: using algorithm neonx2 gen() 9621 MB/s
+[    3.978835] raid6: .... xor() 7612 MB/s, rmw enabled
+[    3.979274] raid6: using neon recovery algorithm
+[    3.981778] xor: measuring software checksum speed
+[    3.982408]    8regs           : 15888 MB/sec
+[    3.983037]    32regs          : 15910 MB/sec
+[    3.983584]    arm64_neon      : 19804 MB/sec
+[    3.983965] xor: using function: arm64_neon (19804 MB/sec)
+[    4.011343] Btrfs loaded, zoned=yes, fsverity=yes
+[    4.145552] EXT4-fs (mmcblk0p1): mounted filesystem <uuid> ro with writeback data mode. Quota mode: none.
+[    4.342914] rockchip-dw-pcie a40000000.pcie: Phy link never came up
+[    4.343801] rockchip-dw-pcie a40000000.pcie: PCI host bridge to bus 0000:00
+[    4.344463] pci_bus 0000:00: root bus resource [bus 00-0f]
+[    4.344984] pci_bus 0000:00: root bus resource [io  0x300000-0x3fffff] (bus address [0xf0100000-0xf01fffff])
+[    4.345883] pci_bus 0000:00: root bus resource [mem 0xf0200000-0xf0ffffff]
+[    4.346515] pci_bus 0000:00: root bus resource [mem 0x900000000-0x93fffffff]
+[    4.347209] pci 0000:00:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    4.347888] pci 0000:00:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    4.348449] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.348926] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    4.349476] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    4.350091] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    4.350865] pci 0000:00:00.0: supports D1 D2
+[    4.351256] pci 0000:00:00.0: PME# supported from D0 D1 D3hot
+[    4.352967] pci 0000:00:00.0: Adding to iommu group 15
+[    4.361314] pci_bus 0000:01: busn_res: can not insert [bus 01-ff] under [bus 00-0f] (conflicts with (null) [bus 00-0f])
+[    4.362490] pci 0000:00:00.0: ROM [mem 0xf0200000-0xf020ffff pref]: assigned
+[    4.363136] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.363609] pci_bus 0000:00: resource 4 [io  0x300000-0x3fffff]
+[    4.364133] pci_bus 0000:00: resource 5 [mem 0xf0200000-0xf0ffffff]
+[    4.364686] pci_bus 0000:00: resource 6 [mem 0x900000000-0x93fffffff]
+[    4.367444] pcieport 0000:00:00.0: PME: Signaling with IRQ 143
+[    4.368184] pcieport 0000:00:00.0: AER: enabled with IRQ 144
+[    4.371252] rockchip-drm display-subsystem: bound fdd90000.vop (ops 0xffffd8cbb685ad10)
+[    4.372897] dwhdmiqp-rockchip fde80000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    4.373776] rockchip-drm display-subsystem: bound fde80000.hdmi (ops 0xffffd8cbb68633e8)
+[    4.375317] dwhdmiqp-rockchip fdea0000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    4.376204] rockchip-drm display-subsystem: bound fdea0000.hdmi (ops 0xffffd8cbb68633e8)
+[    4.378017] [drm] Initialized rockchip 1.0.0 for display-subsystem on minor 0
+[    4.416653] systemd[1]: Inserted module 'autofs4'
+[    4.466487] systemd[1]: systemd 257.13-1~deb13u1 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +IPE +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF -XKBCOMMON -UTMP +SYSVINIT +LIBARCHIVE)
+[    4.469566] systemd[1]: Detected architecture arm64.
+[    4.473899] systemd[1]: Hostname set to <<board-host>>.
+[    4.563699] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
+[    4.587789] Console: switching to colour frame buffer device 240x67
+[    4.620682] rockchip-drm display-subsystem: [drm] fb0: rockchipdrmfb frame buffer device
+[    4.621713] dw-apb-uart feb50000.serial: forbid DMA for kernel console
+[    4.755572] systemd[1]: Queued start job for default target graphical.target.
+[    4.778452] systemd[1]: Created slice system-getty.slice - Slice /system/getty.
+[    4.781474] systemd[1]: Created slice system-modprobe.slice - Slice /system/modprobe.
+[    4.783582] systemd[1]: Created slice system-serial\x2dgetty.slice - Slice /system/serial-getty.
+[    4.784825] systemd[1]: Created slice user.slice - User and Session Slice.
+[    4.785636] systemd[1]: Started systemd-ask-password-console.path - Dispatch Password Requests to Console Directory Watch.
+[    4.786809] systemd[1]: Started systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+[    4.788115] systemd[1]: Set up automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+[    4.789376] systemd[1]: Expecting device dev-ttyS2.device - <uart>
+[    4.790110] systemd[1]: Reached target paths.target - Path Units.
+[    4.790778] systemd[1]: Reached target remote-fs.target - Remote File Systems.
+[    4.791551] systemd[1]: Reached target slices.target - Slice Units.
+[    4.792218] systemd[1]: Reached target swap.target - Swaps.
+[    4.793011] systemd[1]: Listening on syslog.socket - Syslog Socket.
+[    4.794952] systemd[1]: Listening on systemd-creds.socket - Credential Encryption/Decryption.
+[    4.795877] systemd[1]: Listening on systemd-initctl.socket - initctl Compatibility Named Pipe.
+[    4.796810] systemd[1]: Listening on systemd-journald-dev-log.socket - Journal Socket (/dev/log).
+[    4.797796] systemd[1]: Listening on systemd-journald.socket - Journal Sockets.
+[    4.798676] systemd[1]: Listening on systemd-networkd.socket - Network Service Netlink Socket.
+[    4.799565] systemd[1]: systemd-pcrextend.socket - TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.800641] systemd[1]: systemd-pcrlock.socket - Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.803203] systemd[1]: Listening on systemd-udevd-control.socket - udev Control Socket.
+[    4.806093] systemd[1]: Listening on systemd-udevd-kernel.socket - udev Kernel Socket.
+[    4.811110] systemd[1]: Mounting dev-hugepages.mount - Huge Pages File System...
+[    4.814845] systemd[1]: Mounting dev-mqueue.mount - POSIX Message Queue File System...
+[    4.819019] systemd[1]: Mounting run-lock.mount - Legacy Locks Directory /run/lock...
+[    4.822456] systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+[    4.825751] systemd[1]: Mounting sys-kernel-tracing.mount - Kernel Trace File System...
+[    4.829593] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    4.835132] systemd[1]: Starting keyboard-setup.service - Set the console keyboard layout...
+[    4.840594] systemd[1]: Starting kmod-static-nodes.service - Create List of Static Device Nodes...
+[    4.844357] systemd[1]: Starting <userhost> - Load Kernel Module configfs...
+[    4.848122] systemd[1]: Starting <userhost> - Load Kernel Module drm...
+[    4.851970] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    4.856151] systemd[1]: Starting <userhost> - Load Kernel Module fuse...
+[    4.859063] systemd[1]: netplan-ovs-cleanup.service - OpenVSwitch configuration for cleanup skipped, unmet condition check ConditionFileIsExecutable=/usr/bin/ovs-vsctl
+[    4.861321] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    4.863109] systemd[1]: Starting systemd-modules-load.service - Load Kernel Modules...
+[    4.868633] systemd[1]: Starting systemd-network-generator.service - Generate Network Units from Kernel Command Line...
+[    4.871339] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.873380] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.876470] systemd[1]: Starting systemd-udev-load-credentials.service - Load udev Rules from Credentials...
+[    4.880338] systemd[1]: Starting systemd-udev-trigger.service - Coldplug All udev Devices...
+[    4.887809] systemd[1]: Mounted dev-hugepages.mount - Huge Pages File System.
+[    4.892734] systemd[1]: Mounted dev-mqueue.mount - POSIX Message Queue File System.
+[    4.895524] systemd[1]: Mounted run-lock.mount - Legacy Locks Directory /run/lock.
+[    4.898018] systemd[1]: Mounted sys-kernel-debug.mount - Kernel Debug File System.
+[    4.900457] systemd[1]: Mounted sys-kernel-tracing.mount - Kernel Trace File System.
+[    4.903047] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    4.904632] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    4.907439] systemd[1]: Finished kmod-static-nodes.service - Create List of Static Device Nodes.
+[    4.910044] systemd[1]: <userhost>: Deactivated successfully.
+[    4.911621] systemd[1]: Finished <userhost> - Load Kernel Module configfs.
+[    4.914140] systemd[1]: <userhost>: Deactivated successfully.
+[    4.915658] systemd[1]: Finished <userhost> - Load Kernel Module drm.
+[    4.918302] systemd[1]: <userhost>: Deactivated successfully.
+[    4.919917] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    4.922438] systemd[1]: <userhost>: Deactivated successfully.
+[    4.923956] systemd[1]: Finished <userhost> - Load Kernel Module fuse.
+[    4.926534] systemd[1]: Finished keyboard-setup.service - Set the console keyboard layout.
+[    4.929171] systemd[1]: Finished systemd-modules-load.service - Load Kernel Modules.
+[    4.932113] systemd[1]: Finished systemd-network-generator.service - Generate Network Units from Kernel Command Line.
+[    4.936210] systemd[1]: Finished systemd-udev-load-credentials.service - Load udev Rules from Credentials.
+[    4.939998] systemd[1]: Reached target network-pre.target - Preparation for Network.
+[    4.943774] systemd[1]: Mounting sys-fs-fuse-connections.mount - FUSE Control File System...
+[    4.948684] systemd[1]: Mounting sys-kernel-config.mount - Kernel Configuration File System...
+[    4.952471] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    4.957046] systemd[1]: Starting systemd-remount-fs.service - Remount Root and Kernel File Systems...
+[    4.961321] systemd[1]: Starting systemd-sysctl.service - Apply Kernel Variables...
+[    4.964882] systemd[1]: Starting systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully...
+[    4.973321] systemd[1]: Mounted sys-fs-fuse-connections.mount - FUSE Control File System.
+[    4.976220] systemd[1]: Mounted sys-kernel-config.mount - Kernel Configuration File System.
+[    4.986909] systemd[1]: Finished systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+[    4.997347] systemd[1]: Finished systemd-sysctl.service - Apply Kernel Variables.
+[    5.003441] EXT4-fs (mmcblk0p1): re-mounted <uuid> r/w.
+[    5.008252] systemd[1]: Finished systemd-remount-fs.service - Remount Root and Kernel File Systems.
+[    5.012778] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    5.015403] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    5.020869] systemd[1]: Starting systemd-random-seed.service - Load/Save OS Random Seed...
+[    5.024717] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    5.030172] systemd[1]: Starting systemd-resolved.service - Network Name Resolution...
+[    5.035420] systemd[1]: Starting systemd-timesyncd.service - Network Time Synchronization...
+[    5.039091] systemd[1]: Starting systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev...
+[    5.041665] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.054094] systemd[1]: Finished systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+[    5.056809] systemd[1]: Reached target local-fs-pre.target - Preparation for Local File Systems.
+[    5.061009] systemd[1]: Starting systemd-udevd.service - Rule-based Manager for Device Events and Files...
+[    5.070400] systemd[1]: Finished systemd-udev-trigger.service - Coldplug All udev Devices.
+[    5.095278] systemd[1]: Started systemd-timesyncd.service - Network Time Synchronization.
+[    5.100650] systemd[1]: Reached target time-set.target - System Time Set.
+[    5.136094] systemd[1]: Started systemd-udevd.service - Rule-based Manager for Device Events and Files.
+[    5.147415] systemd[1]: Starting systemd-networkd.service - Network Configuration...
+[    5.200426] systemd[1]: Found device dev-ttyS2.device - <uart>
+[    5.275730] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    5.288066] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    5.291339] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    5.336993] systemd[1]: Started systemd-networkd.service - Network Configuration.
+[    5.342913] systemd[1]: Starting systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd...
+[    5.359537] systemd[1]: Reached target usb-gadget.target - Hardware activated USB gadget.
+[    5.366800] Realtek Internal NBASE-T PHY r8169-4-4100:00: attached PHY driver (mii_bus:phy_addr=r8169-4-4100:00, irq=MAC)
+[    5.461923] panthor fb000000.gpu: [drm] clock rate = 198000000
+[    5.480621] [drm] Initialized rocket 0.0.0 for rknn on minor 0
+[    5.482262] mc: Linux media interface: v0.10
+[    5.483501] rocket fdab0000.npu: Rockchip NPU core 0 version: 1179210309
+[    5.486026] panthor fb000000.gpu: [drm] Mali-G610 id 0xa867 major 0x0 minor 0x0 status 0x5
+[    5.487518] panthor fb000000.gpu: [drm] Features: L2:0x7120306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+[    5.489073] panthor fb000000.gpu: [drm] shader_present=0x50005 l2_present=0x1 tiler_present=0x1
+[    5.496209] panthor fb000000.gpu: [drm] Firmware protected mode entry not be supported, ignoring
+[    5.497883] panthor fb000000.gpu: [drm] Firmware git sha: 95a25d71030715381f33105394285e1dcc860a65 
+[    5.499652] panthor fb000000.gpu: [drm] CSF FW using interface v1.5.0, Features 0x0 Instrumentation features 0x71
+[    5.502216] rocket fdac0000.npu: Rockchip NPU core 1 version: 1179210309
+[    5.511305] rocket fdad0000.npu: Rockchip NPU core 2 version: 1179210309
+[    5.514556] [drm] Initialized panthor 1.5.0 for fb000000.gpu on minor 1
+[    5.531759] videodev: Linux video capture interface: v2.00
+[    5.538860] r8169 0004:41:00.0 lan1: Link is Down
+[    5.549071] rk2-crypto fe370000.crypto: will run requests pump with realtime priority
+[    5.550586] rk2-crypto fe370000.crypto: Registers crypto algos
+[    5.551941] rk2-crypto fe370000.crypto: Register ecb(aes) as ecb-aes-rk2
+[    5.553228] rk2-crypto fe370000.crypto: Register cbc(aes) as cbc-aes-rk2
+[    5.554497] rk2-crypto fe370000.crypto: Register xts(aes) as xts-aes-rk2
+[    5.555763] rk2-crypto fe370000.crypto: Register md5 as rk2-md5 3
+[    5.556966] rk2-crypto fe370000.crypto: Register sha1 as rk2-sha1 4
+[    5.558173] rk2-crypto fe370000.crypto: Register sha256 as rk2-sha256 5
+[    5.559399] rk2-crypto fe370000.crypto: Register sha384 as rk2-sha384 6
+[    5.560619] rk2-crypto fe370000.crypto: Register sha512 as rk2-sha512 7
+[    5.561821] rk2-crypto fe370000.crypto: Register sm3 as rk2-sm3 8
+[    5.575126] Realtek Internal NBASE-T PHY r8169-2-2100:00: attached PHY driver (mii_bus:phy_addr=r8169-2-2100:00, irq=MAC)
+[    5.598901] random: crng init done
+[    5.609752] rockchip-rga fdb80000.rga: HW Version: 0x03.02
+[    5.615334] rockchip-rga fdb80000.rga: Registered rockchip-rga as /dev/video0
+[    5.625459] systemd[1]: Finished systemd-random-seed.service - Load/Save OS Random Seed.
+[    5.628866] systemd[1]: first-boot-complete.target - First Boot Complete skipped, unmet condition check ConditionFirstBoot=yes
+[    5.634149] snps_hdmirx fdee0000.hdmi_receiver: assigned reserved memory node hdmi-receiver-cma
+[    5.650071] hantro-vpu fdb50000.video-codec: registered rockchip,rk3328-vpu-dec as /dev/video3
+[    5.651419] rkvdec fdc40100.video-codec: missing multi-core support, ignoring this instance
+[    5.654851] input: rk805 pwrkey as /devices/platform/feb20000.spi/spi_master/spi2/spi2.0/rk805-pwrkey.4.auto/input/input1
+[    5.663523] hantro-vpu fdba0000.video-codec: registered rockchip,rk3588-vepu121-enc as /dev/video4
+[    5.665579] hantro-vpu fdba4000.video-codec: missing multi-core support, ignoring this instance
+[    5.674854] Registered IR keymap rc-empty
+[    5.697828] hantro-vpu fdba8000.video-codec: missing multi-core support, ignoring this instance
+[    5.701328] rc rc0: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0
+[    5.701965] hantro-vpu fdbac000.video-codec: missing multi-core support, ignoring this instance
+[    5.708864] rc rc0: lirc_dev: driver gpio_ir_recv registered at minor = 0, raw IR receiver, no transmitter
+[    5.725478] input: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0/input2
+[    5.731453] hantro-vpu fdc70000.video-codec: registered rockchip,rk3588-av1-vpu-dec as /dev/video5
+[    5.754678] r8169 0002:21:00.0 lan2: Link is Down
+[    5.755698] systemd[1]: Started systemd-resolved.service - Network Name Resolution.
+[    5.761129] systemd[1]: Finished systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd.
+[    5.764625] systemd[1]: Reached target nss-lookup.target - Host and Network Name Lookups.
+[    5.786096] systemd[1]: Listening on systemd-rfkill.socket - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[    5.788537] input: realtek,rt5616-codec Headphones as /devices/platform/sound/sound/card2/input3
+[    5.854559] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    5.858378] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    5.860790] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    5.863601] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    5.865496] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.865574] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    5.865595] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.865607] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.893476] systemd[1]: Mounting tmp.mount - /tmp...
+[    5.929147] systemd[1]: Mounted tmp.mount - /tmp.
+[    5.933072] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    5.935036] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    5.938212] systemd[1]: <userhost>: Deactivated successfully.
+[    5.940063] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    5.942998] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    5.944979] systemd[1]: Reached target local-fs.target - Local File Systems.
+[    5.949157] systemd[1]: Listening on systemd-sysext.socket - System Extension Image Management.
+[    5.953156] systemd[1]: Starting armbian-zram-config.service - Armbian ZRAM config...
+[    5.957046] systemd[1]: Starting console-setup.service - Set console font and keymap...
+[    5.962381] systemd[1]: Starting systemd-binfmt.service - Set Up Additional Binary Formats...
+[    5.964929] systemd[1]: systemd-machine-id-commit.service - Save Transient machine-id to Disk skipped, unmet condition check ConditionPathIsMountPoint=/etc/machine-id
+[    5.967173] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    5.974285] systemd[1]: Finished console-setup.service - Set console font and keymap.
+[    5.993568] systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 452 (systemd-binfmt)
+[    6.001954] systemd[1]: Mounting proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System...
+[    6.030441] systemd[1]: Mounted proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System.
+[    6.040372] systemd[1]: Finished systemd-binfmt.service - Set Up Additional Binary Formats.
+[    6.083095] zram: Added device: zram0
+[    6.087145] zram: Added device: zram1
+[    6.089501] zram: Added device: zram2
+[    6.141072] zram0: detected capacity change from 0 to 7699224
+[    6.159842] Adding 3849608k swap on /dev/zram0.  Priority:5 extents:1 across:3849608k SS
+[    6.190235] zram1: detected capacity change from 0 to 102400
+[    6.226638] systemd[1]: Finished armbian-zram-config.service - Armbian ZRAM config.
+[    6.237044] systemd[1]: Starting armbian-ramlog.service - Armbian memory supported logging...
+[    6.296692] EXT4-fs (zram1): mounted filesystem <uuid> r/w without journal. Quota mode: none.
+[    6.548962] systemd[1]: Finished armbian-ramlog.service - Armbian memory supported logging.
+[    6.560204] systemd[1]: Starting systemd-journald.service - Journal Service...
+[    6.624610] systemd-journald[541]: Collecting audit messages is disabled.
+[    6.689583] systemd[1]: Started systemd-journald.service - Journal Service.
+[    6.746320] systemd-journald[541]: Received client request to flush runtime journal.
+[    6.759580] systemd-journald[541]: /var/log/journal/1143c17d173548ea9bcd46741d53dcc2/system.journal: Realtime clock jumped backwards relative to last journal entry, rotating.
+[    6.764193] systemd-journald[541]: Rotating system journal.
+[    7.143478] systemd-journald[541]: Received client request to relinquish /var/log/journal/1143c17d173548ea9bcd46741d53dcc2 access.
+[    7.569919] NOTICE: Automounting of tracing to debugfs is deprecated and will be removed in 2030
+[!p]104[?7h[6n[32766;32766H[6n[    7.749534] tun: Universal TUN/TAP device driver, 1.6
+[!p]104[?7h[6n[32766;32766H[6n[    8.400956] r8169 0002:21:00.0 lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+
+<board-host> login: root (automatic login)
+
+[?2004hroot@<board-host>:~# [    9.971045] usb 3-1: new high-speed USB device number 2 using xhci-hcd
+[   10.108577] usb 3-1: New USB device found, idVendor=3346, idProduct=1009, bcdDevice= 5.10
+[   10.109425] usb 3-1: New USB device strings: Mfr=1, Product=2, SerialNumber <serial>
+[   10.110128] usb 3-1: Product: NanoKVM
+[   10.110503] usb 3-1: Manufacturer: sipeed
+[   10.111007] usb 3-1: SerialNumber <serial>
+[   10.361062] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.1.auto/usb3/3-1/3-1:1.2/0003:3346:1009.0001/input/input4
+[   10.532225] hid-generic 0003:3346:1009.0001: input,hidraw0: USB HID v1.01 Keyboard [sipeed NanoKVM] on usb-xhci-hcd.1.auto-1/input2
+[   10.536293] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.1.auto/usb3/3-1/3-1:1.3/0003:3346:1009.0002/input/input5
+[   10.538284] hid-generic 0003:3346:1009.0002: input,hidraw1: USB HID v1.01 Mouse [sipeed NanoKVM] on usb-xhci-hcd.1.auto-1/input3
+[   10.541971] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.1.auto/usb3/3-1/3-1:1.4/0003:3346:1009.0003/input/input6
+[   10.544199] hid-generic 0003:3346:1009.0003: input,hidraw2: USB HID v1.01 Mouse [sipeed NanoKVM] on usb-xhci-hcd.1.auto-1/input4
+[   10.546057] usb-storage 3-1:1.5: USB Mass Storage device detected
+[   10.547793] scsi host0: usb-storage 3-1:1.5
+[   10.571183] usbcore: registered new interface driver uas
+[   10.573891] usbcore: registered new interface driver cdc_ether
+[   10.578034] rndis_host 3-1:1.0 eth0: register 'rndis_host' at usb-xhci-hcd.1.auto-1, RNDIS device, <mac>
+[   10.579135] usbcore: registered new interface driver rndis_host
+[   10.687016] rndis_host 3-1:1.0 enx48da356d7961: renamed from eth0
+[   12.415606] scsi 0:0:0:0: Direct-Access     NanoKVM  USB Mass Storage 0520 PQ: 0 ANSI: 2
+[   12.417414] sd 0:0:0:0: Power-on or device reset occurred
+[   12.419545] sd 0:0:0:0: [sda] 225744896 512-byte logical blocks: (116 GB/108 GiB)
+[   12.420797] sd 0:0:0:0: [sda] Write Protect is off
+[   12.421671] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[   12.433071] sd 0:0:0:0: Attached scsi generic sg0 type 0
+[   12.475755]  sda:
+[   12.475957] sd 0:0:0:0: [sda] Attached SCSI removable disk
