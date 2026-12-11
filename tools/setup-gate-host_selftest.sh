@@ -35,7 +35,7 @@ run() { # <pathdir> [VAR=val...]
   local d=$1
   shift
   env -u ZEPHYR_SDK_INSTALL_DIR -u V3D_SHC -u MESA_V3D_TREE -u MESA_ETNA_TREE \
-    -u GATE_FULL_RUN -u YAKOGL_GATE_MIN_FREE_GB -u YAKOGL_GATE_MIN_FREE_GB_PRUNED PATH="$d:$PATH" "$@" \
+    -u RUNNER_WORKSPACE -u GATE_FULL_RUN -u YAKOGL_GATE_MIN_FREE_GB -u YAKOGL_GATE_MIN_FREE_GB_PRUNED PATH="$d:$PATH" "$@" \
     "$real" tools/setup-gate-host.sh --check 2>&1
 }
 want() { # <desc> <regex> <output>
@@ -122,5 +122,13 @@ dk3=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 GATE_FULL_RUN=1 YAKOGL_GATE_MIN_FREE_GB
 want "disk, GATE_FULL_RUN=1 is missing" '^missing +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk3"
 dk4=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
 want "disk, pruned default alone stays warn" '^warn +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk4"
+# CI runner on the target's filesystem (docs/ci.md 3.8)
+mkdir -p "$t/rh/actions-runner/_work" "$t/rtarget"
+rn1=$(run "$t/full" HOME="$t/rh" CARGO_TARGET_DIR="$t/rh/tgt")
+want "runner on the target filesystem is named" '^warn +runner-fs +a CI runner work tree is on the filesystem' "$rn1"
+rn2=$(run "$t/full" HOME="$t/rh" CARGO_TARGET_DIR="$t/rh/tgt" GATE_FULL_RUN=1)
+want "runner on the target filesystem, GATE_FULL_RUN=1 is missing" '^missing +runner-fs ' "$rn2"
+rn3=$(run "$t/full" HOME="$t/nohome" CARGO_TARGET_DIR="$t/rtarget")
+want "no runner is ok" '^ok +runner-fs ' "$rn3"
 echo "setup-gate-host_selftest: $((checks - fails))/$checks ok"
 [ "$fails" -eq 0 ]

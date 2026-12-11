@@ -877,6 +877,21 @@ measured by walk-final on `84841e6d` (629 ok, 0 failed, 0 gap(s), with
 `YAKOGL_GATE_MIN_FREE_GB` overrides both defaults, and picking the pruned
 default is not an explicit setting, so its shortfall stays `warn`.
 
+`runner-fs` finds a CI runner work tree (`$HOME/actions-runner*/_work`, or the
+`_work` above `RUNNER_WORKSPACE`) and compares its filesystem (`stat -c %d`)
+with that of `CARGO_TARGET_DIR`. On the same filesystem the runner's builds
+fill the disk under a full run (gate-final-5 and gate-final-6 were placed on
+such hosts): the line names the work tree and is `warn`, `missing` (exit 1)
+under `YAKOGL_GATE_MIN_FREE_GB` or `GATE_FULL_RUN=1`, as for `disk`. Put
+`CARGO_TARGET_DIR` on another filesystem or use another host.
+
+The aarch64 C compiler line is `aarch64-cc`: `missing` (exit 1) unless one of
+the compilers the `xbuild71` row (`tools/v3d/check71.d/xbuild71.sh`) tries
+builds a probe (`aarch64-zephyr-elf-gcc` from `ZEPHYR_SDK_INSTALL_DIR`,
+`clang --target=aarch64-none-elf`, `aarch64-linux-gnu-gcc`); the
+`aarch64-linux-gnu-gcc` line reports that one name on PATH. Without a compiler
+the row is a gap, not a pass.
+
 Run the check in the shell that starts the gate, after the exports the full
 gate is started with: `export $(tools/cts/deps-env.sh --present);
 tools/setup-gate-host.sh --check; tools/check.sh --jobs 2`. `--check` reads its

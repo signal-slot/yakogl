@@ -771,6 +771,45 @@ check_disk() {
   done
 }
 
+# A CI runner (an actions-runner directory with a _work tree, found from
+# $HOME or $RUNNER_WORKSPACE) on the filesystem of the cargo target directory:
+# its builds fill the disk during a full run (gate-final-5, gate-final-6).
+# `warn` unless GATE_FULL_RUN=1 or YAKOGL_GATE_MIN_FREE_GB is set, as check_disk.
+check_runner_fs() {
+  local bad=warn dir probe tdev w rdev found="" d works=()
+  [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
+  [ -n "${YAKOGL_GATE_MIN_FREE_GB-}" ] && bad=missing
+  dir=${CARGO_TARGET_DIR:-$HOME/.cache/yakogl/ci-target}
+  probe=$dir
+  while [ ! -d "$probe" ] && [ "$probe" != / ] && [ "$probe" != . ]; do
+    probe=$(dirname "$probe")
+  done
+  tdev=$(stat -c %d "$probe" 2>/dev/null)
+  if [ -z "$tdev" ]; then
+    line warn runner-fs "cannot read the filesystem of $probe"
+    return
+  fi
+  for d in "$HOME"/actions-runner*/_work; do
+    [ -d "$d" ] && works+=("$d")
+  done
+  if [ -n "${RUNNER_WORKSPACE-}" ]; then
+    w=$RUNNER_WORKSPACE
+    while [ "$w" != / ] && [ "$w" != . ] && [ "$(basename "$w")" != _work ]; do w=$(dirname "$w"); done
+    [ "$(basename "$w")" = _work ] && [ -d "$w" ] && works+=("$w")
+  fi
+  for w in "${works[@]}"; do
+    rdev=$(stat -c %d "$w" 2>/dev/null)
+    [ "$rdev" = "$tdev" ] && found="$found $w"
+  done
+  if [ -n "$found" ]; then
+    line "$bad" runner-fs "a CI runner work tree is on the filesystem of $dir:$found; its builds fill the disk during a full run: put CARGO_TARGET_DIR on another filesystem, or run the gate on a host without a runner"
+  elif [ "${#works[@]}" -gt 0 ]; then
+    line ok runner-fs "a CI runner work tree exists but not on the filesystem of $dir"
+  else
+    line ok runner-fs "no CI runner work tree (actions-runner*/_work under HOME, RUNNER_WORKSPACE) found"
+  fi
+}
+
 # The locale the environment names must be installed. LC_ALL wins over
 # LC_CTYPE over LANG; the first of the three that is set (an empty value
 # names nothing, as on every other consumer of these variables) is the
@@ -803,6 +842,7 @@ run_checks() {
   check_locale
   check_disk
   check_gate_disk
+  check_runner_fs
   check_cargo
   check_rustup_target aarch64-unknown-none
   # the board target of yakogl-mali-panthor (check.sh's mali gltest rows)
