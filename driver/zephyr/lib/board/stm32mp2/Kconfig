@@ -131,3 +131,19 @@ config YAKOGL_STM32MP2_DISPLAY_PIXEL_HZ
 	  148500000 for 1920x1080@60 (the farm KVM's preferred mode),
 	  74250000 for 1280x720@60. A mode the LTDC driver chooses with
 	  another clock powers the path again at that rate.
+
+config YAKOGL_STM32MP2_SELECTOR
+	int "The run's selector, as board_selector() returns it (-1 = none)"
+	default -1
+	range -1 65535
+	help
+	  The DK has no register that survives a reset and that a runner could
+	  write before a run (the i.MX8MP's SNVS LPGPR1; no SNVS here, and the
+	  GCNANOULTRA31_VIP2 has no performance counter page that stands for
+	  one: the GM PERF "page" is the sample's own software frame breakdown,
+	  gm_perf_page.h, not a GPU register). So the selector is chosen by the
+	  image, as on the AM62P and the T6. YK_RECORD_PERF_SEL | page (0x1000
+	  | tag, pages 0..4 of glmark2's gm_perf_page.h; page 2 is the frame
+	  histogram that splits a swap's gc_finish_previous wait from the
+	  present) asks glmark2 for that page. A value 1..999 asks gl_test for
+	  that case. -1 asks for nothing.

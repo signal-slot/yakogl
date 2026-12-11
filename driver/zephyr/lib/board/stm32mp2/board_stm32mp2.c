@@ -231,9 +231,14 @@ int board_show(const struct board_window *win)
 #endif
 }
 
+/* The selector is the image's (CONFIG_YAKOGL_STM32MP2_SELECTOR, default -1):
+ * the DK has no SNVS to carry one from the runner, and the GM PERF page is
+ * the sample's software frame breakdown (glmark2 gm_perf_page.h), not a
+ * GCNANOULTRA31_VIP2 counter page (src/vivante/profile.rs's ST row names no
+ * such register), so there is nothing to read from the GPU. */
 int board_selector(void)
 {
-	return -1;
+	return CONFIG_YAKOGL_STM32MP2_SELECTOR;
 }
 
 void board_sink_store(const uint32_t w[4])
