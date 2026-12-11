@@ -244,10 +244,7 @@ impl<'a> State<'a> {
             return true;
         }
         let w = self.child(node, WILDCARD);
-        if w != NO_NODE && self.path_may_be_aliased_node(sh, w, path, k + 1) {
-            return true;
-        }
-        false
+        w != NO_NODE && self.path_may_be_aliased_node(sh, w, path, k + 1)
     }
 
     /// `path_may_be_aliased` (:377-412).
