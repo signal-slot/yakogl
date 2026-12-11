@@ -206,7 +206,7 @@ the ms with it off.
   page 1's kicks and waits (`gc-slow-host-counts.md`, the terrain table's
   first rows).
 - **Consistent, not confirmed** if D is in -3 to +3 ms. A single off/on pair
-  cannot isolate a 1 ms gain in a frame of about 250 ms. Write "no net
+  cannot isolate a gain of about 1 ms (the host-derived prediction above): it is within the run-to-run spread of a terrain frame on the board (the slices under `tools/cts/log/` hold the numbers). Write "no net
   effect", not "early depth works" or "early depth does not work".
 - **What would confirm it.** Early depth's own share has to be measured
   apart from the RS cost. Either of these does it:
