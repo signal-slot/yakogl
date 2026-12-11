@@ -196,8 +196,9 @@
 #   2. takes the board lock and makes the pre-checks: ssh, no session from
 #      another machine, the hook installed as this script writes it, no
 #      one-shot pending, no leftover staged image, bootfs free space, and the
-#      console (BOARD_UART: host:port of a serial bridge or a local device;
-#      MP2_NO_CONSOLE=1 runs blind: the verdict is then the return alone);
+#      console (BOARD_UART: host:port of a serial bridge, a local device, or
+#      file:<path>, the console file below; MP2_NO_CONSOLE=1 runs blind: the
+#      verdict is then the return alone);
 #      prints the UNDO of steps 3 and 5 ('disarm') before either;
 #   3. stages the image as /boot/yakogl/once-<token>.bin and reads it back
 #      by sha256 after dropping the page cache;
@@ -230,6 +231,41 @@
 # but no hang line, rc 4), no_end_line (rc 4, no banner), not_back (rc 5). An
 # image that does not arm the watchdog itself needs MP2_NO_WATCHDOG=1 (BL2's
 # IWDG is what resets it), as for any run. The record carries expect_wdog=1.
+#
+# The console file (a leased console, P10 step H2). On the farm the DK's
+# console is a leased serial resource (resource:stm32mp257f-dk-console): its
+# MCP holds the line, so no bridge or device can be opened here, and every
+# run was blind (MP2_NO_CONSOLE=1) and judged afterwards ('judge'), never a
+# row. BOARD_UART=file:<path> (an absolute path outside the checkout, e.g.
+# under $TMPDIR), or BOARD_CONSOLE_LOG=<path> (the same, whatever BOARD_UART
+# says; unset or empty changes nothing), makes the run follow a file the
+# session agent fills: the pre-check makes the file when it is absent and
+# never truncates it; from the capture's start on (step 4, before the arm)
+# the file's new bytes go to console.raw at each 5 s poll and their lines to
+# console.txt ('HH:MM:SS line', stamped when the runner read them); bytes
+# that were in the file before are not this run's. Once the board is back
+# and cleaned up, the file is followed until the end line (END_RE, a PSCI
+# return, with --expect-watchdog the hang line) is in it or RUN_BOUND s from
+# the reboot have passed, then read a last time. The verdict is computed as
+# for a bridge run and says "row". meta.txt has console_capture=file,
+# console_file_start=<time> offset <bytes>, console_via=... with
+# BOARD_CONSOLE_LOG; the path is redacted as <BOARD_UART> in the output and
+# the record. The procedure is tools/board.sh's ("The pi5 console file"):
+#   1. note the console's current offset (serial_status, or a serial_read's
+#      next_offset);
+#   2. start in the background: BOARD_CONSOLE_LOG=$TMPDIR/dk.console
+#      BOARD_HOST=... tools/board-stm32mp2.sh run <image> <logdir> [name];
+#   3. until the runner has exited: serial_read since=<next_offset>
+#      max_bytes=16384 timeout_ms=5000, the reply appended through
+#      python3 -I tools/console_unescape.py --json --since <since> >> $TMPDIR/dk.console
+#      (a quoted heredoc of the reply), then on from its next_offset;
+#   4. read the runner's verdict line and exit code.
+#
+# verdict=fatal_error (rc 4): the console has the layer's reset after a
+# fatal error, "mp2: fatal error: PSCI SYSTEM_RESET at <n> ms"
+# (k_sys_fatal_error_handler in stm32mp2.c). It matches END_RE, but it is a
+# crash, not the image's end: boot_verdict=fatal. A FAIL result, a bad record
+# and a PSCI return come first; run, tally and judge read it alike.
 #
 # verdict=lifetime (rc 8): the console has the layer's own line "mp2: lifetime
 # over: PSCI SYSTEM_RESET at <n> ms" (CONFIG_YAKOGL_STM32MP2_LIFETIME_S was
@@ -314,7 +350,8 @@
 # "<prog>: PASS|FAIL: ...", "<prog>: PASS|FAIL (...)", "mp2_gpu: verdict PASS|FAIL",
 # "gl_test: all: N of M cases failed" (tools/probes/stm32mp257f_dk, gc_* samples).
 # verdict=done: the board came back and the console has the end line and no
-# FAIL; failed: a FAIL line; psci_returned: "PSCI SYSTEM_RESET returned"
+# FAIL; failed: a FAIL line; fatal_error: the layer's reset after a fatal
+# error (above); psci_returned: "PSCI SYSTEM_RESET returned"
 # (the watchdog brought the board back); no_end_line: the board came back
 # but the image's end was not seen (boot_verdict says how far it got:
 # complete, image_started, uboot_go, not_started, no_lines); returned: a
@@ -346,7 +383,10 @@
 #   BOARD_HOST       user@host of the board's Linux (root on ST's image)
 #   BOARD_UART       host:port of the serial bridge of the A35 console, or a
 #                    local serial device (115200); the console is a farm
-#                    device attached to a node that need not be this one
+#                    device attached to a node that need not be this one;
+#                    or file:<path>, the console file (above)
+#   BOARD_CONSOLE_LOG  the console file's path: the same as
+#                    BOARD_UART=file:<path>, whatever BOARD_UART says
 #   MP2_NO_CONSOLE   1: run without a console (blind; never a row)
 #   MP2_RAMLOG       1: the console text through the image's RAM ring (above)
 #   MP2_RAMLOG_CONFIG  the image's Zephyr .config (default: beside the image)
@@ -357,7 +397,9 @@
 #                    for a single copy)
 #   MP2_BACKUP_DIR   where install keeps the pristine environment image
 #   RUN_BOUND, RETURN_BOUND  seconds to the image's end and to Linux after it
-#                    (defaults 120 and 180); a 33-scene glmark2 run passes
+#                    (defaults 120 and 180; with a console file RUN_BOUND
+#                    from the reboot also bounds the wait for the end line
+#                    in the file); a 33-scene glmark2 run passes
 #                    RUN_BOUND=960 (see below)
 #   WDOG_BOUND       with --expect-watchdog: seconds from the reboot to Linux
 #                    back (default 120)
@@ -440,6 +482,8 @@ ENV_OFF2=${MP2_ENV_OFFSET2:-0x7c000}
 ENV_SIZE=${MP2_ENV_SIZE:-0x2000}
 SU=${MP2_SUDO-}
 END_RE=${BOARD_END_RE:-'^mp2: .*: PSCI SYSTEM_RESET at [0-9]+ ms'}
+# the layer's reset after a fatal error: never a clean end, whatever END_RE says
+FATAL_RE='^mp2: fatal error: PSCI SYSTEM_RESET at [0-9]+ ms'
 RUN_BOUND=${RUN_BOUND:-120}
 RETURN_BOUND=${RETURN_BOUND:-180}
 WDOG_BOUND=${WDOG_BOUND:-120}
@@ -579,7 +623,108 @@ need_board() {
     if [ "$DRY" = 1 ]; then BOARD_HOST=${BOARD_HOST:-user@BOARD}; return; fi
     [ -n "${BOARD_HOST:-}" ] || die "set BOARD_HOST=user@host of the board's Linux (root on ST's image); it comes from the lease, there is no default" 2
 }
-uart_is_bridge() { [[ ${BOARD_UART:-} =~ ^[^/:]+:[0-9]+$ ]]; }
+uart_is_bridge() { ! uart_is_file && [[ ${BOARD_UART:-} =~ ^[^/:]+:[0-9]+$ ]]; }
+
+# ---- the console file (BOARD_UART=file:<path>, BOARD_CONSOLE_LOG=<path>) -------
+# The DK's console is a leased farm resource: its MCP holds the serial line,
+# so the runner cannot open it. The session agent appends the console's
+# serial_read replies to a file (tools/console_unescape.py) and the runner
+# follows that file: only the bytes appended after the capture starts are
+# this run's (console.raw), their lines go to console.txt ('HH:MM:SS line',
+# stamped when the runner read them). The same mode as tools/board.sh's pi5
+# console file (its header, "The pi5 console file"); the code is this
+# runner's own, since board.sh's reads board.sh's globals.
+uart_is_file() { [[ ${BOARD_UART:-} == file:?* ]]; }
+uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
+CF_OFF=0    # bytes of the console file read into console.raw
+CF_DONE=0   # bytes of console.raw written out as console.txt lines
+# console_file_check: a readable regular file, made (empty) when absent,
+# never truncated; UART_REAL its path, so that scrub and redact_run hide it
+console_file_check() {
+    local f
+    f=$(uart_file)
+    UART_REAL=$f
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ test the console file <BOARD_UART>: made empty when absent, never truncated; no bridge or device is opened"
+        return 0
+    fi
+    [ -e "$f" ] || : >> "$f" 2>/dev/null || die "BOARD_UART=file: cannot make the console file <BOARD_UART> (no reboot)"
+    { [ -f "$f" ] && [ -r "$f" ]; } || die "BOARD_UART=file: <BOARD_UART> is not a readable regular file (no reboot)"
+}
+# console_file_start: from the file's size now on, its bytes are this run's
+console_file_start() {
+    local f
+    f=$(uart_file)
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ follow <BOARD_UART> from its size now: its new bytes into <rundir>/console.raw, its lines into <rundir>/console.txt as 'HH:MM:SS line', at each poll; after the board is back, until the end line or RUN_BOUND s from the reboot   # the caller appends the console MCP's serial_read replies through tools/console_unescape.py"
+        return 0
+    fi
+    CF_OFF=$(stat -c %s "$f" 2>/dev/null) || return 1
+    CF_DONE=0
+    : > "$RD/console.raw"
+    : > "$RD/console.txt"
+    meta console_capture file
+    meta console_file_start "$(date '+%F %T') offset $CF_OFF"
+    meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py), read from byte $CF_OFF: console.raw; console.txt derived, stamped when the runner read it"
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then
+        meta console_via "the farm's console connection (BOARD_CONSOLE_LOG, filled from the leased console's MCP)"
+    fi
+}
+# console_from_file [final]: the file's bytes since the last call appended to
+# console.raw, and console.raw's complete lines to console.txt (CRs and NULs
+# dropped); final: the last line without its newline too
+console_from_file() {
+    local f size
+    [ "$DRY" = 1 ] && return 0
+    [ -f "$RD/console.raw" ] || return 0
+    f=$(uart_file)
+    size=$(stat -c %s "$f" 2>/dev/null) || return 0
+    if [ "$size" -lt "$CF_OFF" ]; then
+        note "the console file shrank ($CF_OFF -> $size bytes): read on from its end" >&2
+        CF_OFF=$size
+    fi
+    if [ "$size" -gt "$CF_OFF" ]; then
+        tail -c +$((CF_OFF + 1)) "$f" | head -c $((size - CF_OFF)) >> "$RD/console.raw"
+        CF_OFF=$size
+    fi
+    CF_DONE=$(python3 -I -c '
+import sys, time
+raw, txt, done, final = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == "final"
+with open(raw, "rb") as f:
+    f.seek(done)
+    data = f.read()
+end = len(data) if final else data.rfind(b"\n") + 1
+if end > 0:
+    lines = data[:end].split(b"\n")
+    if data[:end].endswith(b"\n"):
+        lines.pop()
+    stamp = time.strftime("%H:%M:%S").encode()
+    with open(txt, "ab") as o:
+        for l in lines:
+            o.write(stamp + b" " + l.replace(b"\r", b"").replace(b"\0", b"") + b"\n")
+print(done + end)
+' "$RD/console.raw" "$RD/console.txt" "$CF_DONE" "${1:-}") || CF_DONE=$(stat -c %s "$RD/console.raw")
+}
+# console_file_end_seen: console.txt so far has the image's end (END_RE, a
+# PSCI return, or with --expect-watchdog the hang line)
+console_file_end_seen() {
+    local p
+    p=$(plain "$RD/console.txt")
+    grep -qE "$END_RE" <<<"$p" || grep -qF 'PSCI SYSTEM_RESET returned' <<<"$p" ||
+        { [ "$EXPECT_WDOG" = 1 ] && grep -qF 'mp2_hello: hanging on purpose' <<<"$p"; }
+}
+# console_file_settle: the caller's appends may lag behind the board: once
+# the board is back, the file is followed until the end is in it or RUN_BOUND
+# s from the reboot have passed (one read at least), then read a last time
+console_file_settle() {
+    while :; do
+        console_from_file
+        console_file_end_seen && break
+        [ $(($(date +%s) - T_REBOOT)) -ge "$RUN_BOUND" ] && break
+        fgw sleep 2
+    done
+    console_from_file final
+}
 
 # ---- the environment image, on the host -----------------------------------------------
 env_tool() {
@@ -1268,7 +1413,11 @@ verdict_line() {
     else
         local p
         p=$(plain "$con")
-        if grep -qE "$END_RE" <<<"$p"; then bv=complete
+        # the layer's reset after a fatal error (stm32mp2.c
+        # k_sys_fatal_error_handler) matches END_RE too, but is a crash, not
+        # the image's own end: boot_verdict=fatal, verdict=fatal_error
+        if grep -qE "$FATAL_RE" <<<"$p"; then bv=fatal
+        elif grep -qE "$END_RE" <<<"$p"; then bv=complete
         elif grep -qF 'PSCI SYSTEM_RESET returned' <<<"$p"; then bv=psci_returned
         elif grep -qE '^(MP2:B console up|mp2-handover: )' <<<"$p"; then bv=image_started
             grep -qF 'mp2_hello: hanging on purpose' <<<"$p" && [ "$expect" = 1 ] && bv=hung
@@ -1294,6 +1443,7 @@ verdict_line() {
     elif [ "${res%%:*}" = fail ] || [ "$REC_STATUS" = fail ]; then v=failed; rc=4
     elif [ -n "$REC_RES" ] && [ "$REC_STATUS" != pass ] && [ "$REC_STATUS" != n/a ]; then v=bad_record; rc=4
     elif [ "$bv" = psci_returned ]; then v=psci_returned; rc=4
+    elif [ "$bv" = fatal ]; then v=fatal_error; rc=4
     elif [ -n "$lt" ] && [ "$expect" != 1 ]; then v=lifetime; rc=8; ext="$ext lifetime_after=$((lt / 1000))s"
     elif [ "$expect" = 1 ] && [ "$bv" = hung ]; then v=watchdog_reset; rc=0
     elif [ "$expect" = 1 ] && [ "$bv" = complete ]; then v=psci_reset_before_wdog; rc=4
@@ -1436,6 +1586,7 @@ $who"
 # console_check: BOARD_UART reachable and free (a bridge probed, a device
 # opened); UART_REAL the device a path resolves to
 console_check() {
+    if uart_is_file; then console_file_check; return; fi
     if uart_is_bridge; then
         if [ "$DRY" = 1 ]; then
             echo "DRY host\$ python3 tools/am62p_netboot_uart.py probe <BOARD_UART>   # must accept and hold"
@@ -1466,6 +1617,7 @@ hold_result_seen() {
     return 1
 }
 capture_start() {
+    if uart_is_file; then console_file_start; return; fi
     if uart_is_bridge; then
         if [ "$DRY" = 1 ]; then
             echo "DRY host\$ python3 tools/am62p_netboot_uart.py capture <BOARD_UART> <rundir>/console.raw <rundir>/console.ts &"
@@ -1799,10 +1951,14 @@ cmd_run() {
     case "$RAMLOG" in 0 | 1) ;; *) die "MP2_RAMLOG must be 0 or 1, got '$RAMLOG'" 2 ;; esac
     [ "$RAMLOG" = 0 ] || [ "$PROBE" = 0 ] || die "MP2_RAMLOG=1 is for run, not probe (no image runs)" 2
     BLIND=0
+    # BOARD_CONSOLE_LOG: the console file mode, whatever BOARD_UART says (as
+    # tools/board.sh has it for the pi5); unset or empty changes nothing
+    if [ -n "${BOARD_CONSOLE_LOG:-}" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
+    if uart_is_file; then UART_REAL=$(uart_file); fi
     if [ -z "${BOARD_UART:-}" ]; then
         if [ "${MP2_NO_CONSOLE:-0}" = 1 ]; then BLIND=1
         elif [ "$DRY" = 1 ]; then BOARD_UART=BRIDGE:PORT
-        else die "set BOARD_UART=host:port of the console's serial bridge, or a local serial device (MP2_NO_CONSOLE=1 runs blind: the verdict is the return alone, never a row)" 2; fi
+        else die "set BOARD_UART=host:port of the console's serial bridge, or a local serial device, or BOARD_UART=file:<path> / BOARD_CONSOLE_LOG=<path> for the file a leased console's serial_read replies are appended to (MP2_NO_CONSOLE=1 runs blind: the verdict is the return alone, never a row)" 2; fi
     fi
     if [ "$PROBE" = 1 ]; then
         IMG_SHA=none; IMG_SIZE=0; footprint=none; sha8=probe; IMG_ZEPHYR="absent (probe: no image)"
@@ -1828,7 +1984,7 @@ cmd_run() {
     [ "$EXPECT_WDOG" = 1 ] && meta expect_wdog 1
     if [ "${MP2_LIVE:-}" = 1 ]; then
         note "live: record $RD"
-        note "live: console $RD/console.ts (epoch-stamped rows, flushed per line; a serial device: console.txt, HH:MM:SS)"
+        note "live: console $RD/console.ts (epoch-stamped rows, flushed per line; a serial device or a console file: console.txt, HH:MM:SS)"
     fi
     note "$NAME: build ${BOARD_BUILD_ID:=$(build_describe)} boot $BOOT image sha256 ${IMG_SHA:0:16} footprint ${footprint:-none}"
     [ "$BLIND" = 1 ] || console_check
@@ -1903,7 +2059,7 @@ cmd_run() {
     fi
 
     # 4. the capture, before anything can print
-    if [ "$BLIND" = 0 ]; then capture_start || die "the console capture ended at once (bridge busy or unreachable; no reboot)"; fi
+    if [ "$BLIND" = 0 ]; then capture_start || die "the console capture ended at once (bridge busy or unreachable, or the console file unreadable; no reboot)"; fi
 
     # 5. arm: one environment write, read back with dd and decoded; the image read
     # just before is the undo (on_exit writes it back while ARMED is 1)
@@ -1955,6 +2111,7 @@ cmd_run() {
     local down=0
     while :; do
         fgw sleep 5
+        uart_is_file && console_from_file
         if [ -n "$HOLD_S" ] && [ "$HELD" = 0 ] && hold_result_seen; then
             HELD=1
             echo "hold: result seen at $(date -u +%Y-%m-%dT%H:%M:%SZ), holding ${HOLD_S}s"
@@ -2043,6 +2200,8 @@ cmd_run() {
     fi
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
     stop_cap
+    # the console file: its last bytes, which the caller may still be appending
+    if uart_is_file && [ "$BLIND" = 0 ]; then console_file_settle; fi
     console_from_ts
     finish
 }
