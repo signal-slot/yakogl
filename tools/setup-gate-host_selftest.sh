@@ -122,6 +122,14 @@ dk3=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 GATE_FULL_RUN=1 YAKOGL_GATE_MIN_FREE_GB
 want "disk, GATE_FULL_RUN=1 is missing" '^missing +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk3"
 dk4=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
 want "disk, pruned default alone stays warn" '^warn +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk4"
+# gate-disk follows the pruned requirement too
+gd1=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
+want "gate-disk, prune: pruned requirement" '^warn +gate-disk +.*needs? 99999999 GB with YAKOGL_CHECK_PRUNE=1' "$gd1"
+# the Zephyr SDK supplies the aarch64 compiler: no gcc warning
+sd=$(run "$t/hide" ZEPHYR_SDK_INSTALL_DIR="$t/sdk")
+want "sdk's compiler, no aarch64-linux-gnu-gcc warning" '^ok +aarch64-linux-gnu-gcc +not on PATH, not needed' "$sd"
+checks=$((checks + 1))
+if grep -Eq '^warn +aarch64-linux-gnu-gcc' <<<"$sd"; then echo "FAIL sdk set: gcc warning"; fails=$((fails + 1)); fi
 # CI runner on the target's filesystem (docs/ci.md 3.8)
 mkdir -p "$t/rh/actions-runner/_work" "$t/rtarget"
 rn1=$(run "$t/full" HOME="$t/rh" CARGO_TARGET_DIR="$t/rh/tgt")
