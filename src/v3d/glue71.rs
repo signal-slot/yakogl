@@ -66,7 +66,9 @@
 //! * the two-sided stencil only when the faces differ (st/mesa
 //!   `_TestTwoSide`): state.rs `job_state`;
 //! * a blend factor reading destination alpha on a target without alpha
-//!   reads 1 (`v3d_factor`'s `dst_alpha_one`): state.rs `blend_factor`;
+//!   reads 1 (`v3d_factor`'s `dst_alpha_one`): state.rs `blend_factor`,
+//!   when no colour target of the frame has alpha; a frame that mixes them
+//!   keeps the GL factors and draw71 writes Mesa's two `BLEND_CFG`;
 //! * `color_write` false writes no channel: state.rs `job_state`;
 //! * the refusals of alpha-to-coverage and of a draw list starting past
 //!   attachment 0: state.rs `unsupported`.
@@ -438,7 +440,13 @@ pub fn draw_state(d: &GlesDraw, fr: &Frame71) -> Result<draw71::DrawState, Refus
      * per target where the GL core gives them */
     let mask = if d.color_write { d.color_mask & 0xf } else { 0 };
     let blend = if d.blend {
-        let dst_alpha_one = d.target_alpha_bits == 0;
+        /* `v3d_factor`'s rewrite for one packet of all targets: only when
+         * no target has alpha. A frame that mixes them keeps the GL
+         * factors, and draw71 writes Mesa's two BLEND_CFG
+         * (v3dx_emit.c:540-558) */
+        let colors = &fr.colors[..fr.n.min(fr.colors.len())];
+        let dst_alpha_one = d.target_alpha_bits == 0
+            && colors.iter().filter(|c| c.address != 0).all(|c| c.gl_format == fill71::GL_RGB8);
         Some(draw71::BlendEq {
             rgb_mode: blend_mode(d.blend_eq_rgb)?,
             rgb_src: blend_factor(d.blend_src_rgb, dst_alpha_one)?,

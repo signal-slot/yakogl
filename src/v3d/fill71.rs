@@ -53,7 +53,10 @@
 //!   stencil, Mesa's choice (tools/v3d/pi5/gl_fbods.clif, frames 6 to 9);
 //!   `GL_DEPTH32F_STENCIL8` (a separate stencil image) is refused for now;
 //! * v3d_job71 has one colour write mask and one blend state for every
-//!   render target (RT 0's, v3d_job71.c `emit_state`), float attribute
+//!   render target (RT 0's, v3d_job71.c `emit_state`), or its per-target
+//!   form (`V3dJob71State::per_rt`), which this module fills only for a
+//!   framebuffer that mixes targets with and without alpha (Mesa's two
+//!   `BLEND_CFG`, gap G2 of docs/notes/v3d71-fragops.md); float attribute
 //!   records only, no base vertex, base instance or primitive restart, and
 //!   fixed record fields (Min input segments 1, output 0, no NaN
 //!   propagation, no sample-rate shading).
@@ -121,7 +124,7 @@ use ffi71::{V3dFsProg, V3dJob71Clear, V3dJob71Draw, V3dJob71State, V3dJob71Stenc
 
 /// The refusals this module names itself (module `fill71`): the rules of
 /// v3d_job71 that no other module states.
-pub const FILL71_REFUSALS: [&str; 12] = [
+pub const FILL71_REFUSALS: [&str; 11] = [
     REF_COLOR_FORMAT,
     REF_DS_FORMAT,
     REF_MEMORY_FORMAT,
@@ -133,7 +136,6 @@ pub const FILL71_REFUSALS: [&str; 12] = [
     REF_BASE_INSTANCE,
     REF_SEPARATE_STENCIL,
     REF_COLOR_COUNT,
-    REF_RGB_BLEND_ALPHA,
 ];
 
 const REF_COLOR_FORMAT: &str =
@@ -149,8 +151,6 @@ const REF_RECORD_FIXED: &str = "V3D 7.1: v3d_job71 writes Min input segments 1, 
 const REF_BASE_INSTANCE: &str = "V3D 7.1: v3d_job71 does not write a program reading gl_BaseInstance";
 const REF_SEPARATE_STENCIL: &str = "V3D 7.1: a DEPTH32F_STENCIL8 buffer (a separate stencil image) is not filled yet";
 const REF_COLOR_COUNT: &str = "V3D 7.1: more colour attachments than render targets";
-const REF_RGB_BLEND_ALPHA: &str =
-    "V3D 7.1: a blend reading destination alpha on a format without alpha is not filled yet";
 
 /// The refusals of [`fill_textured`] (module `fill71`): the TMU table
 /// rules of v3d_job71.c (`tmu_config`, `write_uniforms`) and the table count.
@@ -946,6 +946,79 @@ fn one_mask(fb: &Framebuffer<'_>, masks: impl Iterator<Item = u8>) -> Result<u32
     Ok(u32::from(one.unwrap_or(0xf)))
 }
 
+/// The colour mask of a framebuffer whose targets' masks differ only by the
+/// alpha a format lacks (an RGBA8 and an RGB8 target under one GL mask):
+/// RT 0's GL mask, which [`per_rt`] writes per target. `None` when the
+/// masks differ in R, G or B, or in A between targets with alpha.
+fn mixed_alpha_mask(fb: &Framebuffer<'_>, fr: &Frame, st: &draw71::DrawState) -> Option<u32> {
+    let eff = |i: usize| if st.independent_blend { st.targets[i] } else { st.targets[0] };
+    let mut rgb: Option<u8> = None;
+    let mut rgba: Option<u8> = None;
+    for (i, (c, (_, row))) in fb.colors.iter().zip(fr.rows()).enumerate() {
+        if c.address == 0 {
+            continue;
+        }
+        let m = eff(i).color_mask & 0xf;
+        if *rgb.get_or_insert(m & 0x7) != m & 0x7 || (row.has_alpha && *rgba.get_or_insert(m) != m) {
+            return None;
+        }
+    }
+    Some(u32::from(eff(0).color_mask & 0xf))
+}
+
+/// The per-target `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS`
+/// (`V3dJob71State::per_rt`), when the one-state form of v3d_job71 cannot
+/// write the draw's packets: draw71's two `BLEND_CFG` of a framebuffer that
+/// mixes targets with and without alpha (Mesa 26.2.1 `v3dx_emit.c:540-558`,
+/// gap G2; with independent blend, packets whose factors differ after
+/// `dst_alpha_one`), or masks that differ by the alpha a format lacks. Each
+/// target without alpha keeps its alpha unwritten (the choice above), so
+/// its nibble disables A; a target without a buffer gets `colormask`, as
+/// in the one-state form.
+fn per_rt(
+    fb: &Framebuffer<'_>,
+    fr: &Frame,
+    st: &draw71::DrawState,
+    pk: &draw71::StatePackets71,
+    colormask: u32,
+) -> Option<(u8, [ffi71::V3dJob71BlendCfg; ffi71::V3D_JOB71_MAX_RTS], u8, u32)> {
+    let eff = |i: usize| if st.independent_blend { st.targets[i] } else { st.targets[0] };
+    let mut write_masks = 0u32;
+    for i in 0..ffi71::V3D_JOB71_MAX_RTS {
+        let m = match fr.rows().get(i) {
+            Some((_, row)) if fb.colors[i].address != 0 => {
+                u32::from(eff(i).color_mask) & if row.has_alpha { 0xf } else { 0x7 }
+            }
+            _ => colormask & 0xf,
+        };
+        write_masks |= (!m & 0xf) << (4 * i);
+    }
+    let one = (0..ffi71::V3D_JOB71_MAX_RTS).fold(0u32, |w, i| w | ((!colormask & 0xf) << (4 * i)));
+    let cfgs = pk.blend_cfg.iter().take(pk.blend_cfg_count).flatten();
+    let differ = cfgs.clone().any(|b| {
+        let first = pk.blend_cfg[0].map(|f| draw71::BlendCfg { render_target_mask: b.render_target_mask, ..f });
+        first != Some(*b)
+    });
+    let split = pk.blend_cfg_count > 1 && (!st.independent_blend || differ);
+    if !split && write_masks == one {
+        return None;
+    }
+    let mut cfg_words = [ffi71::V3dJob71BlendCfg::default(); ffi71::V3D_JOB71_MAX_RTS];
+    for (c, b) in cfg_words.iter_mut().zip(cfgs) {
+        *c = ffi71::V3dJob71BlendCfg {
+            rt_mask: b.render_target_mask,
+            color_mode: b.color_blend_mode as u8,
+            color_src: b.color_blend_src_factor as u8,
+            color_dst: b.color_blend_dst_factor as u8,
+            alpha_mode: b.alpha_blend_mode as u8,
+            alpha_src: b.alpha_blend_src_factor as u8,
+            alpha_dst: b.alpha_blend_dst_factor as u8,
+            pad: 0,
+        };
+    }
+    Some((pk.blend_enables.mask, cfg_words, pk.blend_cfg_count as u8, write_masks))
+}
+
 fn compare_code(c: draw71::Compare) -> u32 {
     c as u8 as u32
 }
@@ -1029,21 +1102,14 @@ fn build_draw<'a>(
             return Err(refuse(REF_ONE_BLEND));
         }
     }
-    if st.targets[0].blend_enable && fr.rows().iter().any(|(_, r)| !r.has_alpha) {
-        let e = &st.targets[0].blend;
-        use draw71::BlendFactor::*;
-        if [e.rgb_src, e.rgb_dst, e.alpha_src, e.alpha_dst]
-            .iter()
-            .any(|f| matches!(f, DstAlpha | InvDstAlpha | SrcAlphaSaturate))
-        {
-            return Err(refuse(REF_RGB_BLEND_ALPHA));
-        }
-    }
+    /* a blend reading destination alpha on a target without it: draw71
+     * refuses it on a framebuffer without alpha (glue71 has rewritten the
+     * factors there) and splits a mixed one into Mesa's two BLEND_CFG */
     let eff = |i: usize| if st.independent_blend { st.targets[i] } else { st.targets[0] };
-    let colormask = one_mask(
-        fb,
-        fr.rows().iter().enumerate().map(|(i, (_, row))| eff(i).color_mask & if row.has_alpha { 0xf } else { 0x7 }),
-    )?;
+    let alpha_of = |i: usize| if fr.rows()[i].1.has_alpha { 0xf } else { 0x7 };
+    let colormask = one_mask(fb, (0..fr.rows().len()).map(|i| eff(i).color_mask & alpha_of(i)))
+        .or_else(|e| mixed_alpha_mask(fb, fr, &st).ok_or(e))?;
+    let rt = per_rt(fb, fr, &st, &pk, colormask);
 
     let (scale, translate) = draw71::viewport_xform(&st);
     let mut s = V3dJob71State {
@@ -1075,6 +1141,9 @@ fn build_draw<'a>(
         if st.stencil_two_sided {
             s.stencil_back = face(&st.stencil_back);
         }
+    }
+    if let Some((enables, cfgs, n, write_masks)) = rt {
+        (s.per_rt, s.blend_enables, s.blend_cfg, s.n_blend_cfg, s.write_masks) = (true, enables, cfgs, n, write_masks);
     }
     if let Some(b) = pk.blend_cfg[0] {
         s.blend_enabled = true;

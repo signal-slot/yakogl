@@ -1415,6 +1415,17 @@ fn reads_dst_alpha(f: BlendFactor) -> bool {
     matches!(f, BlendFactor::DstAlpha | BlendFactor::InvDstAlpha | BlendFactor::SrcAlphaSaturate)
 }
 
+/// `v3d_factor`'s `dst_alpha_one` (Mesa 26.2.1 `v3dx_emit.c:57-64`,
+/// `:73-76`): on a target without alpha, destination alpha reads 1, so
+/// DST_ALPHA is ONE, INV_DST_ALPHA is ZERO and SRC_ALPHA_SATURATE is ZERO.
+pub fn dst_alpha_one_factor(f: BlendFactor, dst_alpha_one: bool) -> BlendFactor {
+    match f {
+        BlendFactor::DstAlpha if dst_alpha_one => BlendFactor::One,
+        BlendFactor::InvDstAlpha | BlendFactor::SrcAlphaSaturate if dst_alpha_one => BlendFactor::Zero,
+        f => f,
+    }
+}
+
 /// The packets of one draw, or the refusal naming what the 7.1 table does
 /// not draw.
 pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
@@ -1512,19 +1523,32 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
     let viewport_offset = ViewportOffset { coarse_y, fine_y, coarse_x, fine_x };
 
     /* blend: the targets' equations (target 0's for all 8 without
-     * independent blend, as one packet for all of them) */
+     * independent blend, as one packet for all of them). `no_alpha` is
+     * Mesa's `blend_dst_alpha_one` (v3dx_state.c:548-561): bit i for a
+     * target whose format has no alpha. */
     let eff = |i: usize| if d.independent_blend { d.targets[i] } else { d.targets[0] };
-    for (i, tgt) in d.targets.iter().enumerate().take(d.nr_targets as usize) {
-        let t = eff(i);
-        if t.blend_enable {
-            let e = &t.blend;
-            let reads = [e.rgb_src, e.rgb_dst, e.alpha_src, e.alpha_dst].into_iter().any(reads_dst_alpha);
-            if reads && !tgt.has_alpha {
-                return Err(Refusal71::BlendReadsMissingAlpha);
+    let nr = (d.nr_targets as usize).min(MAX_TARGETS);
+    let no_alpha = d.targets[..nr].iter().enumerate().fold(0u8, |m, (i, t)| m | (u8::from(!t.has_alpha) << i));
+    /* v3dx_emit.c:540-558: without independent blend, a framebuffer where
+     * some but not all targets lack alpha gets two BLEND_CFG packets of
+     * target 0's equation, the alpha-less targets' with `dst_alpha_one` */
+    let split = !d.independent_blend && no_alpha != 0 && (no_alpha.count_ones() as usize) < nr;
+    if !split && !d.independent_blend {
+        /* one packet for all targets: the factors must not read a
+         * destination alpha a target lacks (glue71 rewrites them for a
+         * framebuffer without alpha, as `v3d_factor` does) */
+        for (i, tgt) in d.targets.iter().enumerate().take(nr) {
+            let t = eff(i);
+            if t.blend_enable {
+                let e = &t.blend;
+                let reads = [e.rgb_src, e.rgb_dst, e.alpha_src, e.alpha_dst].into_iter().any(reads_dst_alpha);
+                if reads && !tgt.has_alpha {
+                    return Err(Refusal71::BlendReadsMissingAlpha);
+                }
             }
         }
     }
-    let to_cfg = |mask: u8, e: &BlendEq| {
+    let to_cfg = |mask: u8, e: &BlendEq, dst_alpha_one: bool| {
         /* GL ignores the factors of MIN and MAX: gallium gives ONE, ONE */
         let (rs, rd) = if matches!(e.rgb_mode, BlendMode::Min | BlendMode::Max) {
             (BlendFactor::One, BlendFactor::One)
@@ -1536,6 +1560,12 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
         } else {
             (e.alpha_src, e.alpha_dst)
         };
+        let (rs, rd, as_, ad) = (
+            dst_alpha_one_factor(rs, dst_alpha_one),
+            dst_alpha_one_factor(rd, dst_alpha_one),
+            dst_alpha_one_factor(as_, dst_alpha_one),
+            dst_alpha_one_factor(ad, dst_alpha_one),
+        );
         BlendCfg {
             render_target_mask: mask,
             color_blend_dst_factor: rd,
@@ -1550,17 +1580,25 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
     let mut blend_cfg_count = 0;
     let mut enables = 0u8;
     if d.independent_blend {
-        for (i, tgt) in d.targets.iter().enumerate().take(d.nr_targets as usize) {
+        /* v3dx_emit.c:535-539: one packet per target, each with its own
+         * `dst_alpha_one` */
+        for (i, tgt) in d.targets.iter().enumerate().take(nr) {
             if tgt.blend_enable {
                 enables |= 1 << i;
-                blend_cfg[blend_cfg_count] = Some(to_cfg(1 << i, &tgt.blend));
+                blend_cfg[blend_cfg_count] = Some(to_cfg(1 << i, &tgt.blend, no_alpha & (1 << i) != 0));
                 blend_cfg_count += 1;
             }
         }
     } else if d.targets[0].blend_enable {
         enables = 0xff;
-        blend_cfg[0] = Some(to_cfg(0xff, &d.targets[0].blend));
-        blend_cfg_count = 1;
+        if split {
+            blend_cfg[0] = Some(to_cfg(no_alpha, &d.targets[0].blend, true));
+            blend_cfg[1] = Some(to_cfg(!no_alpha, &d.targets[0].blend, false));
+            blend_cfg_count = 2;
+        } else {
+            blend_cfg[0] = Some(to_cfg(0xff, &d.targets[0].blend, no_alpha != 0));
+            blend_cfg_count = 1;
+        }
     }
     let mut wm = 0u32;
     for i in 0..MAX_TARGETS {

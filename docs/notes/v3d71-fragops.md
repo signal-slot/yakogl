@@ -104,8 +104,8 @@ tests/v3d71_job71_fixed.rs (`EMISSIONS`) pins the counts.
 | packet (opcode) | Mesa | XML | ver 42 vs 71 | yakogl 7.1 |
 |---|---|---|---|---|
 | `BLEND_ENABLES` (83) | `E:528-531`: `mask = blend->blend_enables`. `blend_enables` is per target with independent blend, else `(1 << max_rts) - 1` when RT 0 blends (`S:148-156`; `max_rts = V3D_MAX_RENDER_TARGETS(V3D_VERSION)` at `S:148`). Mask 0 under software blend (`E:564-568`) | `third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:773`, `Mask` 8 bits | the same packet. The value at 4.2 is `0xf`, at 7.1 `0xff`: `max_rts` is 4 below 71 and 8 at 71 (`V3D_MAX_RENDER_TARGETS`, `L:44`). The emit loops at `E:534` and `E:575` read it from `devinfo.max_render_targets` (set from the same macro, `DI:82`) | **emitted.** Rust: `src/v3d/draw71.rs:1549-1563` (`0xff` without independent blend). C: `driver/src/v3d/v3d_job71.c:560` (`0xff`, `all_rts` of `V3D_JOB71_MAX_RTS` 8) or the zero mask |
-| `BLEND_CFG` (84) | `emit_rt_blend` `E:95-123`. It writes nothing for a target with `blend_enable` off (`E:101-103`) and passes every factor through `v3d_factor` (`E:34-80`). Callers: one per target with independent blend (`E:535-539`); two packets, the alpha-less targets' mask and the others', when some but not all targets lack alpha (`E:540-558`); else one with mask `(1 << max_rts) - 1` (`E:559-562`) | 42: `X:777`, `Render Target Mask` 4 bits at 24. 71: `X:787`, 8 bits at 24 | only the mask width. The six other fields sit at the same bits | **emitted, one packet.** Rust: `to_cfg` `src/v3d/draw71.rs:1527`, one per enabled target with independent blend, else one `0xff`. C: one `0xff` packet (`driver/src/v3d/v3d_job71.c:563`). fill71 refuses independent blend whose targets differ (`REF_ONE_BLEND`, `src/v3d/fill71.rs:1015-1021`) |
-| `COLOR_WRITE_MASKS` (87) | `E:571-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`, which 26.2.1 never sets — the bullet below), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: `src/v3d/draw71.rs:1565-1568`, eight nibbles. C: `driver/src/v3d/v3d_job71.c:577-579`, one mask in all eight. fill71 refuses differing per-target masks (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:926`) and drops A on a target without alpha (`src/v3d/fill71.rs:1035-1038`) |
+| `BLEND_CFG` (84) | `emit_rt_blend` `E:95-123`. It writes nothing for a target with `blend_enable` off (`E:101-103`) and passes every factor through `v3d_factor` (`E:34-80`). Callers: one per target with independent blend (`E:535-539`); two packets, the alpha-less targets' mask and the others', when some but not all targets lack alpha (`E:540-558`); else one with mask `(1 << max_rts) - 1` (`E:559-562`) | 42: `X:777`, `Render Target Mask` 4 bits at 24. 71: `X:787`, 8 bits at 24 | only the mask width. The six other fields sit at the same bits | **emitted.** Rust: `to_cfg`, one per enabled target with independent blend (each with its own `dst_alpha_one`), Mesa's two packets for a framebuffer that mixes targets with and without alpha (`split`, `src/v3d/draw71.rs:1535`), else one `0xff`. C: one `0xff` packet, or with `per_rt` the packets fill71 copies from draw71 (`driver/src/v3d/v3d_job71.c:560`; `per_rt` `src/v3d/fill71.rs:978`). fill71 still refuses independent blend whose GL states differ (`REF_ONE_BLEND`, `src/v3d/fill71.rs:1102`) |
+| `COLOR_WRITE_MASKS` (87) | `E:571-585`: per target `i`, `translate_colormask` (`E:83-92`: `~colormask & 0xf`, R/B swapped under `swap_color_rb`, which 26.2.1 never sets — the bullet below), shifted `4 * i`. RT 0's mask for every target without independent blend (`E:578`) | `X:804`, `Mask` 32 bits | the same packet. 4.2 fills four nibbles and 7.1 eight | **emitted.** Rust: eight nibbles. C: one mask in all eight, or with `per_rt` each target's (`driver/src/v3d/v3d_job71.c:600`). fill71 drops A on a target without alpha (its "Choices"), writes the masks per target when they differ only by that (`mixed_alpha_mask` `src/v3d/fill71.rs:953`), and still refuses GL masks that differ (`REF_ONE_MASK`, `one_mask` `src/v3d/fill71.rs:934`) |
 | `BLEND_CONSTANT_COLOR` (86) | `E:587-598`: the four `hf` halves, R and B swapped under `swap_color_rb`. `v3d_set_blend_color` makes the halves with `_mesa_float_to_half`, no clamp (`S:49-59`). The state tracker hands `BlendColorUnclamped` (`SB:359`) | `X:797`, four F16 | none | **emitted by C** on every draw (`driver/src/v3d/v3d_job71.c:582`). Rust has `BlendCcolor` (`src/v3d/draw71.rs:1028`) but it is not in `StatePackets71`. glue71 clamps to 0..1 (`src/v3d/glue71.rs:718`) and fill71 rounds to halves (`halves` `src/v3d/fill71.rs:964`) |
 
 Blend details that decide the packets:
@@ -280,22 +280,49 @@ weight, what differs from Mesa:
   `tests/v3d71_job71_cfgbits.rs` pins the state the C builder reads, and
   `tests/v3d71_cjob_fragstate.rs::depth_equal` and `::depth_less` pin the C
   job's output bytes (`CFG_BITS`) against Mesa's `gl_depthfuncs.clif`.
-* **G2. Mixed alpha MRT without independent blend.** Mesa writes two
-  `BLEND_CFG` packets (`E:540-558`). yakogl rewrites the factors from the
-  draw framebuffer's alpha bits (`dst_alpha_one`, `src/v3d/glue71.rs:441`, the
-  `blend_factor` rule `src/v3d/glue71.rs:395`). fill71 refuses a blend that
-  reads destination alpha when any target lacks alpha
-  (`REF_RGB_BLEND_ALPHA`, `src/v3d/fill71.rs:1024-1031`). draw71 also has
-  `Refusal71::BlendReadsMissingAlpha` (`src/v3d/draw71.rs:1523`) for a
-  `DrawState` that was not rewritten. Lifting this needs two `BLEND_CFG`
-  packets in the C builder (one packet today) and a Mesa reference (R-a,
-  section 4).
-* **G3. Independent blend and per-target colour masks.** draw71 models
-  both. The C builder writes one blend state and one mask for all eight
-  targets, so fill71 refuses differing targets (`REF_ONE_BLEND`, `REF_ONE_MASK`).
-  GL ES 3.0 has no per-target blend (that is `GL_EXT_draw_buffers_indexed` /
-  ES 3.2). The per-target colour mask is reachable only through the GL
-  core's `per_target_mask`. This is a C-builder gap, not a draw71 gap.
+* **G2 (fixed, `tests/v3d71_fragops_gaps.rs`). Mixed alpha MRT without
+  independent blend.** Mesa writes two `BLEND_CFG` packets (`E:540-558`).
+  draw71 now does the same (`split`, `src/v3d/draw71.rs:1535`): the targets
+  without alpha get target 0's equation through `v3d_factor` with
+  `dst_alpha_one` (`dst_alpha_one_factor`, `src/v3d/draw71.rs:1421`), the
+  others the GL factors, masks `0xff & bits` and `0xff & ~bits`, in Mesa's
+  order. The C builder writes them from `v3d_job71_state`'s per-target form
+  (`per_rt`, `blend_cfg[]`, `n_blend_cfg`, `blend_enables`, `write_masks`;
+  `driver/src/v3d/v3d_job71.h:196`), which fill71 fills only when the
+  one-state form cannot carry the packets (`per_rt`,
+  `src/v3d/fill71.rs:978`), so every other draw's bytes are unchanged.
+  fill71's `REF_RGB_BLEND_ALPHA` is gone. glue71 rewrites the factors only
+  when no colour target of the frame has alpha
+  (`src/v3d/glue71.rs:446`); before, it rewrote them from attachment 0's
+  alpha bits alone, which gave an RGBA8 target after an RGB8 attachment 0
+  `ONE` for `DST_ALPHA`. A framebuffer with no alpha at all keeps one
+  packet and draw71's `BlendReadsMissingAlpha` for factors that were not
+  rewritten (`tests/v3d71_draw.rs` pins it). The test pins the C job's
+  `BLEND_ENABLES`, `BLEND_CFG` list, `CFG_BITS.Blend enable` and
+  `COLOR_WRITE_MASKS` for RGBA8/RGB8 mixes of two to four targets and four
+  equations (destination alpha, `SRC_ALPHA_SATURATE`, none, MIN/MAX)
+  against Mesa's emit code written out from `E:34-123`, `E:525-585`,
+  `S:148-156` and `S:548-561` (no R-a dump exists yet), and against
+  draw71's packed bytes. One difference is kept and asserted: an RGB8
+  target's `COLOR_WRITE_MASKS` nibble disables A (fill71's choice: its
+  RGBA8 storage keeps alpha 1), where Mesa writes A as the GL mask says
+  (its state tracker even promotes an RGB mask to RGBA there, `SB:258-260`).
+  Not run on a board.
+* **G3 (partly fixed, `tests/v3d71_fragops_gaps.rs`). Independent blend
+  and per-target colour masks.** draw71 models both. The C builder now has
+  the per-target form (G2), and fill71 uses it for masks that differ only
+  by the alpha a format lacks (`mixed_alpha_mask`, `src/v3d/fill71.rs:953`;
+  an RGBA8 and an RGB8 target under one GL mask, refused as `REF_ONE_MASK`
+  before) and for independent blend whose packets differ after each
+  target's `dst_alpha_one` (`E:535-539`; draw71 used to refuse a target
+  without alpha there). Still open: GL masks or blend states that differ
+  per target stay refused (`REF_ONE_BLEND`, `REF_ONE_MASK`);
+  `tests/v3d71_fill.rs` pins those refusals, so lifting them changes that
+  test. With independent blend and equal targets the C job still writes
+  one `0xff` packet where Mesa writes one per target (same pixels). GL ES
+  3.0 has no per-target blend (that is `GL_EXT_draw_buffers_indexed` / ES
+  3.2). The per-target colour mask is reachable only through the GL core's
+  `per_target_mask`.
 * **G4. `Enable Depth Offset` and `Enable Reverse Facing Primitive` on
   point and line draws** (section 2.3). The C bits differ from Mesa's. GL
   ES polygon offset applies to polygons only, so the C rule is the GL one.
@@ -366,7 +393,7 @@ Next to it, tests/v3d71_job71_fixed.rs (`03d3a80e9`) compares the C builder's
 packets with the same dumps, and its `PINNED` value-difference list is empty:
 at every draw of those three shapes the C job's values are Mesa's.
 tests/v3d71_stencilops.rs compares `STENCIL_CFG` per draw. compose71d does
-not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned by tests/v3d71_job71_cfgbits.rs (the state the C builder reads) and byte for byte by tests/v3d71_cjob_fragstate.rs (`depth_equal`, `depth_less`; also `gl_defaults`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha` for `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`). It asserts no gap other than G1: G2 to G5, G7 and G8 still have no byte pin.
+not reach the C job's copies of the draw71 packets; G1 was in that hole and is now pinned by tests/v3d71_job71_cfgbits.rs (the state the C builder reads) and byte for byte by tests/v3d71_cjob_fragstate.rs (`depth_equal`, `depth_less`; also `gl_defaults`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha` for `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`). It asserts no gap other than G1. tests/v3d71_fragops_gaps.rs pins G2 and the closed part of G3 (section 3); G4, G5, G7 and G8 still have no byte pin.
 
 Each follow-up item should touch one side: a reference item adds a dump and
 changes no code, and a composition item changes fill71 or the C builder and
@@ -377,7 +404,8 @@ adds the test that pins it against the dump. Each new pin is a new
 |---|---|---|
 | `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads; the packet bytes the C job emits are pinned by `tests/v3d71_cjob_fragstate.rs` | no new reference |
 | `tests/v3d71_cjob_fragstate.rs` | the bytes the C job writes for `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS` at one draw, decoded from the binning list and compared with Mesa's dumps or draw71's packed bytes: `gl_defaults`, `depth_less`, `depth_equal`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha`. It is the byte pin of G1 (fixed at `a6719ad9b`); G2 to G5, G7 and G8 are not asserted | no new reference |
-| `tests/v3d71_blend_dstalpha.rs` (not in the tree: removed or never committed) | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
+| `tests/v3d71_fragops_gaps.rs` | G2 and G3's closed part: the C job's `BLEND_ENABLES`, every `BLEND_CFG` before the draw, `CFG_BITS.Blend enable` and `COLOR_WRITE_MASKS` on RGBA8/RGB8 mixes, against Mesa's emit code written out from R-a and R-b's lines and against draw71's packing; glue71's rewrite rule; the refusals G3 keeps | R-a's dump would replace the written-out emit code |
+| `tests/v3d71_blend_dstalpha.rs` (not in the tree: removed or never committed; its R-a/R-b part is `tests/v3d71_fragops_gaps.rs`) | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
 | `tests/v3d71_depthoffset.rs` (not in the tree: removed or never committed) | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
 | `tests/v3d71_blendcolor.rs` (not in the tree: removed or never committed) | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
 | `tests/v3d71_cfgbits_gles.rs` (not in the tree: removed or never committed) | `Z Clipping mode` 1, `Z Clamp` 0, `Depth Bounds` 0, `Line Rasterization` 0, provoking vertex 0 in every draw of every `tools/v3d/pi5/gl_*.clif` (a guard for G6) | none |
@@ -406,9 +434,9 @@ What this note leaves unanswered:
 * What the 7.1 `Z updates enable` bit does under early-Z is not known; Mesa
   clears it under `GL_EQUAL` for the Z-update reason in `SD:90`, not for a
   documented hardware one (G1, fixed at `a6719ad9b`).
-* Whether Mesa's `E:540-558` two-`BLEND_CFG` case has the same pixels as
-  yakogl's rewritten single packet for a mixed alpha MRT is not known (G2,
-  R-a).
+* The C job now writes Mesa's two `BLEND_CFG` for a mixed alpha MRT (G2).
+  The bytes are pinned on the host against Mesa's emit code; no board run
+  and no R-a dump has confirmed them yet.
 * The four Gallium files are not vendored (section 0), so every `E:`, `S:`,
   `D:`, `R:`, `C:` and `SD:`/`SR:`/`SB:`/`SM:` line is checkable only against
   the cached tree or the 26.2.1 tag. A different Mesa tag moves them.

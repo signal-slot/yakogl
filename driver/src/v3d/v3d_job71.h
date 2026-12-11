@@ -143,6 +143,16 @@ struct v3d_job71_stencil_face {
 	uint32_t ref, value_mask, write_mask;  /* 8 bits each */
 };
 
+/* One BLEND_CFG packet (v3dx_emit.c emit_rt_blend): the targets it covers
+ * and its modes and factors (V3D_BLEND_MODE_*, V3D_BLEND_FACTOR_*, with
+ * `dst_alpha_one` already applied). */
+struct v3d_job71_blend_cfg {
+	uint8_t rt_mask;
+	uint8_t color_mode, color_src, color_dst;
+	uint8_t alpha_mode, alpha_src, alpha_dst;
+	uint8_t pad;
+};
+
 /* The state of one draw (gallium terms), field for field v3d_job.h's struct
  * v3d_job_state so that one Rust translation can fill both. */
 struct v3d_job71_state {
@@ -174,6 +184,20 @@ struct v3d_job71_state {
 	uint32_t sample_mask;
 	/* OCCLUSION_QUERY_COUNTER's address, 0 for none; 4-byte aligned */
 	uint32_t oq_addr;
+	/* The per-target form of BLEND_ENABLES, BLEND_CFG and
+	 * COLOR_WRITE_MASKS (docs/notes/v3d71-fragops.md, gap G2): with
+	 * `per_rt`, those packets carry `blend_enables`, `blend_cfg[0 ..
+	 * n_blend_cfg - 1]` (when `blend_enabled`) and `write_masks` (4
+	 * "disable" bits per RT) instead of RT 0's blend and `colormask` for
+	 * all 8 RTs. Mesa writes two BLEND_CFG when some but not all targets
+	 * lack alpha (v3dx_emit.c:540-558); fill71 sets this then, and when
+	 * the targets' masks differ only by the alpha a format lacks. All zero:
+	 * the one-state form above. */
+	bool per_rt;
+	uint8_t blend_enables;
+	uint8_t n_blend_cfg;                   /* 0 .. V3D_JOB71_MAX_RTS */
+	uint32_t write_masks;
+	struct v3d_job71_blend_cfg blend_cfg[V3D_JOB71_MAX_RTS];
 };
 
 /* One sampler binding of a stage (v3d_job.h struct v3d_job_tmu, the same
