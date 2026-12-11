@@ -633,8 +633,12 @@ fn tile_places_every_slice_and_layer_where_mesa_reads_it() {
 
 /* ---- the compiler on the interpreter ----------------------------------------- */
 
-/// The compiler keeps its output in one arena, and the look-up key is one
-/// global: one compile at a time.
+/// One compile or GL call at a time in this file. The compile's look-up key
+/// (`set_compile_lod_key`) is one process global, as the GL and its compiler
+/// are one per process (single-threaded by contract, src/gl/context.rs): a
+/// compile here and a GL call of `gl_rig` (which compiles at glLinkProgram
+/// and at draw time, under its own key) on two test threads would each
+/// compile under the other's key. `run` and `gl_rig::rig` both hold it.
 static COMPILING: Mutex<()> = Mutex::new(());
 
 const VS: &str = "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n";
@@ -1170,14 +1174,13 @@ mod trampolines {
     /// pair of the same shape keeps the test quick.
     const CANVAS: (i32, i32) = (16, 16);
 
-    static LOCK: Mutex<()> = Mutex::new(());
     static ONCE: Once = Once::new();
     static mut CTX: *mut GlContext = core::ptr::null_mut();
 
     /// The one context and backend of the file, set up once; the tests take
-    /// turns.
+    /// turns with each other and with `run`'s compiles (`COMPILING`).
     fn rig() -> MutexGuard<'static, ()> {
-        let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
         ONCE.call_once(|| {
             // SAFETY: statics; the lock serialises every GL call of the file.
             unsafe {
