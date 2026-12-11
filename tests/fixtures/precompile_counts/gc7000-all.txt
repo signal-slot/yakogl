@@ -151,8 +151,8 @@ es300/inst2.vert: rows=1 code_bytes=64
 es300/int_div.frag: rows=1 code_bytes=6048
 es300/int_div.vert: rows=1 code_bytes=16
 es300/ishr.frag: rows=1 code_bytes=176
-es300/layers2.frag: rows=1 code_bytes=144
-es300/layersunused.frag: rows=1 code_bytes=64
+es300/layers2.frag: rows=1 code_bytes=128
+es300/layersunused.frag: rows=1 code_bytes=48
 es300/loop_exit.frag: rows=1 code_bytes=400
 es300/loop_exit.vert: rows=1 code_bytes=16
 es300/mrt2.frag: rows=1 code_bytes=32
