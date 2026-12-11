@@ -110,3 +110,8 @@ run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
 # Host only.
 row: tools   slices-cutoff-selftest.sh (slices.py cases ignores result lines cut by a console-loss note)
 run: no_board_env bash tools/cts/slices-cutoff-selftest.sh
+
+# tools/cts/pi5-images-selftest.sh: pi5-deqp-images.sh --dry-run over
+# pi5-full-tree.txt lists one build per image block and builds nothing.
+row: tools   pi5-images-selftest.sh (pi5-deqp-images.sh --dry-run lists one rpi_5 build per shard under dash)
+run: no_board_env dash tools/cts/pi5-images-selftest.sh
