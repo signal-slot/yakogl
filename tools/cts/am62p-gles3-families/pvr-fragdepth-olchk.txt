@@ -2,16 +2,22 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # pvr-fragdepth-olchk: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
 #
-# Fail. PowerVR: src/shaderc/online/powervr/shapes.rs: depthf had no output-lock
-# check, so gl_FragDepth written after control flow did not reach the ISP.
-# Issue #313; fixed by d2e86661.
+# Fail. PowerVR: src/shaderc/online/powervr/shapes.rs: gl_FragDepth written
+# after control flow did not reach the ISP. Two causes, fixed in turn:
+#  - d2e86661 (issue #313): depthf had no output-lock check.
+#  - 5b091df8e: the depth feedback tail takes a fresh p0 test (tstz, as pco's
+#    isp_feedback does) and pco's source port, so no p0 left behind by an if,
+#    a loop or an fsinc reaches depthf. Cases that still failed on builds with
+#    d2e86661 only (ab961f4e, 5b557b96) are this second cause.
+# Tests: tests/es3_pvr_depthf_p0.rs, tests/es3_pvr_fragdepth.rs.
+#
+# 5b091df8e is an ancestor of ff166d68, the pinned board commit, so these cases
+# (shaders.fragdepth.* and the fbo.depth lines) are expected to pass in the
+# ff166d68 rows. Those rows decide whether the family is retired; if they pass,
+# retire it, if any still fail, the cause is a third one. Read
+# shaders.fragdepth.write.fragcoord_z together with write.const, write.uniform
+# and write.dynamic (they share the write path).
 
-# Undecided (issue #25373): the hand-set family column of the retired
-# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
-# not decide it: the fix d2e86661 is in both builds these cases ran on
-# (ab961f4e, 5b557b96) and they still fail; the old rules gave no family
-# (shaders.fragdepth) or RC1-int-mix (fbo.depth). One case a line until the
-# owner decides.
 dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth24_stencil8
 dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth32f_stencil8
 dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component16
