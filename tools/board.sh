@@ -951,7 +951,9 @@ scrub() {
         "$(uart_is_bridge && echo "${BOARD_UART%:*}")|<uart-bridge>" "${BOARD_HOST#*@}|<board-host>" "${BHOSTNAME:-}|<board-host>"; do
         s=${pair%|*}
         [ -n "$s" ] || continue
-        case "${pair##*|}" in "<board-host>") [ ${#s} -ge 6 ] || continue ;; esac
+        # a host name that is the board's own name (the reTerminal's ssh host
+        # is "reterminal") stays: the name is no secret and every record says it
+        case "${pair##*|}" in "<board-host>") [ ${#s} -ge 6 ] && [ "$s" != "$BOARD" ] || continue ;; esac
         esc=$(printf '%s' "$s" | sed 's/[][\\.*^$/|(){}+?]/\\&/g')
         # twice, as redact_dir does: a match consumes the character after it
         e+=(-e "s/(^|[^A-Za-z0-9_.-])$esc([^A-Za-z0-9_-]|$)/\\1${pair##*|}\\2/g"
@@ -1272,6 +1274,8 @@ redact_words() {
         # a short alias ("pi4") would rewrite ordinary console text: whole words
         # of six characters or more only (an address is caught below anyway)
         [ ${#s} -ge 6 ] || continue
+        # the board's own name is kept, as scrub keeps it (meta.txt board=)
+        [ "$as" = "<board-host>" ] && [ "$s" = "$BOARD" ] && continue
         esc=$(printf '%s' "$s" | sed 's/[][\\.*^$/|(){}+?]/\\&/g')
         # twice: a match consumes the character after it, which the next
         # match needs in front ("a.b.c.d a.b.c.d")

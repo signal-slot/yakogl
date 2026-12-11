@@ -793,6 +793,13 @@ out=$(RETERMINAL_CONSOLE_LOG="$S/rtcon/log.console" RETERMINAL_UART=/dev/ttyFAKE
 check "cm4 RETERMINAL_CONSOLE_LOG: the file mode, winning over RETERMINAL_UART (no stty, no fd scan, neither path printed)" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -q "test the console file <BOARD_UART>" && ! hs "$out" | grep -q "stty\|/proc/<pid>/fd" &&
           ! hs "$out" | grep -q "rtcon\|ttyFAKE7" && untouched'
+# the farm's ssh host of the reTerminal is named as the board is ("reterminal"):
+# the host is scrubbed, the board's own name stays (rt-bringup's record read
+# board=<board-host> in meta.txt before)
+out=$(RETERMINAL_HOST=tester@reterminal BOARD_UART="file:$S/rtcon/feed.console" dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
+check "reterminal with the ssh host reterminal: rc 0, board.sh reterminal and board=reterminal kept, the login not printed" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "^board.sh reterminal: reterminal: measured on the reTerminal (CM4" &&
+          ! hs "$out" | grep -q "<board-host>" && ! hs "$out" | grep -q "tester@" && untouched'
 out=$(RETERMINAL_END_RE='^rt: end' RETERMINAL_HDMI_TIMINGS="1920 1 88 44 148 1080 1 4 5 36 0 0 0 60 0 148500000 3" dry reterminal run "$S/img/reterminal.bin" "$S/logs" 2>&1); rc=$?
 check "reterminal RETERMINAL_END_RE and RETERMINAL_HDMI_TIMINGS: the end line waited for, the hdmi lines in tryboot.txt" \
     eval '[ "$rc" = 0 ] && hs "$out" | grep -qF "wait for the end line (^rt: end)" && hs "$out" | grep -qF "    hdmi_timings=1920 1 88 44 148 1080 1 4 5 36 0 0 0 60 0 148500000 3"'
