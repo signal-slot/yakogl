@@ -66,8 +66,8 @@ No change to the X2 conf or overlay is needed for this.
 - **The copy:** a copied window writes 800x600 pixels into the top-left of the
   1920x1200 buffer (`:432-435`). That region is inside 1080 rows, so the picture
   is whole on screen. It costs the same as at 1200 lines.
-- **The three slow scenes (terrain, shadow, refract):** they run at 250 ms and
-  500 ms, several periods a frame, so the period does not bound them. What
+- **The three slow scenes (terrain, shadow, refract):** each frame spans several display periods,
+  so the period does not bound them. What
   matters for them is the same before and after.
 - **The 30 VSYNC-bound scenes:** `board_show` waits for the panel's latch
   (`board_imx8mp.c` "The latch"), so a scene runs at a whole number of display
