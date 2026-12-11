@@ -289,11 +289,14 @@ fn moving_a_value_to_another_lane_changes_no_output() {
      * single-lane value the allocator may move. 105 / 87 since
      * `alloc.rs` `sink_definitions` stops before a value live across its
      * stop point (plan #370 item gc-temps-gap, 2026-12-12): one more program
-     * keeps a single-lane value the allocator may move, every one run. */
+     * keeps a single-lane value the allocator may move, every one run.
+     * 106 / 87 since es300/texoffset.frag began to select
+     * (select/tex_offset.rs, 2026-12-11; GLSL ES 3.00, so report-es2 is
+     * unchanged). */
     let es2 = cfg!(feature = "report-es2");
     assert_eq!(
         with_moves,
-        if es2 { 87 } else { 105 },
+        if es2 { 87 } else { 106 },
         "the population moved: {with_moves} programs move a lane; re-derive the pin"
     );
     assert_eq!(

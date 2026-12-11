@@ -506,8 +506,10 @@ fn the_back_end_computes_what_the_ir_says() {
      * gap, to close), one loop that does not end on the harness's inputs,
      * and the sources whose result is undefined on them. Measured
      * 2026-10-24; 209 / 126 while the Qt shaders were in the GC7000 table,
-     * until #1509. */
-    assert_eq!(skipped, if es2 { 42 } else { 61 }, "the skipped population moved: {skips:?}");
+     * until #1509; 61 until 2026-12-11, when es300/texoffset.frag began to
+     * select (select/tex_offset.rs: its look-up level is computed from
+     * derivatives). */
+    assert_eq!(skipped, if es2 { 42 } else { 62 }, "the skipped population moved: {skips:?}");
     assert!(bad.is_empty(), "{} programs compute something other than their IR", bad.len());
 }
 

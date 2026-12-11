@@ -2,7 +2,6 @@ armselect.frag: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES comp
 color_uv.frag: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler
 color_uv.vert: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler
 compact.frag: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler
-es300/texoffset.frag: online shaderc: the code generator refused this fragment shader: Select(Unsupported("a GC7000 offset look-up (textureOffset, texelFetchOffset) is not selected yet"))
 internal/clear.frag: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler
 internal/clear.vert: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler
 internal/fbload.frag: 0:1: '#version' : desktop GLSL source; this is an OpenGL ES compiler

@@ -14,7 +14,7 @@
 //!   luminance, a PE-order texture, a 2D array).
 //! - The online compiler: an `isampler*` / `usampler*` look-up is the float
 //!   look-up of its shape, the integers left unconverted, as Mesa's etnaviv
-//!   emits it; the shapes the float path refuses are still refused.
+//!   emits it, an offset look-up included.
 //!
 //! What it cannot see: the GPU. The eight decoded classes, the two
 //! compressed sRGB ETC2 classes and the three 128-bit classes (two planes)
@@ -560,14 +560,16 @@ mod compiler {
         assert!(ops(&got).contains(&"texldl"), "{got:?}");
     }
 
-    /// What the float path does not select either is still refused by name.
+    /// An offset look-up on an integer sampler is the float one too: the
+    /// coordinate moved (select/tex_offset.rs), then one `texld`.
     #[test]
-    fn an_offset_lookup_is_still_refused_by_name() {
-        let e = compile(
+    fn an_offset_lookup_selects_as_the_float_one() {
+        let got = compile(
             SHC_STAGE_FRAGMENT,
             &fs("uniform highp isampler2D s;\nin vec2 uv;", "ivec4", "o = textureOffset(s, uv, ivec2(1, 0));"),
         )
-        .expect_err("refused");
-        assert!(e.contains("not selected yet"), "{e}");
+        .unwrap_or_else(|e| panic!("textureOffset on an isampler2D: {e}"));
+        assert_eq!(ops(&got).iter().filter(|o| o.starts_with("tex")).count(), 1, "{got:?}");
+        assert!(ops(&got).contains(&"texld"), "{got:?}");
     }
 }

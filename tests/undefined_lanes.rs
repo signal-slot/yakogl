@@ -99,7 +99,8 @@ fn no_selected_instruction_reads_a_lane_nothing_writes() {
      * 2026-10-24; 551 / 366 while the Qt shaders were in the GC7000 table,
      * until #1509. */
     let es2 = cfg!(feature = "report-es2");
-    assert_eq!(checked, if es2 { 196 } else { 239 }, "the population moved: {checked} programs selected");
+    /* 239 until 2026-12-11, when es300/texoffset.frag began to select (select/tex_offset.rs). */
+    assert_eq!(checked, if es2 { 196 } else { 240 }, "the population moved: {checked} programs selected");
     assert_eq!(source_undefined, 1, "the source-level undefined lanes (dynidx.frag's tmp) moved");
     assert!(bad.is_empty(), "{} reads of lanes nothing computes", bad.len());
 }

@@ -19,11 +19,13 @@
 //! - two keyed bindings in one shader, and one keyed beside one that is not;
 //! - `textureSize` alone, which does not make the binding sensitive.
 //!
-//! Finding pinned as today's behaviour: `textureOffset`,
-//! `texelFetchOffset` and `textureGrad` on a `sampler2D` are refused by the
-//! plain compile (the code generator does not select them yet), so no
-//! shader exists to key. The refusal text is pinned; when the selector
-//! learns them these cases move to the split check.
+//! Finding pinned as today's behaviour: `textureGrad` on a `sampler2D` is
+//! refused by the plain compile (the code generator does not select it
+//! yet), so no shader exists to key; the refusal text is pinned, and when
+//! the selector learns it the case moves to the split check.
+//! `textureOffset` and `texelFetchOffset` compile (select/tex_offset.rs);
+//! keyed, the join refuses them by its own name (`split_planes`: an offset
+//! look-up on a 128-bit sampler is not split).
 //!
 //! What it cannot see: the GPU, the descriptors, and the GL core's draw. The
 //! join's arithmetic is read only as look-up and word counts.
@@ -189,31 +191,49 @@ fn the_vertex_stage_splits_every_form() {
     }
 }
 
-/// The forms the plain compile refuses today, so no shader exists to key.
-/// Pinned as it is (a finding: an offset, a gradient or `texelFetchOffset`
-/// on a binding that may be a 128-bit texture is not compilable on the
-/// GC7000UL at all, with or without the key).
+/// The form the plain compile refuses today, so no shader exists to key.
+/// Pinned as it is (a finding: a gradient on a binding that may be a 128-bit
+/// texture is not compilable on the GC7000UL at all, with or without the
+/// key).
 #[test]
-fn offset_and_gradient_forms_are_refused_by_the_plain_compile() {
+fn gradient_form_is_refused_by_the_plain_compile() {
     let _g = serial();
-    let refusal = |family: &str| {
-        format!("online shaderc: the code generator refused this fragment shader: Select(Unsupported(\"{family}\"))")
-    };
-    let offset = "a GC7000 offset look-up (textureOffset, texelFetchOffset) is not selected yet";
-    let grad = "a GC7000 gradient look-up (textureGrad) is not selected yet";
-    for (name, body, family) in [
-        ("textureOffset", "o = textureOffset(s, uv, ivec2(1, 2));", offset),
-        ("texelFetchOffset", "o = texelFetchOffset(s, ivec2(uv), 0, ivec2(1, 2));", offset),
-        ("textureGrad", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));", grad),
-    ] {
-        let src = fs("uniform highp sampler2D s;", "vec4", body);
-        match try_compile(SHC_STAGE_FRAGMENT, &src) {
-            Ok(sh) => {
-                release_shader(&sh);
-                panic!("{name} compiles now: move it to the split check");
-            }
-            Err(log) => assert_eq!(log, refusal(family), "{name}"),
+    let refusal = "online shaderc: the code generator refused this fragment shader: \
+                   Select(Unsupported(\"a GC7000 gradient look-up (textureGrad) is not selected yet\"))";
+    let src = fs("uniform highp sampler2D s;", "vec4", "o = textureGrad(s, uv, dFdx(uv), dFdy(uv));");
+    match try_compile(SHC_STAGE_FRAGMENT, &src) {
+        Ok(sh) => {
+            release_shader(&sh);
+            panic!("textureGrad compiles now: move it to the split check");
         }
+        Err(log) => assert_eq!(log, refusal, "textureGrad"),
+    }
+}
+
+/// The offset forms compile plain (select/tex_offset.rs), and the binding is
+/// sensitive; keyed, the join refuses them by name rather than splitting
+/// one plane's offset look-up into two (`split_planes`).
+#[test]
+fn offset_forms_compile_and_the_keyed_variant_refuses_them() {
+    let _g = serial();
+    for (name, body) in [
+        ("textureOffset", "o = textureOffset(s, uv, ivec2(1, 2));"),
+        ("texelFetchOffset", "o = texelFetchOffset(s, ivec2(uv), 0, ivec2(1, 2));"),
+    ] {
+        let sh = compile(SHC_STAGE_FRAGMENT, &fs("uniform highp sampler2D s;", "vec4", body));
+        let sense = wide128_sensitivity(&sh);
+        assert_eq!(sense, 1, "{name}: the look-up makes binding 0 sensitive");
+        match variant(&sh, wide128_planes(sense, &[Some(5)])) {
+            Ok(v) => {
+                release_shader(&v);
+                release_shader(&sh);
+                panic!("{name}: the keyed variant compiles now: move it to the split check");
+            }
+            Err(log) => {
+                assert!(log.contains("an offset look-up on a 128-bit sampler is not split"), "{name}: {log}")
+            }
+        }
+        release_shader(&sh);
     }
 }
 

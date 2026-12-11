@@ -22,13 +22,14 @@
 //! - two 128-bit units and an ordinary one: each join on its own companion,
 //!   the ordinary unit's look-up untouched, and a key for one unit splits
 //!   only that unit's look-ups;
-//! - `textureGrad`, `textureOffset`, `texelFetchOffset` and
-//!   `textureLodOffset`: the online compiler does not select them yet, on
-//!   any sampler, so a 128-bit unit never reaches the join's own refusals
-//!   ("a gradient / an offset look-up on a 128-bit sampler is not split",
-//!   `split_planes`). The compiler's refusal text is pinned instead; when the
-//!   compiler takes them these cases fail and must move to pins of the
-//!   joined form (the same offset or gradient on both look-ups).
+//! - `textureGrad`: the online compiler does not select it yet, on any
+//!   sampler, so a 128-bit unit never reaches the join's own refusal ("a
+//!   gradient look-up on a 128-bit sampler is not split", `split_planes`).
+//!   The compiler's refusal text is pinned instead; when the compiler takes
+//!   it this case fails and must move to a pin of the joined form;
+//! - `textureOffset`, `texelFetchOffset` and `textureLodOffset` compile
+//!   (select/tex_offset.rs), and under a key the join refuses them by its
+//!   own name ("an offset look-up on a 128-bit sampler is not split").
 //!
 //! `textureGather` is out of scope (item gc-w128-gather). It needs no board
 //! and no GL state: the key is the one the draw builds, and the draw's side
@@ -299,11 +300,12 @@ fn texture_grad_is_refused_by_the_compiler() {
 
 /* ---- (c) offsets --------------------------------------------------------- */
 
-/// `textureOffset`, `texelFetchOffset` and `textureLodOffset` are not
-/// selected by the online compiler (any sampler): the compiler's refusal is
-/// the pin, and the join never gets an offset to carry.
+/// `textureOffset`, `texelFetchOffset` and `textureLodOffset` compile on
+/// every sampler class (select/tex_offset.rs); a key naming the unit as a
+/// 128-bit one is refused by the join's own offset text (`split_planes`),
+/// not split.
 #[test]
-fn offset_lookups_are_refused_by_the_compiler() {
+fn offset_lookups_compile_and_the_join_refuses_them() {
     let _g = serial();
     for expr in [
         "textureOffset(s, uv, ivec2(1, 0))",
@@ -311,13 +313,10 @@ fn offset_lookups_are_refused_by_the_compiler() {
         "textureLodOffset(s, uv, 1.0, ivec2(1, 0))",
     ] {
         for (prefix, out) in CLASSES {
-            let e = try_compile(&fs(&format!("uniform highp {prefix}2D s;"), out, expr))
-                .err()
-                .expect("an offset look-up is not selected");
-            assert!(
-                e.contains("a GC7000 offset look-up (textureOffset, texelFetchOffset) is not selected yet"),
-                "{expr}: {e}"
-            );
+            let sh = compile(&fs(&format!("uniform highp {prefix}2D s;"), out, expr));
+            let e = variant(&sh, Wide128Planes::NONE.with(0, 5)).err().expect("an offset look-up is not split");
+            assert!(e.contains("an offset look-up on a 128-bit sampler is not split"), "{prefix} {expr}: {e}");
+            release_shader(&sh);
         }
     }
 }
