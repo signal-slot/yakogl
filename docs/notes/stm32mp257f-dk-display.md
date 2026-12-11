@@ -4,13 +4,29 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0063536697f1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**Status (2026-11-12): a host study from ST's sources; nothing here has run
-on the board.** It is the design note a later port (roadmap P8, pre-study Q7,
-issues #1281 and #7) relies on: what the path is made of, which register
-blocks and clocks it needs, who owns each of them, and the least that puts
-one GPU-rendered buffer on the HDMI connector. No code changed. RM0457 (the
-reference manual) is **unread**: every register name below is the name ST's
-drivers use, and every "derived" fact is marked.
+**Status (updated 2026-12-11): the design note was written on 2026-11-12 as a
+host study from ST's sources; the chain it describes has since run on the
+board.** In the bring-up note's "Board scan-out record (board-display4,
+crc-driver, 2026-11-25)" and "Board scan-out record (board-display5,
+crc-probes, 2026-11-26)" (`stm32mp257f-dk-display-bringup.md`) the whole chain
+came up (LTDC, DSI, ADV7535 at I2C 0x3d, 1080p60 on four lanes), the KVM
+judged the pictures, and `mp2_display` (colour bars) and `mp2_gpu_scanout`
+(a GPU-rendered triangle) printed their PASS lines in board-display5. The
+sections "Board scan-out record (board-display2, 2026-11-23)" and
+"(board-display3, 2026-11-23)" there hold the hand-over reads and the
+bring-up faults that came before. This note stays the source study: what the
+path is made of, which register blocks and clocks it needs, who owns each of
+them, and the least that puts one GPU-rendered buffer on the HDMI connector.
+The text below was not rewritten after the board runs; where a board record
+answers or contradicts it, the "Open questions" section says so. Of RM0457
+(the reference manual) this note is still the **unread** side: every register
+name below is the name ST's drivers use, and every "derived" fact is marked;
+the bring-up note cites RM0457 sections where it has read them. Still open
+on the board, and listed at the end of "Open questions": the `RCC_DSICFGR`
+contradiction, the LTDC's RIMU entry, `FLEXGEN_27`/`FLEXGEN_28` and `LDO5` at
+hand-over, the ADV7535's answer before the PB6 pulse, the LTDC's bus width,
+the `RRIF` flag, the unchanging CRC of `mp2_display`, and 720p on three or
+four lanes.
 
 ## Sources, and how to read the citations
 
@@ -496,11 +512,21 @@ pattern generator (`VID_MODE_VPG_ENABLE`, L:`dw-mipi-dsi.c:575-582`, behind
 
 ## Open questions
 
-1. **The board's OP-TEE configuration.** Are `FLEXGEN_27` = PLL8/4 (148.5 MHz),
-   `FLEXGEN_28` = PLL8/22 (27 MHz) and `ALLOW_SET_RATE` on the running binary,
-   as in the tag's DK file? Read `CK_KER_LTDC`'s source and `RCC_DSICFGR`
-   at the board (the first probe line).
-2. **The LTDC's RIMU.** *Still open (checked 2026-11-22).* Which `RIMU_ID` is
+1. **The board's OP-TEE configuration.** *Partly answered on the board (bring-up
+   note, board-display2/3, and board-display4/5, which ran the same SCMI
+   requests).* The SCMI replies to our image gave `FLEXGEN_27` (the LTDC) at
+   148.5 MHz and `FLEXGEN_28` (the DSI PHY reference) at 27 MHz, and the
+   1080p60 chain ran on them. Whether each flexgen output was already enabled
+   before our request, and whether `ALLOW_SET_RATE` is on the running binary
+   (1080p60 needs no rate change), is still open. The `RCC_DSICFGR` read
+   contradicts the tag's DK file: see "Still open on the board" below.
+2. **The LTDC's RIMU.** *Still open (checked 2026-11-22; the board has
+   moved it only half way).* The state probe in the bring-up note
+   (board-display3/5) read RIMU 11 to 13 as CID0, non-secure, privileged,
+   CID taken from the master, and the LTDC's scan-out read of a normal DDR
+   buffer and of the GPU carveout both worked (board-display4/5, "GPU buffer
+   scan-out"), so the RISAF half is settled by the run. Which of RIMU 11, 12
+   or 13 is the LTDC is still not read. Which `RIMU_ID` is
    the LTDC's master and its CID selection (`RIF_CIDSEL_P`) is named in no
    ST source read. What the sources settle (see the bring-up-side note
    `stm32mp257f-dk-display-bringup.md`, rows 4 and 5, which cite them): the DK
@@ -530,19 +556,31 @@ pattern generator (`VID_MODE_VPG_ENABLE`, L:`dw-mipi-dsi.c:575-582`, behind
    (or which of the three other unpaired masters, e.g. rotation or a second
    LTDC layer set, takes the others). The mapping stays open for RM0457 or a
    board read of `RISC_RIMC_ATTR0..15` (probe `mp2_display_state`).
-3. **The HDMI +5 V.** Is `LDO5` off at hand-over, and does the ADV7535 need it
-   (HPD/DDC pull-ups on the connector) to read an EDID? The first
-   board session reads the SCMI voltage state.
-4. **U-Boot's residue.** Confirm on the board what the code says: no video
-   device, the LTDC and DSI clock gates in their state, `DISPLAYCLKCR`.
-   (Q8's display half.)
-5. **ADV7535 below 80 MHz.** Whether four lanes work at 720p (the driver
-   moves to three, L:`adv7533.c:123-148`), and which divider goes with it.
+3. **The HDMI +5 V.** *Partly answered on the board (bring-up note,
+   board-display2/3 onwards).* Our image switched `LDO5` on over the SCMI
+   voltage domain, the ADV7535 answered with chip revision 0x14 and HPD, and
+   the monitor showed the pictures. What is still open is `LDO5`'s state at
+   hand-over: the SCMI `CONFIG_GET` reads OP-TEE's flag, not the PMIC, so the
+   board has not shown whether the rail was off before our request.
+4. **U-Boot's residue.** *Answered on the board (bring-up note,
+   board-display2/3).* The probe's reads before any write showed the three
+   RCC gates (`RCC_LTDCCFGR`, `RCC_DSICFGR`, `RCC_I2C2CFGR`) and
+   `DISPLAYCLKCR` as the code predicted: `DISPLAYCLKCR` = 2, the LTDC and DSI
+   clock gates on, so U-Boot's probe had run before its panel search failed.
+   Nothing is lit by U-Boot. The one value that disagrees with this note is
+   `RCC_DSICFGR` (below).
+5. **ADV7535 below 80 MHz.** *Still open; the board has run 1080p60 only* (four
+   lanes, bring-up note, board-display4/5). Whether four lanes work at 720p
+   (the driver moves to three, L:`adv7533.c:123-148`), and which divider goes
+   with it, is a board test: the bring-up note's open question 4 (three first,
+   then four).
 6. **The reset line.** Linux never drives PB6 (above), so the chip is out of
    reset by whatever the board's pull and the pad's reset state leave. Does
    0x3d ACK before any PB6 pulse? If not, U-Boot's pulse (1 ms / 10 ms) is
    the reference.
-7. **Burst or not.** *Answered and pinned (commit `1bb09fd4`, dsi-src-audit).* The ADV7535 asks for non-burst sync pulses; the
+7. **Burst or not.** *Answered and pinned (commit `1bb09fd4`, dsi-src-audit),
+   and run on the board:* the 1080p60 non-burst chain locked and carried the
+   pictures of board-display4/5. The ADV7535 asks for non-burst sync pulses; the
    non-burst checks and the low-power gap (`delay_to_lp`) must hold for the
    mode (L:`dw_mipi_dsi-stm.c:1186-1223`). Computed here **[D]**: 1080p60
    at 891 Mbit/s uses the table row `HSTT(900, 115, 58, 88, 35)` (L:`:936-1000`;
@@ -556,7 +594,12 @@ pattern generator (`VID_MODE_VPG_ENABLE`, L:`dw-mipi-dsi.c:575-582`, behind
    and its tests pin both computations (82 and 46 pixels) to the values above.
 8. **Alignment.** No source states a base or pitch alignment for `L1CFBAR` and
    `L1CFBLR` (only that the pitch is 16 bits and the line length 13). RM0457.
-9. **Which IRQ line carries what.** *Still open (checked 2026-11-22).* Two
+9. **Which IRQ line carries what.** *Answered from RM0457 in the bring-up note
+   (section "CRC and frame wait", R5 Table 501): SPI 158 (`LTDC`) carries
+   `LIF`, `RRIF` and `FUWIF`, SPI 159 (`LTDC_ER`) carries the error flags
+   `FUIF`, `FURIF`, `TERRIF` and `CRCIF`; the frame wait of board-display5
+   reads `ISR` and latches `LIF` on the board. The text below is the state
+   at 2026-11-22 and is kept for the record.* Two
    lines (SPI 158, 159; level high, L:`stm32mp251.dtsi:2155-2156`; `nb_irq = 2`,
    L:`ltdc.c:2562`). The flag set is one register (L:`ltdc.c:199-205`) and
    the audit of `ip::stm32_ltdc` (`b2123016`) found no source for a split
@@ -588,9 +631,47 @@ pattern generator (`VID_MODE_VPG_ENABLE`, L:`dw-mipi-dsi.c:575-582`, behind
     Still needing RM0457: the register map of everything above as hardware
     facts (these audits only show agreement with Linux), the RCC/SYSCFG
     `DISPLAYCLKCR` bits, RIFSC/RIMU, and the IP-version constants.
-11. **EDID and mode choice.** First run: fixed 1080p60 against the monitor's
-    EDID. A monitor that refuses 1080p60 at 148.5 MHz would need
-    a second `FLEXGEN_27` setting over SCMI.
+11. **EDID and mode choice.** *Answered for the first mode:* the board ran fixed
+    1080p60 (CTA VIC 16, 148.5 MHz, four lanes) and the farm's KVM, a NanoKVM
+    that needs about 20 s to lock on to a new signal, judged the pictures
+    (bring-up note, board-display4/5). 720p, and a monitor that refuses
+    1080p60 at 148.5 MHz (a second `FLEXGEN_27` setting over SCMI), have not
+    been run.
+
+### Still open on the board
+
+These are what the board records of board-display4/5 (bring-up note) leave
+open. None of them blocks the 1080p60 picture.
+
+- **The `RCC_DSICFGR` contradiction.** The board read `RCC_DSICFGR` = 0x6
+  (gate bit 1 and bit 2 set) with bit 15 (`DSIPHYCKREFSEL`) clear, and our
+  driver logs `rcc dsicfgr: PHY reference is not FLEXGEN_28 (kept as
+  found)`. `display_regs.rs:57` documents bit 15 set as `FLEXGEN_28`, so a
+  clear bit makes the driver conclude that the reference is the 40 MHz HSE.
+  But the PHY PLL is programmed for a 27 MHz reference, `FLEXGEN_28` reads
+  27 MHz over SCMI, and the DSI locks and carries the picture. Either bit 15
+  does not mean what ST's header file says on this RCC, or the mux and the
+  value in `ck_ker_dsiphy` differ from what the register shows. Not decided;
+  item `p8-dsicfgr` pins the bit meanings to ST's sources, and a board read
+  with the HSE-reference PLL setting would settle it.
+- **The LTDC's RIMU entry** (question 2): which of RIMU 11 to 13.
+- **`FLEXGEN_27`, `FLEXGEN_28` and `LDO5` at hand-over** (questions 1 and 3):
+  their state before our SCMI requests, from `FINDIVxCFGR` and the PMIC, not
+  from OP-TEE's flag.
+- **The ADV7535's answer before the PB6 pulse** (question 6): the probe reads
+  0x00 once before and once after the pulse; the first read's result has not
+  been recorded as an answer.
+- **The LTDC's bus width** (`GC2R` bits 6:4): not yet read from the board.
+- **The `RRIF` flag.** The positive control of board-display5 did not see
+  `RRIF` after a `VBR` reload although `LIF` latched on every frame, so the
+  scan-out check reports its error check as unobservable. The cause (the
+  reload completing before the probe samples `ISR`, or `RRIE` being needed) is
+  open.
+- **`mp2_display`'s unchanging CRC.** Its CPU-written bars hash the same value
+  after two bytes of line 0 are changed, while `mp2_gpu_scanout`'s buffer
+  follows a one-pixel change. Whether `display_write()`'s change reaches the
+  scanned buffer is open, so the CRC stays a diagnostic.
+- **720p on three or four lanes** (question 5).
 12. **The yakogl display runtime.** No board layer of ours has an
     LTDC/DSI/I2C2 owner yet; `driver/rust/src/soc/stm32mp2/` has `power`,
     `rcc` and `smc_wdt` only. The new code will need an I2C master (I2C2,
