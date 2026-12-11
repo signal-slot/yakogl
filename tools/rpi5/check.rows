@@ -8,4 +8,4 @@ scope: tools
 # refusals, on a stub firmware set, offline.
 # the same function (boot-config.sh): its tryboot lines are compared too.
 row: tools   rpi5 boot-partition.sh (config.txt, file list, pin, refusals; offline)
-run: bash tools/rpi5/boot-partition-selftest.sh
+run: selftest_row tools/rpi5/boot-partition-selftest.sh

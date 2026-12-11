@@ -908,9 +908,9 @@ run() {
 # apt: the packages tools/check.sh needs, plus (below) the packages of every
 # entry of tools/cts/deps.toml, so an entry's packages reach this script
 # without a second edit.
-apt_packages=(clang libclang-dev python3-yaml glslang-tools pkg-config libexpat1-dev zlib1g-dev)
+apt_packages=(clang libclang-dev python3-yaml glslang-tools pkg-config libexpat1-dev zlib1g-dev mtools dosfstools)
 # Gentoo-like: the same tools as portage categories.
-emerge_packages=(sys-devel/clang sys-libs/clang dev-python/pyyaml virtual/pkgconfig dev-libs/expat sys-libs/zlib media-libs/glslang)
+emerge_packages=(sys-devel/clang sys-libs/clang dev-python/pyyaml virtual/pkgconfig dev-libs/expat sys-libs/zlib media-libs/glslang sys-fs/mtools sys-fs/dosfstools)
 
 # add_dep_packages <array name> <family>: append deps.toml's packages of the
 # family to the array, each once.

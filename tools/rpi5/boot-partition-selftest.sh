@@ -11,6 +11,7 @@ p="$here/boot-partition.sh"
 t=$(mktemp -d "${TMPDIR:-/var/tmp}/rpi5-bp.XXXXXX") || exit 1
 trap 'rm -rf "$t"' EXIT
 fail=0
+gap=0
 check() { # name expected-rc command...
     checks_ran
     local name=$1 want=$2
@@ -77,9 +78,16 @@ if command -v mkfs.vfat >/dev/null && command -v mcopy >/dev/null; then
     check_if fat 0 "$p" --pin "$t/pin" --firmware "$t/fw" --out "$t/o10" --fat "$t/boot.img" --fat-size-mib 64 "$t/zephyr.bin"
     eq_if "fat file list" "$(mdir -b -i "$t/boot.img" :: | sed 's|^::/||' | sort | tr '\n' ' ')" "bcm2712-rpi-5-b.dtb config.txt zephyr.bin "
 else
-    echo "note: no mkfs.vfat/mcopy on this host: the FAT image is not tested"
+    gap=1
+    echo "GAP: mtools missing: no mkfs.vfat/mcopy on this host, so the FAT image is NOT tested (install the mtools and dosfstools packages)"
 fi
 
 checks_end || exit 1
-[ $fail = 0 ] && echo "boot-partition-selftest: pass"
-exit $fail
+[ $fail = 0 ] || exit 1
+# exit 77 is the gate's gap signal (tools/check.sh): the row ran but a step
+# could not, so it is a gap, never a pass.
+if [ $gap = 1 ]; then
+    echo "boot-partition-selftest: GAP (exit 77): the rest passed, the FAT image was not tested"
+    exit 77
+fi
+echo "boot-partition-selftest: pass"
