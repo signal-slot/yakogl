@@ -60,7 +60,7 @@ prints nothing), so the counts are origin/main's too.
   3, confirmed); **t4 9 -> 4** with rank 4 alone, **-> 2** with rank 4 and
   the sr patch (confirmed: the note's 2 needs both); **t5 8 -> 4** with
   rank 5' (corrected); new **t5v 10 -> 8** with rank T, **-> 4** with rank 5'.
-- At the model's cost (0.288 ms an instruction in an 800x600 pass, 0.039 in
+- Estimates, not board figures: at the model's cost (0.288 ms an instruction in an 800x600 pass, 0.039 in
   a 256x256 pass, 0.236 in terrain's vertex stage), on today's listings:
   rank 5' **14.6 ms** alone, or 11.8 ms after rank T; rank 3 **6.3 to
   6.5 ms**; rank 4 **5.6 ms**; rank T **2.8 ms**. The ranked list for the
@@ -562,7 +562,7 @@ because it is one function with no rounding question. All of them
 come after or beside x2-tiled-probe-run (sr patch, rank 1). None changes
 the same lines as the sr patch (`src/shaderc/online/vivante/alloc.rs`). Rank 1 touches
 `select.rs` `loop_convert` (`select.rs:2943`), away from all five. The
-expected total, without overlap with the sr patch's 10.6 ms and rank 1's
+expected total (a model estimate), without overlap with the sr patch's 10.6 ms and rank 1's
 15.6 ms: **about 26 ms a frame** (35 at 0.8 ns). The tilt-shift passes'
 texture rate is the open limit.
 
