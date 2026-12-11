@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-pi5-gles2-cff840fa-S4-S5-AL-LA-TF-RT-U1: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=gles2
+commit=cff840fa56bc67393457931325f37719f2044849
+date=2026-12-11
+result=cases
+listed=all
+scope=images S4, S5 (S5f and S5v), AL, LA, TF, RT and U1 of tools/cts/pi5-full-tree.txt (TREE_ROWS=0,8,12,16,17,18,26,27, 0-based: AL 0, LA 8, RT 12, S4 16, S5f 17, S5v 18, TF 26, U1 27)
