@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-x2-glmark2-72972ba4-before: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=glmark2
+commit=72972ba4f2b361cb49fac627c2555493ca12ac45
+date=2026-12-11
+result=none
+scope=glmark2 terrain, shadow and refract image (no knob) built and checked, not run: written stop, measured on the Armadillo-X2 (no jump left in the lease)
