@@ -291,3 +291,50 @@ result is claimed here.
   constant_registers_is_taken_whole` (backend_tests.rs).
 - Not done: the i.MX8MP run of a constant-offset `load` from a user block,
   and the four `ubo` cases on the board.
+
+## 8. Resolved by
+
+The limit this note explains no longer bounds a user block.
+
+- **The read** (section 7, on main since 2026-10-28): a block member whose
+  constant register holds only member dwords is read with `load` from the
+  per-draw copy of the stage's uniform array (`select.rs` `block_read` for a
+  constant offset, `LoadUniformIdx` for a run-time index; the address is the
+  `SHC_VIV_CONST_UBO_ADDR` slot, `src/vivante/backend.rs` `ubo_copy`). Such
+  a register is not in the constant file.
+- **The limit** (the commit that adds `tests/gc_ubo_memory_load.rs`):
+  `src/gl/context.rs` gives the `gpu-vivante` build ES 3.0's
+  `MAX_UNIFORM_BLOCK_SIZE` and the formula's `MAX_STAGE_UNIFORM_DWORDS`
+  (`gl/limits.rs`), as the V3D and the PowerVR builds have them; `report-es2`
+  keeps the old answers. Nothing else had to move: the GL core sizes a
+  program's stage arrays and its staging buffer from those two constants
+  (`program.rs` `block_dwords`, `draw.rs` `staging_stage_dwords`),
+  `fill_uniform_blocks` fills the member rows from the bound range, and the
+  back end takes a stage array larger than the constant file in place
+  (`take_uniforms`) and copies it whole for `load`.
+- **The test**: `tests/gc_ubo_memory_load.rs` links a program whose block is
+  the largest the limit allows, reads the block's last dword by a constant
+  and by a uniform index in either stage and in both, checks that the code
+  holds `load`s from the address slot and that no constant slot names a
+  member dword, and runs the stage's code on the array the draw hands over
+  (`tests/common`'s interpreter): the values are the buffer's. A second
+  program holds as many such blocks as a stage may, so the last block's
+  members are loaded from offsets past 64 KiB of the stage's one address.
+
+What stays as it was:
+
+- A register that mixes default-block dwords with member dwords (the one at
+  the boundary, when the default block does not end on a register) stays in
+  the file and is read as a uniform.
+- Default-block uniforms and literals are in the constant file; a program
+  whose default block and literals pass the registers the GPU has is still
+  refused at link (family `gc-default-uniform-overflow`).
+- One array holds at most 255 elements (`reflect.rs` `fit_u8`, every GPU), so
+  a block of the largest size is several arrays.
+- The stage array is copied per draw into the frame arena; Mesa's etnaviv
+  points the address at the application's buffer instead. A copy keeps one
+  address a stage, whatever the block count.
+- Silicon: a constant-offset `load` from a user block, a `load` at an offset
+  past 64 KiB (`docs/notes/gc-ubo-block-raise.md` section 8), and the `ubo`
+  and `state_query` images are not yet measured on the board at this change (the Armadillo-X2 stands in
+  for the i.MX8MP; issue #24).

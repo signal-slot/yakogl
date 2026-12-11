@@ -3886,8 +3886,9 @@ fn staging_need(gl: &GlesDraw) -> usize {
         .map(|a| round(a.cpu_bytes))
         .sum();
     let index = if gl.index_cpu.is_null() { 0 } else { round(gl.index_bytes) };
-    /* the two uniform blocks' copies for `load` (ubo_copy), taken whether the
-     * program reads one or not: a few KiB at most */
+    /* the two stage arrays' copies for `load` (ubo_copy), taken whether the
+     * program reads one or not: a default block is a few KiB, a stage with
+     * uniform blocks up to context.rs MAX_STAGE_UNIFORM_DWORDS dwords */
     let ubo =
         round(u32::from(gl.vs_uniform_dwords) * 4 + UBO_TAIL) + round(u32::from(gl.fs_uniform_dwords) * 4 + UBO_TAIL);
     attribs + index + ubo + MARGIN
