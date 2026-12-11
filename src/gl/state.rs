@@ -1131,7 +1131,7 @@ pub unsafe extern "C" fn glGetString(name: GLenum) -> *const GLubyte {
         #[cfg(feature = "gpu-powervr")]
         GL_RENDERER => b"PowerVR BXS-4-64 (YakoGL)\0",
         #[cfg(feature = "gpu-vivante")]
-        GL_RENDERER => b"Vivante GC7000UL (YakoGL)\0",
+        GL_RENDERER => crate::vivante::profile::ACTIVE.renderer,
         /* gpu-v3d71 implies gpu-v3d: the 7.1 arm is the one that must win */
         #[cfg(all(feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
         GL_RENDERER => b"Broadcom V3D 4.2 (YakoGL)\0",
