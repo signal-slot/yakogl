@@ -1,0 +1,11 @@
+commit=1258e7c79a2c984d5d6b36e7ef3e590e9401a43c
+session=adhoc
+rows=1-56
+replaces=2026-11-24-t6-gles2-S1-8ff01055,2026-11-24-t6-gles2-S2-8ff01055,2026-11-24-t6-gles2-S3-8ff01055,2026-11-24-t6-gles2-S4-8ff01055,2026-11-26-t6-gles2-R406-c8fbf34e,2026-12-04-t6-gles2-R373b-ba265ea8
+tree=build/t6final/tree.txt
+boot_id_before=204f1ab9-52e1-404c-a524-f13cc597ff68
+boot_id_after=204f1ab9-52e1-404c-a524-f13cc597ff68
+kernel=6.18.55-current-rockchip64
+lib=libGLESv2.so.2:9c2fea29bb9d,libEGL.so.1:b7cb2d36423e
+started=2026-12-11T13:54:57Z
+ended=2026-12-11T14:04:35Z
