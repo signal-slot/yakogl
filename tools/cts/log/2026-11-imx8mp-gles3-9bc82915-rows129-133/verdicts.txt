@@ -1,9 +1,0 @@
-# SPDX-License-Identifier: Apache-2.0
-# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# every verdict line tools/board.sh x2 printed for this slice on the Armadillo-X2 (pass 1: rows e128-e132 with NAMES=0; pass 2: e128 only, one page of four names for its 3 fails)
-board.sh x2 e128 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08b0,000302f5,00000000 back_after=61s (kexec-dev: a development run, never a row)
-board.sh x2 e129 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08a6,00000273,00000000 back_after=55s (kexec-dev: a development run, never a row)
-board.sh x2 e130 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08f6,0000031b,00000000 back_after=61s (kexec-dev: a development run, never a row)
-board.sh x2 e131 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08da,0000030d,00000000 back_after=121s (kexec-dev: a development run, never a row)
-board.sh x2 e132 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08a0,000000f0,00000000 back_after=61s (kexec-dev: a development run, never a row)
-board.sh x2 e128-p0 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP_FAILS resets=absent record=594b0a03,423d627f,ffffadf6 back_after=57s (kexec-dev: a development run, never a row)
