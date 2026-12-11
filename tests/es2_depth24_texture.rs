@@ -36,7 +36,12 @@
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online,report-es2
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
-#![cfg(all(feature = "host-test", feature = "report-es2", any(feature = "gpu-vivante", feature = "gpu-v3d")))]
+//! gate: test host-test,gpu-powervr,shaderc-online,report-es2
+#![cfg(all(
+    feature = "host-test",
+    feature = "report-es2",
+    any(feature = "gpu-vivante", feature = "gpu-v3d", feature = "gpu-powervr")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CStr;
