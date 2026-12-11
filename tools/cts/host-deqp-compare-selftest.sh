@@ -141,6 +141,15 @@ for side in "$TMP/old,$TMP/nores" "$TMP/nores,$TMP/new"; do
     fi
 done
 
+# 3. GPU is checked before anything is built: an unknown one is refused and
+# the message lists v3d71 among the accepted ones.
+out=$(GPU=nosuchgpu bash "$RUN" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && grep -q 'vivante, powervr, v3d or v3d71' <<<"$out"; then
+    ok "unknown GPU refused, exit $rc, v3d71 listed"
+else
+    bad "unknown GPU not refused as expected (rc $rc): $(head -2 <<<"$out" | paste -sd';' -)"
+fi
+
 if [ "$n_bad" -gt 0 ]; then
     echo "host-deqp-compare-selftest: $n_ok ok, $n_bad FAILED"
     exit 1
