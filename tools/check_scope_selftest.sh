@@ -168,6 +168,10 @@ env -u ZEPHYR_WS YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=tools/probes/stm32mp257f
   tools/check.sh --changed HEAD > "$pl/nozephyr" 2>&1 &
 local_plan src/gl/draw.rs > "$pl/local" &
 local_plan src/v3d/job.rs > "$pl/local_v3d" &
+# every row's readers, as tools/check_scope_readers.py finds them, with the
+# listing's environment (its rows are the listing's): the c35b3702 case below
+ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
+  python3 -I tools/check_scope_readers.py --list > "$pl/readers" 2>&1 &
 # A change of tools/check.sh runs the rows whose definition it changed
 # (rows_changed_by_script). YAKOGL_CHECK_BASE_SCRIPT stands in for the merge
 # base's script: this script with one edit, so each case is the change from
@@ -349,6 +353,23 @@ want docs/es3/host-gles3-tip.tsv "docs tools"
 # the document a tools row reads, changed alone, plans what any document plans
 out=$(plan docs/es3-cts-failures.md)
 same "es3-cts-failures.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+# c35b3702 changed docs/es3-cts-failures.md alone; the self-test that read
+# the document was not in its plan, passed nowhere, and main was red after the
+# merge. A change of the document plans the scope readers row (every change
+# does: it fails when a row reads a path its scope does not name) and every
+# row the checker finds reading the document today, whichever they are.
+expect "c35b3702: the scope readers row" \
+  '^plan  tools   scope readers: every tracked file a row reads reaches it \(check_scope_readers\.py\)$' "$out"
+expect "c35b3702: the checker listed the readers" '^check_scope_readers: [0-9]+ row\(s\), ' "$(cat "$pl/readers")"
+# (the checker prints a label with its runs of blanks made one)
+checks=$((checks + 1))
+miss=$(comm -23 <(sed -n 's/^reads: \(.*\) reads docs\/es3-cts-failures\.md (.*/\1/p' "$pl/readers" | sort -u) \
+  <(rows 'plan|gap' "$out" | tr -s ' ' | sort -u))
+[ -z "$miss" ] || {
+  echo "FAIL c35b3702: every row that reads docs/es3-cts-failures.md:"
+  printf '%s\n' "$miss" | sed 's/^/  not planned: /'
+  fails=$((fails + 1))
+}
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the slice format check" "^plan  tools   tools/cts/slices-selftest.sh\$" "$out"
 out=$(plan src/v3d/job.rs)
