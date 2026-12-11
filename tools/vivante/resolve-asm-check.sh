@@ -100,8 +100,11 @@ if ! (cd "$root" && CARGO_TARGET_DIR=$tdir cargo rustc -p yakogl --release --lib
 fi
 asm=
 # cargo reruns rustc when the sources changed, so the newest .s is current.
-for f in "$tdir"/aarch64-unknown-none/release/deps/yakogl-*.s; do
-    [ -f "$f" ] && { [ -z "$asm" ] || [ "$f" -nt "$asm" ]; } && asm=$f
-done
+# Cargo's old layout puts it in <profile>/deps/, the new build-dir layout in
+# <profile>/build/<pkg>/<hash>/out/ (cargo's JSON artifact list does not name
+# --emit=asm files), so look under the whole profile directory.
+while IFS= read -r f; do
+    { [ -z "$asm" ] || [ "$f" -nt "$asm" ]; } && asm=$f
+done < <(find "$tdir/aarch64-unknown-none/release" -name 'yakogl-*.s' -type f 2>/dev/null)
 [ -n "$asm" ] || { echo "resolve-asm-check: not done: no yakogl .s file under $tdir"; exit 2; }
 check_asm "$asm" "$root/$src_rel"
