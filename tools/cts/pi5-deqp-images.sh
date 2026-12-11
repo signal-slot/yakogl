@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
@@ -14,15 +14,22 @@
 # is listed or built: "pi5-deqp-images: unknown image label NAME" (and the
 # labels the table has) on stderr, exit 2 (the status deqp-tree-images.sh's
 # own refusals use).
-a=("$@")
-[ "${a[0]:-}" = --dry-run ] && a=("${a[@]:1}")
-if [ ${#a[@]} -ge 3 ] && [ -f "${a[0]}" ]; then
-	have=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "${a[0]}")
-	for l in "${a[@]:2}"; do
-		if ! grep -qxF -- "$l" <<<"$have"; then
+dry=
+[ "${1:-}" = --dry-run ] && { dry=--dry-run; shift; }
+if [ $# -ge 3 ] && [ -f "$1" ]; then
+	have=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$1")
+	tbl=$1
+	img=$2
+	shift 2
+	for l in "$@"; do
+		if ! grep -qxF -- "$l" <<EOF
+$have
+EOF
+		then
 			echo "pi5-deqp-images: unknown image label $l (the table has: $(echo $have))" >&2
 			exit 2
 		fi
 	done
+	set -- "$tbl" "$img" "$@"
 fi
-exec "$(dirname "$0")/deqp-tree-images.sh" rpi_5 "$@"
+exec "$(dirname "$0")/deqp-tree-images.sh" rpi_5 $dry "$@"

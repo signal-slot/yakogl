@@ -70,3 +70,8 @@ run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
 # Host only.
 row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
 run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
+
+# tools/cts/pi5-images-selftest.sh: pi5-deqp-images.sh --dry-run over
+# pi5-full-tree.txt lists one build per image block and builds nothing.
+row: tools   pi5-images-selftest.sh (pi5-deqp-images.sh --dry-run lists one rpi_5 build per shard under dash)
+run: no_board_env dash tools/cts/pi5-images-selftest.sh
