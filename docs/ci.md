@@ -961,7 +961,10 @@ pinned the value the leak gave in libtest's order). So in a pull request,
 (an order is a seed, and the failure line prints the command that runs the
 same order again), shuffled on libtest's threads, and with each test alone
 in a fresh process (`order_runs` in `tools/check.sh`;
-`tools/check_order_selftest.sh`). A test that needs another one fails alone
+`tools/check_order_selftest.sh`). The runs book their memory from the
+compilers' budget (`tools/check_rustc_slot.py --run`): the first run on
+threads runs alone and is measured, and every other run books its peak with
+a quarter on top, so they start as the budget has room. A test that needs another one fails alone
 every time; a test that another one harms fails in most shuffled orders. A
 leak that shows only when two contexts overlap in time is found by chance:
 the threaded runs raise the chance, they do not make it certain. The test

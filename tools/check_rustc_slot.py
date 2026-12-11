@@ -6,6 +6,9 @@
     check_rustc_slot.py <rustc> <rustc arguments...>
     check_rustc_slot.py --fit <class>     how many compilers of <class> fit
                                           YAKOGL_CHECK_MEM_BUDGET_MB at once
+    check_rustc_slot.py --run <MB> <peak file> <command...>
+                                          <command> with <MB> of the budget
+                                          booked (see "Other processes")
 
 cargo starts every compiler through this program (rustc, and clippy-driver
 under `cargo clippy`). It waits until the memory budget has room for the
@@ -64,6 +67,20 @@ so the classes can be measured again from any gate run.
 
 YAKOGL_CHECK_INNER_WRAPPER is a RUSTC_WRAPPER the caller had set before
 check.sh: it is run in place of <rustc>, with <rustc> as its first argument.
+
+Other processes: `--run <MB> <peak file> <command...>` books the units of
+<MB> from the same budget, the same way (the queue, flock(1)), runs the
+command while it holds them and leaves them when it ends. tools/check.sh's
+order runs (order_runs) book each test process so: a test binary's run can
+be as large as a compiler. It lends no jobserver token while it waits: it was
+not started for one. 0 MB books nothing. A run larger than the whole budget
+books all of it and so runs with nothing else booked. The command's
+environment has no YAKOGL_CHECK_SLOTS_DIR: a compiler the command starts
+(a test that runs cargo) runs inside what the command booked, and does not
+wait for units the command holds. The peak of the command's process tree (as
+for a compiler, sampled every 0.1 s) is written to <peak file> in kB. The
+exit status is the command's; a command killed by a signal is said on
+standard error and the status is 128 + the signal.
 """
 
 import fcntl
@@ -215,9 +232,10 @@ def inherited_fd(path):
     return None
 
 
-def take_units(slots_dir, total, need, t0, queued):
+def take_units(slots_dir, total, need, t0, queued, lend=True):
     """Wait for `need` units; return their fds. `queued` is QUEUED's value
-    when flock(1) started this process with the queue lock held."""
+    when flock(1) started this process with the queue lock held. `lend`:
+    lend the jobserver token cargo gave this process while it waits."""
     path = os.path.join(slots_dir, "queue")
     fifo = jobserver_fifo()
     queue = None
@@ -228,7 +246,7 @@ def take_units(slots_dir, total, need, t0, queued):
         got = try_units(slots_dir, total, need)
         if got is not None:
             return got
-        lent = bool(fifo)
+        lent = lend and bool(fifo)
         if lent:
             js = os.open(fifo, os.O_RDWR)
             os.write(js, b"+")
@@ -283,38 +301,9 @@ def budget_units():
     return max(1, int(os.environ["YAKOGL_CHECK_MEM_BUDGET_MB"]) // UNIT_MB)
 
 
-def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "--fit":
-        c = class_named(sys.argv[2])
-        print(max(1, budget_units() // -(-c[5] // UNIT_MB)))
-        return
-    if len(sys.argv) < 2:
-        sys.exit("usage: check_rustc_slot.py <rustc> <rustc arguments...> | --fit <class>")
-    inner = os.environ.get("YAKOGL_CHECK_INNER_WRAPPER", "")
-    cmd = ([inner] if inner else []) + sys.argv[1:]
-    slots_dir = os.environ.get("YAKOGL_CHECK_SLOTS_DIR", "")
-    need, crate, kind, cls = units_of(sys.argv[2:])
-    if not slots_dir or need == 0:
-        os.execvp(cmd[0], cmd)
-    # Started by a wrapper that holds units of these slots for this same
-    # compiler (this wrapper as its own inner wrapper): the units it would
-    # wait for are its parent's, which lets go of them only when this one
-    # ends. It never gets them, so it stops here and says why (check.sh no
-    # longer makes this chain; PR #25319's gate waited 3 h 56 min on it).
-    if os.environ.get("YAKOGL_CHECK_SLOTS_HELD") == slots_dir:
-        sys.exit("check_rustc_slot.py: started by a check_rustc_slot.py that holds units of %s for this "
-                 "compiler (YAKOGL_CHECK_INNER_WRAPPER=%s is the slots' wrapper itself): it would wait for "
-                 "its own units for ever" % (slots_dir, inner))
-    total = budget_units()
-    # A class larger than the whole budget runs alone.
-    need = min(need, total)
-    queued = os.environ.pop(QUEUED, "")
-    t0 = float(queued.split(":")[0]) if queued else time.time()
-    held = take_units(slots_dir, total, need, t0, queued)
-    t1 = time.time()
-    # The compiler inherits the unit locks, so they are held while it runs
-    # even if this process is killed.
-    child = subprocess.Popen(cmd, pass_fds=held, env=dict(os.environ, YAKOGL_CHECK_SLOTS_HELD=slots_dir))
+def sample_peak(child):
+    """Wait for `child`, forwarding SIGTERM, SIGINT and SIGHUP to it; return
+    (its exit status, the peak of its process tree in kB)."""
 
     def forward(signum, _frame):
         try:
@@ -341,11 +330,86 @@ def main():
             continue
     done.set()
     sampler.join()
+    return rc, max(peak[0], resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss)
+
+
+def run_booked(mb, peak_file, cmd):
+    """--run: `cmd` with `mb` MB of the budget booked (the docstring, "Other
+    processes")."""
+    slots_dir = os.environ.get("YAKOGL_CHECK_SLOTS_DIR", "")
+    need = -(-mb // UNIT_MB)
+    held = []
+    queued = os.environ.pop(QUEUED, "")
+    if slots_dir and need > 0:
+        total = budget_units()
+        t0 = float(queued.split(":")[0]) if queued else time.time()
+        held = take_units(slots_dir, total, min(need, total), t0, queued, lend=False)
+    env = dict(os.environ)
+    env.pop("YAKOGL_CHECK_SLOTS_DIR", None)
+    try:
+        child = subprocess.Popen(cmd, pass_fds=held, env=env)
+    except OSError as e:
+        sys.stderr.write("check_rustc_slot.py: cannot run %s: %s\n" % (cmd[0], e))
+        sys.exit(127)
+    rc, peak_kb = sample_peak(child)
+    for fd in held:
+        os.close(fd)
+    try:
+        with open(peak_file, "w") as f:
+            f.write("%d\n" % peak_kb)
+    except OSError:
+        pass
+    if rc < 0:
+        sys.stderr.write("check_rustc_slot.py: %s was killed by signal %d%s\n" % (
+            cmd[0], -rc, " (SIGKILL: the host ran out of memory, or something killed it)"
+            if -rc == signal.SIGKILL else ""))
+        sys.exit(128 - rc)
+    sys.exit(rc)
+
+
+def main():
+    if len(sys.argv) >= 5 and sys.argv[1] == "--run":
+        if not sys.argv[2].isdigit():
+            sys.exit("check_rustc_slot.py: --run %r: not a count of MB" % sys.argv[2])
+        run_booked(int(sys.argv[2]), sys.argv[3], sys.argv[4:])
+    if len(sys.argv) == 3 and sys.argv[1] == "--fit":
+        c = class_named(sys.argv[2])
+        print(max(1, budget_units() // -(-c[5] // UNIT_MB)))
+        return
+    if len(sys.argv) < 2:
+        sys.exit("usage: check_rustc_slot.py <rustc> <rustc arguments...> | --fit <class> | "
+                 "--run <MB> <peak file> <command...>")
+    inner = os.environ.get("YAKOGL_CHECK_INNER_WRAPPER", "")
+    cmd = ([inner] if inner else []) + sys.argv[1:]
+    slots_dir = os.environ.get("YAKOGL_CHECK_SLOTS_DIR", "")
+    need, crate, kind, cls = units_of(sys.argv[2:])
+    if not slots_dir or need == 0:
+        os.execvp(cmd[0], cmd)
+    # Started by a wrapper that holds units of these slots for this same
+    # compiler (this wrapper as its own inner wrapper): the units it would
+    # wait for are its parent's, which lets go of them only when this one
+    # ends. It never gets them, so it stops here and says why (check.sh no
+    # longer makes this chain; PR #25319's gate waited 3 h 56 min on it).
+    if os.environ.get("YAKOGL_CHECK_SLOTS_HELD") == slots_dir:
+        sys.exit("check_rustc_slot.py: started by a check_rustc_slot.py that holds units of %s for this "
+                 "compiler (YAKOGL_CHECK_INNER_WRAPPER=%s is the slots' wrapper itself): it would wait for "
+                 "its own units for ever" % (slots_dir, inner))
+    total = budget_units()
+    # A class larger than the whole budget runs alone.
+    need = min(need, total)
+    queued = os.environ.pop(QUEUED, "")
+    t0 = float(queued.split(":")[0]) if queued else time.time()
+    held = take_units(slots_dir, total, need, t0, queued)
+    t1 = time.time()
+    # The compiler inherits the unit locks, so they are held while it runs
+    # even if this process is killed.
+    child = subprocess.Popen(cmd, pass_fds=held, env=dict(os.environ, YAKOGL_CHECK_SLOTS_HELD=slots_dir))
+
+    rc, peak_kb = sample_peak(child)
     t2 = time.time()
     for fd in held:
         os.close(fd)
     ru = resource.getrusage(resource.RUSAGE_CHILDREN)
-    peak_kb = max(peak[0], ru.ru_maxrss)
     if peak_kb > cls[5] * 1024 and not os.environ.get("YAKOGL_CHECK_RUSTC_LOG", ""):
         sys.stderr.write("check_rustc_slot.py: %s (%s) peaked at %d MB, above the %d MB its class %s books "
                          "(tools/check_rustc_slot.py, CLASSES): measure the class again\n"

@@ -6,7 +6,7 @@
 # #25448): a target of tests/ that a change edits runs again in shuffled
 # orders, in one thread and on threads, and with each test alone.
 #
-# A probe crate with three test files, each run as a row that passes in its
+# A probe crate with four test files, each run as a row that passes in its
 # own order (one thread, names sorted):
 #   after_another  a test that reads a static before the others change it:
 #                  it fails when any of them runs first, so the shuffled
@@ -17,6 +17,14 @@
 #   independent    tests that share a static under a lock and reset it: every
 #                  run passes. It also shows the shuffle option works with
 #                  this toolchain.
+#   holds_memory   a test that holds ORDER_PROBE_MB of memory a while and
+#                  writes when it started and ended to ORDER_PROBE_SPANS. The
+#                  order runs book their memory from check.sh's budget
+#                  (YAKOGL_CHECK_MEM_BUDGET_MB): with a budget that holds one
+#                  run they run one at a time, and every one still runs and
+#                  is reported; with a budget that holds them all they
+#                  overlap (the control). after_another under the small
+#                  budget: a failed order is still named with its seed.
 # Then the targets a change edits, from check.sh --changed's plan.
 #
 # gate-row: row: tools   check.sh order runs: shuffled, on threads, each test alone
@@ -97,6 +105,27 @@ EOF
   done
 } > "$probe/tests/independent.rs"
 
+cat > "$probe/tests/holds_memory.rs" << 'EOF'
+use std::io::Write;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+fn now() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+}
+#[test]
+fn holds_memory() {
+    let mb: usize = std::env::var("ORDER_PROBE_MB").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let t0 = now();
+    let held = std::hint::black_box(vec![1u8; mb << 20]);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(held[held.len() - 1], 1);
+    let t1 = now();
+    if let Ok(p) = std::env::var("ORDER_PROBE_SPANS") {
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+        writeln!(f, "{t0} {t1}").unwrap();
+    }
+}
+EOF
+
 # One row of check.sh through cargo_test, with no test cache of the gate's.
 row() {
   env -u YAKOGL_CHECK_RECORD YAKOGL_TEST_OK="$tmp/test-ok" CARGO_TARGET_DIR="$tmp/target" YAKOGL_CHECK_NEXTEST=0 \
@@ -123,6 +152,38 @@ out=$(probe_row independent --order-cargo-test "independent")
 has "independent: the row passes in every order" '^check.sh: 1 ok, 0 failed' "$out"
 has "independent: every order run passed" '^order  independent \(test\): 13 runs passed' "$out"
 has "independent: the time of the order runs is printed" '^order  1 binaries in other orders: [0-9.]+s$' "$out"
+
+# The most spans of a file of `<start> <end>` lines that overlap at once.
+overlap() {
+  awk '{ print $1, 1; print $2, -1 }' "$1" | sort -k1,1n -k2,2n |
+    awk '{ n += $2; if (n > m) m = n } END { print m + 0 }'
+}
+# The order runs book their memory: a budget of one unit (128 MB,
+# tools/check_rustc_slot.py UNIT_MB) holds one run of a 64 MB test, so they
+# run one at a time; a budget of 4096 MB holds them all.
+for budget in 128 4096; do
+  : > "$tmp/spans.$budget"
+  out=$(YAKOGL_CHECK_MEM_BUDGET_MB=$budget ORDER_PROBE_MB=64 ORDER_PROBE_SPANS="$tmp/spans.$budget" \
+    probe_row holds_memory --order-cargo-test "holds_memory")
+  has "holds_memory, budget $budget MB: every order run passed" '^order  holds_memory \(test\): [0-9]+ runs passed' "$out"
+  has "holds_memory, budget $budget MB: the runs booked from the budget" \
+    "^order  holds_memory \\(test\\): the first run on threads peaked at [0-9]+ MB alone; every other run booked [0-9]+ MB of the $budget MB budget" "$out"
+  runs=$(printf '%s\n' "$out" | sed -nE 's/^order  holds_memory \(test\): ([0-9]+) runs passed.*/\1/p')
+  spans=$(grep -c . "$tmp/spans.$budget")
+  # the row's own run, then each order run once
+  check "holds_memory, budget $budget MB: every run ran ($spans spans for ${runs:-no} order runs)" \
+    $((!(${runs:-0} > 0 && spans == ${runs:-0} + 1)))
+  most=$(overlap "$tmp/spans.$budget")
+  if [ "$budget" = 128 ]; then
+    check "holds_memory, budget 128 MB: one run at a time ($most at most)" $((most != 1))
+  else
+    check "holds_memory, budget 4096 MB (control): runs overlap ($most at most)" $((most < 2))
+  fi
+done
+out=$(YAKOGL_CHECK_MEM_BUDGET_MB=128 probe_row after_another --order-cargo-test "after_another")
+has "after_another, budget 128 MB: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
+has "after_another, budget 128 MB: a failed shuffled run is still named by its seed" \
+  '^order  after_another \(test\): FAILED in one thread, shuffle seed [0-9]+: \(cd ' "$out"
 
 out=$(probe_row after_another --order-cargo-test "after_another")
 has "after_another: the row is red" '^check.sh: 0 ok, 1 failed' "$out"
