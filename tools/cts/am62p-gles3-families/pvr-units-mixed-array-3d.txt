@@ -7,12 +7,15 @@
 # (docs/notes/pvr-tex-units.md replay; per case not proven). Issue #313; no fix
 # of its own (the two default flips).
 
-# Undecided (issue #25373): the hand-set family column of the retired
-# b7cda0f32:docs/es3/am62p-gles3-notpass.tsv put these cases here, and the evidence does
-# not decide it: they ran on df957890, where 2D arrays are native and 3D
-# textures are still the slice grid, so one of the two defaults this family
-# names was off; the old rules gave uninvestigated-texture-units. One case a
-# line until the owner decides.
+# Expected to clear at ff166d68 (issue #25373): these cases ran on df957890,
+# where 2D arrays were native and 3D textures were still the slice grid. At
+# ff166d68 both defaults are on: PVR_NATIVE_3D_DEFAULT and
+# PVR_NATIVE_ARRAY_DEFAULT are 1 in src/shaderc/mod.rs
+# (docs/notes/pvr-3d-mipmap-hang.md section 9;
+# tests/pvr_array_native_cases.rs passes on the host). A Fail on a board row
+# at ff166d68 is to be replayed (docs/notes/pvr-tex-units.md), not taken as a
+# mixing defect. The family stays, one case a line, until the board row
+# decides.
 dEQP-GLES3.functional.texture.units.2_units.mixed.1
 dEQP-GLES3.functional.texture.units.2_units.mixed.2
 dEQP-GLES3.functional.texture.units.2_units.mixed.5
