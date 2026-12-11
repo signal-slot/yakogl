@@ -41,7 +41,7 @@ and `docs/notes/v3d71-backend.md`.
 How the Pi 4 did the same step (`pi4-v3d-bringup.md`, "gl_test on the V3D",
 line 322): one `v3d_gl_test` image, the list 5, 58, 59, 66, 67, 102 on one
 context, a clear quad (`COLOR_WRITE_MASKS`) for scissored, stencil-masked and
-colour-masked clears; **4 of 6** at first, 59 and 67 refused by name. The
+colour-masked clears; **4 of 6** at first, 59 and 67 refused by name (the Pi 5 passes all six, section 5). The
 cases in `driver/tools/pvrlab/gl_test.c`: 5 scissor (`:2338`), 58 `glClear`
 honours the scissor (`:8069`), 59 `glClear` honours the write masks (`:8153`),
 66 `glClear` is not bounded by the viewport (`:9197`), 67 what a framebuffer
@@ -163,6 +163,16 @@ submit layers are duplicated, and `tools/check.sh` gets one row per feature.
 
 ## 5. Expected results for the six cases
 
+**Board status: no refusal of 59 or 67 happens on the Pi 5.** A gl_test image
+built from origin/main `03b1d7ae2` (2026-12-11, cases 5, 58, 59, 66, 67, 102)
+gives PASS for all six, 59 and 67 included. The refusal was removed by
+`3c89414f3` ("v3d71: gl_test cases 59 and 67 draw on the 7.1 table through
+kept depth/stencil buffers", the `lift59` item); the first board run after it
+was board71b (below), and `03b1d7ae2` confirms it. The refusal rows of 59 and 67
+in the table and the text below are the Pi 4's result and the design that
+produced the refusal, kept because the read-lost decision still exists for a
+target that gets no kept buffer; they are not the 7.1 board's verdict.
+
 The Pi 4's run, and the refusal strings the shared code produces:
 
 | Case | Pi 4 (`pi4-v3d-bringup.md:322-335`) | Expected on 7.1 and why |
@@ -222,12 +232,12 @@ Two host answers bear on this table, both pinned in the tree:
   stencil frames. Mesa stores the window's D24S8 as Z only (case 59's
   depth-only job) and as stencil only (case 59's stencil job, case 67's
   `GL_STENCIL_INDEX8`) and loads it as stencil only in the job after
-  (`tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif`). Case 59 is still
-  refused by the shared decision (its row above), because that decision is
-  in `backend.rs` (`:3984-3988`), not in the builder; when it is lifted, the
-  7.1 builder will not be what stops it. Case 67's frames 6 and 7 reach
-  these packets. Its frame 8 draw meets the same shared read-lost refusal
-  on the 7.1 table (its row above, `tests/v3d71_case59_67_refusal.rs`).
+  (`tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif`). Case 59 was refused
+  by the shared decision when this was written, in `backend.rs`
+  (`:3984-3988`), not in the builder; `lift59` (`3c89414f3`) lifted it and
+  both cases pass on the board (`03b1d7ae2`). Case 67's frames 6 to 8 reach
+  these packets; the frame 8 read-lost refusal that the host table gave
+  (`tests/v3d71_case59_67_refusal.rs`) is gone with the same change.
 
 **Update (lift59):** the 7.1 table now keeps a D24S8 buffer per
 `GlesDraw::ds_id` (`src/v3d/table71.rs`, `ds_place`, `ZS_BUFS` slots), so
