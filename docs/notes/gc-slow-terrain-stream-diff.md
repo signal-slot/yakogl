@@ -170,7 +170,8 @@ Notation: `F27` is GL_FLUSH_CACHE 0x27 (colour, depth, texture, shader L1),
 ## Pass by pass
 
 The ms in this section are those of `gc-slow-terrain.md`'s model and of
-`gc-slow-stream-diff.md`'s: 4.1 ns a pixel for a quad clear, an RS fill
+`gc-slow-stream-diff.md`'s: the model's per-pixel cost for a quad clear (from the board's
+quad-clear step, whose record `imx8mp-frame-floor.md` names), an RS fill
 rate of 2 to 8 GB/s (unmeasured), and a TS fill taking microseconds. "K"
 numbers are our kicks within the frame.
 
@@ -287,7 +288,7 @@ rule is read from Mesa's source. Shader: 75 against 46.
 
 ## The differences, ranked
 
-The ms are board estimates a frame, with the costs above and those that
+The ms are model estimates for the board, a frame at a time, with the costs above and those that
 `gc-slow-terrain.md` and `gc-tiled-wire.md` already use. "GPU" is time the
 GPU spends; "CPU" is time the GPU waits for the CPU.
 
@@ -393,9 +394,9 @@ Against Mesa's stream, by the rank numbers above:
 
 ## What this note does not show
 
-- No board numbers. Ranks 6, 8 and 9 are bandwidth estimates at the 1.9 to
-  4 GB/s that the quad clear measured on this board
-  (`imx8mp-frame-floor.md`, "Step 3 result"). Whether the PE reads the
+- No board numbers. Ranks 6, 8 and 9 are bandwidth estimates at the quad-clear
+  bandwidth that the board step of `imx8mp-frame-floor.md` ("Step 3
+  result") recorded; the figure is in that record, not here. Whether the PE reads the
   destination under COMPONENTS 0x7, or the depth surface under ALWAYS
   without a write, is the hardware's choice and was not measured.
 - Which customer id the board's GC7000UL reports was not read here. The
