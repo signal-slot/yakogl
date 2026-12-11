@@ -13,7 +13,12 @@
 # (expected, new and missing refusals, a kind logged once, a timing verdict),
 # and --check is run on the real tools/cts/pi5-family-refusals.txt against
 # pi5-full-tree.txt, gles2-mustpass.txt and src/v3d/*.rs, and on a families
-# file with a bad text, image and count (each named).
+# file with a bad text, image and count (each named). Then the real file on
+# consoles of images D, T1, XT and FB2 built from mustpass names: one text is
+# one family (the texture refusal of D and T1), the multisampled
+# render-to-texture NotSupported is a family of its own, FB2's textured
+# fbo.render cases are in scope and its renderbuffer colour clears are not;
+# and --check names a family whose text an earlier family's text takes first.
 #
 #   bash tools/cts/pi5-refusals-selftest.sh
 #
@@ -119,6 +124,73 @@ check "--check names a count beyond the matching cases" grep -q "^pi5-refusals: 
 } > "$tmp/small.txt"
 python3 -I "$TOOL" SMALL="$tmp/small.txt" > "$tmp/outs.txt" 2>&1
 check "the measured SMALL record (6 DepthScaleTooSmall) is entirely expected" bash -c '[ $1 -eq 0 ] && grep -q "expected  DepthScaleTooSmall \[depth-scale\]: 6 case(s)" "$2"' _ $? "$tmp/outs.txt"
+
+# The real file on the images of item 12, with case names from the mustpass
+# list. A product build logs a refusal kind once: the first case of a kind
+# has the "draw refused" line, the later ones only their status.
+MP=$HERE/gles2-mustpass.txt
+NT="yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)"
+console() { # console <refusal line or -> <status> <case>...: one case per name
+  local line=$1 status=$2 first=1; shift 2
+  for c in "$@"; do
+    echo "Test case '$c'.."
+    if [ "$first" = 1 ] && [ "$line" != - ]; then echo "$line"; fi
+    first=0
+    echo "deqp: $status $c"
+  done
+}
+
+# (a) one text, one family: the texture refusal of image D (discard) and of
+# image T1 are the same REF_NO_TEXTURES family, expected in both
+mapfile -t dtex < <(grep -E "^$P\.shaders\.discard\..*_texture$" "$MP")
+mapfile -t dfc < <(grep -E "^$P\.shaders\.builtin_variable\.(fragcoord_xyz|pointcoord)$" "$MP")
+{
+  console "$NT" Fail "${dtex[@]}"
+  console "yakogl/v3d71: draw refused: uniform71: gl_FragCoord/gl_PointCoord y transform (contents 0x5) is not given on 7.1 yet" Fail "${dfc[@]}"
+} > "$tmp/d.txt"
+python3 -I "$TOOL" D="$tmp/d.txt" > "$tmp/outd.txt" 2>&1
+check "image D: the discard texture cases and gl_FragCoord y are expected, nothing new" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && grep -q "expected  uniform71::Refusal::FragCoordY" "$2"' _ $? "$tmp/outd.txt"
+mapfile -t t1 < <(grep -E "^$P\.texture\.(completeness|format|wrap)\." "$MP" | head -n 3)
+console "$NT" Fail "${t1[@]}" > "$tmp/t1.txt"
+python3 -I "$TOOL" T1="$tmp/t1.txt" > "$tmp/outt1.txt" 2>&1
+check "image T1: the same texture text is the same family, expected, not outside a scope" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2" && ! grep -q "outside its scope" "$2"' _ $? "$tmp/outt1.txt"
+printf 'a\tC\tdeqp\tsame words\tSMALL:*\nb\tC\tdeqp\tthe same words here\tFF:*\n' > "$tmp/shadow.txt"
+python3 -I "$TOOL" --check --families "$tmp/shadow.txt" > "$tmp/chk3.txt" 2>&1
+check "--check names a family whose text an earlier family's text takes first" \
+  bash -c '[ $1 -eq 1 ] && grep -q "^pi5-refusals: b: its text holds a.s text .same words., which takes every case first$" "$2"' _ $? "$tmp/chk3.txt"
+
+# (b) image XT: multisampled_render_to_texture is dEQP's own NotSupported for
+# the missing extension, a family of its own beside clip_control's
+mapfile -t ms < <(grep -E "^$P\.multisampled_render_to_texture\." "$MP")
+mapfile -t cc < <(grep -E "^$P\.clip_control\." "$MP")
+mapfile -t dm < <(grep -E "^$P\.debug_marker\." "$MP")
+{
+  for c in "${cc[@]}"; do echo "Test case '$c'.."; echo "deqp: NotSupported $c"; echo "  NotSupported (Required extension EXT_clip_control is not supported)"; done
+  for c in "${ms[@]}"; do echo "Test case '$c'.."; echo "deqp: NotSupported $c"; echo "  NotSupported (EXT_multisampled_render_to_texture is not supported)"; done
+  for c in "${dm[@]}"; do echo "Test case '$c'.."; echo "deqp: Pass $c"; done
+} > "$tmp/xt.txt"
+python3 -I "$TOOL" XT="$tmp/xt.txt" > "$tmp/outxt.txt" 2>&1
+check "image XT: the MSRTT NotSupported is its own family, expected, beside clip_control" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  NoMultisampledRenderToTexture \[msrtt\]" "$2" && grep -q "expected  NoClipControlExtension \[clip-control\]" "$2"' _ $? "$tmp/outxt.txt"
+{ echo "Test case '${ms[0]}'.."; echo "deqp: NotSupported ${ms[0]}"; echo "  NotSupported (No multisample buffers)"; } > "$tmp/xt2.txt"
+python3 -I "$TOOL" XT="$tmp/xt2.txt" > "$tmp/outxt2.txt" 2>&1
+check "image XT: the multisample family's text on an MSRTT case is outside its scope" \
+  grep -q "^  NEW       NoMultisampleBuffers (No multisample buffers) on a case outside its scope in image XT: " "$tmp/outxt2.txt"
+
+# (c) image FB2: fbo.render's textured draws are REF_NO_TEXTURES; the
+# renderbuffer colour clears sample nothing and are outside the scope
+mapfile -t fbt < <(grep -E "^$P\.fbo\.render\." "$MP" | grep -Ev "\.(color_clear|shared_colorbuffer_clear)\.rbo_")
+mapfile -t fbr < <(grep -E "^$P\.fbo\.render\.(color_clear|shared_colorbuffer_clear)\.rbo_" "$MP")
+{ console "$NT" Fail "${fbt[@]}"; console - Pass "${fbr[@]}"; } > "$tmp/fb2.txt"
+python3 -I "$TOOL" FB2="$tmp/fb2.txt" > "$tmp/outfb2.txt" 2>&1
+check "image FB2: every textured fbo.render case is expected REF_NO_TEXTURES, nothing new" \
+  bash -c '[ $1 -eq 0 ] && grep -q "expected  REF_NO_TEXTURES \[no-texture\]" "$2"' _ $? "$tmp/outfb2.txt"
+console "$NT" Fail "${fbr[0]}" > "$tmp/fb2r.txt"
+python3 -I "$TOOL" FB2="$tmp/fb2r.txt" > "$tmp/outfb2r.txt" 2>&1
+check "image FB2: a texture refusal on a renderbuffer colour clear is outside the scope" \
+  grep -q "^  NEW       REF_NO_TEXTURES (the table samples no texture in this build) on a case outside its scope in image FB2: " "$tmp/outfb2r.txt"
 
 if [ "$fails" -eq 0 ]; then echo "pi5-refusals-selftest: all checks passed"; else echo "pi5-refusals-selftest: $fails FAILED" >&2; fi
 [ "$fails" -eq 0 ]
