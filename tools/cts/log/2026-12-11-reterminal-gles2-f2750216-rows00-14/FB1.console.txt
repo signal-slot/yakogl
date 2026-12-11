@@ -1,0 +1,2150 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image FB1 at f2750216: the console of the run (README.md)
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+
+Debian GNU/Linux 13 reterminal ttyS0
+
+My IP address is <addr> <addr6>
+
+reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   33.734068] ------------[ cut here ]------------
+[   33.739725] WARNING: CPU: 2 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   33.752103] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep binfmt_misc v3d brcmfmac_wcc hci_uart gpu_sched btbcm bluetooth drm_shmem_helper brcmfmac brcmutil als_ltr30x(O) bcm2835_v4l2(C) raspberrypi_hwmon ecdh_generic ecc industrialio_triggered_buffer videobuf2_vmalloc kfifo_buf industrialio libaes cfg80211 lis331dlh_i2c(O) rpi_hevc_dec bcm2835_isp(C) bcm2835_codec(C) i2c_brcmstb bcm2835_mmal_vchiq(C) vc_sm_cma(C) v4l2_mem2mem rfkill videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 videodev videobuf2_common joydev raspberrypi_gpiomem snd_bcm2835(C) mc gpio_keys nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x mipi_dsi(O) pinctrl_mcp23s08_i2c pinctrl_mcp23s08 rtc_pcf8563 regmap_i2c
+[   33.752299]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+[   33.875248] CPU: 2 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+[   33.889237] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+[   33.895566] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+[   33.903133] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[   33.911238] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   33.917776] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+[   33.924214] sp : ffffffc08002b8b0
+[   33.928586] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8046c05c00
+[   33.936840] x26: ffffffda84a96bb8 x25: 00000007d93711f0 x24: ffffff8046e54000
+[   33.945084] x23: ffffff8045201280 x22: 0000000000000001 x21: ffffff8043546508
+[   33.953330] x20: ffffff80432a8080 x19: 0000000000000001 x18: ffffffffffffffff
+[   33.961561] x17: ffffffa636976000 x16: ffffffdac3b3fff0 x15: 0000000000000000
+[   33.969785] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000079
+[   33.978008] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffda84825124
+[   33.986223] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 00000007da957900
+[   33.994427] x5 : 0000000000000015 x4 : 0000000000000000 x3 : 0000000040000000
+[   34.002627] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+[   34.010815] Call trace:
+[   34.014225]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   34.020318]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+[   34.026058]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+[   34.031609]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+[   34.037595]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+[   34.044050]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+[   34.052599]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+[   34.058585]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+[   34.064573]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+[   34.071783]  drm_atomic_commit+0xc0/0x110 [drm]
+[   34.077421]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+[   34.085074]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+[   34.092362]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+[   34.098508]  platform_shutdown+0x2c/0x48
+[   34.103379]  device_shutdown+0x150/0x278
+[   34.108244]  kernel_restart+0x48/0xc0
+[   34.112841]  __do_sys_reboot+0x1a8/0x240
+[   34.117703]  __arm64_sys_reboot+0x2c/0x40
+[   34.122645]  invoke_syscall+0x50/0x120
+[   34.127310]  el0_svc_common.constprop.0+0x48/0xf0
+[   34.132925]  do_el0_svc+0x24/0x38
+[   34.137115]  el0_svc+0x30/0xf8
+[   34.141035]  el0t_64_sync_handler+0x120/0x130
+[   34.146265]  el0t_64_sync+0x190/0x198
+[   34.150782] ---[ end trace 0000000000000000 ]---
+[   34.183395] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+[   34.191821] gpio-keys gpio_keys: failed to shutdown
+[   34.197619] reboot: Restarting system with command '0 tryboot'
+ 27.95 [sdcard] pieeprom.upd not found
+ 27.97 [sdcard] recover4.elf not found
+ 27.00 [sdcard] recovery.elf not found
+ 27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.48 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.50 0x00c03140 0x00000000 0x00001fff
+ 27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.09 Starting start4.elf @ 0xfec00200 partition 0
+ 27.33 PCI0 reset
+ 27.83 +
+
+MESS:00:00:28.083335:0: arasan: arasan_emmc_open
+MESS:00:00:28.084996:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.205235:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.218105:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.268924:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.270336:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.274714:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.441269:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.444111:0: brfs: File read: 164 bytes
+MESS:00:00:28.528975:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.533482:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.539429:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.544187:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.551151:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.053748:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.059388:0: *** Restart logging
+MESS:00:00:29.062032:0: brfs: File read: 164 bytes
+MESS:00:00:29.132368:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.137393:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.148955:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.158938:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.163628:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.171513:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.176984:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.194039:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.208390:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.211686:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.252526:0: brfs: File read: 56810 bytes
+MESS:00:00:29.270409:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.335864:0: brfs: File read: 5887 bytes
+MESS:00:00:29.338442:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.388136:0: brfs: File read: 164 bytes
+MESS:00:00:29.391838:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.395311:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.401146:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.550625:0: brfs: File read: 195 bytes
+MESS:00:00:31.379320:0: brfs: File read: /mfs/sd/yakogl-FB1.bin
+MESS:00:00:31.382133:0: Loaded 'yakogl-FB1.bin' to 0x200000 size 0xa79a58
+MESS:00:00:31.388660:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:31.397439:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:31.403967:0: uart: Baud rate change done...
+MESS:00:00:31.405985:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build f27502168
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES2.functional.fbo.api.*,dEQP-GLES2.functional.fbo.completeness.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+
+Test case 'dEQP-GLES2.functional.fbo.api.attach_names'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES2.functional.fbo.api.attach_names
+v3d_deqp: case #0 P 182ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attach_names
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attach_to_default_fbo'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES2.functional.fbo.api.attach_to_default_fbo
+v3d_deqp: case #1 P 39ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attach_to_default_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attachment_query_default_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_default_fbo
+v3d_deqp: case #2 P 23ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attachment_query_default_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attachment_query_empty_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_empty_fbo
+v3d_deqp: case #3 P 23ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attachment_query_empty_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attachment_query_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_rbo
+v3d_deqp: case #4 P 22ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attachment_query_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attachment_query_tex2d'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_tex2d
+v3d_deqp: case #5 P 21ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attachment_query_tex2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.attachment_query_texcube'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.attachment_query_texcube
+v3d_deqp: case #6 P 23ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.attachment_query_texcube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_bound_fbo
+v3d_deqp: case #7 P 24ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_not_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_not_bound_fbo
+v3d_deqp: case #8 P 25ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_rbo_attached_to_not_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_bound_fbo
+v3d_deqp: case #9 P 25ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_not_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_not_bound_fbo
+v3d_deqp: case #10 P 26ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_tex_2d_attached_to_not_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_bound_fbo
+v3d_deqp: case #11 P 27ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_not_bound_fbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_not_bound_fbo
+v3d_deqp: case #12 P 26ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.delete_tex_cube_attached_to_not_bound_fbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.invalid_rbo_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_rbo_attachments
+v3d_deqp: case #13 P 24ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.invalid_rbo_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.invalid_tex2d_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_tex2d_attachments
+v3d_deqp: case #14 P 23ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.invalid_tex2d_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.invalid_texcube_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.invalid_texcube_attachments
+v3d_deqp: case #15 P 23ms k2/6 c20140/20140 r0 dEQP-GLES2.functional.fbo.api.invalid_texcube_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.texture_levels'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.texture_levels
+v3d_deqp: case #16 P 21ms k2/6 c20482/20482 r0 dEQP-GLES2.functional.fbo.api.texture_levels
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.valid_rbo_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.valid_rbo_attachments
+v3d_deqp: case #17 P 21ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.api.valid_rbo_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.valid_tex2d_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.valid_tex2d_attachments
+v3d_deqp: case #18 P 22ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.api.valid_tex2d_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.api.valid_texcube_attachments'..
+deqp: Pass dEQP-GLES2.functional.fbo.api.valid_texcube_attachments
+v3d_deqp: case #19 P 23ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.api.valid_texcube_attachments
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.exists_supported'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.exists_supported
+v3d_deqp: case #20 P 28ms k2/6 c20365/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.exists_supported
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_none
+v3d_deqp: case #21 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_rbo
+v3d_deqp: case #22 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_tex
+v3d_deqp: case #23 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_none
+v3d_deqp: case #24 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_rbo
+v3d_deqp: case #25 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_tex
+v3d_deqp: case #26 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_none
+v3d_deqp: case #27 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_rbo
+v3d_deqp: case #28 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_tex
+v3d_deqp: case #29 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_none_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_none
+v3d_deqp: case #30 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_rbo
+v3d_deqp: case #31 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_tex
+v3d_deqp: case #32 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_none
+v3d_deqp: case #33 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_rbo
+v3d_deqp: case #34 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_tex
+v3d_deqp: case #35 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_none
+v3d_deqp: case #36 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_rbo
+v3d_deqp: case #37 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_tex
+v3d_deqp: case #38 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_rbo_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_none
+v3d_deqp: case #39 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_rbo
+v3d_deqp: case #40 P 30ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_tex
+v3d_deqp: case #41 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_none
+v3d_deqp: case #42 P 30ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_rbo
+v3d_deqp: case #43 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_tex
+v3d_deqp: case #44 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_none
+v3d_deqp: case #45 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_rbo
+v3d_deqp: case #46 P 30ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_tex
+v3d_deqp: case #47 P 29ms k2/6 c20183/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.none_tex_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_none
+v3d_deqp: case #48 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_rbo
+v3d_deqp: case #49 P 30ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_tex
+v3d_deqp: case #50 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_none
+v3d_deqp: case #51 P 30ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_rbo
+v3d_deqp: case #52 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_tex
+v3d_deqp: case #53 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_none
+v3d_deqp: case #54 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_rbo
+v3d_deqp: case #55 P 30ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_tex
+v3d_deqp: case #56 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_none_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_none
+v3d_deqp: case #57 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_rbo
+v3d_deqp: case #58 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_tex
+v3d_deqp: case #59 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_none
+v3d_deqp: case #60 P 30ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_rbo
+v3d_deqp: case #61 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_tex
+v3d_deqp: case #62 P 28ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_none
+v3d_deqp: case #63 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_rbo
+v3d_deqp: case #64 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_tex
+v3d_deqp: case #65 P 29ms k2/6 c20188/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_rbo_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_none
+v3d_deqp: case #66 P 30ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_rbo
+v3d_deqp: case #67 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_tex
+v3d_deqp: case #68 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_none
+v3d_deqp: case #69 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_rbo
+v3d_deqp: case #70 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_tex
+v3d_deqp: case #71 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_none
+v3d_deqp: case #72 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_rbo
+v3d_deqp: case #73 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_tex
+v3d_deqp: case #74 P 29ms k2/6 c20199/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.rbo_tex_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_none
+v3d_deqp: case #75 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_rbo
+v3d_deqp: case #76 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_tex
+v3d_deqp: case #77 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_none
+v3d_deqp: case #78 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_rbo
+v3d_deqp: case #79 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_tex
+v3d_deqp: case #80 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_none
+v3d_deqp: case #81 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_rbo
+v3d_deqp: case #82 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_tex
+v3d_deqp: case #83 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_none_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_none
+v3d_deqp: case #84 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_rbo
+v3d_deqp: case #85 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_tex
+v3d_deqp: case #86 P 30ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_none
+v3d_deqp: case #87 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_rbo
+v3d_deqp: case #88 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_tex
+v3d_deqp: case #89 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_none
+v3d_deqp: case #90 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_rbo
+v3d_deqp: case #91 P 29ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_tex
+v3d_deqp: case #92 P 28ms k2/6 c20194/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_rbo_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_none
+v3d_deqp: case #93 P 30ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_rbo
+v3d_deqp: case #94 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_tex
+v3d_deqp: case #95 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_none_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_none
+v3d_deqp: case #96 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_rbo
+v3d_deqp: case #97 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_tex
+v3d_deqp: case #98 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_rbo_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_none'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_none
+v3d_deqp: case #99 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_none
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_rbo'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_rbo
+v3d_deqp: case #100 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_rbo
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_tex'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_tex
+v3d_deqp: case #101 P 29ms k2/6 c20205/20482 r0 dEQP-GLES2.functional.fbo.completeness.attachment_combinations.tex_tex_tex_tex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra
+v3d_deqp: case #102 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra8_ext
+v3d_deqp: case #103 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth24_stencil8
+v3d_deqp: case #104 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component16
+v3d_deqp: case #105 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component24
+v3d_deqp: case #106 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component32
+v3d_deqp: case #107 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_int
+v3d_deqp: case #108 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_short
+v3d_deqp: case #109 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #110 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r11f_g11f_b10f
+v3d_deqp: case #111 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r16f
+v3d_deqp: case #112 P 29ms k2/6 c20148/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r8
+v3d_deqp: case #113 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_float
+v3d_deqp: case #114 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_half_float_oes
+v3d_deqp: case #115 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_unsigned_byte
+v3d_deqp: case #116 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg16f
+v3d_deqp: case #117 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg8
+v3d_deqp: case #118 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_float
+v3d_deqp: case #119 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_half_float_oes
+v3d_deqp: case #120 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_unsigned_byte
+v3d_deqp: case #121 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10
+v3d_deqp: case #122 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10_a2
+v3d_deqp: case #123 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb16f
+v3d_deqp: case #124 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565
+v3d_deqp: case #125 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb5_a1
+v3d_deqp: case #126 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb8
+v3d_deqp: case #127 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_float
+v3d_deqp: case #128 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_half_float_oes
+v3d_deqp: case #129 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_byte
+v3d_deqp: case #130 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #131 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #132 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_short_5_6_5
+v3d_deqp: case #133 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba16f
+v3d_deqp: case #134 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba4
+v3d_deqp: case #135 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba8
+v3d_deqp: case #136 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_float
+v3d_deqp: case #137 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_half_float_oes
+v3d_deqp: case #138 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_byte
+v3d_deqp: case #139 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #140 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #141 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #142 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.sr8_ext
+v3d_deqp: case #143 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srg8_ext
+v3d_deqp: case #144 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8
+v3d_deqp: case #145 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8_alpha8
+v3d_deqp: case #146 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_alpha_unsigned_byte
+v3d_deqp: case #147 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_unsigned_byte
+v3d_deqp: case #148 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.stencil_index8
+v3d_deqp: case #149 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.color0.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra
+v3d_deqp: case #150 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra8_ext
+v3d_deqp: case #151 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth24_stencil8
+v3d_deqp: case #152 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component16
+v3d_deqp: case #153 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component24
+v3d_deqp: case #154 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component32
+v3d_deqp: case #155 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_int
+v3d_deqp: case #156 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_short
+v3d_deqp: case #157 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #158 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r11f_g11f_b10f
+v3d_deqp: case #159 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r16f
+v3d_deqp: case #160 P 28ms k2/6 c20148/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r8
+v3d_deqp: case #161 P 27ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_float
+v3d_deqp: case #162 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_half_float_oes
+v3d_deqp: case #163 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_unsigned_byte
+v3d_deqp: case #164 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg16f
+v3d_deqp: case #165 P 28ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg8
+v3d_deqp: case #166 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_float
+v3d_deqp: case #167 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_half_float_oes
+v3d_deqp: case #168 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_unsigned_byte
+v3d_deqp: case #169 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10
+v3d_deqp: case #170 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10_a2
+v3d_deqp: case #171 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb16f
+v3d_deqp: case #172 P 28ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb565
+v3d_deqp: case #173 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb5_a1
+v3d_deqp: case #174 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb8
+v3d_deqp: case #175 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_float
+v3d_deqp: case #176 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_half_float_oes
+v3d_deqp: case #177 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_byte
+v3d_deqp: case #178 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #179 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #180 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_short_5_6_5
+v3d_deqp: case #181 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba16f
+v3d_deqp: case #182 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba4
+v3d_deqp: case #183 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba8
+v3d_deqp: case #184 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_float
+v3d_deqp: case #185 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_half_float_oes
+v3d_deqp: case #186 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_byte
+v3d_deqp: case #187 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #188 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #189 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #190 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.sr8_ext
+v3d_deqp: case #191 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srg8_ext
+v3d_deqp: case #192 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8
+v3d_deqp: case #193 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8_alpha8
+v3d_deqp: case #194 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_alpha_unsigned_byte
+v3d_deqp: case #195 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_unsigned_byte
+v3d_deqp: case #196 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.stencil_index8
+v3d_deqp: case #197 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.depth.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra
+v3d_deqp: case #198 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra8_ext
+v3d_deqp: case #199 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth24_stencil8
+v3d_deqp: case #200 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component16
+v3d_deqp: case #201 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component24
+v3d_deqp: case #202 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component32
+v3d_deqp: case #203 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_int
+v3d_deqp: case #204 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_short
+v3d_deqp: case #205 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #206 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r11f_g11f_b10f
+v3d_deqp: case #207 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r16f
+v3d_deqp: case #208 P 29ms k2/6 c20148/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r8
+v3d_deqp: case #209 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_float
+v3d_deqp: case #210 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_half_float_oes
+v3d_deqp: case #211 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_unsigned_byte
+v3d_deqp: case #212 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg16f
+v3d_deqp: case #213 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg8
+v3d_deqp: case #214 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_float
+v3d_deqp: case #215 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_half_float_oes
+v3d_deqp: case #216 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_unsigned_byte
+v3d_deqp: case #217 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10
+v3d_deqp: case #218 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10_a2
+v3d_deqp: case #219 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb16f
+v3d_deqp: case #220 P 29ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb565
+v3d_deqp: case #221 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb5_a1
+v3d_deqp: case #222 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb8
+v3d_deqp: case #223 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_float
+v3d_deqp: case #224 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_half_float_oes
+v3d_deqp: case #225 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_byte
+v3d_deqp: case #226 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #227 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #228 P 36ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_short_5_6_5
+v3d_deqp: case #229 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba16f
+v3d_deqp: case #230 P 30ms k2/6 c20172/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba4
+v3d_deqp: case #231 P 29ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba8
+v3d_deqp: case #232 P 28ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_float
+v3d_deqp: case #233 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_half_float_oes
+v3d_deqp: case #234 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_byte
+v3d_deqp: case #235 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #236 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #237 P 35ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #238 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.sr8_ext
+v3d_deqp: case #239 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srg8_ext
+v3d_deqp: case #240 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8
+v3d_deqp: case #241 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8_alpha8
+v3d_deqp: case #242 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_alpha_unsigned_byte
+v3d_deqp: case #243 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_unsigned_byte
+v3d_deqp: case #244 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.stencil_index8
+v3d_deqp: case #245 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.renderbuffer.stencil.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra
+v3d_deqp: case #246 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra8_ext
+v3d_deqp: case #247 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth24_stencil8
+v3d_deqp: case #248 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component16
+v3d_deqp: case #249 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component24
+v3d_deqp: case #250 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component32
+v3d_deqp: case #251 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_int
+v3d_deqp: case #252 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_short
+v3d_deqp: case #253 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #254 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r11f_g11f_b10f
+v3d_deqp: case #255 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r16f
+v3d_deqp: case #256 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r8
+v3d_deqp: case #257 P 26ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_float
+v3d_deqp: case #258 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_half_float_oes
+v3d_deqp: case #259 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_unsigned_byte
+v3d_deqp: case #260 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg16f
+v3d_deqp: case #261 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg8
+v3d_deqp: case #262 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_float
+v3d_deqp: case #263 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_half_float_oes
+v3d_deqp: case #264 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_unsigned_byte
+v3d_deqp: case #265 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10
+v3d_deqp: case #266 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10_a2
+v3d_deqp: case #267 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb16f
+v3d_deqp: case #268 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb565
+v3d_deqp: case #269 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb5_a1
+v3d_deqp: case #270 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb8
+v3d_deqp: case #271 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_float
+v3d_deqp: case #272 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_half_float_oes
+v3d_deqp: case #273 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_byte
+v3d_deqp: case #274 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #275 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #276 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_short_5_6_5
+v3d_deqp: case #277 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba16f
+v3d_deqp: case #278 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba4
+v3d_deqp: case #279 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba8
+v3d_deqp: case #280 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_float
+v3d_deqp: case #281 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_half_float_oes
+v3d_deqp: case #282 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_byte
+v3d_deqp: case #283 P 31ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #284 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #285 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #286 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.sr8_ext
+v3d_deqp: case #287 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srg8_ext
+v3d_deqp: case #288 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8
+v3d_deqp: case #289 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8_alpha8
+v3d_deqp: case #290 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_alpha_unsigned_byte
+v3d_deqp: case #291 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_unsigned_byte
+v3d_deqp: case #292 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.stencil_index8
+v3d_deqp: case #293 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.color0.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra
+v3d_deqp: case #294 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra8_ext
+v3d_deqp: case #295 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth24_stencil8
+v3d_deqp: case #296 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component16
+v3d_deqp: case #297 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component24
+v3d_deqp: case #298 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component32
+v3d_deqp: case #299 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_int
+v3d_deqp: case #300 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_short
+v3d_deqp: case #301 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #302 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r11f_g11f_b10f
+v3d_deqp: case #303 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r16f
+v3d_deqp: case #304 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r8
+v3d_deqp: case #305 P 26ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_float
+v3d_deqp: case #306 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_half_float_oes
+v3d_deqp: case #307 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_unsigned_byte
+v3d_deqp: case #308 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg16f
+v3d_deqp: case #309 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg8
+v3d_deqp: case #310 P 26ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_float
+v3d_deqp: case #311 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_half_float_oes
+v3d_deqp: case #312 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_unsigned_byte
+v3d_deqp: case #313 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10
+v3d_deqp: case #314 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10_a2
+v3d_deqp: case #315 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb16f
+v3d_deqp: case #316 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb565
+v3d_deqp: case #317 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb5_a1
+v3d_deqp: case #318 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb8
+v3d_deqp: case #319 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_float
+v3d_deqp: case #320 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_half_float_oes
+v3d_deqp: case #321 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_byte
+v3d_deqp: case #322 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #323 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #324 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_short_5_6_5
+v3d_deqp: case #325 P 32ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba16f
+v3d_deqp: case #326 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba4
+v3d_deqp: case #327 P 26ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba8
+v3d_deqp: case #328 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_float
+v3d_deqp: case #329 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_half_float_oes
+v3d_deqp: case #330 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_byte
+v3d_deqp: case #331 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #332 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #333 P 32ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #334 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.sr8_ext
+v3d_deqp: case #335 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srg8_ext
+v3d_deqp: case #336 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8
+v3d_deqp: case #337 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8_alpha8
+v3d_deqp: case #338 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_alpha_unsigned_byte
+v3d_deqp: case #339 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_unsigned_byte
+v3d_deqp: case #340 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.stencil_index8
+v3d_deqp: case #341 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.depth.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra
+v3d_deqp: case #342 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra8_ext
+v3d_deqp: case #343 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.bgra8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth24_stencil8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth24_stencil8
+v3d_deqp: case #344 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth24_stencil8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component16
+v3d_deqp: case #345 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component24'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component24
+v3d_deqp: case #346 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component32'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component32
+v3d_deqp: case #347 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_int'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_int
+v3d_deqp: case #348 P 32ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_int
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_short'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_short
+v3d_deqp: case #349 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_component_unsigned_short
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_stencil_unsigned_int_24_8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_stencil_unsigned_int_24_8
+v3d_deqp: case #350 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.depth_stencil_unsigned_int_24_8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r11f_g11f_b10f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r11f_g11f_b10f
+v3d_deqp: case #351 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r11f_g11f_b10f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r16f
+v3d_deqp: case #352 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r8
+v3d_deqp: case #353 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.r8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_float
+v3d_deqp: case #354 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_half_float_oes
+v3d_deqp: case #355 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_unsigned_byte
+v3d_deqp: case #356 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.red_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg16f
+v3d_deqp: case #357 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg8
+v3d_deqp: case #358 P 26ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_float
+v3d_deqp: case #359 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_half_float_oes
+v3d_deqp: case #360 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_unsigned_byte
+v3d_deqp: case #361 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rg_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10
+v3d_deqp: case #362 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10_a2'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10_a2
+v3d_deqp: case #363 P 27ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb10_a2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb16f
+v3d_deqp: case #364 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb565
+v3d_deqp: case #365 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb5_a1
+v3d_deqp: case #366 P 28ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb8
+v3d_deqp: case #367 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_float
+v3d_deqp: case #368 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_half_float_oes
+v3d_deqp: case #369 P 29ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_byte
+v3d_deqp: case #370 P 31ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_10f_11f_11f_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_10f_11f_11f_rev
+v3d_deqp: case #371 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_10f_11f_11f_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #372 P 34ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_short_5_6_5'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_short_5_6_5
+v3d_deqp: case #373 P 32ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgb_unsigned_short_5_6_5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba16f'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba16f
+v3d_deqp: case #374 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba16f
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba4
+v3d_deqp: case #375 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba8
+v3d_deqp: case #376 P 27ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_float'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_float
+v3d_deqp: case #377 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_half_float_oes'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_half_float_oes
+v3d_deqp: case #378 P 30ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_half_float_oes
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_byte
+v3d_deqp: case #379 P 31ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_int_2_10_10_10_rev'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_int_2_10_10_10_rev
+v3d_deqp: case #380 P 33ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_int_2_10_10_10_rev
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_4_4_4_4'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_4_4_4_4
+v3d_deqp: case #381 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_4_4_4_4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_5_5_5_1'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_5_5_5_1
+v3d_deqp: case #382 P 33ms k2/6 c20162/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.rgba_unsigned_short_5_5_5_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.sr8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.sr8_ext
+v3d_deqp: case #383 P 29ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.sr8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srg8_ext'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srg8_ext
+v3d_deqp: case #384 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srg8_ext
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8
+v3d_deqp: case #385 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8_alpha8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8_alpha8
+v3d_deqp: case #386 P 28ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb8_alpha8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_alpha_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_alpha_unsigned_byte
+v3d_deqp: case #387 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_alpha_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_unsigned_byte'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_unsigned_byte
+v3d_deqp: case #388 P 31ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.srgb_unsigned_byte
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.stencil_index8
+v3d_deqp: case #389 P 30ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.renderable.texture.stencil.stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.size.distinct'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.size.distinct
+v3d_deqp: case #390 P 25ms k2/6 c20156/20482 r0 dEQP-GLES2.functional.fbo.completeness.size.distinct
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.completeness.size.zero'..
+deqp: Pass dEQP-GLES2.functional.fbo.completeness.size.zero
+v3d_deqp: case #391 P 21ms k2/6 c20140/20482 r0 dEQP-GLES2.functional.fbo.completeness.size.zero
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        392/392 (100.0%)
+  Failed:        0/392 (0.0%)
+  Not supported: 0/392 (0.0%)
+  Warnings:      0/392 (0.0%)
+  Waived:        0/392 (0.0%)
+deqp: done: 392 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 392 cases begun, 392 with a result, 0 without
+v3d_deqp DONE, all passed: build f27502168, filter 'dEQP-GLES2.functional.fbo.api.*,dEQP-GLES2.functional.fbo.completeness.*'
+  392 cases in 11719 ms, record at 11 s after boot, reset at ~250 s
+  totals: P 392  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 392 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 392 cases begun, 392 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 6; slowest #0 182 ms
+  carve-out (KiB, of 48636): after #0 20140, last 20140, high-water 20482
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201011 ca 0x201011 ra 0x0 qba 0x201000 qea 0x201011 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 392 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20095488 bytes used now, 20973568 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 12/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 293 calls, 25108 map reads (85 a call, at most 1153 in one); free runs 1, longest 29707776 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 392 jobs ended; emitted 0, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  128 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  256 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+  384 PPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+v3d_deqp: build f27502168 DONE, all passed: 392 cases, P 392 F 0 R 0 N 0 other 0

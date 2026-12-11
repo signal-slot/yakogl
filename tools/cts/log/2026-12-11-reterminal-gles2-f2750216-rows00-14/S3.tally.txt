@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 4 dEQP-GLES2 image S3 (measured on the reTerminal (CM4)): deqp-uart-tally.py --mustpass tools/cts/gles2-mustpass.txt S3.console.txt
+S3.console.txt: deqp: done: 2188 passed, 0 failed, 0 not supported, 0 warnings, complete=1 | deqp: summary: 2188 cases begun, 2188 with a result, 0 without
+mustpass cases with a result: 2171 (of 2188 seen)
+group                                       pass   fail    n/s  other
+shaders                                     2171      0      0      0
+TOTAL                                       2171      0      0      0
+(the pass / fail counts above are the result lines seen; the image's own counters:)
+  S3: deqp: summary 2188 cases begun, 2188 with a result; deqp: done 2188 passed, 0 failed, 0 not supported, 0 warnings; f27502168 DONE, all passed: 2188 cases, P 2188 F 0 R 0 N 0 other 0; 2188 result lines seen
