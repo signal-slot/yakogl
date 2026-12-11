@@ -382,7 +382,9 @@ noreboot) ;;
 hang) while :; do sleep 1; done ;;   # until the self-test kills it
 envchange) echo "mp2z_file=left" >> "$F/env.txt"; printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted" ;;
 bootchange) echo changed >> "$F/boot/stm32mp257f-dk.dtb"; printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted" ;;
-*) printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted"; [ -e "$F/state/renum" ] && "$F/layout.sh" \$(cat "$F/state/renum") ;;
+# the new numbering is in place before the board answers as rebooted (the
+# uptime and state/rebooted), as a board's is before its sshd is up
+*) [ -e "$F/state/renum" ] && "$F/layout.sh" \$(cat "$F/state/renum"); printf '0.00 0.00\n' > "$F/proc/uptime"; touch "$F/state/rebooted" ;;
 esac
 EOF
 # the fake ssh: options skipped, the host ignored, the command logged and run
