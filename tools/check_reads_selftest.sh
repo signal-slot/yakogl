@@ -233,6 +233,45 @@ hasnt "plan: a row that read a file changed since the record does not answer by 
 has "plan: a row the change since the record does not reach still answers" "valid A" "$out"
 has "plan: and is reached by what it read" "want A" "$out"
 
+# Both of cargo's build-dir layouts, as fake target trees: the old one
+# (<profile>/.fingerprint, deps, build/<pkg>-<hash>/output) and the new one
+# (<profile>/build/<pkg>/<hash>/{fingerprint,out,run/stdout}). The lookup of a
+# unit's sources gives the same for both, and the deps file's `b .../output`
+# line (what check.sh writes) finds run/stdout when output is not there.
+lay=$tmp/layouts
+hu=fedcba9876543210
+got=()
+for kind in old new; do
+  p=$lay/$kind/debug
+  mkdir -p "$p" || exit 1
+  if [ $kind = old ]; then
+    mkdir -p "$p/.fingerprint/pkg-$hu" "$p/deps" "$p/build/pkg-$hu"
+    printf 'x: docs/a.md tools/c.py\n' > "$p/deps/pkg-$hu.d"
+    printf 'cargo::rerun-if-changed=data\n' > "$p/build/pkg-$hu/output"
+    fp=$p/.fingerprint/pkg-$hu/dep-lib-pkg
+  else
+    mkdir -p "$p/build/pkg/$hu/fingerprint" "$p/build/pkg/$hu/out" "$p/build/pkg/$hu/run"
+    printf 'x: docs/a.md tools/c.py\n' > "$p/build/pkg/$hu/out/pkg.d"
+    printf 'cargo::rerun-if-changed=data\n' > "$p/build/pkg/$hu/run/stdout"
+    fp=$p/build/pkg/$hu/fingerprint/dep-lib-pkg
+  fi
+  got[${#got[@]}]=$(cd "$tree" && python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import check_reads
+s, i = check_reads.unit_sources([sys.argv[2]], sys.argv[3])
+print(" ".join(sorted(p[len(sys.argv[3]) + 1:] for p in s | i)))' "$top/tools" "$fp" "$root")
+done
+has "layouts: the old layout's unit sources are found" "data docs/a.md tools/c.py" "${got[0]}"
+has "layouts: the new layout's unit sources are the same" "${got[0]}" "${got[1]}"
+via=$(cd "$tree" && python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import check_reads
+s, i = check_reads.depinfo_lines(["b " + sys.argv[2] + "/output"], sys.argv[3])
+print(" ".join(sorted(p[len(sys.argv[3]) + 1:] for p in i)))' "$top/tools" "$lay/new/debug/build/pkg/$hu" "$root")
+has "layouts: a deps file's build output line finds run/stdout in the new layout" "data" "$via"
+
 # The real shim on a small row: its shell's own builtins (a $(<file) read and
 # a [ -f ] test), a child process and a git command, all under the tree.
 cc -O2 -shared -fPIC -o "$tmp/rowtrace.so" tools/reads/rowtrace.c -ldl

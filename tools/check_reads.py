@@ -55,8 +55,10 @@ and writes the record:
   directory under it: cargo reruns the script when anything in it
   changes). The units are those whose fingerprint cargo opened
   (`<target>/<profile>/.fingerprint/<package>-<hash>/`: the `deps/*-<hash>.d`
-  and `build/<package>-<hash>/` beside it; the trace has the target
-  directory's paths too), and those cargo_test wrote in the deps file. A
+  and `build/<package>-<hash>/` beside it; in cargo's newer build-dir
+  layout `<target>/<profile>/build/<package>/<hash>/{fingerprint,out,run}`:
+  the dep-info in `out/`, the build script's output in `run/stdout`; the
+  trace has the target directory's paths too), and those cargo_test wrote in the deps file. A
   row that ran cargo with no unit found has no record. Cargo's discovery
   of a package's targets (a listing of tests/, examples/, ...) is not in the
   record; plan answers a new file there by its scopes. A test binary's own
@@ -325,9 +327,16 @@ def depinfo_lines(lines, root):
     sources, inputs = set(), set()
     for line in lines:
         kind, _, f = line.partition(" ")
-        try:
-            text = open(f, errors="surrogateescape").read()
-        except OSError:
+        text = None
+        # a build script's output: <dir>/output (the old layout), or what cargo's
+        # new build-dir layout writes beside it, <dir>/run/stdout
+        for cand in (f, os.path.join(os.path.dirname(f), "run", "stdout")) if kind == "b" and os.path.basename(f) == "output" else (f,):
+            try:
+                text = open(cand, errors="surrogateescape").read()
+                break
+            except OSError:
+                pass
+        if text is None:
             continue
         if kind == "d":
             for dl in text.replace("\\\n", " ").split("\n"):
@@ -338,7 +347,7 @@ def depinfo_lines(lines, root):
                     w = w.replace("\\ ", " ").strip()
                     if w:
                         sources.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
-        elif kind == "b":
+        elif kind == "b":  # output or run/stdout
             for bl in text.split("\n"):
                 m = re.match(r"cargo::?rerun-if-changed=(.*)$", bl)
                 if m:
@@ -351,13 +360,23 @@ def unit_sources(fingerprints, root):
     """The sources of the cargo units whose fingerprint files were opened."""
     lines = []
     for f in fingerprints:
+        # the old layout: <profile>/.fingerprint/<pkg>-<hash>/, the dep-info in
+        # <profile>/deps and <profile>/build/<pkg>-<hash>/, the build script's
+        # output in <profile>/build/<pkg>-<hash>/output
         m = re.match(r"(.*)/\.fingerprint/([^/]+)-([0-9a-f]{16})/", f)
-        if not m:
+        if m:
+            profile, pkg, h = m.groups()
+            lines += ["d " + d for d in glob.glob(os.path.join(profile, "deps", "*-%s.d" % h))]
+            lines += ["d " + d for d in glob.glob(os.path.join(profile, "build", "%s-%s" % (pkg, h), "*.d"))]
+            lines.append("b " + os.path.join(profile, "build", "%s-%s" % (pkg, h), "output"))
             continue
-        profile, pkg, h = m.groups()
-        lines += ["d " + d for d in glob.glob(os.path.join(profile, "deps", "*-%s.d" % h))]
-        lines += ["d " + d for d in glob.glob(os.path.join(profile, "build", "%s-%s" % (pkg, h), "*.d"))]
-        lines.append("b " + os.path.join(profile, "build", "%s-%s" % (pkg, h), "output"))
+        # the new layout: <profile>/build/<pkg>/<hash>/{fingerprint,out,run}/,
+        # the dep-info in out/, the build script's output in run/stdout
+        m = re.match(r"(.*/build/[^/]+/[0-9a-f]{16})/fingerprint/", f)
+        if m:
+            unit = m.group(1)
+            lines += ["d " + d for d in glob.glob(os.path.join(unit, "out", "*.d"))]
+            lines.append("b " + os.path.join(unit, "run", "stdout"))
     return depinfo_lines(lines, root)
 
 
@@ -396,7 +415,7 @@ def row_reads(fields, procs, tree, root, files, dirs):
         is_cargo, is_git = "cargo" in exe, "git" in exe
         ran_cargo = ran_cargo or is_cargo
         for kind, text in events:
-            if is_cargo and kind == "o" and "/.fingerprint/" in text:
+            if is_cargo and kind == "o" and ("/.fingerprint/" in text or "/fingerprint/" in text):
                 units.add(text)
             # all of git's opens and looks: its reads are its words
             if kind == "e" or (is_git and kind in ("o", "s", "d")):
