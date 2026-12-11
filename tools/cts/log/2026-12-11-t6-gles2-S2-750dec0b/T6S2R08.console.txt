@@ -1,0 +1,2468 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S2R08: console of the T6 dEQP image, capture 20261211-1806-T6S2R08-18308ff5 (done), redacted
+[   30.404096] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   30.405734] r8169 0002:21:00.0 lan2: Link is Down
+[   30.517759] kvm: exiting hardware virtualization
+[   30.518364] kexec_core: Starting new kernel
+[   30.580624] psci: CPU1 killed (polled 0 ms)
+[   30.596351] psci: CPU2 killed (polled 0 ms)
+[   30.612226] psci: CPU3 killed (polled 0 ms)
+[   30.628695] psci: CPU4 killed (polled 0 ms)
+[   30.645048] psci: CPU5 killed (polled 0 ms)
+[   30.660199] psci: CPU6 killed (polled 0 ms)
+[   30.672301] psci: CPU7 killed (polled 0 ms)
+[   30.673642] Bye!
+T6:A EL2 HCR_EL2 0x000000048800003a -> 0x0000000080000002 SCTLR_EL2 0x0000000030400800 VBAR_EL2 0xffffaf7953a10800 -> 0x00000000104ff000 CNTFRQ_EL0 24000000
+T6:A1 EL1 init done, MMU off
+T6:A2 EL1, MMU off: arming WDT0
+T6:A3 WDT0 arm rc 0 CR 0x00000009 period_ms 22369
+T6:B console up (uart2 through the ns16550 driver)
+yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 600; alive_s 60; proof 0; load 0x10000000
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff5, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 600 s of uptime, alive window 60 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004974 -> 0x00004974 0xfec50008 0x000049f4 -> 0x000049f4; HDMI0 pins rc 0: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+t6_deqp: build 750dec0b9
+deqp: case filter 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.*,dEQP-GLES2.functional.shaders.operator.binary_operator.div.*,dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.*,dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 47 us
+mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_float_fragment'..
+mali shaderc table 'IR values': high-water 6 of 4608
+mali shaderc table 'NIR instructions': high-water 41 of 1536
+mali shaderc table 'BIR instructions': high-water 93 of 1536
+mali shaderc table 'BIR values': high-water 45 of 1536
+mali shaderc table 'FAU words': high-water 15 of 128
+mali shaderc table 'immediates': high-water 7 of 64
+mali shaderc table 'IR values': high-water 24 of 4608
+mali shaderc table 'locals': high-water 4 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=297: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_float_vertex'..
+mali shaderc table 'IR values': high-water 26 of 4608
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'desc': high-water 1200 of 1048576 bytes
+mali arena 'data': high-water 516720 of 786432 bytes
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_int_fragment'..
+mali shaderc table 'IR values': high-water 27 of 4608
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_int_vertex'..
+mali shaderc table 'IR values': high-water 29 of 4608
+mali shaderc table 'NIR instructions': high-water 43 of 1536
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_fragment'..
+mali arena 'code': high-water 896 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_int_vertex'..
+mali shaderc table 'NIR instructions': high-water 52 of 1536
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_vertex'..
+mali shaderc table 'NIR instructions': high-water 53 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_int_vertex'..
+mali shaderc table 'NIR instructions': high-water 56 of 1536
+mali shaderc table 'BIR values': high-water 46 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_vertex'..
+mali shaderc table 'NIR instructions': high-water 58 of 1536
+mali shaderc table 'BIR values': high-water 50 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_fragment'..
+mali arena 'code': high-water 1024 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_int_vertex'..
+mali shaderc table 'NIR instructions': high-water 60 of 1536
+mali shaderc table 'BIR values': high-water 51 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_vertex'..
+mali shaderc table 'NIR instructions': high-water 63 of 1536
+mali shaderc table 'BIR values': high-water 57 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_vertex'..
+yakogl-wdt: nanopc_t6 first feed at 1005 ms
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_float_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 9 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_float_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 15 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 16 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_float_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 18 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 19 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_float_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 20 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 22 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.lowp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.add_assign_result.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_fragment'..
+mali shaderc table 'NIR instructions': high-water 68 of 1536
+mali shaderc table 'BIR values': high-water 70 of 1536
+mali arena 'desc': high-water 1264 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec2_fragment'..
+mali shaderc table 'NIR instructions': high-water 126 of 1536
+mali shaderc table 'BIR instructions': high-water 130 of 1536
+mali shaderc table 'BIR values': high-water 130 of 1536
+mali arena 'code': high-water 1536 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec2_vertex'..
+mali shaderc table 'NIR instructions': high-water 157 of 1536
+mali shaderc table 'BIR instructions': high-water 174 of 1536
+mali shaderc table 'BIR values': high-water 148 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec3_fragment'..
+mali shaderc table 'NIR instructions': high-water 181 of 1536
+mali shaderc table 'BIR instructions': high-water 185 of 1536
+mali shaderc table 'BIR values': high-water 185 of 1536
+mali arena 'code': high-water 2048 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec3_vertex'..
+mali shaderc table 'NIR instructions': high-water 212 of 1536
+mali shaderc table 'BIR instructions': high-water 230 of 1536
+mali shaderc table 'BIR values': high-water 204 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec4_fragment'..
+mali shaderc table 'NIR instructions': high-water 236 of 1536
+mali shaderc table 'BIR instructions': high-water 240 of 1536
+mali shaderc table 'BIR values': high-water 241 of 1536
+mali arena 'code': high-water 2432 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec4_vertex'..
+mali shaderc table 'NIR instructions': high-water 267 of 1536
+mali shaderc table 'BIR instructions': high-water 284 of 1536
+mali shaderc table 'BIR values': high-water 260 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_fragment'..
+mali arena 'code': high-water 2688 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_vertex'..
+mali shaderc table 'NIR instructions': high-water 279 of 1536
+mali shaderc table 'BIR instructions': high-water 297 of 1536
+mali shaderc table 'BIR values': high-water 273 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=262: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=264: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=264: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.lowp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=277: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=279: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=279: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=301: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 26 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.lowp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=316: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_effect.mediump_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.highp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=295: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.lowp_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_int_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_ivec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=310: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.operator.binary_operator.div_assign_result.mediump_vec4_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        361/372 (97.0%)
+  Failed:        11/372 (3.0%)
+  Not supported: 0/372 (0.0%)
+  Warnings:      0/372 (0.0%)
+  Waived:        0/372 (0.0%)
+deqp: done: 361 passed, 11 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 372 cases begun, 372 with a result, 0 without
+osal(mali): kicks 362, completed 362; pages 1321 (high-water 1391) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+t6: deqp done: PSCI SYSTEM_RESET at 16203 ms (16 feeds)
+DDR b8ce94f14b cym 25/09/26-15:48.05,fwver: v1.20
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+ch0 ttot16
+LPDDR4X, 2112MHz
+channel[0] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch1 ttot16
+channel[1] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch2 ttot16
+channel[2] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch3 ttot16
+channel[3] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+Manufacturer ID:0x1
+DQS rds:l0,l1, 
+CH0 RX Vref:25.0%, TX Vref:20.8%,20.8%
+DQ rds:l1 l0 l0 h1 l2 l0 h5 h1 , l0 l0 h3 l0 l0 h7 l0 h2 
+
+DQS rds:h1,h1, 
+CH1 RX Vref:27.1%, TX Vref:21.8%,20.8%
+DQ rds:l1 l1 h3 h1 h2 h1 h1 l0 , h2 h1 h3 h6 h5 h1 h3 h5 
+
+DQS rds:h1,h2, 
+CH2 RX Vref:26.3%, TX Vref:19.8%,20.8%
+DQ rds:l1 h2 h4 l0 h1 h4 h1 l0 , h3 l0 h2 l0 l0 l1 h7 h7 
+
+DQS rds:h1,l0, 
+CH3 RX Vref:26.3%, TX Vref:19.8%,19.8%
+DQ rds:h2 h2 l0 h1 h5 h2 l0 h3 , l0 l0 h4 h4 h6 h1 h6 h6 
+
+stride=0x2, ddr_config=0x4
+hash ch_mask0-1 0x20 0x40, bank_mask0-3 0xa00 0x1400 0x2800 0x0, rank_mask0 0x401000
+change to F1: 528MHz
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+change to F2: 1068MHz
+ch0 ttot12
+ch1 ttot12
+ch2 ttot12
+ch3 ttot12
+change to F3: 1560MHz
+ch0 ttot14
+ch1 ttot14
+ch2 ttot14
+ch3 ttot14
+change to F0: 2112MHz
+ch0 ttot18
+ch1 ttot18
+ch2 ttot16
+ch3 ttot16
+out
+
+U-Boot SPL 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+Trying to boot from MMC2
+## Checking hash(es) for config config-8 ... OK
+## Checking hash(es) for Image atf-1 ... sha256+ OK
+## Checking hash(es) for Image u-boot ... sha256+ OK
+## Checking hash(es) for Image fdt-8 ... sha256+ OK
+## Checking hash(es) for Image atf-2 ... sha256+ OK
+## Checking hash(es) for Image atf-3 ... sha256+ OK
+INFO:    Preloader serial: 2
+NOTICE:  BL31: v2.3():v2.3-868-g040d2de11:derrick.huang, fwver: v1.48
+NOTICE:  BL31: Built : 15:02:44, Dec 19 2024
+INFO:    spec: 0x1
+INFO:    code: 0x88
+INFO:    ext 32k is not valid
+INFO:    ddr: stride-en 4CH
+INFO:    GICv3 without legacy support detected.
+INFO:    ARM GICv3 driver initialized in EL3
+INFO:    valid_cpu_msk=0xff bcore0_rst = 0x0, bcore1_rst = 0x0
+INFO:    l3 cache partition cfg-0
+INFO:    system boots from cpu-hwid-0
+INFO:    disable memory repair
+INFO:    idle_st=0x21fff, pd_st=0x11fff9, repair_st=0xfff70001
+INFO:    dfs DDR fsp_params[0].freq_mhz= 2112MHz
+INFO:    dfs DDR fsp_params[1].freq_mhz= 528MHz
+INFO:    dfs DDR fsp_params[2].freq_mhz= 1068MHz
+INFO:    dfs DDR fsp_params[3].freq_mhz= 1560MHz
+INFO:    BL31: Initialising Exception Handling Framework
+INFO:    BL31: Initializing runtime services
+WARNING: No OPTEE provided by BL2 boot loader, Booting device without OPTEE initialization. SMC`s destined for OPTEE will return SMC_UNK
+ERROR:   Error initializing runtime service opteed_fast
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x800000
+INFO:    SPSR = 0x3c9
+
+
+U-Boot 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+DRAM:  8 GiB
+PMIC:  RK806 (on=0x40, off=0x00)
+Core:  844 devices, 35 uclasses, devicetree: separate
+MMC:   <userhost>: 1, <userhost>: 0
+Loading Environment from nowhere... OK
+In:    <userhost>
+Out:   <userhost>
+Err:   <userhost>
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+Net:   No ethernet found.
+[2KHit any key to stop autoboot: 1[2KHit any key to stop autoboot: 0
+Scanning for bootflows in all bootdevs
+Seq  Method       State   Uclass    Part  Name                      Filename
+---  -----------  ------  --------  ----  ------------------------  ----------------
+Scanning bootdev '<redacted>':
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+pcie_dw_rockchip <userhost>: PCIe-0 Link Fail
+pcie_dw_rockchip <userhost>: PCIe-3 Link Fail
+Scanning bootdev '<redacted>':
+  0  script       ready   mmc          1  <redacted> /boot/boot.scr
+** Booting bootflow '<redacted>' with script
+Boot script loaded from mmc 0:1
+282 bytes read in 11 ms (24.4 KiB/s)
+24011640 bytes read in 152 ms (150.7 MiB/s)
+36063744 bytes read in 222 ms (154.9 MiB/s)
+192747 bytes read in 68 ms (2.7 MiB/s)
+Working FDT set to 12000000
+Trying kaslrseed command... Info: Unknown command can be safely ignored since kaslrseed does not apply to all boards.
+Unknown command 'kaslrseed' - try 'help'
+## Loading init Ramdisk from Legacy Image at 12180000 ...
+   Image Name:   uInitrd
+   Image Type:   AArch64 Linux RAMDisk Image (gzip compressed)
+   Data Size:    24011576 Bytes = 22.9 MiB
+   Load Address: 00000000
+   Entry Point:  00000000
+   Verifying Checksum ... OK
+## Flattened Device Tree blob at 12000000
+   Booting using the fdt blob at 0x12000000
+Working FDT set to 12000000
+   Loading Ramdisk to eb4de000, end ecbc4338 ... OK
+   Loading Device Tree to 00000000eb446000, end 00000000eb4ddfff ... OK
+Working FDT set to eb446000
+[image_setup_libfdt] called
+[image_setup_libfdt] calling fdt_fixup_ethernet
+[fdt_fixup_ethernet] called
+[fdt_fixup_ethernet] alias #0: name='gpio0', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #1: name='gpio1', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #2: name='gpio2', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #3: name='gpio3', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #4: name='gpio4', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #5: name='i2c0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #6: name='i2c1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #7: name='i2c2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #8: name='i2c3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #9: name='i2c4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #10: name='i2c5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #11: name='i2c6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #12: name='i2c7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #13: name='i2c8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #14: name='serial0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #15: name='serial1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #16: name='serial2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #17: name='serial3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #18: name='serial4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #19: name='serial5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #20: name='serial6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #21: name='serial7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #22: name='serial8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #23: name='serial9', path='/<userhost>'
+[fdt_fixup_ethernet] alias #24: name='spi0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #25: name='spi1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #26: name='spi2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #27: name='spi3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #28: name='spi4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #29: name='mmc0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #30: name='mmc1', path='/<userhost>'
+[fdt_fixup_ethernet] SUMMARY: aliases found=31, attempted=0, skipped=0, patched=0
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.18.55-current-rockchip64 (<userhost>) (aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT Sat Oct  3 10:39:03 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: FriendlyElec NanoPC-T6
+[    0.000000] efi: UEFI not found.
+[    0.000000] Reserved memory: created DMA memory pool at 0x00000000e1440000, size 160 MiB
+[    0.000000] OF: reserved mem: initialized node hdmi-receiver-cma, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000e1440000..0x00000000eb43ffff (163840 KiB) nomap non-reusable hdmi-receiver-cma
+[    0.000000] OF: reserved mem: 0x000000000010f000..0x000000000010f0ff (0 KiB) nomap non-reusable <redacted>
+[    0.000000] NUMA: Faking a node at [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x2fef4d400-0x2fef4fbbf]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000000200000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000002ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000000200000-0x00000000e143ffff]
+[    0.000000]   node   0: [mem 0x00000000e1440000-0x00000000eb43ffff]
+[    0.000000]   node   0: [mem 0x00000000eb440000-0x00000000efffffff]
+[    0.000000]   node   0: [mem 0x0000000100000000-0x00000001ffffffff]
+[    0.000000]   node   0: [mem 0x00000002f0000000-0x00000002ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] On node 0, zone DMA: 512 pages in unavailable ranges
+[    0.000000] cma: Reserved 256 MiB at 0x00000000d1400000
+[    0.000000] crashkernel reserved: 0x0000000010000000 - 0x0000000020000000 (256 MB)
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.2
+[    0.000000] percpu: Embedded 34 pages/cpu s100824 r8192 d30248 u139264
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GICv3 CPU interface
+[    0.000000] CPU features: detected: Virtualization Host Extensions
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: Broken broadcast TLBI completion
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: root=UUID=<uuid> rootwait rootfstype=ext4 splash=verbose console=ttyS2,1500000 console=tty1 consoleblank=0 loglevel=7 ubootpart=<uuid> usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u cma=256M crashkernel=<redacted> nanopi6_model=t6 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory
+[    0.000000] Unknown kernel command line parameters "splash=verbose ubootpart=295f8ce5-4574-41b8-b29c-9f09c41a44c0 nanopi6_model=t6 cgroup_enable=memory cgroup_memory=1", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000cd400000-0x00000000d1400000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2096640
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] ftrace: allocating 56110 entries in 220 pages
+[    0.000000] ftrace: allocated 220 pages with 5 groups
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Rude variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Rude: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Trace: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GIC: enabling workaround for GICv3: non-coherent attribute
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 480 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] GICv3: MBI range [424:479]
+[    0.000000] GICv3: Using MBI frame 0x00000000fe610000
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[    0.000000] ITS [mem 0xfe640000-0xfe65ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <redacted>: allocated 8192 Devices @100220000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <redacted>: allocated 32768 Interrupt Collections @100230000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] ITS [mem 0xfe660000-0xfe67ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <redacted>: allocated 8192 Devices @100250000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <redacted>: allocated 32768 Interrupt Collections @100260000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] GICv3: using LPI property table @0x0000000100270000
+[    0.000000] GIC: using cache flushing for LPI property table
+[    0.000000] GICv3: CPU0: using allocated LPI pending table @0x0000000100280000
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-0[0] { /cpus/<redacted>[0] /cpus/<redacted>[1] /cpus/<redacted>[2] /cpus/<redacted>[3] }
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-1[1] { /cpus/<redacted>[4] /cpus/<redacted>[5] /cpus/<redacted>[6] /cpus/<redacted>[7] }
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000000] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.001206] Console: colour dummy device 80x25
+[    0.001218] printk: legacy console [tty1] enabled
+[    0.002165] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+[    0.002191] pid_max: default: 32768 minimum: 301
+[    0.002308] LSM: initializing lsm=capability,yama,apparmor
+[    0.002376] Yama: becoming mindful.
+[    0.002603] AppArmor: AppArmor initialized
+[    0.002697] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.002733] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.005423] rcu: Hierarchical SRCU implementation.
+[    0.005441] rcu: 	Max phase no-delay instances is 1000.
+[    0.005702] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.006509] EFI services will not be available.
+[    0.006898] smp: Bringing up secondary CPUs ...
+[    0.007483] Detected VIPT I-cache on CPU1
+[    0.007706] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[    0.007720] GICv3: CPU1: using allocated LPI pending table @0x0000000100290000
+[    0.007762] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[    0.008440] Detected VIPT I-cache on CPU2
+[    0.008656] GICv3: CPU2: found redistributor 200 region 0:0x00000000fe6c0000
+[    0.008668] GICv3: CPU2: using allocated LPI pending table @0x00000001002a0000
+[    0.008704] CPU2: Booted secondary processor 0x0000000200 [0x412fd050]
+[    0.009321] Detected VIPT I-cache on CPU3
+[    0.009536] GICv3: CPU3: found redistributor 300 region 0:0x00000000fe6e0000
+[    0.009547] GICv3: CPU3: using allocated LPI pending table @0x00000001002b0000
+[    0.009582] CPU3: Booted secondary processor 0x0000000300 [0x412fd050]
+[    0.010203] CPU features: detected: Spectre-v4
+[    0.010209] CPU features: detected: Spectre-BHB
+[    0.010214] CPU features: detected: SSBS not fully self-synchronizing
+[    0.010216] Detected PIPT I-cache on CPU4
+[    0.010327] GICv3: CPU4: found redistributor 400 region 0:0x00000000fe700000
+[    0.010335] GICv3: CPU4: using allocated LPI pending table @0x00000001002c0000
+[    0.010359] CPU4: Booted secondary processor 0x0000000400 [0x414fd0b0]
+[    0.010944] Detected PIPT I-cache on CPU5
+[    0.011064] GICv3: CPU5: found redistributor 500 region 0:0x00000000fe720000
+[    0.011072] GICv3: CPU5: using allocated LPI pending table @0x00000001002d0000
+[    0.011096] CPU5: Booted secondary processor 0x0000000500 [0x414fd0b0]
+[    0.011673] Detected PIPT I-cache on CPU6
+[    0.011791] GICv3: CPU6: found redistributor 600 region 0:0x00000000fe740000
+[    0.011799] GICv3: CPU6: using allocated LPI pending table @0x00000001002e0000
+[    0.011823] CPU6: Booted secondary processor 0x0000000600 [0x414fd0b0]
+[    0.012585] Detected PIPT I-cache on CPU7
+[    0.012703] GICv3: CPU7: found redistributor 700 region 0:0x00000000fe760000
+[    0.012711] GICv3: CPU7: using allocated LPI pending table @0x00000001002f0000
+[    0.012736] CPU7: Booted secondary processor 0x0000000700 [0x414fd0b0]
+[    0.012811] smp: Brought up 1 node, 8 CPUs
+[    0.013085] SMP: Total of 8 processors activated.
+[    0.013096] CPU: All CPU(s) started at EL2
+[    0.013108] CPU features: detected: 32-bit EL0 Support
+[    0.013120] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.013137] CPU features: detected: Common not Private translations
+[    0.013150] CPU features: detected: CRC32 instructions
+[    0.013166] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.013179] CPU features: detected: LSE atomic instructions
+[    0.013191] CPU features: detected: Privileged Access Never
+[    0.013204] CPU features: detected: PMUv3
+[    0.013214] CPU features: detected: RAS Extension Support
+[    0.013230] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.013300] alternatives: applying system-wide alternatives
+[    0.016177] CPU features: detected: Hardware dirty bit management on CPU4-7
+[    0.016626] Memory: 7401012K/8386560K available (17920K kernel code, 2834K rwdata, 11464K rodata, 2816K init, 696K bss, 713600K reserved, 262144K cma-reserved)
+[    0.018552] devtmpfs: initialized
+[    0.031269] posixtimers hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.031316] futex hash table entries: 2048 (131072 bytes on 1 NUMA nodes, total 128 KiB, linear).
+[    0.032445] 23760 pages in range for non-PLT usage
+[    0.032448] 515280 pages in range for PLT usage
+[    0.032597] pinctrl core: initialized pinctrl subsystem
+[    0.032882] DMI not present or invalid.
+[    0.034733] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.035467] DMA: preallocated 2048 KiB GFP_KERNEL pool for atomic allocations
+[    0.035752] DMA: preallocated 2048 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.036014] DMA: preallocated 2048 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.036038] audit: initializing netlink subsys (disabled)
+[    0.036145] audit: type=2000 audit(0.032:1): state=initialized audit_enabled=0 res=1
+[    0.037925] thermal_sys: Registered thermal governor 'fair_share'
+[    0.037929] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.037937] thermal_sys: Registered thermal governor 'step_wise'
+[    0.037943] thermal_sys: Registered thermal governor 'user_space'
+[    0.037980] cpuidle: using governor menu
+[    0.038138] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.038259] ASID allocator initialised with 32768 entries
+[    0.038425] Serial: AMBA PL011 UART driver
+[    0.049725] /<userhost>: Fixed dependency cycle(s) with /<userhost>
+[    0.049764] /<userhost>: Fixed dependency cycle(s) with /<userhost>
+[    0.052567] /<userhost>: Fixed dependency cycle(s) with /<userhost>/legacy-interrupt-controller
+[    0.052876] /<userhost>: Fixed dependency cycle(s) with /<userhost>/legacy-interrupt-controller
+[    0.055733] /<userhost>/<redacted>/connector: Fixed dependency cycle(s) with /<userhost>
+[    0.055922] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>
+[    0.056479] /<userhost>/<redacted>/connector: Fixed dependency cycle(s) with /<userhost>
+[    0.056514] /<userhost>: Fixed dependency cycle(s) with /<userhost>
+[    0.056544] /<userhost>: Fixed dependency cycle(s) with /<userhost>/<redacted>/connector
+[    0.063311] gpio gpiochip0: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.063658] rockchip-gpio fd8a0000.gpio: probed /pinctrl/<userhost>
+[    0.063815] gpio gpiochip1: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.063962] rockchip-gpio fec20000.gpio: probed /pinctrl/<userhost>
+[    0.064102] gpio gpiochip2: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.064253] rockchip-gpio fec30000.gpio: probed /pinctrl/<userhost>
+[    0.064402] gpio gpiochip3: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.064539] rockchip-gpio fec40000.gpio: probed /pinctrl/<userhost>
+[    0.064749] gpio gpiochip4: Static allocation of GPIO base is deprecated, use dynamic allocation.
+[    0.064891] rockchip-gpio fec50000.gpio: probed /pinctrl/<userhost>
+[    0.066571] /<userhost>: Fixed dependency cycle(s) with /<userhost>
+[    0.066609] /<userhost>: Fixed dependency cycle(s) with /<userhost>
+[    0.067291] /<userhost>: Fixed dependency cycle(s) with /<userhost>/legacy-interrupt-controller
+[    0.067656] /<userhost>: Fixed dependency cycle(s) with /<userhost>/legacy-interrupt-controller
+[    0.068387] /<userhost>: Fixed dependency cycle(s) with /hdmi0-con
+[    0.068421] /hdmi0-con: Fixed dependency cycle(s) with /<userhost>
+[    0.068520] /<userhost>: Fixed dependency cycle(s) with /hdmi1-con
+[    0.068554] /hdmi1-con: Fixed dependency cycle(s) with /<userhost>
+[    0.071171] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.071181] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.071188] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.071194] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.071201] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.071206] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.071213] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.071218] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.072718] iommu: Default domain type: Translated
+[    0.072726] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.ed new interface driver hub
+[    0.077339] usbcore: registered new device driver usb
+[    0.077620] pps_core: LinuxPPS API ver. 1 registered
+[    0.077627] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<redacted>>
+[    0.077638] PTP clock support registered
+[    0.077659] EDAC MC: Ver: 3.0.0
+[    0.077820] scmi_core: SCMI protocol bus registered
+[    0.078363] NetLabel: Initializing
+[    0.078370] NetLabel:  domain hash size = 128
+[    0.078376] NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    0.078410] NetLabel:  unlabeled traffic allowed by default
+[    0.078524] vgaarb: loaded
+[    0.078779] clocksource: Switched to clocksource arch_sys_counter
+[    0.138966] VFS: Disk quotas dquot_6.6.0
+[    0.138987] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.139333] AppArmor: AppArmor Filesystem Enabled
+[    0.142331] NET: Registered PF_INET protocol family
+[    0.142468] IP idents hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.176265] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.176375] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.176425] TCP established hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.176973] TCP bind hash table entries: 65536 (order: 9, 2097152 bytes, linear)
+[    0.178542] TCP: Hash tables configured (established 65536 bramfs...
+[    0.181074] kvm [1]: nv: 568 coarse grained trap handlers
+[    0.181270] kvm [1]: IPA Size Limit: 40 bits
+[    0.181288] kvm [1]: GICv3: no GICV resource entry
+[    0.181293] kvm [1]: disabling GICv2 emulation
+[    0.181318] kvm [1]: GIC system register CPU interface enabled
+[    0.181332] kvm [1]: vgic interrupt IRQ18
+[    0.181357] kvm [1]: VHE mode initialized successfully
+[    0.182174] Initialise system trusted keyrings
+[    0.182210] Key type blackli0.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.968177] dma-pl330 fed10000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.969810] Serial: 8250/16550 driver, 8 ports, IRQ sharing disabled
+[    0.971434] printk: legacy console [ttyS2] disabled
+[    0.971586] feb50000.serial: ttyS2 at MMIO 0xfeb50000 (irq = 41, base_baud = 1500000) is a 16550A
+[    0.971641] printk: legacy console [ttyS2] enabled
+[    1.126896] Serial: AMBA driver
+[    1.127622] arm-smmu-v3 fc900000.iommu: ias 48-bit, oas 48-bit (features 0x001c1eaf)
+[    1.128605] arm-smmu-v3 fc900000.iommu: allocated 65536 entries for cmdq
+[    1.129582] arm-smmu-v3 fc900000.iommu: allocated 32768 entries for evtq
+[    1.130422] arm-smmu-v3 fc900000.iommu: msi_domain absent - falling back to wired irqs
+[    1.131971] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.132834] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.133689] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.134921] platform fdb50000.video-codec: Adding to iommu group 0
+[    1.136126] platform fdba0000.video-codec: Adding to iommu group 1
+[    1.137278] platform fdba4000.video-codec: Adding to iommu group 2
+[    1.138422] platform fdba8000.video-codec: Adding to iommu group 3
+[    1.139752] platform fdbac000.video-codec: Adding to iommu group 4
+[    1.140734] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.141593] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    1.142707] platform fdd90000.vop: Adding to iommu group 5
+[    1.144036] platform fdc70000.video-codec: Adding to iommu group 6
+[    1.149046] loop: module loaded
+[    1.150110] Key type psk registered
+[    1.152428] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>/<redacted>/regulators/dcdc-reg7
+[    1.153306] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>/<redacted>/dvs3-null-pins
+[    1.154110] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>/<redacted>/dvs2-null-pins
+[    1.154923] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>/<redacted>/dvs1-null-pins
+[    1.157508] thunder_xcv, ver 1.0
+[    1.157812] thunder_bgx, ver 1.0
+[    1.158111] nicpf, ver 1.0
+[    1.161926] usbcore: registered new interface driver usb-storage
+[    1.162595] usbcore: registered new device driver onboard-usb-dev
+[    1.163739] ehci-platform fc880000.usb: EHCI Host Controller
+[    1.163753] ohci-platform fc8c0000.usb: Generic Platform OHCI controller
+[    1.164247] ehci-platform fc880000.usb: new USB bus registered, assigned bus number 1
+[    1.164267] ohci-platform fc8c0000.usb: new USB bus registered, assigned bus number 2
+[    1.164893] ehci-platform fc880000.usb: irq 53, io mem 0xfc880000
+[    1.165141] mousedev: PS/2 mouse device common for all mice
+[    1.165322] i2c_dev: i2c /dev entries driver
+[    1.165630] ohci-platform fc8c0000.usb: irq 54, io mem 0xfc8c0000
+[    1.166365] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<redacted>
+[    1.170117] /<userhost>/<redacted>/connector: Fixed dependency cycle(s) with /<userhost>
+[    1.170911] /<userhost>/<redacted>/connector: Fixed dependency cycle(s) with /<userhost>
+[    1.172196] /<userhost>: Fixed dependency cycle(s) with /<userhost>/<redacted>
+[    1.172876] /<userhost>/<redacted>: Fixed dependency cycle(s) with /<userhost>
+[    1.174784] ehci-platform fc880000.usb: USB 2.0 started, EHCI 1.00
+[    1.175404] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    1.176132] <redacted: a USB device string line>
+[    1.176765] usb usb1: Product: EHCI Host Controller
+[    1.177196] usb usb1: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    1.177449] sdhci: Secure Digital Host Controller Interface driver
+[    1.177820] <redacted: a USB device string line>
+[    1.177827] sdhci: Copyright(c) Pierre Ossman
+[    1.178035] hub 1-0:1.0: USB hub found
+[    1.178383] Synopsys Designware Multimedia Card Interface Driver
+[    1.178801] hub 1-0:1.0: 1 port detected
+[    1.179845] sdhci-pltfm: SDHCI platform and OF driver helper
+[    1.182629] arm-scmi arm-scmi.0.auto: Using scmi_smc_transport
+[    1.183168] arm-scmi arm-scmi.0.auto: SCMI max-rx-timeout: 30ms / max-msg-size: 104bytes / max-msg: 20
+[    1.184052] scmi_protocol scmi_dev.1: Enabled polling mode TX channel - prot_id:16
+[    1.184829] arm-scmi arm-scmi.0.auto: SCMI Notifications - Core Enabled.
+[    1.185445] arm-scmi arm-scmi.0.auto: SCMI Protocol v2.0 'rockchip:' Firmware version 0x0
+[    1.186188] arm-scmi arm-scmi.0.auto: Enabling SCMI Quirk [quirk_clock_rates_triplet_out_of_spec]
+[    1.187768] SMCCC: SOC_ID: ARCH_SOC_ID not implemented, skipping ....
+[    1.188555] hid: raw HID events driver (C) Jiri Kosina
+[    1.189058] usbcore: registered new interface driver usbhid
+[    1.189548] usbhid: USB HID core driver
+[    1.190629] rockchip-dfi fe060000.dfi: dfi initialized, dram type: 0x8, channels: 4
+[    1.192953] hw perfevents: enabled with armv8_cortex_a55 PMU driver, 7 (0,8000003f) counters available
+[    1.194453] hw perfevents: enabled with armv8_cortex_a76 PMU driver, 7 (0,8000003f) counters available
+[    1.196779] NET: Registered PF_INET6 protocol family
+[    1.198016] Segment Routing with IPv6
+[    1.198362] In-situ OAM (IOAM) with IPv6
+[    1.198740] NET: Registered PF_PACKET protocol family
+[    1.199209] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[    1.200647] Key type dns_resolver registered
+[    1.205318] registered taskstats version 1
+[    1.205930] Loading compiled-in X.509 certificates
+[    1.211908] zswap: loaded using pool zstd
+[    1.212479] Demotion targets for Node 0: null
+[    1.212948] Key type .fscrypt registered
+[    1.213295] Key type fscrypt-provisioning registered
+[    1.213858] Key type encrypted registered
+[    1.214212] AppArmor: AppArmor sha256 policy hashing enabled
+[    1.214923] mmc0: SDHCI controller on fe2e0000.mmc [fe2e0000.mmc] using ADMA
+[    1.223084] usb usb2: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    1.223842] <redacted: a USB device string line>
+[    1.224489] usb usb2: Product: Generic Platform OHCI controller
+[    1.225019] usb usb2: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    1.225655] <redacted: a USB device string line>
+[    1.226655] hub 2-0:1.0: USB hub found
+[    1.227077] hub 2-0:1.0: 1 port detected
+[    1.236518] rockchip-dw-pcie a40c00000.pcie: host bridge /<userhost> ranges:
+[    1.237210] rockchip-dw-pcie a40c00000.pcie:       IO 0x00f3100000..0x00f31fffff -> 0x00f3100000
+[    1.238007] rockchip-dw-pcie a40c00000.pcie:      MEM 0x00f3200000..0x00f3ffffff -> 0x00f3200000
+[    1.238965] rockchip-dw-pcie a40c00000.pcie:      MEM 0x09c0000000..0x09ffffffff -> 0x09c0000000
+[    1.239929] rockchip-dw-pcie a40c00000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    1.306549] sdhci-dwcmshc fe2e0000.mmc: Can't reduce the clock below 52MHz in HS200/HS400 mode
+[    1.307836] mmc0: new HS400 Enhanced strobe MMC card at address 0001
+[    1.308879] mmcblk0: mmc0:0001 A3A561 57.6 GiB
+[    1.312797]  mmcblk0: p1
+[    1.313448] mmcblk0boot0: mmc0:0001 A3A561 4.00 MiB
+[    1.314921] mmcblk0boot1: mmc0:0001 A3A561 4.00 MiB
+[    1.316536] mmcblk0rpmb: mmc0:0001 A3A561 16.0 MiB, chardev (242:0)
+[    2.302866] rockchip-dw-pcie a40c00000.pcie: Phy link never came up
+[    2.303935] rockchip-dw-pcie a40c00000.pcie: PCI host bridge to bus 0003:30
+[    2.304567] pci_bus 0003:30: root bus resource [bus 30-3f]
+[    2.305064] pci_bus 0003:30: root bus resource [io  0x0000-0xfffff] (bus address [0xf3100000-0xf31fffff])
+[    2.305916] pci_bus 0003:30: root bus resource [mem 0xf3200000-0xf3ffffff]
+[    2.306529] pci_bus 0003:30: root bus resource [mem 0x9c0000000-0x9ffffffff]
+[    2.307207] pci 0003:30:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.307880] pci 0003:30:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.308437] pci 0003:30:00.0: PCI bridge to [bus 01-ff]
+[    2.308910] pci 0003:30:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.309457] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.310068] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.310824] pci 0003:30:00.0: supports D1 D2
+[    2.311213] pci 0003:30:00.0: PME# supported from D0 D1 D3hot
+[    2.312503] pci 0003:30:00.0: Adding to iommu group 7
+[    2.323398] pci 0003:30:00.0: Primary bus is hard wired to 0
+[    2.323913] pci 0003:30:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.324991] pci_bus 0003:31: busn_res: [bus 31-3f] end is updated to 31
+[    2.325610] pci 0003:30:00.0: ROM [mem 0xf3200000-0xf320ffff pref]: assigned
+[    2.326244] pci 0003:30:00.0: PCI bridge to [bus 31]
+[    2.326697] pci_bus 0003:30: resource 4 [io  0x0000-0xfffff]
+[    2.327222] pci_bus 0003:30: resource 5 [mem 0xf3200000-0xf3ffffff]
+[    2.327785] pci_bus 0003:30: resource 6 [mem 0x9c0000000-0x9ffffffff]
+[    2.331270] pcieport 0003:30:00.0: PME: Signaling with IRQ 74
+[    2.332255] pcieport 0003:30:00.0: AER: enabled with IRQ 75
+[    2.333498] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.334826] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.336061] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.337288] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.338509] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.366399] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier spi2.0 for /<userhost>/power-controller/<redacted>
+[    2.401030] xhci-hcd xhci-hcd.4.auto: xHCI Host Controller
+[    2.401541] xhci-hcd xhci-hcd.4.auto: new USB bus registered, assigned bus number 3
+[    2.402336] xhci-hcd xhci-hcd.4.auto: hcc params 0x0220fe64 hci version 0x110 quirks 0x0000808002000010
+[    2.403220] xhci-hcd xhci-hcd.4.auto: irq 94, io mem 0xfc400000
+[    2.403885] xhci-hcd xhci-hcd.4.auto: xHCI Host Controller
+[    2.404387] xhci-hcd xhci-hcd.4.auto: new USB bus registered, assigned bus number 4
+[    2.405074] xhci-hcd xhci-hcd.4.auto: Host supports USB 3.0 SuperSpeed
+[    2.405907] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.406655] <redacted: a USB device string line>
+[    2.407316] usb usb3: Product: xHCI Host Controller
+[    2.407757] usb usb3: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.408393] <redacted: a USB device string line>
+[    2.409376] hub 3-0:1.0: USB hub found
+[    2.409750] hub 3-0:1.0: 1 port detected
+[    2.410433] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+[    2.411293] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    2.412036] <redacted: a USB device string line>
+[    2.412682] usb usb4: Product: xHCI Host Controller
+[    2.413121] usb usb4: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.413756] <redacted: a USB device string line>
+[    2.414715] hub 4-0:1.0: USB hub found
+[    2.415105] hub 4-0:1.0: 1 port detected
+[    2.418475] fan53555-regulator 2-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.418518] fan53555-regulator 0-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.418877] ehci-platform fc800000.usb: EHCI Host Controller
+[    2.418891] ehci-platform fc800000.usb: new USB bus registered, assigned bus number 5
+[    2.418949] ohci-platform fc840000.usb: Generic Platform OHCI controller
+[    2.418956] ehci-platform fc800000.usb: irq 95, io mem 0xfc800000
+[    2.418963] ohci-platform fc840000.usb: new USB bus registered, assigned bus number 6
+[    2.419019] ohci-platform fc840000.usb: irq 96, io mem 0xfc840000
+[    2.419155] fan53555-regulator 0-0043: FAN53555 Option[10] Rev[1] Detected!
+[    2.423273] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<redacted>
+[    2.433616] platform fdab0000.npu: Adding to iommu group 8
+[    2.434863] ehci-platform fc800000.usb: USB 2.0 started, EHCI 1.00
+[    2.435499] usb usb5: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.435799] platform fdac0000.npu: Adding to iommu group 9
+[    2.436227] <redacted: a USB device string line>
+[    2.437347] usb usb5: Product: EHCI Host Controller
+[    2.437776] usb usb5: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    2.437797] platform fdad0000.npu: Adding to iommu group 10
+[    2.438402] <redacted: a USB device string line>
+[    2.438662] hub 5-0:1.0: USB hub found
+[    2.439652] hub 5-0:1.0: 1 port detected
+[    2.441054] platform fdc38100.video-codec: Adding to iommu group 11
+[    2.443190] platform fdc40100.video-codec: Adding to iommu group 12
+[    2.454350] dwmmc_rockchip fe2c0000.mmc: IDMAC supports 32-bit address mode.
+[    2.454558] rockchip-dw-pcie a41000000.pcie: host bridge /<userhost> ranges:
+[    2.455050] dwmmc_rockchip fe2c0000.mmc: Using internal DMA controller.
+[    2.455703] rockchip-dw-pcie a41000000.pcie:       IO 0x00f4100000..0x00f41fffff -> 0x00f4100000
+[    2.456273] dwmmc_rockchip fe2c0000.mmc: Version ID is 270a
+[    2.456295] rockchip-dw-pcie a41000000.pcie:      MEM 0x00f4200000..0x00f4ffffff -> 0x00f4200000
+[    2.457090] dwmmc_rockchip fe2c0000.mmc: DW MMC controller at irq 103,32 bit host data width,256 deep fifo
+[    2.457563] rockchip-dw-pcie a41000000.pcie:      MEM 0x0a00000000..0x0a3fffffff -> 0x0a00000000
+[    2.460199] rockchip-dw-pcie a41000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.465914] dwmmc_rockchip fe2c0000.mmc: Got CD GPIO
+[    2.479081] usb usb6: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    2.479112] mmc_host mmc1: Bus speed (slot 0) = 400000Hz (slot req 400000Hz, actual 400000HZ div = 0)
+[    2.479814] <redacted: a USB device string line>
+[    2.481261] usb usb6: Product: Generic Platform OHCI controller
+[    2.481782] usb usb6: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    2.482408] <redacted: a USB device string line>
+[    2.483548] hub 6-0:1.0: USB hub found
+[    2.483916] hub 6-0:1.0: 1 port detected
+[    2.659078] rockchip-dw-pcie a41000000.pcie: PCIe Gen.2 x1 link up
+[    2.659807] rockchip-dw-pcie a41000000.pcie: PCI host bridge to bus 0004:40
+[    2.660442] pci_bus 0004:40: root bus
