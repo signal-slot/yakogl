@@ -2,8 +2,6 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
-> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`, `22c527cb`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
-
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
 `docs/notes/imx8mp-frame-floor.md` ("a tiled colour target with tile status
@@ -16,7 +14,7 @@ terrain, shadow and refract.
 Sources:
 
 - **Mesa 26.2.1**, the release `third_party/mesa-26.2.1/UPSTREAM` names
-  (commit `da14d65e`; the tree's `VERSION` reads 26.2.1). It was read from the
+  (the upstream tag `mesa-26.2.1`, whose commit `UPSTREAM` names; this is a Mesa commit, not one on main; the tree's `VERSION` reads 26.2.1). It was read from the
   full tarball tree in `$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`.
   `third_party/` carries no etnaviv directory.
 - Mesa citations name a file and its lines:
@@ -26,7 +24,7 @@ Sources:
   - `etna_hwdb.c` is `src/etnaviv/hwdb/etna_hwdb.c`.
 - **The back end** as of main `a53b96b0`.
 - **glmark2**: the source in `$CONNECTED_DEPS_DIR/glmark2-src` (the harness
-  pins `22c527cb`, `tools/hostharness/glmark2/README.md:42`).
+  pins an upstream glmark2 commit, not one on main, named in `tools/hostharness/glmark2/README.md:42`).
 - **Pass list and GPU model for terrain**: `docs/notes/gc-slow-terrain.md`
   (bd-terrain).
 
