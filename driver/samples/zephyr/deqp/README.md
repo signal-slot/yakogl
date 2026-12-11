@@ -81,9 +81,13 @@ west build -p always -b rpi_4b -d build/pi4-deqp-mrt4 driver/samples/zephyr/deqp
 ```
 
 (the other arguments as in the stage 2 example at the top; the AM62P arm is
-`am62p-deqp-images.sh`'s, with `-DCONFIG_PVR_DEQP_MRT4=y`; tree images build
-through `pi4-deqp-images.sh` / `am62p-deqp-images.sh` and their tables,
-where a board session can add the symbol the same way).
+`am62p-deqp-images.sh`'s, with `-DCONFIG_PVR_DEQP_MRT4=y`). Tree images get the
+symbol without the direct `west build`: `pi4-deqp-images.sh` builds a row whose
+`# image` line carries `(with CONFIG_V3D_DEQP_MRT4=y)` (or every row with
+`V3D_DEQP_MRT4=1` in the environment) with `-DCONFIG_V3D_DEQP_MRT4=y`, and
+`am62p-deqp-images.sh` does the same for `(with CONFIG_PVR_DEQP_MRT4=y)` /
+`PVR_DEQP_MRT4=1` (rows PQ1 and PN1 of `tools/cts/am62p-pixel-cases.txt`).
+`--dry-run` shows the knob; rows without the marker stay knob-free.
 
 The probe is meant for the three case groups of
 `docs/notes/mrt4-deqp-cases.md`, whose verdict lines are in that note's

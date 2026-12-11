@@ -22,6 +22,12 @@
 # <table>    tools/cts/pi4-full-tree.txt's form: each CONFIG_DEQP_CASE line is
 #            preceded by "# image <LABEL>: ..."; a marker saying
 #            "(with texture-2048.conf)" adds -DEXTRA_CONF_FILE=texture-2048.conf.
+#            A marker "(with CONFIG_V3D_DEQP_MRT4=y)" (rpi_4b only, as the
+#            AM62P tables' "(with CONFIG_PVR_DEQP_MRT4=y)" in
+#            am62p-deqp-images.sh) builds that image with
+#            -DCONFIG_V3D_DEQP_MRT4=y, the four-draw-buffer knob
+#            (driver/samples/zephyr/deqp/Kconfig); --dry-run shows it as
+#            [-DCONFIG_V3D_DEQP_MRT4=y]. A row without the marker is built as before.
 #            tools/cts/pi4-gles3-tree.txt is the Pi 4's dEQP-GLES3 tree
 #            (DEQP_MODULE=gles3), tools/cts/pi5-full-tree.txt the Pi 5's
 #            dEQP-GLES2 tree, tools/cts/mali-gles2-tree.txt the T6's
@@ -37,6 +43,9 @@
 # LABEL...   build only these images (all when none).
 # --keep-going  build every selected image even after one failed. Without it
 #            the build stops at the first image that failed (below).
+# V3D_DEQP_MRT4=1 (environment, rpi_4b only): every image gets
+#            -DCONFIG_V3D_DEQP_MRT4=y, as if each row carried the marker above
+#            (unset or 0: only the marked rows get it). Other boards refuse it.
 # MSAA_FBO=1 (environment): every image also gets msaa-fbo.conf
 #            (driver/samples/zephyr/deqp/msaa-fbo.conf: the crate's msaa-fbo
 #            feature, BOARD-UNVERIFIED), in the same -DEXTRA_CONF_FILE list as
@@ -145,34 +154,41 @@ case "$DEQP_MODULE" in
 esac
 # "<LABEL>\t<conf or ->\t<filter>" per image, in file order.
 images() {
-	awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ($0 ~ /\(with texture-2048\.conf\)/) ? "texture-2048.conf" : "-"; next }
+	awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); c = ($0 ~ /\(with texture-2048\.conf\)/) ? "texture-2048.conf" : "-"
+	       m = ($0 ~ /\(with CONFIG_V3D_DEQP_MRT4=y\)/) ? "y" : "-"; next }
 	     /^[[:space:]]*(#|$)/ { next }
 	     { if (l == "") { print "filter line without a label: " $0 > "/dev/stderr"; exit 1 }
-	       print l "\t" c "\t" $0; l = "" }' "$TREE"
+	       print l "\t" c "\t" m "\t" $0; l = ""; m = "-" }' "$TREE"
 }
 selected() { # the images, narrowed to the labels given (all when none)
 	local want=" $* "
-	images | while IFS=$'\t' read -r l c f; do
+	images | while IFS=$'\t' read -r l c m f; do
 		# an if, not an && list: under pipefail the loop's status was the last
 		# row's failed test, so a selective build exited 1 with every image
 		# built (found by the Pi 4 stage 1 session, 2026-10-08)
-		if [ $# -eq 0 ] || [[ $want == *" $l "* ]]; then printf '%s\t%s\t%s\n' "$l" "$c" "$f"; fi
+		if [ $# -eq 0 ] || [[ $want == *" $l "* ]]; then printf '%s\t%s\t%s\t%s\n' "$l" "$c" "$m" "$f"; fi
 	done
 }
-# row_args CONF: EXTRA = the cmake arguments of one image beyond the common ones
+# row_args CONF [MRT4]: EXTRA = the cmake arguments of one image beyond the common ones
 row_args() {
 	EXTRA=("${MODARGS[@]}")
 	local confs=
 	[ "$1" = - ] || confs=$1
 	[ "${MSAA_FBO:-}" != 1 ] || confs=${confs:+$confs;}msaa-fbo.conf
 	[ -z "$confs" ] || EXTRA+=("-DEXTRA_CONF_FILE=$confs")
+	[ "${2:--}" = - ] && [ "${V3D_DEQP_MRT4:-0}" != 1 ] || EXTRA+=(-DCONFIG_V3D_DEQP_MRT4=y)
 	return 0
 }
+# the knob is the Pi 4's (V3D): a marker or V3D_DEQP_MRT4=1 on another board is refused
+if [ "$ZBOARD" != rpi_4b ]; then
+	[ "${V3D_DEQP_MRT4:-0}" != 1 ] || die "V3D_DEQP_MRT4=1 is for rpi_4b, not $ZBOARD"
+	! grep -q 'CONFIG_V3D_DEQP_MRT4' "$TREE" || die "$TREE names CONFIG_V3D_DEQP_MRT4, a knob of rpi_4b, not $ZBOARD"
+fi
 
 if [ "$DRY" = 1 ]; then
 	images > /dev/null || exit 2
-	selected "$@" | while IFS=$'\t' read -r l c f; do
-		row_args "$c"
+	selected "$@" | while IFS=$'\t' read -r l c m f; do
+		row_args "$c" "$m"
 		if [ ${#EXTRA[@]} -gt 0 ]; then echo "$l $f [${EXTRA[*]}]"; else echo "$l $f"; fi
 	done
 	exit 0
@@ -239,7 +255,7 @@ cmd_build() {
 	[ "$DEQP_MODULE" = gles2 ] || echo "$NAME: DEQP_MODULE=$DEQP_MODULE (${MODARGS[*]})"
 	# fed from a here-string, not a pipeline: the loop runs in this shell, so
 	# the images it counts as failed reach the exit status
-	while IFS=$'\t' read -r l c f; do
+	while IFS=$'\t' read -r l c m f; do
 		[ -n "$l" ] || continue
 		n=$((n + 1))
 		B=$OUT/$l sha=none build=none
@@ -249,7 +265,7 @@ cmd_build() {
 			echo "$l: $B exists, not reused" >&2
 			rc=exists
 		else
-			row_args "$c"
+			row_args "$c" "$m"
 			{ cmake -GNinja -S "$REPO/driver/samples/zephyr/deqp" -B "$B" "-DBOARD=$ZBOARD" "${BOARD_ARGS[@]}" \
 				"-DWEST_PYTHON=$PY" "-DZEPHYR_MODULES=$MODS" "-DDEQP_SRC=$DEQP_WORK/cts" "-DDEQP_BUILD=$DEQP_WORK/build" \
 				"${EXTRA[@]}" "-DCONFIG_DEQP_CASE=\"$f\"" && ninja -C "$B"; } > "$B.log" 2>&1 < /dev/null
