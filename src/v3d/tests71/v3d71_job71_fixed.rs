@@ -32,7 +32,7 @@
 //! field values the dump prints, not as BO addresses: an address field is
 //! `[null]` when 0 and `[addr]` otherwise, on both sides.
 //!
-//! The C builder runs in a child process: src/v3d/tests71/v3d71_backend71_harness.c,
+//! The C builder runs in a child process: tests/v3d71_backend71_harness.c,
 //! unchanged, built and driven as src/v3d/tests71/v3d71_backend71_shapes.rs does. Its
 //! inputs are each shape's GL state as gallium hands it to the driver (the
 //! GL each shape issues is tools/v3d/pi5/src/gl_shapes.py, `DRAW2_SHAPES`):
@@ -184,7 +184,7 @@ const ATTRS: [V3dVertexAttr; 3] = [
 
 /* ---- the C builder in a child process --------------------------------------- */
 
-const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("../../../tests/v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {

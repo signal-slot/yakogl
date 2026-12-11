@@ -11,12 +11,12 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_backend71_lent
 //! ```
 //!
-//! The shapes are src/v3d/tests71/v3d71_backend71_cases.rs's (gl_test's GL calls, one
+//! The shapes are tests/v3d71_backend71_cases.rs's (gl_test's GL calls, one
 //! flush per glFinish), with our programs (tools/v3d/gltest-shaders71/
 //! ours_color_uv.h and ours_clear.h); the buffers sit at fixed addresses
 //! here, since nothing is compared with Mesa's clifs (that test does). The C
 //! builder (driver/src/v3d/v3d_job71.c over v3d_frame.c at
-//! `-DV3D_CL_VER=71`) runs in a child process, src/v3d/tests71/v3d71_backend71_harness.c
+//! `-DV3D_CL_VER=71`) runs in a child process, tests/v3d71_backend71_harness.c
 //! unchanged, once per job and form. For every job the two forms must give
 //! the same binning, render and indirect lists byte for byte, the same
 //! layouts, tiling, tile list and allocation sizes, and the same predicted
@@ -159,7 +159,7 @@ impl CHeader {
     }
 }
 
-/// One of our programs as fill71 takes it (src/v3d/tests71/v3d71_backend71_cases.rs's
+/// One of our programs as fill71 takes it (tests/v3d71_backend71_cases.rs's
 /// reading of the same headers), the uniform lists leaked to `'static`.
 fn our_program(text: &str, p: &str, code: u32) -> Program<'static> {
     let h = c_header(text);
@@ -260,7 +260,7 @@ const fn float_attr(components: u32, stride: u64, addr: u32) -> attr71::Attr {
 
 // ---- the C builder in a child process ---------------------------------------
 
-const HARNESS_C: &str = include_str!("../src/v3d/tests71/v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {
@@ -367,7 +367,7 @@ impl Run {
 }
 
 /// v3d_job71_begin, _draw for each draw, _end and _alloc_sizes in the
-/// child process (src/v3d/tests71/v3d71_backend71_cases.rs's protocol).
+/// child process (tests/v3d71_backend71_cases.rs's protocol).
 fn run_child(target: &ffi71::V3dJob71Target, draws: &[backend71::Draw71<'_>], clear: &ffi71::V3dJob71Clear) -> Run {
     let mut inp = vec![];
     let w = |v: &mut Vec<u8>, x: u32| v.extend(x.to_ne_bytes());
@@ -519,7 +519,7 @@ impl LentBuilder71 for Lending {
     }
 }
 
-// ---- the GL state model (src/v3d/tests71/v3d71_backend71_cases.rs's, colour only) ------
+// ---- the GL state model (tests/v3d71_backend71_cases.rs's, colour only) ------
 
 /// gl_test's window: one GL_RGBA8 colour buffer and a kept
 /// GL_DEPTH24_STENCIL8 renderbuffer.

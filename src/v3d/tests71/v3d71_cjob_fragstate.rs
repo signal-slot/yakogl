@@ -13,7 +13,7 @@
 //! the bytes driver/src/v3d/v3d_job71.c (over v3d_frame.c at
 //! `-DV3D_CL_VER=71`) really writes. Each case builds a `draw71::DrawState`
 //! from `gl_default`, fills it through fill71 into the `V3dJob71State` of one
-//! draw, runs the C builder in a child process (src/v3d/tests71/v3d71_backend71_harness.c,
+//! draw, runs the C builder in a child process (tests/v3d71_backend71_harness.c,
 //! as src/v3d/tests71/v3d71_job71_fixed.rs does), decodes the binning list with
 //! third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml at version 71 and
 //! compares the four packets of that draw:
@@ -285,7 +285,7 @@ fn c_job(st: &draw71::DrawState) -> Vec<Pk> {
     decode_list(&build(&target(true), &clear(true), &[draw]).bcl, "bcl")
 }
 
-const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("../../../tests/v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {

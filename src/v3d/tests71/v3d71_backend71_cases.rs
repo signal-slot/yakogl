@@ -11,7 +11,7 @@
 //! ```
 //!
 //! The C builder (driver/src/v3d/v3d_job71.c over v3d_frame.c at
-//! `-DV3D_CL_VER=71`) runs in a child process, src/v3d/tests71/v3d71_backend71_harness.c
+//! `-DV3D_CL_VER=71`) runs in a child process, tests/v3d71_backend71_harness.c
 //! unchanged, built and driven as src/v3d/tests71/v3d71_backend71.rs does.
 //!
 //! The shapes (gl_test's GL calls, one job per glFinish):
@@ -271,7 +271,7 @@ const fn float_attr(components: u32, stride: u64, addr: u32) -> attr71::Attr {
 
 // ---- the C builder in a child process ---------------------------------------
 
-const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("../../../tests/v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {

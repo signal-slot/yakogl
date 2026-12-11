@@ -13,8 +13,8 @@
 //!
 //! Each shape is written once, as GL calls ([`Calls`]), and run twice:
 //!
-//! * **Model**: the GL state model of src/v3d/tests71/v3d71_fill.rs and
-//!   src/v3d/tests71/v3d71_backend71_shapes.rs, which writes fill71's operations
+//! * **Model**: the GL state model of tests/v3d71_fill.rs and
+//!   tests/v3d71_backend71_shapes.rs, which writes fill71's operations
 //!   directly (one `Op` per glClear and per draw);
 //! * **Core**: the GlesDraws the GL core hands the back end for those calls
 //!   (src/gl/draw.rs: a glClear is kept pending with the state it was made
@@ -28,7 +28,7 @@
 //! history after, and every draw's state, arrays, primitive, uniforms and
 //! clear quad; a draw's first vertex counted into its array addresses);
 //! the jobs and the draws of each job are the counts of Mesa's references
-//! tools/v3d/pi5/gl_*.clif, which src/v3d/tests71/v3d71_backend71_shapes.rs pins (with
+//! tools/v3d/pi5/gl_*.clif, which tests/v3d71_backend71_shapes.rs pins (with
 //! its one named gap, EMPTYBOX: the empty scissored clear of gl_scisbox's
 //! third job is no draw here); and the refusals by name: case 59 on a window
 //! whose depth/stencil the table keeps in the tile buffer only is zskeep71's
@@ -167,7 +167,7 @@ impl CHeader {
     }
 }
 
-/// One of our programs as fill71 takes it (src/v3d/tests71/v3d71_backend71_shapes.rs
+/// One of our programs as fill71 takes it (tests/v3d71_backend71_shapes.rs
 /// `our_program`), the uniform lists leaked to `'static`.
 fn our_program(text: &str, p: &str, code: u32) -> Program<'static> {
     let h = c_header(text);
@@ -789,7 +789,7 @@ impl Calls for Core {
     }
 }
 
-/* ---- the shapes: gl_shapes.py's calls (as src/v3d/tests71/v3d71_backend71_shapes.rs) ---- */
+/* ---- the shapes: gl_shapes.py's calls (as tests/v3d71_backend71_shapes.rs) ---- */
 
 fn shape_scissor(g: &mut impl Calls) {
     g.s().clear_color = [0.0, 0.0, 0.0, 1.0];
@@ -1099,7 +1099,7 @@ fn the_six_cases_fill_through_glue71_as_the_model_does() {
 
 #[test]
 fn the_jobs_and_draws_are_the_references_counts() {
-    // the counts src/v3d/tests71/v3d71_backend71_shapes.rs pins: fill71's split gives
+    // the counts tests/v3d71_backend71_shapes.rs pins: fill71's split gives
     // the reference's jobs and draws, but where its named gap EMPTYBOX says
     // otherwise (gl_scisbox job 2: the empty scissored clear draws nothing)
     for (case, name) in CASES {

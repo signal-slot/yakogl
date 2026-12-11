@@ -26,7 +26,7 @@
 //! * 67: frame 8's stencil-testing draw, one `glFinish` after the stencil
 //!   clear that wrote its box, the "stencil box across a kick" check (the
 //!   GL_RGB frame drawn too: no "fewer than 8 alpha bits" refusal,
-//!   src/v3d/tests71/v3d71_refuse67.rs).
+//!   tests/v3d71_refuse67.rs).
 //!
 //! tests/v3d71_case59_draws.rs gives each case's verdict and job count.
 //!

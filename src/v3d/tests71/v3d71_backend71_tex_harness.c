@@ -3,7 +3,7 @@
 /* Test-only harness of src/v3d/tests71/v3d71_backend71_tex.rs: the driver's V3D 7.1
  * job builder (driver/src/v3d/v3d_job71.c over v3d_frame.c, -DV3D_CL_VER=71)
  * and texture record packers (v3d_tex71.c) run in their own process on what
- * src/v3d/backend71tex.rs hands them. src/v3d/tests71/v3d71_backend71_harness.c with
+ * src/v3d/backend71tex.rs hands them. tests/v3d71_backend71_harness.c with
  * the sampler bindings and the texture and sampler records added. The pointer
  * fields of the structs cannot cross a pipe, so the Rust side sends every
  * struct's raw bytes (the src/v3d/ffi71.rs mirrors) with the arrays after

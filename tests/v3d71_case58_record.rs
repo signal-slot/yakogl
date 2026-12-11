@@ -23,7 +23,7 @@
 //!
 //! The verdict the host gives is a record, not a refusal: no case-58 call
 //! meets a refusal (the stencil read-back refusal belongs to cases 59 and
-//! 67, src/v3d/tests71/v3d71_refuse.rs). So the expected board verdict is **PASS**
+//! 67, tests/v3d71_refuse.rs). So the expected board verdict is **PASS**
 //! (`v3d_gl_test: PASS case 58`), provided the pixel checks hold on silicon:
 //! the host does not render, the `expect_px` calls are the board's to answer.
 //! The pins are the job and draw counts, the clear quads' vertices, the green

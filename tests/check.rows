@@ -14,6 +14,12 @@ scope: precompile tests
 paths: fixtures/v3d_words*
 scope: v3d
 
+# the 7.1 CLIF reader and the C builder's harness: read by the library's 7.1
+# tests (src/v3d/tests71) and by the integration tests that include them, so
+# they reach the V3D rows, the --lib ones included, and those test targets
+paths: v3d71_clif/* v3d71_backend71_harness.c
+scope: v3d tests
+
 # plan #360's float colour render-target tests: a GPU's own file reaches that
 # GPU's rows, as es3_fragdepth_gc* does
 paths: v3d_* es3_half_float_rt_v3d* es3_v3d_f32_rt_key* es3_v3d_clear_float_words* es3_color_buffer_float_v3d* depth_resolve_v3d* es3_fragdepth_v3d*

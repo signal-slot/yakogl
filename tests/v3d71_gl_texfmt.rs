@@ -14,7 +14,7 @@
 //! literals with their line in
 //! third_party/mesa-26.2.1/src/gallium/drivers/v3d/v3dx_format_table.c, and
 //! the field positions come from `v3d_packet.xml` (the 7.1 Texture Shader
-//! State) through src/v3d/tests71/v3d71_clif.rs. Mesa's own 7.1 references are
+//! State) through tests/v3d71_clif. Mesa's own 7.1 references are
 //! tools/v3d/pi5/gl_texfmt.clif: job 1 (GL_SRGB8_ALPHA8: type 4, transfer
 //! func 1) and job 2 (GL_RGB565: type 6, swizzle R G B 1, R/B swap 0), see
 //! tools/v3d/pi5/README.md "gl_texfmt"; both are compared word for word
@@ -26,7 +26,6 @@
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "gpu-v3d71", feature = "host-test", feature = "shaderc-online"))]
 
-#[path = "../src/v3d/tests71/v3d71_clif.rs"]
 mod v3d71_clif;
 mod v3d71_table_rig;
 

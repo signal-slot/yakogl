@@ -26,7 +26,7 @@
 //! * `POINT_SIZE`, `LINE_WIDTH` and the shader record's `Point size in
 //!   shaded vertex data`.
 //!
-//! Not compared: blend, depth and stencil state (src/v3d/tests71/v3d71_compose5.rs),
+//! Not compared: blend, depth and stencil state (tests/v3d71_compose5.rs),
 //! the BO addresses, `INDEX_BUFFER_SETUP`'s size (Mesa gives the whole
 //! 4096-byte BO, v3d_job71 the bytes the draw reads; checked to cover the
 //! draw's indices), and the programs (ours_color_uv stands in for

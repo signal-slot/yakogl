@@ -14,6 +14,7 @@
 //! names it by the process id: the library test binaries of several feature
 //! sets run at once and share build/test-tmp.
 
+#[path = "../../../tests/v3d71_clif/mod.rs"]
 mod v3d71_clif;
 
 mod v3d71_admit;

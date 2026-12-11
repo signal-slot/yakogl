@@ -694,7 +694,7 @@ fn our_texture_uniforms_resolve_to_mesas_words() {
         };
         let ours: Vec<u32> = tex.iter().map(|&(c, d)| texuni71::word(c, d, &[unit]).unwrap()).collect();
         assert_eq!(ours, mesa, "job {n}: P0 and P1 ({unit:x?})");
-        /* the texture record at P0 is the README's (src/v3d/tests71/v3d71_gl_tex.rs
+        /* the texture record at P0 is the README's (tests/v3d71_gl_tex.rs
          * composes it) */
         let rec: Vec<u32> = (0..6).map(|i| job.mem[&(unit.tex_state + 4 * i)]).collect();
         assert_eq!(rec, [0x0000_f000, 0x0000_0200, 0x0040_4001, 0x00b1_a840, 0x000f_0340, 0x0000_3c00], "job {n}");

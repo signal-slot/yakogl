@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
-/* Test-only harness of src/v3d/tests71/v3d71_backend71.rs: the driver's V3D 7.1 job
+/* Test-only harness of tests/v3d71_backend71.rs: the driver's V3D 7.1 job
  * builder (driver/src/v3d/v3d_job71.c over v3d_frame.c, -DV3D_CL_VER=71)
  * run in its own process on what src/v3d/backend71.rs hands it. The pointer
  * fields of the structs cannot cross a pipe, so the Rust side sends every

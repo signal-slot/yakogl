@@ -24,7 +24,7 @@
 //! C. The four symbols are defined here and forward to
 //! driver/src/v3d/v3d_job71.c over v3d_frame.c at `-DV3D_CL_VER=71`, the
 //! files the Pi 5 image builds, compiled into a shared library when the
-//! first job is built (the flags of src/v3d/tests71/v3d71_backend71_shapes.rs's
+//! first job is built (the flags of tests/v3d71_backend71_shapes.rs's
 //! harness) and loaded with `dlopen`. So a job the table submits here holds
 //! the bytes the product builder writes. A test that builds no job needs no
 //! C compiler.

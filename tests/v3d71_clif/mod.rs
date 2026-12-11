@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 
 //! The Mesa 7.1 CLIF reader and the Texture Shader State field lookup shared
-//! by src/v3d/tests71/v3d71_cube.rs and the integration tests that include it
-//! by path (tests/v3d71_gl_cube.rs and others).
+//! by tests/v3d71_cube.rs and tests/v3d71_gl_cube.rs (a directory module, so
+//! cargo does not build it as a test of its own).
 
 #![allow(dead_code)]
 

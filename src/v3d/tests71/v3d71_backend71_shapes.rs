@@ -15,7 +15,7 @@
 //! turns each flush into `FilledJob`s (masked and scissored clears are clear
 //! quads, a whole clear after queued draws opens a new job), and
 //! `backend71::assemble_filled` builds every job through the C builder
-//! (driver/src/v3d/v3d_job71.c in a child process, src/v3d/tests71/v3d71_backend71_harness.c,
+//! (driver/src/v3d/v3d_job71.c in a child process, tests/v3d71_backend71_harness.c,
 //! as src/v3d/tests71/v3d71_backend71.rs runs it) and checks every draw's uniform
 //! streams, D0 shader record and attribute records against uniform71,
 //! record71 and attr71.
@@ -266,7 +266,7 @@ fn table() -> backend71::Table71 {
 
 // ---- the C builder in a child process ---------------------------------------
 
-const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("../../../tests/v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {

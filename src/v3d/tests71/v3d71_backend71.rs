@@ -10,7 +10,7 @@
 //! ```
 //!
 //! The C builder (driver/src/v3d/v3d_job71.c over v3d_frame.c at
-//! `-DV3D_CL_VER=71`) runs in a child process, src/v3d/tests71/v3d71_backend71_harness.c,
+//! `-DV3D_CL_VER=71`) runs in a child process, tests/v3d71_backend71_harness.c,
 //! built here with `$CC` or `cc` (a test binary cannot link C without a build
 //! script); it implements `backend71::Builder71` for the test. Every buffer
 //! sits at the board dump's address, so the jobs are compared with their
@@ -67,7 +67,7 @@ fn num(s: &str) -> u64 {
 
 // ---- the C builder in a child process ---------------------------------------
 
-const HARNESS_C: &str = include_str!("v3d71_backend71_harness.c");
+const HARNESS_C: &str = include_str!("../../../tests/v3d71_backend71_harness.c");
 
 fn find_cc() -> String {
     for c in [std::env::var("CC").unwrap_or_default(), "cc".to_string()] {

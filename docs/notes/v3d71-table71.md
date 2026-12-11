@@ -362,7 +362,7 @@ one that fits:
    (the six shapes through `fill71::fill` and
    `backend71::assemble_filled` against Mesa's
    `tools/v3d/pi5/gl_*.clif`, with the C builder in a child process,
-   `src/v3d/tests71/v3d71_backend71_harness.c`). It already shows the six cases'
+   `tests/v3d71_backend71_harness.c`). It already shows the six cases'
    jobs build with only named differences (`ALLOW`, `:1240-1245`). Use it
    for `table71-cases`, extended to drive the shapes through the table's
    `GlesDraw` mapping (the `glue71` module) instead of its own GL model

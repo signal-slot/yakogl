@@ -6,7 +6,7 @@
 //! `glDrawArrays` with gl_test's `color_uv` program, and what it submits
 //! through the OSAL checked against Mesa's 7.1 reference for the same GL
 //! calls, tools/v3d/pi5/gl_scissor.clif (gl_test case 5's shape; the shape
-//! `scissor` of src/v3d/tests71/v3d71_backend71_shapes.rs).
+//! `scissor` of tests/v3d71_backend71_shapes.rs).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_table_draw
@@ -22,7 +22,7 @@
 //!
 //! # The comparison
 //!
-//! It is src/v3d/tests71/v3d71_backend71_shapes.rs's (tools/v3d/check71.d gl_cmp.py's):
+//! It is tests/v3d71_backend71_shapes.rs's (tools/v3d/check71.d gl_cmp.py's):
 //! the lists are decoded with the packet table of
 //! third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml at version 71 and
 //! compared with the reference's packets field by field as the dump prints
@@ -39,7 +39,7 @@
 //! draw alone, compared with the reference's second draw and its state (the
 //! whole of case 5, clear quad included, is tests/v3d71_table_cases.rs's).
 //! A difference must be one entry of
-//! [`ALLOW`] (the names src/v3d/tests71/v3d71_backend71_shapes.rs gives the same
+//! [`ALLOW`] (the names tests/v3d71_backend71_shapes.rs gives the same
 //! differences, plus the ones the table's own choices make: a raster colour
 //! image at the GL core's address, a depth/stencil kept in the tile buffer),
 //! and every entry must still occur.
@@ -132,7 +132,7 @@ impl CHeader {
     }
 }
 
-/* ---- the reference (src/v3d/tests71/v3d71_backend71_shapes.rs, gl_cmp.py) ------------------- */
+/* ---- the reference (tests/v3d71_backend71_shapes.rs, gl_cmp.py) ------------------- */
 
 #[derive(Clone, Debug, PartialEq)]
 struct Pk {
@@ -621,7 +621,7 @@ const DS_ID: u32 = 200;
 /// programs (tools/v3d/gltest-shaders71/ours_color_uv.h, our 7.1 compiler's
 /// pinned output, read as data). The code is one upload: the fragment
 /// program at 0, the vertex program at 0x100, the coordinate program at
-/// 0x200 (the offsets src/v3d/tests71/v3d71_backend71_shapes.rs places them at).
+/// 0x200 (the offsets tests/v3d71_backend71_shapes.rs places them at).
 fn color_uv() -> &'static ShcShader {
     static P: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     let p = *P.get_or_init(|| {
@@ -844,7 +844,7 @@ fn decode_job(defs: &[PacketDef], k: &Kick, w: &str) -> Ours {
 }
 
 /// A named difference from the reference: `(difference glob, id, reason)`.
-/// EZ and PAGE are src/v3d/tests71/v3d71_backend71_shapes.rs's `ALLOW` entries for the
+/// EZ and PAGE are tests/v3d71_backend71_shapes.rs's `ALLOW` entries for the
 /// same jobs (v3d_job71's and the Pi 5 kernel's); RASTER is the table's
 /// choice of colour image; NOQUAD is this test's own calls (it makes no
 /// scissored clear). The depth/stencil

@@ -261,7 +261,7 @@ fn walk<'d, 'b>(defs: &'d [PacketDef], bytes: &'b [u8], what: &str) -> Vec<(&'d 
 /// programs (tools/v3d/gltest-shaders71/ours_color_uv.h, our 7.1 compiler's
 /// pinned output, read as data). The code is one upload: the fragment
 /// program at 0, the vertex program at 0x100, the coordinate program at
-/// 0x200 (the offsets src/v3d/tests71/v3d71_backend71_shapes.rs places them at).
+/// 0x200 (the offsets tests/v3d71_backend71_shapes.rs places them at).
 fn color_uv() -> &'static ShcShader {
     static P: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     let p = *P.get_or_init(|| {
