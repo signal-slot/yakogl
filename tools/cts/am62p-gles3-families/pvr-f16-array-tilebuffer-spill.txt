@@ -6,8 +6,14 @@
 # the store took its dword from the register after the address pair
 # (11514517c): the fragment_out.array and modf cases pass on the board. The
 # precision matrixcompmult and transpose cases (mat4 shapes) still fail with
-# the matrix executor writing a column an output
-# (docs/notes/pvr-precision-matrix.md); the layout is in
+# "outside acceptable range". The cause is not the matrix executor: a colour
+# attachment past the pixel's four output registers is spilled to a tile
+# buffer, and the frame load did not restore it when a draw was cut across
+# frames. 86ab29e89 ("pvr: spilled colour attachments are restored by the
+# frame load, and a spilled clear is drawn") fixes it; its host test is
+# tests/es3_pvr_spill_load.rs. 86ab29e89 is not an ancestor of ff166d68, so
+# these cases stay Fail at builds before 86ab29e89 (including the ff166d68
+# rows). See docs/notes/pvr-precision-matrix.md; the layout is in
 # src/shaderc/online/powervr/assemble.rs (TileStores,
 # build_fragment_shader_targets) and src/pvr/mrt_layout.rs.
 # Under #313; open.
