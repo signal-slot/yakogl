@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The Pi 5 gl_test image (cases 5 58 59 66 67 102 through the V3D 7.1 table),
+# built for rpi_5 with -Werror on our C files. A zephyr-kind row: check.sh
+# runs it inside its ZEPHYR_WS branch (a gap without a west workspace).
+# Scope: the sample, the C API, the V3D C driver and the V3D back end.
+
+row: zephyr  rpi_5 gl_test image, -Werror on our C files
+run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
+scope: v3d gltest drivers samples
