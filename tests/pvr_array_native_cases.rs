@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The shapes of three dEQP-GLES3 2D-array groups on the PowerVR host model,
 //! each with the native 2D array on (`pvr_set_native_array(1)`, docs/es3/
-//! pvr-2darray.md) and again with it off, the stacked image (the control, and
-//! the default until a board run switches it):
+//! pvr-2darray.md; the default, `PVR_NATIVE_ARRAY_DEFAULT` is 1) and again with
+//! it off (`pvr_set_native_array(0)`, the board's `DEQP_PVR_NATIVE_ARRAY=0`),
+//! the stacked image (the control, the fallback and opt-out):
 //!
 //! - texture.filtering.2d_array: a look-up of the middle layer of a 3-layer
 //!   array at a level above 0, as NEAREST and LINEAR_MIPMAP_LINEAR
