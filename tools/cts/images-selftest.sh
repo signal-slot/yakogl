@@ -374,6 +374,25 @@ c=$(cat "$T/check2.log" 2>&1)
 check "gles2: the conformance check ran on the resolved .config" "--config $T/p2/A1/zephyr/.config" "$c"
 absent "gles2: the conformance check without --gles3" "--gles3" "$c"
 
+# 7c2. the V3D draw-target knob (the AM62P PQ1/PN1 shape): the marked row, or every row with
+# V3D_DEQP_MRT4=1, gets -DCONFIG_V3D_DEQP_MRT4=y; a default image never does
+printf '# image K1: x (with CONFIG_V3D_DEQP_MRT4=y)\ndEQP-GLES2.a.*\n# image K2: y\ndEQP-GLES2.c.*\n' > "$T/pi4-mrt4.txt"
+out=$("$P" --dry-run "$T/pi4-mrt4.txt" "$T/p0" 2>&1)
+check "pi4 dry-run shows the knob for K1" "K1 dEQP-GLES2.a.* [-DCONFIG_V3D_DEQP_MRT4=y]" "$out"
+check "pi4 dry-run: K2 plain" "K2 dEQP-GLES2.c.*" "$out"
+absent "pi4 dry-run: no knob for K2" "K2 dEQP-GLES2.c.* [" "$out"
+out=$(V3D_DEQP_MRT4=1 "$P" --dry-run "$T/pi4-mrt4.txt" "$T/p0" 2>&1)
+check "pi4 dry-run, V3D_DEQP_MRT4=1: the knob for K2" "K2 dEQP-GLES2.c.* [-DCONFIG_V3D_DEQP_MRT4=y]" "$out"
+"$P" "$T/pi4-mrt4.txt" "$T/pk" >/dev/null 2>&1
+check "pi4 cmake, K1: the knob" "-DCONFIG_V3D_DEQP_MRT4=y" "$(cat "$T/pk/K1/cmake.args" 2>&1)"
+absent "pi4 cmake, K2: knob-free" "V3D_DEQP_MRT4" "$(cat "$T/pk/K2/cmake.args" 2>&1)"
+out=$(env -u ZEPHYR_WS "$R/tools/cts/t6-deqp-images.sh" --dry-run "$T/pi4-mrt4.txt" "$T/t0" 2>&1); rc=$?
+[ "$rc" = 2 ] && check "the knob marker is refused on another board" "rpi_4b" "$out" || bad "t6 with the V3D marker: rc=$rc: $out"
+for tbl in pi4-full-tree.txt pi4-gles3-tree.txt; do
+    out=$("$P" --dry-run "$HERE/$tbl" "$T/p0" 2>&1)
+    absent "$tbl: default rows are knob-free" "V3D_DEQP_MRT4" "$out"
+done
+
 # 7d. the gles3 build: the three arguments, the --gles3 check, the header line
 out=$(CHECK_LOG=$T/check3.log DEQP_MODULE=gles3 DEQP_WORK=$T/work3 "$P" "$T/pi4-es3.txt" "$T/p3" A1 2>/dev/null); rc=$?
 [ "$rc" = 0 ] && ok "gles3 build: rc 0" || bad "gles3 build: rc=$rc: $out"
