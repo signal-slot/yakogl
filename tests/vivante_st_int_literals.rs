@@ -41,12 +41,12 @@ use yakogl::vivante::knobs_lane_z::{
 #[test]
 fn only_the_int_mode_moves_the_integer_literals() {
     use yakogl::vivante::backend::READS_LANE_Z_LITERALS;
-    for m in [LANE_Z_LITERALS_PROFILE, LANE_Z_LITERALS_IMMEDIATE, LANE_Z_LITERALS_CONSTANT_FILE, -1, 4, 7] {
+    for m in [LANE_Z_LITERALS_PROFILE, LANE_Z_LITERALS_IMMEDIATE, LANE_Z_LITERALS_CONSTANT_FILE, -1, 5, 7] {
         assert!(s20_literals_for(m), "mode {m} keeps the s20 immediates");
     }
     assert!(!s20_literals_for(LANE_Z_LITERALS_CONSTANT_FILE_INT));
     assert!(!f20_literals_for(LANE_Z_LITERALS_CONSTANT_FILE_INT));
-    assert_eq!(f20_literals_for(4), READS_LANE_Z_LITERALS, "an unknown mode is the profile's");
+    assert_eq!(f20_literals_for(5), READS_LANE_Z_LITERALS, "an unknown mode is the profile's");
 }
 
 /// A fragment shader whose integers reach every site the mode moves: `i + 3`

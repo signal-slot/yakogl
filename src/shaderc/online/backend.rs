@@ -288,7 +288,7 @@ pub fn forget_compiled() {
 
 /// The runtime switches the PowerVR instruction selection reads
 /// (`pvr_native_3d` bit 0, `pvr_native_array` bit 1, `pvr_native_cube` bit
-/// 2); 0 without the PowerVR. With the Vivante, bits 3-4 are the lane-z
+/// 2); 0 without the PowerVR. With the Vivante, bits 3-5 are the lane-z
 /// literal knob's mode (`vivante::knobs_lane_z::mode`, 0 unless a test set
 /// it, so the key is what it was without the knob).
 fn switches_now() -> u8 {
@@ -303,8 +303,8 @@ fn switches_now() -> u8 {
     pvr
 }
 
-/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1, 2 or
-/// 3; any other mode reads as the profile's and keys as 0.
+/// The lane-z literal knob as a cache-key field: 0 (the profile's), 1, 2, 3
+/// or 4; any other mode reads as the profile's and keys as 0.
 #[cfg(feature = "gpu-vivante")]
 fn lane_z_switch() -> u8 {
     use crate::vivante::knobs_lane_z as k;
@@ -312,6 +312,7 @@ fn lane_z_switch() -> u8 {
         k::LANE_Z_LITERALS_IMMEDIATE => 1,
         k::LANE_Z_LITERALS_CONSTANT_FILE => 2,
         k::LANE_Z_LITERALS_CONSTANT_FILE_INT => 3,
+        k::LANE_Z_FS_ZW_SPLIT => 4,
         _ => 0,
     }
 }
