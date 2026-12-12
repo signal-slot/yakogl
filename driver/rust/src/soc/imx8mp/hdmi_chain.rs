@@ -99,6 +99,8 @@ pub struct Config {
     /// `phy-regs`): written as they are instead of the planned integer PLL,
     /// for the mode they were measured at. `None`: [`phy::plan`].
     pub phy_regs: Option<[u8; phy::NREGS]>,
+    /// Block control bits beyond the driver's own ([`hdmi::BlkExtra`]).
+    pub blk_extra: hdmi::BlkExtra,
 }
 
 /// What a bring-up did.
@@ -264,7 +266,7 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     done(cfg, POWER)?;
 
     // 3: block control
-    hdmi::blk_enable(m, b.blk, env, &cfg.clock_sel, cfg.noc_hurry).map_err(at(BLK))?;
+    hdmi::blk_enable(m, b.blk, env, &cfg.clock_sel, &cfg.blk_extra, cfg.noc_hurry).map_err(at(BLK))?;
     done(cfg, BLK)?;
 
     // 4: PHY PLL
@@ -391,6 +393,7 @@ mod tests {
         stop_after: 0,
         test: TestPicture::None,
         phy_regs: None,
+        blk_extra: hdmi::BlkExtra { clk0: 0, clk1: 0, resets: 0 },
     };
     const LAYER: Layer = Layer { phys: 0x9000_0000, pitch: 0, desc3_extra: 0 };
 
