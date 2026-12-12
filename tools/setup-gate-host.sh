@@ -72,10 +72,9 @@
 # so the CI gate job's --check step is unaffected) with the remedy. With
 # GATE_FULL_RUN=1 (a host about to run a full tools/check.sh) a short disk, a
 # target under /tmp or CARGO_INCREMENTAL not 0 is "missing" instead.
-# GATE_MIN_FREE_GB (default 120) sets the free space a full run needs; the
-# figure is the 2026-11-14 run of 760aad3d, whose shared target directory
-# reached 180 GB (80 GB of it debug/incremental) and filled a 193 GB disk,
-# less the ~80 GB CARGO_INCREMENTAL=0 saves, plus margin. See docs/ci.md 3.7.
+# YAKOGL_GATE_MIN_FREE_GB (default GATE_DEFAULT_MIN_FREE_GB, see its comment;
+# GATE_MIN_FREE_GB is an alias) sets the free space a full run needs. See
+# docs/ci.md 3.7.
 # --check also reports a HAL_NXP_DIR, ZEPHYR_WS or PCO_SHC that is set: unset
 # is ok (tools/cts/deps-env.sh --present supplies the layout), but a set value
 # overrides the layout and must hold the marker deps.toml gives for that entry
@@ -707,15 +706,31 @@ check_cc_aarch64() {
   fi
 }
 
+# The one disk need of a full gate run, in GB, under the disk redesign
+# (gate-disk-redesign, PR #26899: YAKOGL_CHECK_PRUNE=1 frees target space
+# between build-configuration groups, CARGO_INCREMENTAL=0). Basis, from the
+# plan 344 items gate-disk-figures was built on (commit 03b1d7ae2 and later):
+#   largest group peak  Mali+PVR 18.8 GiB (disk-peak-mali-pvr-2; V3D+Vivante
+#                       is smaller, about 12.2 GiB, disk-peak-v3d-gc-2 at
+#                       c88a8892); both are measured peaks, neither ran out
+#                       of disk, so neither is only a lower bound
+#   persists            Zephyr/driver/precompile/aarch64 rows, at most about
+#                       10 GB unpruned (gate-walk-zephyr-driver), and the
+#                       host/GL-core/shaderc builds, about 0.5 GB
+#                       (gate-walk-tests-rest)
+#   sum                 about 29.3 GB; plus a margin of about 10 GB
+#                       (the groups are measured separately, and the
+#                       redesign's prune threshold is 16 GiB free) = 40 GB.
+# Not measured: one whole run under the redesign (gate-final-9 measures it;
+# correct this figure from its peak). A run without YAKOGL_CHECK_PRUNE=1 keeps
+# every group and needs more (an earlier walk measured about 220 GB).
+GATE_DEFAULT_MIN_FREE_GB=40
+
 # The disk a full gate run needs and CARGO_INCREMENTAL (docs/ci.md 3.7).
 check_gate_disk() {
-  local dir bad=warn def=120 how="" min free_kb free_gb probe
-  if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
-    def=${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50}
-    case $def in ''|*[!0-9]*) def=50 ;; esac
-    how=" with YAKOGL_CHECK_PRUNE=1"
-  fi
-  min=${GATE_MIN_FREE_GB:-$def}
+  local dir bad=warn def=$GATE_DEFAULT_MIN_FREE_GB min free_kb free_gb probe
+  min=${YAKOGL_GATE_MIN_FREE_GB:-${GATE_MIN_FREE_GB:-$def}}
+  [ -n "${YAKOGL_GATE_MIN_FREE_GB-}" ] && bad=missing
   [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
   case $min in ''|*[!0-9]*) min=$def ;; esac
   dir=$(cargo metadata --format-version 1 --no-deps 2>/dev/null |
@@ -736,9 +751,9 @@ check_gate_disk() {
     *)
       free_gb=$((free_kb / 1048576))
       if [ "$free_gb" -ge "$min" ]; then
-        line ok gate-disk "$free_gb GB free, a full run needs $min GB$how"
+        line ok gate-disk "$free_gb GB free, a full run needs $min GB"
       else
-        line "$bad" gate-disk "$free_gb GB free, a full run needs $min GB$how (GATE_MIN_FREE_GB): use CARGO_INCREMENTAL=0, a CARGO_TARGET_DIR on a larger disk (never /tmp), or cargo clean of the old target"
+        line "$bad" gate-disk "$free_gb GB free, a full run needs $min GB (YAKOGL_GATE_MIN_FREE_GB): use CARGO_INCREMENTAL=0, a CARGO_TARGET_DIR on a larger disk (never /tmp), or cargo clean of the old target"
       fi ;;
   esac
   if [ "${CARGO_INCREMENTAL-}" = 0 ]; then
@@ -750,20 +765,11 @@ check_gate_disk() {
 
 # Free disk for a full gate (docs/ci.md 3.8): the filesystem of CARGO_TARGET_DIR
 # (default ~/.cache/yakogl/ci-target) and of the repository's build/ directory
-# each need YAKOGL_GATE_MIN_FREE_GB (default 220, measured by walk-fit and
-# disk-map without pruning). With YAKOGL_CHECK_PRUNE=1 (tools/check.sh prunes
-# each row's private directories) the default is YAKOGL_GATE_MIN_FREE_GB_PRUNED
-# (default 50: walk-final's peak of about 37 GB at 84841e6d plus a 13 GB
-# margin). An explicit YAKOGL_GATE_MIN_FREE_GB overrides both defaults. A
-# shortfall is `warn` unless YAKOGL_GATE_MIN_FREE_GB is set or GATE_FULL_RUN=1,
-# then `missing`; picking the pruned default is not an explicit setting.
+# each need the one figure of check_gate_disk (GATE_DEFAULT_MIN_FREE_GB,
+# overridden by YAKOGL_GATE_MIN_FREE_GB). A shortfall is `warn` unless
+# YAKOGL_GATE_MIN_FREE_GB is set or GATE_FULL_RUN=1, then `missing`.
 check_disk() {
-  local def=220 how="without pruning" min bad=warn d probe kb gb name root
-  if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
-    def=${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50}
-    case $def in ''|*[!0-9]*) def=50 ;; esac
-    how="with YAKOGL_CHECK_PRUNE=1"
-  fi
+  local def=$GATE_DEFAULT_MIN_FREE_GB min bad=warn d probe kb gb name root
   min=${YAKOGL_GATE_MIN_FREE_GB:-$def}
   [ -n "${YAKOGL_GATE_MIN_FREE_GB-}" ] && bad=missing
   [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
@@ -782,9 +788,9 @@ check_disk() {
       *)
         gb=$((kb / 1048576))
         if [ "$gb" -ge "$min" ]; then
-          line ok "$name" "$gb GB free, need $min GB $how ($d); a full gate needs about ${YAKOGL_GATE_MIN_FREE_GB:-220} GB without pruning, about ${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50} GB with YAKOGL_CHECK_PRUNE=1"
+          line ok "$name" "$gb GB free, need $min GB ($d)"
         else
-          line "$bad" "$name" "$gb GB free on the filesystem of $d, a full gate needs about $min GB $how (YAKOGL_GATE_MIN_FREE_GB)"
+          line "$bad" "$name" "$gb GB free on the filesystem of $d, a full gate needs about $min GB (YAKOGL_GATE_MIN_FREE_GB)"
         fi ;;
     esac
   done

@@ -35,7 +35,7 @@ run() { # <pathdir> [VAR=val...]
   local d=$1
   shift
   env -u ZEPHYR_SDK_INSTALL_DIR -u V3D_SHC -u MESA_V3D_TREE -u MESA_ETNA_TREE \
-    -u RUNNER_WORKSPACE -u GATE_FULL_RUN -u YAKOGL_GATE_MIN_FREE_GB -u YAKOGL_GATE_MIN_FREE_GB_PRUNED PATH="$d:$PATH" "$@" \
+    -u RUNNER_WORKSPACE -u GATE_FULL_RUN -u YAKOGL_GATE_MIN_FREE_GB -u GATE_MIN_FREE_GB PATH="$d:$PATH" "$@" \
     "$real" tools/setup-gate-host.sh --check 2>&1
 }
 want() { # <desc> <regex> <output>
@@ -109,22 +109,17 @@ lc4=$(run "$t/loc" LC_ALL= LC_CTYPE= LANG=xx_YY.UTF-8)
 want "uninstalled LANG" '^missing +locale +LANG=xx_YY.UTF-8 ' "$lc4"
 lc5=$(run "$t/loc" LC_ALL= LC_CTYPE=xx_YY.UTF-8 LANG=en_US.utf8)
 want "LC_CTYPE before LANG" '^missing +locale +LC_CTYPE=xx_YY.UTF-8 ' "$lc5"
-# free-disk threshold: the four cases (docs/ci.md 3.8)
+# free-disk threshold: one figure for gate-disk and disk (docs/ci.md 3.7, 3.8)
 dk0=$(run "$t/full" YAKOGL_CHECK_PRUNE=)
-want "disk, no prune: 220 GB" '^[a-z]+ +disk +.*(need|needs about) 220 GB without pruning' "$dk0"
+want "disk: the one default, 40 GB" '^[a-z]+ +disk +.*need 40 GB|^[a-z]+ +disk +.*needs about 40 GB' "$dk0"
+want "gate-disk: the same default" '^[a-z]+ +gate-disk +.*needs? 40 GB' "$dk0"
 dk1=$(run "$t/full" YAKOGL_CHECK_PRUNE=1)
-want "disk, prune: pruned default 50 GB" '^[a-z]+ +disk +.*(need|needs about) 50 GB with YAKOGL_CHECK_PRUNE=1' "$dk1"
-dk2=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB=99999999)
-want "disk, explicit overrides the pruned default, missing" '^missing +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk2"
-dk2b=$(run "$t/full" YAKOGL_GATE_MIN_FREE_GB=99999999)
-want "disk, explicit without prune, missing" '^missing +disk +.*99999999 GB without pruning' "$dk2b"
-dk3=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 GATE_FULL_RUN=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
-want "disk, GATE_FULL_RUN=1 is missing" '^missing +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk3"
-dk4=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
-want "disk, pruned default alone stays warn" '^warn +disk +.*99999999 GB with YAKOGL_CHECK_PRUNE=1' "$dk4"
-# gate-disk follows the pruned requirement too
-gd1=$(run "$t/full" YAKOGL_CHECK_PRUNE=1 YAKOGL_GATE_MIN_FREE_GB_PRUNED=99999999)
-want "gate-disk, prune: pruned requirement" '^warn +gate-disk +.*needs? 99999999 GB with YAKOGL_CHECK_PRUNE=1' "$gd1"
+want "disk: pruning changes no figure" '^[a-z]+ +disk +.*need(s about)? 40 GB' "$dk1"
+dk2=$(run "$t/full" YAKOGL_GATE_MIN_FREE_GB=99999999)
+want "disk: explicit figure, missing" '^missing +disk +.*99999999 GB' "$dk2"
+want "gate-disk: explicit figure, missing" '^missing +gate-disk +.*99999999 GB' "$dk2"
+dk3=$(run "$t/full" GATE_MIN_FREE_GB=99999999 GATE_FULL_RUN=1)
+want "gate-disk: alias GATE_MIN_FREE_GB" '^missing +gate-disk +.*99999999 GB' "$dk3"
 # the Zephyr SDK supplies the aarch64 compiler: no gcc warning
 sd=$(run "$t/hide" ZEPHYR_SDK_INSTALL_DIR="$t/sdk")
 want "sdk's compiler, no aarch64-linux-gnu-gcc warning" '^ok +aarch64-linux-gnu-gcc +not on PATH, not needed' "$sd"
