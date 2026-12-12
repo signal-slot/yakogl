@@ -2,3 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: mali
+
+# tools/mali/deqp-defect-audit.sh: the classifier of the mali_deqp defect
+# audit, on canned test outputs (no cargo).
+row: tools   mali deqp-defect-audit classifier self-test
+run: tools/mali/deqp-defect-audit-selftest.sh
