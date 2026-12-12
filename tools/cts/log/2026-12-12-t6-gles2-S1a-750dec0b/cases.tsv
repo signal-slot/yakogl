@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-12-t6-gles2-S1a-750dec0b: one line per case, read from dEQP consoles (12) by tools/cts/slices.py cases
+# 2026-12-12-t6-gles2-S1a-750dec0b: one line per case, read from dEQP consoles (12) by tools/cts/slices.py cases --mustpass tools/cts/gles2-mustpass.txt
 case	status	value	detail
 dEQP-GLES2.functional.attribute_location.bind.float	Pass	-	
 dEQP-GLES2.functional.attribute_location.bind.mat2	Pass	-	
@@ -776,7 +776,6 @@ dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_target	Pass	-
 dEQP-GLES2.functional.negative_api.texture.copyteximage2d_invalid_width_height_cube_neg_x	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.copyteximage2d_neg_level_tex2d	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.copyteximage2d_width_height_max_cube_neg_x	Pass	-	
-dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_level_max_tex2d	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_cube	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_level_tex2d	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.copytexsubimage2d_neg_offset	Pass	-	
@@ -791,7 +790,6 @@ dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_cube_pos_
 dEQP-GLES2.functional.negative_api.texture.teximage2d_neg_width_height_tex2d	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.teximage2d_type_format_mismatch	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_neg_x	Pass	-	
-dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_y	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_cube_pos_z	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.teximage2d_width_height_max_tex2d	Pass	-	
 dEQP-GLES2.functional.negative_api.texture.texparameterf	Pass	-	
@@ -814,17 +812,13 @@ dEQP-GLES2.functional.negative_api.vertex_array.vertex_attrib_pointer	Pass	-
 dEQP-GLES2.functional.polygon_offset.default_displacement_with_units	Pass	-	
 dEQP-GLES2.functional.polygon_offset.default_enable	Pass	-	
 dEQP-GLES2.functional.polygon_offset.default_factor_0_slope	Pass	-	
-dEQP-GLES2.functional.polygon_offset.default_factor_1_slope	Pass	-	
 dEQP-GLES2.functional.polygon_offset.default_render_with_factor	Pass	-	
 dEQP-GLES2.functional.polygon_offset.default_render_with_units	Pass	-	
-dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp	Pass	-	
 dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units	Pass	-	
 dEQP-GLES2.functional.polygon_offset.fixed16_enable	Pass	-	
 dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope	Pass	-	
-dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope	Pass	-	
 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor	Pass	-	
 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units	Pass	-	
-dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp	Pass	-	
 dEQP-GLES2.functional.prerequisite.clear_color	Pass	-	
 dEQP-GLES2.functional.prerequisite.read_pixels	Pass	-	
 dEQP-GLES2.functional.prerequisite.state_reset	Pass	-	
