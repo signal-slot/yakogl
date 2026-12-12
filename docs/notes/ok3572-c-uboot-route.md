@@ -98,6 +98,31 @@ does not come back, types `reset`; no prompt after the stop key types
 `reset` and then the menu's `1`. Anything typed after Linux is up lands in
 the root shell on the console, where none of the four lines does anything.
 
+## When the farm's serial server holds the bridge
+
+A task that leases the console gets it through the farm's serial server,
+which is then the bridge's one client: the helper's own connection is
+refused as busy. `BOARD_UART=file:<path>` is the route then (as the Pi 5's
+console file, `tools/board.sh`'s header). `board.sh` stages, reboots,
+waits and gives its verdict as before, and its helper only follows the
+file (`ok3572_uboot_console.py follow`). The session agent does the two
+things that need the console, through the server's tools:
+
+- The stop: one `serial_expect` for `Loading Environment` followed, in the
+  same message, by eight `serial_write` calls of two spaces (no line
+  ending). The server runs them one after the other at once, which puts the
+  key in the UART's FIFO before `Hit key to stop autoboot` (it stopped
+  every cycle of the session of 2026-12-12). A write sent after the reply has been
+  read comes seconds late and misses the window.
+- The lines of `<rundir>/typed-lines.txt`, each in chunks of 8 bytes, its
+  echo read back and compared before the line ending is sent, the `bytes
+  read` and the md5 compared before `go`.
+
+The agent then appends what the server gave to the file
+(`tools/console_unescape.py`): the image's lines and the lines the scan
+reads (`U-Boot SPL`, `U-Boot v5`, the prompt, the answers, `Starting
+kernel`). The cycle's bound is longer by `OK3572_AGENT_TYPING`.
+
 ## The way back
 
 - The image ends with `ok3572_c: <why>: PSCI SYSTEM_RESET at <n> ms`; the
