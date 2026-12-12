@@ -247,15 +247,10 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     let power = hdmi::power_on(m, &b.soc(), env).map_err(|f| {
         // which wait, and what the GPC says (the GPC is always readable;
         // nothing behind HDMIMIX is read here)
-        ylog!(
-            env,
-            Err,
-            "hdmi: power: {:?}; PU_PWRHSK {:#010x}, hdmimix {:?}, hdmi-phy {:?}",
-            f,
-            m.read32(b.gpc + super::regs::gpc::PU_PWRHSK as usize),
-            super::gpc::state(m, b.gpc, &hdmi::HDMIMIX),
-            super::gpc::state(m, b.gpc, &hdmi::HDMI_PHY)
-        );
+        let pwrhsk = m.read32(b.gpc + super::regs::gpc::PU_PWRHSK as usize);
+        ylog!(env, Err, "hdmi: power: {:?}; PU_PWRHSK {:#010x}", f, pwrhsk);
+        ylog!(env, Err, "hdmi: hdmimix {:?}", super::gpc::state(m, b.gpc, &hdmi::HDMIMIX));
+        ylog!(env, Err, "hdmi: hdmi-phy {:?}", super::gpc::state(m, b.gpc, &hdmi::HDMI_PHY));
         at(POWER)(f.errno())
     })?;
     done(cfg, POWER)?;
@@ -266,7 +261,36 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
 
     // 4: PHY PLL
     if let Err(e) = phy::program(m, b.phy, env, &pll) {
+        use super::regs::hdmi_tx_blk_ctl as blk;
+        let r = |o: u32| m.read32(b.blk + o as usize);
+        let p = |n: u32| m.read32(b.phy + phy::reg(n) as usize) & 0xff;
+        // three lines: Env::log cuts a line at LINE_MAX (160) characters
         ylog!(env, Err, "hdmi: PHY PLL no lock, PHY_REG34 {:#04x}", phy::status(m, b.phy));
+        ylog!(
+            env,
+            Err,
+            "hdmi: blk CLK_CTL0 {:#010x} CLK_CTL1 {:#010x} RESET_CTL0 {:#010x} TX_CONTROL0 {:#010x} TX_STATUS0 {:#010x}",
+            r(blk::RTX_CLK_CTL0),
+            r(blk::RTX_CLK_CTL1),
+            r(blk::RTX_RESET_CTL0),
+            r(blk::TX_CONTROL0),
+            r(blk::TX_STATUS0)
+        );
+        ylog!(
+            env,
+            Err,
+            "hdmi: PHY_REG1-4 {:02x} {:02x} {:02x} {:02x} REG7 {:02x} REG12-14 {:02x} {:02x} {:02x} REG21 {:02x} REG33 {:02x}",
+            p(1),
+            p(2),
+            p(3),
+            p(4),
+            p(7),
+            p(12),
+            p(13),
+            p(14),
+            p(21),
+            p(33)
+        );
         return Err(at(PHY)(e));
     }
     done(cfg, PHY)?;
