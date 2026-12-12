@@ -1,0 +1,969 @@
+board-stm32mp2.sh <board-host>: shard-0022: build 7abb37b12 boot uboot-sd image sha256 d925b2342ecc9842 footprint 200318976
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+board-stm32mp2.sh stm32mp257f-dk: UNDO, should this run be cut off (its exit does it itself while the board's Linux answers; what it could not do is recorded in <run>/yakogl-locks/board-a032230af4be.mp2-left):
+  tools/board-stm32mp2.sh disarm   # unsets yako_once and yako_file, removes /boot/yakogl/once-*.bin and once-*.bin.part
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+console lines of ours:
+  none (no console: MP2_NO_CONSOLE=1)
+board-stm32mp2.sh stm32mp257f-dk shard-0022 rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=62s
+board-stm32mp2.sh <board-host>: record records/<board-host>/20261212-0929-shard-0022-d925b234/INDEX.txt
+# console: the A35 console of this run (2026-12-12, shard 0022 of the 7abb37b1 plan) as the farm serial tool returned it, from the Linux 'reboot: Restarting system' line before the run to ST's Linux login after it (CRs and non-ASCII bytes dropped; ST's Linux kernel and systemd boot after 'Starting kernel ...' left out, as the marked line says); 'tools/board-stm32mp2.sh judge' read it and gave the verdict line below
+board-stm32mp2.sh stm32mp257f-dk shard-0022 rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:APP back_after=62s resets=absent record=594b0201,00000001,00000000,00000000 console=external
+[   65.778882] reboot: Restarting system
+INFO:    PSCI Power Domain Map:
+INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+INFO:      CPU Node : MPID 0x1, parent_node 3, State ON (0x0)
+NOTICE:  CPU: STM32MP257FAK Rev.Y
+NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+INFO:    PMIC2 version = 0x11
+INFO:    PMIC2 product ID = 0x20
+INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+INFO:    Using SDMMC
+INFO:      Instance 1
+INFO:    Boot used partition fsbl1
+NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+INFO:    BL2: Loading image id 26
+INFO:    Loading image id=26 at address 0xe041000
+INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+INFO:    BL2: Doing platform setup
+INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+INFO:    Memory size = 0x100000000 (4096 MB)
+INFO:    BL2: Loading image id 1
+INFO:    Loading image id=1 at address 0xe000000
+INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+INFO:    FCONF: Reading firmware configuration information for: risaf_config
+INFO:    RISAF2: No configuration in DT, use default
+INFO:    BL31 max size = 0x17000 (94208B)
+INFO:    BL2: Loading image id 3
+INFO:    Loading image id=3 at address 0xe000000
+INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+INFO:    BL2: Loading image id 19
+INFO:    Loading image id=19 at address 0x81fc0000
+INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+INFO:    BL2: Loading image id 4
+INFO:    Loading image id=4 at address 0x82000000
+INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+INFO:    OPTEE ep=0x82000000
+INFO:    OPTEE header info:
+INFO:          magic=0x4554504f
+INFO:          version=0x2
+INFO:          arch=0x1
+INFO:          flags=0x0
+INFO:          nb_images=0x1
+INFO:    BL2: Loading image id 8
+INFO:    Loading image id=8 at address 0x82000000
+INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+INFO:    BL2: Loading image id 2
+INFO:    Loading image id=2 at address 0x84400000
+INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+INFO:    BL2: Loading image id 5
+INFO:    Loading image id=5 at address 0x84000000
+INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+NOTICE:  BL2: Booting BL31
+INFO:    Entry point address = 0xe000000
+INFO:    SPSR = 0x3cd
+INFO:    ARM GICv2 driver initialized
+NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+INFO:    BL31: Initializing runtime services
+INFO:    BL31: Initializing BL32
+I/TC: Early console on UART#2
+I/TC: 
+I/TC: Embedded DTB found
+I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+I/TC: WARNING: This OP-TEE configuration might be insecure!
+I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+I/TC: Primary CPU initializing
+I/TC: WARNING: All debug access are allowed
+I/TC: Override the OTP 124: 0 to 0x18db6
+I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+I/TC: PMIC STPMIC REFID:2.@ V1.1
+I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+I/TC: OP-TEE ST profile: secure_and_system_services
+[    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+[    0.000000] 
+[    0.000000] [FWK] Module initialization complete!
+I/TC: Primary CPU switching to normal world boot
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x84000000
+INFO:    SPSR = 0x3c9
+I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are enabled
+
+
+U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+
+CPU: STM32MP257FAK Rev.Y
+Model: STMicroelectronics STM32MP257F-DK Discovery Board
+Board: stm32mp2 (st,<board-host>)
+Board: MB1605 Var1.0 Rev.C-01
+DRAM:  4 GiB
+optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are enabled
+Core:  420 devices, 42 uclasses, devicetree: board
+WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+NAND:  0 MiB
+MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+Net:   eth0: eth1@482c0000
+\x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8No EFI system partition
+No EFI system partition
+Failed to persist EFI variables
+yakogl-mp2: hook
+yakogl-mp2: once=shard-0022-d925b2342ecc9842-1797067748
+Saving Environment to MMC... Writing to redundant MMC(0)... OK
+yakogl-mp2: cleared
+10969040 bytes read in 665 ms (15.7 MiB/s)
+yakogl-mp2: go 0xa0000000
+## Starting application at 0xA0000000 ...
+
+MP2:A EL2
+MP2:A1
+MP2:B console up (USART2, polled)
+mp2-handover: v=1 el=2 sctlr=0x30c50830 m=0 c=0 i=0 x0=0x1 x1=0xf8099c98 x2=0xf8099c98 x3=0xa0000000 pc=0xa0769bbc cntfrq=40000000 mpidr=0x80000000 psci=0x10001
+mp2: system counter at PRE_KERNEL_1: 166952548 ticks
+mp2: OP-TEE watchdog armed by this image (32 s); PSCI SYSTEM_RESET at 600 s of uptime at the latest
+gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xbc000000, timeout 32 s, PET every 1000 ms until 600000 ms of uptime
+sample: build tree=7abb37b12 table=6c5b8a70
+gc_power: gpu at 0x48280000, rcc 0x44200000 at 0x44200000, shm pa 0xa0b7a000
+I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are enabled
+gc_power: optee smc 0xb2000009 0x0 0x0 0x0 -> 0x0 0x8074 0x45 0x4
+gc_power: optee msg > 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000b0b7a00000000000100000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 04000000000000000000000000000000000000000000000000000000010000000a0200000000000000b0b7a00000000000100000000000000100000000000000
+gc_power: optee msg > 00000000000000000000000000000000000000000000000000000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 00000000000000000100000000000000000000000000000004000000020000000101000000000000a8cfe406d4f54a2e9f8da25dc754c09900000000000000000101000000000000000000000000000000000000000000000000008000000000
+gc_power: optee msg > 01000000030000000100000000000000000000000000000000000000010000000300000000000000000000000000000002000000000000000000000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 01000000030000000100000000000000000000000000000004000000010000000300000000000000000000000000000002000000000000000000000000000000
+gc_power: scmi > 004c0400
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+gc_power: scmi < 004c04000000000000000200
+gc_power: scmi > 084c040001000000
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+gc_power: scmi < 084c0400000000000008af2f
+gc_power: scmi > 074c0400010000000008af2f
+gc_power: optee msg > 01000000040000000100000000000000000000000000000000000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 01000000040000000100000000000000000000000000000004000000030000000100000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000c0000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+gc_power: scmi < 074c040000000000
+gc_power: scmi > 084c040001000000
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+gc_power: scmi < 084c0400000000000008af2f
+gc_power: scmi > 00440400
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000040000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000004000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+gc_power: scmi < 004404000000000000000200
+gc_power: scmi > 04440400000000000000000000000000
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 0100000004000000010000000000000000000000000000000400000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000100000000000000001000000000000000600000000000000800000000000000008000000000000000100000000000000
+gc_power: scmi < 0444040000000000
+gc_power: scmi > 0544040000000000
+gc_power: optee msg > 0100000004000000010000000000000000000000000000000000000003000000010000000000000000000000000000000000000000000000000000000000000005000000000000000000000000000000080000000000000001000000000000000600000000000000800000000000000080000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 010000000400000001000000000000000000000000000000040000000300000001000000000000000000000000000000000000000000000000000000000000000500000000000000000000000000000008000000000000000100000000000000060000000000000080000000000000000c000000000000000100000000000000
+gc_power: scmi < 054404000000000000000000
+gc_power: rcc gpucfgr 0x00000006 at entry
+gc_power: rcc gpucfgr 0x00000007 (reset held)
+gc_power: rcc gpucfgr 0x00000006
+gc_power: rcc reset released after 1 reads
+gc_power: gpu idle 0x7fffffff after 1 reads
+gc_power: optee msg > 0200000000000000010000000000000000000000000000000000000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 0200000000000000010000000000000000000000000000000300000000000000
+gc_power: optee msg > 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+gc_power: optee smc 0x32000039 0x0 0xa0b7a000 0x0 -> 0x0 0x0 0x0 0x0
+gc_power: optee msg < 05000000000000000000000000000000000000000000000000000000010000000500000000000000000000000000000000000000000000000100000000000000
+gc_power: powered: level 800000000 (found 800000000), rcc 0x00000006, idle 0x7fffffff after 1 reads
+gc_power: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+gc_power: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+gc_power: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+gc_power: model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 table=1
+gc_power: ahb-reset-release off
+I: identity 0x14010000: GC8000 rev 0x6205 product 0x80003 customer 0x15 eco 0 (built 20200106 16282900)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: gc diag: reset-attempt n=1 004=0x7fffffff 000=0x00070100
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: gc diag: after-reset 3a8=0xdeaddeac 10c=0x01590880
+I: GC8000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0xfa800000+64M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+deqp: slot filter, 11214 bytes
+deqp: case filter 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_always,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_equal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_gequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_greater,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_lequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_less,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_never,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_notequal,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_no_depth,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr_wrap,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_invert,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_keep,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_replace,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_zero,dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_replace_decr'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: carveout: 0xfa800000 (64 MiB) at 0xbbe00000
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+I: gc diag: after-init 3a8=0xdeaddeae 10c=0x015d0880
+I: mmu: MTLB at 0xfa800000, carveout 0xfa800000+65536K identity-mapped in 16 slave tables
+I: irq 215 connected
+gc_irq: spi=183 intid=215 enable=1 cfg=1 target=0x01 self=0x01 prio=0xa0 group=0 pend=0 active=0 gicd_ctlr=0x1 typer=0xfc2c secext=1 gicc_ctlr=0x41 pmr=0xf0 route=ours
+gc_irq: igroupr=0x00000000 (GICD_IGROUPR6) bit23=0 expect=1 mismatch
+I: mmu: on (PTA 0xfa801000 entry 0 -> MTLB 0xfa800000, safe page 0xfa802000)
+I: fe: running the idle loop at 0xfa844000 (WAIT 24414 cycles)
+I: render service up: 30 events, pool 65152 KiB free
+I: osal(gc): ready
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.no_stencil_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_always_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_equal_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_gequal_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_greater_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_lequal_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_less_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_never_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_always'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_always
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_equal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_equal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_gequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_gequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_greater'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_greater
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_lequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_lequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_less'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_less
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_never'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_never
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_notequal'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_depth_notequal
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_no_depth'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_depth_funcs.stencil_notequal_no_depth
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_wrap_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_decr_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_wrap_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_incr_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_invert_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_decr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr_wrap'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_incr_wrap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_invert'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_invert
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_keep'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_keep
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_replace'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_replace
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_zero'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_keep_zero
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_replace_decr'..
+deqp: Pass dEQP-GLES2.functional.fragment_ops.depth_stencil.stencil_ops.decr_replace_decr
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        125/125 (100.0%)
+  Failed:        0/125 (0.0%)
+  Not supported: 0/125 (0.0%)
+  Warnings:      0/125 (0.0%)
+  Waived:        0/125 (0.0%)
+deqp: done: 125 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 125 cases begun, 125 with a result, 0 without
+shaderc: keep high-water 5760 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+deqp: PASS
+yk-record: 594b0201 00000001 00000000 00000000
+board: holding 0 s, then the reset
+mp2: board: run over: PSCI SYSTEM_RESET at 16539 ms
+INFO:    PSCI Power Domain Map:
+INFO:      Domain Node : Level 4, parent_node 4294967295, State ON (0x0)
+INFO:      Domain Node : Level 3, parent_node 0, State ON (0x0)
+INFO:      Domain Node : Level 2, parent_node 1, State ON (0x0)
+INFO:      Domain Node : Level 1, parent_node 2, State ON (0x0)
+INFO:      CPU Node : MPID 0x0, parent_node 3, State ON (0x0)
+INFO:      CPU Node : MPID 0xffffffffffffffff, parent_node 3, State OFF (0x3)
+NOTICE:  CPU: STM32MP257FAK Rev.Y
+NOTICE:  Model: STMicroelectronics STM32MP257F-DK Discovery Board
+NOTICE:  Board: MB1605 Var1.0 Rev.C-01
+NOTICE:  Reset reason: System reset (SYSRST) (0x2074). Warm boot.
+INFO:    PMIC2 version = 0x11
+INFO:    PMIC2 product ID = 0x20
+INFO:    FCONF: Reading TB_FW firmware configuration file from: 0xe011000
+INFO:    FCONF: Reading firmware configuration information for: stm32mp_io
+INFO:    FCONF: Reading firmware configuration information for: stm32mp_fuse
+INFO:    Using SDMMC
+INFO:      Instance 1
+INFO:    Boot used partition fsbl1
+NOTICE:  BL2: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+NOTICE:  BL2: Built : 16:16:36, Oct  3 2025
+INFO:    BL2: Loading image id 26
+INFO:    Loading image id=26 at address 0xe041000
+INFO:    Image id=26 loaded: 0xe041000 - 0xe049650
+INFO:    BL2: Doing platform setup
+INFO:    RAM: LPDDR4 1x32Gbits 1x32bits 1200MHz
+INFO:    Memory size = 0x100000000 (4096 MB)
+INFO:    BL2: Loading image id 1
+INFO:    Loading image id=1 at address 0xe000000
+INFO:    Image id=1 loaded: 0xe000000 - 0xe000326
+INFO:    FCONF: Reading FW_CONFIG firmware configuration file from: 0xe000000
+INFO:    FCONF: Reading firmware configuration information for: dyn_cfg
+INFO:    FCONF: Reading firmware configuration information for: risaf_config
+INFO:    RISAF2: No configuration in DT, use default
+INFO:    BL31 max size = 0x17000 (94208B)
+INFO:    BL2: Loading image id 3
+INFO:    Loading image id=3 at address 0xe000000
+INFO:    Image id=3 loaded: 0xe000000 - 0xe0169f8
+INFO:    BL2: Loading image id 19
+INFO:    Loading image id=19 at address 0x81fc0000
+INFO:    Image id=19 loaded: 0x81fc0000 - 0x81fc39a4
+INFO:    BL2: Loading image id 4
+INFO:    Loading image id=4 at address 0x82000000
+INFO:    Image id=4 loaded: 0x82000000 - 0x8200001c
+INFO:    OPTEE ep=0x82000000
+INFO:    OPTEE header info:
+INFO:          magic=0x4554504f
+INFO:          version=0x2
+INFO:          arch=0x1
+INFO:          flags=0x0
+INFO:          nb_images=0x1
+INFO:    BL2: Loading image id 8
+INFO:    Loading image id=8 at address 0x82000000
+INFO:    Image id=8 loaded: 0x82000000 - 0x820fe7b8
+INFO:    BL2: Loading image id 2
+INFO:    Loading image id=2 at address 0x84400000
+INFO:    Image id=2 loaded: 0x84400000 - 0x8441d498
+INFO:    BL2: Loading image id 5
+INFO:    Loading image id=5 at address 0x84000000
+INFO:    Image id=5 loaded: 0x84000000 - 0x841c5b80
+NOTICE:  BL2: Booting BL31
+INFO:    Entry point address = 0xe000000
+INFO:    SPSR = 0x3cd
+INFO:    ARM GICv2 driver initialized
+NOTICE:  BL31: v2.10-stm32mp2-r2.0(debug):lts-v2.10.24-dirty(a07367a1)
+NOTICE:  BL31: Built : 16:16:36, Oct  3 2025
+INFO:    BL31: Initializing runtime services
+INFO:    BL31: Initializing BL32
+I/TC: Early console on UART#2
+I/TC: 
+I/TC: Embedded DTB found
+I/TC: OP-TEE version: 4.0.0-dev (gcc version 13.4.0 (GCC)) #1 Fri Oct 20 18:29:31 UTC 2023 aarch64
+I/TC: WARNING: This OP-TEE configuration might be insecure!
+I/TC: WARNING: Please check https://optee.readthedocs.io/en/latest/architecture/porting_guidelines.html
+I/TC: Primary CPU initializing
+I/TC: WARNING: All debug access are allowed
+I/TC: Override the OTP 124: 0 to 0x18db6
+I/TC: WARNING: Embeds insecure stm32mp_provisioning driver
+I/TC: PMIC STPMIC REFID:2.@ V1.1
+I/TC: Platform stm32mp2: flavor PLATFORM_FLAVOR - DT <board-host>.dts
+I/TC: OP-TEE ST profile: secure_and_system_services
+[    0.000000] SCP-firmware 2.13.0-intree-optee-os-4.0.0-dev
+[    0.000000] 
+[    0.000000] [FWK] Module initialization complete!
+I/TC: Primary CPU switching to normal world boot
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x84000000
+INFO:    SPSR = 0x3c9
+I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are enabled
+
+
+U-Boot 2023.10-stm32mp-r3.1 (Oct 02 2023 - 14:39:59 +0000)
+
+CPU: STM32MP257FAK Rev.Y
+Model: STMicroelectronics STM32MP257F-DK Discovery Board
+Board: stm32mp2 (st,<board-host>)
+Board: MB1605 Var1.0 Rev.C-01
+DRAM:  4 GiB
+optee optee: OP-TEE: revision 4.0 (2a5b1d12)
+I/TC: Reserved shared memory is disabled
+I/TC: Dynamic shared memory is enabled
+I/TC: Normal World virtualization support is disabled
+I/TC: Asynchronous notifications are enabled
+Core:  420 devices, 42 uclasses, devicetree: board
+WDT:   Started watchdog with servicing every 1000ms (32s timeout)
+NAND:  0 MiB
+MMC:   STM32 SD/MMC: 0, STM32 SD/MMC: 1
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+Net:   eth0: eth1@482c0000
+\x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8No EFI system partition
+No EFI system partition
+Failed to persist EFI variables
+yakogl-mp2: hook
+Hit any key to stop autoboot:  1 \x08\x08\x08 0 
+Boot over mmc0!
+switch to partitions #0, OK
+mmc0 is current device
+Scanning mmc 0:8...
+Found /mmc0_extlinux/extlinux.conf
+Retrieving file: /mmc0_extlinux/extlinux.conf
+Retrieving file: /splash_landscape.bmp
+1:	OpenSTLinux
+Enter choice: 1:	OpenSTLinux
+Retrieving file: /Image.gz
+Retrieving file: /st-image-resize-initrd
+append: root=PARTUUID=e91c4e10-16e6-4c0e-bd0e-77becf4a3582 rootwait rw   earlycon console=ttySTM0,115200
+Retrieving file: /<board-host>.dtb
+   Uncompressing Kernel Image
+## Flattened Device Tree blob at 90000000
+   Booting using the fdt blob at 0x90000000
+Working FDT set to 90000000
+   Loading Ramdisk to 8f7c0000, end 8ffff41a ... OK
+   Loading Device Tree to 000000008f79f000, end 000000008f7bf24e ... OK
+Working FDT set to 8f79f000
+
+Starting kernel ...
+[... left out of this log: ST's Linux kernel and systemd boot, 63671 bytes of the capture (nothing of ours), from the line after the one above to the login banner below ...]
+ST OpenSTLinux - Weston - (A Yocto Project Based Distro) 5.0.17-openstlinux-6.6-yocto-scarthgap-mpu-v26.06.10 <board-hostname> ttySTM0
+
+<board-hostname> login:
