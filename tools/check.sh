@@ -848,6 +848,10 @@ if [ -n "$CHANGED_BASE" ]; then
   fi
   [ -n "${YAKOGL_CHECK_READS-}" ] && [ "$LOCAL" -eq 0 ] && reads_plan
 fi
+# The record chose this run's rows, above. A check.sh that a row starts (a
+# self-test, on a tree and a change of its own) reads one only when its row
+# gives it one.
+unset YAKOGL_CHECK_READS YAKOGL_CHECK_READS_SCRIPT
 ROW_SCOPES=all
 ROW_TESTS=
 scope() { ROW_SCOPES="$*"; }
