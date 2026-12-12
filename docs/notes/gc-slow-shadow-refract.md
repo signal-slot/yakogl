@@ -220,7 +220,7 @@ and a reset.
 | CPU depth resolve, 5.76 M uncached byte loads and 1.92 M uncached 4-byte stores | **about 350 to 1000 ms** | **the same** | the PowerVR's loop: 1 aligned load per texel (`pvr-depth-sample.md`). This loop has 3 loads per texel: the same cost if the in-order A53 overlaps the three loads of a texel, close to 3 times that if it serialises them. Estimate; not measured on the i.MX8MP |
 | cache maintenance of the two ranges | 2 to 25 ms | the same | about 241,000 64-byte lines a frame (`ds_cache.rs:598`, `texture.rs:732`; `sys_cache_data_invd_range` / `_flush_range`, `gc_render.c:461-469`), pure cost on a non-cacheable mapping. Estimate |
 | CPU waits outside the swap | 10 to 15 ms | 15 to 40 ms | the GPU work they cover, plus the 1 ms poll |
-| present (window copy plus latch) | 13 to 17 ms | the same | `imx8mp-frame-floor.md`, "Step 3 result": 12.3 to 12.9 ms of copy, plus the latch at one buffer |
+| present (window copy plus latch) | 13 to 17 ms | the same | the cause is the CPU copy of the 800x600 window into a screen buffer inside the swap, in series with the GPU (`imx8mp-frame-floor.md`, "Step 3: the frame-breakdown record" for the method), plus the latch at one buffer. The range is an estimate; this note holds no board reading of it |
 | GL calls outside the resolve | under 1 ms | under 1 ms | host 0.01 to 0.02 ms a frame outside `GlTextures`, even at 10 to 50 times |
 | GPU, overlapped except where waited for | (10 to 25 ms, inside the wait above) | (15 to 40 ms) | the kicks above |
 | **sum** | **about 380 to 1060 ms** | **about 400 to 1100 ms** | |
