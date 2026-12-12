@@ -29,3 +29,16 @@ scope: samples
 row: zephyr  rpi_5 gl_test image, -Werror on our C files
 run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
 scope: v3d v3d71 gltest drivers samples
+
+# gl_test for the Forlinx OK3572-C (RK3572, Mali-G310; boards/ok3572_c.conf,
+# read-back only, no display), built with -DYAKOGL_WERROR=ON as the other
+# boards' gl_test images are: the GL core, the in-process compiler, the Mali
+# back end and the OSAL over the board's half
+# (driver/zephyr/lib/board/ok3572_c/ok3572_c_mali.c). The image's build makes
+# the CSF firmware header from the pinned file (MALI_CSFFW or the dependency
+# layout's; driver/zephyr/lib/board/CMakeLists.txt) and stops, naming it,
+# when there is none. Built, not run on the board.
+row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
+run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
+scope: mali gltest drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
