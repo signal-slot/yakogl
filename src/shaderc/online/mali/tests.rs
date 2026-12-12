@@ -12075,7 +12075,7 @@ impl Refused {
 /// (`backend::release`), and the caller holds `store::test_lock` from
 /// before this call until then: a test that wants the region at rest takes
 /// that lock (store.rs `femtovgs_thirty_programs_fit_when_each_lifetime_has_its_end`).
-/// [`linked`] does both; src/shaderc/online/backend.rs's Mali tests hold
+/// [`linked`] does both; src/shaderc/online/backend_tests.rs's Mali tests hold
 /// the lock for the whole test.
 pub(crate) fn link_records(vs: &str, fs: &str) -> Result<[crate::shaderc::ShcShader; 3], Refused> {
     use crate::shaderc::online::backend::{release, retain, SHC_ONLINE};
