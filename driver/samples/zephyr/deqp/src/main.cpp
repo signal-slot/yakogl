@@ -188,6 +188,37 @@ static const char *case_argument(void)
 #endif
 
 /*
+ * The case filter's one console line. Whole by default ("deqp: case filter
+ * '<patterns>'", which tools/cts/deqp-uart-tally.py reads as the run's scope).
+ * With CONFIG_DEQP_CASE_ECHO_SHORT a line of fixed size instead: the pattern
+ * count, the length, the FNV-1a 32-bit hash of the filter's bytes and its
+ * first pattern cut to 96 bytes. The NanoPC-T6's rows carry filters of tens
+ * of kilobytes, which its console adapter does not carry
+ * (docs/notes/mali-t6-runner.md); the row's table names the whole list. The
+ * short line does not match the whole line's form, so no reader takes a cut
+ * filter for the scope.
+ */
+static void echo_case_filter(const char *filter)
+{
+#ifdef CONFIG_DEQP_CASE_ECHO_SHORT
+    uint32_t hash = 0x811c9dc5u;
+    unsigned patterns = *filter ? 1 : 0;
+    size_t first = strcspn(filter, ",");
+    size_t n = 0;
+
+    for (const char *p = filter; *p; p++, n++) {
+        hash = (hash ^ (uint8_t)*p) * 0x01000193u;
+        if (*p == ',')
+            patterns++;
+    }
+    printk("deqp: case filter: %u pattern(s), %u bytes, fnv1a32 0x%08x, first '%.*s'%s\n", patterns,
+           (unsigned)n, hash, (int)MIN(first, (size_t)96), filter, first > 96 ? "..." : "");
+#else
+    printk("deqp: case filter '%s'\n", filter);
+#endif
+}
+
+/*
  * The four-draw-target probe (docs/notes/mrt4-v3d-pvr.md section 3, cases:
  * docs/notes/mrt4-deqp-cases.md): the library's test-knob setters, defined
  * with CONFIG_YAKOGL_TEST_KNOBS (DEQP_TEST_KNOBS selects it). Both symbols
@@ -234,9 +265,9 @@ extern "C" int main(void)
 
     qpRedirectOut(nullptr, deqp_fatal_redirect);
 #if defined(CONFIG_GC_COMMON_RESULT_SNVS) || defined(CONFIG_DEQP_CASE_SLOT)
-    printk("deqp: case filter '%s'\n", argv[1] + sizeof("--deqp-case=") - 1);
+    echo_case_filter(argv[1] + sizeof("--deqp-case=") - 1);
 #else
-    printk("deqp: case filter '%s'\n", CONFIG_DEQP_CASE);
+    echo_case_filter(CONFIG_DEQP_CASE);
 #endif
 #ifdef CONFIG_YAKOGL_GPU_POWERVR
     /* the A/B switches: -1 leaves the library's default, and says so */

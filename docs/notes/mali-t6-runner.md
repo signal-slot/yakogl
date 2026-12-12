@@ -238,3 +238,66 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
   (rc 5) nobody can cut the power from the farm.
 - Each built image directory is about 490 MB; keep only `zephyr/zephyr.bin`
   of a finished one (76 images are 37 GB otherwise).
+
+## Console output: paced and short (#11686, #11874)
+
+A row's console is what the runner judges and the slice keeps, so what the
+image prints has to fit what the console adapter carries. The adapter (an
+ESP32-C3 bridging the debug UART to the tailnet) does not drop bytes here and
+there: on long output at the UART's full rate its link goes silent for good,
+and only a new connection gets bytes again. A row that printed 100 kB or more
+at 1500000 baud lost its end. The rows that could not be captured at all were
+the ones that print most per case, not the ones that run longest.
+
+What the image does about it:
+
+- **The pace** (`driver/zephyr/lib/board/nanopc_t6`,
+  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS`, default 5000 bytes/s after a burst of
+  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST`, 512 bytes; 0 turns it off). Every
+  character of printk and of stdout (dEQP's `Test case` lines) goes through a
+  leaky bucket in arch timer cycles before the console driver. It is a busy
+  wait, so it holds in ISRs too. The image prints `t6: console paced: ...`
+  once at boot.
+- **The case filter** is one short line (`CONFIG_DEQP_CASE_ECHO_SHORT=y` in
+  the deqp sample's `boards/nanopc_t6.conf`): `deqp: case filter: <k>
+  pattern(s), <n> bytes, fnv1a32 0x<hash>, first '<pattern>'`. The row's line
+  of `tools/cts/mali-gles2-tree.txt` is the whole list; the hash is FNV-1a 32
+  over its bytes. This form does not match `deqp: case filter '...'`, so
+  `deqp-uart-tally.py` takes no scope from it (the slice's scope is
+  `slice.txt`'s). Other boards still print the whole filter.
+- **The per-draw lines are gone by default.** The cube-map atlas dump
+  (`cube-bind` / `cube(draw)`, `src/gl/draw.rs`) printed a line for every
+  draw that sampled a cube map. It is now a debug switch,
+  `gl_debug_set_cube_dump(1)`. The Mali back end's `mali: blend shader of
+  <Key> built` line (`src/mali/backend.rs`), about 300 bytes for each case of
+  a blend row, is printed once and later builds are counted in the close
+  record's `log:` line. The `yakogl-refusal:` lines stay. There is one per
+  refused compile or link, and the cause map reads them.
+
+The `deqp: <Status> <case>` result lines, the `deqp: done:` line and the
+end markers are unchanged.
+
+### Why 5000 bytes/s
+
+Measured on 2026-12-12 from Armbian on the same board: numbered 100-byte lines
+written to `/dev/ttyS2` at a set rate, read over the adapter's raw TCP port in
+one connection, then counted. Each run was 100 kB, and each rate was tried
+three times:
+
+| Rate | Runs that arrived whole | Where the others stopped |
+| --- | --- | --- |
+| full (1500000 baud) | none | within the first 2 kB |
+| 20000 bytes/s, 2 kB bursts | none | 8 to 16 kB |
+| 10000 bytes/s (2 extra runs) | none | about 36 kB |
+| 5000 bytes/s, line by line | all | - |
+| 5000 bytes/s, 2 kB bursts | two | 45 kB |
+| 2000 bytes/s | two | 11 kB |
+
+Over about 10000 bytes/s the link stalls within the first tens of
+kilobytes. Around 5000 bytes/s, 100 kB usually gets through. Going slower
+does not help any further. Longer runs show that the pace makes a stall
+rare but does not prevent it: at 5000 bytes/s one 200 kB run stopped after
+66 kB, and at 3000 bytes/s one 120 kB run stopped after 92 kB. So the pace
+and the shorter output make a stall unlikely within a row, and the capture
+still has to reopen a silent link (`t6-uart-rfc2217.py` does, in the
+runner's console session).

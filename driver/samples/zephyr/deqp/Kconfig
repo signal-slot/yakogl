@@ -108,6 +108,20 @@ config DEQP_STAMP_EVERY
 	range 1 100000
 	default 50
 
+config DEQP_CASE_ECHO_SHORT
+	bool "Echo the case filter as one short line (count, length, hash, first pattern)"
+	default n
+	help
+	  The image names its case filter once at start. n (the default)
+	  prints it whole, "deqp: case filter '<patterns>'", the line
+	  tools/cts/deqp-uart-tally.py takes the run's scope from. y prints
+	  "deqp: case filter: <k> pattern(s), <n> bytes, fnv1a32 0x<hash>,
+	  first '<pattern>'" instead (the first pattern cut to 96 bytes): for
+	  a board whose rows carry filters of kilobytes over a console that
+	  does not carry them (the NanoPC-T6, docs/notes/mali-t6-runner.md).
+	  The hash is FNV-1a 32 over the filter's bytes, so a reader can
+	  check the line against the row of its tree table.
+
 config DEQP_PVR_NATIVE_CUBE
 	int "PowerVR: the native cube (pvr_native_cube): -1 the library's default, 0 off, 1 on"
 	depends on YAKOGL_GPU_POWERVR

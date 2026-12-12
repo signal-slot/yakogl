@@ -947,6 +947,24 @@ fn attrib_dump_enabled() -> bool {
     unsafe { gl_debug_attrib_dump != 0 }
 }
 
+/// Debug: the cube-map atlas dump ([`dump_cube_atlas`]): a `cube-bind` line
+/// for every draw that samples a cube map, and the per-face means. Off by
+/// default: it is a bring-up probe, and on a serial console one line per
+/// draw was what a dEQP texture row printed most (the NanoPC-T6's
+/// `texture.size.cube` rows, docs/notes/mali-t6-runner.md).
+#[no_mangle]
+pub static mut gl_debug_cube_dump: i32 = 0;
+
+#[no_mangle]
+pub unsafe extern "C" fn gl_debug_set_cube_dump(on: i32) {
+    gl_debug_cube_dump = on;
+}
+
+fn cube_dump_enabled() -> bool {
+    // SAFETY: single-threaded by contract; a plain read of an int.
+    unsafe { gl_debug_cube_dump != 0 }
+}
+
 extern "C" {
     /// The C library's snprintf: the C printed this dump's floats with `%g`,
     /// which core::fmt has no equivalent of (the PowerVR backend's own
@@ -4244,7 +4262,7 @@ fn dump_cube_atlas(c: &mut GlContext, ti: usize, unit: u8, when: &str) {
 /// have completed -- the only place a read of GPU-written storage means what
 /// it appears to mean.
 pub fn debug_dump_cubes() {
-    if !log_enabled() || cubes().frames >= 3 {
+    if !cube_dump_enabled() || !log_enabled() || cubes().frames >= 3 {
         return;
     }
     let Some(c) = context::current() else { return };
@@ -5360,8 +5378,9 @@ fn build_common(
     /* Not gated on the per-draw dump: that one is switched off after the
      * second frame, and a Quick 3D scene samples its prefiltered probe long
      * after. Three lines-per-level dumps of at most four cube maps is
-     * nothing next to a frame's worth of draw dumps. */
-    if log_enabled() {
+     * nothing next to a frame's worth of draw dumps. Opt-in
+     * (`gl_debug_set_cube_dump`): the binding line is one per draw. */
+    if cube_dump_enabled() && log_enabled() {
         for &(ti, unit) in &cube_bindings[..num_cube_bindings] {
             dump_cube_atlas(c, ti, unit, "draw");
         }
@@ -6241,6 +6260,7 @@ pub(crate) fn reset_for_tests(also_programs: bool) {
         core::ptr::write_bytes(CUBES.as_ptr(), 0, 1); /* valid when all-zero: nothing seen */
         *PENDING.get() = [PendingClear::NONE; MAX_CONTEXTS];
         gl_debug_attrib_dump = 0;
+        gl_debug_cube_dump = 0;
     }
 }
 
@@ -13677,6 +13697,13 @@ mod tests {
         // SAFETY: plain GL call.
         unsafe { glGenerateMipmap(GL_TEXTURE_CUBE_MAP) };
         gl.logs();
+        /* off by default: a draw that samples the cube map logs nothing */
+        draw_strip(&gl);
+        assert!(!gl.logs().iter().any(|l| l.contains("cube")), "the dump is opt-in");
+        super::debug_dump_cubes();
+        assert!(!gl.logs().iter().any(|l| l.contains("cube")), "the swap's dump too");
+        // SAFETY: the library's debug switch; tests are serialised.
+        unsafe { super::gl_debug_set_cube_dump(1) };
         draw_strip(&gl);
         let logs = gl.logs();
         let gpu = gl.ctx().objs().textures[cube as usize].mem.gpu;

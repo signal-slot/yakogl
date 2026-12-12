@@ -91,6 +91,8 @@
  *     (CONFIG_YAKOGL_BOARD) t6_watchdog_feed() is board_watchdog_feed(), and
  *     the timer asks the layer's board_wdog_alive() as every board's feeder
  *     does: one "still making progress" for the sample and the OSAL's waits.
+ *   POST_KERNEL 1: with CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS, the console's
+ *     output is paced (t6_console_pace, below).
  *
  * The marker (t6_marker, printed at boot) is what
  * driver/tools/kexec-zephyr/nanopc-t6.sh requires in an image before it
@@ -102,6 +104,8 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/printk-hooks.h>
+#include <zephyr/sys/libc-hooks.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/kernel/mm.h>
 #include <zephyr/linker/section_tags.h>
@@ -422,6 +426,64 @@ static int t6_board_pins(void)
 	return 0;
 }
 SYS_INIT(t6_board_pins, PRE_KERNEL_2, 0);
+
+/*
+ * The console pace (CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS; docs/notes/
+ * mali-t6-runner.md, "Console output"). The adapter that carries uart2 to
+ * the runner stalls for good on long output at the UART's full rate, and a
+ * dEQP row prints a hundred kilobytes and more. Every character of printk
+ * and of stdout goes through here on its way to the console driver's
+ * output (uart_console.c installs one function for both): a leaky bucket in
+ * arch timer cycles. s_pace_free is the cycle at which every byte so far
+ * has had its time; it never lags `now` by more than the burst, and a byte
+ * that finds it ahead of `now` waits for it. A busy wait, not a sleep:
+ * printk runs in ISRs (the feeder's lines) and with interrupts locked. A
+ * race between an ISR and a thread only moves one byte's slot.
+ * Installed at POST_KERNEL, after the system clock's init: the boot lines
+ * before it are few and go out at the UART's rate.
+ */
+#if CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS > 0
+static printk_hook_fn_t s_console_out;
+static uint64_t s_pace_free;
+static uint64_t s_pace_per_byte;
+static uint64_t s_pace_burst;
+
+static int t6_paced_out(int c)
+{
+	uint64_t now = k_cycle_get_64();
+
+	if (now > s_pace_burst && s_pace_free < now - s_pace_burst) {
+		s_pace_free = now - s_pace_burst;
+	}
+	s_pace_free += s_pace_per_byte;
+	while (k_cycle_get_64() < s_pace_free) {
+	}
+	return s_console_out(c);
+}
+
+static int t6_console_pace(void)
+{
+	uint64_t hz = sys_clock_hw_cycles_per_sec();
+
+	s_console_out = __printk_get_hook();
+	if (s_console_out == NULL || hz == 0) {
+		printk("t6: console pace not installed (hook %p, %llu Hz)\n", (void *)s_console_out,
+		       (unsigned long long)hz);
+		return 0;
+	}
+	s_pace_per_byte = hz / CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS;
+	s_pace_burst = s_pace_per_byte * CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST;
+	s_pace_free = k_cycle_get_64();
+	__printk_hook_install(t6_paced_out);
+#ifdef CONFIG_STDOUT_CONSOLE
+	__stdout_hook_install(t6_paced_out);
+#endif
+	printk("t6: console paced: %u bytes/s after a burst of %u bytes\n",
+	       CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS, CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST);
+	return 0;
+}
+SYS_INIT(t6_console_pace, POST_KERNEL, 1);
+#endif
 
 #ifdef CONFIG_YAKOGL_NANOPC_T6_WDT_PROOF
 static void proof_backstop(struct k_timer *t)
