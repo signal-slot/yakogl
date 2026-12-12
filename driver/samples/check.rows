@@ -121,3 +121,35 @@ row: zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), bo
 run: zephyr_direct_images
 scope: pvr vivante drivers samples tools
 needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+# gl_test on the Mali (the GL core, the online compiler, the Mali backend,
+# the OSAL over our own kernel side). The image embeds the Mali's CSF
+# firmware, which is never committed: the board's mali_csffw.bin
+# (`$MALI_CSFFW`: the variable, or the dependency layout's place for it).
+# Without the file and without a header already made from it the row is a
+# gap naming the file.
+row: zephyr  nanopc_t6 gl_test image (Mali), -Werror on our C files, fits the kexec window
+run: zephyr_nanopc_t6_mali_image $MALI_CSFFW gl_test nanopc_t6-gl_test
+scope: mali gltest drivers samples
+needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
+  the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+
+# gl_test on the Verdin iMX95's Mali-G310 (read-back, no display): the
+# same firmware, the same gap.
+row: zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files
+run: zephyr_verdin_imx95_gltest_image $MALI_CSFFW
+scope: mali gltest drivers samples
+needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
+  the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+
+# glmark2-es2 on the Verdin iMX95's Mali-G310 (driver/samples/zephyr/
+# glmark2, boards/verdin_imx95_mimx9596_a55.conf): built only. It needs
+# the same firmware and a glmark2 checkout (GLMARK2_SRC); without either
+# the row is a gap naming it (one gap at a time: the glmark2 tree wins).
+row: zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files
+run: zephyr_verdin_imx95_glmark2_image $MALI_CSFFW
+scope: mali drivers samples
+needs: $GLMARK2_SRC/src/default-benchmarks.h
+  no glmark2 checkout at GLMARK2_SRC='$GLMARK2_SRC' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)
+needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
+  the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW

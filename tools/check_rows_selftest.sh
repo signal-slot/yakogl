@@ -221,10 +221,10 @@ EOF2
 : > "$blk/t/y/gen.sh"
 git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
-want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
-row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}${us}${us}3${us}${us}t/x/check.sh${us}two words${us}--flag
-row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check
-zephyr${us}t/y/check.rows${us}zephyr  y image, -Werror on our C files${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}zephyr_werror_image${us}some_board${us}t/y${us}y-image${us}-DCONFIG_Y=y"
+want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
+row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}${us}${us}3${us}${us}${us}t/x/check.sh${us}two words${us}--flag
+row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check
+zephyr${us}t/y/check.rows${us}zephyr  y image, -Werror on our C files${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}zephyr_werror_image${us}some_board${us}t/y${us}y-image${us}-DCONFIG_Y=y"
 got=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them, a zephyr-kind row marked zephyr (check.sh's ZEPHYR_WS branch)"
@@ -240,8 +240,8 @@ mkdir -p "$tmp/forr/t" && printf '%s\n' 'scope: one' '' 'row: gen     the table'
   'for-readers: table' '' 'row: check   a reader' 'run: env TABLE=@tree/build/table true' 'uses: r:table' 'quick: no' \
   > "$tmp/forr/t/check.rows" && git -C "$tmp/forr" init -q && git -C "$tmp/forr" add t || exit 1
 got=$(cd "$tmp/forr" && python3 -I "$tool" --blocks 2> "$tmp/err")
-[ "$got" = "for:table${us}t/check.rows${us}gen     the table${us}one${us}w:other w:table${us}${us}${us}${us}${us}${us}${us}${us}true${us}--make
-row${us}t/check.rows${us}check   a reader${us}one${us}r:table${us}${us}${us}${us}${us}no${us}${us}${us}env${us}TABLE=$(cd "$tmp/forr" && pwd -P)/build/table${us}true" ] &&
+[ "$got" = "for:table${us}t/check.rows${us}gen     the table${us}one${us}w:other w:table${us}${us}${us}${us}${us}${us}${us}${us}${us}true${us}--make
+row${us}t/check.rows${us}check   a reader${us}one${us}r:table${us}${us}${us}${us}${us}no${us}${us}${us}${us}env${us}TABLE=$(cd "$tmp/forr" && pwd -P)/build/table${us}true" ] &&
   ok "--blocks: a row made for the readers of a lane is marked for:<lane>; quick: no in a check.rows file; @tree/ is the checkout's path" ||
   { bad "a for-readers row, quick and @tree/: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
 # suite blocks: one line each, before the rows, in the order of the blocks;
@@ -254,7 +254,7 @@ mkdir -p "$tmp/suite/t" && printf '%s\n' '[features]' 'host-test = []' 'gpu-powe
 got=$(cd "$tmp/suite" && python3 -I "$tool" --blocks 2> "$tmp/err")
 [ "$got" = "suite${us}t/check.rows${us}host-test,gpu-vivante${us}
 suite${us}t/check.rows${us}host-test,gpu-powervr,shaderc-online${us}local
-row${us}t/check.rows${us}check   a row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}true" ] &&
+row${us}t/check.rows${us}check   a row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}true" ] &&
   ok "--blocks: the suite blocks first, in their order, with the scopes of also:" ||
   { bad "suite blocks: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
 suite_refused() {
@@ -277,13 +277,23 @@ suite_refused "a suite with a row's key" 'suite: host-test,gpu-powervr\nrun: tru
 mkdir -p "$tmp/tst/t" && printf '%s\n' 'scope: one' '' 'row: test    a corpus' 'run: true' 'tests: a_corpus b_corpus' \
   > "$tmp/tst/t/check.rows" && git -C "$tmp/tst" init -q && git -C "$tmp/tst" add t || exit 1
 got=$(cd "$tmp/tst" && python3 -I "$tool" --blocks 2> "$tmp/err")
-[ "$got" = "row${us}t/check.rows${us}test    a corpus${us}one${us}${us}${us}${us}${us}${us}${us}${us}a_corpus b_corpus${us}true" ] &&
+[ "$got" = "row${us}t/check.rows${us}test    a corpus${us}one${us}${us}${us}${us}${us}${us}${us}${us}a_corpus b_corpus${us}${us}true" ] &&
   ok "--blocks: tests: is the row's test targets" || { bad "tests: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
+# `plan-if:` is the row's thirteenth field; `needs:` given twice is two
+# files and two texts, each pair in its place (the record separator
+# between them), and an alternative (a|b) stays in its word
+rs=$'\x1e'
+mkdir -p "$tmp/pif/t" && printf '%s\n' 'scope: one' '' 'row: run     a row of some hosts' 'run: true' 'plan-if: test -d some/tree' \
+  'needs: a/first how the first is made' 'needs: $SOME/b|c/d how the second is made' \
+  > "$tmp/pif/t/check.rows" && git -C "$tmp/pif" init -q && git -C "$tmp/pif" add t || exit 1
+got=$(cd "$tmp/pif" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "row${us}t/check.rows${us}run     a row of some hosts${us}one${us}${us}${us}a/first${rs}\$SOME/b|c/d${us}how the first is made${rs}how the second is made${us}${us}${us}${us}${us}test -d some/tree${us}true" ] &&
+  ok "--blocks: plan-if: and a second needs:" || { bad "plan-if and needs: $(tr "$us$rs" '|^' <<<"$got")"; cat "$tmp/err"; }
 # `kind: none`: the label is the whole `row:` line, without a kind
 mkdir -p "$tmp/nokind/t" && printf 'row: t fmt --check\nkind: none\nrun: true --check\nscope: all local\n' > "$tmp/nokind/t/check.rows" &&
   git -C "$tmp/nokind" init -q && git -C "$tmp/nokind" add t || exit 1
 got=$(cd "$tmp/nokind" && python3 -I "$tool" --blocks 2> "$tmp/err")
-[ "$got" = "row${us}t/check.rows${us}t fmt --check${us}all local${us}${us}${us}${us}${us}${us}${us}${us}${us}true${us}--check" ] &&
+[ "$got" = "row${us}t/check.rows${us}t fmt --check${us}all local${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}true${us}--check" ] &&
   ok "--blocks: with 'kind: none' a label has no kind" || { bad "a row with 'kind: none': $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
 got=$(cd "$blk" && python3 -I "$tool" --scopes t/x/check.sh t/y/gen.sh t/tool.py 2> "$tmp/err")
 [ "$got" = "t/x/check.sh one
@@ -438,12 +448,12 @@ hdr_write "$hdr/t/y/b.py" '#!/usr/bin/env python3\nGR: row: gen     b == its tab
 hdr_write "$hdr/t/y/c.sh" '#!/bin/sh\nGR:row: tools   no blank after the prefix, still a line\nGR:run: t/y/c.sh\n#\n#   # gate-row: row: tools   not at the start of the line, no row\n'
 hdr_write "$hdr/t/y/d.sh" '#!/bin/sh\nGR: row: gen     d, a gap unless its probe passes, not in --quick\nGR: run: t/y/d.sh\nGR: gap-unless: t/y/d.sh --probe\nGR: quick: no\n'
 git -C "$hdr" init -q && git -C "$hdr" add t || exit 1
-want="row${us}t/a.sh${us}tools   a self-test${us}one${us}w:lane${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
-row${us}t/a.sh${us}tools   a second row${us}one two${us}${us}${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}--check
-row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}true
-row${us}t/y/b.py${us}gen     b == its table${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/y/b.py${us}--check
-row${us}t/y/c.sh${us}tools   no blank after the prefix, still a line${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}t/y/c.sh
-row${us}t/y/d.sh${us}gen     d, a gap unless its probe passes, not in --quick${us}two${us}${us}${us}${us}${us}t/y/d.sh --probe${us}no${us}${us}${us}t/y/d.sh"
+want="row${us}t/a.sh${us}tools   a self-test${us}one${us}w:lane${us}${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
+row${us}t/a.sh${us}tools   a second row${us}one two${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}--check
+row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}true
+row${us}t/y/b.py${us}gen     b == its table${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/y/b.py${us}--check
+row${us}t/y/c.sh${us}tools   no blank after the prefix, still a line${us}two${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}t/y/c.sh
+row${us}t/y/d.sh${us}gen     d, a gap unless its probe passes, not in --quick${us}two${us}${us}${us}${us}${us}t/y/d.sh --probe${us}no${us}${us}${us}${us}t/y/d.sh"
 got=$(cd "$hdr" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows of the scripts' headers, read as check.rows blocks, the script's claim as the default scope"
@@ -517,6 +527,8 @@ header_refused "a header: a rows-from command that does not run the script" \
   'GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/a.sh --list\n' 't/r.sh:3: the rows-from command does not run t/r.sh'
 header_refused "a header: a rows-from word with a blank" \
   "GR: row: tools   r {}\nGR: run: t/r.sh {}\nGR: rows-from: t/r.sh 'a b'\n" 't/r.sh:3: a rows-from command is words without blanks or quotes'
+block_refused "plan-if with quotes" 'row: run     z\nrun: true\nplan-if: sh -c "true"\n' \
+  "t/z/check.rows:3: a plan-if command is words without blanks or quotes"
 block_refused "rows-from in a check.rows file" 'row: tools   z {}\nrun: true {}\nrows-from: true\n' \
   "t/z/check.rows:3: 'rows-from:' is a key of a script's header row"
 # rows-from: a row for each word the command prints, the word in the label
@@ -536,8 +548,8 @@ echo 'b c'
 [ ! -e t/twice ] || echo a
 EOF
 git -C "$rf" init -q && git -C "$rf" add t || exit 1
-rf_row() { printf 'row%st/g.sh%s%s%sone%sw:lane%s%s%s%s%s%s%s%s%s' "$us" "$us" "$1" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$2"; }
-want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}true
+rf_row() { printf 'row%st/g.sh%s%s%sone%sw:lane%s%s%s%s%s%s%s%s%s%s' "$us" "$us" "$1" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$2"; }
+want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}true
 $(rf_row 'tools   g check a' "no_board_env${us}sh${us}t/g.sh${us}--check${us}a")
 $(rf_row 'tools   g check b' "no_board_env${us}sh${us}t/g.sh${us}--check${us}b")
 $(rf_row 'tools   g check c' "no_board_env${us}sh${us}t/g.sh${us}--check${us}c")"
@@ -545,7 +557,7 @@ got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err")
 [ "$got" = "$want" ] && ok "rows-from: a row for each word the command prints, with the block's keys" ||
   { bad "rows-from: the rows of the words"; diff <(echo "$want") <(echo "$got") | tr "$us" '|'; cat "$tmp/err"; }
 touch "$rf/t/fail"
-want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}true
+want="row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}true
 $(rf_row 'tools   g.sh --list' "sh${us}t/g.sh${us}--list")"
 got=$(cd "$rf" && python3 -I "$tool" --blocks 2> "$tmp/err")
 [ "$got" = "$want" ] && ok "rows-from: a command that fails is one row that runs it" ||
@@ -639,6 +651,37 @@ else
     grep -qxF "$want_skip" <<<"$changed" && ok "it skips tests/$ot.rs's row of another GPU" ||
       bad "a change of tests/$first.rs does not skip: $want_skip"
   fi
+fi
+
+# needs_missing and row_paths (tools/check.sh): the gap of a row whose
+# needed file is missing. One file; several, each needed (a,b); one of
+# several (a|b), the gap naming the first; two needs with their own texts,
+# the first missing one the gap; `$NAME` the gate's path of that name.
+needs_fns=$(sed -n '/^needs_missing() {$/,/^}$/p; /^row_paths() {$/,/^}$/p' tools/check.sh)
+if [ "$(grep -c '^}$' <<<"$needs_fns")" != 2 ]; then
+  bad "needs_missing and row_paths are not functions of tools/check.sh"
+else
+  nd=$tmp/needs
+  mkdir -p "$nd/ws" && : > "$nd/a" && : > "$nd/ws/v" || exit 1
+  # needs_case <what> <needs> <hows> <the gap's text, empty when none is missing>
+  needs_case() {
+    local got
+    got=$(cd "$nd" && bash -c "set -u; declare -A ROW_PATHS=([WS]=$nd/ws [NONE]=)
+$needs_fns
+"'if needs_missing "$1" "$2"; then printf %s "$NEEDS_MISSING"; fi' _ "$2" "$3")
+    [ "$got" = "$4" ] && ok "needs: $1" || bad "needs: $1: '$got', not '$4'"
+  }
+  rs=$'\x1e'
+  needs_case "a file that is there" a "how a" ""
+  needs_case "a missing file" b "how b" "b is missing (how b)"
+  needs_case "two files, the second missing" a,b "how" "b is missing (how)"
+  needs_case "one of two is enough" 'b|a' "how" ""
+  needs_case "neither of two: the first is named" 'b|c' "how" "b is missing (how)"
+  needs_case "two needs, the second missing, with its own text" "a${rs}b|c" "how a${rs}how b" "b is missing (how b)"
+  needs_case "two needs, the first missing wins" "c${rs}b" "how c${rs}how b" "c is missing (how c)"
+  needs_case "a path of the gate" '$WS/v' "set WS" ""
+  needs_case "a path of the gate, missing, in the file and the text" '$WS/w' "under '\$WS'" "$nd/ws/w is missing (under '$nd/ws')"
+  needs_case "an empty path of the gate" '$NONE/v' "set NONE" "/v is missing (set NONE)"
 fi
 
 # cargo_test_judged (tools/check.sh), the command of a header row whose

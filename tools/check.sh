@@ -1324,7 +1324,7 @@ for_readers_row() {
   [ -z "${b[6]}" ] || needs "${b[6]}" "${b[7]}"
   [ -z "${b[10]}" ] || weight "${b[10]}"
   [ -z "${b[11]}" ] || tests_row ${b[11]}
-  step "${b[2]}" "${b[@]:12}"
+  step "${b[2]}" "${b[@]:13}"
   ROW_KEY=$key ROW_NEEDS=$needs ROW_NEEDS_HOW=$how ROW_WEIGHT=$w ROW_TESTS=$tests
 }
 # rowkey <function> [args]: the row after it has an input key (below).
@@ -1333,9 +1333,51 @@ rowkey() { ROW_KEY="$*"; }
 # needs <file> <how to make it>: the row after it reads <file>, which the
 # checkout does not carry (gitignored). Without it the row is a gap naming
 # the file, not a failed build. A plan and the key listing still list the row.
+# <file> is one file, several separated by commas (each needed) or by `|`
+# (one of them is enough; the gap names the first). Several needs of one
+# row, each with its own text, are separated by the record separator in
+# both arguments (a block's `needs:` lines); the first one missing is the
+# gap.
 ROW_NEEDS=
 ROW_NEEDS_HOW=
 needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; }
+# needs_missing <needs> <hows>: 0 when a needed file is missing, with
+# "<file> is missing (<how>)" for the first such in NEEDS_MISSING; 1 when
+# all are there.
+needs_missing() {
+  local nf alt found ni
+  local -a need_files need_hows
+  row_paths "$1"
+  IFS=$'\x1e' read -r -a need_files <<<"$ROW_PATHS_OUT"
+  row_paths "$2"
+  IFS=$'\x1e' read -r -a need_hows <<<"$ROW_PATHS_OUT"
+  for ((ni = 0; ni < ${#need_files[@]}; ni++)); do
+    while IFS= read -r nf; do
+      found=0
+      while IFS= read -r alt; do
+        [ ! -f "$alt" ] || found=1
+      done <<<"${nf//|/$'\n'}"
+      [ "$found" -eq 0 ] || continue
+      NEEDS_MISSING="${nf%%|*} is missing (${need_hows[$ni]-})"
+      return 0
+    done <<<"${need_files[$ni]//,/$'\n'}"
+  done
+  return 1
+}
+# ROW_PATHS[NAME]: `$NAME` in a declared row's `needs:` lines and command
+# words is this path (row_paths): a place the gate finds when it starts,
+# which a check.rows file cannot write. Filled at the rows line.
+declare -A ROW_PATHS=()
+# row_paths <text>: the text with each `$NAME` of ROW_PATHS replaced, in
+# ROW_PATHS_OUT.
+row_paths() {
+  local name
+  ROW_PATHS_OUT=$1
+  case "$1" in *\$*) ;; *) return 0 ;; esac
+  for name in "${!ROW_PATHS[@]}"; do
+    ROW_PATHS_OUT=${ROW_PATHS_OUT//\$$name/${ROW_PATHS[$name]}}
+  done
+}
 # weight <N>: the row after it keeps N cores busy (the pool, above).
 ROW_WEIGHT=
 weight() {
@@ -1553,16 +1595,12 @@ step() {
     fi
     return 0
   fi
-  # `needs:` is one file or several separated by commas; `$ZEPHYR_WS` in it is
-  # the west workspace (empty when unset, so the file is missing: a gap).
-  if [ -n "$row_needs" ]; then
-    local nf
-    row_needs=${row_needs//\$ZEPHYR_WS/${ZEPHYR_WS-}}
-    while IFS= read -r nf; do
-      [ -f "$nf" ] && continue
-      gap "$label: $nf is missing ($row_needs_how): not built"
-      return 0
-    done <<<"${row_needs//,/$'\n'}"
+  # The needed files (needs_missing); `$ZEPHYR_WS` and the other names of
+  # ROW_PATHS are the gate's paths (the workspace's is empty when unset, so
+  # the file is missing: a gap).
+  if [ -n "$row_needs" ] && needs_missing "$row_needs" "$row_needs_how"; then
+    gap "$label: $NEEDS_MISSING: not built"
+    return 0
   fi
   STEP_TAKEN=1
   entries=$((entries + 1))
@@ -3432,6 +3470,13 @@ fi
 # (tools/check_rows.py --blocks), read once, here: the rows below that read
 # a lane need the row that makes it for its readers (FOR_READERS). The rows
 # themselves are planned further down.
+# The paths a declared row names as `$NAME` (ROW_PATHS): the west workspace,
+# the glmark2 checkout, and the Mali's CSF firmware, which is never
+# committed: the board's mali_csffw.bin at MALI_CSFFW (tools/cts/deps.toml;
+# when unset, deps-env.sh's place for it).
+ROW_PATHS[ZEPHYR_WS]=${ZEPHYR_WS-}
+ROW_PATHS[GLMARK2_SRC]=${GLMARK2_SRC-}
+ROW_PATHS[MALI_CSFFW]=${MALI_CSFFW:-$(tools/cts/deps-env.sh --layout)/mali-csffw/mali_csffw.bin}
 SUITES=()
 declare -A SUITE_ALSO=()
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
@@ -3746,118 +3791,6 @@ cargo_test_judged() {
 scope mali local
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
 
-# The V3D job builder's and textures' byte-for-byte checks against Mesa
-# (tools/v3d/cl_golden.c, job_check.c, tex_check) run below against the Mesa
-# sources vendored in third_party/mesa-26.2.1 (built by tools/v3d/mesa_ref.sh);
-# MESA_V3D_TREE optionally names a built Mesa tree to compare against instead.
-# The host C checks that need no Mesa build are rows of the check.rows files
-# beside them (tools/host_c_check.sh).
-#
-# driver/src/v3d includes Mesa's generated packers and Mesa's texture tiling
-# (driver/src/v3d/generated/, what Mesa's generators make), which include the
-# Mesa headers vendored unmodified in third_party/.
-v3d_inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
-  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
-if command -v cc >/dev/null 2>&1; then
-  # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
-  # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
-  # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
-  # it into build/v3d-check/). Nothing but the repo is needed: the Mesa
-  # sources vendored in third_party/mesa-26.2.1 are built into
-  # build/v3d-check/mesa/ by tools/v3d/mesa_ref.sh. MESA_V3D_TREE, a Mesa tree
-  # with build-v3d (tools/v3d/README.md), compares against that tree instead;
-  # set and not a Mesa tree (no build-v3d), the rows are one gap naming MESA_V3D_TREE. The row also requires
-  # the result line itself, so a run that printed no count cannot pass.
-  v3d_mesa_tree=${MESA_V3D_TREE:-}
-  v3d_tex_check() {
-    local out status
-    out=$(tools/v3d/tex_check.sh 2>&1)
-    status=$?
-    grep -m20 -E 'FAIL|checks run|boxes stored|no Mesa tree|error' <<<"$out"
-    if [ "$status" -ne 0 ]; then
-      # No result line: the build stopped (the reference, the shim or the
-      # link). The filter above keeps only `collect2: error`, so the end of
-      # the whole output goes into the log: it names the file.
-      grep -q 'checks run' <<<"$out" || printf '%s\n' "$out" | tail -n 20
-      return 1
-    fi
-    printf '%s\n' "$out" |
-      grep -qE '^tex_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "tex_check exited 0 without its result line"
-      return 1
-    }
-  }
-  # cl_golden (v3d_cl.h's checked packers against the packers of Mesa's own
-  # build, which cl_golden_mesa.c compiles apart) and job_check
-  # (the job builder through Mesa's CLE decoder) against the same tree, each
-  # built with the command in its own header comment, into build/v3d-check/.
-  # job_check writes a Mesa log file into TMPDIR, so TMPDIR is under build/.
-  # The row requires the program's own "N <what> run (planned N), 0 failed".
-  # v3d_mesa_run <name> <what> <cc arguments, without -o>
-  v3d_mesa_run() {
-    local name=$1 what=$2 out status
-    shift 2
-    local dir=build/v3d-check
-    mkdir -p "$dir/tmp" || return 1
-    if ! "$@" -o "$dir/$name" >"$dir/$name.build.log" 2>&1; then
-      tail -20 "$dir/$name.build.log"
-      return 1
-    fi
-    out=$(TMPDIR="$PWD/$dir/tmp" "$dir/$name" 2>&1)
-    status=$?
-    grep -m20 -E "FAIL|$what run" <<<"$out"
-    [ "$status" -eq 0 ] || return 1
-    printf '%s\n' "$out" |
-      grep -qE "^$name: ([0-9]+) $what run \(planned \1\), 0 failed\$" || {
-      echo "$name exited 0 without its result line"
-      return 1
-    }
-  }
-  scope v3d
-  if [ -z "$v3d_mesa_tree" ]; then
-    v3d_ref=build/v3d-check/mesa
-    uses w:v3d-mesa
-    step "build   v3d mesa reference (tools/v3d/mesa_ref.sh)" tools/v3d/mesa_ref.sh
-    uses w:v3d-mesa
-    step "run     v3d tex_check (against Mesa 26.2.1)" v3d_tex_check
-    v3d_mt=third_party/mesa-26.2.1
-    uses w:v3d-mesa
-    step "run     v3d cl_golden (against Mesa 26.2.1)" v3d_mesa_run cl_golden cases \
-      cc -O1 -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mt/src" -I"$v3d_mt/include" \
-      -I"$v3d_mt/src/broadcom" -I"$v3d_ref/gen" "${v3d_inc[@]}" \
-      tools/v3d/cl_golden.c tools/v3d/cl_golden_mesa.c -lm
-    uses w:v3d-mesa
-    step "run     v3d job_check (against Mesa 26.2.1)" v3d_mesa_run job_check checks \
-      cc -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mt/src" -I"$v3d_mt/include" \
-      -I"$v3d_mt/src/broadcom" -I"$v3d_ref/gen" "${v3d_inc[@]}" \
-      tools/v3d/job_check.c \
-      driver/src/v3d/v3d_job.c driver/src/v3d/v3d_frame.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
-      "$v3d_ref/libmesa_ref.a" -lexpat -lz -lm -lpthread
-  elif [ -d "$v3d_mesa_tree/build-v3d" ]; then
-    uses w:v3d-mesa
-    step "run     v3d tex_check (against Mesa 26.2.1)" v3d_tex_check
-    v3d_mb=$v3d_mesa_tree/build-v3d
-    uses w:v3d-mesa
-    step "run     v3d cl_golden (against Mesa 26.2.1)" v3d_mesa_run cl_golden cases \
-      cc -O1 -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mesa_tree/src" -I"$v3d_mesa_tree/include" \
-      -I"$v3d_mesa_tree/src/broadcom" -I"$v3d_mb/src/broadcom" -I"$v3d_mb/src" "${v3d_inc[@]}" \
-      tools/v3d/cl_golden.c tools/v3d/cl_golden_mesa.c -lm
-    uses w:v3d-mesa
-    step "run     v3d job_check (against Mesa 26.2.1)" v3d_mesa_run job_check checks \
-      cc -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mesa_tree/src" -I"$v3d_mesa_tree/include" \
-      -I"$v3d_mesa_tree/src/broadcom" -I"$v3d_mb/src/broadcom" -I"$v3d_mb/src" "${v3d_inc[@]}" \
-      tools/v3d/job_check.c \
-      driver/src/v3d/v3d_job.c driver/src/v3d/v3d_frame.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
-      "$v3d_mb/src/broadcom/libbroadcom_v3d.a" "$v3d_mb/src/broadcom/cle/libbroadcom_cle.a" \
-      "$v3d_mb/src/broadcom/libv3d_neon.a" "$v3d_mb/src/util/libmesa_util.a" \
-      -lexpat -lz -lzstd -lm -lpthread
-  else
-    gap "v3d tex_check, cl_golden, job_check: MESA_V3D_TREE='$v3d_mesa_tree' has no build-v3d (see tools/v3d/README.md; unset MESA_V3D_TREE for the reference build): the V3D texture and CL packers were NOT compared with Mesa"
-  fi
-else
-  queue_line "$(red "check.sh: no C compiler: the Mesa rows above were NOT run; this is a gap, not a pass")"
-  rc=1
-fi
 
 
 # The three rows that read the release archives ("no table in the
@@ -4204,6 +4137,33 @@ check_knobs_absent() {
   knob_sets v3d '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
 }
 
+# The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
+# firmware (Z3)") in the row of driver/rust/check.rows: the header
+# driver/tools/mkmalifw.sh makes from the board's file compiles, and the two
+# tests that read it (ignored in the crate's own row, which has no
+# firmware) pass by name: the section list is the design page's table, and
+# the boot over the MCU model reads interface 1.5.0 and gets the PING
+# acknowledged.
+MALI_CSFFW_TESTS=(
+  gpu::mali::fw::tests::the_boards_file_parses_into_the_design_pages_table
+  gpu::mali::csf::tests::the_boards_file_boots_over_the_model
+)
+mali_csffw_check() {
+  local f="$1" out t
+  mkdir -p build/mali-csffw
+  bash driver/tools/mkmalifw.sh "$f" build/mali-csffw/mali_csffw_blob.h || return 1
+  if command -v cc >/dev/null 2>&1; then
+    printf '#include "mali_csffw_blob.h"\n_Static_assert(sizeof(mali_csffw_blob) == MALI_CSFFW_SIZE, "size");\n' |
+      cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Ibuild/mali-csffw -x c - || return 1
+  fi
+  out=$(cargo_test --libtest env MALI_CSFFW="$f" --no-fail-fast -p yakogl-drivers --features mali --lib gpu::mali:: \
+    -- --ignored 2>&1) ||
+    { grep -m20 -E '^test result|FAILED|panicked|left|right' <<<"$out"; return 1; }
+  printf '%s\n' "$out" | grep -E '^test result'
+  for t in "${MALI_CSFFW_TESTS[@]}"; do
+    grep -qxF "test $t ... ok" <<<"$out" || { echo "firmware test did not run and pass: $t"; return 1; }
+  done
+}
 # The rows the check.rows files and the scripts' headers declare (`row:`,
 # `run:` and the scope, lanes, input key, needed file and weight in the pool
 # of its block;
@@ -4227,6 +4187,11 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
     [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
+    # `plan-if:`: the row is there when the command exits 0
+    if [ -n "${block[12]}" ]; then
+      read -r -a plan_if <<< "${block[12]}"
+      "${plan_if[@]}" >/dev/null 2>&1 || continue
+    fi
     scope "${block[3]}"
     # the root test targets the row runs (`tests:`): a change confined to
     # tests/ that reaches one reaches the row, or its gap
@@ -4250,10 +4215,14 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
     # runs (SAME_RAN, final here: the CONFIGS loop is above). Put in as the
     # row's word here, not read by cargo_test, so only these rows' definitions
     # hold it. Empty in the prove mode (the run on main): nothing is left out.
+    # `$NAME` in a word is the gate's path of that name (ROW_PATHS).
     for block_w in "${!block[@]}"; do
-      [ "$block_w" -lt 12 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
+      [ "$block_w" -ge 13 ] || continue
+      [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
+      row_paths "${block[$block_w]}"
+      block[block_w]=$ROW_PATHS_OUT
     done
-    step "${block[2]}" "${block[@]:12}"
+    step "${block[2]}" "${block[@]:13}"
   done <<< "$block_rows"
 else
   scope all
@@ -4299,40 +4268,6 @@ fi
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
 
-# The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
-# firmware (Z3)"), which is never committed: the board's mali_csffw.bin at
-# MALI_CSFFW (tools/cts/deps.toml; when unset, deps-env.sh's place for it).
-# The header driver/tools/mkmalifw.sh makes from it compiles, and the two
-# tests that read it (ignored in the row above, which has no firmware) pass
-# by name: the section list is the design page's table, and the boot over
-# the MCU model reads interface 1.5.0 and gets the PING acknowledged.
-# Without the file the row is a gap naming it (`needs`, as the AM62P image
-# rows for pvr_fw_blob.h), never a pass and never a failure.
-MALI_CSFFW_TESTS=(
-  gpu::mali::fw::tests::the_boards_file_parses_into_the_design_pages_table
-  gpu::mali::csf::tests::the_boards_file_boots_over_the_model
-)
-mali_csffw_check() {
-  local f="$1" out t
-  mkdir -p build/mali-csffw
-  bash driver/tools/mkmalifw.sh "$f" build/mali-csffw/mali_csffw_blob.h || return 1
-  if command -v cc >/dev/null 2>&1; then
-    printf '#include "mali_csffw_blob.h"\n_Static_assert(sizeof(mali_csffw_blob) == MALI_CSFFW_SIZE, "size");\n' |
-      cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Ibuild/mali-csffw -x c - || return 1
-  fi
-  out=$(cargo_test --libtest env MALI_CSFFW="$f" --no-fail-fast -p yakogl-drivers --features mali --lib gpu::mali:: \
-    -- --ignored 2>&1) ||
-    { grep -m20 -E '^test result|FAILED|panicked|left|right' <<<"$out"; return 1; }
-  printf '%s\n' "$out" | grep -E '^test result'
-  for t in "${MALI_CSFFW_TESTS[@]}"; do
-    grep -qxF "test $t ... ok" <<<"$out" || { echo "firmware test did not run and pass: $t"; return 1; }
-  done
-}
-mali_csffw=${MALI_CSFFW:-$(tools/cts/deps-env.sh --layout)/mali-csffw/mali_csffw.bin}
-scope drivers
-needs "$mali_csffw" "tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW"
-step "test    yakogl-drivers gpu::mali on the board's mali_csffw.bin (MALI_CSFFW, ${#MALI_CSFFW_TESTS[@]} tests by name)" \
-  mali_csffw_check "$mali_csffw"
 # One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
 # gl_test suite, the samples' main.c, the OSAL and the layout pins) compile
 # without a warning. The cargo rows never compile them, so the i.MX8MP and
@@ -4740,68 +4675,6 @@ if [ "$QUICK" -eq 0 ]; then
   # 2026-10-18).
   if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
   if [ -n "${ZEPHYR_WS-}" ] && [ -d "${ZEPHYR_WS-}/zephyr" ]; then
-    # The image rows that need nothing of check.sh but the helpers above are
-    # declared in the check.rows files (driver/samples, examples,
-    # tools/probes, driver/boards) and run at the end of this branch. The
-    # rows here embed the Mali's CSF firmware: the file they need is decided
-    # by what the host has (needs_mali_csffw).
-    scope drivers samples
-    # Z3's probe (the firmware boot): without the board's mali_csffw.bin and
-    # without a header made from it the row is a gap naming the file.
-    needs_mali_csffw() {
-      if [ -f "$mali_csffw" ] || [ ! -f driver/src/fw/mali_csffw_blob.h ]; then
-        needs "$mali_csffw" "the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW"
-      fi
-    }
-    needs_mali_csffw
-    step "zephyr  nanopc_t6 t6_fw image (Z3, the firmware boot), -Werror on our C files" \
-      zephyr_nanopc_t6_fw_image "$mali_csffw" t6_fw
-    # Z4's probe (one frame submitted from our kernel side) embeds the same
-    # firmware: the same gap without it.
-    needs_mali_csffw
-    step "zephyr  nanopc_t6 t6_submit image (Z4), -Werror on our C files" \
-      zephyr_nanopc_t6_fw_image "$mali_csffw" t6_submit
-    # gl_test on the Mali (the GL core, the online compiler, the Mali backend,
-    # the OSAL over our own kernel side): the same firmware, the same gap.
-    scope mali gltest drivers samples
-    needs_mali_csffw
-    step "zephyr  nanopc_t6 gl_test image (Mali), -Werror on our C files, fits the kexec window" \
-      zephyr_nanopc_t6_mali_image "$mali_csffw" gl_test nanopc_t6-gl_test
-    # The triangle example on the board layer (its window at the carve-out's
-    # end, the screen adopted at the first show): the same firmware, the same
-    # gap, the same fit.
-    scope mali drivers samples
-    needs_mali_csffw
-    step "zephyr  nanopc_t6 examples/triangle image (Mali, the board layer), -Werror on our C files, fits the kexec window" \
-      zephyr_nanopc_t6_mali_image "$mali_csffw" examples/triangle nanopc_t6-triangle
-    # examples/triangle on the Verdin iMX95's A55 (Mali-G310): built only,
-    # with the same firmware embedded: the same gap without it.
-    scope mali drivers samples
-    needs_mali_csffw
-    step "zephyr  verdin_imx95 examples/triangle image (Mali-G310, built only), -Werror on our C files" \
-      zephyr_verdin_imx95_triangle_image "$mali_csffw"
-    # The Verdin iMX95's first-session probes (tools/probes/verdin_imx95):
-    # imx95_fw embeds the same firmware, the same gap without it.
-    needs_mali_csffw
-    step "zephyr  verdin_imx95 probe images (tools/probes/verdin_imx95/*, built only), -Werror on our C files" \
-      zephyr_verdin_imx95_probe_images "$mali_csffw"
-    # gl_test on the Verdin iMX95's Mali-G310 (read-back, no display): the
-    # same firmware, the same gap.
-    scope mali gltest drivers samples
-    needs_mali_csffw
-    step "zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files" \
-      zephyr_verdin_imx95_gltest_image "$mali_csffw"
-    # glmark2-es2 on the Verdin iMX95's Mali-G310 (driver/samples/zephyr/
-    # glmark2, boards/verdin_imx95_mimx9596_a55.conf): built only. It needs
-    # the same firmware and a glmark2 checkout (GLMARK2_SRC); without either
-    # the row is a gap naming it (one gap at a time: the glmark2 tree wins).
-    scope mali drivers samples
-    needs_mali_csffw
-    if [ ! -f "${GLMARK2_SRC-}/src/default-benchmarks.h" ]; then
-      needs "${GLMARK2_SRC-}/src/default-benchmarks.h" "no glmark2 checkout at GLMARK2_SRC='${GLMARK2_SRC-}' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)"
-    fi
-    step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
-      zephyr_verdin_imx95_glmark2_image "$mali_csffw"
     # The rows of the zephyr kind the check.rows files and the scripts'
     # headers declare (`row: zephyr ...`, tools/check_rows.py --blocks,
     # issue #25328), each with the scope, lanes, input key and needed file of
@@ -4818,7 +4691,12 @@ if [ "$QUICK" -eq 0 ]; then
       [ -z "${block[10]}" ] || weight "${block[10]}"
       # shellcheck disable=SC2086  # the targets are words
       [ -z "${block[11]}" ] || tests_row ${block[11]}
-      step "${block[2]}" "${block[@]:12}"
+      for block_w in "${!block[@]}"; do
+        [ "$block_w" -ge 13 ] || continue
+        row_paths "${block[$block_w]}"
+        block[block_w]=$ROW_PATHS_OUT
+      done
+      step "${block[2]}" "${block[@]:13}"
     done <<< "${block_rows-}"
   else
     gap "zephyr images: no west workspace at ZEPHYR_WS='${ZEPHYR_WS-}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror"

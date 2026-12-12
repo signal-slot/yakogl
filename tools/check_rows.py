@@ -106,7 +106,11 @@ in the check.rows file of the directory of what it checks:
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
-  row is a gap naming it), `weight:` the cores the row keeps busy, for a
+  row is a gap naming it; `a|b` is either file, `a,b` both; a second
+  `needs:` line is a second file with its own text, and the first line
+  whose file is missing is the gap; `$ZEPHYR_WS`, `$MALI_CSFFW` and
+  `$GLMARK2_SRC` in the line, and in a command word, are check.sh's paths
+  of those names), `weight:` the cores the row keeps busy, for a
   row that starts several processes itself (check.sh's `weight`; without
   it, check.sh gives the row the weight of its runner: the pool in
   check.sh).
@@ -117,6 +121,10 @@ in the check.rows file of the directory of what it checks:
   every plan). The script itself answers it, by convention with
   `--probe`, so the condition and the gap's text sit beside the row.
 - `quick:` `no`: the row is not in `--quick`.
+- `plan-if:` a command, words without blanks or quotes: the row exists
+  when it exits 0 where the rows are planned, and is not there at all
+  otherwise (neither planned, skipped nor a gap): a row that belongs to
+  one state of the host (the reference build that MESA_V3D_TREE replaces).
 - `tests:` the root test targets (tests/<name>.rs, by name) the row runs
   from a script or a function, where check.sh cannot see a `--test` in
   the command: a change confined to tests/ that reaches one of them
@@ -193,7 +201,7 @@ not a blank to the shell's `read`, so an empty field stays a field):
 
     <branch> US <declaring path> US <label> US <scopes> US <uses> US
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
-    US <tests> US <command word> US ...
+    US <tests> US <plan-if words> US <command word> US ...
 
 Before the rows, one line for each suite block:
     suite US <file> US <features> US <scopes of `also:`>
@@ -264,7 +272,7 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests", "plan-if")
 # the keys only a script's header row has: their command runs the script
 # itself
 HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
@@ -273,6 +281,8 @@ SUITE_KEYS = ("suite", "also")
 # a rows-from block's word in its label and command
 EACH = "{}"
 US = "\x1f"
+# between the files, and between the texts, of a row with several `needs:`
+RS = "\x1e"
 # in a command word: the checkout's path and a slash
 TREE = "@tree/"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
@@ -426,6 +436,12 @@ def blocks_of(path, bad, text=None):
                 cur[last] = (ln, (value + " " + s).strip())
             continue
         key, sep, value = s.partition(":")
+        if sep and key == "needs" and key in cur:
+            # a second file, with its own text: the record separator between
+            ln, first = cur[key]
+            cur[key] = (ln, first + RS + value.strip())
+            last = key
+            continue
         if not sep or key not in CLAIM_KEYS + ROW_KEYS + SUITE_KEYS or key in cur:
             bad.append("%s:%d: '%s' is not a key of a claim (scope, paths) or a row (%s), once each in a block"
                        % (path, n, s, ", ".join(ROW_KEYS)))
@@ -587,7 +603,7 @@ def row_blocks(files, claims, bad, expand=False):
                     continue
                 if words and "/" in words[0]:
                     named.add(words[0])
-            for k in ("gap-unless", "rows-from"):
+            for k in ("gap-unless", "rows-from", "plan-if"):
                 if "row" in b and k in b:
                     try:
                         words = shlex.split(b[k][1])
@@ -685,11 +701,12 @@ def row_blocks(files, claims, bad, expand=False):
                 continue
             needs, how = "", ""
             if "needs" in b:
-                needs, _, how = b["needs"][1].partition(" ")
-                how = how.strip()
-                if not needs or not how:
+                pairs = [n.strip().partition(" ") for n in b["needs"][1].split(RS)]
+                if not all(f and h.strip() for f, _, h in pairs):
                     bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
                     continue
+                needs = RS.join(f for f, _, _ in pairs)
+                how = RS.join(h.strip() for _, _, h in pairs)
             weight = b["weight"][1].strip() if "weight" in b else ""
             if "weight" in b and not re.fullmatch(r"[1-9][0-9]*", weight):
                 bad.append("%s:%d: a weight is a count of cores" % (path, b["weight"][0]))
@@ -718,6 +735,24 @@ def row_blocks(files, claims, bad, expand=False):
                     bad.append("%s:%d: '%s' is not a tracked file" % (path, gn, gw[0]))
                     continue
                 gap_unless = " ".join(gw)
+            plan_if = ""
+            if "plan-if" in b:
+                pn, pv = b["plan-if"]
+                try:
+                    pw = shlex.split(pv)
+                except ValueError as e:
+                    bad.append("%s:%d: the plan-if command does not split into words: %s" % (path, pn, e))
+                    continue
+                if not pw or " ".join(pw) != " ".join(pv.split()) or any(US in w for w in pw):
+                    bad.append("%s:%d: a plan-if command is words without blanks or quotes" % (path, pn))
+                    continue
+                if "/" in pw[0] and pw[0] not in paths:
+                    bad.append("%s:%d: '%s' is not a tracked file" % (path, pn, pw[0]))
+                    continue
+                if lane:
+                    bad.append("%s:%d: 'plan-if:' in a row made for the readers of a lane" % (path, pn))
+                    continue
+                plan_if = " ".join(pw)
             quick = ""
             if "quick" in b:
                 if b["quick"][1] != "no":
@@ -728,7 +763,7 @@ def row_blocks(files, claims, bad, expand=False):
             # made for a lane's readers where the first of them is planned
             branch = "for:" + lane if lane else "zephyr" if m and m.group(1) == "zephyr" else "row"
             fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
-                      " ".join(tests)]
+                      " ".join(tests), plan_if]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))
                 continue

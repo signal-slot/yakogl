@@ -102,7 +102,8 @@ pull request (step 1 above).
   `rowkey`, `needs`, `weight`, `quick: no` for a row that is not in
   `--quick`, `for-readers: <lane>` for a row planned only before the first
   row that reads the lane it writes, `tests: <target>...` for the root test
-  targets a script runs; `tools/check_rows.py --blocks`), and
+  targets a script runs, `plan-if: <command>` for a row that exists only
+  when the command exits 0; `tools/check_rows.py --blocks`), and
   two of its own: `gap-unless: <command>`, the row is a gap whose text is
   the command's output unless the command exits 0 (a script answers its own
   `--probe`); and `rows-from: <command>`, one

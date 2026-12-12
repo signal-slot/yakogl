@@ -27,3 +27,15 @@ scope: drivers pvr vivante
 row: cc      yakogl_drivers.h layout pins
 run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/rust/include/yakogl_drivers.h
 scope: drivers pvr vivante
+
+# The Mali-G610's CSF firmware, which is never committed: the board's
+# mali_csffw.bin (`$MALI_CSFFW`: the variable, or the dependency layout's
+# place for it). The header driver/tools/mkmalifw.sh makes from it
+# compiles, and the two tests that read it (ignored in the crate's own
+# row, which has no firmware) pass by name (mali_csffw_check,
+# tools/check.sh). Without the file the row is a gap naming it, never a
+# pass and never a failure.
+row: test    yakogl-drivers gpu::mali on the board's mali_csffw.bin (MALI_CSFFW, 2 tests by name)
+run: mali_csffw_check $MALI_CSFFW
+scope: drivers
+needs: $MALI_CSFFW tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
