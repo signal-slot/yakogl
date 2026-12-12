@@ -595,6 +595,12 @@ pub const GC_PE_FORMAT_R16F: u32 = 0x11;
 pub const GC_PE_FORMAT_A16B16G16R16F: u32 = 0x13;
 pub const GC_PE_FORMAT_R32F: u32 = 0x14;
 pub const GC_PE_FORMAT_G32R32F: u32 = 0x15;
+// GL_RGB10_A2's 10/10/10/2 unorm word, R in the low 10 bits and A in the top
+// 2 (GL's UNSIGNED_INT_2_10_10_10_REV layout, no R/B swap): Mesa's
+// R10G10B10A2_UNORM row (etnaviv_format.c:167, `PE_FORMAT_A2B10G10R10`),
+// state_3d.xml.h:102; an extended format (>= R16F, etnaviv_state.c:281-283)
+// gated on HALTI0 (etnaviv_screen.c:510-512), which the GC7000UL has.
+pub const GC_PE_FORMAT_A2B10G10R10: u32 = 0x16;
 // the integer ones (ES 3.0 integer render targets), state_3d.xml.h:104-111.
 // One format serves the signed and the unsigned layout; the fragment stage's
 // output mode (PS_CONTROL_EXT) says which. No 32-bit-channel integer and no

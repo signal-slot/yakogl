@@ -373,6 +373,9 @@ pub fn pe_color_format(surf_format: u8) -> (u32, bool) {
         GLES_SURF_R32I | GLES_SURF_R32UI => (GC_PE_FORMAT_R32F, true),
         GLES_SURF_RG32I | GLES_SURF_RG32UI => (GC_PE_FORMAT_G32R32F, true),
         GLES_SURF_RGB10_A2UI => (GC_PE_FORMAT_A2B10G10R10UI, true),
+        /* GL_RGB10_A2 in its own surface (backend::GLES_SURF_RGB10_A2): the
+         * unorm word, rendered and blended by the PE (etnaviv_format.c:167) */
+        GLES_SURF_RGB10_A2 => (GC_PE_FORMAT_A2B10G10R10, true),
         _ => (GC_PE_FORMAT_A8R8G8B8, false),
     }
 }
