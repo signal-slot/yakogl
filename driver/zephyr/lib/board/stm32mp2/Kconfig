@@ -27,6 +27,20 @@ config YAKOGL_STM32MP2_LIFETIME_S
 	  one before the kernel runs; the OP-TEE watchdog does, once the layer
 	  arms it.
 
+config YAKOGL_STM32MP2_SELECTOR
+	int "STM32MP257F-DK A35: what board_selector() returns (-1: none)"
+	default -1
+	range -1 65535
+	depends on YAKOGL_STM32MP2
+	help
+	  The index a reader gives a run (yakogl_board.h, board_selector()).
+	  The DK has no SNVS and no host channel into the image, so the
+	  build carries it: 4096 + page (0x1000 | page,
+	  YK_RECORD_PERF_SEL) makes glmark2 print the frame-breakdown page
+	  of its last scene, 4097 the swap's page (the wait for the previous
+	  frame's job apart from the present); 1..999 runs that gl_test case
+	  alone. -1 runs as before.
+
 config YAKOGL_STM32MP2_WDOG
 	bool "STM32MP257F-DK A35: arm OP-TEE's watchdog (arm,smc-wdt) at boot and feed it"
 	default n

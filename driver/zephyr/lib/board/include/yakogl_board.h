@@ -254,7 +254,8 @@ void board_progress_hook(uint32_t where);
  * The index the runner asked this run for, read before the first record is
  * stored: the i.MX8MP SNVS selector (w0 = 0, w1 = 0x5345 << 16 | index).
  * -1 when none was written, and always -1 on the AM62P, the Pi 4 and the T6
- * (a run is chosen by its image there). Context: main (valid from
+ * (a run is chosen by its image there). On the STM32MP257F-DK the image
+ * carries it (CONFIG_YAKOGL_STM32MP2_SELECTOR, -1 by default). Context: main (valid from
  * PRE_KERNEL_1 on).
  */
 int board_selector(void);
