@@ -11,8 +11,8 @@ es100/branchlane.frag: rows=1 code_bytes=112
 es100/branchquad.frag: rows=1 code_bytes=112
 es100/clipping.frag: rows=1 code_bytes=16
 es100/clipping.vert: rows=1 code_bytes=32
-es100/cond_complex.frag: rows=1 code_bytes=256
-es100/cond_sequence.frag: rows=1 code_bytes=176
+es100/cond_complex.frag: rows=1 code_bytes=208
+es100/cond_sequence.frag: rows=1 code_bytes=128
 es100/contloops.frag: rows=1 code_bytes=1344
 es100/cubebias.frag: rows=1 code_bytes=32
 es100/cubebias.vert: rows=1 code_bytes=48
@@ -118,7 +118,7 @@ es100/utri.vert: rows=1 code_bytes=16
 es100/va.frag: rows=1 code_bytes=16
 es100/va_vec2.vert: rows=1 code_bytes=96
 es100/va_vec4x2.vert: rows=1 code_bytes=144
-es100/varyings15.frag: rows=1 code_bytes=2272
+es100/varyings15.frag: rows=1 code_bytes=2256
 es100/varyings15.vert: rows=1 code_bytes=240
 es100/vrcp.vert: rows=1 code_bytes=64
 es100/vtex_struct_sampler.vert: rows=1 code_bytes=48

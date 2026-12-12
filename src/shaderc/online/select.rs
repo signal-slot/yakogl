@@ -3829,7 +3829,13 @@ impl<'a> Sel<'a> {
     /// gets the same result in one `select` because it knows which registers
     /// are dead. This does not, and a wrong register here draws a picture
     /// rather than failing, so it copies.
-    fn if_convert(&mut self, cond: ir::Src, then_: ir::Range, else_: ir::Range) -> Result<(), SelectError> {
+    fn if_convert(
+        &mut self,
+        before: &[ir::Node],
+        cond: ir::Src,
+        then_: ir::Range,
+        else_: ir::Range,
+    ) -> Result<(), SelectError> {
         if self.must_not_speculate(then_) || self.must_not_speculate(else_) {
             return self.branch_convert(cond, then_, else_);
         }
@@ -3968,11 +3974,55 @@ impl<'a> Sel<'a> {
                 let dst = SelDst::Virtual { v: slot, write_mask: build::WRITE_MASK_ALL };
                 /* The false answer is the slot: whatever the else arm wrote,
                  * or -- with no else arm -- the value from before the `if`,
-                 * which is still there because the then arm wrote elsewhere. */
-                self.lower_one(ir::AluOp::Bcsel, dst, &[cond, whole(then_val), whole(slot)])?;
+                 * which is still there because the then arm wrote elsewhere.
+                 * When that value is one constant, the select reads it as a
+                 * literal, and the store that put it in the slot has no reader
+                 * left unless the then arm's seed or a load reads it
+                 * (`eliminate_dead`). terrain.frag's `float lDistance = 1.0;
+                 * if (d > 0.0) lDistance = ...;` is the case. */
+                let otherwise = match self.slot_constant_before(before, l).filter(|_| no_else) {
+                    Some(k) => self.literal_src([k; 4], ir::SWIZZLE_IDENTITY)?,
+                    None => whole(slot),
+                };
+                self.lower_one(ir::AluOp::Bcsel, dst, &[cond, whole(then_val), otherwise])?;
             }
         }
         Ok(())
+    }
+
+    /// The one float constant slot `l` holds where `before` ends: the last
+    /// node of `before` that touches the slot is a store of one constant
+    /// to every lane any store of the slot writes, and only instructions
+    /// come after it. `None` when that is not known, which keeps the slot's
+    /// register as the operand.
+    fn slot_constant_before(&self, before: &[ir::Node], l: u32) -> Option<u32> {
+        for n in before.iter().rev() {
+            let ir::Node::Instr(id) = *n else { return None };
+            let Some(ir::Op::StoreLocal { local, index, src, write_mask }) = self.m.instr(id) else { continue };
+            if local.0 != l {
+                continue;
+            }
+            if index.is_some() {
+                return None;
+            }
+            let every = self.m.instrs.iter().fold(0u8, |acc, op| match op {
+                ir::Op::StoreLocal { local: s, write_mask: w, .. } if s.0 == l => acc | w,
+                _ => acc,
+            });
+            if every & !write_mask & 0xf != 0 {
+                return None;
+            }
+            let mut value = None;
+            for k in (0..4).filter(|k| write_mask & (1 << k) != 0) {
+                let x = self.const_lane(*src, k)?;
+                if value.is_some_and(|v| v != x) {
+                    return None;
+                }
+                value = Some(x);
+            }
+            return value;
+        }
+        None
     }
 
     /// Can this arm observe the slot's value from before the `if`?
@@ -5251,7 +5301,10 @@ impl<'a> Sel<'a> {
                         ));
                     }
                 }
-                ir::Node::If { cond, then_, else_ } => self.if_convert(cond, then_, else_)?,
+                ir::Node::If { cond, then_, else_ } => {
+                    let before = &self.m.nodes_of(r)[..i];
+                    self.if_convert(before, cond, then_, else_)?
+                }
                 ir::Node::Loop { body, .. } => {
                     let before = &self.m.nodes_of(r)[..i];
                     self.loop_convert(before, body)?

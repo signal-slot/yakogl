@@ -53,7 +53,7 @@ es100/uniidx_g.frag: rows=1 code_bytes=160
 es100/uniidx_h.frag: rows=1 code_bytes=160
 es100/uniidx_i.frag: rows=1 code_bytes=208
 es100/uniidx_j.frag: rows=1 code_bytes=112
-es100/varyings15.frag: rows=1 code_bytes=2272
+es100/varyings15.frag: rows=1 code_bytes=2256
 es100/varyings15.vert: rows=1 code_bytes=240
 es100/vtransc.frag: rows=1 code_bytes=240
 femtovg/fill_color.frag: rows=1 code_bytes=736
