@@ -233,6 +233,12 @@ else
   diff <(echo "$want" | tr "$us" '|') <(echo "$got" | tr "$us" '|')
   cat "$tmp/err"
 fi
+# `kind: none`: the label is the whole `row:` line, without a kind
+mkdir -p "$tmp/nokind/t" && printf 'row: t fmt --check\nkind: none\nrun: true --check\nscope: all local\n' > "$tmp/nokind/t/check.rows" &&
+  git -C "$tmp/nokind" init -q && git -C "$tmp/nokind" add t || exit 1
+got=$(cd "$tmp/nokind" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "row${us}t/check.rows${us}t fmt --check${us}all local${us}${us}${us}${us}${us}${us}${us}${us}true${us}--check" ] &&
+  ok "--blocks: with 'kind: none' a label has no kind" || { bad "a row with 'kind: none': $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
 got=$(cd "$blk" && python3 -I "$tool" --scopes t/x/check.sh t/y/gen.sh t/tool.py 2> "$tmp/err")
 [ "$got" = "t/x/check.sh one
 t/y/gen.sh two
@@ -345,6 +351,7 @@ block_refused "a row without run" 'row: tools   z\n' 't/z/check.rows:1: a row wi
 block_refused "a label without its kind" 'row: z check\nrun: true\n' "t/z/check.rows:1: 'z check' is not a kind padded to eight columns"
 block_refused "a kind not padded to eight columns" 'row: tools z\nrun: true\n' "is not a kind padded to eight columns"
 block_refused "a zephyr kind not padded to eight columns" 'row: zephyr z image\nrun: true\n' "is not a kind padded to eight columns"
+block_refused "a kind other than none" 'row: z check\nkind: tools\nrun: true\n' "t/z/check.rows:2: 'kind:' is 'none'"
 block_refused "a label declared twice" "row: tools   a tool's self-test\nrun: true\n" "is declared a second time"
 block_refused "a command the shell cannot split" "row: tools   z\nrun: echo 'open\n" 't/z/check.rows:2: the command does not split'
 block_refused "a program path that is not tracked" 'row: tools   z\nrun: t/z/missing.sh\n' "t/z/check.rows:2: 't/z/missing.sh' is not a tracked file"

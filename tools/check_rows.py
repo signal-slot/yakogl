@@ -88,6 +88,9 @@ in the check.rows file of the directory of what it checks:
 - `row:` is the label: the kind padded to eight columns (tools, run,
   gen, cc, sha256, host, test, clippy, check, build, zephyr) and the text,
   as check.sh labels its rows. A label is declared once in the tree.
+- `kind: none`: the label has no kind; it is the whole of the `row:` line
+  (`cargo fmt --check`). A label is the row's name in the reads record and
+  in the times, so a row keeps the one it has.
 - `run:` is the command, split as a POSIX shell splits words (quotes, no
   expansion), run from the top of the checkout. Its first word is a
   program on PATH, a tracked file (a path with a `/`), or one of check.sh's
@@ -173,8 +176,8 @@ not a blank to the shell's `read`, so an empty field stays a field):
 branch) and `row` for any other.
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
-than those, a row without `run:`, a label that is not a kind and a text, a
-label declared twice, a command the shell cannot split, a first word with a
+than those, a row without `run:`, a label that is not a kind and a text
+(without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
 how, a `gap-unless:`, `quick:` or `rows-from:` in a check.rows file, a
@@ -230,7 +233,7 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind")
 # the keys only a script's header row has (check.sh does not carry them in
 # a row's definition: a change of the header is a change of the script,
 # which reaches the row by the script's scopes)
@@ -533,7 +536,16 @@ def row_blocks(files, claims, bad, expand=False):
                 bad.append("%s: 'paths:' in a row; a row's reach is its scope" % where)
                 continue
             m = LABEL.match(label)
-            if not m or len(label) - len(label[m.end() - 1:]) != 8 or US in label or "\t" in label:
+            if "kind" in b:
+                if b["kind"][1] != "none":
+                    bad.append("%s:%d: 'kind:' is 'none' (a label without a kind); a kind is the label's first word"
+                               % (path, b["kind"][0]))
+                    continue
+                if not label or US in label or "\t" in label:
+                    bad.append("%s: a row without a label" % where)
+                    continue
+                m = None
+            elif not m or len(label) - len(label[m.end() - 1:]) != 8 or US in label or "\t" in label:
                 bad.append("%s: '%s' is not a kind padded to eight columns and a text" % (where, label))
                 continue
             if label in labels:
@@ -618,7 +630,7 @@ def row_blocks(files, claims, bad, expand=False):
                     continue
                 quick = "no"
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch
-            branch = "zephyr" if m.group(1) == "zephyr" else "row"
+            branch = "zephyr" if m and m.group(1) == "zephyr" else "row"
             fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))

@@ -3420,8 +3420,6 @@ fi
 
 # ==== the rows ====
 # Above: the gate's set-up; below: the rows (rows_changed_by_script).
-scope all local
-step "cargo fmt --check" cargo fmt --check
 
 # The tables of the tier configurations: yakogl-precompile on the gl_test_es100
 # app for each GPU (about 5 s each warm). A configuration with the tier reads
@@ -3593,58 +3591,20 @@ if [ "$QUICK" -eq 0 ]; then
 fi
 
 
-# The test knobs' rows (the library's tests with `test-knobs`, the
-# knob-driven ones by name) are in tools/gate/rows/vivante-knob-tests.sh and
-# pvr-knob-tests.sh.
-
-
-# gl_FragDepth on the GC7000UL (plan #340, docs/notes/gl-fragdepth.md): the
-# depth written, clamped, to r0.z with `viv.ps_depth_out_reg` 0 and
-# `writes_depth` 1, the `gl_FragCoord` copy that keeps the pixel's depth a
-# shader writes and reads, the written values run through the tests/common
-# interpreter, and the early-Z rule's PE_DEPTH_CONFIG and RA_EARLY_DEPTH
-# words (tests/es3_fragdepth_gc.rs); and the GC7000UL half of the nine dEQP
-# fragdepth shapes (tests/es3_fragdepth_cases.rs; its V3D half runs in the
-# V3D rows below). Compiles to nothing under report-es2.
-scope vivante
-
-# The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
-# in-process compiler and it has no offline table, so its one host
-# configuration is the image's feature set plus `host-test` (lib.rs refuses
-# every other). Its clippy rows are in src/v3d/check.rows and its --lib row,
-# the GL suite on the online compiler, in tools/gate/rows/v3d-lib-tests.sh.
+# The feature sets of the GPUs whose host configuration is one set (their
+# rows are declared in src/v3d/check.rows, tests/check.rows and
+# tools/gate/rows/). The Raspberry Pi 4's V3D (`gpu-v3d`): its only shader
+# back end is the in-process compiler and it has no offline table, so its
+# one host configuration is the image's feature set plus `host-test` (lib.rs
+# refuses every other).
 V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table"
-# Its every-tests/-target row is declared in tests/check.rows.
 # The same set for a build that reports OpenGL ES 2.0: the feature set the
 # headers of the tests/v3d_es2ctx_*.rs files name, which declare their rows
-# in it; its clippy row is in src/v3d/check.rows.
+# in it.
 V3D_ES2_CONFIG="$V3D_CONFIG,report-es2"
-# The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
-# with the feature set its tests' headers name: `gpu-v3d71`, which no other
-# row builds, so the row above compiles these targets empty. P9's acceptance
-# c3 (the six gl_test cases against Mesa's gl_*.clif, every refusal named in
-# docs/notes/v3d71-refusals.md; it includes tests/v3d71_table_cases.rs) and
-# P10's textures and TFU mipmaps through the table (src/v3d/table71tex.rs).
-# Both build driver/src/v3d/v3d_job71.c, v3d_tex71.c, v3d_tfu71.c and Mesa's
-# tiler with the host C compiler (tests/v3d71_table_rig/mod.rs).
+# The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL
+# core, with the feature set its tests' headers name: `gpu-v3d71`.
 V3D71_CONFIG="host-test,gpu-v3d71,shaderc-online,no-shader-table"
-# The same float render targets on the GC7000UL and the PowerVR as they are
-# today (test-gc-half, gc-mrt16f-test, test-pvr-half): the render-target
-# state, the RGBA16F-beside-another-draw-buffer path, and the PowerVR's 16F
-# and R32F target words. The GC7000UL's RG16F row is #[ignore]d with its
-# reason (the GC arm). Compiles to nothing under report-es2.
-# The rows that build `msaa-fbo`, `color-buffer-float` and
-# `pvr-instance-divisor` with each GPU's host configuration are in
-# tools/gate/rows/v3d-feature-builds.sh.
-# Plan #360's ES 2.0 answers of the float colour targets (cbf-es2-test): the
-# extensions and the storage refusals a report-es2 build must keep. Two of
-# its tests are #[ignore]d with their reason: GL_EXT_color_buffer_half_float
-# is claimed by every build today and pinned by tests/es2_report_guard.rs
-# (plan #351's call, not this file's). The PowerVR's two report-es2
-# configurations and the GC7000UL's online one run the file in their bulk
-# test rows (CONFIGS); a GC7000UL build without the compiler and the V3D
-# build (V3D_ES2_CONFIG) have no bulk row, so they run here.
-scope v3d
 # every_declared_test <target> <features>: the target's tests in that feature
 # set, and every #[test] of tests/<target>.rs must have run and passed
 # (tests_as_declared): a cfg that stops compiling a test, or an #[ignore],
@@ -3819,10 +3779,6 @@ step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA v
 v3d_inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
 if command -v cc >/dev/null 2>&1; then
-  # That every vendored file is the upstream file is the row of
-  # tools/gate/rows/tools-upstream-files.sh, and the Zephyr files driver/
-  # carries, that of tools/gate/rows/drivers-zephyr-carried-upstream.sh:
-  # neither needs the C compiler.
   # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
   # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
   # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
@@ -3945,101 +3901,11 @@ else
   rc=1
 fi
 
-# The rows the check.rows files and the scripts' headers declare (`row:`,
-# `run:` and the scope, lanes, input key, needed file and weight in the pool
-# of its block;
-# tools/check_rows.py --blocks, issue #25328): a row that runs one script in
-# that script's header (`# gate-row:` lines; a row whose check is more than
-# one command is a script of its own under tools/gate/rows/), another in the
-# check.rows of the directory of what it checks. So a row is added, changed or removed
-# beside what it runs, and a helper the row needs is a script beside it. A change of a check.rows file runs the rows
-# whose block it changed (rows_changed_by_script). When the collector
-# refuses the tree, it runs as a row of its own: red, with its reasons.
-# A row of the zephyr kind (first field `zephyr`) is not run here: it runs
-# with the zephyr rows, at the end of the ZEPHYR_WS branch below.
+# The three rows that read the release archives ("no table in the
+# artefact" and "no test knob in the artefact", declared in the top
+# check.rows, and "no Mesa reference in the artefact", below) and the
+# functions they run.
 #
-# A header row with `quick: no` is not in --quick. One with `gap-unless:
-# <command>` is planned when the command exits 0; otherwise it is a gap whose
-# text is what the command printed, never a pass. A block with `rows-from:
-# <command>` comes here as the rows check_rows.py made of the command's words
-# (the cts-selftest.sh checks).
-if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
-  while IFS=$'\x1f' read -r -a block; do
-    [ "${block[0]-}" = row ] || continue
-    [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
-    scope "${block[3]}"
-    if [ -n "${block[8]}" ]; then
-      read -r -a gap_unless <<< "${block[8]}"
-      if ! gap_text=$("${gap_unless[@]}" 2>/dev/null); then
-        gap "${gap_text:-${block[2]}: '${block[8]}' failed and printed no reason}"
-        continue
-      fi
-    fi
-    [ -z "${block[4]}" ] || uses "${block[4]}"
-    [ -z "${block[5]}" ] || rowkey "${block[5]}"
-    [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
-    [ -z "${block[10]}" ] || weight "${block[10]}"
-    # The word `@same-ran` (a whole-suite row's `cargo_test --leave
-    # @same-ran`, tests/check.rows) is the targets of tests/ whose code is the
-    # same in every feature set that a CONFIGS row of this run builds and
-    # runs (SAME_RAN, final here: the CONFIGS loop is above). Put in as the
-    # row's word here, not read by cargo_test, so only these rows' definitions
-    # hold it. Empty in the prove mode (the run on main): nothing is left out.
-    for block_w in "${!block[@]}"; do
-      [ "$block_w" -lt 11 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
-    done
-    step "${block[2]}" "${block[@]:11}"
-  done <<< "$block_rows"
-else
-  scope all
-  step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
-fi
-
-if command -v python3 >/dev/null 2>&1; then
-  scope tools
-  # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
-  # tools/check_selftests.py prints them and each gets a row here, labelled
-  # with its path and under the scope of its path (the tools scope where the
-  # path reaches every row), with no argument and a TMPDIR of its own
-  # (selftest_row). So a self-test is in the gate from the commit that adds
-  # it, and adding, moving or removing one edits nothing here (issue #25328,
-  # step 6). One that needs an argument, a lane or a host input has a row of
-  # its own above, which names it.
-  if selftests=$(python3 -I tools/check_selftests.py); then
-    # shellcheck disable=SC2086  # the paths are words
-    owned_scopes_load $selftests
-    while IFS= read -r selftest; do
-      [ -n "$selftest" ] || continue
-      scopes_of "$selftest"
-      selftest_scopes=$SCOPES_OF
-      [ "$selftest_scopes" = all ] && selftest_scopes=tools
-      # shellcheck disable=SC2086  # a path may have two scopes, one word each
-      scope $selftest_scopes
-      step "tools   $selftest" selftest_row "$selftest"
-    done <<< "$selftests"
-  else
-    gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
-  fi
-fi
-
-
-# The table is GONE from the artefact, not merely absent from the source.
-#
-# A `#[cfg]` that compiles is not evidence: the point of `no-shader-table` is
-# bytes that are not in the image, so the check reads the built archive. The
-# pattern is the table MODULE (`mesa_reference`), not a row's name: the
-# driver's own programs (`pvr::internal`, `vivante::internal`, our
-# compiler's) are rows of the same shape and belong in every image, so a
-# looser pattern reports their symbols and invites someone to decide they
-# are close enough to zero.
-#
-# Both arms are built and counted, because "0 symbols" proves nothing unless
-# the same command finds them when the table IS there.
-#
-# The archive is read where cargo put it, asked of cargo: a fixed `.target/`
-# held only in the shells that export CARGO_TARGET_DIR=.target, and anywhere
-# else it read a stale archive from an earlier build, the control's 0 failing
-# a tree whose freshly built archive held 1,200 table symbols (2026-09-23).
 # The input key of the three rows that build release archives and read them
 # (no table, no Mesa reference, no test knob): the toolchain, the installed
 # targets, the files the builds read, the precompiled tables (by content:
@@ -4206,10 +4072,6 @@ check_table_absent() {
   echo "table symbols: $with with the table, $without without"
 }
 
-scope vivante precompile
-uses w:release
-rowkey key_release_archives
-step "no table in the artefact" check_table_absent
 
 # No Mesa reference in a product artefact. The Mesa-built tables
 # (tests/reference/, `shaderc::mesa_reference`) are host-test material; the
@@ -4337,30 +4199,12 @@ check_no_mesa_reference() {
   echo "$(grep -c '^product' <<< "$(printf '%s\n' "${entries[@]}")") product archive(s), 0 reference symbols each, in $jobs target directories"
 }
 
-scope pvr vivante v3d precompile
-# Its archives are built in target directories of its own (above), so it
-# shares no `release` path with the two rows around it.
-uses_tier_tables
-rowkey key_release_archives
-step "no Mesa reference in the artefact" check_no_mesa_reference
 
-# No test knob in the artefact either, read the same way, for each GPU that
-# has knobs: the C archive a product image links (yakogl-capi with the
-# Zephyr image's features, the in-process compiler and no table) must define
-# no symbol of its knob namespace -- the GC7000's gc_debug_*, gc_perf_* and
-# gc_kick_diff_*, the PowerVR's pvr_debug_*, the V3D's v3d_debug_* -- and no
-# gl_test_* symbol (the gl_test runner's, `gl-test-runner`), and the same
-# archive with `test-knobs`, what gl_test links on the i.MX8MP, the AM62P
-# and the Pi 4, must define exactly the knobs, which is the control: a
-# pattern that stopped matching would find neither. Exact sets, so a new `#[no_mangle]` switch in
-# the namespace fails here until it is moved behind the feature and listed.
-# The namespace is the contract: a switch outside it is product code and is
-# not this row's (the PowerVR's in-process compiler keeps its pvr_native_*
-# and pvr_proj_* switches in product code and may gain one without touching
-# this row). The one exception inside a namespace is named by its pattern
-# (KNOB_V3D_PRODUCT: the V3D's v3d_debug_msaa and v3d_debug_set_msaa).
-# KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS, KNOB_V3D_SYMBOLS and
-# KNOB_V3D_PRODUCT: defined with the release archives' key, above.
+# The "no test knob in the artefact" row (the top check.rows): each GPU's
+# product archive defines no symbol of its knob namespace, its test-knobs
+# archive exactly the knobs (KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS,
+# KNOB_V3D_SYMBOLS and KNOB_V3D_PRODUCT, defined with the release archives'
+# key, above).
 # knob_symbols <features> <awk pattern> [<awk pattern left out>]: the
 # archive's defined globals that match the first pattern and not the second
 knob_symbols() {
@@ -4402,10 +4246,90 @@ check_knobs_absent() {
   knob_sets v3d '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
 }
 
-scope pvr vivante v3d
-uses w:release
+# The rows the check.rows files and the scripts' headers declare (`row:`,
+# `run:` and the scope, lanes, input key, needed file and weight in the pool
+# of its block;
+# tools/check_rows.py --blocks, issue #25328): a row that runs one script in
+# that script's header (`# gate-row:` lines; a row whose check is more than
+# one command is a script of its own under tools/gate/rows/), another in the
+# check.rows of the directory of what it checks. So a row is added, changed or removed
+# beside what it runs, and a helper the row needs is a script beside it. A change of a check.rows file runs the rows
+# whose block it changed (rows_changed_by_script). When the collector
+# refuses the tree, it runs as a row of its own: red, with its reasons.
+# A row of the zephyr kind (first field `zephyr`) is not run here: it runs
+# with the zephyr rows, at the end of the ZEPHYR_WS branch below.
+#
+# A header row with `quick: no` is not in --quick. One with `gap-unless:
+# <command>` is planned when the command exits 0; otherwise it is a gap whose
+# text is what the command printed, never a pass. A block with `rows-from:
+# <command>` comes here as the rows check_rows.py made of the command's words
+# (the cts-selftest.sh checks).
+if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
+  while IFS=$'\x1f' read -r -a block; do
+    [ "${block[0]-}" = row ] || continue
+    [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
+    scope "${block[3]}"
+    if [ -n "${block[8]}" ]; then
+      read -r -a gap_unless <<< "${block[8]}"
+      if ! gap_text=$("${gap_unless[@]}" 2>/dev/null); then
+        gap "${gap_text:-${block[2]}: '${block[8]}' failed and printed no reason}"
+        continue
+      fi
+    fi
+    [ -z "${block[4]}" ] || uses "${block[4]}"
+    [ -z "${block[5]}" ] || rowkey "${block[5]}"
+    [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
+    [ -z "${block[10]}" ] || weight "${block[10]}"
+    # The word `@same-ran` (a whole-suite row's `cargo_test --leave
+    # @same-ran`, tests/check.rows) is the targets of tests/ whose code is the
+    # same in every feature set that a CONFIGS row of this run builds and
+    # runs (SAME_RAN, final here: the CONFIGS loop is above). Put in as the
+    # row's word here, not read by cargo_test, so only these rows' definitions
+    # hold it. Empty in the prove mode (the run on main): nothing is left out.
+    for block_w in "${!block[@]}"; do
+      [ "$block_w" -lt 11 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
+    done
+    step "${block[2]}" "${block[@]:11}"
+  done <<< "$block_rows"
+else
+  scope all
+  step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+  scope tools
+  # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
+  # tools/check_selftests.py prints them and each gets a row here, labelled
+  # with its path and under the scope of its path (the tools scope where the
+  # path reaches every row), with no argument and a TMPDIR of its own
+  # (selftest_row). So a self-test is in the gate from the commit that adds
+  # it, and adding, moving or removing one edits nothing here (issue #25328,
+  # step 6). One that needs an argument, a lane or a host input has a row of
+  # its own above, which names it.
+  if selftests=$(python3 -I tools/check_selftests.py); then
+    # shellcheck disable=SC2086  # the paths are words
+    owned_scopes_load $selftests
+    while IFS= read -r selftest; do
+      [ -n "$selftest" ] || continue
+      scopes_of "$selftest"
+      selftest_scopes=$SCOPES_OF
+      [ "$selftest_scopes" = all ] && selftest_scopes=tools
+      # shellcheck disable=SC2086  # a path may have two scopes, one word each
+      scope $selftest_scopes
+      step "tools   $selftest" selftest_row "$selftest"
+    done <<< "$selftests"
+  else
+    gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
+  fi
+fi
+
+
+scope pvr vivante v3d precompile
+# Its archives are built in target directories of its own (above), so it
+# shares no `release` path with the two rows around it.
+uses_tier_tables
 rowkey key_release_archives
-step "no test knob in the artefact" check_knobs_absent
+step "no Mesa reference in the artefact" check_no_mesa_reference
 
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
@@ -4417,12 +4341,6 @@ step "no test knob in the artefact" check_knobs_absent
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
 
-# The display/SoC drivers (driver/rust, the yakogl-drivers crate): its
-# all-features clippy and test rows are in driver/rust/check.rows, the
-# clippy of each feature arm that ships in
-# tools/gate/rows/drivers-clippy-arms.sh, its and the second-stage loader's
-# builds for aarch64-unknown-none-softfloat in drivers-softfloat.sh and
-# drivers-boot-stage2-softfloat.sh there.
 # The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
 # firmware (Z3)"), which is never committed: the board's mali_csffw.bin at
 # MALI_CSFFW (tools/cts/deps.toml; when unset, deps-env.sh's place for it).
@@ -5082,16 +5000,5 @@ if [ "$QUICK" -eq 0 ]; then
     tests_row
   fi
 fi
-
-# The other host tests of the V3D 7.1 online back end (tests/shaderc71_*.rs),
-# each with the feature set its header names: the in-tree shader sets through
-# chain71, codec71 and verify71 (deqp_repro, mali_testdata, tree_corpus), the
-# ceilings on our counts against Mesa's tables (count_bounds), the Points and
-# Lines variants (prims), the GLES2 limits, built-ins and clamps (limits,
-# fs_builtins, clamp), malformed input (malformed), repeated compiles
-# (determinism) and the refusal lists and reference tables themselves (lists,
-# ref_tables). The `every tests/ target` row builds them too; these name them,
-# so a change of one reaches its own row.
-scope v3d v3d71
 
 summary
