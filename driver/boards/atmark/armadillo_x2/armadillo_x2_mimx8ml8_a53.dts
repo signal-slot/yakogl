@@ -102,8 +102,8 @@
 		 * 2026-11-06 CON8 goes to a NanoKVM, a 1920x1080 sink, so the
 		 * mode is CEA-861 1920x1080 at 60 Hz (VIC 16, 148.5 MHz, +H +V).
 		 * The PHY's integer PLL has no exact 742.5 MHz; its nearest is
-		 * its own reset setting, P 1 M 62 S 2 = 148.8 MHz (+2020 ppm,
-		 * 60.12 Hz), the rate the RM's analog reset values are made for.
+		 * its own reset setting, P 1 M 62 S 2 = 148.8 MHz (+2020 ppm),
+		 * the rate the RM's analog reset values are made for.
 		 * The 1920x1200 monitor's mode, kept should it come back: 154 MHz,
 		 * H 1920 48 32 80 +, V 1200 3 6 26 - (VESA CVT 1.2 reduced
 		 * blanking). The three clock selects the RM leaves open are the
@@ -114,8 +114,7 @@
 		 * 0x01, written here before the PHY: it holds the PHY's PLL in
 		 * reset until then. The blk-* values are the block control as
 		 * Linux runs it; without them the PLL locks but LCDIF3 gets no
-		 * pixel clock (stage 7). With all of it the chain came up from
-		 * U-Boot at 60.121 Hz (2026-12-12, measured on the Armadillo-X2).
+		 * pixel clock (stage 7); measured on the Armadillo-X2.
 		 * The adopt node above keeps its 1920x1200 buffer: a kexec start
 		 * is unchanged.
 		 */

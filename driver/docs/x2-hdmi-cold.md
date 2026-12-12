@@ -2,11 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Armadillo-X2: HDMI from cold
 
-Status (2026-10-01): designed, written and host-tested; not yet run on the
-board. The board's display today is LCDIF3 adopted from the Linux the image
-is kexec'd out of (`yakogl,imx8mp-lcdif-adopt`). The goal is a picture when
-Zephyr boots straight from power-on with no Linux before it, so Zephyr has to
-power, clock and program the whole chain itself.
+Status: the chain is brought up from cold by an image that U-Boot starts
+(`BOARD_BOOT=uboot-mmc tools/board.sh x2 run`), measured on the
+Armadillo-X2; the picture on CON8 has not been seen yet (issue #23138). The
+kexec-dev display is LCDIF3 adopted from the Linux the image is kexec'd out
+of (`yakogl,imx8mp-lcdif-adopt`), unchanged. The goal is a picture when
+Zephyr boots with no Linux before it, so Zephyr has to power, clock and
+program the whole chain itself.
 
 This is a group E addition under docs/source-form.md: original code in Rust in
 the `yakogl-drivers` crate, written from the i.MX 8M Plus Applications
@@ -143,6 +145,13 @@ memory fetch.
 
 ### The mode and the PLL
 
+The X2 devicetree's cold node is CEA-861 1920x1080 at 60 Hz (148.5 MHz,
++H +V), the mode of the NanoKVM on CON8. The integer PLL's nearest setting is
+P 1 M 62 S 2 (744 MHz, 148.8 MHz pixel clock, +2020 ppm, inside HDMI's
+0.5 %), the PHY's own reset setting; measured on the Armadillo-X2, it locks
+with the RM's analog reset values. The text below is the earlier 1920x1200
+plan.
+
 The monitor runs 1920x1200 at 60 Hz with reduced blanking (VESA CVT 1.2:
 154 MHz, H 1920/48/32/80 +, V 1200/3/6/26 -), the devicetree's mode. The PHY
 PLL makes the 5x TMDS clock, `FREF x M / (P x S)` with FREF 24 MHz, the VCO
@@ -176,6 +185,8 @@ how (open question 1).
 | `driver/boards/atmark/armadillo_x2/armadillo_x2_mimx8ml8_a53.dts` | `hdmi: display@32fd8000`, next to the adopt node |
 | `driver/zephyr/Kconfig`, `CMakeLists.txt` | `YAKOGL_DRV_DISPLAY_IMX8MP_HDMI`, its init priority; the `YAKOGL_X2_DISPLAY` choice (auto / adopt / cold) when the adopt node exists too; the crate's `imx8mp` feature |
 | `driver/rust/src/soc/imx8mp/hdmi_boot.rs` | adopt or cold at boot, from register reads (`yd_imx8mp_hdmi_boot_decide`) |
+| `driver/docs/x2-hdmi-dump-kexec-xga.txt` | the running Linux's registers at 1024x768, read by a kexec-dev image (`CONFIG_YAKOGL_X2_HDMI_DUMP`) |
+| `driver/samples/zephyr/gl_test` | `CONFIG_GC_GL_TEST_SHOW_SECONDS`: after the record, the GPU's triangle on the display for a hold |
 
 **Devicetree / Kconfig.** One node, `yakogl,imx8mp-hdmi`, reg-names
 `hdmi lcdif phy blk pvi gpc ccm`, the mode as flat panel-timing properties
@@ -234,6 +245,46 @@ access to the controller:
   every dumped register equals the model's image outside the allow-list.
 - `gen_regs.py --self-test`: 8-bit blocks, lower-case field names, mixed
   widths refused.
+
+## What the board showed
+
+Each of these is measured on the Armadillo-X2 and the code relies on it.
+
+1. **HDMIMIX's ADB400 acknowledges only with the HDMI NoC out of reset**
+   (`RTX_RESET_CTL0 NOC_RESET_N`), not with its bus clocks alone. `power_on`
+   releases it before the wait, as the MEDIAMIX sequence does; the later
+   reset pulse and `power_off` leave it alone (`hdmi::RESETS_BUS`).
+2. **The controller's `mc_phyrstz` holds the PHY's PLL in reset.** Linux runs
+   with it at 1. Stage 4 writes the controller's PHY interface
+   (`mc_phyrstz` = 1, `phy_conf0`, `dw-phy-rstz = <1>`) before it programs
+   the PHY; without that no PHY register set locked, Linux's own included.
+3. **LCDIF3 gets no pixel clock from the driver's own subset of the block
+   control:** the PHY's PLL locks but LCDIF3's `SHADOW_LOAD_EN` never
+   clears. The devicetree's `blk-clk-ctl0` (0x001f0fff), `blk-clk-ctl1`
+   (0x7ffff87e) and `blk-reset-ctl0` (0x00d5fcf1), the values the running
+   Linux has, are ORed into the driver's bits (their clock-select bits
+   masked out, the selects come from their own properties), and with them
+   it does. Which of those bits the pixel clock needs is an open issue.
+4. **`PHY_READY` is not a lock condition.** Linux shows a picture with
+   `PHY_REG34` = 0x4a (`PLL_LOCK` set, `PHY_READY` clear); `is_locked` asks
+   for `PLL_LOCK` only.
+5. **The clock selects:** `htx-pipe-clk-sel` 1, `htxphy-clk-sel` 0,
+   `lcdif-clk-sel` 1, as Linux runs them. `PHY_REG33` is 0x82, bit 1 written
+   with `MODE_SET_DONE`.
+6. **The integer PLL is enough at 148.5 MHz** (P 1 M 62 S 2 above). Linux
+   runs its 65 MHz XGA fractionally (`PHY_REG4` 0x89, `PHY_REG7` 0x40); the
+   optional `phy-regs` property (PHY_REG1..47, 47 bytes, length checked at
+   build time) writes such a measured set when a mode needs it.
+
+**Why the dump option exists.** Linux on the X2 refuses these blocks through
+`/dev/mem` (`CONFIG_IO_STRICT_DEVMEM`) and has no debugfs, so board plan (a)
+below cannot be done from Linux as written. `CONFIG_YAKOGL_X2_HDMI_DUMP=y`
+(default off) prints plan (a)'s read list from a kexec-dev image that adopts
+the running chain. `x2-hdmi-dump-kexec-xga.txt` is such a dump: no sink gave
+HPD, so the connector was forced on (`echo on >
+/sys/class/drm/card1-HDMI-A-1/status`, lost at the next boot) and Linux ran
+its no-EDID 1024x768. It is not the golden file `x2-hdmi-dump-linux.txt` (a
+1920x1200 mode), which stays untaken.
 
 ## Board plan
 
@@ -355,6 +406,11 @@ the display part is the same code.
   expect HDMI mode (a monitor accepts DVI on HDMI).
 
 ## Open questions
+
+Measured on the Armadillo-X2: 1 is answered by "What the board showed" 6
+(integer at 148.5 MHz; Linux runs XGA fractionally), 3 by 5 (the selects),
+4 by 3 (which `blk-*` bit LCDIF3's pixel clock needs is still open). 2 and 5
+stay open.
 
 1. Does Linux run the PHY in fractional mode at exactly 154 MHz, and if so, do
    its registers make the fractional formula unambiguous?

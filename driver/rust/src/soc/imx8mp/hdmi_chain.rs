@@ -458,8 +458,9 @@ mod tests {
 
     #[test]
     fn cold_bring_up_with_the_measured_phy_set_at_xga() {
-        // the X2 devicetree since 2026-12-12: VESA DMT 1024x768 at 60 Hz
-        // with the running Linux's PHY_REG1..47 for it
+        // VESA DMT 1024x768 at 60 Hz with the PHY_REG1..47 set measured in
+        // the kexec-dev dump of the X2's running Linux at XGA
+        // (driver/docs/x2-hdmi-dump-kexec-xga.txt); not the devicetree's mode
         let xga = VideoMode {
             pixel_clock_hz: 65_000_000,
             hactive: 1024,
