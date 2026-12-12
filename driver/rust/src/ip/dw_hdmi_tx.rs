@@ -182,13 +182,27 @@ pub fn configure(m: &impl Mmio, base: usize, mode: &VideoMode, tmds_hz: u32, phy
     wr(m, base, MAINCONTROLLER + mc::MC_SWRSTZREQ_1, 0xff & !mc::mc_swrstzreq_1::TMDSSWRST_REQ_MASK);
     wr(m, base, f(fc::FC_INVIDCONF), invidconf(mode));
 
+    set_phy_if(m, base, phy_if);
+    Ok(())
+}
+
+/// Write the PHY interface values that are given (`phy_conf0`,
+/// `mc_phyrstz`). The chain calls it before it programs the PHY, too: on the
+/// Armadillo-X2 the running Linux has `mc_phyrstz` 0x01, and its name reads
+/// as the PHY's active-low reset, which must be released before the PHY's PLL
+/// can lock (2026-12-12; the RM does not say what it drives here).
+pub fn set_phy_if(m: &impl Mmio, base: usize, phy_if: &PhyIf) {
     if let Some(v) = phy_if.conf0 {
         wr(m, base, PHYCONFIGURATION + phy::PHY_CONF0, u32::from(v));
     }
     if let Some(v) = phy_if.phyrstz {
         wr(m, base, MAINCONTROLLER + mc::MC_PHYRSTZ, u32::from(v));
     }
-    Ok(())
+}
+
+/// `mc_phyrstz` as it reads now (for the logs).
+pub fn phyrstz(m: &impl Mmio, base: usize) -> u32 {
+    rd(m, base, MAINCONTROLLER + mc::MC_PHYRSTZ)
 }
 
 /// Send the fixed debug video instead of the input (staging), or the input.
