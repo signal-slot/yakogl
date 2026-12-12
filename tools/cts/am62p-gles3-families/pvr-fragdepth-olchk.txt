@@ -18,16 +18,10 @@
 # shaders.fragdepth.write.fragcoord_z together with write.const, write.uniform
 # and write.dynamic (they share the write path).
 
-dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth24_stencil8
-dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth32f_stencil8
-dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component16
-dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component24
-dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component32f
-dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth24_stencil8
-dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth32f_stencil8
-dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component16
-dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component24
-dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component32f
+# The fbo.depth.depth_{test,write}_clamp.* cases that this file also held
+# pass at bcd80684 (fix-depthf-p0; the rows 0-5 slice
+# tools/cts/log/2026-12-11-am62p-gles3-bcd80684-rows00-05/), so their rules
+# are gone.
 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
 dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z
