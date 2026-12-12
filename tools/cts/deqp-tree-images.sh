@@ -9,7 +9,9 @@
 # per-board names call it with their board:
 #   tools/cts/pi4-deqp-images.sh   rpi_4b     (Raspberry Pi 4, V3D)
 #   tools/cts/pi5-deqp-images.sh   rpi_5      (Raspberry Pi 5, V3D 7.1)
-#   tools/cts/t6-deqp-images.sh    nanopc_t6  (NanoPC-T6, Mali-G610)
+#   tools/cts/t6-deqp-images.sh    nanopc_t6  (NanoPC-T6, Mali-G610: it gives
+#                                  this script a one-row table, the one image
+#                                  whose case slot it writes per row)
 #   tools/cts/imx95-deqp-images.sh verdin_imx95/mimx9596/a55  (Verdin iMX95,
 #                                  Mali-G310)
 # The AM62P has its own builder (am62p-deqp-images.sh): its filter files may

@@ -56,6 +56,11 @@ mkdir -p "$R/tools/cts" "$R/driver/src/fw" "$R/driver/samples/zephyr/deqp" \
     "$T/ws/modules/fs/fatfs" "$T/work/cts" "$T/work/build/modules/gles2" "$T/venv/bin"
 cp "$HERE/am62p-deqp-images.sh" "$HERE/imx8mp-gltest-build.sh" "$HERE/imx8mp-deqp-build.sh" "$HERE/imx8mp-env.sh" \
     "$HERE/zephyr-modules.sh" "$HERE/pi4-deqp-images.sh" "$HERE/pi5-deqp-images.sh" "$HERE/t6-deqp-images.sh" "$HERE/imx95-deqp-images.sh" "$HERE/deqp-tree-images.sh" "$R/tools/cts/"
+# t6-deqp-images.sh writes each row into the one image's case slot with
+# mp2-deqp-slot.py, and reads the slot's room from the board's conf
+cp "$HERE/mp2-deqp-slot.py" "$R/tools/cts/"
+mkdir -p "$R/driver/samples/zephyr/deqp/boards"
+cp "$HERE/../../driver/samples/zephyr/deqp/boards/nanopc_t6.conf" "$R/driver/samples/zephyr/deqp/boards/"
 # the fake conformance check passes, and appends its arguments to $CHECK_LOG
 # when that is set (section 7 reads which flags the Pi 4 builder gave it)
 printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") as f:\n    f.write(" ".join(sys.argv[1:]) + "\\n")\nsys.exit(0)\n' \
@@ -311,6 +316,12 @@ cat > "$T/bin/ninja" <<'EOF'
 while [ $# -gt 0 ]; do [ "$1" = -C ] && { d=$2; break; }; shift; done
 mkdir -p "$d/zephyr"
 cp "$d/cmake.args" "$d/zephyr/zephyr.bin"
+# a nanopc_t6 image carries the case slot (boards/nanopc_t6.conf), laid out as
+# src/main.cpp lays it out: t6-deqp-images.sh writes each row's filter in it
+if grep -qx -- -DBOARD=nanopc_t6 "$d/cmake.args"; then
+    python3 -I -c 'import struct, sys
+open(sys.argv[1], "ab").write(struct.pack("<24sIiI", b"yakogl-deqp-case-slot/1\0", 4096, -1, 0) + bytes(4096) + b"end")' "$d/zephyr/zephyr.bin"
+fi
 : > "$d/zephyr/.config"
 EOF
 chmod +x "$T/bin/cmake" "$T/bin/ninja"
@@ -439,22 +450,27 @@ out=$("$P6" --dry-run "$T/nolabel.txt" "$T/t0" 2>&1); rc=$?
 [ "$rc" = 2 ] && [[ $out == *"filter line without a label: dEQP-GLES2.b.*"* ]] \
     && ok "a filter line without its own label: rc 2, the line named" || bad "a filter line without its own label: rc=$rc: $out"
 # the build: refused without the CSF firmware header, before any image
-out=$("$P6" "$T/pi4-es2.txt" "$T/t1" 2>&1); rc=$?
+out=$("$P6" "$T/pi4-es2.txt" "$T/t1" A1 2>&1); rc=$?
 [ "$rc" = 2 ] && [ ! -e "$T/t1" ] && ok "nanopc_t6 without mali_csffw_blob.h: rc 2, nothing built" \
     || bad "nanopc_t6 without the firmware header: rc=$rc: $out"
 check "the refusal names the header and mkmalifw.sh" "driver/src/fw/mali_csffw_blob.h missing: make it from the board's CSF firmware with driver/tools/mkmalifw.sh" "$out"
-# with the header: board nanopc_t6, -Werror on our files, the board's own build string
+# with the header: board nanopc_t6, -Werror on our files, the board's own
+# build string; one image (base) for the tree, the row's filter written into
+# its case slot (t6-deqp-images.sh, its own self-test has the details)
 : > "$R/driver/src/fw/mali_csffw_blob.h"
 out=$(CHECK_LOG=$T/check6.log "$P6" "$T/pi4-es2.txt" "$T/t2" A1 2>/dev/null); rc=$?
 [ "$rc" = 0 ] && ok "nanopc_t6 build: rc 0" || bad "nanopc_t6 build: rc=$rc: $out"
 check "nanopc_t6 build: the header line names the T6 builder" "t6-deqp-images: build from " "$out"
+check "nanopc_t6: base.built says rc 0" "base rc=0 sha256=" "$(cat "$T/t2/base.built" 2>&1)"
 check "nanopc_t6: A1.built says rc 0" "A1 rc=0 sha256=" "$(cat "$T/t2/A1.built" 2>&1)"
 check "A1.built: build= is T6_DEQP_BUILD's" "build=fake-t6" "$(cat "$T/t2/A1.built" 2>&1)"
-a=$(cat "$T/t2/A1/cmake.args" 2>&1)
+a=$(cat "$T/t2/base/cmake.args" 2>&1)
 check "nanopc_t6 cmake: -DBOARD=nanopc_t6" "-DBOARD=nanopc_t6" "$a"
 check "nanopc_t6 cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
-check "nanopc_t6 cmake: the filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$a"
-check "nanopc_t6: the conformance check ran on the resolved .config" "--config $T/t2/A1/zephyr/.config" "$(cat "$T/check6.log" 2>&1)"
+check "nanopc_t6 cmake: the unwritten slot's filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.info.*"' "$a"
+[ ! -e "$T/t2/A1/cmake.args" ] && ok "nanopc_t6: no cmake run for the row" || bad "nanopc_t6: the row A1 was built on its own"
+check "nanopc_t6: A1's image holds its filter in the slot" "  dEQP-GLES2.a.*" "$(python3 -I "$R/tools/cts/mp2-deqp-slot.py" show "$T/t2/A1/zephyr/zephyr.bin" 2>&1)"
+check "nanopc_t6: the conformance check ran on the resolved .config" "--config $T/t2/base/zephyr/.config" "$(cat "$T/check6.log" 2>&1)"
 rm -f "$R/driver/src/fw/mali_csffw_blob.h"
 # 7g. imx95-deqp-images.sh: the same builder with the board
 # verdin_imx95/mimx9596/a55: the T6's table and dry run, the firmware refusal,

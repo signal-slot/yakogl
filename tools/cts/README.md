@@ -40,9 +40,10 @@ tools/cts/
   imx8mp-full-tree.txt         the whole GLES2 tree for the i.MX8MP, 29 entries (its reference run:
                                the slice log/2026-10-03-imx8mp-gles2-29460f96/)
   imx8mp-gltest-build.sh       one gl_test image in the sweep configuration
-  deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, NanoPC-T6, Verdin iMX95)
+  deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, Pi 5, Verdin iMX95; the NanoPC-T6's one image)
   pi4-deqp-images.sh           stage 2, Pi 4 (deqp-tree-images.sh rpi_4b)
-  t6-deqp-images.sh            stage 2, NanoPC-T6 Zephyr (deqp-tree-images.sh nanopc_t6, mali-gles2-tree.txt)
+  t6-deqp-images.sh            stage 2, NanoPC-T6 Zephyr: one image per commit (deqp-tree-images.sh nanopc_t6),
+                               each row of mali-gles2-tree.txt written into a copy's case slot (mp2-deqp-slot.py)
                                --run: the tree on the board (console from the lease or T6_CONSOLE_CMD, --unattended)
   t6-console-pty.py            T6_CONSOLE_CMD's bytes as a read-only pty for the T6 runner
   imx95-deqp-images.sh         stage 2, Verdin iMX95 Zephyr (deqp-tree-images.sh verdin_imx95/mimx9596/a55, mali-gles2-tree.txt)
