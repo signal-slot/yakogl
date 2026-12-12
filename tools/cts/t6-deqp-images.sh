@@ -106,7 +106,9 @@ T6_NOBODY="nobody (T6_UNATTENDED=1: an unattended run; a row that does not come 
 #                     <P>_HOST and <P>_PORT for P = $T6_CONSOLE_LEASE (a
 #                     prefix, if set), RESOURCE_NANOPC_T6_CONSOLE,
 #                     RESOURCE_SERIAL_NANOPC_T6, taken as
-#                     rfc2217://<host>:<port>. The adapter takes one client:
+#                     rfc2217://<host>:<port> and opened once for the whole
+#                     tree (t6-uart-rfc2217.py inside t6-console-pty.py, as a
+#                     T6_CONSOLE_CMD; never once per row). The adapter takes one client:
 #                     while another one (the farm's own serial console server
 #                     of the lease, a second run) holds it, each row is
 #                     refused with "busy" before anything is copied; the stop
@@ -281,8 +283,14 @@ t6_run() {
 		for p in ${T6_CONSOLE_LEASE:-} RESOURCE_NANOPC_T6_CONSOLE RESOURCE_SERIAL_NANOPC_T6; do
 			h=${p}_HOST q=${p}_PORT
 			if [ -n "${!h:-}" ] && [ -n "${!q:-}" ]; then
-				export BOARD_UART="rfc2217://${!h}:${!q}"
-				src="the lease, ${p}_HOST and ${p}_PORT: an RFC 2217 adapter (opened per row by t6-uart-rfc2217.py)"
+				# one session for the whole tree (#11686): the adapter is opened
+				# once, by t6-uart-rfc2217.py (line set, a silent link detected
+				# and reopened), its pty read by cat; t6-console-pty.py gives
+				# the runner a pty of that stream, as for T6_CONSOLE_CMD. The
+				# values stay in the environment: the shell expands them.
+				export T6_CONSOLE_CMD='T6_UART=rfc2217://$'"${h}"':$'"${q}"' exec python3 -I "'"$repo"'/driver/tools/kexec-zephyr/t6-uart-rfc2217.py" run -- sh -c '"'"'exec cat "$T6_UART"'"'"
+				bridge=(python3 -I "$HERE/t6-console-pty.py" run --)
+				src="the lease, ${p}_HOST and ${p}_PORT: an RFC 2217 adapter (one session for the tree, t6-uart-rfc2217.py under t6-console-pty.py)"
 				break
 			fi
 		done
