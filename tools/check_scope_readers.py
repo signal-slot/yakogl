@@ -38,7 +38,11 @@ What this checks, for every row:
               pulls in (`mod`, `#[path]`, `include!`, `include_str!`,
               `include_bytes!`) and each string literal in those sources that
               is the path of a tracked file or directory (what fs::read*,
-              File::open and read_dir are given).
+              File::open and read_dir are given). A top-level module under a
+              one-line `#[cfg(...)]` that is false for the row's features
+              (`--features`, closed over Cargo.toml's [features] as
+              tools/check_live_tests.py closes them) is not compiled there
+              and not read; a cfg it cannot decide is read.
             A directory is one reader, written `<dir>/`: it is reached when
             every tracked file under it is.
   reached   `tools/check.sh --scope-of <path>` gives the path's scopes, and
@@ -54,10 +58,10 @@ Each reader not reached is printed as
   unreached: <row> reads <path>
 
 and the exit status is 1. The allowlist (tools/check_scope_readers.allow)
-holds the pairs known today, one per line: `<row> reads <path>`, a TAB, and
-the issue or plan item that resolves it. An allowlisted pair is not a
-failure; an entry that is no longer an unreached reader is one (`stale:`),
-so the list only shrinks. An entry whose row this host's plan does not hold
+may hold such a pair, one per line: `<row> reads <path>`, a TAB, and the
+issue or plan item that resolves it (it holds none today: plan #374 resolved
+the last). An allowlisted pair is not a failure; an entry that is no longer
+an unreached reader is one (`stale:`), so the list only shrinks. An entry whose row this host's plan does not hold
 is stale too, unless the plan printed a `gap` (a host input is missing and
 rows are absent for that reason): then it is noted and not judged.
 
@@ -67,8 +71,11 @@ taken for a reader. The same file says so, and that line stays:
 
   not-read: <script> names <path>   TAB   why it is not a read
 
-`<path>` may be `*`, every path the script names. A declaration that hides
-nothing is stale as well. A written file (`> <path>`), a path under a
+`<path>` may be `*`, every path the script names. `<script>` may be `*`
+for a file under a directory that rows read (a document among a test's
+data: the README of a shader corpus): no reader of a directory above the
+file reads it, and a reader that names the file itself still does. A
+declaration that hides nothing is stale as well. A written file (`> <path>`), a path under a
 variable assigned from mktemp, TMPDIR or /tmp, a relative path after a `cd`
 into one, and a Python docstring are not readers in the first place.
 
@@ -116,6 +123,10 @@ RS_PATH_ATTR = re.compile(r'#\[\s*path\s*=\s*"([^"]+)"\s*\]')
 RS_INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"')
 RS_STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 RS_COMMENT = re.compile(r"^\s*//.*$", re.M)
+CFG_ATTR = re.compile(r"^#\[(cfg\(.*\))\]\s*$")
+OUTER_ATTR_LINE = re.compile(r"^#\[.*\]\s*$")
+MOD_BLOCK = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{\s*$")
+MOD_ONE_LINE = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*;\s*$")
 
 CARGO_NOT_SUITE = {"-p", "--package", "--manifest-path", "--test", "--lib", "--doc", "--bin", "--bins",
                    "--example", "--examples", "--bench", "--benches", "--workspace"}
@@ -341,10 +352,100 @@ def rs_pulled_in(tree, rel, text):
     return out
 
 
-def target_reads(tree, target, cache):
-    """{path: where}: what test target <target> reads, its sources included."""
-    if target in cache:
-        return cache[target]
+def live_tests_module():
+    """tools/check_live_tests.py beside this file (its cfg reading), or None."""
+    global LIVE_MOD
+    if LIVE_MOD is False:
+        LIVE_MOD = None
+        try:
+            spec = importlib.util.spec_from_file_location("check_live_tests_of_checker", os.path.join(HERE, "..", LIVE))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            LIVE_MOD = mod
+        except Exception:  # cannot read cfgs: every block is read
+            LIVE_MOD = None
+    return LIVE_MOD
+
+
+LIVE_MOD = False
+
+
+def row_features(tree, argv):
+    """The cargo features a `cargo test` row builds with (Cargo.toml's
+    [features], closed), or None when they cannot be told."""
+    mod = live_tests_module()
+    if mod is None:
+        return None
+    feats, default = [], "--no-default-features" not in argv
+    for a, b in zip(argv, argv[1:]):
+        if a in ("--features", "-F"):
+            feats += [x for x in re.split(r"[,\s]+", b) if x]
+    if not any(a in ("--features", "-F") for a in argv) and not any(
+            a == "cargo" or a == "cargo_test" for a in argv):
+        return None
+    if default:
+        feats.append("default")
+    try:
+        table = mod.features_table(tree.root)
+        if table is None:
+            return None
+        got = mod.closure(feats, table if "default" in table else dict(table, default=[]))
+    except Exception:
+        return None
+    return None if got is None else frozenset(got)
+
+
+def drop_dead_modules(text, feats):
+    """<text> with each top-level `#[cfg(<predicate>)] mod <name> { ... }` (or
+    `mod <name>;`) whose predicate is false for <feats> blanked, its lines
+    kept as empty lines: rustc compiles none of it in that feature set. Only
+    a one-line attribute at column 0 before a module at column 0, whose block
+    ends at the next `}` at column 0, is read; anything else is kept (the
+    reading errs towards a read)."""
+    mod = live_tests_module()
+    if feats is None or mod is None or "#[cfg(" not in text:
+        return text
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = CFG_ATTR.match(lines[i])
+        if not m or i + 1 >= len(lines):
+            i += 1
+            continue
+        try:
+            tokens = mod.TOKEN.findall(m.group(1))
+            tree, end = mod.parse(tokens, 0)
+            dead = end == len(tokens) and tree[0] == "cfg" and len(tree[1]) == 1 and \
+                mod.value(tree[1][0], feats) is False
+        except Exception:
+            dead = False
+        j = i + 1
+        while j < len(lines) and OUTER_ATTR_LINE.match(lines[j]):
+            j += 1
+        if not dead or j >= len(lines):
+            i += 1
+            continue
+        if MOD_ONE_LINE.match(lines[j]):
+            last = j
+        elif MOD_BLOCK.match(lines[j]):
+            last = next((k for k in range(j + 1, len(lines)) if lines[k] == "}"), None)
+            if last is None:
+                i += 1
+                continue
+        else:
+            i += 1
+            continue
+        for k in range(i, last + 1):
+            lines[k] = ""
+        i = last + 1
+    return "\n".join(lines)
+
+
+def target_reads(tree, target, cache, feats=None):
+    """{path: where}: what test target <target> reads, its sources included,
+    when built with the features <feats> (None: not known, all of it)."""
+    if (target, feats) in cache:
+        return cache[(target, feats)]
     root = "%s/%s.rs" % (TESTS, target)
     seen, todo = {}, [(root, root)]
     while todo:
@@ -354,7 +455,7 @@ def target_reads(tree, target, cache):
         seen[f] = where
         if not f.endswith(".rs"):
             continue
-        text = RS_COMMENT.sub("", tree.text(f))
+        text = drop_dead_modules(RS_COMMENT.sub("", tree.text(f)), feats)
         todo.extend((g, f) for g in rs_pulled_in(tree, f, text))
         for m in RS_STRING.finditer(text):
             lit = m.group(1)
@@ -369,7 +470,7 @@ def target_reads(tree, target, cache):
                 continue
             if c not in seen:
                 seen[c] = "%s:%d" % (f, text.count("\n", 0, m.start()) + 1)
-    cache[target] = seen
+    cache[(target, feats)] = seen
     return seen
 
 
@@ -437,8 +538,9 @@ def find_readers(tree, rows, not_read):
         if cargo_test and not row.tests and not CARGO_NOT_SUITE.intersection(argv):
             row.suite = True
             run = live_targets(tree, argv, targets, live_cache)
+        feats = row_features(tree, argv) if run else None
         for t in run:
-            for p, where in target_reads(tree, t, target_cache).items():
+            for p, where in target_reads(tree, t, target_cache, feats).items():
                 row.read(p, where, t)
     return used
 
@@ -624,6 +726,12 @@ def main(argv):
             if listing:
                 print("reads: %s reads %s (%s)" % (row.label, p, row.where[p]))
             bad = reach.unreached_files(p, row, row.readers[p])
+            if p.endswith("/") and bad:
+                # `not-read: * names <file>`: no reader of a directory above
+                # <file> reads it (a document among a directory's data)
+                hidden = [f for f in bad if ("*", f) in not_read]
+                used.update(("*", f) for f in hidden)
+                bad = [f for f in bad if f not in hidden]
             if bad:
                 detail = "named at " + row.where[p]
                 if p.endswith("/"):

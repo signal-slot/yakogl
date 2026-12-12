@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# the stm32mp2 watchdog probe's register header, which
+# tools/mp2s_wdt_facts_check_selftest.sh copies into its fixture tree
+paths: stm32mp257f_dk/mp2_wdt/src/mp2_wdtr.h
+scope: samples tools
+
 scope: samples

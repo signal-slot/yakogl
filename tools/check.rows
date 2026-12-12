@@ -53,13 +53,36 @@ scope: v3d pvr osal vivante gltest tools
 paths: selftest_checks.sh
 scope: tools mali
 
+# Files of tools/ that rows of other scopes read (tools/check_scope_readers.py):
+# the Pi 5 parts of board.sh, which the v3d71 tests of the Pi 5's dEQP and
+# gl_test configuration compare with the samples; the offarm series of
+# gen_offarm.py, which tests/usc_limits.rs (case 194) compiles; the stm32mp2
+# runner's RAMLOG_LIMIT, which probes/stm32mp257f_dk/ramlog/selftest.sh reads;
+# the self-test lister vivante/gate_st_tree_selftest.sh runs; the U-Boot
+# script tool driver/tools/mp2-standalone/selftest.sh runs.
+paths: board.sh
+scope: tools v3d
+
+paths: gen_offarm.py
+scope: tools pvr
+
+paths: board-stm32mp2.sh
+scope: tools samples
+
+paths: check_selftests.py
+scope: tools vivante
+
+paths: uboot_script.py
+scope: tools drivers
+
 # Every tracked file a row reads reaches that row through the scope map
 # (tools/check_scope_readers.py; c35b3702 changed docs/es3-cts-failures.md,
 # which a self-test's row read and the map did not send it to). A change of
 # any path can add a reader or move a path's scope, so the row is in the
 # `licence` scope that every change reaches. It plans check.sh once (nothing
-# runs) and reads the rows' scripts and tests: about 1.5 min, 2 cores. The
-# known unreached readers are in tools/check_scope_readers.allow.
+# runs) and reads the rows' scripts and tests: about 1.5 min, 2 cores.
+# tools/check_scope_readers.allow holds only the paths a script or a test
+# names without reading them; no unreached reader is allowed.
 row: tools   scope readers: every tracked file a row reads reaches it (check_scope_readers.py)
 run: python3 -I tools/check_scope_readers.py
 scope: licence

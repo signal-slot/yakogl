@@ -3,6 +3,7 @@
 //! `src/vivante/depth_format.rs`: the depth format, sizes and clear words,
 //! against Mesa's etnaviv values for terrain's 800x600 depth16 renderbuffer.
 
+#![cfg(feature = "gpu-vivante")]
 #[path = "../src/vivante/depth_format.rs"]
 mod depth_format;
 // only the offset functions are used here

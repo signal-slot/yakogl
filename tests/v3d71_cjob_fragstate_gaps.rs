@@ -61,6 +61,7 @@
 //!   Mesa only the dirty ones).
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 /// The GL core's back-end types: glue71 reads `crate::backend`.

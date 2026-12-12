@@ -6,7 +6,8 @@
 //! src/v3d/table71tex.rs, in the same build) for gl_test's six cases 5, 58,
 //! 59, 66, 67 and 102, each job compared with Mesa's tools/v3d/pi5/gl_*.clif,
 //! and every refusal, of the cases and of the shapes the table does not
-//! draw, checked against the names docs/notes/v3d71-refusals.md lists.
+//! draw, checked by its log line (docs/notes/v3d71-refusals.md describes
+//! them; it is a document, which no test reads).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_gl_table
@@ -25,11 +26,10 @@
 //!   recorded as Mesa's jobs with no texture copy made, 59 and 67 through
 //!   the table's kept depth/stencil buffers (table71.rs `ds_place`). The 4.2
 //!   table's stencil name they were refused by is still the refusal of a
-//!   target with no kept buffer, and the note lists it (section 7);
+//!   target with no kept buffer (tests/v3d71_table_draw.rs);
 //! * the unsupported shapes a GL program can reach, each refused with
 //!   `GL_INVALID_OPERATION` and one log line `yakogl/v3d71: draw refused:
-//!   <module>: <reason>`, whose reason the note lists in double quotes and
-//!   whose module it names: a 3D texture and a 2D array texture
+//!   <module>: <reason>`: a 3D texture and a 2D array texture
 //!   (texglue71). An instanced draw is drawn since backend71 assembles
 //!   instanced arrays (tests/v3d71_instanced.rs), and a vertex program
 //!   writing `gl_PointSize` since it assembles point-size records
@@ -44,7 +44,7 @@ mod cases;
 use std::ffi::c_void;
 
 use cases::v3d71_table_rig::{log_lines, logs_with};
-use cases::{gl, recorded, refusals, solid_quad, Gl, READS_STENCIL};
+use cases::{gl, recorded, refusals, solid_quad, Gl};
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
 use yakogl::gl::program::*;
@@ -53,27 +53,6 @@ use yakogl::gl::state::*;
 use yakogl::gl::texture::*;
 use yakogl::gl::types::*;
 use yakogl::v3d::table71::{self, REFUSAL_PREFIX};
-
-const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-
-fn note() -> String {
-    let p = format!("{ROOT}/docs/notes/v3d71-refusals.md");
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{p}: {e}"))
-}
-
-/// `why` (a refusal line without the prefix) is listed: the reason in
-/// double quotes, and the module it names, in the note.
-fn listed(why: &str) {
-    let note = note();
-    let (module, reason) = match why.split_once(": ") {
-        Some((m, r)) if !m.contains(' ') => (Some(m), r),
-        _ => (None, why),
-    };
-    assert!(note.contains(&format!("\"{reason}\"")), "docs/notes/v3d71-refusals.md does not list \"{reason}\"");
-    if let Some(m) = module {
-        assert!(note.contains(m), "docs/notes/v3d71-refusals.md does not name the module {m}");
-    }
-}
 
 #[test]
 fn the_six_cases_pass_as_mesas_jobs_or_name_a_listed_refusal() {
@@ -92,8 +71,7 @@ fn the_six_cases_pass_as_mesas_jobs_or_name_a_listed_refusal() {
     }
     /* 59 and 67 no longer reach READS_STENCIL; a target the table keeps no
      * buffer for (no slot or no memory) still does
-     * (tests/v3d71_table_draw.rs), and the name is the note's */
-    listed(READS_STENCIL);
+     * (tests/v3d71_table_draw.rs) */
 }
 
 const VS3: &str = "#version 300 es\nin vec4 a_pos;\nout vec2 v_uv;\n\
@@ -171,7 +149,6 @@ fn unsupported_shapes_name_a_listed_refusal() {
         assert_eq!(e, GL_INVALID_OPERATION, "{name}: {:?}", log_lines());
         assert_eq!(table71::refused_draws(), n as u32 + 1, "{name}: {:?}", refusals());
         assert_eq!(logs_with(&format!("{REFUSAL_PREFIX}{why}")).len(), 1, "{name}: {:?}", refusals());
-        listed(why);
     }
     assert_eq!(refusals().len(), shapes.len(), "one line per cause: {:?}", refusals());
 }

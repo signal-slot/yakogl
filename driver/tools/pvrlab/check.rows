@@ -11,6 +11,13 @@ scope: gltest v3d
 paths: runner/src/lib.rs
 scope: gltest pvr vivante v3d tools
 
+# gl_test.c itself is read by the host tests that check what a case links or
+# draws: tests/usc_limits.rs (PowerVR), tests/gc_const_map.rs (GC7000),
+# tests/v3d71_gltest_shaders.rs and v3d71_gltest_tex_shaders.rs (V3D 7.1),
+# and by tools/cts/forcedpr-expected-selftest.sh (its default layer count).
+paths: gl_test.c
+scope: gltest pvr vivante v3d tools
+
 scope: gltest
 
 # The two headers gl_test.c includes are generated from tools/shaders/, never

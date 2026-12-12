@@ -70,9 +70,9 @@ fn hex(s: &str) -> u32 {
 }
 
 /// The texture and sampler record words of `shape` job `job` in
-/// tools/v3d/pi5/README.md's record table.
+/// tools/v3d/pi5/README.md's record table (its copy, tests/fixtures/v3d71_pi5_records.txt).
 fn readme_records(shape: &str, job: u32) -> ([u32; 6], [u32; 6]) {
-    let text = read("tools/v3d/pi5/README.md");
+    let text = read("tests/fixtures/v3d71_pi5_records.txt");
     let head = format!("| `{shape}` {job} |");
     let row = text.lines().find(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no README row {head}"));
     let cells: Vec<&str> = row.split('|').map(str::trim).collect();

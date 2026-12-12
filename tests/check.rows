@@ -29,6 +29,10 @@ scope: vivante
 paths: es3_fragdepth_cases*
 scope: vivante v3d
 
+# the GC7000 shader table's blobs, which tests/gc_st_blobs.rs pulls in
+paths: reference/vivante_*
+scope: pvr vivante
+
 paths: reference/* es3_half_float_rt_pvr* es3_rgba32f_pvr*
 scope: pvr
 
