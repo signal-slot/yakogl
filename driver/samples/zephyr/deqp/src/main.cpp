@@ -201,6 +201,10 @@ extern "C" int v3d_debug_set_draw_targets(int n);
 extern "C" int pvr_debug_set_draw_targets(int n);
 #endif
 
+#if defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+extern "C" int gc_debug_set_lane_z_literals(int mode);
+#endif
+
 extern "C" int main(void)
 {
 #if defined(CONFIG_GC_COMMON_RESULT_SNVS) || defined(CONFIG_DEQP_CASE_SLOT)
@@ -263,6 +267,11 @@ extern "C" int main(void)
 #if defined(CONFIG_PVR_DEQP_MRT4)
     printk("deqp: pvr_debug_set_draw_targets(4) -> %d (CONFIG_PVR_DEQP_MRT4=y)\n",
            pvr_debug_set_draw_targets(4));
+#endif
+#if defined(CONFIG_DEQP_MP2_LANE_Z_MODE) && CONFIG_DEQP_MP2_LANE_Z_MODE != 0
+    /* the lane-z knob mode of the whole image, before the first context */
+    gc_debug_set_lane_z_literals(CONFIG_DEQP_MP2_LANE_Z_MODE);
+    printk("deqp: lane-z mode %d\n", CONFIG_DEQP_MP2_LANE_Z_MODE);
 #endif
     try
     {

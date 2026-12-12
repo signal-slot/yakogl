@@ -191,6 +191,22 @@ config PVR_DEQP_MRT4
 	  with CONFIG_YAKOGL_TEST_KNOBS (DEQP_TEST_KNOBS selects it).
 	  A test knob for a board session: a product never sets it.
 	  The V3D image's twin is CONFIG_V3D_DEQP_MRT4.
+config DEQP_MP2_LANE_Z_MODE
+	int "Vivante: the lane-z knob mode (gc_debug_set_lane_z_literals): 0 the part's profile, 1-3 forced"
+	depends on YAKOGL_GPU_VIVANTE && DEQP_TEST_KNOBS
+	range 0 3
+	default 0
+	help
+	  Non-zero makes the image call gc_debug_set_lane_z_literals(mode)
+	  once before the first GL context and print one console line
+	  "deqp: lane-z mode N" before the case output, so a run's log names
+	  its mode. 1 puts every float literal in an f20 immediate, 2 in the
+	  constant file, 3 the float and the wide-mask integer literals in the
+	  constant file (src/vivante/knobs_lane_z.rs). 0 (the default) calls
+	  nothing and prints nothing: the image is as before. One image per
+	  mode is the A/B of a case list (gl_test's twin is
+	  CONFIG_GL_TEST_MP2_LANE_Z_AB). A test knob for a board session.
+
 endmenu
 menu "deqp on the Raspberry Pi 4 (V3D)"
 	depends on YAKOGL_GPU_V3D
