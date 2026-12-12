@@ -4640,12 +4640,15 @@ void main (void)
     }
 
     /// Past the 320 registers the two stages share, the link refuses and says
-    /// why, rather than a draw dropping the registers that do not fit.
+    /// why, rather than a draw dropping the registers that do not fit. The
+    /// literals alone are past it here: a default block that does not fit
+    /// is read from memory instead (select.rs `select_from`,
+    /// tests/gc_default_uniform_overflow.rs), literals stay in the file.
     #[cfg(feature = "gpu-vivante")]
     #[test]
     fn a_program_whose_constant_files_exceed_the_gc7000_file_is_refused_at_link() {
         let _serial = test_lock();
-        let vs = constant_heavy_vs(250, 80);
+        let vs = constant_heavy_vs(8, 330);
         let (rc, log) = link_sources(&vs, "precision mediump float;\nvoid main(){ gl_FragColor = vec4(1.0); }\n");
         assert_eq!(rc, -EINVAL);
         assert!(log.contains("exceed the 320 this GPU has"), "{log}");

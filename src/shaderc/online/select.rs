@@ -638,8 +638,10 @@ struct Sel<'a> {
     arm_flags: &'a mut [u8],
     /// Per register of the uniform block (`d / 4`): its number in the
     /// constant file, or [`NOT_IN_FILE`] when every dword of it is a
-    /// user-block member and so is read with `load`. Empty (every register
-    /// in the file, at its own number) when the stage has no block members.
+    /// user-block member, or it is one of the default block's registers
+    /// spilled past the file ([`select_from`]), and so is read with `load`.
+    /// Empty (every register in the file, at its own number) when the stage
+    /// has no block members and spills nothing.
     reg_of: &'a [u16],
     /// The first register after the uniform registers kept in the file.
     first_literal: usize,
@@ -1822,14 +1824,20 @@ impl<'a> Sel<'a> {
     /// block of six would otherwise leave the first literal sharing a register
     /// with two uniform dwords, and a literal's register number is what
     /// [`Sel::const_reg`] hands out.
-    fn uniform_block(&mut self, members: &[(u16, u16)]) -> Result<(), SelectError> {
+    ///
+    /// `spill`: how many of the registers that would stay in the file leave
+    /// it too, the last ones first ([`select_from`]): a default block whose
+    /// uniforms and the stage's literals do not fit the file is read from
+    /// the stage array in memory from its end, as a user block's members
+    /// are. Literals and the address slot stay in the file.
+    fn uniform_block(&mut self, members: &[(u16, u16)], spill: usize) -> Result<(), SelectError> {
         let used = self.m.uniform_dwords as usize;
         let regs = used.div_ceil(4);
         /* Which registers leave the file: every real dword is a block member.
          * A register that mixes members with default-block uniforms stays and
          * is read as a uniform is, since the two cannot be split. */
         let mut reg_of: &'a [u16] = &[];
-        if !members.is_empty() {
+        if !members.is_empty() || spill != 0 {
             let member = self.arena.alloc_filled(regs * 4, false)?;
             for &(off, n) in members {
                 for d in off as usize..(off as usize + n as usize).min(used) {
@@ -1837,12 +1845,26 @@ impl<'a> Sel<'a> {
                 }
             }
             let table = self.arena.alloc_filled(regs, 0u16)?;
-            let mut next = 0u16;
             for (r, e) in table.iter_mut().enumerate() {
                 let real = r * 4..(r * 4 + 4).min(used);
                 if real.clone().all(|d| member[d]) {
                     *e = NOT_IN_FILE;
-                } else {
+                }
+            }
+            /* The default block's spill, from its end. */
+            let mut left = spill;
+            for e in table.iter_mut().rev() {
+                if left == 0 {
+                    break;
+                }
+                if *e != NOT_IN_FILE {
+                    *e = NOT_IN_FILE;
+                    left -= 1;
+                }
+            }
+            let mut next = 0u16;
+            for e in table.iter_mut() {
+                if *e != NOT_IN_FILE {
                     *e = next;
                     next += 1;
                 }
@@ -5388,13 +5410,85 @@ pub fn select_with<'a>(
     select_from(unrolled(m, arena), arena, front_flipped, members, opts)
 }
 
+/// The constant registers one stage may take: the GC7000's whole file
+/// ([`crate::vivante::regs::GC_NUM_CONSTANTS`]), which the two stages share.
+/// A stage over it can never link (`vivante::shader::constant_files_fit`),
+/// so spilling only past it leaves every program that links today as it is.
+const STAGE_CONST_REGS: usize = crate::vivante::regs::GC_NUM_CONSTANTS as usize;
+
+/// How many times [`select_from`] selects a stage again with more of its
+/// default block in memory before it gives the over-full file to the link.
+/// The second pass fits in every shape measured; the rest is margin for a
+/// literal that moved.
+const SPILL_PASSES: usize = 4;
+
 /// [`select_with`] on `m` as it is.
+///
+/// Selected once as before; when the stage's constant file (uniforms in the
+/// file, literals, driver slots) comes out over [`STAGE_CONST_REGS`]
+/// registers, its scratch is given back and it is selected again with the
+/// last registers of its default block read from memory like a user block's
+/// members (`Sel::uniform_block`, `Sel::block_read`): the back end copies
+/// the whole stage array for `load` once the address slot is in the file
+/// (vivante/backend.rs `reads_ubo`). dEQP-GLES3 uniform_api.random.83's
+/// vertex stage needed more registers than the file has with uniforms and
+/// literals packed (gc-default-uniform-overflow, issue #24). A stage that fits
+/// is selected once and is exactly what it was.
 fn select_from<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
     members: &[(u16, u16)],
     opts: SelectOptions,
+) -> Result<Selected<'a>, SelectError> {
+    let mark = arena.used();
+    let mut spill = 0usize;
+    for _ in 0..SPILL_PASSES {
+        let sel = select_pass(m, arena, front_flipped, members, opts, spill)?;
+        let regs = sel.consts.len().div_ceil(4);
+        if regs <= STAGE_CONST_REGS {
+            return Ok(sel);
+        }
+        let want = ConstSlot { contents: crate::shaderc::SHC_VIV_CONST_UBO_ADDR, data: 0 };
+        let has_addr = sel.consts.contains(&want);
+        let in_file = in_file_uniform_regs(m, members).saturating_sub(spill);
+        /* The address register a first spill adds, then whatever is over. */
+        let more = regs - STAGE_CONST_REGS + usize::from(!has_addr);
+        if in_file == 0 {
+            return Ok(sel);
+        }
+        spill += more.min(in_file);
+        // SAFETY: nothing allocated by the pass above is referenced any
+        // more: `sel` was its only result and is not read again, and the
+        // counts taken from it are copies. `m` and `members` were allocated
+        // before `mark`.
+        unsafe { arena.reset_to(mark) };
+    }
+    select_pass(m, arena, front_flipped, members, opts, spill)
+}
+
+/// The uniform registers [`Sel::uniform_block`] keeps in the constant file
+/// with nothing spilled: the block's registers less those all of whose
+/// dwords are user-block members.
+fn in_file_uniform_regs(m: &ir::Module<'_>, members: &[(u16, u16)]) -> usize {
+    let used = m.uniform_dwords as usize;
+    (0..used.div_ceil(4))
+        .filter(|r| {
+            !(r * 4..(r * 4 + 4).min(used))
+                .all(|d| members.iter().any(|&(off, n)| (off as usize..off as usize + n as usize).contains(&d)))
+        })
+        .count()
+}
+
+/// One selection of `m` with the last `spill` registers of the default
+/// block that would be in the constant file read from memory instead.
+fn select_pass<'a>(
+    m: &'a ir::Module<'a>,
+    arena: &'a Arena<'a>,
+    front_flipped: bool,
+    members: &[(u16, u16)],
+    opts: SelectOptions,
+    spill: usize,
 ) -> Result<Selected<'a>, SelectError> {
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return Err(SelectError::Unsupported("a stage that is neither vertex nor fragment"));
@@ -5454,7 +5548,7 @@ fn select_from<'a>(
         f20_literals: opts.f20_literals,
         s20_literals: opts.s20_literals,
     };
-    s.uniform_block(members)?;
+    s.uniform_block(members, spill)?;
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing
      * both reads gl_FragCoord from a copy made here, before any instruction
      * can have written the depth, so `gl_FragDepth = x; ... gl_FragCoord.z`
