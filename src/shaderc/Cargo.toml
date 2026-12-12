@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-shaderc: the shader back ends of the library
+# (docs/notes/crate-split-plan.md, stage 4): the in-process compiler with
+# every GPU's code generator (online/), the precompiled tier, the offline
+# table of the Mesa reference, the link, the record keys and `g_shaderc`.
+# It reads yakogl-core and nothing above it; the library takes it in every
+# build and names it `shaderc` (`yakogl::shaderc::...`), which is the path
+# its own files use (`crate::shaderc::...`, lib.rs). no_std outside a
+# `host-test` build.
+[package]
+name = "yakogl-shaderc"
+description = "The shader back ends of YakoGL: the in-process GLSL ES compiler, the precompiled tier, the link"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+# One that yakogl-core reads as well is forwarded to it, so that a build of
+# this package alone (`cargo test -p yakogl-shaderc --features ...`) is whole.
+#
+# The Linux OSAL: the compile knobs read the environment there (mod.rs).
+osal-linux = ["yakogl-core/osal-linux"]
+# The ES 2.0 report: the front end refuses GLSL ES 3.00.
+report-es2 = ["yakogl-core/report-es2"]
+# The GPU: exactly one (yakogl-core refuses none and two). The code
+# generator, the record's per-GPU half and the reference table.
+gpu-powervr = ["yakogl-core/gpu-powervr"]
+gpu-vivante = ["yakogl-core/gpu-vivante"]
+gpu-v3d = ["yakogl-core/gpu-v3d"]
+# The V3D 7.1 code generator in place of the 4.2 one.
+gpu-v3d71 = ["gpu-v3d"]
+# The Valhall code generator; its instruction set is a crate of its own.
+gpu-mali = ["yakogl-core/gpu-mali", "dep:yakogl-mali-isa"]
+# The Mali's shader NIR compile path in the link.
+mali-shader-nir = ["gpu-mali"]
+# The STM32MP257F's part: the selector's literal options follow its profile.
+vivante-st = ["gpu-vivante", "yakogl-core/vivante-st"]
+# Host tests: std, the Mesa reference table unless `no-shader-table`
+# (build.rs), the compiler's test lock and its test hooks.
+host-test = ["yakogl-core/host-test"]
+# The shader back ends (the root Cargo.toml): the in-process compiler, the
+# precompiled table (build.rs reads YAKOGL_PRECOMPILED_TABLE), the Mesa
+# reference as the build's table, and no table in a host-test build.
+shaderc-online = []
+precompiled-shaders = []
+mesa-reference-table = []
+no-shader-table = []
+
+[dependencies]
+yakogl-core = { path = "../core" }
+# The Mali's instruction set (`gpu-mali`), `shaderc::online::mali::isa`.
+yakogl-mali-isa = { path = "online/mali/isa", optional = true }
+
+# build.rs compiles Mesa's QPU packer (third_party/mesa-26.2.1/src/broadcom/qpu)
+# and its adapter (online/v3d/qpu_mesa.c) for a `gpu-v3d` build.
+[build-dependencies]
+cc = "1.2"

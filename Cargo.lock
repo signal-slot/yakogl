@@ -441,7 +441,7 @@ dependencies = [
  "cc",
  "yakogl-core",
  "yakogl-mali-genxml",
- "yakogl-mali-isa",
+ "yakogl-shaderc",
 ]
 
 [[package]]
@@ -514,6 +514,15 @@ name = "yakogl-precompile"
 version = "0.1.0"
 dependencies = [
  "yakogl",
+]
+
+[[package]]
+name = "yakogl-shaderc"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "yakogl-core",
+ "yakogl-mali-isa",
 ]
 
 [[package]]

@@ -2568,7 +2568,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
 /// condition of the class (scope.rs): the pipeline makes it.
 #[test]
 fn the_classifier_counts_the_committed_pairs() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     /* SNIR_FROM_IR_DUMP=<dir> writes each in-class stage's text (or its
      * refusal) to <dir>/<pair>.<vs|fs>.ours, for a comparison with Mesa's
      * dumps outside the tree */

@@ -1772,7 +1772,7 @@ mod tests {
     /// keeps the Unknown path live over the corpus.
     #[test]
     fn every_value_of_the_corpus_has_its_kind_s_class() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let root = std::path::Path::new(repo_root!());
         let mut files = Vec::new();
         for d in ["tools/shaders", "tools/mali/testdata", "tests/fixtures", "tools/cts/testdata"] {
             sources(&root.join(d), &mut files);

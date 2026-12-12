@@ -10,7 +10,7 @@
 use super::fold::{eval, REFUSED};
 use super::opcodes::{NirOp, REACHABLE};
 
-const VECTORS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata/nir_fold_vectors.txt");
+const VECTORS: &str = concat!(repo_root!(), "/tools/mali/testdata/nir_fold_vectors.txt");
 
 fn hex_list(s: &str, out: &mut [u64; 16]) -> usize {
     let mut n = 0;

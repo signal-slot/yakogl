@@ -27,8 +27,8 @@ use super::names::{self, Kind};
 use super::texture;
 use super::types::*;
 use crate::util::{self, Global};
-#[cfg(feature = "shaderc-online")]
-pub(crate) use yakogl_core::gl_extensions::advertises;
+#[cfg(all(test, feature = "shaderc-online"))]
+use yakogl_core::gl_extensions::advertises;
 pub(crate) use yakogl_core::gl_extensions::{
     extension_listed, DEPTH_TEXTURE_EXTENSIONS, EXTENSION_NAMES, NPOT_EXTENSION,
 };

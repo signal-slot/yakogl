@@ -213,7 +213,7 @@ mod tests {
     //! like the refusal lists.
     //!
     //! ```text
-    //! cargo test --lib --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table abi71
+    //! cargo test -p yakogl-shaderc --lib --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table abi71
     //! ```
 
     use super::*;
@@ -234,7 +234,7 @@ mod tests {
 
     macro_rules! es100 {
         ($f:literal) => {
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/shaders/es100/", $f))
+            include_str!(concat!(repo_root!(), "/tools/shaders/es100/", $f))
         };
     }
 

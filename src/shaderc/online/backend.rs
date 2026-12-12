@@ -899,7 +899,7 @@ fn base_of(sh: &ShcShader) -> Option<Base> {
 /// the image.
 pub fn retain(sh: &ShcShader) {
     /* test builds: serialised with every compile and release (store::KeepTxn) */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     if let Some(p) = record_of(sh) {
         // SAFETY: a live record; single-threaded by contract.
@@ -916,7 +916,7 @@ pub fn release(sh: &ShcShader) {
     /* test builds: a release frees keep, and a test that holds the lock
      * counts keep; the rig's v3d_shutdown released on a thread that took no
      * lock (store::KeepTxn) */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     let Some(p) = record_of(sh) else {
         return;
@@ -934,18 +934,20 @@ pub fn release(sh: &ShcShader) {
 }
 
 /// The bytes of the keep region the record behind `sh` owns: `None` when it
-/// is not a live record. Tests only: `gl::program`'s region test, which
+/// is not a live record. Host tests only: `gl::program`'s region test, which
 /// runs where a whole program compiles (the GC7000 build).
-#[cfg(all(test, feature = "gpu-vivante"))]
-pub(crate) fn owned_bytes(sh: &ShcShader) -> Option<usize> {
+#[cfg(all(feature = "host-test", feature = "gpu-vivante"))]
+#[doc(hidden)]
+pub fn owned_bytes(sh: &ShcShader) -> Option<usize> {
     // SAFETY: a live record.
     record_of(sh).map(|p| unsafe { (*p).extent.bytes() })
 }
 
 /// How many holders the record behind `sh` has: `None` when it is not a live
-/// record. Tests only.
-#[cfg(test)]
-pub(crate) fn holders(sh: &ShcShader) -> Option<u32> {
+/// record. Host tests only.
+#[cfg(feature = "host-test")]
+#[doc(hidden)]
+pub fn holders(sh: &ShcShader) -> Option<u32> {
     // SAFETY: a live record.
     record_of(sh).map(|p| unsafe { (*p).refs })
 }
@@ -1373,7 +1375,7 @@ unsafe extern "C" fn online_compile(
 ) -> i32 {
     /* test builds: the cache is read before any keep transaction opens, so
      * the whole entry is serialised (store::KeepTxn) */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     // SAFETY: the caller passes a null log, or one valid for log_sz bytes.
     let mut log = unsafe { CStrWriter::new(log, log_sz) };
@@ -1468,7 +1470,7 @@ unsafe extern "C" fn online_blend_variant(
 ) -> i32 {
     /* test builds: the cache is read before any keep transaction opens, so
      * the whole entry is serialised (store::KeepTxn) */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     // SAFETY: the caller passes a null log, or one valid for log_sz bytes.
     let mut log = unsafe { CStrWriter::new(log, log_sz) };
@@ -1507,7 +1509,7 @@ unsafe extern "C" fn online_blend_variant(
 unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, log: *mut c_char, log_sz: usize) -> i32 {
     /* test builds: the cache is read before any keep transaction opens, so
      * the whole entry is serialised (store::KeepTxn) */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     /* The V3D links a PROGRAM: the table-level rules first (they read the
      * two stages' reflection, which the program record replaces), then the
@@ -2144,7 +2146,7 @@ pub fn v3d_f32_rt_variant(
     out: &mut ShcShader,
     log: &mut [c_char],
 ) -> i32 {
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     // SAFETY: a live buffer of the length given.
     let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
@@ -2214,7 +2216,7 @@ unsafe extern "C" fn online_compile_vs_linked(
     log: *mut c_char,
     log_sz: usize,
 ) -> i32 {
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     // SAFETY: the caller passes a null log, or one valid for log_sz bytes.
     let mut log = unsafe { CStrWriter::new(log, log_sz) };
@@ -2646,7 +2648,7 @@ fn v3d_sensitivity(source: &[u8], stage: super::sema::Stage) -> LodKey {
 ///    entry for this step is `shaderc::wide128_variant` ([`wide128_variant`]).
 #[cfg(feature = "gpu-vivante")]
 pub fn wide128_sensitivity(sh: &ShcShader) -> u32 {
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     /* a row of the precompiled table carries the answer the generator got
      * from the lines below: no front end at a table-made program's first
@@ -2750,7 +2752,7 @@ pub fn wide128_variant(
     }
     // SAFETY: a log valid for its length.
     let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     let Some(base) = base_of(sh) else {
         let _ = log.write_str("online shaderc: a 128-bit plane variant of a shader this back end did not compile");
@@ -2840,7 +2842,7 @@ pub fn rt_planes_variant(
     }
     // SAFETY: a log valid for its length.
     let mut log = unsafe { CStrWriter::new(log.as_mut_ptr(), log.len()) };
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     let Some(base) = base_of(sh) else {
         let _ =
@@ -2878,7 +2880,7 @@ pub fn rt_planes_variant(
 /// `lod_sensitivity`: which bindings' filter state `sh`'s code depends on
 /// ([`LodKey::bits`]); 0 for a shader this back end did not compile.
 unsafe extern "C" fn online_lod_sensitivity(sh: *const ShcShader) -> u64 {
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     if sh.is_null() {
         return 0;
@@ -2911,13 +2913,14 @@ pub fn v3d_sampler_variants() -> (u32, u32) {
     (V3D_VARIANTS_BUILT.load(Relaxed), V3D_VARIANTS_REFUSED.load(Relaxed))
 }
 
-/// Tests of the V3D back end's print: the counts moved as a draw-time
+/// Host tests of the V3D back end's print: the counts moved as a draw-time
 /// variant would move them (the counting itself is
 /// `a_v3d_program_has_a_ret32_variant`'s). Under `store::test_lock`. Its
 /// one user is the 4.2 table's tests (src/v3d/backend_tests.rs), which a
 /// gpu-v3d71 build does not have.
-#[cfg(all(test, feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
-pub(crate) fn v3d_sampler_variants_add(built: u32, refused: u32) {
+#[cfg(all(feature = "host-test", feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
+#[doc(hidden)]
+pub fn v3d_sampler_variants_add(built: u32, refused: u32) {
     use core::sync::atomic::Ordering::Relaxed;
     V3D_VARIANTS_BUILT.fetch_add(built, Relaxed);
     V3D_VARIANTS_REFUSED.fetch_add(refused, Relaxed);
@@ -2935,7 +2938,7 @@ unsafe extern "C" fn online_sampler_variant(
     log: *mut c_char,
     log_sz: usize,
 ) -> i32 {
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     // SAFETY: the caller passes a null log, or one valid for log_sz bytes.
     let mut log = unsafe { CStrWriter::new(log, log_sz) };

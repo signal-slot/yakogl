@@ -69,6 +69,8 @@ mod es3_pbo_tests;
 mod fbo_combos_tests;
 #[cfg(test)]
 mod pool_tests;
+#[cfg(all(test, feature = "precompiled-shaders", not(feature = "shaderc-online"), not(mesa_reference)))]
+mod precompiled_tests;
 #[cfg(test)]
 mod row_align_tests;
 #[cfg(all(test, feature = "shaderc-online", not(feature = "report-es2")))]

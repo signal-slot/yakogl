@@ -592,43 +592,11 @@ pub fn ubo_block_bytes(rows: &[UboRow]) -> usize {
     rows.iter().map(|r| 4 * (r.word + r.words())).max().unwrap_or(0)
 }
 
-/// Component `c` of `gl_FbWposYTransform` for a draw into a target of
-/// `height` rows stored top-down (`flip_y`) or bottom-up
-/// ([`PushWord::FbWposYTransform`]).
-pub fn fb_wpos_y_transform(flip_y: bool, height: u32, c: usize) -> f32 {
-    let h = height as f32;
-    let t = if flip_y { [-1.0, h, 1.0, 0.0] } else { [1.0, 0.0, -1.0, h] };
-    t[c & 3]
-}
-
-/// `_mesa_float_to_half` (Mesa 26.2.1 src/util/half_float.c, the
-/// round-to-nearest-even conversion) of an fp32 value's bits.
-pub fn f32_to_f16(bits: u32) -> u16 {
-    let sign = ((bits >> 16) & 0x8000) as u16;
-    let exp = ((bits >> 23) & 0xff) as i32;
-    let man = bits & 0x7f_ffff;
-    if exp == 0xff {
-        return sign | if man != 0 { 0x7e00 } else { 0x7c00 };
-    }
-    /* the fp16 biased exponent */
-    let e = exp - 127 + 15;
-    if e >= 31 {
-        return sign | 0x7c00;
-    }
-    let round = |q: u32, r: u32, half: u32| q + (r > half || (r == half && q & 1 == 1)) as u32;
-    if e <= 0 {
-        /* an fp16 subnormal; below half the smallest one it is zero */
-        if e < -10 || exp == 0 {
-            return sign;
-        }
-        let m = man | 0x80_0000;
-        let shift = (14 - e) as u32;
-        /* a carry to 0x400 is the smallest normal, encoded as it is */
-        return sign | round(m >> shift, m & ((1 << shift) - 1), 1 << (shift - 1)) as u16;
-    }
-    /* a carry out of the mantissa bumps the exponent, up to inf */
-    sign | round((e as u32) << 10 | man >> 13, man & 0x1fff, 0x1000) as u16
-}
+/// `_mesa_float_to_half` (yakogl-core's, as above).
+pub use yakogl_core::gpu::mali::f32_to_f16;
+/// The framebuffer's y transform a fragment shader's `gl_FragCoord` pushes
+/// (yakogl-core's, which the code generator's tests read as well).
+pub use yakogl_core::gpu::mali::fb_wpos_y_transform;
 
 /// A vertex shader's second program, the IDVS varying shader (Mesa's
 /// `info.vs.secondary_*`): where it starts in the binary and its own

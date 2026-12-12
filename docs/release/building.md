@@ -120,9 +120,9 @@ repository at the commit that added this file.
   library; Slint also through its own cargo step).
 - **`CC_aarch64_unknown_none`:** not needed for an image. The Zephyr build
   hands the Zephyr toolchain's compiler to the C wrappers
-  (`build.rs:24-33`). Only the host gate (`tools/check.sh`) builds them
-  outside Zephyr, and there `build.rs` uses `clang` unless this variable names
-  another cross compiler (`build.rs:108-112`). On a machine with only a
+  (the headers of `build.rs` and `src/shaderc/build.rs`). Only the host gate (`tools/check.sh`) builds them
+  outside Zephyr, and there the build scripts use `clang` unless this variable names
+  another cross compiler (`freestanding()` in both). On a machine with only a
   versioned clang (for example `clang-23`), set it to that name.
 
 ### 5. glmark2
@@ -283,7 +283,7 @@ way.
 | `GLSLANG` | `glslangValidator` >= 16.4 | distro package `glslang` | `tools/glsl2usc.sh:17` |
 | `GLSL2USC_CACHE` | a cache directory for the shader compile (3.5 min with a warm one) | any writable directory | `tools/glsl2usc.sh:18`, `tools/check.sh:2579` |
 | `MESA_V3D_TREE` | optional: a built Mesa tree to compare V3D checks against | not needed: the Mesa sources are vendored in `third_party/mesa-26.2.1` | `tools/check.sh:1274`, `:1679` |
-| `CC_aarch64_unknown_none` | cross C compiler, see 4 | | `build.rs:108-112` |
+| `CC_aarch64_unknown_none` | cross C compiler, see 4 | | `freestanding()` in `build.rs`, `src/shaderc/build.rs` |
 | `BINDGEN_EXTRA_CLANG_ARGS` | only when the bindgen row (`csbgen-bindings --check`) fails with `'stdbool.h' file not found`: the host has a libclang but not clang's resource headers | point it at gcc's builtin headers, for example `-isystem $ZEPHYR_SDK_INSTALL_DIR/gnu/aarch64-zephyr-elf/lib/gcc/aarch64-zephyr-elf/14.3.0/include` (measured 2026-10-08 on a host without clang) | `tools/check.sh:2432` |
 
 ### 11. Board run inputs (not for building)

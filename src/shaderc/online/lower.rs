@@ -15056,9 +15056,9 @@ mod builtin_constant_tests {
         use crate::gl::context::{
             CAP_COMBINED_TEXTURE_UNITS, CAP_TEXTURE_UNITS, MAX_UNIFORM_DWORDS, MAX_VARYING_VECTORS, MAX_VERTEX_ATTRIBS,
         };
-        /* gl_MaxDrawBuffers is read twice, here and by the compile: no other
-         * test's rig may stand in for another back end in between */
-        let _serial = crate::testutil::serial();
+        /* gl_MaxDrawBuffers is read twice, here and by the compile: both
+         * read the build's own number, as no test of this crate has a rig
+         * that stands in for another back end */
         let v = "attribute vec4 p;\nattribute float in0;\nvarying float out0;\n";
         for (name, want) in [
             ("gl_MaxVertexAttribs", MAX_VERTEX_ATTRIBS),
@@ -15292,7 +15292,6 @@ mod es3_builtin_constant_tests {
     #[test]
     fn the_es3_constants_are_the_limits_the_gl_core_reports() {
         /* as in the ES 1.00 test: gl_MaxDrawBuffers is read twice */
-        let _serial = crate::testutil::serial();
         for (name, want) in [
             ("gl_MaxVertexAttribs", MAX_VERTEX_ATTRIBS as i64),
             ("gl_MaxVertexUniformVectors", (MAX_UNIFORM_DWORDS / 4) as i64),
@@ -18184,7 +18183,7 @@ mod origin_tests {
     /// varyings' use (`varying_use.rs`) is made with it and kept alike.
     #[test]
     fn the_table_moves_nothing_else_on_the_reference_pairs() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+        let dir = concat!(repo_root!(), "/tools/mali/testdata");
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .expect("the reference directory")
             .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))

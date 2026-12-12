@@ -20,10 +20,12 @@
 #
 # It reads both forms of a test binary's head line: cargo_test's
 # `     Running <target> (<kind>)` and `  FAILED binary <target> (<kind>): ...`,
-# and cargo's own `     Running unittests src/lib.rs (<binary>)`,
-# `     Running tests/<t>.rs (<binary>)` and the `--lib` / `--test <t>` it
-# names for a target that failed. The sets `lib` and `lib-es2` judge the
-# library's binary (and any other that is not a tests/ target), the sets
+# and cargo's own `     Running unittests src/lib.rs (<binary>)` (a package's
+# library is any `.../lib.rs`), `     Running tests/<t>.rs (<binary>)` and
+# the `--lib` / `--test <t>` it names for a target that failed, after
+# `-p <package>` when the command named several packages. The sets `lib`
+# and `lib-es2` judge the library's binary (and any other that is not a
+# tests/ target: yakogl-shaderc's, target `yakogl_shaderc`), the sets
 # `tests` and `tests-es2` the tests/ targets only: with
 # YAKOGL_CHECK_EMPTY_TARGETS=prove a `--tests` row builds the library's own
 # tests too, and those are the `lib` rows'.
@@ -64,14 +66,23 @@ fi
 # for a binary named as failed.
 got=$(printf '%s\n' "$out" | awk -v set="$set_name" '
   function mine(kind) { return set ~ /^lib/ ? kind != "(test)" : kind == "(test)" }
+  # the target a rerun flag of cargo names: "--lib", "--test <t>", and
+  # after "-p <package> " the library of that package (its binary is the
+  # package name with "_" for "-")
+  function crashed(f,    pkg) {
+    if (f ~ /^-p [^ ]+ /) { pkg = f; sub(/^-p /, "", pkg); sub(/ .*/, "", pkg); gsub(/-/, "_", pkg); sub(/^-p [^ ]+ /, "", f)
+      if (f == "--lib") { if (pkg in lib) print lib[pkg] " CRASHED"; return } }
+    if (f in target) print target[f] " CRASHED"
+  }
   # cargo: "     Running unittests src/lib.rs (<dir>/yakogl-<hash>)",
+  # "     Running unittests src/shaderc/lib.rs (<dir>/yakogl_shaderc-<hash>)",
   # "     Running tests/<t>.rs (<dir>/<t>-<hash>)"
   /^     Running / && ($2 == "unittests" || $2 ~ /\.rs$/) {
     b = $NF; sub(/^\(/, "", b); sub(/\)$/, "", b); sub(/.*\//, "", b); sub(/-[0-9a-f]+$/, "", b)
-    if ($2 == "unittests") { k = ($3 == "src/lib.rs") ? "(lib)" : "(bin)"; flag = ($3 == "src/lib.rs") ? "--lib" : "--bin " b }
+    if ($2 == "unittests") { l = ($3 ~ /(^|\/)lib\.rs$/); k = l ? "(lib)" : "(bin)"; flag = l ? "--lib" : "--bin " b }
     else { k = "(test)"; flag = "--test " b }
     t = mine(k) ? b : ""
-    if (t != "") target[flag] = b
+    if (t != "") { target[flag] = b; if (k == "(lib)") lib[b] = b }
     next
   }
   # cargo_test: "     Running <target> (<kind>)[: not run, its log from main]"
@@ -80,10 +91,11 @@ got=$(printf '%s\n' "$out" | awk -v set="$set_name" '
     o = $0; sub(/^test [^ ]+ (- should panic )?\.\.\. /, "", o); sub(/[ ,].*/, "", o); print t " " $2 " " o }
   # cargo_test: "  FAILED binary <target> (<kind>): exit <n>, log <file>"
   /^  FAILED binary / { k = $4; sub(/:$/, "", k); if (mine(k)) print $3 " CRASHED"; next }
-  # cargo: "error: test failed, to rerun pass `--lib`", or after
+  # cargo: "error: test failed, to rerun pass `--lib`" (`-p <package> --lib`
+  # when the command named several packages), or after
   # "error: <n> targets failed:" one "    `--test <t>`" line each
-  /^error: test failed, to rerun pass `/ { f = $0; sub(/.*pass `/, "", f); sub(/`.*/, "", f); if (f in target) print target[f] " CRASHED"; next }
-  /^    `--[a-z]+( [^`]+)?`$/ { f = $0; gsub(/^ +`|`$/, "", f); if (f in target) print target[f] " CRASHED" }')
+  /^error: test failed, to rerun pass `/ { f = $0; sub(/.*pass `/, "", f); sub(/`.*/, "", f); crashed(f); next }
+  /^    `(-p [^ `]+ )?--[a-z]+( [^`]+)?`$/ { f = $0; gsub(/^ +`|`$/, "", f); crashed(f) }')
 if ! grep -q ' ok$' <<<"$got"; then
   echo "no test passed: the build failed, or the log's lines are not read any more"
   printf '%s\n' "$out" | tail -20

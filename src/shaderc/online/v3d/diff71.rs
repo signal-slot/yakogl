@@ -91,7 +91,7 @@
 //! skipped with their reasons.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib diff71
+//! cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib diff71
 //! ```
 //!
 //! Every es100 program is run; none is left out for time. Under the
@@ -127,7 +127,7 @@ use std::vec::Vec;
 /// (`dir` ends in `/`, or is empty for the loose files at the top).
 macro_rules! sources {
     ($dir:literal; $($f:literal),* $(,)?) => {
-        &[$(($f, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/shaders/", $dir, $f)))),*]
+        &[$(($f, include_str!(concat!(repo_root!(), "/tools/shaders/", $dir, $f)))),*]
     };
 }
 
@@ -1375,7 +1375,7 @@ fn a_list_that_is_not_exact_is_named() {
 /// Each set's embedded list is its directory's `.vert` and `.frag` files,
 /// sorted (one test per set).
 fn list_is_the_directory(set: &Set) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/shaders").join(set.dir);
+    let dir = std::path::Path::new(repo_root!()).join("tools/shaders").join(set.dir);
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the set's directory is readable")
         .map(|e| e.expect("a directory entry"))

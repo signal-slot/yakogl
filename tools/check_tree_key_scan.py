@@ -37,7 +37,11 @@ KEYED_OUTSIDE_GIT = ["build/glmark2-host/shaders"]
 # Literals that tests never read, by file: yakogl-tools commands (their
 # tests do not run them: strace of the test binary, 2026-10-12) and the
 # coverage documents the round trips write under YAKOGL_WRITE_ISA_COVERAGE.
+# And a build script under a scanned directory: cargo runs it before the
+# test binary exists, and what it compiles is in the binary's bytes (its
+# literals are paths inside the vendored Mesa tree).
 NOT_READ = {
+    "src/shaderc/build.rs",
     "tools/yakogl-tools/src/abilayout.rs",
     "tools/yakogl-tools/src/glconsts.rs",
     "tools/yakogl-tools/src/csbgen.rs",

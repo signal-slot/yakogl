@@ -2587,7 +2587,7 @@ mod early {
         fn the_walks_vertex_programs_finish_alike_through_the_early_passes() {
             use crate::shaderc::online::mali as m;
             use crate::shaderc::online::{codegen, store};
-            let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+            let dir = concat!(repo_root!(), "/tools/mali/testdata");
             let mut names: Vec<_> = std::fs::read_dir(dir)
                 .expect("the testdata")
                 .filter_map(|e| e.ok()?.file_name().into_string().ok())

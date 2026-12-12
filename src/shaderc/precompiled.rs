@@ -196,7 +196,8 @@ pub fn applies() -> bool {
 /// the exact log lines calls it first, so the mark is never in its lines
 /// whichever test of the process used the table first.
 #[cfg(feature = "precompiled-shaders")]
-pub(crate) fn mark_once() {
+#[doc(hidden)]
+pub fn mark_once() {
     if !MARKED.swap(true, core::sync::atomic::Ordering::Relaxed) {
         glog!(
             "yakogl: precompiled shaders: {} rows, {} links of {}; toolchain: {}",
@@ -1086,66 +1087,5 @@ mod tests {
                 view(&fs2).unwrap().name
             )
         );
-    }
-
-    /// What a GL client sees of a refusal: COMPILE_STATUS false with the line
-    /// in the info log, a program of it that does not link, and
-    /// GL_INVALID_OPERATION when it is used.
-    ///
-    /// The build this describes is one whose only shader back end is the
-    /// precompiled table, so `not(mesa_reference)` is part of it: a host-test
-    /// build compiles the Mesa reference table in as well (build.rs,
-    /// `mesa_reference`), `g_shaderc` starts there (`shaderc/mod.rs`), and the
-    /// refused text is answered from Mesa's row instead. The gate's arm for the
-    /// build this test is about is
-    /// `host-test,gpu-<name>,precompiled-shaders,no-shader-table`, which is
-    /// what turns `mesa_reference` off.
-    #[test]
-    #[cfg(all(feature = "precompiled-shaders", not(feature = "shaderc-online"), not(mesa_reference)))]
-    fn a_gl_client_sees_the_refusal() {
-        use crate::gl::consts::*;
-        use crate::gl::program::{glAttachShader, glCreateProgram, glGetProgramiv, glLinkProgram, glUseProgram};
-        use crate::gl::shader::{glCompileShader, glCreateShader, glGetShaderInfoLog, glGetShaderiv, glShaderSource};
-        use crate::gl::types::*;
-        let gl = crate::testutil::TestGl::new(8, 8);
-        let text = std::ffi::CString::new("precision mediump float; void main(){ gl_FragColor = vec4(0.5); } // gl\n")
-            .unwrap();
-        let vtext = std::ffi::CString::new(include_str!("../../tools/shaders/gl_test_es100/passthrough.vert")).unwrap();
-        // SAFETY: plain GL calls on the test's context; every pointer is valid for the call.
-        unsafe {
-            let compile = |kind: GLenum, t: &std::ffi::CString| {
-                let s = glCreateShader(kind);
-                let p = [t.as_ptr()];
-                glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
-                glCompileShader(s);
-                s
-            };
-            let fs = compile(GL_FRAGMENT_SHADER, &text);
-            let mut ok: GLint = -1;
-            glGetShaderiv(fs, GL_COMPILE_STATUS, &mut ok);
-            assert_eq!(ok, GL_FALSE as GLint, "a refused shader does not compile");
-            let mut buf = [0u8; 512];
-            let mut len: GLsizei = 0;
-            glGetShaderInfoLog(fs, buf.len() as GLsizei, &mut len, buf.as_mut_ptr() as *mut GLchar);
-            let log = core::str::from_utf8(&buf[..len as usize]).unwrap();
-            assert!(
-                log.starts_with("precompiled shaders: fragment shader sha256=")
-                    && log.ends_with(
-                        "the image has no shader compiler; add it to tools/shaders/precompiled.list and rebuild"
-                    ),
-                "{log}"
-            );
-            let vs = compile(GL_VERTEX_SHADER, &vtext);
-            glGetShaderiv(vs, GL_COMPILE_STATUS, &mut ok);
-            assert_eq!(ok, GL_TRUE as GLint, "the listed vertex shader compiles");
-            let p = glCreateProgram();
-            glAttachShader(p, vs);
-            glAttachShader(p, fs);
-            glLinkProgram(p);
-            glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
-            assert_eq!(ok, GL_FALSE as GLint, "a program of a refused shader does not link");
-            glUseProgram(p);
-            assert_eq!(gl.error(), GL_INVALID_OPERATION);
-        }
     }
 }

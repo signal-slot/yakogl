@@ -1506,7 +1506,7 @@ mod tests {
                 }
             }
         }
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/shaders");
+        let root = std::path::Path::new(repo_root!()).join("tools/shaders");
         let mut all = Vec::new();
         files(&root, &mut all);
         let (mut compiled, mut refused, mut with_loops) = (0usize, 0usize, 0usize);

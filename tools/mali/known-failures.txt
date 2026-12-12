@@ -29,8 +29,8 @@ lib-es2 yakogl gl::program::tests::a_program_s_vertex_shader_is_built_for_a_frag
 # that reads more than 16 attributes fails an invariant at encode
 # (MaliError::Defect(Encode)); dEQP attribute_location.bind_aliasing.max_cond_*
 # fail on the board for it.
-lib yakogl shaderc::online::backend::tests::attributes_that_alias_only_at_link_compile_there #11388
-lib-es2 yakogl shaderc::online::backend::tests::attributes_that_alias_only_at_link_compile_there #11388
+lib yakogl_shaderc shaderc::online::backend::tests::attributes_that_alias_only_at_link_compile_there #11388
+lib-es2 yakogl_shaderc shaderc::online::backend::tests::attributes_that_alias_only_at_link_compile_there #11388
 # #18093: `o = texture(s, vec2(0.5))` in a highp GLSL ES 3.00 fragment shader
 # fails an invariant (MaliError::Defect(Operand)).
 tests es3_msaa_gl_copy a_later_draw_samples_the_resolved_texture #18093

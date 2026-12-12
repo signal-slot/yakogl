@@ -237,7 +237,7 @@ fn the_record_of_fbload_is_its_nir() {
 /// through the selection, `equal` or `refused`, never `differ`.
 #[test]
 fn the_vertex_variants_of_the_shim_dumps_select_as_mesa() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the testdata")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".stderr").map(String::from))
@@ -271,7 +271,7 @@ fn the_vertex_variants_of_the_shim_dumps_select_as_mesa() {
 /// (deqp_loops2_vs_do_uni_basic_mediump_float).
 #[test]
 fn vertex_control_flow_selects_as_mesa() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     for name in [
         "deqp_loops_vs_for_uni",
         "gm2_cf_loop_uni_vs",
@@ -296,7 +296,7 @@ fn vertex_control_flow_selects_as_mesa() {
 fn explore_the_vertex_shaders_of_all_pairs() {
     let Some(texts) = std::env::var_os("SNIR_VS_TEXTS") else { return };
     let texts = std::path::PathBuf::from(texts);
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&texts)
         .expect("the texts")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -560,7 +560,7 @@ pub(super) fn fragment_verdict(ours: &FsProgram, json: &str) -> Verdict {
 /// through the selection, `equal` or `refused`, never `differ`.
 #[test]
 fn the_fragment_shaders_of_the_shim_dumps_select_as_mesa() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the testdata")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".stderr").map(String::from))
@@ -616,7 +616,7 @@ fn loops_select_as_mesa() {
 
 /// [`fs_reference`] of the committed reference `name`.
 fn shim_reference(name: &str) -> Verdict {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
     fs_reference(&read("frag"), &read("stderr"), &read("expect.json"))
 }
@@ -630,7 +630,7 @@ fn shim_reference(name: &str) -> Verdict {
 fn explore_the_fragment_shaders_of_all_pairs() {
     let Some(texts) = std::env::var_os("SNIR_FS_TEXTS") else { return };
     let texts = std::path::PathBuf::from(texts);
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&texts)
         .expect("the texts")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -674,7 +674,7 @@ fn explore_the_fragment_shaders_of_all_pairs() {
 fn the_record_of_a_fragment_shader_is_its_nir() {
     const F32: u8 = super::AluType::FLOAT32.0;
     let read = |name: &str| {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+        let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
         let r = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
         (r("frag"), r("stderr"))
     };
@@ -734,7 +734,7 @@ fn the_fragment_intrinsics_select_as_mesa() {
         ("cmp_fne", "fneu_pan of 32 bits", false, false, false),
         ("deqp_misc_cmp_ine0_hp", "ine_pan of 32 bits", false, false, false),
     ];
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     for (name, what, can_discard, helper_threads, flat) in REFS {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
         let (frag, stderr) = (read("frag"), read("stderr"));
@@ -763,7 +763,7 @@ fn the_fragment_intrinsics_select_as_mesa() {
 fn the_record_of_a_flat_varying_is_its_load() {
     const F32: u8 = super::AluType::FLOAT32.0;
     const U32: u8 = super::AluType::UINT32.0;
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let record = |name: &str| {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
         let (frag, stderr) = (read("frag"), read("stderr"));
@@ -1089,7 +1089,7 @@ const TEX_REFS: [(&str, &str, u64, u64, u64); 11] = [
 #[test]
 #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_texture_look_ups_select_as_mesa() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     for (name, what, textures, samplers, cube) in TEX_REFS {
         let read = |ext: &str| std::fs::read_to_string(dir.join(format!("{name}.{ext}"))).expect("the reference");
         let (frag, stderr) = (read("frag"), read("stderr"));

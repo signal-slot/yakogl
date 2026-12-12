@@ -1018,7 +1018,7 @@ fn corpus_verdict_lines() -> Vec<String> {
             }
         }
     }
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = std::path::Path::new(repo_root!());
     let mut files = Vec::new();
     walk(&root.join("tools/shaders"), &mut files);
     files.sort();
@@ -1059,7 +1059,7 @@ fn the_corpus_verdicts_are_pinned() {
         return;
     }
     let path = |l: &str| l.split(": ").next().unwrap_or("").to_string();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = std::path::Path::new(repo_root!());
     let es3 = |l: &&str| {
         crate::REPORT_ES2 && std::fs::read_to_string(root.join(path(l))).is_ok_and(|s| s.starts_with("#version 300 es"))
     };
@@ -1667,67 +1667,6 @@ fn an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying() {
     let undef = MaliShader::of(&l.records[1]).map(|r| r.undef_inputs);
     drop(l);
     assert_eq!(undef, Some(false), "the program's fragment shader is compiled again with the undef");
-}
-
-/* ---- the frame builder's side (src/mali/frame.rs) ------------------- */
-
-/// What the frame builder's `ShaderMeta` takes from tri's records, through
-/// src/mali/program.rs: the register allocation (32 per thread), the
-/// preloaded r48-r63 and every push word in FAU order. The vertex shader's
-/// sysval words are exactly the ones frame_tests.rs pushes for the board's
-/// 25.0.7 program (`VS_PUSH`: scale.x, offset.x, scale.y, offset.y,
-/// offset.z; sysval 0 = scale, 1 = offset), then the three promoted store
-/// offsets 4, 8, 12; the fragment shader's are the four blend constants
-/// (sysval 0 of its block, Mesa's first fragment slot) and the promoted
-/// 1.0h. A varying program exists only with a varying (tri_varying's at
-/// byte 256, generic size 12 bytes for its vec3).
-#[test]
-fn the_record_meets_the_frame_builder_s_meta() {
-    use crate::mali::frame::{PushWord, SecondaryProgram, Sysval};
-    use crate::mali::genxml::v10::{ShaderRegisterAllocation, ShaderStage};
-    use crate::mali::program::StageMeta;
-    let v = compile_alone(SHC_STAGE_VERTEX, TRI_VS).unwrap();
-    let f = compile_alone(SHC_STAGE_FRAGMENT, TRI_FS).unwrap();
-    let (vm, fm) = (StageMeta::of(&v.info.shader()).unwrap(), StageMeta::of(&f.info.shader()).unwrap());
-    let (vm, fm) = (vm.meta(), fm.meta());
-    assert_eq!((vm.stage, fm.stage), (ShaderStage::VERTEX, ShaderStage::FRAGMENT));
-    assert_eq!(vm.register_allocation, ShaderRegisterAllocation::_32_PER_THREAD);
-    assert_eq!(fm.register_allocation, ShaderRegisterAllocation::_32_PER_THREAD);
-    assert_eq!((vm.preload, fm.preload), (0x3800, 0x3000));
-    let s = |sysval, component| PushWord::Sysval { sysval, component };
-    assert_eq!(vm.sysvals, [Sysval::ViewportScale, Sysval::ViewportOffset]);
-    assert_eq!(
-        vm.push,
-        [
-            s(0, 0),
-            s(1, 0),
-            s(0, 1),
-            s(1, 1),
-            s(1, 2),
-            PushWord::Constant(4),
-            PushWord::Constant(8),
-            PushWord::Constant(12)
-        ]
-    );
-    assert_eq!(fm.sysvals, [Sysval::BlendConstants]);
-    assert_eq!(fm.push, [s(0, 0), s(0, 1), s(0, 2), s(0, 3), PushWord::Constant(0x3c00)]);
-    assert_eq!((v.info.shader().fau_slots(), f.info.shader().fau_slots()), (4, 3));
-    assert_eq!((vm.varyings, vm.varying_bytes, vm.secondary, fm.varyings), (0, 0, None, 0));
-    assert_eq!(fm.colour_outputs, 1);
-
-    let v = compile_alone(SHC_STAGE_VERTEX, TV_VS).unwrap();
-    let f = compile_alone(SHC_STAGE_FRAGMENT, TV_FS).unwrap();
-    let (vm, fm) = (StageMeta::of(&v.info.shader()).unwrap(), StageMeta::of(&f.info.shader()).unwrap());
-    let (vm, fm) = (vm.meta(), fm.meta());
-    assert_eq!(
-        vm.secondary,
-        Some(SecondaryProgram {
-            offset: 256,
-            preload: 0x3800,
-            register_allocation: ShaderRegisterAllocation::_32_PER_THREAD
-        })
-    );
-    assert_eq!((vm.varyings, vm.varying_bytes, fm.varyings), (1, 12, 1));
 }
 
 /// A shader through the cache (`SHC_ONLINE.compile`, the GL core's path):
@@ -3859,7 +3798,7 @@ fn a_negated_swapped_varying_pair_is_byte_equal_to_mesa_26_2_1() {
 /// list to edit): each name with its sources and expect.json, sorted. A
 /// name with a .vert or a .frag but not all three files fails here.
 fn testdata_references(prefix: &str) -> Vec<(String, String, String, String)> {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let root = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&root)
         .expect("a readable directory")
         .flatten()
@@ -4540,21 +4479,22 @@ fn stress_cases() -> Vec<(u32, String, MaliError)> {
 /// The varying population, step one: vertex shaders writing several
 /// varyings, each the copy of a whole attribute (drawn with `drm_shim_ref.sh
 /// run`, Mesa 26.2.1 on drm-shim, the work3 build; extracted by
-/// `pan_ref_diff.py extract --draw`). Per case: name, VS, FS, expect.json,
-/// the generic layout as (components, byte offset) in the layout's order,
-/// and the trace's "Varying allocation" (the IDVS VARY_SIZE, bytes). Each
+/// `pan_ref_diff.py extract --draw`). Per case: name, VS, FS, expect.json
+/// and the generic layout as (components, byte offset) in the layout's
+/// order; the trace's "Varying allocation" (the IDVS VARY_SIZE, bytes) is
+/// held to the frame builder's reading of the record in
+/// src/mali/program_tests.rs. Each
 /// one's fragment shader reads every varying, so Mesa's link keeps them
 /// all; the fragment programs are not compared here (the fragment side
 /// reads one varying today).
 #[allow(clippy::type_complexity)]
-const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
+const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)]); 13] = [
     (
         "sel_v_color_uv",
         td!("sel_v_color_uv.vert"),
         td!("sel_v_color_uv.frag"),
         td!("sel_v_color_uv.expect.json"),
         &[(4, 0), (2, 16)],
-        24,
     ),
     (
         "sel_v_color_uv_declared_reversed",
@@ -4562,7 +4502,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_color_uv_declared_reversed.frag"),
         td!("sel_v_color_uv_declared_reversed.expect.json"),
         &[(4, 0), (2, 16)],
-        24,
     ),
     (
         "sel_v_color_uv_written_reversed",
@@ -4570,23 +4509,14 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_color_uv_written_reversed.frag"),
         td!("sel_v_color_uv_written_reversed.expect.json"),
         &[(4, 0), (2, 16)],
-        24,
     ),
-    (
-        "sel_v_v4v4",
-        td!("sel_v_v4v4.vert"),
-        td!("sel_v_v4v4.frag"),
-        td!("sel_v_v4v4.expect.json"),
-        &[(4, 0), (4, 16)],
-        32,
-    ),
+    ("sel_v_v4v4", td!("sel_v_v4v4.vert"), td!("sel_v_v4v4.frag"), td!("sel_v_v4v4.expect.json"), &[(4, 0), (4, 16)]),
     (
         "sel_v_v4v4_written_reversed",
         td!("sel_v_v4v4_written_reversed.vert"),
         td!("sel_v_v4v4_written_reversed.frag"),
         td!("sel_v_v4v4_written_reversed.expect.json"),
         &[(4, 0), (4, 16)],
-        32,
     ),
     (
         "sel_v_v4_float",
@@ -4594,7 +4524,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_v4_float.frag"),
         td!("sel_v_v4_float.expect.json"),
         &[(4, 0), (1, 16)],
-        20,
     ),
     (
         "sel_v_v4_vec3",
@@ -4602,7 +4531,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_v4_vec3.frag"),
         td!("sel_v_v4_vec3.expect.json"),
         &[(4, 0), (3, 16)],
-        28,
     ),
     (
         "sel_v_v4v4v2",
@@ -4610,7 +4538,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_v4v4v2.frag"),
         td!("sel_v_v4v4v2.expect.json"),
         &[(4, 0), (4, 16), (2, 32)],
-        40,
     ),
     /* step (c): varyings computed from an attribute */
     (
@@ -4619,7 +4546,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_attr_times_uniform.frag"),
         td!("sel_v_attr_times_uniform.expect.json"),
         &[(4, 0)],
-        16,
     ),
     (
         "sel_v_attr_plus_const",
@@ -4627,7 +4553,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_attr_plus_const.frag"),
         td!("sel_v_attr_plus_const.expect.json"),
         &[(2, 0)],
-        8,
     ),
     (
         "sel_v_swizzle",
@@ -4635,7 +4560,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_swizzle.frag"),
         td!("sel_v_swizzle.expect.json"),
         &[(2, 0)],
-        8,
     ),
     (
         "sel_v_shared_with_position",
@@ -4643,7 +4567,6 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_shared_with_position.frag"),
         td!("sel_v_shared_with_position.expect.json"),
         &[(4, 0)],
-        16,
     ),
     (
         "sel_v_attr_fma",
@@ -4651,24 +4574,20 @@ const VARYING_POPULATION: [(&str, &str, &str, &str, &[(u8, u16)], u32); 13] = [
         td!("sel_v_attr_fma.frag"),
         td!("sel_v_attr_fma.expect.json"),
         &[(4, 0)],
-        16,
     ),
 ];
 
 #[test]
 fn the_varying_population_is_byte_equal_to_mesa_26_2_1() {
-    use crate::mali::program::StageMeta;
     let mut failed = Vec::new();
     let mut regions = 0;
-    for (name, vs, fs, json, layout, bytes) in VARYING_POPULATION {
+    for (name, vs, fs, json, layout) in VARYING_POPULATION {
         regions += 1 + region(json, "vs.varying").is_some() as usize;
         let r = std::panic::catch_unwind(|| {
             let v = check_vs_in(vs, fs, json, VIEWPORT_64X64);
             let generic: Vec<(u8, u16)> =
                 v.info.varyings.iter().filter(|s| s.section == Section::Generic).map(|s| (s.comps, s.offset)).collect();
             assert_eq!(generic, layout, "the generic layout");
-            let meta = StageMeta::of(&v.info.shader()).expect("the frame builder takes the record");
-            assert_eq!(meta.meta().varying_bytes, bytes, "VARY_SIZE");
         });
         if let Err(e) = r {
             let m = e.downcast_ref::<String>().cloned().unwrap_or_else(|| format!("{:?}", e.downcast_ref::<&str>()));
@@ -6138,7 +6057,7 @@ fn pin_skip(name: &str, json: &str, n: usize) -> String {
 /// The [`FEMTOVG`] program `name`'s sources and drm-shim reference, its
 /// [`FEMTOVG_PINNED`] and [`FEMTOVG_SKIP_PINNED`] words put in.
 fn femtovg_reference(name: &str) -> (String, String, String) {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let root = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let read = |ext: &str| std::fs::read_to_string(root.join(format!("fvg_{name}.{ext}"))).expect("the reference");
     let (vs, fs, mut json) = (read("vert"), read("frag"), read("expect.json"));
     for &(_, at, ours, theirs) in FEMTOVG_PINNED.iter().filter(|p| p.0 == name) {
@@ -6212,7 +6131,7 @@ fn femtovg_filter_image_fits_the_tables() {
         ("filter_image", [214, 22, 1081, 1419, 946, 36, 41, 1, 0]),
         ("filter_image_nodiscard", [210, 22, 1069, 1411, 936, 34, 41, 1, 0]),
     ] {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+        let root = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
         let fs = std::fs::read_to_string(root.join(format!("fvg_{name}.frag"))).expect("the reference");
         let (_, marks) = module_facts(SHC_STAGE_FRAGMENT, &fs);
         assert_eq!(marks, use_, "{name}: {:?}", Table::ALL.map(|t| t.label()));
@@ -6920,10 +6839,6 @@ fn case_19_s_program_through_the_entry_points_is_byte_equal_to_mesa_26_2_1() {
      * has no slot */
     assert_eq!(generic(&vst), [(Some(1), 0, 0xf), (Some(0), 16, 0x3)], "the vertex layout");
     assert_eq!(generic(&fst), [(Some(0), 0, 0xf), (Some(1), 16, 0x3)], "the fragment layout");
-    /* a vertex's generic varyings are the six stored words (pan_csf.c
-     * `generic_size_B`, the frame's VARY_SIZE) */
-    let meta = crate::mali::program::StageMeta::of(&vst.info.shader()).expect("the frame builder takes the record");
-    assert_eq!(meta.meta().varying_bytes, 24, "VARY_SIZE");
 }
 
 /// Case 199's vertex shader (es3trunc_vsc.vert, #33): `trunc` is
@@ -12419,7 +12334,7 @@ fn the_product_route_is_measured_against_the_references() {
     let row = route_row("x", &refused, None);
     assert!(row.starts_with("x\tREFUSED\t-\tfs (-95): online shaderc: "), "{row}");
     assert_eq!(row.matches('\t').count(), 3, "four fields: {row}");
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     let names = route_names(&dir);
     assert!(names.iter().any(|n| n == "tri") && names.iter().any(|n| n == "tri_varying"), "{names:?}");
     let row = route_dir_row(&dir, "tri_varying");
@@ -12517,12 +12432,10 @@ fn a_program_s_vertex_shader_stores_only_what_its_fragment_shader_reads_as_mesa_
         let generic: Vec<_> = v.info.varyings.iter().filter(|s| s.section == Section::Generic).collect();
         assert!(generic.iter().all(|s| s.mask != 0 && s.comps != 0), "{name}: {generic:?}");
     }
-    /* none read: no varying program, no varying in the layout, and the
-     * frame builder takes the record (it refuses varyings without one) */
+    /* none read: no varying program (the frame builder's reading of the
+     * record is src/mali/program_tests.rs's) */
     let (v, _) = link_stages(td!("route_none_read.vert"), td!("route_none_read.frag")).expect("links");
     assert!(v.info.secondary.is_none());
-    let meta = crate::mali::program::StageMeta::of(&v.info.shader()).expect("the frame builder takes the record");
-    assert_eq!((meta.meta().varyings, meta.meta().varying_bytes), (0, 0));
 }
 
 /// A vertex shader alone is built without a lane equal to an earlier one
@@ -12720,15 +12633,19 @@ fn each_live_program_has_its_own_vertex_shader(vs: &str, programs: &[(&str, &str
 /// component before, and the draw was GL_OUT_OF_MEMORY.
 #[test]
 fn a_varying_of_constants_only_is_in_neither_record_as_mesa_26_2_1() {
-    use crate::mali::program::StageMeta;
     let (vs, fs, json) =
         (td!("route_const_only.vert"), td!("route_const_only.frag"), td!("route_const_only.expect.json"));
     let (v, f) = link_stages(vs, fs).expect("links");
     check_vs_stage(&v, vs, fs, json, VIEWPORT_64X64);
     check_fs_stage(&f, vs, fs, json, VIEWPORT_64X64);
-    let (vm, fm) = (StageMeta::of(&v.info.shader()).unwrap(), StageMeta::of(&f.info.shader()).unwrap());
-    let (vm, fm) = (vm.meta(), fm.meta());
-    assert_eq!((vm.varyings, vm.varying_bytes, vm.secondary, fm.varyings), (0, 0, None, 0));
+    /* no varying program, no stored varying in the vertex record and no
+     * read in the fragment record (what the frame builder counts of them:
+     * src/mali/program_tests.rs) */
+    assert!(v.info.secondary.is_none());
+    let generic =
+        |s: &Stage| s.info.varyings.iter().filter(|x| x.section == Section::Generic).cloned().collect::<Vec<_>>();
+    assert!(generic(&v).iter().all(|x| x.comps == 0), "{:?}", generic(&v));
+    assert!(generic(&f).is_empty(), "{:?}", generic(&f));
 }
 
 /// A product with 0.0 that an invariant output is computed from is exact

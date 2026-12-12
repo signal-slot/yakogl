@@ -3553,14 +3553,24 @@ for f in "${CONFIGS[@]}"; do
       SAME_RAN=$SAME_CODE
     fi
   fi
+  # yakogl-shaderc's unit tests in the tier sets (the other sets' rows of
+  # the package are in src/shaderc/check.rows; these read the tier tables).
+  if [ "${#tier[@]}" -gt 0 ]; then
+    scope "$CONFIG_SCOPES"
+    uses_tier_tables
+    step "clippy  yakogl-shaderc $f" "${tier[@]}" cargo clippy -p yakogl-shaderc --no-default-features --features "$f" --all-targets
+    uses_tier_tables
+    step "test    yakogl-shaderc $f" cargo_test "${tier[@]}" --no-fail-fast -p yakogl-shaderc --no-default-features --features "$f"
+  fi
 done
 
 # An image without the compiler: the precompiled shaders the whole back end
 # (`precompiled-shaders` without `shaderc-online`). Its host configuration
 # carries no compiler, so the GL suite, which compiles what it likes, is not
 # its test; linted with its unit tests, and run on the back end's own
-# (shaderc::precompiled: a source is its row or a refusal by name, a variant
-# or a program the table lacks is refused by name, what a GL client sees).
+# (shaderc::precompiled in yakogl-shaderc: a source is its row or a refusal
+# by name, a variant or a program the table lacks is refused by name; and
+# gl::precompiled_tests in the library: what a GL client sees).
 if [ "$QUICK" -eq 0 ]; then
   for gpu in powervr gc7000; do
     feature=gpu-powervr
@@ -3571,10 +3581,11 @@ if [ "$QUICK" -eq 0 ]; then
     scope "$CONFIG_SCOPES"
     uses_tier_tables
     step "clippy  $c (no compiler; lib and its tests)" "${alone[@]}" \
-      cargo clippy --no-default-features --features "$c" --lib --profile test
+      cargo clippy -p yakogl -p yakogl-shaderc --no-default-features --features "$c" --lib --profile test
     uses_tier_tables
     step "test    $c (no compiler: shaderc::precompiled)" \
-      cargo_test "${alone[@]}" --no-default-features --features "$c" --lib shaderc::precompiled
+      cargo_test "${alone[@]}" -p yakogl -p yakogl-shaderc --no-default-features --features "$c" --lib \
+        shaderc::precompiled gl::precompiled_tests
   done
 fi
 
@@ -3707,35 +3718,51 @@ MALI_GATE_ENV=tools/mali/gate.env
 MALI_TEST_SOURCES=()
 # shellcheck source=tools/mali/gate.env
 [ -r "$MALI_GATE_ENV" ] && . "$MALI_GATE_ENV"
-# mali_lib_tests, the row below. A directory under those sources that has a
-# Cargo.toml is a part of the Mali code that is a crate of its own
-# (docs/notes/crate-split-plan.md): its tests are not the library's binary's
-# (declared_tests leaves them out of the library's sources) but its own
-# `--lib` binary's, which this row runs too, with the package's directory as
-# its declared source. The crates read no feature, so they are built without
-# one.
+# mali_lib_tests, the row below. The Mali tests are in more than one test
+# binary: the library's and those of its parts that are crates of their own
+# (docs/notes/crate-split-plan.md). The row groups MALI_TEST_SOURCES by the
+# package that holds each entry, the nearest Cargo.toml above it (the root's
+# is the library), and runs each package's `--lib` binary once with the
+# row's filters: the tests that passed must be the tests the package's
+# entries declare. A directory under an entry that has a Cargo.toml is a
+# package of its own too (declared_tests leaves it out of the entry): its
+# binary runs whole, its directory its declared source. A package that has
+# the features of the Mali set is built with them, one that reads none
+# without; the library is named by no `-p`, so its binary is built where the
+# set's tests/ rows build theirs.
 mali_lib_tests() {
-  local out s m dir pkg bad=0
+  local out s d m pkg bad=0
+  local -A sources=()
+  local -a order=() args
   [ "${#MALI_TEST_SOURCES[@]}" -gt 0 ] ||
     { echo "no MALI_TEST_SOURCES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
-  out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
-    mali:: the_triangle_sample_shaders_build_on_the_mali 2>&1) ||
-    { grep -m20 -E '^test result|FAILED|panicked' <<<"$out"; return 1; }
-  printf '%s\n' "$out" | grep -E '^test result'
-  printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
-    { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
   for s in "${MALI_TEST_SOURCES[@]}"; do
+    d=${s%%#*}
+    [ -d "$d" ] || d=$(dirname "$d")
+    while [ "$d" != . ] && [ ! -e "$d/Cargo.toml" ]; do d=$(dirname "$d"); done
+    [ -n "${sources[$d]+x}" ] || order+=("$d")
+    sources[$d]+=" $s"
     [ -d "$s" ] || continue
     while IFS= read -r m; do
-      dir=${m%/Cargo.toml}
-      pkg=$(sed -n 's/^name = "\([^"]*\)"$/\1/p' "$m" | head -1)
-      [ -n "$pkg" ] || { echo "$m: no package name"; bad=1; continue; }
-      out=$(cargo_test --libtest --no-fail-fast -p "$pkg" --lib 2>&1) ||
-        { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; bad=1; continue; }
-      printf '%s\n' "$out" | grep -E '^test result' | sed "s/^/$pkg: /"
-      printf '%s\n' "$out" | tests_as_declared "$dir" ||
-        { echo "the tests of $pkg that passed are not the tests declared in $dir"; bad=1; }
+      d=${m%/Cargo.toml}
+      [ -n "${sources[$d]+x}" ] || order+=("$d")
+      sources[$d]=" $d"
     done < <(find "$s" -mindepth 2 -name Cargo.toml | LC_ALL=C sort)
+  done
+  for d in "${order[@]}"; do
+    pkg=$(sed -n 's/^name = "\([^"]*\)"$/\1/p' "$d/Cargo.toml" | head -1)
+    [ -n "$pkg" ] || { echo "$d/Cargo.toml: no package name"; bad=1; continue; }
+    args=()
+    [ "$d" = . ] || args=(-p "$pkg")
+    ! grep -q '^host-test = ' "$d/Cargo.toml" || args+=(--no-default-features --features "$MALI_CONFIG")
+    args+=(--lib)
+    [ "${sources[$d]}" = " $d" ] || args+=(mali:: the_triangle_sample_shaders_build_on_the_mali)
+    out=$(cargo_test --libtest --no-fail-fast "${args[@]}" 2>&1) ||
+      { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; bad=1; continue; }
+    printf '%s\n' "$out" | grep -E '^test result' | sed "s/^/$pkg: /"
+    # shellcheck disable=SC2086  # the sources are words
+    printf '%s\n' "$out" | tests_as_declared ${sources[$d]} ||
+      { echo "the tests of $pkg that passed are not the tests declared in${sources[$d]} ($MALI_GATE_ENV)"; bad=1; }
   done
   return "$bad"
 }

@@ -280,8 +280,8 @@ yakogl = { path = "yakogl", default-features = false, features = ["osal-zephyr",
 
 Exactly one `gpu-*` feature must be enabled. At most one `osal-*` feature may be enabled (several are a compile error; none leaves
 `g_osal` null until `osal_set_ops()`); `host-test` is not for products (a compile
-error on bare-metal targets and in `yakogl-capi`). The crate's build script
-(`build.rs`) compiles only the small C packers the PowerVR and V3D back ends
+error on bare-metal targets and in `yakogl-capi`). The build scripts
+(`build.rs`, `src/shaderc/build.rs`) compile only the small C packers the PowerVR and V3D back ends
 call; the GC7000 and Mali builds compile no C there. The other C parts come from
 the build system with `YAKOGL_RUST_LINKAGE=external`, which builds no Rust at all. Zephyr: the module's `zephyr_library` then holds the OSAL and
 the layout checks and the application links its own Rust archive as before. CMake and
@@ -316,6 +316,7 @@ cargo test --no-default-features --features host-test,gpu-powervr,report-es2   #
 cargo test --no-default-features --features host-test,gpu-vivante  # the GC7000 build
 cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online   # the compiler
 cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
+cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,shaderc-online   # the compiler's own unit tests (src/shaderc)
 cargo test -p yakogl-tools                              # the host tools
 ```
 

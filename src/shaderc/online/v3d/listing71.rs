@@ -172,7 +172,7 @@ mod tests {
     //! prints one instruction; it has no line numbers or labels of its own.
     //!
     //! ```text
-    //! cargo test --lib --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table listing71
+    //! cargo test -p yakogl-shaderc --lib --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table listing71
     //! ```
 
     use super::*;

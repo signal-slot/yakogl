@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-shaderc is a package of its own, so its unit tests are in no row of
+# the library's feature sets (`cargo test --features ...` at the root builds
+# and lints the library only): these rows run and lint them. The crate reads
+# the GPU feature (each code generator, the record's per-GPU half, the
+# reference table), `shaderc-online`, `report-es2`, `precompiled-shaders`,
+# `no-shader-table`, `gpu-v3d71`, `mali-shader-nir` and `vivante-st`, so its
+# tests are one binary per feature set, and there is a row for each set the
+# library's unit tests run under: with and without the compiler, with
+# `report-es2`, the STM32MP257F's profile, the two V3D tables. Four kinds
+# of set have their rows elsewhere:
+#
+# - `precompiled-shaders` needs the tier tables, which tools/check.sh makes
+#   for the rows that read them; its rows of this package are there, beside
+#   the library's of the same sets;
+# - the Mali sets' test rows judge the library's and this package's
+#   binaries together (the declared sources of tools/mali/gate.env, the
+#   failures of tools/mali/known-failures.txt): tools/check.sh and
+#   src/mali/check.rows;
+# - the V3D 4.2 set's test row counts the tests that passed and lists the
+#   ignored ones over both binaries (v3d_lib_tests in tools/check.sh);
+# - the bare-metal lint (aarch64-unknown-none, where `c_char` is `u8`) is
+#   tools/check.sh's row of each product feature set, which names this
+#   package beside the library.
+#
+# A file under src/shaderc reaches every row but for the code generators'
+# directories, which claim their GPU's scope (online/*/check.rows), so each
+# row's scope is its GPU's, as the library's row of the same feature set.
+# What the tests read outside src/shaderc is in those scopes too: the
+# sources under tools/shaders, the references under tests/reference and
+# tools/mali/testdata, src/pvr/internal.rs, the V3D corpora under tools/v3d.
+row: test    yakogl-shaderc host-test,gpu-powervr
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr
+scope: pvr
+
+row: test    yakogl-shaderc host-test,gpu-powervr,report-es2
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,report-es2
+scope: pvr
+
+row: test    yakogl-shaderc host-test,gpu-vivante
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features --features host-test,gpu-vivante
+scope: vivante
+
+row: test    yakogl-shaderc host-test,gpu-powervr,shaderc-online
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,shaderc-online
+scope: pvr local
+
+row: test    yakogl-shaderc host-test,gpu-vivante,shaderc-online
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,shaderc-online
+scope: vivante local
+
+row: test    yakogl-shaderc host-test,gpu-powervr,shaderc-online,report-es2
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,shaderc-online,report-es2
+scope: pvr
+
+row: test    yakogl-shaderc host-test,gpu-vivante,shaderc-online,report-es2
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,report-es2
+scope: vivante
+
+row: test    yakogl-shaderc host-test,vivante-st,shaderc-online
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,vivante-st,shaderc-online
+scope: vivante
+
+row: test    yakogl-shaderc host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+scope: v3d
+
+row: test    yakogl-shaderc host-test,gpu-v3d71,shaderc-online,no-shader-table
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table
+scope: v3d v3d71
+
+row: test    yakogl-shaderc host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
+run: cargo_test --no-fail-fast -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table,report-es2
+scope: v3d v3d71
+
+row: clippy  yakogl-shaderc host-test,gpu-powervr
+run: cargo clippy -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr --all-targets
+scope: pvr
+
+row: clippy  yakogl-shaderc host-test,gpu-powervr,report-es2
+run: cargo clippy -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,report-es2 --all-targets
+scope: pvr
+
+row: clippy  yakogl-shaderc host-test,gpu-vivante
+run: cargo clippy -p yakogl-shaderc --no-default-features --features host-test,gpu-vivante --all-targets
+scope: vivante
+
+row: clippy  yakogl-shaderc host-test,gpu-powervr,shaderc-online
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,shaderc-online --all-targets
+scope: pvr local
+
+row: clippy  yakogl-shaderc host-test,gpu-vivante,shaderc-online
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,shaderc-online --all-targets
+scope: vivante local
+
+row: clippy  yakogl-shaderc host-test,gpu-powervr,shaderc-online,report-es2
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,shaderc-online,report-es2 --all-targets
+scope: pvr
+
+row: clippy  yakogl-shaderc host-test,gpu-vivante,shaderc-online,report-es2
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,report-es2 --all-targets
+scope: vivante
+
+row: clippy  yakogl-shaderc host-test,vivante-st,shaderc-online
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,vivante-st,shaderc-online --all-targets
+scope: vivante
+
+# The image configuration, the compiler and no table at all: the only one
+# where `offline` and the reference tables are absent from this package.
+row: clippy  yakogl-shaderc host-test,gpu-powervr,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,shaderc-online,no-shader-table --lib
+scope: pvr
+
+row: clippy  yakogl-shaderc host-test,gpu-vivante,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,shaderc-online,no-shader-table --lib
+scope: vivante
+
+row: clippy  yakogl-shaderc host-test,gpu-v3d,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
+scope: v3d local
+
+row: clippy  yakogl-shaderc host-test,gpu-v3d71,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-v3d71,shaderc-online,no-shader-table --all-targets
+scope: v3d v3d71
+
+row: clippy  yakogl-shaderc host-test,gpu-mali,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
+scope: mali local
+
+row: clippy  yakogl-shaderc host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+run: cargo clippy -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+scope: mali
