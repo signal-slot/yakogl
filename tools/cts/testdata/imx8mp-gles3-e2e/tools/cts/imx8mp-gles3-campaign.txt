@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The commit of the i.MX8MP dEQP-GLES3 campaign over tools/cts/imx8mp-gles3-tree.txt: the one place it is
+# declared. imx8mp-gles3-acceptance.sh and imx8mp-gles3-report.py read only the slices of this commit
+# (tools/cts/log/*-imx8mp-gles3-[x2-]<sha8>-rows* and *-x2-gles3-<sha8>-rows*); slices of any other commit are
+# records of another run, not inputs of this campaign. A campaign at another commit changes this one line.
+# The first line that is not a comment is the full commit (40 hex digits).
+9bc82915e06367b46e3a62b644dbf2bb659d72ad

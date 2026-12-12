@@ -3,8 +3,9 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Acceptance checks c1 and c3-c8 of the i.MX8MP dEQP-GLES3 board campaign (issue
-# #24), in one run. Read-only: it runs the record's checkers and greps the
-# result documents, it writes nothing.
+# #24), in one run. Read-only: it runs the record's checkers over the slice
+# records of the campaign commit, it writes nothing. No check reads a
+# document: the slices are the record (owner, 2026-12-06).
 #
 #   tools/cts/imx8mp-gles3-acceptance.sh [--date YYYY-MM-DD] [--commit [x2-]HASH8] [<repo root>]
 #
@@ -13,18 +14,21 @@
 # --date       the campaign's start day for c3 (the Verdin day of a campaign whose
 #              later slices were recorded on the Armadillo-X2 on later days; no
 #              slice directory's date is checked) (default: the date in the name of the
-#              tools/cts/log/*-imx8mp-gles3-*-rows01-13 directory, else the
-#              date of the 'Run YYYY-MM-DD, ...' line of its README.md).
-# --commit     the campaign commit (8 hex or more, or x2-<hex> for the X2 slices only): c1-c3 read only the slices (Verdin <hash8> and X2 x2-<hash8> directories both; "slice <dir>: measured on ..." lines say the board)
-#              tools/cts/log/*-imx8mp-gles3-<hash8>*-rows*, as the recipe's
-#              `ls -d ...-<hash8>-rows*`. Without it every slice directory is
-#              read, so a tree holding two campaigns (9bc82915 and 05769bf2
-#              slices) fails c1 with 'different commits' until one is retired.
+#              campaign's rows01-13 directory, else the date of the 'Run YYYY-MM-DD, ...'
+#              line of its README.md).
+# --commit     the campaign commit (8 hex or more, or x2-<hex> for the X2 slices
+#              only). Default: the commit declared in
+#              tools/cts/imx8mp-gles3-campaign.txt of <repo root> (no declaration
+#              and no --commit: exit 2). Every check reads only the slices of that
+#              commit, tools/cts/log/*-imx8mp-gles3-[x2-]<hash8>*-rows* and
+#              *-x2-gles3-<hash8>*-rows* (Verdin and X2 directories both; "slice
+#              <dir>: measured on ..." lines say the board), and the ES 2.0 records
+#              *-imx8mp-es2-<hash8>* and *-x2-es2-<hash8>*. Slices of other commits
+#              in the tree are records of other runs and are not read.
 #
-#   c1  imx8mp-gles3-merge.py --check over the slice directories
-#       tools/cts/log/*-imx8mp-gles3-*-rows* and *-x2-gles3-*-rows* (the
-#       name form from 2026-12-07) exits 0 and prints
-#       '133 entries with a record: OK'. A slice may be the Verdin's
+#   c1  imx8mp-gles3-merge.py --check over the campaign's slice directories
+#       exits 0 and prints '133 entries with a record: OK' (its 'info:' lines
+#       are notes, never a failure). A slice may be the Verdin's
 #       (board.sh imx8mp lines) or the Armadillo-X2's (board.sh x2 lines,
 #       kexec-dev: rows of this campaign by the owner's decision of
 #       2026-11-27), and a tree may mix both where merge accepts it; a slice
@@ -32,19 +36,24 @@
 #       Armadillo-X2' (the owner's rule: each record says so), else c1 FAILs.
 #   c2  (gone) compared the copy docs/es3/imx8mp-gles3-notpass.tsv with
 #       the slices; the slices are the record now (#25362).
-#   c3  imx8mp-gles3-report.py --date <day> over them exits 0, no PARTIAL.
-#   c4  docs/es3-cts-failures.md has 'GC7000UL board run' and an 8-hex sha
-#       on that line or the next.
-#   c5  docs/es3/board-recipe-imx8mp.md no longer says 'nothing has run on
-#       the board yet' and names 'rows01-13'.
-#   c6  the tools/cts/log/*-imx8mp-es2-*/README.md files hold at least 29
-#       lines 'board.sh imx8mp e<N> rc=' or 'board.sh x2 e<N> rc='.
+#   c3  imx8mp-gles3-report.py --campaign <commit> --date <day> over them
+#       exits 0, no PARTIAL.
+#   c4  every not-pass case of the campaign has a cause: merge.py --notpass
+#       over the slices, then imx8mp-gles3-compare.py --tsv --causes
+#       tools/cts/imx8mp-gles3-causes.tsv (no host list) exits 0 and gives no
+#       row the cause 'unclassified'.
+#   c5  every campaign slice's README.md names the campaign commit in full
+#       (40 hex digits beginning with it): the record says which image it
+#       measured.
+#   c6  imx8mp-es2-regress.py over the campaign's ES 2.0 record directories
+#       exits 0 (all 29 entries, none worse than the stage-1 baseline).
 #   c7  check-imx8mp-gles3-tree.py -q prints 'matched exactly once 42810'
 #       and OK.
 #   c8  no /dev/tty(USB|ACM), IPv4 address or login (a user name, '@',
 #       a host name with a domain) in tools/cts/log/*-imx8mp-gles3-*, *-x2-gles3-* and
 #       *-imx8mp-es2-*; and imx8mp-gles3-redact.py --check over those
-#       directories exits 0 (its rules are the stronger ones).
+#       directories exits 0 (its rules are the stronger ones). c8 reads every
+#       such directory, of any commit: no record may carry them.
 #   p1  (not a c-check) git diff --stat of the protected paths since
 #       38132404 (--since REV): third_party, driver/src/v3d/generated,
 #       driver/src/pvr/generated, driver/src/fw/pvr_fw_blob.h. FAIL when any
@@ -54,7 +63,8 @@
 # 'summary: <ok> ok, <fail> FAIL of 8': issue #24's c2 expects exactly that
 # form for the eight checks c1, c3-c8 and p1, and every check that is not ok
 # counts as FAIL.
-# Exit 0 only when all 8 are ok, 1 otherwise, 2 on a usage error.
+# Exit 0 only when all 8 are ok, 1 otherwise, 2 on a usage error or when no
+# campaign commit is declared.
 # Self-test: tools/cts/imx8mp-gles3-acceptance-selftest.sh.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
@@ -65,6 +75,7 @@ DATE=
 USAGE="usage: $0 [--date YYYY-MM-DD] [--commit [x2-]HASH8] [--since REV] [<repo root>]"
 SINCE=38132404
 COMMIT=
+CFULL=
 BOARDONLY=
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -88,6 +99,7 @@ while [ $# -gt 0 ]; do
 		*) echo "imx8mp-gles3-acceptance: --commit wants 8 or more hex digits: $2" >&2; exit 2 ;;
 		esac
 		COMMIT=${2:0:8}
+		CFULL=$2
 		shift 2
 		;;
 	-h | --help)
@@ -108,6 +120,18 @@ done
 ROOT=$(cd "$ROOT" && pwd)
 CTS="$ROOT/tools/cts"
 LOG="$CTS/log"
+DECL="$CTS/imx8mp-gles3-campaign.txt"
+if [ -z "$COMMIT" ]; then
+	# the campaign commit is declared in one place, beside the tree
+	[ -f "$DECL" ] && CFULL=$(grep -v '^[[:space:]]*\(#\|$\)' "$DECL" | head -1 | tr -d '[:space:]')
+	case $CFULL in
+	[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;;
+	*) echo "imx8mp-gles3-acceptance: no campaign commit: pass --commit or declare it in tools/cts/imx8mp-gles3-campaign.txt" >&2; exit 2 ;;
+	esac
+	case $CFULL in *[!0-9a-f]*) echo "imx8mp-gles3-acceptance: $DECL: not a commit: $CFULL" >&2; exit 2 ;; esac
+	COMMIT=${CFULL:0:8}
+fi
+echo "campaign $COMMIT${BOARDONLY:+ (X2 slices only)}"
 FAILS=0
 TOTAL=0
 
@@ -133,6 +157,7 @@ rows=()
 [ "$BOARDONLY" = x2 ] || rows+=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows*)
 rows+=("$LOG"/*-imx8mp-gles3-x2-"$COMMIT"*-rows* "$LOG"/*-x2-gles3-"$COMMIT"*-rows*)
 es2=("$LOG"/*-imx8mp-es2-*)
+es2c=("$LOG"/*-imx8mp-es2-"$COMMIT"* "$LOG"/*-x2-es2-"$COMMIT"*)
 # a slice is named <date>-imx8mp-gles3-[x2-]<sha8>-rows.. or, from 2026-12-07, <date>-x2-gles3-<sha8>-rows..
 gles3=("$LOG"/*-imx8mp-gles3-* "$LOG"/*-x2-gles3-*)
 r01=("$LOG"/*-imx8mp-gles3-"$COMMIT"*-rows01-13 "$LOG"/*-x2-gles3-"$COMMIT"*-rows01-13)
@@ -170,7 +195,7 @@ for d in "${dirs[@]}"; do
 	[ -f "$d/README.md" ] && grep -q 'measured on the Armadillo-X2' "$d/README.md" || unmarked="$unmarked $(basename "$d")"
 done
 if [ ${#dirs[@]} -eq 0 ]; then
-	res 1 FAIL "no slice directory matches tools/cts/log/*-imx8mp-gles3-*-rows* or *-x2-gles3-*-rows*"
+	res 1 FAIL "no slice directory of the campaign $COMMIT: tools/cts/log/*-imx8mp-gles3-[x2-]$COMMIT*-rows* or *-x2-gles3-$COMMIT*-rows*"
 elif [ -n "$unmarked" ]; then
 	res 1 FAIL "X2 slice README without 'measured on the Armadillo-X2':$unmarked"
 else
@@ -179,7 +204,11 @@ else
 	if [ $rc -eq 0 ] && grep -q '133 entries with a record: OK' <<<"$out"; then
 		res 1 ok "133 entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
 	else
-		res 1 FAIL "merge --check exit $rc: $(printf '%s\n' "$out" | tail -1)"
+		# merge's 'info:' lines are notes (an entry that began more cases than its mustpass): the detail is
+		# its last FAIL line, else its last line that is not a note
+		why=$(grep '^FAIL' <<<"$out" | tail -1)
+		[ -n "$why" ] || why=$(grep -v '^info:' <<<"$out" | tail -1)
+		res 1 FAIL "merge --check exit $rc: $why"
 	fi
 fi
 
@@ -209,7 +238,7 @@ if [ ${#dirs[@]} -eq 0 ]; then
 elif [ -z "$DATE" ]; then
 	res 3 FAIL "no campaign day: pass --date, name the rows01-13 directory <YYYY-MM-DD>-imx8mp-gles3-... or <YYYY-MM-DD>-x2-gles3-... or give its README.md a 'Run <YYYY-MM-DD>, ...' line"
 else
-	out=$(tool imx8mp-gles3-report.py --date "$DATE" "${dirs[@]}" 2>&1)
+	out=$(tool imx8mp-gles3-report.py --campaign "$COMMIT" --date "$DATE" "${dirs[@]}" 2>&1)
 	rc=$?
 	if [ $rc -ne 0 ]; then
 		why=$(sed -n '/^  problem: /{s///p;q;}' <<<"$out")
@@ -221,44 +250,51 @@ else
 	fi
 fi
 
-# c4
-f="$ROOT/docs/es3-cts-failures.md"
-# Only what follows the phrase counts (earlier shas on the line are other
-# work), and 'the GC7000UL board run is pending' is the state before the run.
-c4_tail=
-[ -f "$f" ] && c4_tail=$(grep -A1 'GC7000UL board run' "$f" | sed 's/.*GC7000UL board run//')
-if printf '%s\n' "$c4_tail" | grep -v '^ is pending' |
-	grep -Eq '(^|[^0-9a-zA-Z])[0-9a-f]{8}([^0-9a-zA-Z]|$)'; then
-	res 4 ok "docs/es3-cts-failures.md: 'GC7000UL board run' with an 8-hex sha"
-elif [ -n "$c4_tail" ]; then
-	res 4 FAIL "'GC7000UL board run' is pending or has no 8-hex sha on its line or the next"
+# c4: every not-pass case the campaign's records name has a cause in the cause map
+if [ ${#dirs[@]} -eq 0 ]; then
+	res 4 FAIL "no slice directories to triage"
+elif ! np=$(tool imx8mp-gles3-merge.py --notpass "${dirs[@]}" 2>/dev/null); then
+	res 4 FAIL "merge --notpass failed"
+elif ! cmp=$(tool imx8mp-gles3-compare.py --tsv --causes "$CTS/imx8mp-gles3-causes.tsv" \
+	--table "$CTS/imx8mp-gles3-tree.txt" /dev/stdin /dev/null <<<"$np" 2>/dev/null); then
+	res 4 FAIL "compare.py --causes failed over the campaign's not-pass list"
 else
-	res 4 FAIL "docs/es3-cts-failures.md has no 'GC7000UL board run'"
+	rows=$(grep -v '^#' <<<"$cmp" | grep -c .)
+	uncl=$(grep -v '^#' <<<"$cmp" | awk -F'\t' '$2 == "unclassified"' | grep -c .)
+	if [ "$uncl" -eq 0 ]; then
+		res 4 ok "every one of $rows not-pass case(s) of the campaign has a cause in imx8mp-gles3-causes.tsv"
+	else
+		grep -v '^#' <<<"$cmp" | awk -F'\t' '$2 == "unclassified"' | head -5 | cut -c1-200 >&2
+		res 4 FAIL "$uncl of $rows not-pass case(s) of the campaign are unclassified in imx8mp-gles3-causes.tsv (first: $(grep -v '^#' <<<"$cmp" | awk -F'\t' '$2 == "unclassified" {print $5; exit}'))"
+	fi
 fi
 
-# c5
-f="$ROOT/docs/es3/board-recipe-imx8mp.md"
-if [ ! -f "$f" ]; then
-	res 5 FAIL "docs/es3/board-recipe-imx8mp.md does not exist"
-elif grep -q 'nothing has run on the board yet' "$f"; then
-	res 5 FAIL "recipe still says 'nothing has run on the board yet'"
-elif ! grep -q 'rows01-13' "$f"; then
-	res 5 FAIL "recipe does not name 'rows01-13'"
-else
-	res 5 ok "recipe names rows01-13 and no longer says nothing has run"
-fi
-
-# c6
-n=0
-for d in "${es2[@]}"; do
-	[ -f "$d/README.md" ] || continue
-	k=$(grep -Ec 'board\.sh (imx8mp|x2) e[0-9]* rc=' "$d/README.md")
-	n=$((n + k))
+# c5: each slice's README names the full campaign commit
+unnamed=
+for d in "${dirs[@]}"; do
+	[ -f "$d/README.md" ] && grep -Eo '[0-9a-f]{40}' "$d/README.md" | grep -q "^$CFULL" || unnamed="$unnamed $(basename "$d")"
 done
-if [ "$n" -ge 29 ]; then
-	res 6 ok "$n 'board.sh imx8mp|x2 e<N> rc=' lines in the es2 READMEs (>= 29)"
+if [ ${#dirs[@]} -eq 0 ]; then
+	res 5 FAIL "no slice directories to read"
+elif [ -n "$unnamed" ]; then
+	res 5 FAIL "slice README without the full commit $COMMIT...:$unnamed"
 else
-	res 6 FAIL "$n 'board.sh imx8mp|x2 e<N> rc=' lines in ${#es2[@]} es2 directories (need >= 29)"
+	res 5 ok "every campaign slice README names the full commit $COMMIT..."
+fi
+
+# c6: the ES 2.0 regression rows of the campaign commit against the stage-1 baseline
+e2d=()
+for d in "${es2c[@]}"; do [ -d "$d" ] && e2d+=("$d"); done
+if [ ${#e2d[@]} -eq 0 ]; then
+	res 6 FAIL "no ES 2.0 record of the campaign: tools/cts/log/*-imx8mp-es2-$COMMIT* or *-x2-es2-$COMMIT*"
+else
+	out=$(tool imx8mp-es2-regress.py "${e2d[@]}" 2>&1)
+	rc=$?
+	if [ $rc -eq 0 ]; then
+		res 6 ok "imx8mp-es2-regress.py: $(printf '%s\n' "$out" | tail -1)"
+	else
+		res 6 FAIL "imx8mp-es2-regress.py exit $rc: $(printf '%s\n' "$out" | tail -1 | cut -c1-240)"
+	fi
 fi
 
 # c7
