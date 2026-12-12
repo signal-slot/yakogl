@@ -448,18 +448,20 @@ What the runs showed, in words:
   integer FPS, is the measure. The first before image differs from the later
   ones by many other commits and its figure is a console reading, so no
   per-instruction cost is drawn from it.
-- **Session A's cause and gain for terrain (2026-12-02).** With one commit
-  and `gc_tiled_rt` on against off, the difference lies inside the spread of
-  two runs of one arm: no net effect. `gc-slow-host-counts.md` ("Predicted
-  effect of gc_tiled_rt") calls -3 < D < +0.7 ms "does nothing", and the
-  measurement is in that band. By parts, the `gc frame` wait fell slightly,
-  within the early-depth model's range, while the swap and the program setup
-  rose slightly. Whether the swap's rise is the RS copy-backs cannot be told
-  from these runs: the PERF pages were not read. The cause of terrain's frame
-  is unchanged: most of each frame is the wait for the GPU's fragment shading
-  (rank 1), not the target layout. The on picture's mean equals off's within
-  one level and looks right on HDMI. No run had `verdict=done` and gl_test 3,
-  44 and 169 were not run, so session A was not green
+- **Session A's cause and gain for terrain.** Slice
+  `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` ran one commit with
+  `gc_tiled_rt` off and on: the difference lies inside the run-to-run spread
+  of one arm, so the knob moved no scene beyond that spread, and the pictures
+  match. `gc-slow-host-counts.md` ("Predicted effect of gc_tiled_rt") calls
+  -3 < D < +0.7 ms "does nothing", and the measurement is in that band. The
+  PERF pages were not read, so whether any small rise in the swap is the RS
+  copy-backs is not told. The cause of terrain's frame is unchanged: most of
+  each frame is the wait for the GPU's fragment shading (rank 1), not the
+  target layout. The before reading at `72972ba4` is pending (to be filled by
+  x2-before-72972ba4); the slice
+  `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/` is a written stop.
+  The run ended `not_back` and its gl_test A/B did not run, so the arms are
+  console-green by `gc-tiled-wire.md`'s rule, not `green`
   (`x2-glmark2-slow-scenes.md`); the figure is not judged.
 
 The X2 runner: the autostarting `slint-launcher` container made `board.sh x2
