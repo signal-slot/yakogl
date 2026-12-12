@@ -613,6 +613,10 @@ struct Sel<'a> {
     /// Per IR value: the outer `mul` of such a merge. It is not emitted; it
     /// aliases the inner product (`scaled_by`).
     absorbed: &'a [bool],
+    /// Per IR value that is a read of a slot with some constant lanes but
+    /// not all ([`fold_constants`]): the lanes' constants and which lanes
+    /// they are. Only [`Sel::identity_alias`] reads it.
+    lanes_of: &'a [Option<([u32; 4], u8)>],
     /// Where each loop's back edge ended up; see [`Selected::back_edges`].
     back_edges: AVec<'a, usize>,
     /// Branches emitted for a `break` and not yet given a destination.
@@ -768,25 +772,49 @@ fn fold_constants<'a>(
     let const_of = arena.alloc_filled(n, None::<[u32; 4]>)?;
     let scaled_by = arena.alloc_filled(n, None::<[u32; 4]>)?;
     let absorbed = arena.alloc_filled(n, false)?;
-    /* A `const float` is a slot the front end stores once: its reads are
-     * the constant too. Per slot, the index of its one store, the value
-     * stored and the store's mask, when every store of the slot is that one
-     * (and no arm touches it, so that index order is execution order for
-     * it). A `float` slot is stored under mask `x`; the lanes a store does
-     * not write are never written, so a read of them is of an undefined
-     * register, and the constant's first lane there is a refinement, as
+    /* A slot no arm or loop touches is a register the body writes in
+     * straight-line order: a read of it is what the stores before it, in
+     * that order, left in each lane. `const float`s (one store) and the
+     * zero a sum starts from (`vec3 s = vec3(0.0); s += x;`) and the
+     * constant lane of a constructor built in a slot (`vec4(p, 1.0)`) are
+     * the cases. Per slot, its stores in body order (`first_store`,
+     * `next_store`), and per instruction its place in the body (`pos`,
+     * `u32::MAX` inside an arm or a loop). A lane no store wrote is never
+     * written, so a read of it is of an undefined register, and the first
+     * written lane's constant there is a refinement, as
      * `fold_constant_reads` says of its masked seeds. */
-    let slot_store = arena.alloc_filled(m.locals.len(), None::<(u32, ir::Src, u8)>)?;
+    const NONE: u32 = u32::MAX;
+    let pos = arena.alloc_filled(n, NONE)?;
+    let next_store = arena.alloc_filled(n, NONE)?;
+    let first_store = arena.alloc_filled(m.locals.len(), NONE)?;
+    let last_store = arena.alloc_filled(m.locals.len(), NONE)?;
+    let listed = arena.alloc_filled(m.locals.len(), 0u32)?;
     let slot_stores = arena.alloc_filled(m.locals.len(), 0u32)?;
-    for (i, op) in m.instrs.iter().enumerate() {
-        if let ir::Op::StoreLocal { local, index, src, write_mask } = *op {
-            let Some(count) = slot_stores.get_mut(local.0 as usize) else { continue };
-            *count += 1;
-            if index.is_none() && write_mask & 0xf != 0 {
-                slot_store[local.0 as usize] = Some((i as u32, src, write_mask));
+    for op in m.instrs.iter() {
+        if let ir::Op::StoreLocal { local, .. } = *op {
+            if let Some(count) = slot_stores.get_mut(local.0 as usize) {
+                *count += 1;
             }
         }
     }
+    for (p, node) in m.nodes_of(m.body).iter().enumerate() {
+        let ir::Node::Instr(id) = *node else { continue };
+        let i = id.0 as usize;
+        let Some(e) = pos.get_mut(i) else { continue };
+        *e = p as u32;
+        if let Some(ir::Op::StoreLocal { local, .. }) = m.instrs.get(i) {
+            let l = local.0 as usize;
+            if l < first_store.len() {
+                match last_store[l] {
+                    NONE => first_store[l] = i as u32,
+                    last => next_store[last as usize] = i as u32,
+                }
+                last_store[l] = i as u32;
+                listed[l] += 1;
+            }
+        }
+    }
+    let lanes_of = arena.alloc_filled(n, None::<([u32; 4], u8)>)?;
     /* Uses per value, as `Sel::uses_of` counts them: every source and every
      * `if`'s condition. */
     let uses = arena.alloc_filled(n, 0u32)?;
@@ -815,24 +843,46 @@ fn fold_constants<'a>(
                 ir::Op::ConstF32(bits) => const_of[i] = Some(bits),
                 ir::Op::LoadLocal { local, index: None, .. } => {
                     let l = local.0 as usize;
-                    if under_control_flow.get(l) == Some(&false) && slot_stores.get(l) == Some(&1) {
-                        if let Some((at, src, mask)) = slot_store[l] {
-                            if (at as usize) < i {
-                                let first = mask.trailing_zeros() as usize;
-                                let mut c = [0u32; 4];
-                                let mut known = true;
-                                for (k, v) in c.iter_mut().enumerate() {
-                                    let from = if mask & (1 << k) != 0 { k } else { first };
-                                    match lane(const_of, src, from) {
-                                        Some(x) => *v = x,
-                                        None => known = false,
-                                    }
+                    if under_control_flow.get(l) != Some(&false)
+                        || pos[i] == NONE
+                        || listed.get(l) != slot_stores.get(l)
+                    {
+                        continue;
+                    }
+                    let (mut c, mut known, mut written) = ([0u32; 4], 0u8, 0u8);
+                    let mut at = first_store[l];
+                    let mut indexed = false;
+                    while at != NONE && pos[at as usize] < pos[i] {
+                        let ir::Op::StoreLocal { index, src, write_mask, .. } = m.instrs[at as usize] else { break };
+                        indexed |= index.is_some();
+                        for (k, v) in c.iter_mut().enumerate() {
+                            if write_mask & (1 << k) == 0 {
+                                continue;
+                            }
+                            written |= 1 << k;
+                            match lane(const_of, src, k) {
+                                Some(x) => {
+                                    *v = x;
+                                    known |= 1 << k;
                                 }
-                                if known {
-                                    const_of[i] = Some(c);
-                                }
+                                None => known &= !(1 << k),
                             }
                         }
+                        at = next_store[at as usize];
+                    }
+                    if indexed || written == 0 {
+                        continue;
+                    }
+                    if known == written {
+                        let first = c[written.trailing_zeros() as usize];
+                        for (k, v) in c.iter_mut().enumerate() {
+                            if written & (1 << k) == 0 {
+                                *v = first;
+                            }
+                        }
+                        const_of[i] = Some(c);
+                    } else if known != 0 {
+                        lanes_of[i] = Some((c, known));
                     }
                 }
                 _ => {}
@@ -916,7 +966,7 @@ fn fold_constants<'a>(
             absorbed[i] = true;
         }
     }
-    Ok(Folded { const_of, scaled_by, absorbed })
+    Ok(Folded { const_of, scaled_by, absorbed, lanes_of })
 }
 
 /// What [`fold_constants`] found: the tables `Sel::const_of`,
@@ -925,6 +975,7 @@ struct Folded<'a> {
     const_of: &'a mut [Option<[u32; 4]>],
     scaled_by: &'a [Option<[u32; 4]>],
     absorbed: &'a [bool],
+    lanes_of: &'a [Option<([u32; 4], u8)>],
 }
 
 impl<'a> Sel<'a> {
@@ -2266,6 +2317,24 @@ impl<'a> Sel<'a> {
         one_value(c)
     }
 
+    /// [`Self::const_value`], or the one value of the lanes `s` reads of a
+    /// slot read whose lanes are only partly constant (`lanes_of`).
+    fn known_value(&self, s: ir::Src) -> Option<u32> {
+        if let Some(v) = self.const_value(s) {
+            return Some(v);
+        }
+        let (c, known) = self.lanes_of.get(s.val.0 as usize).copied().flatten()?;
+        let mut v = [0u32; 4];
+        for (l, out) in v.iter_mut().enumerate() {
+            let k = (s.swizzle[l] & 3) as usize;
+            if known & (1 << k) == 0 {
+                return None;
+            }
+            *out = c[k];
+        }
+        one_value(v)
+    }
+
     /// Rank 4b of `docs/notes/gc-compiler-ranks-3-5.md`: an operation with
     /// one constant operand that is its other operand, or a constant, so
     /// that no instruction is emitted. `Some(alias)` names what the value
@@ -2298,11 +2367,20 @@ impl<'a> Sel<'a> {
         if !matches!(op, ir::AluOp::Fmul | ir::AluOp::Fadd) {
             return None;
         }
-        let (k, other) = match (self.const_value(srcs[0]), self.const_value(srcs[1])) {
+        let (k, other) = match (self.known_value(srcs[0]), self.known_value(srcs[1])) {
             (Some(k), None) => (k, sel[1]?),
             (None, Some(k)) => (k, sel[0]?),
             _ => return None,
         };
+        /* A constant read from a slot's constant lanes (`lanes_of`) aliases
+         * a computed value only. Aliased to a uniform, the value meets the
+         * other uniform of the `mad` that reads it and is copied there: the
+         * `mul` by the `1.0` immediate already is that copy (t4c of
+         * tests/gc_select_fold.rs). */
+        let partial = self.const_value(srcs[0]).is_none() && self.const_value(srcs[1]).is_none();
+        if partial && matches!(other, SelSrc::Physical(_)) {
+            return None;
+        }
         let (one, minus_one) = (1.0f32.to_bits(), (-1.0f32).to_bits());
         let zero = k & 0x7fff_ffff == 0;
         match op {
@@ -5426,7 +5504,7 @@ fn select_from<'a>(
     }
     let under_control_flow = slots_under_control_flow(m, arena)?;
     let arm_flags = arena.alloc_filled(m.locals.len(), 0u8)?;
-    let Folded { const_of, scaled_by, absorbed } = fold_constants(m, arena, under_control_flow)?;
+    let Folded { const_of, scaled_by, absorbed, lanes_of } = fold_constants(m, arena, under_control_flow)?;
     site_store::update(|v| *v = MovSites::ZERO);
     let mut s = Sel {
         m,
@@ -5438,6 +5516,7 @@ fn select_from<'a>(
         const_of,
         scaled_by,
         absorbed,
+        lanes_of,
         /* NOT reserved at the IR's size, though that took random.23's
          * selection from 1.15 MB to 659 KB on a fresh arena: once the front
          * end's scratch is given back (lower.rs relocate), the one large
