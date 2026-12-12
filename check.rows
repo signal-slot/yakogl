@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The rows of the workspace as a whole: its formatting, and what the
+# archives built from it hold. No block here claims a path (a path no
+# check.rows claims reaches every row).
+
+# Every crate of the workspace is formatted. In the local set: a red fmt is
+# a defect, not a matter of taste.
+row: cargo fmt --check
+run: cargo fmt --check
+kind: none
+scope: all local
+
+# The shader table is gone from the artefact, not merely absent from the
+# source. A `#[cfg]` that compiles is not evidence: the point of
+# `no-shader-table` is bytes that are not in the image, so the row reads the
+# built archive (check_table_absent, tools/check.sh). The pattern is the
+# table's module (`mesa_reference`), not a row's name: the driver's own
+# programs (`pvr::internal`, `vivante::internal`, our compiler's) are rows
+# of the same shape and belong in every image. Both arms are built and
+# counted, because "0 symbols" proves nothing unless the same command finds
+# them when the table is there. The archive is read where cargo put it,
+# asked of cargo.
+row: no table in the artefact
+run: check_table_absent
+kind: none
+scope: vivante precompile
+uses: w:release
+rowkey: key_release_archives
+
+# No test knob in the artefact either, read the same way, for each GPU that
+# has knobs: the C archive a product image links (yakogl-capi with the
+# Zephyr image's features, the in-process compiler and no table) must define
+# no symbol of its knob namespace (the GC7000's gc_debug_*, gc_perf_* and
+# gc_kick_diff_*, the PowerVR's pvr_debug_*, the V3D's v3d_debug_*) and no
+# gl_test_* symbol (the gl_test runner's, `gl-test-runner`), and the same
+# archive with `test-knobs`, what gl_test links on the i.MX8MP, the AM62P
+# and the Pi 4, must define exactly the knobs, which is the control: a
+# pattern that stopped matching would find neither. Exact sets, so a new
+# `#[no_mangle]` switch in the namespace fails here until it is moved behind
+# the feature and listed (KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS and
+# KNOB_V3D_SYMBOLS, tools/check.sh). The namespace is the contract: a switch
+# outside it is product code and is not this row's (the PowerVR's in-process
+# compiler keeps its pvr_native_* and pvr_proj_* switches in product code).
+# The one exception inside a namespace is named by its pattern
+# (KNOB_V3D_PRODUCT: the V3D's v3d_debug_msaa and v3d_debug_set_msaa).
+row: no test knob in the artefact
+run: check_knobs_absent
+kind: none
+scope: pvr vivante v3d
+uses: w:release
+rowkey: key_release_archives

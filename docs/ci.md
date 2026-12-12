@@ -352,6 +352,11 @@ run. A claim that changed reaches the scopes its paths had and have
 the collector refuses, on either side, is every row. An engine change in
 the same diff wins: every row.
 
+A block's `row:` line is the row's label: a kind padded to eight columns
+and a text, or, with `kind: none`, the whole line (`cargo fmt --check`, the
+rows of the top `check.rows`): a label is the row's name in the reads
+record and in the times, so a row that had no kind keeps its name.
+
 A row that runs one tracked script is declared in that script's header
 (`# gate-row: <key>: <value>` lines, the keys of a `check.rows` block), not
 in a `check.rows` file, so two pull requests that add two tools do not edit

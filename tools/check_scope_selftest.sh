@@ -223,8 +223,6 @@ script_case machinery 's.replace("  export ROW_SEQ=$n", "  export ROW_SEQ=$n ROW
 script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)'
 # a merge base from before the rule
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
-# a row's command, with another path
-script_case command 's.replace("""step "no table in the artefact" check_table_absent""", """step "no table in the artefact" check_table_absent x""")' "tools/check.sh src/mali/x.rs"
 # A planned reader of a lane whose writer the plan leaves out: --only keeps
 # the api coverage row alone, and it reads the archive of the yakogl-capi
 # build, which --only leaves out
@@ -248,8 +246,9 @@ claim_line=$(python3 -I tools/check_rows.py --claims | awk -F'\t' '$2 == "*" && 
 claim_dir=${claim_line%%$'\t'*}
 claim_file=$claim_dir/check.rows
 claim_path=$(git ls-files -- "$claim_dir" | grep -vx "$claim_file" | head -1)
-# rows_case <case> <file> <python expression of s, the text of <file>>: the
-# plan of a change of <file> from a base where it is the expression
+# rows_case <case> <file> <python expression of s, the text of <file>>
+# [<paths>]: the plan of a change of <file> (of <paths> when given) from a
+# base where <file> is the expression
 rows_case() {
   local blob tree commit file=$2
   blob=$(python3 -c 'import sys; s = open(sys.argv[2]).read(); t = eval(sys.argv[1]); assert t != s, "the edit changed nothing"; sys.stdout.write(t)' "$3" "$file" |
@@ -264,7 +263,7 @@ rows_case() {
   }
   env "${git_objs[@]}" YAKOGL_CHECK_BASE_SCRIPT=tools/check.sh YAKOGL_CHECK_BASE_ROWS_AT="$commit" \
     ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 \
-    YAKOGL_CHECK_PATHS="$file" tools/check.sh --changed HEAD > "$pl/rows.$1" 2>&1 &
+    YAKOGL_CHECK_PATHS="${4:-$file}" tools/check.sh --changed HEAD > "$pl/rows.$1" 2>&1 &
 }
 # the base had one more claim, of the path, under a scope of its own (the
 # change removed it): the path reaches its scopes of then and of now
@@ -280,6 +279,8 @@ IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks |
   awk -F'\x1f' '$2 ~ /(^|\/)check\.rows$/ { print; exit }')
 ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
+# a row's command, with another path
+rows_case command check.rows 's.replace("run: check_table_absent\n", "run: check_table_absent x\n", 1)' "check.rows src/mali/x.rs"
 # the engine (a statement of the set-up) and that check.rows file in one diff
 script_case machinery_rows 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1)' \
   "tools/check.sh ${first_block[1]}"
@@ -807,7 +808,7 @@ out=$(cat "$pl/script.old_base")
 expect "script, old base: every row" "^      every row: tools/check.sh \(the merge base's script cannot list its row definitions\)$" "$out"
 expect "script, old base: the test row runs" "$heavy" "$out"
 # a row's command, with another path: the changed row, its scope's rows
-out=$(cat "$pl/script.command")
+out=$(cat "$pl/rows.command")
 expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
 expect "script, command: the row runs" '^plan  no table in the artefact$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
