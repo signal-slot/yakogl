@@ -233,6 +233,17 @@ else
   diff <(echo "$want" | tr "$us" '|') <(echo "$got" | tr "$us" '|')
   cat "$tmp/err"
 fi
+# a row made for the readers of a lane (its branch names the lane; check.sh
+# plans it before the lane's first reader), `quick: no` in a check.rows
+# file, and `@tree/` in a word, which is this directory
+mkdir -p "$tmp/forr/t" && printf '%s\n' 'scope: one' '' 'row: gen     the table' 'run: true --make' 'uses: w:other w:table' \
+  'for-readers: table' '' 'row: check   a reader' 'run: env TABLE=@tree/build/table true' 'uses: r:table' 'quick: no' \
+  > "$tmp/forr/t/check.rows" && git -C "$tmp/forr" init -q && git -C "$tmp/forr" add t || exit 1
+got=$(cd "$tmp/forr" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "for:table${us}t/check.rows${us}gen     the table${us}one${us}w:other w:table${us}${us}${us}${us}${us}${us}${us}true${us}--make
+row${us}t/check.rows${us}check   a reader${us}one${us}r:table${us}${us}${us}${us}${us}no${us}${us}env${us}TABLE=$(cd "$tmp/forr" && pwd -P)/build/table${us}true" ] &&
+  ok "--blocks: a row made for the readers of a lane is marked for:<lane>; quick: no in a check.rows file; @tree/ is the checkout's path" ||
+  { bad "a for-readers row, quick and @tree/: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
 # `kind: none`: the label is the whole `row:` line, without a kind
 mkdir -p "$tmp/nokind/t" && printf 'row: t fmt --check\nkind: none\nrun: true --check\nscope: all local\n' > "$tmp/nokind/t/check.rows" &&
   git -C "$tmp/nokind" init -q && git -C "$tmp/nokind" add t || exit 1
@@ -360,8 +371,15 @@ block_refused "a rowkey without its key function" 'row: tools   z\nrun: true\nro
 block_refused "needs without how" 'row: tools   z\nrun: true\nneeds: build/z\n' "t/z/check.rows:3: 'needs:' is a file and how to make it"
 block_refused "gap-unless in a check.rows file" 'row: tools   z\nrun: true\ngap-unless: true\n' \
   "t/z/check.rows:3: 'gap-unless:' is a key of a script's header row"
-block_refused "quick in a check.rows file" 'row: tools   z\nrun: true\nquick: no\n' \
-  "t/z/check.rows:3: 'quick:' is a key of a script's header row"
+block_refused "rows-from in a check.rows file" 'row: tools   z {}\nrun: true {}\nrows-from: true\n' \
+  "t/z/check.rows:3: 'rows-from:' is a key of a script's header row"
+block_refused "for-readers of a lane the row does not write" 'row: gen     z\nrun: true\nuses: r:lane\nfor-readers: lane\n' \
+  "t/z/check.rows:4: 'for-readers:' is one lane the row writes"
+block_refused "for-readers with a scope" 'row: gen     z\nrun: true\nuses: w:lane\nfor-readers: lane\nscope: one\n' \
+  "t/z/check.rows:5: 'scope:' in a row made for the readers of a lane"
+block_refused "two rows for the readers of one lane" \
+  'row: gen     z\nrun: true\nuses: w:lane\nfor-readers: lane\n\nrow: gen     z2\nrun: true\nuses: w:lane\nfor-readers: lane\n' \
+  "t/z/check.rows:9: a second row for the readers of lane lane"
 block_refused "a weight that is not a count" 'row: tools   z\nrun: true\nweight: 0\n' "t/z/check.rows:3: a weight is a count of cores"
 block_refused "paths in a row" 'row: tools   z\nrun: true\npaths: z\n' "t/z/check.rows:1: 'paths:' in a row"
 block_refused "a row key in a claim" 'scope: one\nrun: true\n' "t/z/check.rows:2: 'run:' in a claim"

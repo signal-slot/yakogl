@@ -211,8 +211,6 @@ script_case() {
 script_case wrapper 's.replace("""  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs"\n""", """  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs" || return 1\n""")'
 # a function a function of the rows calls (nextest_verdict, through cargo_test)
 script_case called 's.replace("""    echo "no tests selected in $2"\n""", """    echo "no test selected in $2"\n""")'
-# a row the base did not have
-script_case new_row 're.sub(r"\nstep \"no Mesa reference in the artefact\" [^\n]*\n", "\n", s, count=1)'
 # a variable only a function of the row reads
 script_case variable 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick ", "KNOB_VIVANTE_SYMBOLS=\"gc_debug_x gc_debug_chain_open_kick ", 1)'
 # the machinery, three parts in one base (the reason names each part): a
@@ -279,6 +277,8 @@ IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks |
   awk -F'\x1f' '$2 ~ /(^|\/)check\.rows$/ { print; exit }')
 ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
+# a row the base did not have (its block, from its `row:` line on)
+rows_case new_row check.rows '__import__("re").sub(r"\nrow: no Mesa reference in the artefact\n(?:[^\n]+\n)*", "\n", s, count=1)'
 # a row's command, with another path
 rows_case command check.rows 's.replace("run: check_table_absent\n", "run: check_table_absent x\n", 1)' "check.rows src/mali/x.rs"
 # the engine (a statement of the set-up) and that check.rows file in one diff
@@ -790,7 +790,7 @@ out=$(cat "$pl/script.called")
 expect "script, called by a wrapper: a row of cargo_test runs" "$heavy" "$out"
 expect "script, called by a wrapper: a row outside cargo_test does not" '^skip  tools   check-common-unchanged-selftest.sh ' "$out"
 # a row the base did not have
-out=$(cat "$pl/script.new_row")
+out=$(cat "$pl/rows.new_row")
 expect "script, new row: it runs" '^plan  no Mesa reference in the artefact$' "$out"
 expect "script, new row: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a variable only a function of the row reads

@@ -368,10 +368,20 @@ scope shares none of them and is not `all` (which every change reaches), so
 a changed header row always runs. That is
 why the keys only a header has are not part of a row's definition:
 `gap-unless: <command>` (the row is a gap, with the command's output as its
-text, unless the command exits 0 when the row is planned), `quick: no`
-(the row is not in `--quick`) and `rows-from: <command>` (one row for each
+text, unless the command exits 0 when the row is planned) and
+`rows-from: <command>` (one row for each
 word the command prints when the rows are listed, the word in place of
 `{}`; when the command fails, one row that runs it, red with its output).
+`quick: no` (the row is not in `--quick`) is a key of any row; the
+definitions of the two scripts are listed in the same mode.
+
+A row that makes what other rows read, and has no reason to run without
+them, says `for-readers: <lane>` (a lane it writes): it is planned just
+before the first row of the plan's order that reads the lane (`uses:
+r:<lane>`), under that row's scopes, and not at all in a plan with no
+reader (the tier tables, `tools/gate/rows/precompile-tier-tables.sh`, for
+the rows that build with `YAKOGL_PRECOMPILED_TABLE`). `@tree/` in a command
+word is the checkout's path and a slash.
 A row's script shares the gap marker and the pruned directories with
 check.sh through `tools/gate/lib.sh` (`row_gap`, `row_private`), and
 check.sh's `cargo` and its target directories through

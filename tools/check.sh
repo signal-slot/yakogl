@@ -1145,7 +1145,8 @@ stop_watch() {
 #   tree            the checkout
 #   precompile-bin  <target>/debug/yakogl-precompile: tools/precompile/prove.sh
 #                   builds it per feature set in $GATE_TARGET
-#   tier-tables     build/precompiled/check-{powervr,gc7000}.rs
+#   tier-tables     build/precompiled/check-{powervr,gc7000}.rs (made for
+#                   its readers: FOR_READERS, below)
 #   precompile-test-tmp  build/test-tmp/precompile-*, yakogl-precompile-list-*
 #                   (fixed paths yakogl-precompile's tests write)
 #   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD (tools-capi.sh)
@@ -1322,7 +1323,37 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   ;;
 esac
 ROW_USES=
-uses() { ROW_USES="$*"; }
+# FOR_READERS[NAME]: the declared row that makes lane NAME for its readers
+# (`for-readers: NAME` in its block, tools/check_rows.py), as the fields of
+# its block, until it is planned. Such a row is not planned where its block
+# stands: the first `uses` line of the plan's order that reads the lane
+# plans it just before its own row, under that row's scopes; when the plan
+# skips it there, the first planned reader plans it (lane_writers). So what
+# it makes is made exactly when a row of the run reads it, and not at all
+# when none does.
+declare -A FOR_READERS=()
+uses() {
+  local u
+  for u in $*; do
+    case "$u" in r:?*) [ -z "${FOR_READERS[${u#r:}]+x}" ] || for_readers_row "${u#r:}" ;; esac
+  done
+  ROW_USES="$*"
+}
+# for_readers_row <lane>: plan the row that makes the lane, here, under the
+# scopes of the row being declared, whose own lines stay as they are.
+for_readers_row() {
+  local key=$ROW_KEY needs=$ROW_NEEDS how=$ROW_NEEDS_HOW w=$ROW_WEIGHT tests=$ROW_TESTS
+  local -a b
+  eval "b=(${FOR_READERS[$1]})"
+  unset "FOR_READERS[$1]"
+  ROW_KEY= ROW_NEEDS= ROW_NEEDS_HOW= ROW_WEIGHT= ROW_TESTS=
+  ROW_USES=${b[4]}
+  [ -z "${b[5]}" ] || rowkey "${b[5]}"
+  [ -z "${b[6]}" ] || needs "${b[6]}" "${b[7]}"
+  [ -z "${b[10]}" ] || weight "${b[10]}"
+  step "${b[2]}" "${b[@]:11}"
+  ROW_KEY=$key ROW_NEEDS=$needs ROW_NEEDS_HOW=$how ROW_WEIGHT=$w ROW_TESTS=$tests
+}
 # rowkey <function> [args]: the row after it has an input key (below).
 ROW_KEY=
 rowkey() { ROW_KEY="$*"; }
@@ -1422,6 +1453,9 @@ lane_deps() {
 # writer is itself left out by --only (the writer then runs only if its own
 # title matches).
 declare -A LANE_SKIPPED=() LANE_SEEN=() LANE_SKIPPED_ONLY=()
+# 1 when the collector refused the declared rows (its own row is red): a
+# reader's lane may then have no writer, and the plan goes on.
+ROWS_REFUSED=0
 LANE_PULL=0
 ONLY_PULLER_LEFT=1
 # lane_skipped <uses> <scopes> <label> <key> <needs> <needs how> <command...>
@@ -1454,7 +1488,7 @@ lane_writers() {
       [ "$only_left_n" -gt "$saved" ] ||
         queue_line "      (planned for '$label': it reads lane $name, which that row writes)"
       ROW_SCOPES=$scopes
-    elif [ -z "${LANE_SEEN[$name]+x}" ]; then
+    elif [ -z "${LANE_SEEN[$name]+x}" ] && [ "$ROWS_REFUSED" -eq 0 ]; then
       echo "check.sh: '$label' reads lane $name, and no row before it writes it" >&2
       exit 2
     fi
@@ -2010,7 +2044,7 @@ closure_vars() {
 # which order_runs reads), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -3421,35 +3455,18 @@ fi
 # ==== the rows ====
 # Above: the gate's set-up; below: the rows (rows_changed_by_script).
 
-# The tables of the tier configurations: yakogl-precompile on the gl_test_es100
-# app for each GPU (about 5 s each warm). A configuration with the tier reads
-# its GPU's through YAKOGL_PRECOMPILED_TABLE (build.rs).
-tier_tables() {
-  local gpu feature
-  for gpu in powervr gc7000; do
-    feature=gpu-powervr
-    [ "$gpu" = gc7000 ] && feature=gpu-vivante
-    cargo run -q -p yakogl-precompile --features "$feature" -- --app gl_test_es100 \
-      -o "build/precompiled/check-$gpu.rs" || return 1
-  done
-}
-# Every row that reads the tier tables says so with `uses_tier_tables` (in
-# place of a `uses` line). The row that makes the tables comes just before
-# the first reader, in its scopes; when the plan skips it, the first planned
-# reader plans it (lane_writers), so the tables are made exactly when a row
-# of the run reads them: not only when CONFIGS names `precompiled-shaders`
-# (the no-compiler, aarch64 and artefact rows are not CONFIGS rows; a
-# narrowed YAKOGL_CHECK_CONFIGS left them reading a table nothing made, #127),
-# and not at all when no reader is planned.
-TIER_TABLES_ROW=0
-uses_tier_tables() {
-  if [ "$TIER_TABLES_ROW" -eq 0 ]; then
-    TIER_TABLES_ROW=1
-    uses w:precompile-bin w:tier-tables
-    step "gen     precompiled tables for the tier configurations" tier_tables
-  fi
-  uses r:tier-tables
-}
+# The rows the check.rows files and the scripts' headers declare
+# (tools/check_rows.py --blocks), read once, here: the rows below that read
+# a lane need the row that makes it for its readers (FOR_READERS). The rows
+# themselves are planned further down.
+if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
+  while IFS=$'\x1f' read -r -a block; do
+    case "${block[0]-}" in for:?*) FOR_READERS[${block[0]#for:}]=$(printf '%q ' "${block[@]}") ;; esac
+  done <<< "$block_rows"
+else
+  ROWS_REFUSED=1
+  unset block_rows
+fi
 # tests/es3_shaderc_corpus.rs `corpus` compiles dEQP's GLSL ES 3.00 corpus at
 # DEQP_GLES3_TEST_DIR (the deps.toml entry: VK-GL-CTS data/gles3/shaders at
 # 93bca01) in the shaderc-online test rows below. Without the corpus the
@@ -3525,13 +3542,13 @@ for f in "${CONFIGS[@]}"; do
     done
     [ "${#pick[@]}" -gt 0 ] || none_live=1
   fi
-  [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
+  [ "${#tier[@]}" -eq 0 ] || uses r:tier-tables
   step "clippy  $f" "${tier[@]}" cargo clippy --no-default-features --features "$f" "${clip[@]}"
   # --no-fail-fast: cargo otherwise stops at the first test BINARY that fails,
   # and every binary after it goes unrun. A red row then names one failure
   # and hides the rest: on 2026-09-23 a gate red on deqp_repro_shaders never
   # ran encoding_vocabulary, whose own failure surfaced a push later.
-  [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
+  [ "${#tier[@]}" -eq 0 ] || uses r:tier-tables
   if [ "$none_live" -eq 1 ] && [ "$left_same" -eq 1 ]; then
     step "test    $f" echo "none of the targets the change reaches holds code in $f that an earlier row did not run (tools/check_live_tests.py; --same: ${SAME_RAN% }): ${TEST_TARGETS% }"
   elif [ "$none_live" -eq 1 ]; then
@@ -3555,41 +3572,13 @@ for f in "${CONFIGS[@]}"; do
   # sets' rows of the packages are in src/shaderc/check.rows and
   # src/gl/check.rows; these read the tier tables).
   if [ "${#tier[@]}" -gt 0 ]; then
-    for tier_pkg in yakogl-shaderc yakogl-gl; do
-      scope "$CONFIG_SCOPES"
-      uses_tier_tables
-      step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets
-      uses_tier_tables
-      step "test    $tier_pkg $f" cargo_test "${tier[@]}" --no-fail-fast -p "$tier_pkg" --no-default-features --features "$f"
-    done
+    scope "$CONFIG_SCOPES"
+    uses r:tier-tables
+    step "clippy  yakogl-shaderc $f" "${tier[@]}" cargo clippy -p yakogl-shaderc --no-default-features --features "$f" --all-targets
+    uses r:tier-tables
+    step "test    yakogl-shaderc $f" cargo_test "${tier[@]}" --no-fail-fast -p yakogl-shaderc --no-default-features --features "$f"
   fi
 done
-
-# An image without the compiler: the precompiled shaders the whole back end
-# (`precompiled-shaders` without `shaderc-online`). Its host configuration
-# carries no compiler, so the GL suite, which compiles what it likes, is not
-# its test; linted with its unit tests, and run on the back end's own
-# (shaderc::precompiled in yakogl-shaderc: a source is its row or a refusal
-# by name, a variant or a program the table lacks is refused by name; and
-# gl::precompiled_tests in yakogl-gl: what a GL client sees).
-if [ "$QUICK" -eq 0 ]; then
-  for gpu in powervr gc7000; do
-    feature=gpu-powervr
-    [ "$gpu" = gc7000 ] && feature=gpu-vivante
-    c="host-test,$feature,precompiled-shaders,no-shader-table"
-    alone=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-$gpu.rs")
-    config_scopes "$c"
-    scope "$CONFIG_SCOPES"
-    uses_tier_tables
-    step "clippy  $c (no compiler; lib and its tests)" "${alone[@]}" \
-      cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features "$c" --lib --profile test
-    uses_tier_tables
-    step "test    $c (no compiler: shaderc::precompiled)" \
-      cargo_test "${alone[@]}" -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features "$c" --lib \
-        shaderc::precompiled gl::precompiled_tests
-  done
-fi
-
 
 # The feature sets of the GPUs whose host configuration is one set (their
 # rows are declared in src/v3d/check.rows, tests/check.rows and
@@ -3880,31 +3869,9 @@ else
 fi
 
 
-# The compiler-less image as an image takes it (`precompiled-shaders` alone,
-# no `host-test`, the bare-metal target), with the PowerVR gl_test_es100
-# table the tier rows use. The clippy rows of the product arms, one per GPU
-# and the gl_test runner's, are in each GPU's src/<gpu>/check.rows and in
-# driver/tools/pvrlab/check.rows; without the target they fail, and the
-# lines below say why.
-target_precompiled() {
-  env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-powervr.rs" \
-    cargo check -p yakogl --no-default-features --features osal-zephyr,gpu-powervr,precompiled-shaders \
-    --target aarch64-unknown-none
-}
-if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none; then
-  scope pvr precompile
-  uses_tier_tables
-  step "check   osal-zephyr,gpu-powervr,precompiled-shaders (aarch64-unknown-none, no compiler)" target_precompiled
-else
-  queue_line "$(red "check.sh: aarch64-unknown-none is NOT installed -- the product arms were NOT compiled")"
-  queue_line "$(red "          (rustup target add aarch64-unknown-none); this is a gap, not a pass")"
-  rc=1
-fi
-
 # The three rows that read the release archives ("no table in the
-# artefact" and "no test knob in the artefact", declared in the top
-# check.rows, and "no Mesa reference in the artefact", below) and the
-# functions they run.
+# artefact", "no Mesa reference in the artefact" and "no test knob in the
+# artefact", declared in the top check.rows) and the functions they run.
 #
 # The input key of the three rows that build release archives and read them
 # (no table, no Mesa reference, no test knob): the toolchain, the installed
@@ -4259,12 +4226,13 @@ check_knobs_absent() {
 # A row of the zephyr kind (first field `zephyr`) is not run here: it runs
 # with the zephyr rows, at the end of the ZEPHYR_WS branch below.
 #
-# A header row with `quick: no` is not in --quick. One with `gap-unless:
+# A row with `quick: no` is not in --quick. A header row with `gap-unless:
 # <command>` is planned when the command exits 0; otherwise it is a gap whose
 # text is what the command printed, never a pass. A block with `rows-from:
 # <command>` comes here as the rows check_rows.py made of the command's words
-# (the cts-selftest.sh checks).
-if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
+# (the cts-selftest.sh checks). A row made for the readers of a lane
+# (`for:<lane>`) is planned by its first reader (FOR_READERS), not here.
+if [ "$ROWS_REFUSED" -eq 0 ]; then
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
     [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
@@ -4324,12 +4292,6 @@ if command -v python3 >/dev/null 2>&1; then
 fi
 
 
-scope pvr vivante v3d precompile
-# Its archives are built in target directories of its own (above), so it
-# shares no `release` path with the two rows around it.
-uses_tier_tables
-rowkey key_release_archives
-step "no Mesa reference in the artefact" check_no_mesa_reference
 
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the

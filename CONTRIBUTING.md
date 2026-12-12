@@ -96,10 +96,12 @@ pull request (step 1 above).
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
   the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,
-  `rowkey`, `needs`; `tools/check_rows.py --blocks`), and three of its own:
-  `gap-unless: <command>`, the row is a gap whose text is the command's
-  output unless the command exits 0 (a script answers its own `--probe`);
-  `quick: no`, the row is not in `--quick`; and `rows-from: <command>`, one
+  `rowkey`, `needs`, `weight`, `quick: no` for a row that is not in
+  `--quick`, `for-readers: <lane>` for a row planned only before the first
+  row that reads the lane it writes; `tools/check_rows.py --blocks`), and
+  two of its own: `gap-unless: <command>`, the row is a gap whose text is
+  the command's output unless the command exits 0 (a script answers its own
+  `--probe`); and `rows-from: <command>`, one
   row for each word the command prints, the word in place of `{}` in the
   label and the command (a script answers its own `--list`). A row's script
   sources `tools/gate/lib.sh` for `row_gap` (the row could not run: a gap,
