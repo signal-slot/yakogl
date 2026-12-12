@@ -35,10 +35,26 @@
  *       reading was taken (FAIL: <step> <err> otherwise), and ends through
  *       mp2_reset_to_linux, whose "mp2: ...: PSCI SYSTEM_RESET at <n> ms"
  *       is tools/board-stm32mp2.sh's end line.
+ * Beside those, by name rather than as a raw window:
+ *   - the RCC's GPU clock (CONFIG_MP2_BOOTSTATE_RCC): RCC_GPUCFGR (the gate
+ *     and the reset), RCC_MUXSELCFGR and PLL3's seven configuration words,
+ *     with PLL3's output worked out for the 40 MHz HSE and the 64 MHz HSI
+ *     ("bootstate: rcc ...");
+ *   - the GC's identity and feature words and its clock and power control
+ *     registers ("bootstate: id ...", "bootstate: ctl ...");
+ *   - the GPU clock a second way: the GC's own cycle counter
+ *     (HI_PROFILE_TOTAL_CYCLES) over one WAIT run, against CNTPCT
+ *     ("bootstate: gpu-counter ...").
+ * verdicts.py (beside this directory's README) reads all of it back from a
+ * console log into one line.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/devicetree.h>
+#include <zephyr/kernel/internal/mm.h>
+#include <zephyr/sys/device_mmio.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/sys_io.h>
 #include <zephyr/sys/util.h>
 #include <errno.h>
 #include <stdbool.h>
@@ -128,6 +144,194 @@ static uint64_t cntfrq(void)
 	return v;
 }
 
+/* ---- (1) the RCC's GPU clock, (3) identity, (4) control registers ----------- */
+
+/* The GPU's register window: the board layer's &gpu (stm32mp255.dtsi's
+ * vivante,gc node, 0x800 bytes; tools/probes/stm32mp257f_dk/mp2_gpu). */
+#define GPU_NODE DT_NODELABEL(gpu)
+#define GPU_PHYS DT_REG_ADDR(GPU_NODE)
+#define GPU_SIZE DT_REG_SIZE(GPU_NODE)
+
+/* Offsets of driver/src/vivante/hw/state_hi.xml.h (Mesa etnaviv's
+ * rules-ng-ng state_hi.xml). 0x010 (INTR_ACKNOWLEDGE) clears on read and is
+ * never read here. */
+#define HI_CLOCK_CONTROL      0x000u /* bits 2..8 FSCALE_VAL, 9 FSCALE_CMD_LOAD */
+#define HI_IDLE_STATE         0x004u
+#define HI_AXI_CONFIG         0x008u
+#define HI_AXI_STATUS         0x00cu
+#define HI_CHIP_IDENTITY      0x018u
+#define HI_CHIP_FEATURE       0x01cu
+#define HI_CHIP_MODEL         0x020u
+#define HI_CHIP_REV           0x024u
+#define HI_CHIP_DATE          0x028u
+#define HI_CHIP_TIME          0x02cu
+#define HI_CHIP_CUSTOMER_ID   0x030u
+#define HI_CHIP_MINOR_FEAT_0  0x034u
+#define HI_CHIP_SPECS         0x048u
+#define HI_AXI_CONTROL        0x070u
+#define HI_CHIP_MINOR_FEAT_1  0x074u
+#define HI_PROFILE_TOTAL_CYC  0x078u
+#define HI_PROFILE_IDLE_CYC   0x07cu
+#define HI_CHIP_SPECS_2       0x080u
+#define HI_CHIP_MINOR_FEAT_2  0x084u
+#define HI_CHIP_MINOR_FEAT_3  0x088u
+#define HI_CHIP_SPECS_3       0x08cu
+#define HI_CHIP_MINOR_FEAT_4  0x094u
+#define HI_CHIP_SPECS_4       0x09cu
+#define HI_CHIP_MINOR_FEAT_5  0x0a0u
+#define HI_CHIP_PRODUCT_ID    0x0a8u
+#define HI_CHIP_ECO_ID        0x0e8u
+#define PM_POWER_CONTROLS     0x100u
+#define PM_MODULE_CONTROLS    0x104u
+#define PM_MODULE_STATUS      0x108u
+#define PM_PULSE_EATER        0x10cu /* bits 8..15 DVFS_PERIOD, 18 INTERNAL_DFS */
+
+/* RM0457 "RCC", base 0x44200000 (the pre-study note, section 4). Offsets of
+ * ST's stm32mp25_rcc.h as tools/probes/stm32mp257f_dk/mp2_display_state
+ * names them: RCC_GPUCFGR 0x83C (driver/rust/src/soc/stm32mp2/rcc.rs; bit 0
+ * the reset, bit 1 the clock gate, bit 2 the gate in sleep), RCC_MUXSELCFGR
+ * 0x1000 (the PLLs' reference muxes, 2 bits each), PLL4CFGR1 0x1360 and
+ * PLL8CFGR1 0x1400 (one PLL per 0x28: PLL3CFGR1 is 0x1338). CFGR1..5 at +0,
+ * 4, 8, 0xC, 0x10, CFGR6 and 7 at 0x18 and 0x1C. The GPU kernel clock
+ * ck_ker_gpu is a gate on RCC_GPUCFGR whose parent is ck_pll3, with no
+ * flexgen channel between (OP-TEE 4.0.0-stm32mp-r3.1
+ * core/drivers/clk/clk-stm32mp25.c:652 and :4165; the pre-study note,
+ * Q3). The field layout is ST TF-A's stm32mp25_rcc.h (RCC_PLLxCFGR1 PLLEN
+ * bit 8, PLLRDY bit 24; CFGR2 FREFDIV 5:0, FBDIV 27:16; CFGR3 FRACIN 23:0;
+ * CFGR4 DSMEN bit 8, FOUTPOSTDIVEN bit 9, BYPASS bit 10; CFGR6 POSTDIV1
+ * 2:0; CFGR7 POSTDIV2 2:0). Which MUXSEL field is PLL3's is not decoded:
+ * the rate is printed for both references the DK has, and the measured
+ * clocks below say which one holds. */
+#define RCC_PHYS        0x44200000UL
+#define RCC_SPAN        0x2000u
+#define RCC_GPUCFGR     0x83Cu
+#define RCC_MUXSELCFGR  0x1000u
+#define RCC_PLL3CFGR1   0x1338u
+#define HSE_KHZ         40000u /* the DK's 40 MHz crystal */
+#define HSI_KHZ         64000u
+
+static mm_reg_t s_gpu;
+
+static mm_reg_t gpu_regs(void)
+{
+	if (s_gpu == 0) {
+		device_map(&s_gpu, GPU_PHYS, GPU_SIZE, K_MEM_CACHE_NONE);
+	}
+	return s_gpu;
+}
+
+static uint32_t gpu_rd(uint32_t off)
+{
+	return sys_read32(gpu_regs() + off);
+}
+
+/* PLL3's output for a reference of ref_khz, in kHz; 0 when the PLL is off
+ * or a divider reads 0. */
+static uint32_t pll_khz(const uint32_t c[7], uint32_t ref_khz)
+{
+	uint32_t frefdiv = c[1] & 0x3fu, fbdiv = (c[1] >> 16) & 0xfffu;
+	uint32_t frac = c[2] & 0xffffffu, p1 = c[5] & 7u, p2 = c[6] & 7u;
+	uint64_t vco_hz_x;
+
+	if (!(c[0] & BIT(8)) || frefdiv == 0u) {
+		return 0;
+	}
+	if (c[3] & BIT(10)) { /* bypass: the reference itself */
+		return ref_khz / frefdiv;
+	}
+	/* ref / frefdiv * (fbdiv + frac / 2^24), in kHz * 2^24 */
+	vco_hz_x = (uint64_t)ref_khz * (((uint64_t)fbdiv << 24) +
+					((c[3] & BIT(8)) ? frac : 0u)) / frefdiv;
+	if (c[3] & BIT(9)) {
+		if (p1 == 0u || p2 == 0u) {
+			return 0;
+		}
+		vco_hz_x /= (uint64_t)p1 * p2;
+	}
+	return (uint32_t)(vco_hz_x >> 24);
+}
+
+static void read_rcc(void)
+{
+	mm_reg_t rcc;
+	uint32_t gpucfgr, mux, c[7];
+	static const uint16_t cfgr_off[7] = { 0x0, 0x4, 0x8, 0xc, 0x10, 0x18, 0x1c };
+
+	device_map(&rcc, RCC_PHYS, RCC_SPAN, K_MEM_CACHE_NONE);
+	gpucfgr = sys_read32(rcc + RCC_GPUCFGR);
+	mux = sys_read32(rcc + RCC_MUXSELCFGR);
+	for (int i = 0; i < 7; i++) {
+		c[i] = sys_read32(rcc + RCC_PLL3CFGR1 + cfgr_off[i]);
+	}
+	printk("bootstate: rcc gpucfgr 0x%08x (reset %s, gate %s, sleep gate %s)\n", gpucfgr,
+	       (gpucfgr & BIT(0)) ? "held" : "released", (gpucfgr & BIT(1)) ? "on" : "off",
+	       (gpucfgr & BIT(2)) ? "on" : "off");
+	printk("bootstate: rcc muxselcfgr 0x%08x\n", mux);
+	printk("bootstate: rcc pll3cfgr 0x%08x 0x%08x 0x%08x 0x%08x 0x%08x 0x%08x 0x%08x\n", c[0],
+	       c[1], c[2], c[3], c[4], c[5], c[6]);
+	printk("bootstate: rcc pll3 en %u rdy %u frefdiv %u fbdiv %u frac 0x%06x dsm %u postdiv %u %u "
+	       "(%s) bypass %u\n",
+	       (unsigned int)((c[0] >> 8) & 1u), (unsigned int)((c[0] >> 24) & 1u),
+	       (unsigned int)(c[1] & 0x3fu), (unsigned int)((c[1] >> 16) & 0xfffu),
+	       (unsigned int)(c[2] & 0xffffffu), (unsigned int)((c[3] >> 8) & 1u),
+	       (unsigned int)(c[5] & 7u), (unsigned int)(c[6] & 7u),
+	       (c[3] & BIT(9)) ? "on" : "off", (unsigned int)((c[3] >> 10) & 1u));
+	printk("bootstate: rcc pll3-khz hse %u hsi %u\n", pll_khz(c, HSE_KHZ), pll_khz(c, HSI_KHZ));
+}
+
+static void read_identity(void)
+{
+	static const struct {
+		const char *name;
+		uint16_t off;
+	} feat[] = {
+		{ "feature", HI_CHIP_FEATURE },	      { "minor0", HI_CHIP_MINOR_FEAT_0 },
+		{ "minor1", HI_CHIP_MINOR_FEAT_1 },   { "minor2", HI_CHIP_MINOR_FEAT_2 },
+		{ "minor3", HI_CHIP_MINOR_FEAT_3 },   { "minor4", HI_CHIP_MINOR_FEAT_4 },
+		{ "minor5", HI_CHIP_MINOR_FEAT_5 },   { "specs", HI_CHIP_SPECS },
+		{ "specs2", HI_CHIP_SPECS_2 },	      { "specs3", HI_CHIP_SPECS_3 },
+		{ "specs4", HI_CHIP_SPECS_4 },
+	};
+
+	printk("bootstate: id model 0x%04x rev 0x%04x customer 0x%x product 0x%x eco 0x%x "
+	       "identity 0x%08x date 0x%08x time 0x%08x\n",
+	       gpu_rd(HI_CHIP_MODEL), gpu_rd(HI_CHIP_REV), gpu_rd(HI_CHIP_CUSTOMER_ID),
+	       gpu_rd(HI_CHIP_PRODUCT_ID), gpu_rd(HI_CHIP_ECO_ID), gpu_rd(HI_CHIP_IDENTITY),
+	       gpu_rd(HI_CHIP_DATE), gpu_rd(HI_CHIP_TIME));
+	for (size_t i = 0; i < ARRAY_SIZE(feat); i++) {
+		printk("bootstate: id %s 0x%08x\n", feat[i].name, gpu_rd(feat[i].off));
+	}
+}
+
+/* The clock and power controls the driver's yd_gc_hw_init left: the
+ * frequency scaler (FSCALE), module clock gating and the pulse eater, which
+ * all set how many of the core clock's edges the shader sees. */
+static void read_controls(void)
+{
+	static const struct {
+		const char *name;
+		uint16_t off;
+	} ctl[] = {
+		{ "clock_control", HI_CLOCK_CONTROL },
+		{ "idle_state", HI_IDLE_STATE },
+		{ "axi_config", HI_AXI_CONFIG },
+		{ "axi_status", HI_AXI_STATUS },
+		{ "axi_control", HI_AXI_CONTROL },
+		{ "power_controls", PM_POWER_CONTROLS },
+		{ "module_controls", PM_MODULE_CONTROLS },
+		{ "module_status", PM_MODULE_STATUS },
+		{ "pulse_eater", PM_PULSE_EATER },
+	};
+	uint32_t cc = gpu_rd(HI_CLOCK_CONTROL), pe = gpu_rd(PM_PULSE_EATER);
+
+	for (size_t i = 0; i < ARRAY_SIZE(ctl); i++) {
+		printk("bootstate: ctl %s 0x%08x\n", ctl[i].name, gpu_rd(ctl[i].off));
+	}
+	printk("bootstate: ctl fscale %u/64 dvfs-period %u internal-dfs %u\n",
+	       (unsigned int)((cc >> 2) & 0x7fu), (unsigned int)((pe >> 8) & 0xffu),
+	       (unsigned int)((pe >> 18) & 1u));
+}
+
 /* ---- (3) the GPU clock ---------------------------------------------------- */
 
 /* One submit of `waits` WAITs (one NOP when 0) and its fence; the CNTPCT
@@ -199,6 +403,61 @@ static int measure_clock(uint32_t *khz)
 	       *khz / 1000u, *khz / 1000u, *khz % 1000u, waits, WAIT_CYCLES,
 	       (unsigned long long)(full - empty), (unsigned long long)empty,
 	       (unsigned long long)frq);
+	return 0;
+}
+
+/* The clock from the GC's own cycle counter: HI_PROFILE_TOTAL_CYCLES (and
+ * HI_PROFILE_IDLE_CYCLES) read before and after one run of `waits` WAITs,
+ * against CNTPCT over the same span. Mesa etnaviv / Linux etnaviv_perfmon.c
+ * read the same register as the core's cycle count; it is 32 bits, so the
+ * run (about 82 ms at 800 MHz) does not wrap. A counter that does not move
+ * (debug registers off, HI_CLOCK_CONTROL bit 11) is "n/a", not a clock. */
+static int counter_clock(uint32_t *khz)
+{
+	const uint32_t waits = CONFIG_MP2_BOOTSTATE_CLOCK_WAITS;
+	uint32_t tot0, idle0, tot1, idle1, fence = 0;
+	uint64_t t0, t1;
+	struct gc_bo bo;
+	uint32_t *w, n = 0;
+	int rc;
+
+	rc = gc_render_alloc((size_t)waits * 8u + GC_CMDBUF_TAIL, GC_ALIGN_CMDBUF, &bo);
+	if (rc) {
+		return rc;
+	}
+	w = bo.cpu;
+	for (uint32_t i = 0; i < waits; i++) {
+		w[n++] = FE_WAIT | WAIT_CYCLES;
+		w[n++] = 0;
+	}
+	struct gc_submit s = {
+		.cmd_gpu = bo.gpu,
+		.cmd_bytes = n * 4u,
+		.flags = GC_SUBMIT_FLUSH_ALL,
+	};
+	t0 = cntpct();
+	tot0 = gpu_rd(HI_PROFILE_TOTAL_CYC);
+	idle0 = gpu_rd(HI_PROFILE_IDLE_CYC);
+	rc = gc_render_submit(&s, &fence);
+	if (rc == 0) {
+		rc = gc_render_wait(fence, CONFIG_MP2_BOOTSTATE_WAIT_MS);
+	}
+	tot1 = gpu_rd(HI_PROFILE_TOTAL_CYC);
+	idle1 = gpu_rd(HI_PROFILE_IDLE_CYC);
+	t1 = cntpct();
+	gc_render_free(&bo);
+	if (rc) {
+		return rc;
+	}
+	if (tot1 == tot0 || t1 <= t0 || cntfrq() == 0u) {
+		printk("bootstate: gpu-counter n/a (total 0x%08x..0x%08x idle 0x%08x..0x%08x, %llu ticks)\n",
+		       tot0, tot1, idle0, idle1, (unsigned long long)(t1 - t0));
+		return -ERANGE;
+	}
+	*khz = (uint32_t)((uint64_t)(tot1 - tot0) * cntfrq() / (t1 - t0) / 1000u);
+	printk("bootstate: gpu-counter %u (MHz; %u.%03u MHz: total %u cycles, idle %u, in %llu ticks)\n",
+	       *khz / 1000u, *khz / 1000u, *khz % 1000u, tot1 - tot0, idle1 - idle0,
+	       (unsigned long long)(t1 - t0));
 	return 0;
 }
 
@@ -464,26 +723,33 @@ static int run(void)
 {
 	const struct device *gpu = DEVICE_DT_GET_ONE(vivante_gc);
 	const char *step = "gpu-device";
-	uint32_t khz = 0;
+	uint32_t khz = 0, counter_khz = 0;
 	int clock_rc = -ENODEV, rc;
 	bool drawn = false;
 
 	printk(NAME ": build %s, %u WAITs, lifetime %u ms\n", MP2_BOOTSTATE_BUILD,
 	       (unsigned int)CONFIG_MP2_BOOTSTATE_CLOCK_WAITS, mp2_lifetime_ms());
+	if (IS_ENABLED(CONFIG_MP2_BOOTSTATE_RCC)) {
+		read_rcc();
+	}
 	if (!device_is_ready(gpu) || !gc_alive(gpu)) {
 		rc = -ENODEV;
 		goto out;
 	}
+	read_identity();
 	step = "gpu-render-init";
 	rc = gc_render_init(gpu); /* yd_gc_hw_init: the "hw-init" registers */
 	if (rc) {
 		goto out;
 	}
+	read_controls();
 	step = "gpu-clock";
 	rc = clock_rc = measure_clock(&khz);
 	if (rc) {
 		goto out;
 	}
+	/* The counter's clock is a second reading, not a step: n/a goes on. */
+	(void)counter_clock(&counter_khz);
 	rc = read_level(&step);
 	drawn = rc == 0;
 out:
