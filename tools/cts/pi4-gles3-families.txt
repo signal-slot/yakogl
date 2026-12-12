@@ -97,8 +97,8 @@ v3d-texture-size	dEQP-GLES3.functional.texture.size.*		a50e70535
 # ---- state, API, lifetime ----
 RC10-state-query-integers	dEQP-GLES3.functional.state_query.integers.*,dEQP-GLES3.functional.state_query.integers64.*		5e94999a2
 RC10-state-query-misc	dEQP-GLES3.functional.state_query.*		5e94999a2
-RC3-transform-feedback-lifetime	dEQP-GLES3.functional.lifetime.*
-G8-negative-api	dEQP-GLES3.functional.negative_api.*
+RC3-transform-feedback-lifetime	dEQP-GLES3.functional.lifetime.*		da0eede30
+G8-negative-api	dEQP-GLES3.functional.negative_api.*		bc200f21d
 #
 # ---- older slices only: cases a newer slice of the tree passes ----
 # These rules place the not-pass cases of the older Pi 4 slices (0ff58329, b1b5b845),
