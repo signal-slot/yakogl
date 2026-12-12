@@ -15,9 +15,10 @@
  *   address U-Boot's environment names, the highest of which is
  *   ramdisk_addr_r 0x4a200000 (Rockchip U-Boot v5 at 18e35f2e75dd,
  *   include/configs/rk3572_common.h:54-62; the board's fw_printenv agrees).
- *   That U-Boot's own relocation (bdinfo) is outside it is read at the
- *   prompt (the pre-study's B1), not known yet. 2 MiB aligned and below
- *   4 GiB. The defconfig's
+ *   U-Boot itself relocates to 0xfdc73000 (bdinfo at its prompt), 2.2 GiB
+ *   above the window's end; ATF (0x40000000-0x40100000), the shared
+ *   memory (to 0x40200000) and OP-TEE (0x48400000-0x49400000) are below
+ *   it. 2 MiB aligned and below 4 GiB. The defconfig's
  *   KERNEL_VM_SIZE must reach past this size (ok3572_c.c asserts it).
  * - uart0 at 24 MHz and 1500000 baud: the console U-Boot and Linux use
  *   (Rockchip U-Boot v5 configs/rk3572_defconfig:26-27, the debug UART at
