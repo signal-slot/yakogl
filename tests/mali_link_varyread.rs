@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Mali link of dEQP-GLES2 random.basic_expression.fragment.49, which
-//! failed on the boards with "a Mali link whose stages place a varying at
-//! different offsets is not lowered yet" (plan #336, items
-//! varyread-link-fix and bx49-fold-fix). The pair is the dEQP shaders
-//! verbatim (the host `deqp-gles2` .qpa of
-//! `tools/mali/deqp-host-measure.sh`), the reference
-//! `tools/mali/testdata/link_varyread_bx49` drawn with
+//! The Mali link of two dEQP-GLES2 programs that failed on the boards with
+//! "a Mali link whose stages place a varying at different offsets is not
+//! lowered yet" (plan #336, items varyread-link-fix and bx49-fold-fix). The
+//! pairs are the dEQP shaders verbatim (the host `deqp-gles2` .qpa of
+//! `tools/mali/deqp-host-measure.sh`), the references
+//! `tools/mali/testdata/link_varyread_*` drawn with
 //! `tools/mali/deqp_ref.sh` (Mesa 26.2.1's G610 drm-shim,
 //! `--uniform-values`); `tests/mali_ref` does the compare.
 //!
+//! * `random.conditionals.fragment.2` (`link_varyread_cond2`): the colour
+//!   is stored three times, the second inside an `if` (`gl_FragColor =
+//!   gl_FragColor.wzxy * j`), the last, `vec4(f, e, d, c) * b + (a)`, after
+//!   it and whole. Mesa's `nir_lower_vars_to_ssa` leaves the first two
+//!   stores no use, and `nir_opt_dce` drops them and their loads of `p` and
+//!   `j` before the link: its vertex shader stores `b` and `k` alone (`b`
+//!   at 0, `k` at 16). The link's liveness kept both stores (a store and its
+//!   replacement in one list only), so the vertex shader stored `p` and `j`
+//!   too. Fixed (mod.rs `replaced_across_ifs`): the program links and is
+//!   Mesa's to the byte, both stages.
 //! * `random.basic_expression.fragment.49` (`link_varyread_bx49`): no link
 //!   fix exists. Mesa's vertex shader stores `g`, `d`, `e` and `f` (`f` at
 //!   12), and its fragment shader loads all four and computes the colour's
@@ -66,6 +75,19 @@ fn varying_loads(words: &[u64]) -> Vec<String> {
             s.starts_with("LD_VAR_BUF_IMM").then_some(s)
         })
         .collect()
+}
+
+/// conditionals.fragment.2 links, byte-equal to Mesa: its vertex shader
+/// stores `b` and `k` alone (no `p` or `j`) and its fragment shader loads
+/// `k` at 16 and `b` at 0.
+#[test]
+fn cond2_matches_mesa() {
+    let r = mali_ref::Reference::load("link_varyread_cond2");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("link_varyread_cond2: refused: {e}"));
+    let theirs = varying_loads(&region_words(&r.json, "fs.fragment"));
+    assert_eq!(theirs.len(), 2, "link_varyread_cond2: `k` and `b`: {theirs:#?}");
+    assert_eq!(varying_loads(&pair.fs.code), theirs, "link_varyread_cond2: the fragment shader's varying loads");
+    mali_ref::assert_matches("link_varyread_cond2");
 }
 
 /// basic_expression.fragment.49 links: the fragment shader loads the four
