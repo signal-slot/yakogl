@@ -3,9 +3,10 @@
 /*
  * gl_test on a Mali board: the NanoPC-T6's Mali-G610, kexec'd out of Armbian
  * (driver/docs/nanopc-t6-mali.md, "Z1"; driver/tools/kexec-zephyr/nanopc-t6.sh),
- * and the Verdin iMX95's Mali-G310 (docs/notes/pre-study-imx95.md, B5),
- * however its run script starts it (U-Boot's `go`; the boot route is not the
- * image's).
+ * the Verdin iMX95's Mali-G310 (docs/notes/pre-study-imx95.md, B5) and the
+ * Forlinx OK3572-C's Mali-G310 (docs/notes/pre-study-ok3572-c.md, B5),
+ * however their run scripts start them (U-Boot's `go`; the boot route is not
+ * the image's).
  *
  * driver/tools/pvrlab/gl_test.c runs through YakoGL's GL core, its in-process
  * compiler and its Mali backend, on the Zephyr OSAL src/osal/zephyr_mali.c
@@ -25,12 +26,14 @@
  * What this file adds to the suite is the board's part only:
  *
  * - the CSF firmware is the board glue's (nanopc_t6_mali.c, verdin_imx95_mali.c,
- *   in every Mali image of the board): it embeds
+ *   ok3572_c_mali.c, in every Mali image of the board): it embeds
  *   driver/src/fw/mali_csffw_blob.h and is the OSAL's default platform, which
  *   gl_test.c's Mali arm takes with init(NULL), as eglInitialize does;
- * - the watchdog: the board glue arms it before main() (the T6's WDT0, the
- *   Verdin iMX95's WDOG3) and feeds it until the board's lifetime
- *   (CONFIG_YAKOGL_NANOPC_T6_LIFETIME_S, CONFIG_YAKOGL_BOARD_LIFETIME_S); the
+ * - the watchdog: the board glue arms it before main() (the T6's and the
+ *   OK3572-C's WDT0, the Verdin iMX95's WDOG3) and feeds it until the
+ *   board's lifetime (CONFIG_YAKOGL_NANOPC_T6_LIFETIME_S,
+ *   CONFIG_YAKOGL_BOARD_LIFETIME_S, CONFIG_YAKOGL_OK3572_C_LIFETIME_S; the
+ *   OK3572-C's glue has no alive window, its lifetime is the bound); the
  *   OSAL marks progress in every delay, and every case's end marks it here
  *   (osal_zephyr_mali_board_feed, the board glue's), so a case stuck on the
  *   CPU for longer than the board's alive window ends in the watchdog's
@@ -41,7 +44,8 @@
  *   as the AM62P's image ends, then the board's end: the PSCI reset back into
  *   Armbian on the T6 (t6_reset_to_linux); on the Verdin iMX95 the board
  *   layer's board_finish() ("gl_test: PASS|FAIL", the yk-record line, PSCI
- *   SYSTEM_RESET).
+ *   SYSTEM_RESET); on the OK3572-C the PSCI reset back into the board's
+ *   boot chain (ok3572_c_reset).
  */
 #include <stdlib.h>
 #include <zephyr/kernel.h>
@@ -69,8 +73,15 @@
 #endif
 #define MALI_GL_TEST_TAG   "vi95_gl_test"
 #define MALI_GL_TEST_BUILD VI95_GL_TEST_BUILD
+#elif defined(CONFIG_YAKOGL_OK3572_C)
+#include <ok3572_c.h>
+#ifndef OK3572_GL_TEST_BUILD
+#define OK3572_GL_TEST_BUILD "unknown"
+#endif
+#define MALI_GL_TEST_TAG   "ok3572_gl_test"
+#define MALI_GL_TEST_BUILD OK3572_GL_TEST_BUILD
 #else
-#error "gl_test: src/main_mali.c knows the NanoPC-T6 and the Verdin iMX95 (with the board layer)"
+#error "gl_test: src/main_mali.c knows the NanoPC-T6, the Verdin iMX95 (with the board layer) and the OK3572-C"
 #endif
 
 #define MAX_CASES 64
@@ -233,6 +244,9 @@ int main(void)
 	printk("t6_gl_test: WDT0 period %u ms, fed until %u ms of uptime, alive window %u s\n",
 	       t6_watchdog_period_ms(), t6_watchdog_deadline_ms(),
 	       (unsigned int)CONFIG_YAKOGL_NANOPC_T6_ALIVE_S);
+#elif defined(CONFIG_YAKOGL_OK3572_C)
+	printk("ok3572_gl_test: WDT0 period %u ms, fed until %u ms of uptime\n",
+	       ok3572_c_watchdog_period_ms(), ok3572_c_watchdog_deadline_ms());
 #else
 	printk("vi95_gl_test: WDOG3 timeout %u ms, fed until %u s of uptime, alive window %u s\n",
 	       verdin_imx95_wdog_timeout_ms(), (unsigned int)CONFIG_YAKOGL_BOARD_LIFETIME_S,
@@ -253,6 +267,8 @@ int main(void)
 #endif
 #if defined(CONFIG_YAKOGL_NANOPC_T6)
 	t6_reset_to_linux("gl_test done");
+#elif defined(CONFIG_YAKOGL_OK3572_C)
+	ok3572_c_reset("gl_test done");
 #else
 	board_finish("gl_test", rc);
 #endif

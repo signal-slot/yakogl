@@ -12,9 +12,16 @@ scope: drivers pvr vivante v3d
 # first image for the board, tools/probes/ok3572_c/ok3572_hello. Its link
 # fails unless WDT0's arming is the glue's, calls nothing with the MMU off,
 # and the image carries the marker once (ok3572_c/check_early_hooks.cmake).
-# Built, not run on a board. Without ZEPHYR_WS (the west workspace) it is a
+# Without ZEPHYR_WS (the west workspace) it is a
 # gap.
-row: zephyr  ok3572_c ok3572_hello image (WDT0 armed at boot, the marker), built not run
+row: zephyr  ok3572_c ok3572_hello image (WDT0 armed at boot, the marker)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello
+scope: drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The same image as the watchdog proof (wdt_proof.conf: the feeding stops and
+# the image never ends; WDT0's reset is its end).
+row: zephyr  ok3572_c ok3572_hello image, the watchdog proof (wdt_proof.conf)
+run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello-wdt -DEXTRA_CONF_FILE=wdt_proof.conf
 scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

@@ -19,6 +19,11 @@ uint32_t ok3572_c_watchdog_period_ms(void);
 /* Uptime in ms after which nothing feeds WDT0. */
 uint32_t ok3572_c_watchdog_deadline_ms(void);
 
+/* The feeding stops at the feeder's next tick, as it does at the deadline:
+ * WDT0 then resets the board within one period. For an image that proves
+ * that reset (ok3572_hello's wdt_proof.conf). */
+void ok3572_c_watchdog_release(void);
+
 /* The end of a run: the feeding stops, `why` is printed, then PSCI
  * SYSTEM_RESET. If the firmware returns, WDT0 resets the board within one
  * period. Thread context. */
