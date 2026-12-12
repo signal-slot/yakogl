@@ -91,25 +91,10 @@ jobs:
       - name: the distro packages deps.toml names, when the runner lacks one
         if: steps.seen.outputs.run == 'true'
         run: tools/setup-gate-host.sh --install-packages
-      # As gate.yml's step: the entries tools/cts/deps.toml marks job_built
-      # are built here when the runner lacks one (see there for why).
-      - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
+      # The same step as gate.yml's, one action for both.
+      - name: the gate environment (warm check, then the job-built dependencies; ./.github/actions/gate-env)
         if: steps.seen.outputs.run == 'true'
-        run: |
-          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          tools/cts/deps-env.sh --build-job
-          tools/cts/deps-env.sh --check
-          tools/cts/deps-env.sh >> "$GITHUB_ENV"
-          {
-            echo "TMPDIR=$HOME/.cache/yakogl/tmp"
-            echo "CARGO_TARGET_DIR=$HOME/.cache/yakogl/ci-target"
-          } >> "$GITHUB_ENV"
-          mkdir -p "$HOME/.cache/yakogl/tmp" "$HOME/.cache/yakogl/ci-target"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          deps=$(tools/cts/deps-env.sh --layout)
-          [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
-          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
-          true
+        uses: ./.github/actions/gate-env
       - name: the firmware blob (never committed)
         if: steps.seen.outputs.run == 'true'
         run: |
