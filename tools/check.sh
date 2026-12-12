@@ -2442,7 +2442,9 @@ TEST_TREE_PATHS=(
   src/v3d/zskeep71.rs src/v3d/backend.rs src/v3d/ffi.rs src/shaderc/online/v3d/select.rs
 )
 # tree_key_scan: the row that checks the list above against the test code
-# (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS).
+# (tools/check_tree_key_scan.py over TREE_KEY_SCAN_DIRS). The row is
+# declared in tools/check.rows; TREE_KEY_ROW is its label for the
+# --tree-key-scan mode, which runs it alone.
 TREE_KEY_ROW="tools   tree key: every path a test names is under TEST_TREE_PATHS"
 tree_key_scan() {
   python3 -I tools/check_tree_key_scan.py --keyed "${TEST_TREE_PATHS[@]}" --scan "${TREE_KEY_SCAN_DIRS[@]}"
@@ -3788,8 +3790,6 @@ cargo_test_judged() {
   status=$?
   printf '%s\n' "$out" | CARGO_TEST_STATUS=$status "$judge"
 }
-scope mali local
-step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
 
 
 
@@ -4258,15 +4258,6 @@ fi
 
 
 
-# The tree key scan (tree_key_scan): every path a literal in the test code
-# names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
-# test cache blind to it. A file scan of a few seconds, with no build. Every
-# .rs file the scan reads reaches this row (scope treekey, TREE_KEY_SCAN_DIRS),
-# so a pull request that only adds a test runs it (inside the test cache
-# self-test, scope tools, it did not, and main turned red: #7819). The
-# self-test keeps the control: a probe read outside the key is named.
-scope treekey local
-step "$TREE_KEY_ROW" tree_key_scan
 
 # One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
 # gl_test suite, the samples' main.c, the OSAL and the layout pins) compile

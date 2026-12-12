@@ -684,6 +684,13 @@ $needs_fns
   needs_case "an empty path of the gate" '$NONE/v' "set NONE" "/v is missing (set NONE)"
 fi
 
+# the tree key row: the label of check.sh's --tree-key-scan mode
+# (TREE_KEY_ROW) is the label of the row tools/check.rows declares
+tree_key_row=$(sed -n 's/^TREE_KEY_ROW="\(.*\)"$/\1/p' tools/check.sh)
+[ -n "$tree_key_row" ] && grep -qxF "row: $tree_key_row" tools/check.rows &&
+  ok "the tree key row is declared with the label of --tree-key-scan" ||
+  bad "tools/check.rows does not declare the row TREE_KEY_ROW names: '$tree_key_row'"
+
 # cargo_test_judged (tools/check.sh), the command of a header row whose
 # script judges the output of its tests: the judge reads cargo_test's
 # output on stdin and its status in CARGO_TEST_STATUS, the row's output and

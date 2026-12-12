@@ -109,3 +109,14 @@ row: zephyr  rpi4 gl_test image with msaa-fbo.conf, -Werror on our C files
 run: zephyr_werror_image rpi_4b gl_test rpi4-msaa -DEXTRA_CONF_FILE=msaa-fbo.conf
 scope: v3d gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The tree key scan (tree_key_scan, tools/check.sh): every path a literal
+# in the test code names is under TEST_TREE_PATHS. A file a test reads
+# outside them leaves the test cache blind to it. A file scan of a few
+# seconds, with no build. Every .rs file the scan reads reaches this row
+# (scope treekey, TREE_KEY_SCAN_DIRS), so a pull request that only adds a
+# test runs it. The test cache self-test keeps the control: a probe read
+# outside the key is named.
+row: tools   tree key: every path a test names is under TEST_TREE_PATHS
+run: tree_key_scan
+scope: treekey local

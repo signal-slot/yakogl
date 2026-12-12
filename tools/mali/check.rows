@@ -27,3 +27,13 @@ scope: mali gltest
 row: test    yakogl-mali-panthor
 run: cargo_test -p yakogl-mali-panthor
 scope: mali gltest
+
+# The Mali library tests (mali_lib_tests, tools/check.sh: what they
+# compare is described there): `cargo test --lib` of each package that
+# gate.env's MALI_TEST_SOURCES name, in the Mali's feature set, with the
+# filters `mali::` and the triangle sample's Mali test; the tests that pass
+# must be the tests those sources declare. `local`: the row is in the
+# local set of a change that reaches everything.
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib mali::, every declared test: packers and ISA vs Mesa and the board)
+run: mali_lib_tests
+scope: mali local
