@@ -106,10 +106,13 @@
 		 * 60.12 Hz), the rate the RM's analog reset values are made for.
 		 * The 1920x1200 monitor's mode, kept should it come back: 154 MHz,
 		 * H 1920 48 32 80 +, V 1200 3 6 26 - (VESA CVT 1.2 reduced
-		 * blanking). The properties the RM leaves open (htx-pipe-clk-sel,
-		 * dw-phy-conf0, ...) are left out until the Linux register dump
-		 * states them (driver/docs/x2-hdmi-cold.md). The adopt node
-		 * above keeps its 1920x1200 buffer: a kexec start is unchanged.
+		 * blanking). The three clock selects the RM leaves open are the
+		 * running Linux's, read by a kexec-dev image (2026-12-12,
+		 * RTX_CLK_CTL1 0x7ffff87e: HTX_PIPE 1, HTXPHY 0, LCDIF 1;
+		 * driver/docs/x2-hdmi-cold.md). The same dump has phy_conf0 at
+		 * its reset value 0x06 (dw-phy-conf0 stays out) and mc_phyrstz
+		 * 0x01, written here. The adopt node above keeps its 1920x1200
+		 * buffer: a kexec start is unchanged.
 		 */
 		hdmi: display@32fd8000 {
 			compatible = "yakogl,imx8mp-hdmi";
@@ -133,6 +136,10 @@
 			hsync-active = <1>;
 			vsync-active = <1>;
 			de-active = <1>;
+			htx-pipe-clk-sel = <1>;
+			htxphy-clk-sel = <0>;
+			lcdif-clk-sel = <1>;
+			dw-phy-rstz = <1>;
 			force-cold;
 			power-cycle;
 			lcdif-panic-thresholds = <170 340>;
