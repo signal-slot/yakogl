@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-11-t6-gles2-S2-750dec0b: one line per case, read from dEQP consoles (14) by tools/cts/slices.py cases
+# 2026-12-11-t6-gles2-S2-750dec0b: one line per case, read from dEQP consoles (14) by tools/cts/slices.py cases --mustpass tools/cts/gles2-mustpass.txt
 case	status	value	detail
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.add_constant_alpha_constant_alpha	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.add_constant_alpha_constant_color	Pass	-	Passed
@@ -325,7 +325,7 @@ dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_dst_color_one_minus_dst_alpha	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_dst_color_one_minus_dst_color	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_dst_color_one_minus_src_alpha	Pass	-	Passed
-dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_src_color_one_minus_dst_alpha	Pass	-	
+dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_src_color_one_minus_dst_alpha	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_src_color_one_minus_dst_color	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_src_color_one_minus_src_alpha	Pass	-	Passed
 dEQP-GLES2.functional.fragment_ops.blend.equation_src_func_dst_func.subtract_one_minus_src_color_one_minus_src_color	Pass	-	Passed
