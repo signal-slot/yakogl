@@ -70,13 +70,17 @@ const LOWERED: &[&str] = &[
     "k2_chain_conv_combined",
     "k2_chain_swizzle_fs",
     "k2_neglit_expr_vs",
+    /* fix C's colour products (plan #336's negzero-fold16): lane z,
+     * `0.0 * e` of the constant global `e`, is a lone 16-bit `fmul` whose
+     * zero operand nir_opt_algebraic folds to +0.0 (nir_fs.rs
+     * `fold_group16`) */
+    "c_cmp29_fs",
+    "c_conv29_fs",
 ];
 
-/// The references that compile with other words than Mesa's: fix C's
-/// colour products since plan #402's fix-irindex (they were
-/// `Defect(LaneCycle)`), the computed lane beside a folded constant built
-/// alone (nir_fs.rs `lane_tree`) where Mesa keeps the pair's product.
-const DIFFERS: &[&str] = &["c_cmp29_fs", "c_conv29_fs"];
+/// The references that compile with other words than Mesa's (none since
+/// plan #336's negzero-fold16 made fix C's colour products byte-equal).
+const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -138,7 +142,6 @@ const WORDS: &[(&str, usize, usize)] = &[
 /// `shaders.random.comparison_ops.fragment.29`: `vec4(-1, g, 0, -0.25) *
 /// vec4(f, c, e, d)` with constant-false `f`, `c`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn c_cmp29_fs() {
     mali_ref::assert_matches("deqp_kfold_c_cmp29_fs");
 }
@@ -146,7 +149,6 @@ fn c_cmp29_fs() {
 /// `shaders.random.scalar_conversion.fragment.29`: the same colour product as
 /// `c_cmp29_fs` with other constant globals (the same Mesa words).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn c_conv29_fs() {
     mali_ref::assert_matches("deqp_kfold_c_conv29_fs");
 }
