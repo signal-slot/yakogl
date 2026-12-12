@@ -2962,7 +2962,9 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
 /// reads neither operand ([`zero_product`], and not an exact one,
 /// [`exact_values`]). The liveness is flow-insensitive but for a colour
 /// store of `main`'s own statements that a later one replaces
-/// ([`nir_fs::live_values`]): a local's store overwritten later, or an
+/// ([`nir_fs::live_values`]), and a store of the colour's own local that a
+/// later one replaces on every path, across `if`s
+/// ([`replaced_across_ifs`]): any other local's store overwritten later, or an
 /// `if` of a constant condition, keeps what it reads. So it keeps at least
 /// what Mesa's pre-link DCE keeps; a local nothing live loads, and what
 /// only it reads, is dead (femtovg's `scissor` in the stencil program).
@@ -2993,9 +2995,140 @@ fn with_live_values<R>(
     let cf = cfdead::pass(m, &|_| true, scratch).map_err(refused)?.map(|f| f.module(m));
     let m = cf.as_ref().unwrap_or(m);
     let exact = exact_values(m, scratch)?;
-    let folded = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
-    let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(|| oom(()))?;
+    let zero = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
+    /* a store of an output's own local that a later one replaces on every
+     * path before a live load reads nothing ([`replaced_across_ifs`]), to a
+     * fixed point: each round's liveness frees the loads only such a store
+     * read */
+    let none = || CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
+    let dead = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
+    for _ in 0..=m.instrs.len() {
+        let live = nir_fs::live_values(m, scratch, false, |i| zero(i) || dead[i]).ok_or_else(none)?;
+        if !replaced_across_ifs(m, live, dead) {
+            break;
+        }
+    }
+    let folded = |i: usize| zero(i) || dead[i];
+    let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(none)?;
     body(m, live, &folded)
+}
+
+/// What follows a node list nested in `if`s: the rest of each enclosing
+/// list, innermost first ([`replaced_across_ifs`]).
+struct After<'a> {
+    rest: &'a [ir_mod::Node],
+    up: Option<&'a After<'a>>,
+}
+
+/// Marks in `dead` each store of an output's own local (the local an output
+/// store loads whole: a `gl_FragColor` the shader reads back) in module
+/// `m`'s `main`, in no loop, that on every path a later store of every lane
+/// of that local replaces before a load of it that is `live`, and says
+/// whether it marked one. Mesa's `nir_lower_vars_to_ssa` leaves such a
+/// store's value no use but a phi nothing reads, and `nir_opt_dce` drops it
+/// and what only it reads before the link, whatever the `if`s around it
+/// (dEQP random.conditionals.fragment.2: `gl_FragColor = (..).tsqp; if (..)
+/// { .. gl_FragColor = gl_FragColor.wzxy * j; } .. gl_FragColor = vec4(f,
+/// e, d, c) * b + (a);`, Mesa's vertex shader stores `b` and `k` alone).
+/// [`overwritten_stores`] and `nir_fs::replaced_stores` take a store and
+/// its replacement in one list only. A replacing store in a nested `if` or
+/// loop may not run and replaces nothing; a jump keeps every store.
+fn replaced_across_ifs(m: &ir_mod::Module<'_>, live: &[bool], dead: &mut [bool]) -> bool {
+    use ir_mod::{Node, Op};
+    let own = |l: ir_mod::LocalId| {
+        m.instrs.iter().any(|o| match *o {
+            Op::StoreOutput { src, .. } => {
+                matches!(m.def(src.val), Some(&Op::LoadLocal { local, index: None, .. }) if local == l)
+            }
+            _ => false,
+        })
+    };
+    let whole = |l: ir_mod::LocalId, write_mask: u8| {
+        m.locals.get(l.0 as usize).is_some_and(|d| {
+            let all = (1u8 << d.ty.comps.min(4)) - 1;
+            d.array_len == 1 && write_mask & all == all
+        })
+    };
+    /* a live load of `l` or a jump anywhere in `nodes` */
+    fn reads(m: &ir_mod::Module<'_>, nodes: &[Node], l: ir_mod::LocalId, live: &[bool]) -> bool {
+        nodes.iter().any(|n| match *n {
+            Node::Instr(id) => {
+                matches!(m.instr(id), Some(&Op::LoadLocal { local, .. }) if local == l)
+                    && live.get(id.0 as usize) == Some(&true)
+            }
+            Node::If { then_, else_, .. } => {
+                reads(m, m.nodes_of(then_), l, live) || reads(m, m.nodes_of(else_), l, live)
+            }
+            Node::Loop { body, .. } => reads(m, m.nodes_of(body), l, live),
+            Node::Break | Node::Continue | Node::Return => true,
+        })
+    }
+    /* Some(true) when `rest` replaces `l` whole before a live load of it,
+     * Some(false) when a live load or a jump comes first, None at its end */
+    let replaced_in = |rest: &[Node], l: ir_mod::LocalId| {
+        for n in rest {
+            match *n {
+                Node::Instr(id) => match m.instr(id) {
+                    Some(&Op::LoadLocal { local, .. }) if local == l && live.get(id.0 as usize) == Some(&true) => {
+                        return Some(false)
+                    }
+                    Some(&Op::StoreLocal { local, index: None, write_mask, .. })
+                        if local == l && whole(l, write_mask) =>
+                    {
+                        return Some(true)
+                    }
+                    _ => {}
+                },
+                Node::If { .. } | Node::Loop { .. } if reads(m, core::slice::from_ref(n), l, live) => {
+                    return Some(false)
+                }
+                Node::If { .. } | Node::Loop { .. } => {}
+                Node::Break | Node::Continue | Node::Return => return Some(false),
+            }
+        }
+        None
+    };
+    fn visit(
+        m: &ir_mod::Module<'_>,
+        nodes: &[Node],
+        up: Option<&After<'_>>,
+        own: &dyn Fn(ir_mod::LocalId) -> bool,
+        replaced_in: &dyn Fn(&[Node], ir_mod::LocalId) -> Option<bool>,
+        dead: &mut [bool],
+        grew: &mut bool,
+    ) {
+        for (k, n) in nodes.iter().enumerate() {
+            match *n {
+                Node::Instr(id) => {
+                    let Some(&Op::StoreLocal { local, index: None, .. }) = m.instr(id) else { continue };
+                    if dead.get(id.0 as usize) != Some(&false) || !own(local) {
+                        continue;
+                    }
+                    let mut verdict = replaced_in(&nodes[k + 1..], local);
+                    let mut at = up;
+                    while let (None, Some(a)) = (verdict, at) {
+                        verdict = replaced_in(a.rest, local);
+                        at = a.up;
+                    }
+                    if verdict == Some(true) {
+                        dead[id.0 as usize] = true;
+                        *grew = true;
+                    }
+                }
+                Node::If { then_, else_, .. } => {
+                    let after = After { rest: &nodes[k + 1..], up };
+                    for r in [then_, else_] {
+                        visit(m, m.nodes_of(r), Some(&after), own, replaced_in, dead, grew);
+                    }
+                }
+                /* a store in a loop may be read in the next iteration */
+                Node::Loop { .. } | Node::Break | Node::Continue | Node::Return => {}
+            }
+        }
+    }
+    let mut grew = false;
+    visit(m, m.nodes_of(m.body), None, &own, &replaced_in, dead, &mut grew);
+    grew
 }
 
 /// How often the live values of module `m` ([`with_live_values`]) read
