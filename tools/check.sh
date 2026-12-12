@@ -3601,6 +3601,10 @@ scope vivante
 # the GL suite on the online compiler, in tools/gate/rows/v3d-lib-tests.sh.
 V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table"
 # Its every-tests/-target row is declared in tests/check.rows.
+# The same set for a build that reports OpenGL ES 2.0: the feature set the
+# headers of the tests/v3d_es2ctx_*.rs files name, which declare their rows
+# in it; its clippy row is in src/v3d/check.rows.
+V3D_ES2_CONFIG="$V3D_CONFIG,report-es2"
 # The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
 # with the feature set its tests' headers name: `gpu-v3d71`, which no other
 # row builds, so the row above compiles these targets empty. P9's acceptance
