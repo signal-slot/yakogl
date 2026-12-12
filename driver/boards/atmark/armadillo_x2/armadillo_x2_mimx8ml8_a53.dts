@@ -111,8 +111,13 @@
 		 * RTX_CLK_CTL1 0x7ffff87e: HTX_PIPE 1, HTXPHY 0, LCDIF 1;
 		 * driver/docs/x2-hdmi-cold.md). The same dump has phy_conf0 at
 		 * its reset value 0x06 (dw-phy-conf0 stays out) and mc_phyrstz
-		 * 0x01, written here. The adopt node above keeps its 1920x1200
-		 * buffer: a kexec start is unchanged.
+		 * 0x01, written here before the PHY: it holds the PHY's PLL in
+		 * reset until then. The blk-* values are the block control as
+		 * Linux runs it; without them the PLL locks but LCDIF3 gets no
+		 * pixel clock (stage 7). With all of it the chain came up from
+		 * U-Boot at 60.121 Hz (2026-12-12, measured on the Armadillo-X2).
+		 * The adopt node above keeps its 1920x1200 buffer: a kexec start
+		 * is unchanged.
 		 */
 		hdmi: display@32fd8000 {
 			compatible = "yakogl,imx8mp-hdmi";
@@ -140,6 +145,9 @@
 			htxphy-clk-sel = <0>;
 			lcdif-clk-sel = <1>;
 			dw-phy-rstz = <1>;
+			blk-clk-ctl0 = <0x001f0fff>;
+			blk-clk-ctl1 = <0x7ffff87e>;
+			blk-reset-ctl0 = <0x00d5fcf1>;
 			force-cold;
 			power-cycle;
 			lcdif-panic-thresholds = <170 340>;
