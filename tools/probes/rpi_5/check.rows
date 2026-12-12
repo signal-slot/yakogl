@@ -93,3 +93,10 @@ scope: samples
 row: tools   rpi5_wdog verdicts self-test (offline)
 run: selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
 scope: samples
+
+# Every Zephyr image under tools/probes/rpi_5/ (each directory with a
+# CMakeLists.txt and a prj.conf), built for rpi_5 with -Werror on our C
+# files: one row for all of them, so a new probe needs no new row.
+row: zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files
+run: zephyr_rpi5_probe_images
+scope: drivers samples

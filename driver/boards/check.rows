@@ -25,3 +25,11 @@ row: zephyr  ok3572_c ok3572_hello image, the watchdog proof (wdt_proof.conf)
 run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello-wdt -DEXTRA_CONF_FILE=wdt_proof.conf
 scope: drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The Raspberry Pi Zero 2 W: Zephyr's hello_world for rpi_zero_2w with the
+# pin, the board and SoC from driver/ (carried from upstream Zephyr,
+# driver/UPSTREAM.zephyr-rpi_zero_2w). Built, not run on a board: the row
+# says the carried files build against the pin's arch code and drivers.
+row: zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run
+run: zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
+scope: drivers samples

@@ -59,3 +59,65 @@ scope: drivers pvr vivante
 row: cc      boot_stage2.h layout pins
 run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
 scope: drivers pvr vivante
+
+# One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
+# gl_test suite, the samples' main.c, the OSAL and the layout pins) compile
+# without a warning; the cargo rows never compile them. Zephyr's own files
+# stay outside -Werror. The AM62P images embed the PowerVR firmware,
+# driver/src/fw/pvr_fw_blob.h, which the checkout does not carry.
+row: zephyr  am62p gl_test image, -Werror on our C files
+run: zephyr_werror_image verdin_am62p/am62p54/a53 gl_test am62p
+  -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
+scope: pvr gltest drivers samples precompile
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+# The image without a compiler (the precompiled shaders of gl_test's ES 1.00
+# set its whole back end): it builds, and neither the compiler nor the
+# scratch region the OSAL lends it is in it.
+row: zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror
+run: zephyr_precompiled_only_image
+scope: pvr gltest drivers samples precompile
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp gl_test image, -Werror on our C files
+run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
+scope: vivante gltest drivers samples
+
+# gc_triangle (the three-apex read-back check) for the i.MX8MP and the
+# STM32MP257F-DK, and the DK's gl_test image. gc_triangle makes no GL call,
+# so no present hook is linked: zephyr_triangle_image leaves that check out.
+row: zephyr  imx8mp gc_triangle image, -Werror on our C files
+run: zephyr_triangle_image verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
+scope: vivante gltest drivers samples
+
+row: zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files
+run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
+scope: vivante gltest drivers samples
+
+row: zephyr  stm32mp257f-dk gl_test image, -Werror on our C files
+run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test
+  -DCONFIG_GL_TEST_MP2_SET_HEAD=y
+scope: vivante gltest drivers samples
+
+# The DK's fence and clear samples (no GL call, as gc_triangle: no present
+# hook to check).
+row: zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files
+run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
+scope: vivante gltest drivers samples
+
+row: zephyr  stm32mp257f_dk gc_clear image, -Werror on our C files
+run: zephyr_triangle_image stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
+scope: vivante gltest drivers samples
+
+row: zephyr  rpi4 gl_test image, -Werror on our C files
+run: zephyr_werror_image rpi_4b gl_test rpi4
+scope: v3d gltest drivers samples
+
+# The direct-boot images (docs/notes/am62p-direct-boot.md,
+# docs/notes/imx8mp-direct-boot.md): examples/triangle for each board's
+# direct variant, and the second-stage loader (zephyr/boot_stage2) for each
+# board and for the Verdin iMX95 with a payload linked in.
+row: zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both and for verdin_imx95, -Werror
+run: zephyr_direct_images
+scope: pvr vivante drivers samples tools
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
