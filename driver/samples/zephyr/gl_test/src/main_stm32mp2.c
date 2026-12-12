@@ -28,6 +28,15 @@
  * No case here needs a display window: gl_test_run() is called with panel 0
  * and draws to its own targets, so board_window()'s -ENOTSUP does not matter.
  *
+ * CONFIG_GL_TEST_PANEL (0 by default) non-zero shows a picture on HDMI after
+ * the suite (panel_*() below): the window comes from board_window() before
+ * the suite, three colour bars are drawn into it and board_show()n after the
+ * suite and its record, and CONFIG_GL_TEST_MP2_PANEL_HOLD_S seconds keep it
+ * up, feeding the watchdog, inside the layer's lifetime. The runner's own
+ * panel argument is not used (its demo scene sits at the AM62P's fixed
+ * buffer). With the default 0 none of that code runs and no line is printed
+ * that was not before.
+ *
  * A reader's selector (board_selector(), the i.MX8MP's SNVS index; -1 on
  * the DK today) from 1 to 999 except 7 runs that one case alone instead.
  *
@@ -62,6 +71,10 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 #include <errno.h>
+
+#include <EGL/egl.h>
+#include <EGL/eglplatform.h>
+#include <GLES2/gl2.h>
 
 #include <yakogl_board.h>
 #include <yakogl_record.h>
@@ -165,6 +178,106 @@ static void report(int gl_case, bool one, int rc)
 	}
 }
 
+/* The panel: three colour bars after the suite (scissored clears, no
+ * shader), as the Verdin iMX95's main does. 1280x720 fits both modes the
+ * display chain picks (1920x1080 or 1280x720, the overlay): board_show()
+ * scans a 1280x720 window in place on a 720p mode and copies it to the
+ * top-left of a 1080p one. */
+#define PANEL_W 1280
+#define PANEL_H 720
+/* seconds kept clear of the lifetime for the record and the reset */
+#define PANEL_MARGIN_S 3
+
+static struct board_window s_panel_win;
+static int s_panel_win_rc = -1;
+
+/* before the suite: the window memory is the board's */
+static void panel_window(void)
+{
+	s_panel_win_rc = board_window(PANEL_W, PANEL_H, &s_panel_win);
+	if (s_panel_win_rc) {
+		printk(NAME ": panel: board_window(%d, %d) = %d (no picture)\n", PANEL_W, PANEL_H,
+		       s_panel_win_rc);
+	}
+}
+
+/* after the suite: 0 when the picture was shown for the whole hold, else
+ * "gl_test: panel: FAIL (...)" and non-zero. */
+static int panel_show(void)
+{
+	static const EGLint single_buffer[] = { EGL_RENDER_BUFFER, EGL_SINGLE_BUFFER, EGL_NONE };
+	static const EGLint cfg_attribs[] = {
+		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+		EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGL_NONE,
+	};
+	static const EGLint ctx_attribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	static const float bar[3][3] = { {1, 0, 0}, {0, 1, 0}, {0, 0, 1} };
+	static struct gles_native_window nw;
+	EGLDisplay dpy;
+	EGLSurface surf;
+	EGLContext ctx;
+	EGLConfig cfg;
+	EGLint n = 0;
+	int ret;
+	int64_t left_s;
+	int hold = CONFIG_GL_TEST_MP2_PANEL_HOLD_S;
+
+	if (s_panel_win_rc || s_panel_win.phys == 0) {
+		printk(NAME ": panel: FAIL (no window: board_window = %d)\n", s_panel_win_rc);
+		return -ENODEV;
+	}
+	nw = (struct gles_native_window){
+		.phys = s_panel_win.phys, .width = s_panel_win.w, .height = s_panel_win.h,
+		.stride_bytes = s_panel_win.stride, .format = s_panel_win.format,
+	};
+	dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	if (!eglInitialize(dpy, NULL, NULL) || !eglChooseConfig(dpy, cfg_attribs, &cfg, 1, &n) ||
+	    n != 1) {
+		printk(NAME ": panel: FAIL (EGL config: 0x%x)\n", eglGetError());
+		return -EIO;
+	}
+	surf = eglCreateWindowSurface(dpy, cfg, &nw, single_buffer);
+	ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attribs);
+	if (surf == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT ||
+	    !eglMakeCurrent(dpy, surf, surf, ctx)) {
+		printk(NAME ": panel: FAIL (EGL surface/context: 0x%x)\n", eglGetError());
+		return -EIO;
+	}
+	glClearColor(0.f, 0.f, 0.f, 1.f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glEnable(GL_SCISSOR_TEST);
+	for (int i = 0; i < 3; i++) {
+		glScissor(i * (PANEL_W / 3) + 40, 40, PANEL_W / 3 - 80, PANEL_H - 80);
+		glClearColor(bar[i][0], bar[i][1], bar[i][2], 1.f);
+		glClear(GL_COLOR_BUFFER_BIT);
+	}
+	if (!eglSwapBuffers(dpy, surf)) {
+		printk(NAME ": panel: FAIL (eglSwapBuffers: 0x%x)\n", eglGetError());
+		return -EIO;
+	}
+	ret = board_show(&s_panel_win);
+	printk(NAME ": panel: board_show = %d (%dx%d colour bars)\n", ret, PANEL_W, PANEL_H);
+	if (ret) {
+		printk(NAME ": panel: FAIL (board_show = %d)\n", ret);
+		return ret;
+	}
+	/* the hold stays inside the layer's lifetime, which resets the board
+	 * whatever is running */
+	left_s = ((int64_t)mp2_lifetime_ms() - k_uptime_get()) / MSEC_PER_SEC - PANEL_MARGIN_S;
+	if (hold > left_s) {
+		hold = left_s > 0 ? (int)left_s : 0;
+	}
+	printk(NAME ": panel: holding %d s\n", hold);
+	for (int t = 0; t < hold; t++) {
+		board_watchdog_feed();
+		k_sleep(K_SECONDS(1));
+	}
+	board_watchdog_feed();
+	printk(NAME ": panel: OK\n");
+	return 0;
+}
+
 static int run(void)
 {
 	const struct device *gpu = DEVICE_DT_GET_ONE(vivante_gc);
@@ -242,6 +355,9 @@ static int run(void)
 		return rc;
 	}
 	board_progress(YK_RECORD_WHERE_STAGE | YK_RECORD_STAGE_RENDER_INIT_DONE);
+	if (CONFIG_GL_TEST_PANEL) {
+		panel_window();
+	}
 
 	{
 		int64_t t0 = k_uptime_get();
@@ -257,6 +373,14 @@ static int run(void)
 	report(gl_case, one, rc);
 	if (rc != 0 && gc_render_ready()) {
 		gc_render_stall_dump(NAME " failed");
+	}
+	if (CONFIG_GL_TEST_PANEL) {
+		/* a failed panel step fails the run even when the suite passed */
+		int prc = panel_show();
+
+		if (rc == 0) {
+			rc = prc;
+		}
 	}
 	return rc;
 }
