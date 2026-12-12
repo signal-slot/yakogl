@@ -1,0 +1,394 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Forlinx OK3572-C console of tools/board.sh ok3572-c (console file), gl_test at 1d68a006: the lines the session agent copied from the serial server; "[...]" marks lines left out (README.md)
+08:26:00 [console file: the serial server's output, copied by the session agent; the boot ROM's DDR training lines and U-Boot's device lines of both cycles are left out, marked "[...]"]
+08:26:00 reboot: Restarting system
+08:26:00 INFO:    system reset......
+08:26:00 [...]
+08:26:00 U-Boot SPL board init
+08:26:00 Model: Forlinx OK3572-C board
+08:26:00 U-Boot SPL v5 (Jun 03 2026 - 17:21:06 +0800)
+08:26:00 [...]
+08:26:00 U-Boot v5 (Jun 03 2026 - 17:21:06 +0800)
+08:26:00 
+08:26:00 Model: Forlinx OK3572-C board
+08:26:00 [...]
+08:26:00 Loading Environment from ENV_BLK... OK
+08:26:00 [...]
+08:26:00 Hit key to stop autoboot('SPACE'):  0  0
+08:26:00 ---------------------------------------------
+08:26:00 0:Exit to console
+08:26:00 1:Reboot
+08:26:00 2:Display type
+08:26:00 3:csi type
+08:26:00 ---------------------------------------------
+08:26:00 [... the menu again for each space key ...]
+08:26:00 => ext4load mmc 0:8 0x60000000 /yakogl/once-gl_test-2-fb9d8a4a0f94c299-1797063759.bin
+08:26:00 5468880 bytes read in 24 ms (217.3 MiB/s)
+08:26:00 => md5sum 0x60000000 0x5372d0
+08:26:00 md5 for 60000000 ... 605372cf ==> 52f488151ab28c781936c89a6ab84cad
+08:26:00 => go 0x60000000
+08:26:00 
+08:26:00 ## Starting application at 0x60000000 ...
+08:26:00 OK3572:A1 EL1, MMU off: arming WDT0
+08:26:00 OK3572:A2 WDT0 refusal 00000000 CR 00000009
+08:26:00 OK3572:B console up (uart0 through the ns16550 driver)
+08:26:00 yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 300; load 0x60000000
+08:26:00 ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+08:26:00 ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffef, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 300 s of uptime
+08:26:00 board: watchdog armed
+08:26:00 *** Booting Zephyr OS build af17c0c8aa2a ***
+08:26:00 ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+08:26:00 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+08:26:00 ok3572_gl_test: build 1d68a0061
+08:26:00 ok3572_gl_test: WDT0 period 22369 ms, fed until 300000 ms of uptime
+08:26:00 gl_test: start (case=7 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+08:26:00 ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x0002000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+08:26:00 ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+08:26:00 ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+08:26:00 ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+08:26:00 ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+08:26:00 ok3572_c: gpu: gates open: opened 0x0000
+08:26:00 ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+08:26:00 ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+08:26:00 ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+08:26:00 ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+08:26:00 ok3572_c: gpu: power on: PASS
+08:26:00 osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 32768 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 51 us
+08:26:00 mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+08:26:00 mali arena 'context': high-water 832 of 4096 bytes
+08:26:00 mali shaderc table 'IR values': high-water 2 of 4608
+08:26:00 mali shaderc table 'NIR instructions': high-water 23 of 1536
+08:26:00 mali shaderc table 'BIR instructions': high-water 57 of 1536
+08:26:00 mali shaderc table 'BIR values': high-water 33 of 1536
+08:26:00 mali shaderc table 'FAU words': high-water 11 of 128
+08:26:00 mali shaderc table 'immediates': high-water 5 of 64
+08:26:00 mali shaderc table 'uniform rows': high-water 1 of 256
+08:26:00 mali shaderc table 'fragment pair nodes': high-water 2 of 255
+08:26:00 mali: clear program built: 256 + 128 bytes of code
+08:26:00 mali: colour preload program built: 128 bytes of code
+08:26:00 mali: depth preload program built: 128 bytes of code
+08:26:00 mali: stencil preload program built: 128 bytes of code
+08:26:00 mali: depth/stencil preload program built: 128 bytes of code
+08:26:00 mali: per-sample colour preload program built: 128 bytes of code
+08:26:00 mali shaderc table 'IR values': high-water 4 of 4608
+08:26:00 mali shaderc table 'NIR instructions': high-water 32 of 1536
+08:26:00 mali arena 'desc': high-water 1072 of 1048576 bytes
+08:26:00 mali arena 'code': high-water 384 of 131072 bytes
+08:26:00 mali arena 'spds': high-water 64 of 32768 bytes
+08:26:00 mali arena 'cs': high-water 416 of 393216 bytes
+08:26:00 [...]
+08:26:00 gl_test:   active attributes 2; [1] = a_color size 1 type 0x8b52
+08:26:00 gl_test:   bound a_pos -> 3, a_color -> 1 (link 1)
+08:26:00 [...]
+08:26:00 mali shaderc table 'IR values': high-water 10 of 4608
+08:26:00 mali shaderc table 'NIR instructions': high-water 43 of 1536
+08:26:00 mali shaderc table 'BIR instructions': high-water 73 of 1536
+08:26:00 mali shaderc table 'BIR values': high-water 49 of 1536
+08:26:00 mali shaderc table 'FAU words': high-water 27 of 128
+08:26:00 mali arena 'desc': high-water 1136 of 1048576 bytes
+08:26:00 mali arena 'code': high-water 512 of 131072 bytes
+08:26:00 [...]
+08:26:00 gl_test:   active uniforms 2; [0] = u_mvp size 1 type 0x8b5c
+08:26:00 gl_test: case 1 uniform: PASS
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 1200 of 1048576 bytes
+08:26:00 mali arena 'spds': high-water 96 of 32768 bytes
+08:26:00 mali arena 'cs': high-water 424 of 393216 bytes
+08:26:00 gl_test: 2x2 texture on the full-screen quad:
+08:26:00 [...]
+08:26:00 gl_test: 4x4 texture on the full-screen quad:
+08:26:00 [...]
+08:26:00 gl_test: 8x8 texture on the full-screen quad:
+08:26:00 [...]
+08:26:00 gl_test: 64x64 texture on the full-screen quad:
+08:26:00 [...]
+08:26:00 gl_test: gradient texture (R = 36 x, G = 36 y, B = 128), 8x8 grid (top-down rows):
+08:26:00 gl_test:  row  4: ff80fc00 ff80fc24 ff80fc48 ff80fc6c ff80fc90 ff80fcb4 ff80fcd8 ff80fcfc
+08:26:00 gl_test:  row 12: ff80d800 ff80d824 ff80d848 ff80d86c ff80d890 ff80d8b4 ff80d8d8 ff80d8fc
+08:26:00 gl_test:  row 20: ff80b400 ff80b424 ff80b448 ff80b46c ff80b490 ff80b4b4 ff80b4d8 ff80b4fc
+08:26:00 gl_test:  row 28: ff809000 ff809024 ff809048 ff80906c ff809090 ff8090b4 ff8090d8 ff8090fc
+08:26:00 gl_test:  row 36: ff806c00 ff806c24 ff806c48 ff806c6c ff806c90 ff806cb4 ff806cd8 ff806cfc
+08:26:00 gl_test:  row 44: ff804800 ff804824 ff804848 ff80486c ff804890 ff8048b4 ff8048d8 ff8048fc
+08:26:00 gl_test:  row 52: ff802400 ff802424 ff802448 ff80246c ff802490 ff8024b4 ff8024d8 ff8024fc
+08:26:00 gl_test:  row 60: ff800000 ff800024 ff800048 ff80006c ff800090 ff8000b4 ff8000d8 ff8000fc
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 1264 of 1048576 bytes
+08:26:00 [...]
+08:26:00 mali shaderc table 'IR values': high-water 14 of 4608
+08:26:00 mali shaderc table 'locals': high-water 1 of 512
+08:26:00 mali shaderc table 'fragment pair nodes': high-water 15 of 255
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 1328 of 1048576 bytes
+08:26:00 mali arena 'code': high-water 640 of 131072 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 2 texture: PASS
+08:26:00 mali: depth/stencil buffers: high-water 1 of 32
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 2032 of 1048576 bytes
+08:26:00 mali arena 'cs': high-water 680 of 393216 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 3 depth: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 4 cull: PASS
+08:26:00 mali arena 'desc': high-water 2752 of 1048576 bytes
+08:26:00 mali arena 'data': high-water 96 of 262144 bytes
+08:26:00 mali arena 'code': high-water 1152 of 131072 bytes
+08:26:00 mali arena 'spds': high-water 160 of 32768 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 5 scissor: PASS
+08:26:00 gl_test: FBO texture contents (via glReadPixels on the FBO):
+08:26:00 [...]
+08:26:00 gl_test: window contents (the texture sampled 1:1):
+08:26:00 [...]
+08:26:00 gl_test:   sampled == rendered          0 pixel(s) differ
+08:26:00 gl_test: case 6 fbo: PASS
+08:26:00 [...]
+08:26:00 mali: blend shader of Key { rgb: Channel { func: Add, src: Factor { base: ConstColor, invert: false }, dst: Factor { base: ConstColor, invert: true } }, alpha: Channel { func: Add, src: Factor { base: ConstColor, invert: false }, dst: Factor { base: Const
+08:26:00 [...]
+08:26:00 gl_test: case 8 blend: PASS
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 3136 of 1048576 bytes
+08:26:00 mali arena 'cs': high-water 904 of 393216 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 9 stencil: PASS
+08:26:00 mali arena 'data': high-water 160 of 262144 bytes
+08:26:00 [...]
+08:26:00 mali arena 'data': high-water 172 of 262144 bytes
+08:26:00 [...]
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 gl_test:   3 px point at (40,24): ...###...
+08:26:00 gl_test:   3 px point at (40,24): ...###...
+08:26:00 gl_test:   3 px point at (40,24): ...###...
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 gl_test:   3 px point at (40,24): .........
+08:26:00 [...]
+08:26:00 gl_test: case 10 prims: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 22 vao: PASS
+08:26:00 [...]
+08:26:00 mali arena 'desc': high-water 95232 of 1048576 bytes
+08:26:00 mali arena 'cs': high-water 29096 of 393216 bytes
+08:26:00 [...]
+08:26:00 yakogl-wdt: ok3572_c first feed at 1000 ms
+08:26:00 mali arena 'desc': high-water 249968 of 1048576 bytes
+08:26:00 mali arena 'cs': high-water 76968 of 393216 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 11 persist: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 34 unishare: PASS
+08:26:00 [...]
+08:26:00 mali: depth/stencil buffers: high-water 2 of 32
+08:26:00 [...]
+08:26:00 gl_test: case 12 stencil2: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 23 winding: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 13 zls: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 40 qtstrip: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 14 api: PASS
+08:26:00 yakogl: program 48 has no uniform 'u_tex0'
+08:26:00 [...]
+08:26:00 gl_test: case 24 compact: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 58 clearscis: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 59 clearmask: PASS
+08:26:00 gl_test: wrap S = repeat:
+08:26:00 [...]
+08:26:00 gl_test: wrap S = mirror:
+08:26:00 [...]
+08:26:00 gl_test: wrap S = clamp:
+08:26:00 [...]
+08:26:00 gl_test: wrap T = repeat:
+08:26:00 [...]
+08:26:00 gl_test: wrap T = mirror:
+08:26:00 [...]
+08:26:00 gl_test: wrap T = clamp:
+08:26:00 [...]
+08:26:00 gl_test: case 60 wrapmode: PASS
+08:26:00 [...]
+08:26:00 a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but fewer levels uploaded than the chain needs (target 0xde1, 2x2, levels 1 of 2, min filter 0x2703, wrap 0x2901/0x2901)
+08:26:00 [...]
+08:26:00 gl_test: case 61 texincomp: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 15 egl: PASS
+08:26:00 [...]
+08:26:00 gl_test:   x4: inside 0xffff00ff outside 0xff000000 edge 0xff800080
+08:26:00 [...]
+08:26:00 gl_test:   x1: inside 0xffff00ff outside 0xff000000 edge 0xffff00ff
+08:26:00 [...]
+08:26:00 gl_test: case 16 msaa: PASS
+08:26:00 mali shaderc table 'NIR instructions': high-water 59 of 1536
+08:26:00 mali shaderc table 'BIR instructions': high-water 89 of 1536
+08:26:00 mali shaderc table 'BIR values': high-water 65 of 1536
+08:26:00 [...]
+08:26:00 mali shaderc table 'IR values': high-water 16 of 4608
+08:26:00 mali shaderc table 'NIR instructions': high-water 73 of 1536
+08:26:00 [...]
+08:26:00 gl_test: case 19 es100: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 20 etc: ES 3.0 report, 3 compressed formats, sRGB ETC2 x0, decoded x0
+08:26:00 [...]
+08:26:00 GL error 0x501 in glCompressedTexImage2D
+08:26:00 [...]
+08:26:00 GL error 0x500 in glCompressedTexImage2D
+08:26:00 [...]
+08:26:00 gl_test: case 20 etc: PASS
+08:26:00 mali shaderc table 'locals': high-water 2 of 512
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 104 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 105 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 106 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 107 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 108 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 109 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 111 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 112 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 113 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x6: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00 gl_test: case 41 es3cube: PASS
+08:26:00 mali shaderc table 'IR values': high-water 39 of 4608
+08:26:00 mali shaderc table 'locals': high-water 7 of 512
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 114 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 115 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 116 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 118 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 119 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003af000 unit 0 kick 120 (draw)
+08:26:00   cube(draw) @0x40003af000 8x8 x3: fmt 0, cpu 0x635c3000 - not dumped
+08:26:00 [...]
+08:26:00 gl_test: case 42 es3array: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 43 es3vid: PASS
+08:26:00   cube-bind: 0x40003b3000 unit 1 kick 122 (draw)
+08:26:00   cube(draw) @0x40003b3000 8x8 x3: fmt 0, cpu 0x635c7000 - not dumped
+08:26:00 [...]
+08:26:00 gl_test: case 46 es3size: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 47 es3inst: PASS
+08:26:00 mali shaderc table 'IR values': high-water 41 of 4608
+08:26:00   cube-bind: 0x40003b5000 unit 0 kick 125 (draw)
+08:26:00   cube(draw) @0x40003b5000 4x4 x5: fmt 0, cpu 0x635c9000 - not dumped
+08:26:00 mali: draws that sampled a copy of an imported image's rows: 1
+08:26:00 mali arena 'data': high-water 1280 of 262144 bytes
+08:26:00 [...]
+08:26:00   cube-bind: 0x40003b5000 unit 0 kick 126 (draw)
+08:26:00   cube(draw) @0x40003b5000 4x4 x5: fmt 0, cpu 0x635c9000 - not dumped
+08:26:00 mali: draws that sampled a copy of an imported image's rows: 2
+08:26:00 [...]
+08:26:00 gl_test: case 48 es3vol: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 49 es3facing: PASS
+08:26:00 mali shaderc table 'uniform rows': high-water 3 of 256
+08:26:00 [...]
+08:26:00 gl_test: case 45 es3dyn: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 44 es3hdr: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 172 swapzs: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 173 splitzs: PASS
+08:26:00 mali shaderc table 'uniform rows': high-water 4 of 256
+08:26:00 mali arena 'code': high-water 1920 of 131072 bytes
+08:26:00 mali arena 'spds': high-water 288 of 32768 bytes
+08:26:00 [...]
+08:26:00 gl_test: case 181 fusemad: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 182 fsat: PASS
+08:26:00 mali arena 'desc': high-water 353216 of 1048576 bytes
+08:26:00 mali arena 'data': high-water 24000 of 262144 bytes
+08:26:00 mali arena 'cs': high-water 124168 of 393216 bytes
+08:26:00 gl_test: unipad: 500 draws in 188 ms (376 us a draw)
+08:26:00 [...]
+08:26:00 gl_test: case 183 unipad: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 188 predif: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 189 mulone: PASS
+08:26:00 mali: blend shader of Key { rgb: Channel { func: Min, src: Factor { base: One, invert: false }, dst: Factor { base: One, invert: false } }, alpha: Channel { func: Add, src: Factor { base: SrcAlpha, invert: false }, dst: Factor { base: SrcAlpha, invert: tr
+08:26:00 mali: blend shader of Key { rgb: Channel { func: Add, src: Factor { base: DstAlpha, invert: true }, dst: Factor { base: SrcAlpha, invert: true } }, alpha: Channel { func: Add, src: Factor { base: One, invert: false }, dst: Factor { base: One, invert: true
+08:26:00 [...]
+08:26:00 gl_test: case 190 blendonce: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 191 varyfma: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 192 predlive: PASS
+08:26:00 mali shaderc table 'immediates': high-water 6 of 64
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 262144 bytes for a block of 193548
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 262144 bytes for a block of 193548
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': high-water 2451608 of 3907584 bytes
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 262144 bytes for a block of 193548
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 520192 bytes for a block of 516128
+08:26:00 mali arena 'data': a chunk of 262144 bytes for a block of 193548
+08:26:00 gl_test: vtxgrid lod 0 (level 0, 16x16): 0 of 1024 pixels wrong
+08:26:00 gl_test: vtxgrid lod 1 (level 1, 8x8): 0 of 1024 pixels wrong
+08:26:00 gl_test: vtxgrid lod 2 (level 2, 4x4): 0 of 1024 pixels wrong
+08:26:00 gl_test: vtxgrid lod 3 (level 3, 2x2): 0 of 1024 pixels wrong
+08:26:00 gl_test: case 197 vtxgrid: PASS
+08:26:00 mali shaderc table 'IR values': high-water 43 of 4608
+08:26:00 [...]
+08:26:00 gl_test: case 199 es3trunc: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 21 rgb565: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 17 ctx2: PASS
+08:26:00 [...]
+08:26:00 gl_test: case 18 image: PASS
+08:26:00 gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 555
+08:26:00 gl_test: done
+08:26:00 osal(mali): kicks 166, completed 166; pages 2779 (high-water 2794) of 8192; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+08:26:00 osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+08:26:00 gl_test: OK (rc=0)
+08:26:00 ok3572_c: gl_test done: PSCI SYSTEM_RESET at 5609 ms (5 feeds)
+08:26:00 INFO:    system reset......
+08:26:00 [...]
+08:26:00 U-Boot SPL board init
+08:26:00 Model: Forlinx OK3572-C board
+08:26:00 U-Boot SPL v5 (Jun 03 2026 - 17:21:06 +0800)
+08:26:00 [...]
+08:26:00 U-Boot v5 (Jun 03 2026 - 17:21:06 +0800)
+08:26:00 [...]
+08:26:00 Hit key to stop autoboot('SPACE'):  0 
+08:26:00 [...]
+08:26:00 Starting kernel ...
