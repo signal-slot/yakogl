@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # tools/cts/slices.py on slices made here: check (a good slice and the
-# malformed ones), cases (a dEQP console, a gl_test console, the Mali
+# malformed ones), cases (a dEQP console, a garbled T6 dEQP console and
+# --mustpass, a gl_test console, the Mali
 # runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart) and families (first rule wins, the
 # message regex, unclassified, --mustpass) and the Armadillo-X2 record shapes
@@ -86,6 +87,68 @@ printf 'case\tstatus\tdetail\ndEQP-GLES2.a\tPass\tPass\ndEQP-GLES2.b\tLost\tchun
 python3 -I "$tool" cases "$m" >/dev/null
 if diff <(tail -n +5 "$m/cases.tsv") <(printf 'dEQP-GLES2.a\tPass\t-\t\ndEQP-GLES2.b\tNoResult\t-\tchunk-crash\n') >/dev/null; then
   ok "cases from the Mali runner's results.tsv (Lost is NoResult)"; else bad "cases from results.tsv: $(cat "$m/cases.tsv")"; fi
+
+# A NanoPC-T6 dEQP console garbled by its capture, as the 750dec0b slices
+# have it: another writer's line spliced into a result line (the name's rest
+# on the next line), a Test case line that lost its start or its middle (its
+# result line intact), the lines between two cases lost (a result line after
+# another case's Test case line), and a result line cut where the capture
+# reconnected. Only the result lines that belong to the case opened last are
+# read; the others are noted, never turned into a case. --mustpass leaves out
+# a case the row's filter ran outside the list.
+tc="$t/cases/2026-12-11-t6-gles2-S9-${B:0:8}"; mkdir -p "$tc"
+cat > "$tc/T6S9R01.console.txt" <<'EOF'
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# a garbled T6 dEQP console (synthetic)
+deqp: case filter 'dEQP-GLES2.functional.g.*'
+Test case 'dEQP-GLES2.functional.g.a_vertex'..
+deqp: Pass dEQP-GLES2.functional.g.a_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.g.b_fragment'..
+deqp: Pass dEQP-GLES2.functional.g.b_fragyakogl-wdt: nanopc_t6 first feed at 1005 ms
+ment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.g.c_vertex'..
+nal.g.d_vertex'..
+deqp: Fail dEQP-GLES2.functional.g.d_vertex
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functionag.e_vertex'..
+deqp: Pass dEQP-GLES2.functional.g.e_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.g.f_vertex'..
+  Pass (Pass)
+
+deqp: Fail dEQP-GLES2.functional.g.h_vertex
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.g.outside_list'..
+deqp: Pass dEQP-GLES2.functional.g.outside_list
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.g.i_vertex'..
+deqp: Pass dEQP-GLES2.functional.g
+#### capture: the connection is dropped and opened again
+EOF
+printf 'dEQP-GLES2.functional.g.%s\n' a_vertex b_fragment c_vertex d_vertex e_vertex f_vertex h_vertex i_vertex > "$t/t6-mustpass.txt"
+out=$(python3 -I "$tool" cases "$tc" --stdout 2>&1 >/dev/null)
+python3 -I "$tool" cases "$tc" --mustpass "$t/t6-mustpass.txt" 2>/dev/null >/dev/null
+want=$(printf 'dEQP-GLES2.functional.g.a_vertex\tPass\t-\t\ndEQP-GLES2.functional.g.d_vertex\tFail\t-\tFailed to compile shader\ndEQP-GLES2.functional.g.e_vertex\tPass\t-\t\n')
+if diff <(tail -n +5 "$tc/cases.tsv") <(echo "$want") >/dev/null; then
+  ok "cases from a garbled T6 dEQP console: only result lines of the opened case, the list's names"
+else bad "garbled T6 console: $(cat "$tc/cases.tsv")"; fi
+for n in g.b_fragyakogl-wdt: g.h_vertex g; do
+  case "$out" in *"naming dEQP-GLES2.functional.$n belongs"*) ok "garbled T6 console: a note names the unread line $n";;
+    *) bad "garbled T6 console: no note for $n: $out";; esac
+done
+case "$(sed -n 3p "$tc/cases.tsv")" in *"by tools/cts/slices.py cases --mustpass $t/t6-mustpass.txt") ok "cases --mustpass: the title names the list";;
+  *) bad "cases --mustpass title: $(sed -n 3p "$tc/cases.tsv")";; esac
+if python3 -I "$tool" cases "$tc" --stdout 2>/dev/null | grep -q 'g\.outside_list'; then
+  ok "cases without --mustpass keeps a case outside the list"; else bad "cases without --mustpass dropped outside_list"; fi
 
 x="$t/cases/x"; mkdir -p "$x"
 printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names (%s)\n' "';'-separated" > "$x/results.tsv"
