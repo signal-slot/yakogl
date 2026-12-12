@@ -93,7 +93,12 @@
 # of the console; OK3572_EXPECT=watchdog turns it round for an image that
 # must end by WDT0's reset (ok3572_hello's wdt_proof.conf). run, probe (the
 # cycle with no file staged: the load fails, "reset" is typed) and status;
-# every other verb is refused.
+# every other verb is refused. BOARD_UART=file:<path> when the farm's serial
+# server holds the bridge (a leased console): the helper only follows the
+# file, and the session agent stops the autoboot and types
+# <rundir>/typed-lines.txt through the server, then appends the console to
+# the file (docs/notes/ok3572-c-uboot-route.md, "When the farm's serial
+# server holds the bridge").
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
 # tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at ST's U-Boot
@@ -1097,7 +1102,7 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 # (console_from_file takes the new bytes every 2 s); no bridge or device is
 # opened. imx95 with BOARD_BOOT=uboot-mmc too (IMX95_HOOK). Every other
 # board: never (BOARD_UART as before).
-uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
+uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ] || [ "$BOARD" = ok3572-c ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
@@ -3266,6 +3271,9 @@ run_imx95_typed() {
 # is sent.
 OK3572_CON=$HERE/ok3572_uboot_console.py
 OK3572_BOOT_ALLOW=120
+# added in the file mode (BOARD_UART=file:<path>): the time the session agent
+# may take to type the three lines through the console's serial server
+OK3572_AGENT_TYPING=300
 OK3572_BACK=0
 ok3572_con() { python3 -I "$OK3572_CON" "$@"; }
 
@@ -3336,6 +3344,9 @@ run_ok3572_typed() {
     : "${BOARD_UART:?set BOARD_UART=host:port of the serial bridge of the console (raw TCP), or the local serial device: the typed one-shot is the route}"
     UCAP=1
     RUN_BOUND=${RUN_BOUND:-$(($(ok3572_lifetime "${IMG:-}") + 90))}; RETURN_BOUND=${RETURN_BOUND:-180}
+    # the file mode: the session agent types the lines through the console's
+    # serial server, one tool call per chunk, which takes minutes, not seconds
+    if uart_is_file; then OK3572_BOOT_ALLOW=$((OK3572_BOOT_ALLOW + OK3572_AGENT_TYPING)); fi
     cyc=$((RUN_BOUND + OK3572_BOOT_ALLOW))
     HOLD_MAX=${HOLD_MAX:-$((cyc + RETURN_BOUND + 300))}
     er=${BOARD_END_RE:-}
@@ -3355,7 +3366,7 @@ run_ok3572_typed() {
     note "$NAME: route typed source mmc $NB_MMC token $TOKEN expect ${OK3572_EXPECT:-end}"
 
     # 2. the console, then the board
-    ok3572_uart_free
+    if uart_is_file; then console_file_check; else ok3572_uart_free; fi
     take_lock
     bget kern0 'uname -r' DRY-KERNEL || die "the board's Linux does not answer"
     meta kernel_before "$kern0"
@@ -3387,6 +3398,17 @@ run_ok3572_typed() {
         while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
         echo "    go only when ext4load read $size bytes and U-Boot's md5 is $md5; else, and when the prompt or a line's answer does not come, reset"
         echo "    nothing else is typed: U-Boot's stored environment, its boot command and every partition but /userdata stay as they are"
+    elif uart_is_file; then
+        # the file mode: the helper only follows the file; the session agent
+        # types these lines (and nothing else) through the serial server
+        printf '%s\n' "$lines" > "$RD/typed-lines.txt"
+        python3 -I "$OK3572_CON" follow "$(uart_file)" "$RD/console.raw" "$RD/console.ts" 2> "$RD/typed.log" &
+        CAP=$!
+        sleep 1
+        kill -0 "$CAP" 2>/dev/null || { CAP=; die "tools/ok3572_uboot_console.py follow ended at once: $(tail -1 "$RD/typed.log" 2>/dev/null)"; }
+        meta console_capture file
+        meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py; the caller typed typed-lines.txt through the console's serial server): console.raw, console.ts; console.txt derived"
+        note "file mode: the lines to type at U-Boot's prompt are in $RD/typed-lines.txt (the last one, reset, only when a line's answer is wrong)"
     else
         # python3 itself in the background (stop_cap's SIGTERM must reach the helper)
         python3 -I "$OK3572_CON" oneshot "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" "$path" "$size" "$md5" --part "$NB_MMC" --addr "$YAKO_ADDR" \
