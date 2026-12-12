@@ -464,8 +464,16 @@ Failure classes (observed, not root-caused):
   random 345, binary_operator 153, unary_operator 110, common_functions 103,
   trig 22, geometric 16, exponential 29, selection 3, sequence 32.
 - (b) Every colour-texture case fails: filtering.2d 136, cube 112, size 80,
-  wrap 58, format 32, mipmap 78 Fail (66 new). Only a8 passes.
-- (c) `fragment_ops.interaction`: 10 new failures.
+  wrap 58, format 32, mipmap 78 Fail (66 new). Only a8 passes. Later study:
+  this class is the lane-z cause (section "Cause of the DK-only failures"
+  below) seen through the texture cases. dEQP's TextureRenderer multiplies
+  the sampled colour by `u_colorScale` in the fragment shader, and that
+  `mul` writes lane z. The texture descriptor and tiling path
+  (`src/vivante/texture.rs`) was ruled out: the descriptor/tiling question is
+  answered no. Why a8 passes does not fit the predicate yet and is open.
+- (c) `fragment_ops.interaction`: 10 new failures. It fits the same
+  predicate (a fragment `mul`/`mad` that writes the colour's z or w), so it
+  is the lane-z cause as well.
 - NotSupported: negative_api compressedtexsubimage2d 9, multisample 16,
   clip_control 8, msrtt 1.
 
@@ -938,14 +946,20 @@ source study and not confirmed on the board.
    `texture.format` 32, `texture.wrap` 15, `fbo.render.color.mix_*` 12 and
    `shaders.random.texture.fragment.*` 13: 460 new Fail against the i.MX8MP;
    only the `a8` cases pass. 30 mipmap cases are QualityWarning. The cause is
-   not found (not shown to be the same fault as issue 1). Time: the slice
+   not a texture-descriptor or tiling fault: a later study found it is the
+   cause of issue 1 (lane z, see "Cause of the DK-only failures" in section
+   6) seen through dEQP TextureRenderer's fragment `mul` by `u_colorScale`,
+   which writes lane z, so this paragraph's "not found" is superseded. The
+   descriptor and tiling path (`src/vivante/texture.rs`) was ruled out. One
+   point does not fit: `a8` textures pass. Time: the slice
    with these groups is the long one, shard 117 (125 of 125 Fail) took 413.3 s
    of the 600 s lifetime, so a slower failure path would end the shard at the
    lifetime.
 3. **Title:** `DK (GC8000): dEQP-GLES2.functional.fragment_ops.interaction.basic_shader fails, 14 cases`
    **Body:** 14 new Fail in shards 26 and 27 (slice 2). Not root-caused; the
-   `a5f1dc8e` sweep had 10 and the list sweep 14. Check whether it is issue
-   1's fault in the fragment-ops shader.
+   `a5f1dc8e` sweep had 10 and the list sweep 14. It fits issue 1's
+   predicate (a fragment `mul`/`mad` writing the colour's z or w), so it is
+   the lane-z cause in the fragment-ops shader.
 4. **Title:** `DK: MP2_RAMLOG ring does not come back after a one-shot run`
    **Body:** Not a Vivante defect. The RAM ring is lost because the warm reset
    loses DDR (`driver/samples/zephyr/ramlog/README.md` (not in the tree: removed or never committed); c465a879), so blind
