@@ -14,8 +14,17 @@ REV is resolved to a commit of the repository DIR (default `.`). OUTDIR
 must not exist or be empty; it becomes a new git repository whose branch
 main holds one root commit (no parent) of REV's tree without the excluded
 paths, checked out. Blob ids, modes (executable bits, symlinks) and paths of
-every kept file are those of REV; a submodule gitlink that is kept is
-refused. The source repository is only read: its working tree, index and
+every kept file are those of REV, but for NOTICE; a submodule gitlink that
+is kept is refused.
+
+NOTICE: the repository's NOTICE holds a pointer where its per-file
+provenance goes; the entries are made from the headers of the files
+(tools/notice.py). When the kept tree has NOTICE and tools/notice.py, the
+snapshot's NOTICE is the one REV's own tools/notice.py writes from the kept
+files (--release), and the same tool must then pass it (--released): the
+released NOTICE holds every entry. A failure of either (a malformed
+Upstream: header, a tools/notice.py without these modes) refuses the
+snapshot. The source repository is only read: its working tree, index and
 object store are not written (the filtered tree is built in OUTDIR).
 
 The exclusion list is read from REV itself (`git show
@@ -39,6 +48,7 @@ Output (stdout):
     snapshot <full hash of the new commit>
     files <number of paths in the snapshot>
     exclusions: <what was excluded, or none and why>
+    notice: <what tools/notice.py wrote into NOTICE, or none and why>
 
 Exit status:
   0  the snapshot was made
@@ -49,6 +59,7 @@ Exit status:
   6  the exclusion list is malformed (or --exclude-file cannot be read)
   7  the exclusion list is stale (a listed path is not in REV's tree)
   8  REV's tree keeps a submodule gitlink
+  9  tools/notice.py refused to write or to pass the snapshot's NOTICE
 """
 
 # The tool publishes nothing: it adds no remote to the new repository, sends
@@ -56,6 +67,7 @@ Exit status:
 # public repository and publishing it are the owner's (checklist D7).
 
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -68,10 +80,12 @@ MESSAGE = ("YakoGL: OpenGL ES 2.0 and EGL for embedded GPUs, without an "
            "operating-system GPU driver\n"
            "\n"
            "The source tree of YakoGL as one snapshot commit.\n")
-SELF_TEST_CHECKS = 39
+# The release NOTICE (tools/notice.py --release, then --released).
+NOTICE = "NOTICE"
+NOTICE_TOOL = "tools/notice.py"
 
 (EXIT_OK, EXIT_USAGE, EXIT_REV, EXIT_DIRTY, EXIT_OUTDIR, EXIT_MALFORMED,
- EXIT_STALE, EXIT_GITLINK) = 0, 2, 3, 4, 5, 6, 7, 8
+ EXIT_STALE, EXIT_GITLINK, EXIT_NOTICE) = 0, 2, 3, 4, 5, 6, 7, 8, 9
 
 # Inherited variables that would point git at another repository, index,
 # object store or config than the one each command names.
@@ -243,8 +257,29 @@ def apply_exclusions(entries, rules, where):
 
 # --- snapshot ---------------------------------------------------------------
 
+def release_notice(out, kept):
+    """Write the per-file provenance into OUTDIR's NOTICE with the kept
+    tree's own tools/notice.py and stage it; return the notice line."""
+    paths = {e[3] for e in kept}
+    missing = [p for p in (NOTICE, NOTICE_TOOL) if p not in paths]
+    if missing:
+        return "none (%s not in the snapshot's tree)" % " and ".join(missing)
+    git(out, "checkout-index", "-a", "-f")
+    said = []
+    for mode in ("--release", "--released"):
+        p = subprocess.run([sys.executable, "-I", os.path.join(out, NOTICE_TOOL), "--root", out, mode],
+                           capture_output=True, text=True, env=git_env())
+        if p.returncode != 0:
+            raise SnapshotError(EXIT_NOTICE, "%s %s refused the snapshot's %s:\n%s" % (
+                NOTICE_TOOL, mode, NOTICE, (p.stderr or p.stdout).strip()))
+        said.append(p.stdout.strip().replace("notice: ", "", 1))
+    git(out, "add", "--", NOTICE)
+    return "; ".join(said)
+
+
 def build(repo, commit, kept, outdir, ident):
-    """Make OUTDIR's repository and its one commit; return the commit id."""
+    """Make OUTDIR's repository and its one commit; return the commit id
+    and the notice line."""
     out = os.path.abspath(outdir)
     os.makedirs(out, exist_ok=True)
     git(out, "init", "-q", "--template=", "-b", "main", ".")
@@ -261,12 +296,13 @@ def build(repo, commit, kept, outdir, ident):
     info = b"".join(("%s %s\t%s\0" % (mode, oid, path)).encode(
         "utf-8", "surrogateescape") for mode, _, oid, path in kept)
     git(out, "update-index", "-z", "--index-info", data=info)
+    said = release_notice(out, kept)
     tree = git(out, "write-tree").decode().strip()
     snap = git(out, "commit-tree", tree, data=MESSAGE.encode(),
                env=git_env(ident)).decode().strip()
     git(out, "update-ref", "refs/heads/main", snap, "")
     git(out, "reset", "-q", "--hard", "main")
-    return snap
+    return snap, said
 
 
 def run(repo, rev, outdir, exclude_file, author, date):
@@ -284,7 +320,7 @@ def run(repo, rev, outdir, exclude_file, author, date):
                             "gitlink(s), not supported: %s" % ", ".join(links))
     made = not os.path.lexists(outdir)
     try:
-        snap = build(repo, commit, kept, outdir, ident)
+        snap, said = build(repo, commit, kept, outdir, ident)
     except BaseException:
         if made:
             shutil.rmtree(outdir, ignore_errors=True)
@@ -306,6 +342,7 @@ def run(repo, rev, outdir, exclude_file, author, date):
     else:
         print("exclusions: %d path(s) left out by %d rule(s) of %s"
               % (len(entries) - len(kept), len(rules), where))
+    print("notice: %s" % said)
     return EXIT_OK
 
 
@@ -313,10 +350,16 @@ def run(repo, rev, outdir, exclude_file, author, date):
 
 def self_test():
     """Snapshot a throwaway fixture repository; 0 when every check holds."""
-    failures, ran = [], [0]
+    failures, ran = [], set()
+    this = os.path.abspath(__file__)
 
     def check(desc, ok):
-        ran[0] += 1
+        # the line of every check call on the stack (refused calls check)
+        f = sys._getframe(0)
+        while f.f_back is not None and f.f_code.co_name in ("check", "refused"):
+            if os.path.abspath(f.f_back.f_code.co_filename) == this:
+                ran.add(f.f_back.f_lineno)
+            f = f.f_back
         print("%s  %s" % ("ok  " if ok else "FAIL", desc))
         if not ok:
             failures.append(desc)
@@ -513,6 +556,68 @@ def self_test():
               and not any(n.startswith("a/") for n in names)
               and "internal/notes.md" in names)
 
+        # The released NOTICE: the revision's tools/notice.py writes the
+        # entries of its headers in place of the pointer.
+        tool_src = os.path.join(os.path.dirname(os.path.dirname(this)), "notice.py")
+        spec = importlib.util.spec_from_file_location("notice_of_this_tree", tool_src)
+        notice = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(notice)
+        up = "src/shaderc/online/mali/up.rs"
+        up_text = "\n".join([
+            "// SPDX-License-Identifier: Apache-2.0 AND MIT",
+            "// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.",
+            "// Upstream: Mesa 26.2.1 src/compiler/nir/nir_up.c",
+            "// Upstream-Copyright: Copyright 2020 Up Holder (nir_up.c)",
+            "// Upstream-License: MIT", "fn f() {}", ""])
+        sh(src, "checkout", "-q", "-b", "notice", second)
+        with open(tool_src, encoding="utf-8") as f:
+            write(src, NOTICE_TOOL, f.read())
+        write(src, NOTICE, "Fixture.\n\n%s\n" % "\n".join(notice.pointer_part()))
+        write(src, up, up_text)
+        # the files tools/notice.py's HAND_WRITTEN names are tracked files
+        for rel in notice.HAND_WRITTEN:
+            write(src, rel, "// SPDX-License-Identifier: Apache-2.0\nfn g() {}\n")
+        sh(src, "add", "-A")
+        sh(src, "commit", "-q", "-m", "notice")
+        with_notice = sh(src, "rev-parse", "HEAD").decode().strip()
+        write(src, up, up_text.replace("// Upstream-License: MIT\n", ""))
+        sh(src, "commit", "-q", "-am", "malformed")
+        sh(src, "checkout", "-q", "main")
+        out6 = os.path.join(tmp, "out6")
+        code, stdout, stderr = tool(*ident, with_notice, out6)
+        check("a snapshot of a tree with tools/notice.py exits 0 and says "
+              "what it wrote (%d%s)" % (code, ": " + stderr.strip() if code else ""),
+              code == 0 and "notice: 1 entries written into NOTICE; NOTICE holds the "
+              "entries the headers make (1 entries)" in stdout.splitlines())
+        released = git(out6, "show", "HEAD:" + NOTICE).decode() if code == 0 else ""
+        check("the snapshot's NOTICE holds the per-file part with the entry "
+              "of the header, in place of the pointer",
+              notice.BEGIN in released and notice.END in released
+              and "   %s (Apache-2.0 AND MIT)" % up in released
+              and "Copyright 2020 Up Holder (nir_up.c)" in released
+              and "tools/notice.py --list" not in released
+              and released.startswith("Fixture.\n"))
+        check("the source's NOTICE at that revision holds the pointer",
+              "tools/notice.py --list" in git(src, "show", with_notice + ":" + NOTICE).decode())
+        check("every other path of the snapshot is the source's (paths, "
+              "modes, blob ids)",
+              code == 0
+              and [e for e in lstree(out6, "HEAD") if e and not e.endswith(b"\t" + NOTICE.encode())]
+              == [e for e in lstree(src, with_notice) if e and not is_excluded(e.decode().split("\t", 1)[1])
+                  and not e.endswith(b"\t" + NOTICE.encode())])
+        p = subprocess.run([sys.executable, "-I", os.path.join(out6, NOTICE_TOOL), "--root", out6,
+                            "--released"], capture_output=True, env=git_env())
+        check("the snapshot's own tools/notice.py --released passes its NOTICE",
+              p.returncode == 0)
+        check("the snapshot's working tree holds the committed NOTICE",
+              code == 0 and git(out6, "status", "--porcelain").strip() == b"")
+        out7 = os.path.join(tmp, "out7")
+        code, _, stderr = tool(*ident, "notice", out7)
+        check("a header with a malformed Upstream block is refused (exit %d, "
+              "got %d), the file named, no outdir left" % (EXIT_NOTICE, code),
+              code == EXIT_NOTICE and up + ": 0 Upstream-License: lines" in stderr
+              and not os.path.lexists(out7))
+
         def refused(desc, want, args, outdir):
             code, _, stderr = tool(*ident, *args, outdir)
             check("%s is refused (exit %d, got %d)" % (desc, want, code),
@@ -552,9 +657,15 @@ def self_test():
                 os.path.join(tmp, "r5"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    if ran[0] != SELF_TEST_CHECKS:
-        failures.append("ran %d checks, the script pins %d"
-                        % (ran[0], SELF_TEST_CHECKS))
+    # every line that calls a check ran, and no check ran from a line the
+    # scan does not see (no count is kept by hand)
+    with open(this, encoding="utf-8") as f:
+        sites = {n for n, ln in enumerate(f, 1)
+                 if re.match(r"\s*(?:check|refused)\(", ln)}
+    if sites != ran or not ran:
+        failures.append("check lines that did not run %s; checks from lines "
+                        "the scan does not see %s"
+                        % (sorted(sites - ran), sorted(ran - sites)))
         print("FAIL  " + failures[-1])
     print("%d check(s) failed" % len(failures) if failures else "self-test passed")
     return 1 if failures else 0
