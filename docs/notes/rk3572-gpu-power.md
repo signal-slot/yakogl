@@ -86,14 +86,32 @@ set; repair bit 15 clear; ungate cleared. The CRU gates stay open.
 | Clock | the CRU: `CLKSEL_CON(158)` mux, divider and a PVTPLL select bit, set by our code | the BL31 over SCMI (clock 462); the CRU mux has no PVTPLL input and is not written |
 | Supply | RK806 on SPI, `vdd_gpu_s0` enabled by our code when off | RK806 on I2C, `vdd_gpu_s0` always on (pre-study 1.2); not touched |
 
+## The board half
+
+`board::ok3572_c_gpu` (`driver/rust/src/board/ok3572_c_gpu.rs`) runs the
+sequence as the Mali bring-up's power step (`Rk3572Power`, the
+`nanopc_t6_fw::Power` the NanoPC-T6 and the Verdin iMX95 have theirs of):
+`power_up` calls `pd_gpu_on`, `gpu_gates_open` and `gpu_clock_on` in
+`gpu_up`'s order and keeps the record step by step, so a refusal still says
+what was found before it; a hook is called before each step. The C side is
+`driver/zephyr/lib/board/ok3572_c/`: `ok3572_c_gpu.c` maps the blocks (the
+CRU, the PMU, SYS_GRF, the QoS page, the SCMI channel's page, the GPU's
+2 MiB), is the SMC conduit and prints the lines; `ok3572_c_mali.c` is the
+Mali OSAL's board half (`yd_rk3572_osal_up`). The GPU's interrupts (SPI 334
+"GPU", 332 "MMU", 333 "JOB", RK `rk3572.dtsi:5450-5453`) are named in
+`yakogl_drivers.h` and not connected: the OSAL polls.
+
 ## Unknowns the board reads
 
-Nothing of this has run on the board. The first board run (pre-study B3)
-reads, under Linux read-only first and then under our image:
+Nothing of this has run on the board. The first GPU run is the probe
+`tools/probes/ok3572_c/ok3572_gpu` (pre-study B3 and B4); its README lists
+the lines and what each unexpected one means. It reads:
 
 - The rate CLOCK_RATE_GET returns for 300 MHz. It goes into
   `MEASURED_RATE_HZ`; until then any rate above 0 and not above 1050 MHz
-  is accepted and recorded.
+  is accepted and recorded. Every image with the GPU prints it as
+  `ok3572_c: gpu: MEASURE soc::rk3572::MEASURED_RATE_HZ = Some(<hz>)`; the
+  probe also prints the rate the BL31 holds before anything is set.
 - What the BL31 does for clock 462: whether it moves the GPU onto its
   PVTPLL (`gpu_pvtpll` and GPU_GRF words), whether its enable is the CRU
   gate `CLKGATE_CON(84)` bit 3, and what it writes in `CLKSEL_CON(202)` and
