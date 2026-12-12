@@ -298,6 +298,25 @@ mod tests {
     }
 
     #[test]
+    fn plan_for_the_x2_nanokvm_1080p() {
+        // The X2's sink since 2026-11-06 is a NanoKVM at 1920x1080 (CEA VIC
+        // 16, 148.5 MHz). 742.5 MHz has no integer P/M/S at 24 MHz; the
+        // nearest is the PHY's own reset setting, P 1 M 62 S 2: 744 MHz,
+        // 148.8 MHz, +2020 ppm, inside HDMI's 0.5 %.
+        let p = plan(148_500_000, 5000).unwrap();
+        assert_eq!((p.p, p.m, p.s), (1, 62, 2));
+        assert_eq!(p.tmds_hz, 148_800_000);
+        assert_eq!(p.err_ppm, 2020);
+        assert_eq!(p.vco_hz(), 1_488_000_000);
+        assert_eq!((p.fld_div, p.fld_code), (2, 165));
+        assert_eq!(
+            (get(f::PMS_P, u32::from(RESET[0])).max(1), u32::from(RESET[1]), get(f::PMS_S, u32::from(RESET[2])) + 1),
+            (p.p, p.m, p.s),
+            "the reset values"
+        );
+    }
+
+    #[test]
     fn program_holds_the_global_reset_around_the_pll_writes() {
         let m = HdmiModel::phy_only();
         let e = TestEnv::default();

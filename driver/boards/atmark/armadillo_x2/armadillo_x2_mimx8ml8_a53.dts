@@ -98,11 +98,18 @@
 		};
 
 		/*
-		 * The same chain from cold. The monitor on CON8 is 1920x1200 at
-		 * 60 Hz, reduced blanking (VESA CVT 1.2, 154 MHz, +H -V); the
-		 * PHY's integer PLL makes 154.286 MHz of it (60.06 Hz). The
-		 * properties the RM leaves open (htx-pipe-clk-sel, dw-phy-conf0,
-		 * ...) are left out until the Linux register dump states them.
+		 * The same chain from cold (the U-Boot `go` start). Since
+		 * 2026-11-06 CON8 goes to a NanoKVM, a 1920x1080 sink, so the
+		 * mode is CEA-861 1920x1080 at 60 Hz (VIC 16, 148.5 MHz, +H +V).
+		 * The PHY's integer PLL has no exact 742.5 MHz; its nearest is
+		 * its own reset setting, P 1 M 62 S 2 = 148.8 MHz (+2020 ppm,
+		 * 60.12 Hz), the rate the RM's analog reset values are made for.
+		 * The 1920x1200 monitor's mode, kept should it come back: 154 MHz,
+		 * H 1920 48 32 80 +, V 1200 3 6 26 - (VESA CVT 1.2 reduced
+		 * blanking). The properties the RM leaves open (htx-pipe-clk-sel,
+		 * dw-phy-conf0, ...) are left out until the Linux register dump
+		 * states them (driver/docs/x2-hdmi-cold.md). The adopt node
+		 * above keeps its 1920x1200 buffer: a kexec start is unchanged.
 		 */
 		hdmi: display@32fd8000 {
 			compatible = "yakogl,imx8mp-hdmi";
@@ -114,17 +121,17 @@
 			      <0x303a0000 DT_SIZE_K(64)>,
 			      <0x30380000 DT_SIZE_K(64)>;
 			reg-names = "hdmi", "lcdif", "phy", "blk", "pvi", "gpc", "ccm";
-			clock-frequency = <154000000>;
+			clock-frequency = <148500000>;
 			hactive = <1920>;
-			hfront-porch = <48>;
-			hsync-len = <32>;
-			hback-porch = <80>;
-			vactive = <1200>;
-			vfront-porch = <3>;
-			vsync-len = <6>;
-			vback-porch = <26>;
+			hfront-porch = <88>;
+			hsync-len = <44>;
+			hback-porch = <148>;
+			vactive = <1080>;
+			vfront-porch = <4>;
+			vsync-len = <5>;
+			vback-porch = <36>;
 			hsync-active = <1>;
-			vsync-active = <0>;
+			vsync-active = <1>;
 			de-active = <1>;
 			force-cold;
 			power-cycle;
