@@ -109,16 +109,17 @@ fn run(cmd: &mut Command, what: &str) -> Result<Result<std::process::Output, Str
 
 /// tools/v3d/glsl2v3d.py's translation (glsl2vivante.translate_es100_gl) of
 /// one ES 1.00 source, stage "vs" or "fs".
-const TRANSLATE: &str = "import sys\n\
-sys.path.insert(0, sys.argv[1])\n\
+const TRANSLATE: &str = "import os, sys\n\
+sys.path.insert(0, os.path.dirname(sys.argv[1]))\n\
 import glsl2vivante as gv\n\
 sys.stdout.write(gv.translate_es100_gl(sys.stdin.read(), sys.argv[2]))\n";
 
 fn translate(src: &str, stage: &str) -> Result<Result<String, String>, Gap> {
     use std::io::Write;
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/vivante");
+    // the module itself (it imports es100.py beside it), not its directory
+    let module = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/vivante/glsl2vivante.py");
     let mut child = match Command::new("python3")
-        .args(["-I", "-c", TRANSLATE, dir, stage])
+        .args(["-I", "-c", TRANSLATE, module, stage])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
