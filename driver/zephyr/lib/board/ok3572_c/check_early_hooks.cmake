@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Run after zephyr.elf links (lib/board/CMakeLists.txt, every ok3572_c
+# image): WDT0 must be armed by the board glue's z_arm64_el1_plat_init, not
+# Zephyr's weak default, and that function runs with the MMU off, where
+# every access is to Device memory: it must call no other function (no
+# memset or memcpy, whose dc zva or unaligned accesses fault there) and
+# branch through no register (ok3572_c.c, "Order"). The image must carry
+# the marker line once.
+#   cmake -DNM=<nm> -DOBJDUMP=<objdump> -DELF=<zephyr.elf> -P check_early_hooks.cmake
+execute_process(COMMAND "${NM}" "${ELF}" OUTPUT_VARIABLE syms RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "ok3572_c: ${NM} ${ELF} failed (${rc})")
+endif()
+# Strong ("T"): a weak definition that won would read "W".
+if(NOT syms MATCHES "(^|\n)[0-9a-f]+ T z_arm64_el1_plat_init\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF} has no strong z_arm64_el1_plat_init: WDT0 is not armed at boot")
+endif()
+
+set(fn z_arm64_el1_plat_init)
+execute_process(COMMAND "${OBJDUMP}" -d --no-show-raw-insn "--disassemble=${fn}" "${ELF}"
+                OUTPUT_VARIABLE d RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "ok3572_c: ${OBJDUMP} --disassemble=${fn} ${ELF} failed (${rc})")
+endif()
+if(NOT d MATCHES "\n[0-9a-f]+ <${fn}>:\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF} has no function ${fn} to disassemble")
+endif()
+string(REGEX MATCHALL " +[0-9a-f]+:\t[^\n]*\n" lines "${d}")
+string(JOIN "" d ${lines})
+# A call (bl, blr and their pointer-authentication forms), a jump through a
+# register (br and its forms), or a direct branch to a label outside the
+# function (a tail call).
+string(REGEX MATCH "[^\n]*\t(bl|blr|br)(aa|ab|aaz|abz)?\t[^\n]*" call "${d}")
+if(call)
+  message(FATAL_ERROR "ok3572_c: ${ELF}: ${fn}, run with the MMU off, calls or jumps out:\n${call}")
+endif()
+string(REGEX MATCHALL "\t(b|b\\.[a-z]+|cbn?z|tbn?z)\t[^\n]*<[^>]+>\n" branches "${d}")
+foreach(b ${branches})
+  string(REGEX MATCH "<([^>+]+)(\\+0x[0-9a-f]+)?>" m "${b}")
+  if(NOT CMAKE_MATCH_1 STREQUAL fn)
+    message(FATAL_ERROR "ok3572_c: ${ELF}: ${fn}, run with the MMU off, branches out of itself:${b}")
+  endif()
+endforeach()
+list(LENGTH lines n)
+
+# The marker the glue prints at boot (ok3572_c.c, s_marker): a runner reads
+# it from the image before it starts one, and from the console after.
+file(STRINGS "${ELF}" marker REGEX "^yakogl-wdt: ok3572_c WDT0 armed at boot; top [0-9]+; ")
+list(LENGTH marker m)
+if(NOT m EQUAL 1)
+  message(FATAL_ERROR "ok3572_c: ${ELF} has ${m} WDT0 marker line(s), not 1")
+endif()
+# file(STRINGS) escapes the line's semicolons to keep it one list element.
+string(REPLACE "\\;" ";" shown "${marker}")
+message(STATUS "ok3572_c: z_arm64_el1_plat_init is the board glue's and calls nothing "
+  "(${n} instructions, run with the MMU off); marker: ${shown}")
