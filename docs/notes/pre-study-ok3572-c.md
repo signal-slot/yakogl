@@ -22,7 +22,7 @@ No board address, port, UART path or credential is written here; they are the fa
 
 1. The GPU is a **Mali-G310** (Valhall, arch 10.12, one shader core, `core_mask` 0x1), the product line of the NanoPC-T6 comparison and the i.MX 95, not a G610. [observe][sources]
 2. The kernel driver is **Rockchip's mali_kbase CSF** through `/dev/mali0`, not panthor. The `/dev/dri/renderD128` node belongs to the `rockchip` display driver. [observe][gltest]
-3. The firmware is **CSF** (command stream frontend, Arm's `arch10.12` firmware), not job manager. [observe][sources]
+3. The firmware is **CSF** (command stream frontend, Arm's `arch10.12` firmware), not JM (job manager). [observe][sources]
 4. **gpu-mali does not get past device open** on this kernel: its OSAL refuses the driver name `rockchip`, and pointed at `/dev/mali0` the first `DRM_IOCTL_VERSION` fails. No frame was drawn. [gltest]
 5. The compiler, frame builder and Mali model of `src/mali/` and `src/shaderc/online/mali/` apply unchanged to a G310 (`mali-g310-vs-g610.md`); what is missing is the kernel-facing back end (kbase OSAL or panthor on this SoC) and the RK3572 SoC module (clocks, reset, power domain). [repo][sources]
 6. The boot chain is Rockchip's closed idbloader, then a FIT with ATF BL31, OP-TEE and a U-Boot 2017.09 derivative, then a boot FIT with the kernel. kexec is unavailable. [observe]
@@ -58,7 +58,7 @@ On this board the GPU is driven by Rockchip's **mali_kbase** (CSF flavour) and a
 | MMIO base | `0x2d000000`, 2 MiB window (`0x200000`) |
 | IRQs | SPI 334 (GPU), 332 (MMU), 333 (JOB) |
 | Clocks | through SCMI (`CLK_GPU`); the BSP node also names `COREGROUP` and `STACKS` clocks |
-| Power domain | id 1 (`RK3572_PD_GPU` in the BSP) |
+| Power domain (`power-domains` property) | id 1 (`RK3572_PD_GPU` in the BSP) |
 | Regulator | `vdd_gpu_s0` |
 | OPPs | 300 to 1050 MHz |
 | Power state at idle | `gpu off-0`; it turns on when a context opens |
