@@ -12,13 +12,14 @@
 #   tools/cts/t6-deqp-images.sh    nanopc_t6  (NanoPC-T6, Mali-G610)
 #   tools/cts/imx95-deqp-images.sh verdin_imx95/mimx9596/a55  (Verdin iMX95,
 #                                  Mali-G310)
+#   tools/cts/ok3572-deqp-images.sh ok3572_c  (Forlinx OK3572-C, Mali-G310)
 # The AM62P has its own builder (am62p-deqp-images.sh): its filter files may
 # have rows without a label, and it reports on stdout (build.out).
 #
 #   tools/cts/deqp-tree-images.sh <board> [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #
-# <board>    rpi_4b, rpi_5, nanopc_t6 or verdin_imx95/mimx9596/a55, the Zephyr
-#            board (the arms below)
+# <board>    rpi_4b, rpi_5, nanopc_t6, verdin_imx95/mimx9596/a55 or ok3572_c,
+#            the Zephyr board (the arms below)
 # <table>    tools/cts/pi4-full-tree.txt's form: each CONFIG_DEQP_CASE line is
 #            preceded by "# image <LABEL>: ..."; a marker saying
 #            "(with texture-2048.conf)" adds -DEXTRA_CONF_FILE=texture-2048.conf.
@@ -106,7 +107,12 @@
 # driver/src/fw/mali_csffw_blob.h in this checkout (made from the board's CSF
 # firmware by driver/tools/mkmalifw.sh, never committed; the G310's is the
 # G610's file, tools/cts/deps.toml MALI_CSFFW), and build with
-# -DYAKOGL_WERROR=ON, as the gate's Mali rows do. The Pi 5 (rpi_5) builds
+# -DYAKOGL_WERROR=ON, as the gate's Mali rows do. The OK3572-C (ok3572_c)
+# is a Mali board whose image build makes that header itself, in the image's
+# build directory, from the file MALI_CSFFW names or the dependency layout's
+# (driver/zephyr/lib/board/CMakeLists.txt): nothing is asked of the checkout,
+# and an image without a firmware fails with cmake's message in its log.
+# The Pi 5 (rpi_5) builds
 # with -DYAKOGL_WERROR=ON too: its V3D 7.1 branch of the deqp sample is new
 # and held to -Werror from the start (docs/notes/rpi5-deqp-glmark2.md, 3.2).
 #
@@ -114,8 +120,8 @@
 # zephyr.bin and writes the .built line, nothing else. The boot route is the
 # run script's (tools/board.sh <board> tree): a kexec out of Armbian on the
 # NanoPC-T6, U-Boot's `go` at the image's load address on the Verdin iMX95
-# (0xd0000000, zephyr,sram of the board's devicetree). Nothing here depends
-# on either.
+# (0xd0000000, zephyr,sram of the board's devicetree) and on the OK3572-C
+# (0x60000000). Nothing here depends on any of them.
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
@@ -123,13 +129,15 @@ ZBOARD=${1:-}
 # Per board: NAME prefixes every message; BOARD_ARGS go to every image's
 # cmake; BUILD_DEF is the define in build.ninja that carries the build string
 # the image prints (the .built line's build= field); MALI_FW=1: every image
-# embeds the Mali's CSF firmware header.
+# embeds the Mali's CSF firmware header from the checkout
+# (driver/src/fw/mali_csffw_blob.h), which must be there before the first.
 case "$ZBOARD" in
 rpi_4b) NAME=pi4-deqp-images BOARD_ARGS=() BUILD_DEF=V3D_BUILD MALI_FW=0 ;;
 rpi_5) NAME=pi5-deqp-images BOARD_ARGS=(-DYAKOGL_WERROR=ON) BUILD_DEF=V3D_BUILD MALI_FW=0 ;;
 nanopc_t6) NAME=t6-deqp-images BOARD_ARGS=(-DYAKOGL_WERROR=ON) BUILD_DEF=T6_DEQP_BUILD MALI_FW=1 ;;
 verdin_imx95/mimx9596/a55) NAME=imx95-deqp-images BOARD_ARGS=(-DYAKOGL_WERROR=ON) BUILD_DEF=VI95_DEQP_BUILD MALI_FW=1 ;;
-*) echo "deqp-tree-images: the board must be rpi_4b, rpi_5, nanopc_t6 or verdin_imx95/mimx9596/a55, not '$ZBOARD'" >&2; exit 2 ;;
+ok3572_c) NAME=ok3572-deqp-images BOARD_ARGS=(-DYAKOGL_WERROR=ON) BUILD_DEF=OK3572_DEQP_BUILD MALI_FW=0 ;;
+*) echo "deqp-tree-images: the board must be rpi_4b, rpi_5, nanopc_t6, verdin_imx95/mimx9596/a55 or ok3572_c, not '$ZBOARD'" >&2; exit 2 ;;
 esac
 shift
 die() { echo "$NAME: $*" >&2; exit 2; }
