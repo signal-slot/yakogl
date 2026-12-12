@@ -60,7 +60,7 @@ After step 2 (a row runs its binaries concurrently, `cargo_test` in
 
 The binaries' own run-time inputs are part of the cache key, not only
 their bytes. Since step 4 that part of the key is the files the tests
-open while they run (`TEST_TREE_PATHS` in `tools/check.sh`), measured: the
+open while they run (`TEST_TREE_PATHS` in `tools/gate/tests.sh`), measured: the
 580 binaries of every test row run under strace opened, inside the
 checkout, only `tools/shaders`, `tests/fixtures`, `tests/reference`, a few
 files under `tools/cts`, `tools/testdata` and `driver/`, the C sources
@@ -224,7 +224,7 @@ every row. Under `tools/`, the last claim of `tools/check.rows` takes every
 path the claims before it leave (scope `tools`), so a new tool reaches the
 tools rows, and a recorded row of another scope that reads it through the
 reads record below. Documents keep one rule in `path_scopes` of
-`tools/check.sh`: they reach every `tools` row (issue #25243), for the rows the reads record
+`tools/gate/scope.sh`: they reach every `tools` row (issue #25243), for the rows the reads record
 below does not answer for. On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit
@@ -307,7 +307,7 @@ TEST_TREE_PATHS`) scans the test code for string literals that name a file
 of the tree. It fails when one is not under `TEST_TREE_PATHS`: the test
 cache would not see a change of that file (section 3.2). It is a file scan
 of a few seconds, with no build (`tools/check_tree_key_scan.py`). It reads
-the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/check.sh` (`src`,
+the `.rs` files under `TREE_KEY_SCAN_DIRS` in `tools/gate/scope.sh` (`src`,
 `tests`, `tools/yakogl-tools/src`, `tools/precompile/src`, `driver/rust/src`
 and the samples' `check/src`). A change of one of them, or of the scan,
 reaches the row (scope `treekey`); the map and the scan read the same list.
@@ -435,6 +435,22 @@ nothing. To the scopes a part is every row (its claim in
 definitions cannot be compared. The readers of check.sh's text
 (`tools/check_selftests.py`, `tools/check_scope_readers.py`, the
 self-tests that take a function out of it) read the parts with it.
+
+The parts, in the order check.sh loads them. Before its arguments:
+`scope.sh` (a path's scopes). After them: `run_dirs.sh` (the run's
+directories, the pruning of a row's builds; it loads `lib.sh` and
+`cargo.sh`), `log.sh` (the log's entries, `gap`, a self-test's row),
+`change.sh` (what `--changed` and `--local` reach), `select.sh` (which
+rows of the plan run), `times.sh` (the rows' times, the watch of a row
+that stopped), `pool.sh` (`--jobs`, the jobserver, the compilers' memory),
+`declare.sh` (`uses`, `rowkey`, `needs`, `weight`, the lanes), `step.sh`
+(`step`, the row and its end), `defs.sh` (the rows' definitions),
+`keys.sh` (the input keys), `tests.sh` (`cargo_test`, the test cache, the
+tree key), `order.sh` (the runs in another order), `summary.sh` (the end
+of the gate), `modes.sh` (the modes that run one piece and exit). Among
+the rows, the functions the declared rows name: `mali.sh`, `artefact.sh`
+(the release archives' rows), `declared.sh` (`declared_rows`), `zephyr.sh`
+(the images).
 
 It verifies the same as running every row because a row's verdict depends
 on its definition and on the files it reads, and the diff changed neither
@@ -1167,7 +1183,7 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
 
 - `gate.yml` sets `CARGO_INCREMENTAL=0` for every job: the second table.
 - A self-test the map does not know (`tools/<tool>_selftest.sh`) reaches
-  the tools rows, not every row (`path_scopes` in `tools/check.sh`). The
+  the tools rows, not every row (`path_scopes` in `tools/gate/scope.sh`). The
   gate already gives such a file a row of its own under its path's scope
   (the loop over `tools/check_selftests.py`), and `tools/check_scope_selftest.sh`
   requires of every row that names a self-test that the self-test's path

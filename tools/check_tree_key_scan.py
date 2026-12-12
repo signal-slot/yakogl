@@ -87,7 +87,7 @@ def main():
     args = ap.parse_args()
     found = list(outside(args.keyed + KEYED_OUTSIDE_GIT, scanned_files(args.scan)))
     if found:
-        print("a test names a path outside the tree key (TEST_TREE_PATHS in tools/check.sh):")
+        print("a test names a path outside the tree key (TEST_TREE_PATHS in tools/gate/tests.sh):")
         for line in found:
             print("    " + line)
     return 1 if found else 0

@@ -415,9 +415,10 @@ N9 for N8.
   changes.
 - `src/lib.rs`, `Cargo.toml`, `capi/`: **no change** with option (a).
   (Option (b) would have needed src/lib.rs and capi/src/lib.rs.)
-- `tools/check.sh` (plan #387 holds it): `TARGET_CONFIGS`
-  (tools/check.sh:4109-4114) still has no gpu-v3d71 row, so no gate row
-  compiles the product 7.1 library, although it now records through
+- the gate (plan #387 holds it): the rows of the library on the images'
+  target (`clippy  osal-zephyr,... (aarch64-unknown-none, no host-test)`,
+  one in each GPU's `src/<gpu>/check.rows`) still have no gpu-v3d71 row,
+  so no gate row compiles the product 7.1 library, although it now records through
   table71. This is the row text to add:
 
   ```
