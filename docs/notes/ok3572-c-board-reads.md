@@ -257,6 +257,16 @@ Over ssh:
   So the console is a root shell without a login prompt, as the resource's
   description says; nobody logged in, and nothing was typed but the one
   carriage return.
+- **The image has a getty and a login program.** `B: command -v`: busybox
+  at `/usr/bin/busybox` (applets `getty`, `login`, `sulogin`), `getty` at
+  `/usr/sbin/getty` and `login` at `/usr/bin/login`. So a login prompt
+  can be shown on the console by starting `getty -L 1500000 ttyFIQ0 vt100`
+  once by hand (no unit, no file edited). **That was not done and no
+  `login:` was seen:** in the session that tried it the console adapter did
+  not accept a connection (the lease's TCP connect to the adapter timed
+  out on every try over several minutes, the board itself answered over
+  ssh, up 2 h 21 min, no reboot). The prompt at 1500000 baud is still
+  open and needs a session in which the adapter answers.
 
 ## B1: U-Boot's prompt
 
