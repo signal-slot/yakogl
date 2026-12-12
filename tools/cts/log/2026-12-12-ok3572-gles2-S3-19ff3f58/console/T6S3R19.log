@@ -1,0 +1,1393 @@
+## Starting application at 0x60000000 ...
+OK3572:A1 EL1, MMU off: arming WDT0
+OK3572:A2 WDT0 refusal 00000000 CR 00000009
+OK3572:B console up (uart0 through the ns16550 driver)
+yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 600; load 0x60000000
+ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffee, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 600 s of uptime
+board: watchdog armed
+ok3572_c: console copied to the ramoops console zone 0x80000@0x40140000 (Linux's /sys/fs/pstore/console-ramoops-0 after the reset)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+ok3572_deqp: build 19ff3f589
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.scalar_conversion.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x0002000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+ok3572_c: gpu: gates open: opened 0x0000
+ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+ok3572_c: gpu: power on: PASS
+osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 52 us
+mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.0'..
+mali shaderc table 'IR values': high-water 95 of 4608
+mali shaderc table 'locals': high-water 11 of 512
+mali shaderc table 'NIR instructions': high-water 25 of 1536
+mali shaderc table 'IR values': high-water 120 of 4608
+mali shaderc table 'locals': high-water 16 of 512
+mali shaderc table 'fragment pair nodes': high-water 15 of 255
+mali arena 'desc': high-water 1072 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.1'..
+mali shaderc table 'NIR instructions': high-water 31 of 1536
+mali shaderc table 'FAU words': high-water 12 of 128
+mali shaderc table 'IR values': high-water 197 of 4608
+mali shaderc table 'locals': high-water 25 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1137: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.1
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.10'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=557: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.10
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.12'..
+mali shaderc table 'uniform rows': high-water 2 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.13'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1069: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.13
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.15'..
+mali shaderc table 'NIR instructions': high-water 33 of 1536
+mali shaderc table 'NIR instructions': high-water 42 of 1536
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.18'..
+mali shaderc table 'NIR instructions': high-water 45 of 1536
+mali shaderc table 'BIR instructions': high-water 74 of 1536
+mali shaderc table 'BIR values': high-water 36 of 1536
+mali shaderc table 'FAU words': high-water 17 of 128
+mali shaderc table 'immediates': high-water 7 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.19'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=511: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.19
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.2'..
+mali shaderc table 'IR values': high-water 201 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.24'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1409: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a cons
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.24
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.25'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=766: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the location
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.25
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.26'..
+mali shaderc table 'NIR instructions': high-water 54 of 1536
+mali shaderc table 'BIR instructions': high-water 79 of 1536
+mali shaderc table 'BIR values': high-water 43 of 1536
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1081: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.26
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.28'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.29'..
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 92 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.3'..
+mali shaderc table 'BIR instructions': high-water 109 of 1536
+mali shaderc table 'BIR values': high-water 52 of 1536
+mali shaderc table 'immediates': high-water 8 of 64
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=706: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.3
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.30'..
+mali arena 'data': high-water 140 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.31'..
+mali shaderc table 'NIR instructions': high-water 59 of 1536
+mali shaderc table 'FAU words': high-water 21 of 128
+mali shaderc table 'immediates': high-water 10 of 64
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=649: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.31
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.34'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=802: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.34
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.35'..
+yakogl-wdt: ok3572_c first feed at 1000 ms
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.36'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a c
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.36
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.38'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=844: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.38
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.4'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=915: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.4
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.40'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=757: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.40
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.45'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=864: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.45
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.47'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.47
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.48'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=370: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.48
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.5'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=948: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.51'..
+mali arena 'desc': high-water 1200 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.58'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=579: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.58
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.59'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=417: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.59
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.6'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1024: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.6
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.61'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=449: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.61
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.62'..
+mali shaderc table 'fragment pair nodes': high-water 18 of 255
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=893: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.62
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.63'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=527: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.63
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.68'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=901: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.68
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.70'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1217: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.70
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.73'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1041: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.73
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.74'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=544: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.74
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.77'..
+mali shaderc table 'locals': high-water 28 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.81'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1079: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.81
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.83'..
+mali arena 'data': high-water 156 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.85'..
+mali shaderc table 'fragment pair nodes': high-water 20 of 255
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=613: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.85
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.9'..
+mali shaderc table 'fragment pair nodes': high-water 28 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.90'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=986: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.90
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.98'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=929: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.98
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.combined.99
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.0'..
+mali arena 'desc': high-water 1264 of 1048576 bytes
+mali arena 'data': high-water 172 of 262144 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.1'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1137: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.1
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.10'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=557: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.10
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.13'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1069: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.13
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.14'..
+mali shaderc table 'BIR instructions': high-water 129 of 1536
+mali shaderc table 'BIR values': high-water 63 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.15'..
+mali shaderc table 'BIR instructions': high-water 183 of 1536
+mali shaderc table 'BIR values': high-water 87 of 1536
+mali shaderc table 'FAU words': high-water 23 of 128
+mali shaderc table 'immediates': high-water 15 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.19'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=511: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.19
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.2'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.24'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1409: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a cons
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.24
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.26'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1081: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.26
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.28'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.3'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=706: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.3
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.31'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=649: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.31
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.34'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=802: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.34
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.37'..
+mali shaderc table 'NIR instructions': high-water 68 of 1536
+mali shaderc table 'BIR instructions': high-water 219 of 1536
+mali shaderc table 'BIR values': high-water 105 of 1536
+mali shaderc table 'FAU words': high-water 26 of 128
+mali shaderc table 'immediates': high-water 18 of 64
+mali arena 'data': high-water 204 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.4'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=915: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.4
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.40'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=757: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.40
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.45'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=864: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.45
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.47'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.47
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.48'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=370: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.48
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.5'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=948: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.58'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=579: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.58
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.59'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=417: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.59
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.6'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.61'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=449: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.61
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.62'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=893: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.62
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.63'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=527: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.63
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.68'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=901: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.68
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.70'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1217: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.70
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.73'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1041: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.73
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.74'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=544: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.74
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.81'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1079: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unif
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.81
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.85'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=613: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.85
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.90'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=986: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.90
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.98'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=929: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.98
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.fragment.99
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.0'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.1'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.10'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.13'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.13
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.15'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.17'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=376: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.17
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.2'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.24'..
+mali shaderc table 'IR values': high-water 232 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.26'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.28'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.34'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.4'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=959: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.4
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.45'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.5'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.6'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=709: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.6
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.61'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=470: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the location
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.61
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.63'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=537: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the location
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.63
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.68'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.68
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.69'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=303: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the location
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.69
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.73'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.73
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.74'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=571: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.74
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.85'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=497: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant,
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.85
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.97'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=302: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the location
+deqp: Fail dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.97
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.scalar_conversion.vertex.99
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        230/300 (76.7%)
+  Failed:        70/300 (23.3%)
+  Not supported: 0/300 (0.0%)
+  Warnings:      0/300 (0.0%)
+  Waived:        0/300 (0.0%)
+deqp: done: 230 passed, 70 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 300 cases begun, 300 with a result, 0 without
+osal(mali): kicks 301, completed 301; pages 947 (high-water 1017) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+ok3572_c: deqp done: PSCI SYSTEM_RESET at 8707 ms (8 feeds)
