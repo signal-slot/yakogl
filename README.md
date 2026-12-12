@@ -323,7 +323,7 @@ cargo test -p yakogl-tools                              # the host tools
 
 **A red `cargo fmt --check` or a single warning is a defect, not a matter of
 taste.** `tools/check.sh` is the gate: the formatter, clippy with
-`--all-targets`, and the suite in every configuration of its CONFIGS list,
+`--all-targets`, and the suite in every feature set declared in `check.rows`,
 exiting non-zero on any of them. The CI runs it
 (`.github/workflows/gate.yml`, on every pull request and nightly on main);
 locally you run the tests you added or changed and `cargo fmt --check` on the

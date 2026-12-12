@@ -173,6 +173,16 @@ names, not every file. A change of the script is a change of its rows: it
 reaches the scopes of the script's path, and every row it declares has one
 of them (below).
 
+A block with `suite:` (in a check.rows file) names a feature set the whole
+test suite runs in: check.sh makes its `clippy  <features>` and `test
+<features>` rows (and those of yakogl-shaderc's unit tests in a set with
+the precompiled tier), with the scopes of the set's GPU and `tests`, and
+those of `also:`. The order of the blocks is the order of the rows, and
+the first block is the set of --quick:
+
+    suite: host-test,gpu-powervr,shaderc-online
+    also: local
+
 Prints one line per row, sorted by the path of the declaring file and then
 in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
@@ -181,6 +191,8 @@ not a blank to the shell's `read`, so an empty field stays a field):
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
     US <command word> US ...
 
+Before the rows, one line for each suite block:
+    suite US <file> US <features> US <scopes of `also:`>
 <branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
 branch), `for:<lane>` for a row made for the readers of a lane, and `row`
 for any other.
@@ -198,6 +210,8 @@ label or in its command, or that prints no word, a label it makes that is
 declared already, a weight that is not a count, a `for-readers:` that is
 not one lane the row writes, a second row for the readers of a lane, a
 `for-readers:` row with `scope:`, `quick:`, `gap-unless:` or `rows-from:`,
+a suite whose features are not Cargo.toml's or lack host-test or one GPU,
+a suite declared twice or in a script's header,
 and every reason --scopes refuses the claims for. In a script's
 header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
@@ -250,6 +264,8 @@ ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "qui
 # the keys only a script's header row has: their command runs the script
 # itself
 HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
+# the keys of a suite block (a feature set the whole test suite runs in)
+SUITE_KEYS = ("suite", "also")
 # a rows-from block's word in its label and command
 EACH = "{}"
 US = "\x1f"
@@ -406,7 +422,7 @@ def blocks_of(path, bad, text=None):
                 cur[last] = (ln, (value + " " + s).strip())
             continue
         key, sep, value = s.partition(":")
-        if not sep or key not in CLAIM_KEYS + ROW_KEYS or key in cur:
+        if not sep or key not in CLAIM_KEYS + ROW_KEYS + SUITE_KEYS or key in cur:
             bad.append("%s:%d: '%s' is not a key of a claim (scope, paths) or a row (%s), once each in a block"
                        % (path, n, s, ", ".join(ROW_KEYS)))
             last = None
@@ -476,7 +492,7 @@ def owners(files, bad):
     claims = {}
     for path, blocks in files.items():
         for b in blocks:
-            if "row" in b:
+            if "row" in b or "suite" in b:
                 continue
             if path in SCRIPTS:
                 bad.append("%s:%d: a script's header declares rows (a block with 'row:'), not claims"
@@ -516,6 +532,43 @@ def scopes_of(path, claims):
         d = os.path.dirname(d)
 
 
+def suites(files, bad):
+    """The feature sets of the blocks with `suite:`, in the order of the
+    files and of their blocks, as --blocks prints them."""
+    known, got, seen = None, [], {}
+    for path, blocks in files.items():
+        for b in blocks:
+            if "suite" not in b:
+                continue
+            if known is None:
+                known = cargo_features(text_of("Cargo.toml"))
+            n, value = b["suite"]
+            where = "%s:%d" % (path, n)
+            other = [k for k in b if k not in SUITE_KEYS]
+            if other or path in SCRIPTS:
+                bad.append("%s: a suite block is 'suite: <features>' and 'also: <scope>...' in a check.rows file" % where)
+                continue
+            features = value.split(",")
+            unknown = [x for x in features if not FEATURE.match(x) or x not in known]
+            if not value or unknown:
+                bad.append("%s: not a feature of Cargo.toml: %s" % (where, " ".join(unknown)))
+                continue
+            if "host-test" not in features or len(gpus(features, known)) != 1:
+                bad.append("%s: a suite's features need host-test and exactly one GPU (a gpu-* feature, "
+                           "or a feature that turns one on)" % where)
+                continue
+            if value in seen:
+                bad.append("%s: the suite of %s is declared a second time (first at %s)" % (where, value, seen[value]))
+                continue
+            seen[value] = where
+            also = b["also"][1].split() if "also" in b else []
+            if "also" in b and (not also or not all(SCOPE.fullmatch(w) for w in also)):
+                bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["also"][0]))
+                continue
+            got.append(US.join(["suite", path, value, " ".join(also)]))
+    return got
+
+
 def row_blocks(files, claims, bad, expand=False):
     """The rows of the blocks with `row:`, as --blocks prints them. A
     rows-from block's rows are made (its command run) only with expand."""
@@ -546,6 +599,9 @@ def row_blocks(files, claims, bad, expand=False):
                 continue
             n, label = b["row"]
             where = "%s:%d" % (path, n)
+            if "suite" in b or "also" in b:
+                bad.append("%s: 'suite:' or 'also:' in a row; a suite is a block of its own" % where)
+                continue
             if "paths" in b:
                 bad.append("%s: 'paths:' in a row; a row's reach is its scope" % where)
                 continue
@@ -764,7 +820,7 @@ def main():
         files, bad = read_files()
         claims = owners(files, bad)
         if mode == "--blocks":
-            got = row_blocks(files, claims, bad, expand=True)
+            got = suites(files, bad) + row_blocks(files, claims, bad, expand=True)
         else:
             # the claims alone decide a path's scopes: a refused row block
             # is the --blocks row's to report

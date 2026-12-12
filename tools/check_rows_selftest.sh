@@ -244,6 +244,34 @@ got=$(cd "$tmp/forr" && python3 -I "$tool" --blocks 2> "$tmp/err")
 row${us}t/check.rows${us}check   a reader${us}one${us}r:table${us}${us}${us}${us}${us}no${us}${us}env${us}TABLE=$(cd "$tmp/forr" && pwd -P)/build/table${us}true" ] &&
   ok "--blocks: a row made for the readers of a lane is marked for:<lane>; quick: no in a check.rows file; @tree/ is the checkout's path" ||
   { bad "a for-readers row, quick and @tree/: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
+# suite blocks: one line each, before the rows, in the order of the blocks;
+# a set that is not Cargo.toml's, lacks host-test or is declared twice is
+# refused
+mkdir -p "$tmp/suite/t" && printf '%s\n' '[features]' 'host-test = []' 'gpu-powervr = []' 'gpu-vivante = []' 'shaderc-online = []' \
+  > "$tmp/suite/Cargo.toml" && printf '%s\n' 'scope: one' '' 'suite: host-test,gpu-vivante' '' 'row: check   a row' 'run: true' '' \
+  'suite: host-test,gpu-powervr,shaderc-online' 'also: local' > "$tmp/suite/t/check.rows" &&
+  git -C "$tmp/suite" init -q && git -C "$tmp/suite" add t Cargo.toml || exit 1
+got=$(cd "$tmp/suite" && python3 -I "$tool" --blocks 2> "$tmp/err")
+[ "$got" = "suite${us}t/check.rows${us}host-test,gpu-vivante${us}
+suite${us}t/check.rows${us}host-test,gpu-powervr,shaderc-online${us}local
+row${us}t/check.rows${us}check   a row${us}one${us}${us}${us}${us}${us}${us}${us}${us}true" ] &&
+  ok "--blocks: the suite blocks first, in their order, with the scopes of also:" ||
+  { bad "suite blocks: $(tr "$us" '|' <<<"$got")"; cat "$tmp/err"; }
+suite_refused() {
+  printf '%b' "$2" > "$tmp/suite/t/check.rows"
+  if (cd "$tmp/suite" && python3 -I "$tool" --blocks > "$tmp/out" 2> "$tmp/err"); then
+    bad "$1: accepted"
+  elif grep -qF -- "$3" "$tmp/err"; then
+    ok "$1: refused"
+  else
+    bad "$1: refused for another reason"; cat "$tmp/err"
+  fi
+}
+suite_refused "a suite of an unknown feature" 'suite: host-test,gpu-none\n' "t/check.rows:1: not a feature of Cargo.toml: gpu-none"
+suite_refused "a suite without host-test" 'suite: gpu-powervr\n' "t/check.rows:1: a suite's features need host-test and exactly one GPU"
+suite_refused "a suite declared twice" 'suite: host-test,gpu-powervr\n\nsuite: host-test,gpu-powervr\n' \
+  "t/check.rows:3: the suite of host-test,gpu-powervr is declared a second time"
+suite_refused "a suite with a row's key" 'suite: host-test,gpu-powervr\nrun: true\n' "t/check.rows:1: a suite block is"
 # `kind: none`: the label is the whole `row:` line, without a kind
 mkdir -p "$tmp/nokind/t" && printf 'row: t fmt --check\nkind: none\nrun: true --check\nscope: all local\n' > "$tmp/nokind/t/check.rows" &&
   git -C "$tmp/nokind" init -q && git -C "$tmp/nokind" add t || exit 1
