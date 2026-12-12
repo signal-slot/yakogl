@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Per-shard times and counts of part 1 of the STM32MP257F-DK dEQP-GLES2 sweep at 7abb37b1, measured on the DK (README.md).
