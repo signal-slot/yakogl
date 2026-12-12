@@ -1989,10 +1989,7 @@ fn compile_stage<'s>(
              * (`FsPrecision::fp32_uniforms`), not fp16 halves the code would
              * read as fp32 words (linkage.uniform_struct) */
             let highp = |name: &str| fp32(name);
-            /* (a chain of struct members' checks reads its words as Mesa's
-             * selection does, [`nir_fs::member_chain`]) */
-            let apart = reads_member_words_apart(m, &f, false) && !nir_fs::member_chain(&f);
-            let member = if apart { Err(MaliError::FsUniform) } else { Ok(()) };
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
             f.bool_words_apart = reads_member_words_apart(m, &f, true);
             member
                 .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))
@@ -2004,10 +2001,7 @@ fn compile_stage<'s>(
              * operator suite, deqp_intval_opfs_add_int_mediump): a highp
              * shader's program; the block as the walk reads it, as above */
             let highp = |name: &str| fp32(name);
-            /* (a chain of struct members' checks reads its words as Mesa's
-             * selection does, [`nir_fs::member_chain`]) */
-            let apart = reads_member_words_apart(m, &f, false) && !nir_fs::member_chain(&f);
-            let member = if apart { Err(MaliError::FsUniform) } else { Ok(()) };
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
             member
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
