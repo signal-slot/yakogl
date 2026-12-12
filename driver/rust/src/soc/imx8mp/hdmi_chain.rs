@@ -269,7 +269,8 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     hdmi::blk_enable(m, b.blk, env, &cfg.clock_sel, &cfg.blk_extra, cfg.noc_hurry).map_err(at(BLK))?;
     done(cfg, BLK)?;
 
-    // 4: PHY PLL
+    // 4: PHY PLL, with the controller's PHY interface (mc_phyrstz) set first
+    dw::set_phy_if(m, b.hdmi, &cfg.phy_if);
     let programmed = match &cfg.phy_regs {
         Some(r) => phy::program_regs(m, b.phy, env, r),
         None => phy::program(m, b.phy, env, &pll),
@@ -279,7 +280,13 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
         let r = |o: u32| m.read32(b.blk + o as usize);
         let p = |n: u32| m.read32(b.phy + phy::reg(n) as usize) & 0xff;
         // three lines: Env::log cuts a line at LINE_MAX (160) characters
-        ylog!(env, Err, "hdmi: PHY PLL no lock, PHY_REG34 {:#04x}", phy::status(m, b.phy));
+        ylog!(
+            env,
+            Err,
+            "hdmi: PHY PLL no lock, PHY_REG34 {:#04x}, mc_phyrstz {:#04x}",
+            phy::status(m, b.phy),
+            dw::phyrstz(m, b.hdmi)
+        );
         ylog!(
             env,
             Err,
@@ -479,6 +486,20 @@ mod tests {
         let s = scanout(&m, &b).unwrap();
         assert_eq!((s.width, s.height), (1024, 768));
         assert_ne!(health(&m, &b) & PHY_PLL_LOCK, 0);
+    }
+
+    #[test]
+    fn the_phy_interface_is_set_before_the_phy_is_programmed() {
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let cfg = Config { phy_if: PhyIf { conf0: None, phyrstz: Some(1) }, ..CFG };
+        bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        let w = m.writes();
+        let rstz = w.iter().position(|x| x.0 == HDMI && x.1 == 0x4005).unwrap();
+        let first_phy = w.iter().position(|x| x.0 == PHY).unwrap();
+        assert!(rstz < first_phy, "mc_phyrstz before the PHY's PLL: {rstz} {first_phy}");
+        assert_eq!(w[rstz].2, 1);
     }
 
     #[test]
