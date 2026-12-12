@@ -5,7 +5,8 @@
  * board glue has armed WDT0 and printed the arming (ok3572_c.c). This prints
  * the build, counts OK3572_HELLO_SECONDS on the system timer (each second a
  * k_sleep: it needs the arch timer's interrupt through the GIC-400), and
- * resets the board through PSCI.
+ * resets the board through PSCI. With CONFIG_OK3572_HELLO_WDT_PROOF it
+ * stops the feeding instead and never ends: WDT0's reset is the end.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/devicetree.h>
@@ -28,6 +29,17 @@ int main(void)
 	       (unsigned long)CONFIG_SRAM_BASE_ADDRESS);
 	printk("ok3572_hello: WDT0 period %u ms, fed until %u ms of uptime\n",
 	       ok3572_c_watchdog_period_ms(), ok3572_c_watchdog_deadline_ms());
+#ifdef CONFIG_OK3572_HELLO_WDT_PROOF
+	ok3572_c_watchdog_release();
+	printk("ok3572_hello: watchdog proof: feeding released at %lld ms, no PSCI reset: WDT0 must "
+	       "reset the SoC within %u ms of its last feed\n",
+	       (long long)k_uptime_get(), ok3572_c_watchdog_period_ms());
+	for (int i = 1;; i++) {
+		k_sleep(K_SECONDS(1));
+		printk("ok3572_hello: watchdog proof: %d s without a feed (uptime %lld ms)\n", i,
+		       (long long)k_uptime_get());
+	}
+#endif
 	for (int i = 1; i <= OK3572_HELLO_SECONDS; i++) {
 		k_sleep(K_SECONDS(1));
 		printk("ok3572_hello: %d s (uptime %lld ms)\n", i, (long long)k_uptime_get());
