@@ -497,7 +497,7 @@ extern "C" fn o_log(_fmt: *const c_char, line: *const c_char) {
  * argument registers untouched: ABI-correct where the variadic convention
  * passes the leading pointer arguments as a non-variadic call does, AArch64
  * AAPCS64 on Linux (x0, x1) and x86-64 System V (rdi, rsi). The same device
- * as the library's test log hook (src/testutil.rs). */
+ * as the library's test log hook (src/gl/testutil.rs). */
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 core::arch::global_asm!(
     ".pushsection .text.yakogl_panthor_log,\"ax\",%progbits",

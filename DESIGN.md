@@ -338,7 +338,7 @@ commits, and what upstream adopted) is in the working repository's history
 ("The Rust crate" in its DESIGN.md). Neither that history nor the upstream
 C repository's commits are in this one.
 
-Verification on the host: unit tests on the strict mocks of `src/testutil.rs`, in every
+Verification on the host: unit tests on the strict mocks of `src/gl/testutil.rs`, in every
 feature configuration `tools/check.sh` lists, and the host differential harness
 (`tools/hostharness/`, whose README lists what is and is not compared): gl_test.c, API
 sweeps and hostile sequences over a recording OSAL (GPU memory hashes, decoded kicks)

@@ -1016,7 +1016,7 @@ const REFUSED_INT_COLOUR: u8 = 1 << 4;
 static WARNED_DS: Global<u8> = Global::new(0);
 
 /// Unit tests: re-arm the log lines.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: single-threaded by contract.
     unsafe { *WARNED_DS.get() = 0 };

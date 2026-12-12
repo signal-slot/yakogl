@@ -1698,7 +1698,7 @@ pub unsafe extern "C" fn glProgramBinary(
 /// Unit tests: empty the object pools and the sync table (process-global, like
 /// the C's statics). `testutil::TestGl` does not know about this module, so the
 /// tests below call this themselves.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe {

@@ -75,7 +75,8 @@ fn binding_for(c: &mut GlContext, target: GLenum) -> Option<&mut GLuint> {
 /// Table index of the texture bound to `target` of the active unit.
 /// Slot of a target's default texture object in the tail of the texture
 /// table (see [`context::DEFAULT_TEXTURES`]).
-pub(crate) fn default_slot(target: GLenum) -> Option<usize> {
+#[doc(hidden)]
+pub fn default_slot(target: GLenum) -> Option<usize> {
     let i = match target {
         GL_TEXTURE_2D => 0,
         t if t == GL_TEXTURE_CUBE_MAP || is_face_target(t) => 1,
@@ -636,7 +637,8 @@ pub(super) fn srgb_decode_of(index: u8, t: &GlTexture, ti: usize) -> GLenum {
 /// (EXT_texture_sRGB_decode: the sampler's value overrides the texture's),
 /// else the texture's. GL_DECODE_EXT or GL_SKIP_DECODE_EXT; GL_DECODE_EXT on a
 /// build that does not expose the extension.
-pub(crate) fn srgb_decode_for_unit(index: u8, unit: usize, t: &GlTexture, ti: usize) -> GLenum {
+#[doc(hidden)]
+pub fn srgb_decode_for_unit(index: u8, unit: usize, t: &GlTexture, ti: usize) -> GLenum {
     if !srgb_decode_exposed() {
         return GL_DECODE_EXT;
     }
@@ -1942,8 +1944,9 @@ pub(crate) fn texel_offset_3d(t: &GlTexture, level: u32, x: u32, y: u32, z: u32)
 
 /// [`chain_layout_npot`] without `npot_chain`: the layout a level-0 upload
 /// gets, a non-power-of-two size one level (the tests' name for it).
-#[cfg(test)]
-pub(crate) fn chain_layout(
+#[cfg(any(test, feature = "testutil"))]
+#[doc(hidden)]
+pub fn chain_layout(
     w: u32,
     h: u32,
     layers: u32,
@@ -1973,7 +1976,8 @@ pub(crate) fn chain_layout(
 /// address ([`pot_chain_layout`]); the levels are GL's count, the bytes the
 /// whole power-of-two chain's.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn chain_layout_npot(
+#[doc(hidden)]
+pub fn chain_layout_npot(
     w: u32,
     h: u32,
     layers: u32,
@@ -7048,7 +7052,7 @@ pub unsafe extern "C" fn glTexStorage3D(
 /// Unit tests: forget the faces and layers [`DEPTH_LAYER`] recorded, as
 /// framebuffer.rs forgets its `DepthTarget`s (testutil::TestGl calls this
 /// when it is created and dropped).
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe { *DEPTH_LAYER.get() = [[DepthLayer { layer: 0, gen: 0 }; MAX_TEXTURES]; MAX_CONTEXTS] };
@@ -8507,7 +8511,7 @@ mod tests {
     #[test]
     fn tex_image_alpha_and_luminance_rows() {
         let gl = TestGl::new(4, 4);
-        crate::pvr::backend::pvr_debug_set_narrow_la(0);
+        crate::gl::hooks::stand_in::set_narrow_la(false);
         let name = new_tex();
         // SAFETY: plain GL call.
         unsafe { glPixelStorei(GL_UNPACK_ALIGNMENT, 1) };
@@ -8571,10 +8575,11 @@ mod tests {
         let gl = TestGl::new(4, 4);
         // SAFETY: plain GL call.
         unsafe { glPixelStorei(GL_UNPACK_ALIGNMENT, 1) };
-        assert_eq!(crate::vivante::backend::gc_debug_set_narrow_la(0), 1, "narrow by default");
+        assert!(crate::backend::narrow_la_texels(), "narrow by default");
+        crate::gl::hooks::stand_in::set_narrow_la(false);
         let name = new_tex();
         tex_image(0, 2, 2, GL_LUMINANCE, GL_UNSIGNED_BYTE, &[1, 2, 3, 4]);
-        crate::vivante::backend::gc_debug_set_narrow_la(1);
+        crate::gl::hooks::stand_in::set_narrow_la(true);
         assert_eq!(gl.ctx().objs_ref().textures[name as usize].texfmt, GLES_TEXFMT_RGBA8, "0: expanded");
         assert_eq!(&storage(&gl, name)[..16], [1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255]);
     }
@@ -8585,7 +8590,7 @@ mod tests {
     #[test]
     fn narrow_off_keeps_luminance_in_rgba8() {
         let gl = TestGl::new(4, 4);
-        crate::pvr::backend::pvr_debug_set_narrow_la(0);
+        crate::gl::hooks::stand_in::set_narrow_la(false);
         let name = new_tex();
         // SAFETY: plain GL call.
         unsafe { glPixelStorei(GL_UNPACK_ALIGNMENT, 1) };

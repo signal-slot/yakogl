@@ -18,8 +18,9 @@
 //!
 //! What every layer reads and that reads none of them is the crate
 //! `yakogl-core` (src/core/: `util`, `osal`, the backend contract, the shader
-//! ABI, the GL tokens and limits), re-exported here under these paths, and
-//! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`.
+//! ABI, the GL tokens and limits), re-exported here under these paths;
+//! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`, and
+//! `gl/` the crate `yakogl-gl`, re-exported as `gl`.
 //!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
@@ -72,7 +73,8 @@ mod abi_layout;
 pub mod backend;
 pub use yakogl_core::draw_steps;
 pub use yakogl_core::ds_retention;
-pub mod gl;
+/// The OpenGL ES / EGL front end (the crate `yakogl-gl`, src/gl/).
+pub use yakogl_gl::gl;
 /// The NanoPC-T6's Mali-G610 backend (only in a `gpu-mali` build).
 pub mod mali;
 pub use yakogl_core::msaa_hw;
@@ -93,5 +95,7 @@ pub mod v3d;
 /// The i.MX8MP's Vivante GC7000 backend (only in a `gpu-vivante` build).
 pub mod vivante;
 
+/// The host tests' rig (`yakogl-gl`'s, src/gl/testutil.rs), for the back
+/// ends' unit tests: the dev-dependency on that crate turns it on.
 #[cfg(test)]
-pub mod testutil;
+pub use yakogl_gl::testutil;

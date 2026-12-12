@@ -19,15 +19,16 @@
 #           with report-es2), tests (the tests/ targets, the Mali feature
 #           set) or tests-es2 (the same with report-es2)
 #   target  the cargo target (yakogl for the library, a package's crate name
-#           for its library: yakogl_shaderc_mali is the code generator's,
-#           whose binary also holds the front end's tests that compile
-#           shaders; else the file name)
+#           for its library: yakogl_gl is the GL core's, with the GL suite;
+#           yakogl_shaderc_mali is the code generator's, whose binary also
+#           holds the front end's tests that compile shaders; else the file
+#           name)
 #   issue   the open issue of the defect, `#<number>`
 #
 # #7073: the Mali's partial-varying link does not keep only the lanes the
 # fragment shader reads (mask 0b111 where the test wants 0b010).
-lib yakogl gl::program::tests::a_program_s_vertex_shader_is_built_for_a_fragment_shader_that_reads_part_of_a_varying #7073
-lib-es2 yakogl gl::program::tests::a_program_s_vertex_shader_is_built_for_a_fragment_shader_that_reads_part_of_a_varying #7073
+lib yakogl_gl gl::program::tests::a_program_s_vertex_shader_is_built_for_a_fragment_shader_that_reads_part_of_a_varying #7073
+lib-es2 yakogl_gl gl::program::tests::a_program_s_vertex_shader_is_built_for_a_fragment_shader_that_reads_part_of_a_varying #7073
 # #11388 (docs/notes/mali-deqp-defects.md, defect `encode`): a vertex shader
 # that reads more than 16 attributes fails an invariant at encode
 # (MaliError::Defect(Encode)); dEQP attribute_location.bind_aliasing.max_cond_*

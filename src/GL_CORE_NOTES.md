@@ -748,7 +748,7 @@ Deviations, each logged by name:
 - The Rust core is checked on the host two ways, and runs on silicon on all three
   boards (gl_test, dEQP-GLES2, glmark2: the records under `tools/cts/log/`). **Unit tests on
   strict mocks** live next to the code and run with
-  `cargo test --no-default-features --features host-test,gpu-powervr`. The mocks in `src/testutil.rs` model a non-coherent platform and fail the test on a
+  `cargo test --no-default-features --features host-test,gpu-powervr` (the back ends' and `tests/`) and `cargo test -p yakogl-gl --no-default-features --features host-test,gpu-powervr` (the GL core's own). The mocks in `src/gl/testutil.rs` model a non-coherent platform and fail the test on a
   double free, a cache range outside its allocation, a read of memory the library never
   wrote, a draw whose inputs change before its kick completes, and they can withhold the
   CPU view; read that module's documentation before writing a test. **The host

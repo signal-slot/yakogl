@@ -440,6 +440,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "yakogl-core",
+ "yakogl-gl",
  "yakogl-mali-genxml",
  "yakogl-shaderc",
  "yakogl-shaderc-mali",
@@ -487,6 +488,15 @@ name = "yakogl-femtovg-check"
 version = "0.1.0"
 dependencies = [
  "yakogl-triangle-check",
+]
+
+[[package]]
+name = "yakogl-gl"
+version = "0.1.0"
+dependencies = [
+ "yakogl-core",
+ "yakogl-shaderc",
+ "yakogl-shaderc-mali",
 ]
 
 [[package]]

@@ -317,6 +317,7 @@ cargo test --no-default-features --features host-test,gpu-vivante  # the GC7000 
 cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online   # the compiler
 cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online
 cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,shaderc-online   # the compiler's own unit tests (src/shaderc)
+cargo test -p yakogl-gl --no-default-features --features host-test,gpu-powervr,shaderc-online   # the GL core's unit tests (src/gl)
 cargo test -p yakogl-tools                              # the host tools
 ```
 
@@ -343,7 +344,7 @@ A few rules differ between the two versions this library can report (see
 the section of `src/GL_CORE_NOTES.md` on the version reported), so a test that pins one of them reads
 `crate::REPORT_ES2` or is `#[cfg]`-ed to the build it belongs to. Run both.
 
-`src/testutil.rs` gives a test a fresh GL context on mocks: `TestGl::new(w, h)`
+`src/gl/testutil.rs` gives a test a fresh GL context on mocks: `TestGl::new(w, h)`
 installs a mock OSAL and a recording mock backend (every `GlesDraw` the core resolves,
 with its uniform, attribute and index staging copied out), resets every process-global
 of the library, and serialises the tests that use it (the library keeps global state).
@@ -356,7 +357,7 @@ allocations, invalidates that drop unflushed writes or race a running kick, and 
 that read unflushed, never-written, freed or out-of-range memory or whose inputs change
 before their kick completes. The mock backend's kicks follow the PowerVR model
 (`kick_id()` is the frame being recorded; kicks complete on finish, by test control or
-after a configurable lag). Details: the module documentation of `src/testutil.rs`.
+after a configurable lag). Details: the module documentation of `src/gl/testutil.rs`.
 With the `host-test` feature `g_backend` starts null, so test binaries do not need the
 driver's C generators. The convention for an open defect is a test marked
 `#[ignore = "BUG: ..."]` asserting the *correct* behaviour, with its issue in the

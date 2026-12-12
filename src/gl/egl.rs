@@ -3689,7 +3689,7 @@ pub unsafe extern "C" fn eglGetProcAddress(procname: *const c_char) -> EglProc {
 /// EGL objects. A test that did exactly that cost about one run in a hundred
 /// for a while, failing somewhere else entirely with an EGL call returning
 /// EGL_FALSE.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised; no EGL call is running.
     unsafe {
@@ -4486,9 +4486,9 @@ mod tests {
     fn the_gc7000_offers_the_multisampled_config_while_msaa_is_on() {
         let gl = TestGl::new(8, 8);
         let egl = Egl::new(&gl);
-        crate::vivante::backend::gc_debug_set_msaa(1);
+        crate::gl::hooks::stand_in::set_window_msaa(true);
         let on = (valid_config(CONFIG_4X), choose(egl.dpy, &[EGL_SAMPLES, 4, EGL_NONE]), egl.pbuffer(CONFIG_4X, 16, 4));
-        crate::vivante::backend::gc_debug_set_msaa(0);
+        crate::gl::hooks::stand_in::set_window_msaa(false);
         assert!(on.0);
         assert_eq!(on.1, Ok(std::vec![2]));
         assert!(!on.2.is_null());
@@ -4503,9 +4503,9 @@ mod tests {
     fn the_v3d_offers_the_multisampled_config_while_msaa_is_on() {
         let gl = TestGl::new(8, 8);
         let egl = Egl::new(&gl);
-        crate::v3d::backend::v3d_debug_set_msaa(1);
+        crate::gl::hooks::stand_in::set_window_msaa(true);
         let on = (valid_config(CONFIG_4X), choose(egl.dpy, &[EGL_SAMPLES, 4, EGL_NONE]), egl.pbuffer(CONFIG_4X, 16, 4));
-        crate::v3d::backend::v3d_debug_set_msaa(0);
+        crate::gl::hooks::stand_in::set_window_msaa(false);
         assert!(on.0);
         assert_eq!(on.1, Ok(std::vec![2]));
         assert!(!on.2.is_null());
