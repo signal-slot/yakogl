@@ -1232,7 +1232,9 @@ pub(crate) fn take_pe_order(c: &mut GlContext, ti: usize) {
     let t = &c.objs_ref().textures[ti];
     if t.pe_order
         || t.bgra
-        || t.texfmt != GLES_TEXFMT_RGBA8
+        /* RGBA8's bytes: RGBA8, and the sRGB class, whose surface the
+         * pixel engine draws in the same order (docs/es3/srgb.md 6.1) */
+        || !backend::gles_texfmt_is_rgba8_bytes(t.texfmt)
         || t.mem.impl_.is_null()
         || matches!(t.format, GL_DEPTH_COMPONENT | GL_DEPTH_STENCIL)
     {
