@@ -490,6 +490,36 @@ out=$("$B" ok3572-c tally "$S/ok3572/stranded" 2>&1)
 rc=$?
 check "ok3572-c replay: no ssh from a new boot reads no_answer, rc 5" \
     eval '[ "$rc" = 5 ] && hs "$out" | grep -q "rc=5 verdict=no_answer "'
+# OK3572_IMAGE_CONSOLE=pstore: the console file to the go, the image's
+# console read from the board's pstore after ssh answered from a new boot
+out=$(BOARD_UART=file:$S/ok3572.console OK3572_IMAGE_CONSOLE=pstore dry ok3572-c run "$S/img/ok3572-c.bin" "$S/logs" 2>&1)
+rc=$?
+check "ok3572-c run, OK3572_IMAGE_CONSOLE=pstore: rc 0, no Linux awaited in the console file, pstore's console read after ssh from a new boot" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "DRY board\$ cat /sys/fs/pstore/console-ramoops-0" &&
+          ! hs "$out" | grep -q "scan <rundir>/console.ts --back" && [ "$(okl "sync; reboot")" -lt "$(okl "console-ramoops-0")" ]'
+out=$(OK3572_IMAGE_CONSOLE=pstore dry ok3572-c run "$S/img/ok3572-c.bin" "$S/logs" 2>&1)
+check "ok3572-c run, OK3572_IMAGE_CONSOLE=pstore without the file mode: rc 2" [ $? = 2 ]
+out=$(BOARD_UART=file:$S/ok3572.console OK3572_IMAGE_CONSOLE=uart dry ok3572-c run "$S/img/ok3572-c.bin" "$S/logs" 2>&1)
+check "ok3572-c run, OK3572_IMAGE_CONSOLE=uart: rc 2" [ $? = 2 ]
+OKP='OK3572:B console up (uart0 through the ns16550 driver)'
+mkok "$S/ok3572/pstore" 0 end '' "$OKA" "$OKB" '=> go 0x60000000' "$OKG" 'OK3572:A1 EL1, MMU off: arming WDT0'
+printf '%s\n' "$OKP" "$OKM" "$OKE" > "$S/ok3572/pstore/image-console.txt"
+out=$("$B" ok3572-c tally "$S/ok3572/pstore" 2>&1)
+rc=$?
+check "ok3572-c replay, pstore: the console file to the go and the image's end in image-console.txt read done, rc 0" \
+    eval '[ "$rc" = 0 ] && hs "$out" | grep -q "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=console:image_end"'
+mkok "$S/ok3572/pstore-wdt" 0 end '' "$OKA" "$OKB" '=> go 0x60000000' "$OKG" 'OK3572:A1 EL1, MMU off: arming WDT0'
+printf '%s\n' "$OKP" "$OKM" 'deqp: Pass x' > "$S/ok3572/pstore-wdt/image-console.txt"
+out=$("$B" ok3572-c tally "$S/ok3572/pstore-wdt" 2>&1)
+rc=$?
+check "ok3572-c replay, pstore: no end line in image-console.txt reads watchdog_reset, rc 4" \
+    eval '[ "$rc" = 4 ] && hs "$out" | grep -q "verdict=watchdog_reset"'
+mkok "$S/ok3572/pstore-linux" 0 end '' "$OKA" "$OKB" '=> go 0x60000000' "$OKG" 'OK3572:A1 EL1, MMU off: arming WDT0'
+printf '%s\n' '[    1.777642] Booting Linux on physical CPU 0x0000000000' "$OKP" "$OKM" "$OKE" > "$S/ok3572/pstore-linux/image-console.txt"
+out=$("$B" ok3572-c tally "$S/ok3572/pstore-linux" 2>&1)
+rc=$?
+check "ok3572-c replay, pstore: a Linux console in image-console.txt is not the image's: not done" \
+    eval '[ "$rc" != 0 ] && ! hs "$out" | grep -q "verdict=done"'
 # the Verdin iMX95 (uboot-tftp, uboot-mmc): the record is the BBM GPR4..7,
 # cleared before the boot and read after it by tools/imx95_bbm_record.sh piped
 # to the board's sh; with uboot-tftp the console is opt-in (BOARD_UART), as on
