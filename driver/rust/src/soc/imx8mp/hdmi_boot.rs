@@ -202,6 +202,7 @@ mod tests {
             power_cycle: true,
             stop_after: 0,
             test: TestPicture::None,
+            phy_regs: None,
         }
     }
 

@@ -451,8 +451,13 @@ static const struct hdmi_cfg hdmi_cfg0 = {
 		.test_rgb = DT_PROP(NODE, test_rgb),
 		.phy_conf0 = DT_PROP_OR(NODE, dw_phy_conf0, 0),
 		.phyrstz = DT_PROP_OR(NODE, dw_phy_rstz, 0),
+		.phy_regs = COND_CODE_1(DT_NODE_HAS_PROP(NODE, phy_regs), (DT_PROP(NODE, phy_regs)), ({0})),
+		.phy_regs_set = DT_NODE_HAS_PROP(NODE, phy_regs),
 	},
 };
+
+BUILD_ASSERT(!DT_NODE_HAS_PROP(NODE, phy_regs) || DT_PROP_LEN(NODE, phy_regs) == 47,
+	     "phy-regs is PHY_REG1..47: 47 bytes");
 
 static struct hdmi_data hdmi_data0;
 

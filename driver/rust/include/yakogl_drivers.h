@@ -2413,6 +2413,8 @@ struct yd_imx8mp_hdmi_config {
 	uint8_t phy_conf0;     /* with CONF0_SET */
 	uint8_t phyrstz;       /* with PHYRSTZ_SET */
 	uint8_t reserved[2];
+	uint8_t phy_regs[47];  /* PHY_REG1..47 as measured (phy-regs), with phy_regs_set */
+	uint8_t phy_regs_set;  /* not 0: write phy_regs instead of the planned PLL */
 };
 
 struct yd_imx8mp_hdmi_data {
@@ -2799,13 +2801,15 @@ bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed)
 
 /* ---- layout pins (the Rust side asserts the same numbers) --------------- */
 #if defined(__LP64__)
-_Static_assert(sizeof(struct yd_imx8mp_hdmi_config) == 72, "struct yd_imx8mp_hdmi_config");
+_Static_assert(sizeof(struct yd_imx8mp_hdmi_config) == 120, "struct yd_imx8mp_hdmi_config");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, vback) == 32, "yd_imx8mp_hdmi_config.vback");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, flags) == 36, "yd_imx8mp_hdmi_config.flags");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, stop_after) == 60, "yd_imx8mp_hdmi_config.stop_after");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, test_rgb) == 64, "yd_imx8mp_hdmi_config.test_rgb");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_conf0) == 68, "yd_imx8mp_hdmi_config.phy_conf0");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phyrstz) == 69, "yd_imx8mp_hdmi_config.phyrstz");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_regs) == 72, "yd_imx8mp_hdmi_config.phy_regs");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_regs_set) == 119, "yd_imx8mp_hdmi_config.phy_regs_set");
 _Static_assert(sizeof(struct yd_imx8mp_hdmi_data) == 120, "struct yd_imx8mp_hdmi_data");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, ccm) == 48, "yd_imx8mp_hdmi_data.ccm");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, fb) == 56, "yd_imx8mp_hdmi_data.fb");

@@ -88,6 +88,7 @@ const X2: Config = Config {
     power_cycle: false,
     stop_after: 0,
     test: TestPicture::None,
+    phy_regs: None,
 };
 
 #[test]
