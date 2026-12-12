@@ -390,6 +390,16 @@ in the command, and a change confined to `tests/` reaches the rows of the
 targets it reaches (the corpus rows, `tools/gate/rows/tools-glmark2-corpus.sh`
 and `v3d71-corpus.sh`).
 
+A row that belongs to one state of the host says `plan-if: <command>`: it
+exists when the command exits 0 where the rows are planned and is not in
+the plan at all otherwise (the reference build of
+`tools/gate/rows/v3d-mesa.sh`, which `MESA_V3D_TREE` replaces). `needs:`
+names a file by one of the gate's paths as `$ZEPHYR_WS`, `$GLMARK2_SRC` or
+`$MALI_CSFFW` (the firmware file: the variable, or the dependency layout's
+place), in the line and in the command's words; `a|b` is either of two
+files, and a second `needs:` line is a second file with its own text (the
+images that embed the Mali's firmware).
+
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
 before the first row of the plan's order that reads the lane (`uses:

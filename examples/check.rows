@@ -63,3 +63,23 @@ scope: vivante drivers samples
 row: zephyr  rpi4 examples/triangle-rust image, -Werror on our C files, the Rust main
 run: zephyr_triangle_rust_image rpi_4b rpi4-triangle-rust
 scope: v3d drivers samples
+
+# The triangle example on the NanoPC-T6's board layer (its window at the
+# carve-out's end, the screen adopted at the first show). The image embeds
+# the Mali's CSF firmware, which is never committed: the board's
+# mali_csffw.bin (`$MALI_CSFFW`: the variable, or the dependency layout's
+# place for it). Without the file and without a header already made from
+# it the row is a gap naming the file.
+row: zephyr  nanopc_t6 examples/triangle image (Mali, the board layer), -Werror on our C files, fits the kexec window
+run: zephyr_nanopc_t6_mali_image $MALI_CSFFW examples/triangle nanopc_t6-triangle
+scope: mali drivers samples
+needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
+  the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
+
+# examples/triangle on the Verdin iMX95's A55 (Mali-G310): built only,
+# with the same firmware embedded: the same gap without it.
+row: zephyr  verdin_imx95 examples/triangle image (Mali-G310, built only), -Werror on our C files
+run: zephyr_verdin_imx95_triangle_image $MALI_CSFFW
+scope: mali drivers samples
+needs: $MALI_CSFFW|driver/src/fw/mali_csffw_blob.h
+  the board's CSF firmware, from which driver/tools/mkmalifw.sh makes driver/src/fw/mali_csffw_blob.h: tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW
