@@ -592,6 +592,18 @@ no GL errors and no refused draws.
   colour target and a depth texture, which `tiled_rt_spec` refuses.
 - **What the frame is:** the swap's fence wait, i.e. the GPU.
 
+### Session A on the X2: shadow and refract on against off (slice paths)
+
+Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: written stop `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/`).
+Shadow and refract were each within noise with `gc_tiled_rt` on against off:
+neither faster nor slower. Cause: refract's pass is refused by the tiled rule
+and renders the same stream; shadow's depth-only pass takes the no-colour arm,
+but the frame is the swap's fence wait, so the kick and RS counts do not move
+the board time. Both arms are console-green by `gc-tiled-wire.md`'s rule, not
+`green` (the run ended `not_back`: the lease key was lost at the reset, the
+board was not hung). The gl_test A/B that would show the pictures' texture-unit
+side did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
+
 ## gc_tiled_chain on the host (W11, `8ba73f258`)
 
 `gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)

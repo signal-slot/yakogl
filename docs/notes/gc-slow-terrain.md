@@ -558,6 +558,16 @@ Verdin i.MX8MP.
   spread: no net effect. The terrain frame is the GPU's fragment shading
   (rank 1 below); the knob does not move it.
 
+### Session A on the X2: terrain on against off (slice paths)
+
+Slice `tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (before commit: written stop `tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/`).
+`gc_tiled_rt` on was within noise of off for terrain: neither faster nor
+slower. The cause is the host reading above: the knob adds RS jobs and early
+depth rejects almost nothing, while the frame is the GPU's fragment shading.
+Both arms are console-green by `gc-tiled-wire.md`'s rule, not `green`
+(the run ended `not_back`: the lease key was lost at the reset, the board was
+not hung). The session's gl_test A/B did not run (`tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`).
+
 ## gc_tiled_chain on the host
 
 Host counts of one warm terrain frame (`Lag` counts; the `Done` run differs

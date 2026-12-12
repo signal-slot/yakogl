@@ -214,6 +214,30 @@ in the slice directories):
   cannot decide. A session should note whether its commit includes
   `25fa1a96` (wide loads in the resolve).
 
+## Session A (plan #304/#355): what the slices say
+
+Measured on the Armadillo-X2. The glmark2 A/B run is the slice
+`tools/cts/log/2026-12-11-x2-glmark2-36e658e4-ab/` (one boot, `gc_tiled_rt` off then on, both arms
+printed in full). The before commit and the gl_test A/B ended as written stops:
+`tools/cts/log/2026-12-11-x2-glmark2-72972ba4-before/` and `tools/cts/log/2026-12-11-x2-gltest-36e658e4-ab/`. They were not run
+because the one jump of the lease was spent on the glmark2 A/B and the lent
+machine's ssh key does not survive the reset (see "Why runs from a lent machine
+end `not_back`"); the board was not hung and needs no person.
+
+Per scene, on against off: terrain, shadow and refract were each within noise.
+The cause is the one in "Causes": terrain's frame is the wait for the GPU's
+fragment shading, which the target layout does not change; refract has a colour
+target with a depth texture, which the tiled-target rule refuses, so it renders
+the same stream both ways; shadow's depth-only pass takes the no-colour arm but
+the frame stays the swap's fence wait, so its kick and RS counts do not move.
+Every swap in the run includes a failed cold HDMI bring-up (the slice's README),
+so the swap share is inflated equally in both arms.
+
+Console-green by the rule in `gc-tiled-wire.md` ("Console-green (X2, one-boot A/B
+images)"): both arms, off and on, are console-green, and neither is `green`
+because the run ended `verdict=not_back`. The slice's README holds the grade
+and the verdict line. This decides nothing for W6 by itself.
+
 ## Results
 
 Every result is a slice directory under `tools/cts/log/<date>-x2-glmark2-<sha8>/`
