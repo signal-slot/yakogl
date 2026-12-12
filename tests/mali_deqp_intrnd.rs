@@ -13,7 +13,8 @@
 //! 26.2.1's G610 drm-shim). Every reference was drawn twice with the same
 //! bytes.
 //!
-//! `dead_ivec_uniform_fs` is byte-equal since plan #402 lower-varyload2
+//! `dead_ivec_uniform_fs` is byte-equal since plan #402 lower-varyload2,
+//! `bool_varying_lane_fs` since plan #336 varyread-link-fix
 //! ([`LOWERED`]). Every other reference is refused, so each byte-compare is
 //! `#[ignore]`d and `refusals_pinned` holds the refusal ([`REFUSED`]): the
 //! integer/boolean text, or for the three `dead_*` references the next one,
@@ -45,7 +46,11 @@ mod mali_ref;
 /// `dead_ivec_uniform_fs`: its two varyings' pair converted odd lane low
 /// (`V2F32_TO_V2F16 r0, r1^, r0^`; nir_fs.rs `conversion_order`, plan #402
 /// lower-varyload2).
-const LOWERED: &[&str] = &["dead_ivec_uniform_fs"];
+/// `bool_varying_lane_fs`: its `gl_FragColor` store in the `else` that
+/// later stores replace reads nothing at the link, so the program's vertex
+/// shader stores `c` alone, as Mesa's (no `m`; mali/mod.rs
+/// `replaced_across_ifs`, plan #336 varyread-link-fix).
+const LOWERED: &[&str] = &["bool_varying_lane_fs", "dead_ivec_uniform_fs"];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
@@ -62,12 +67,6 @@ const FRAGCOLOR: &str =
 /// infinity): the last store's fragment `atan`.
 const ARITH: &str =
     "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-/// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
-/// lower-fsint): the fragment program compiles, and the link refuses the
-/// two stages' offsets of `c`.
-const LINK_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')";
-
 /// Past the `&&` / `-1` the intval-rest steps lowered (report-draft-2):
 /// `bool_uniform_select_comb`'s `if` (and `trunc_lane_fs`'s lane,
 /// [`FRAGCOLOR`]).
@@ -76,7 +75,6 @@ const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before t
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("bool_uniform_select_comb", CONTROL_FLOW),
-    ("bool_varying_lane_fs", LINK_OFFSETS),
     /* the pair of a computed lane then a constant asked for again
      * (mali-deqp-defects.md fix C) was a straddling constant pair's split
      * lanes; kept one pair since plan #387 mali-train-3c (mixprec2 M2-1,
@@ -120,7 +118,6 @@ fn bool_uniform_select_comb() {
 /// one `FMA.v2f16` with the constant pair; the int globals and the `if` on
 /// `bool(int(e))` fold.
 #[test]
-#[ignore = "refused: a Mali link whose stages place a varying at different offsets; pinned by refusals_pinned"]
 fn bool_varying_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_bool_varying_lane_fs");
 }
