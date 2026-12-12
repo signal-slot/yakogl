@@ -4143,7 +4143,11 @@ impl<'a> Sel<'a> {
     /// * its only reader is one source of an F32 `add`, unconditional and not
     ///   saturated, and every lane the add's write mask takes through that
     ///   source's swizzle was written by the `mul`. A product read twice
-    ///   stays a `mul`: its value is wanted somewhere else as well;
+    ///   stays a `mul`: its value is wanted somewhere else as well. The one
+    ///   reader may instead be an F32 `mov w, ±v` (no `abs`) whose `w` is
+    ///   written there only and read once, by the `add`: `x - a*b` is
+    ///   selected with such a copy, and the add then reads the product
+    ///   through the copy's swizzle and negate, the copy going too;
     /// * the read carries no `abs`; a `neg` moves onto a `mul` source
     ///   (`-(a*b) = (-a)*b`, exact), refused when both are immediates;
     /// * the two are in one straight line: no branch between them and no
@@ -4167,6 +4171,7 @@ impl<'a> Sel<'a> {
         };
         let (Some(m0), Some(m1)) = (mul.slot_of_operand(0), mul.slot_of_operand(1)) else { return Ok(()) };
         let (Some(a0), Some(a1)) = (add.slot_of_operand(0), add.slot_of_operand(1)) else { return Ok(()) };
+        let mov = self.mov;
         let dead = self.arena.alloc_filled(n, false)?;
         let plain = |ins: &SelInstr| {
             ins.ty == OpType::F32
@@ -4186,38 +4191,36 @@ impl<'a> Sel<'a> {
             let (Some(x), Some(y)) = (p.srcs[m0], p.srcs[m1]) else { continue };
 
             /* The one reader, and no other write of `v`. */
-            let mut reader = None;
-            let mut ok = true;
-            for (j, ins) in self.instrs.as_slice().iter().enumerate() {
-                if dead[j] {
+            let Some((mut j, mut k)) = sole_reader(self.instrs.as_slice(), dead, v, i) else { continue };
+            let mut s = self.instrs.as_slice()[j];
+            /* A copy between: `x - a*b` is selected as `mul v`, `mov w, -v`,
+             * `add d, x, w`, the negate a copy of its own that
+             * `propagate_copies` leaves (it moves only plain copies). When
+             * the copy is the product's one reader and the add the copy's
+             * one reader, the add reads the product through the copy's
+             * swizzle and with its negate, and the copy goes with the mul. */
+            let mut copy: Option<(usize, u8, [u8; 4], bool)> = None;
+            if s.op == mov && plain(&s) {
+                let (
+                    Some(SelDst::Virtual { v: w, write_mask: cm }),
+                    Some(SelSrc::Virtual { swizzle: cs, neg: cn, abs: false, .. }),
+                ) = (s.dst, s.srcs[k])
+                else {
+                    continue;
+                };
+                if s.srcs.iter().flatten().count() != 1 {
                     continue;
                 }
-                if j != i && matches!(ins.dst, Some(SelDst::Virtual { v: w, .. }) if w == v) {
-                    ok = false;
-                    break;
-                }
-                for (k, sl) in ins.srcs.iter().enumerate() {
-                    if matches!(sl, Some(SelSrc::Virtual { v: r, .. }) if *r == v) {
-                        if j <= i || reader.is_some() {
-                            ok = false;
-                        }
-                        reader = Some((j, k));
-                    }
-                }
-                if !ok {
-                    break;
-                }
+                let Some((j2, k2)) = sole_reader(self.instrs.as_slice(), dead, w, j) else { continue };
+                copy = Some((j, cm, cs, cn));
+                (j, k) = (j2, k2);
+                s = self.instrs.as_slice()[j];
             }
-            let Some((j, k)) = reader else { continue };
-            if !ok {
-                continue;
-            }
-            let s = self.instrs.as_slice()[j];
             if s.op != add || !plain(&s) || (k != a0 && k != a1) {
                 continue;
             }
             let other = if k == a0 { a1 } else { a0 };
-            let (Some(SelSrc::Virtual { swizzle, neg, abs, .. }), Some(c)) = (s.srcs[k], s.srcs[other]) else {
+            let (Some(SelSrc::Virtual { mut swizzle, mut neg, abs, .. }), Some(c)) = (s.srcs[k], s.srcs[other]) else {
                 continue;
             };
             let am = match s.dst {
@@ -4226,6 +4229,16 @@ impl<'a> Sel<'a> {
             };
             if abs || am == 0 {
                 continue;
+            }
+            if let Some((_, cm, cs, cn)) = copy {
+                /* Every lane the add takes from the copy, the copy wrote;
+                 * then the add's read is the product's through both
+                 * swizzles, negated once per negate. */
+                if (0..4).any(|l| am & (1 << l) != 0 && cm & (1 << (swizzle[l] & 3)) == 0) {
+                    continue;
+                }
+                swizzle = swizzle.map(|l| cs[l as usize & 3]);
+                neg ^= cn;
             }
             /* Every lane the add takes from the product, the mul wrote. */
             if (0..4).any(|l| am & (1 << l) != 0 && pm & (1 << (swizzle[l] & 3)) == 0) {
@@ -4276,6 +4289,9 @@ impl<'a> Sel<'a> {
             }
             self.instrs.as_mut_slice()[j] = fused;
             dead[i] = true;
+            if let Some((c, ..)) = copy {
+                dead[c] = true;
+            }
         }
 
         self.compact(dead)
@@ -5933,6 +5949,30 @@ fn compose(src: SelSrc, outer: [u8; 4]) -> SelSrc {
         }
         SelSrc::Virtual { v, swizzle, neg, abs } => SelSrc::Virtual { v, swizzle: pick(swizzle), neg, abs },
     }
+}
+
+/// The one reader of `v` (its instruction and source slot) when `v` is
+/// written only at `at` and read only after it, by one source of one live
+/// instruction; `None` otherwise. For [`Sel::fuse_mul_add`].
+fn sole_reader(instrs: &[SelInstr], dead: &[bool], v: VReg, at: usize) -> Option<(usize, usize)> {
+    let mut reader = None;
+    for (j, ins) in instrs.iter().enumerate() {
+        if dead[j] {
+            continue;
+        }
+        if j != at && matches!(ins.dst, Some(SelDst::Virtual { v: w, .. }) if w == v) {
+            return None;
+        }
+        for (k, sl) in ins.srcs.iter().enumerate() {
+            if matches!(sl, Some(SelSrc::Virtual { v: r, .. }) if *r == v) {
+                if j <= at || reader.is_some() {
+                    return None;
+                }
+                reader = Some((j, k));
+            }
+        }
+    }
+    reader
 }
 
 /// `-s`, on the operand's own negate modifier. `None` for an immediate,

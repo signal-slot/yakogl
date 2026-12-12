@@ -10,7 +10,9 @@
 //! `src/shaderc/online/vivante/peephole.rs`) and rank 3 of
 //! `docs/notes/gc-compiler-ranks-3-5.md` (a `mul` read once by an `add` is a
 //! `mad`, `select.rs` `fuse_mul_add`) and rank 2's rest of
-//! `docs/notes/gc-terrain-shaders-rest.md` (plan #421 item cc-copies).
+//! `docs/notes/gc-terrain-shaders-rest.md` (plan #421 item cc-copies) and
+//! `x - a*b` as one `mad` through the negating copy between (`fuse_mul_add`,
+//! plan #370 item gc-noise-fix-2).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -67,7 +69,7 @@ const GLMARK2: [(&str, &str, u32, u32); 8] = [
     ("6964fcf6aaac9739", "vert", 17, 5),  // horse vertex; etna 14, 4
     ("474800a67afed087", "frag", 1, 2),   // horse fragment; etna 1, 2
     ("7215f4f5052a383c", "vert", 19, 5),  // refract vertex; etna 19, 5
-    ("3fae89c9ab969ea3", "frag", 55, 10), // refract fragment; etna 48, 6
+    ("3fae89c9ab969ea3", "frag", 51, 10), // refract fragment; etna 48, 6
 ];
 
 /// (fragment text hash, the program, `long_program`'s verdict at
@@ -114,9 +116,9 @@ fn micro() -> Vec<(&'static str, u32, String, u32)> {
             6,
         ),
         // m5: etna 10; rank 4 folds `1.0 - eta * eta`
-        ("m5", SHC_STAGE_FRAGMENT, fs("gl_FragColor = vec4(refract(a.xyz, b.xyz, 1.2), 1.0);"), 14),
+        ("m5", SHC_STAGE_FRAGMENT, fs("gl_FragColor = vec4(refract(a.xyz, b.xyz, 1.2), 1.0);"), 12),
         // m8: etna 4
-        ("m8", SHC_STAGE_FRAGMENT, fs("float k = dot(a.xyz, b.xyz); gl_FragColor = vec4(vec3(sqrt(1.0 - k * k)), 1.0);"), 5),
+        ("m8", SHC_STAGE_FRAGMENT, fs("float k = dot(a.xyz, b.xyz); gl_FragColor = vec4(vec3(sqrt(1.0 - k * k)), 1.0);"), 4),
         // m4 (vertex): etna 4; rank 4c reads the `1.0` lane as the constant
         (
             "m4",
