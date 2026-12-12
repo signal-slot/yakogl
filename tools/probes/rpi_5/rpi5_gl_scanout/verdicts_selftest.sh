@@ -10,6 +10,9 @@
 #
 #   pass       8 frames, 8 swaps landed, restore PASS -> PASS, q4 yes, exit 0
 #   crlf       the same with CR line ends -> PASS
+#   stamped    test/console_timestamped.txt (board.sh's 'HH:MM:SS line'
+#              console.txt) and the pass log with every line stamped -> the
+#              same verdict as the plain log
 #   notlanded  swap 3 written outside the vblank budget (landed=no, a missed
 #              frame) -> FAIL naming swap 3, q4 no, exit 3
 #   readback   frame 3 read back with wrong pixels -> FAIL naming frame 3
@@ -180,9 +183,18 @@ check "display: PASS (8 swaps alternating" "pass: the display half's PASS shown"
 check "verdicts: gpu: ok" "pass: gpu ok"
 
 sed 's/$/\r/' "$T/pass.log" > "$T/crlf.log"
+run "$T/pass.log"
+plain_out=$out
 run "$T/crlf.log"
 want_rc 0 crlf
 check "verdicts: PASS (" "crlf: PASS"
+
+run "$HERE/test/console_timestamped.txt"
+want_rc 0 "stamped fixture"
+[ "$out" = "$plain_out" ] && ok "stamped fixture: the same output as the plain log" || bad "stamped fixture: output differs from the plain log"
+awk '{printf "09:%02d:%02d %s\n", int(NR/60)%60, NR%60, $0}' "$T/pass.log" > "$T/stamped.log"
+run "$T/stamped.log"
+[ "$out" = "$plain_out" ] && ok "stamped pass log: the same output as the plain log" || bad "stamped pass log: output differs"
 
 mk_log "$T/notlanded.log" "vb:3:$(vbl 3 no missed-frame 19 21 yes ok)" \
     "end:$P FAIL (swap 3 did not land in vblank (missed-frame))"

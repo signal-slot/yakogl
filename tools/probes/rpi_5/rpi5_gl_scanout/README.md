@@ -113,7 +113,10 @@ BOARD_END_RE='^rpi5_gl_scanout: (PASS|FAIL)'
 ```
 
 `board.sh`'s default pi5 end lines do not name this probe yet, so the
-variable is required. Then run `verdicts.sh` on the captured console:
+variable is required. Then run `verdicts.sh` on the captured console. It
+reads `console.txt` (every line starts with the `HH:MM:SS ` that `board.sh`
+writes; `verdicts.sh` drops it), `console.raw` and a slice's plain
+`console.txt` alike:
 
 ```sh
 tools/probes/rpi_5/rpi5_gl_scanout/verdicts.sh <logdir>/console.txt
@@ -149,7 +152,7 @@ series incomplete. Exit 0 PASS, 1 incomplete, 2 usage, 3 FAIL.
 
 Host checks:
 
-- `sh tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh` (51 checks on
+- `sh tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh` (checks on
   synthetic logs: pass, CR line ends, a swap that did not land, a read-back
   mismatch, guard and edge rows, orientation, a missing restore, the plane
   format, a job timeout, a swap without its frame, a frame in the wrong

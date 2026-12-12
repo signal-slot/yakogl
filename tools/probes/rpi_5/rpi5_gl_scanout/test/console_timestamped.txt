@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# console.txt in tools/board.sh's format (each line 'HH:MM:SS line'), made from verdicts_selftest.sh's pass log; these comment lines carry no time stamp
+12:00:00 --- Zephyr rpi5_gl_scanout ---
+12:00:01 rpi5_gl_scanout: build 25d123bb3
+12:00:02 rpi5_gl_scanout: G2-G3: 8 V3D 7.1 frames at 1920x1080 rendered into buffers A/B, ...
+12:00:03 M1 mailbox: 0
+12:00:04 M1 power_on: 0, PM_GRAFX 0x00001040
+12:00:05 M1 V3D clock: rate 0 (500000000 Hz)
+12:00:06 M1 identity: V3D 7.1, 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes: 0
+12:00:07 rpi5_gl_scanout: G2 page table: PA 0x200000, 8192 entries (32 MiB of GPU VA), VA 0x00100000..0x011fa000 mapped, buffer A VA 0x00294000 PA 0x400000, buffer B VA 0x00a9a000 PA 0xc06000
+12:00:08 M2 mmu_init: 0
+12:00:09 rpi5_gl_scanout: G2 frame 1920x1080: tile 64x64, 30x17 tiles, supertile 2x2 (15x9), last tile row 56 of 64 rows (edge rows 1080..1087), tile alloc 106496 (draws 1, array 262144), tile state 130560 (array 262144)
+12:00:10 rpi5_gl_scanout: G2 gpu ok (0)
+12:00:11 u3 snapshot: list-ptr=0x000002a0 heade=672 words=257 hash=0xdeadbeef hwskip=4:skip
+12:00:12 u3 walk: heade=672 end=928 words=257 entries=8 invalid=0 mem=4096 len=20 place=929
+12:00:13 u3 dlist: placed word 929 len 20 (slot A 929, slot B 939)
+12:00:14 rpi5_gl_scanout: frame 1 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:15 rpi5_gl_scanout: frame 1 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:16 rpi5_gl_scanout: frame 1 pixel centre (960,540): 51 56 58 ff
+12:00:17 rpi5_gl_scanout: frame 1 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:00:18 rpi5_gl_scanout: S7 buffers ok: A row 0 phys 0x000040f000 bus 0x000040f000 (bus 0), ...
+12:00:19 u3 plane: addr=0x000040f000 fmt=XBGR8888 pitch=7680 w=1920 h=1080 addr_b=0x0000c15000 content=v3d71-frames
+12:00:20 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:00:21 dlswap restore-lact ok polls=30 frcnt=14..16 want=672 lact=672
+12:00:22 u3 swap 1: buf A list-ptr=0x000003a1 frcnt 13 -> 15 judge=ours slot=929 plane=0x000040f000 fw=672+257 ours=10
+12:00:23 u3 vblank 1: landed=yes why=landed frcnt 13 -> 14 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:00:24 u3 named: yes LPTRS 0x000003a1 after swap 1, our list at word 929, first read 0x000003a1 poll 1, DL.LACT pickup ok (want 929 lact 929)
+12:00:25 rpi5_gl_scanout: frame 2 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:26 rpi5_gl_scanout: frame 2 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:27 rpi5_gl_scanout: frame 2 pixel centre (960,540): 51 56 58 ff
+12:00:28 rpi5_gl_scanout: frame 2 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:00:29 dlswap swap2 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:00:30 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:00:31 u3 swap 2: buf B list-ptr=0x000003ab frcnt 16 -> 18 judge=ours slot=939 plane=0x0000c15000 fw=672+257 ours=10
+12:00:32 u3 vblank 2: landed=yes why=landed frcnt 16 -> 17 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:00:33 rpi5_gl_scanout: frame 3 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:34 rpi5_gl_scanout: frame 3 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:35 rpi5_gl_scanout: frame 3 pixel centre (960,540): 51 56 58 ff
+12:00:36 rpi5_gl_scanout: frame 3 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:00:37 dlswap swap3 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:00:38 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:00:39 u3 swap 3: buf A list-ptr=0x000003a1 frcnt 19 -> 21 judge=ours slot=929 plane=0x000040f000 fw=672+257 ours=10
+12:00:40 u3 vblank 3: landed=yes why=landed frcnt 19 -> 20 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:00:41 rpi5_gl_scanout: frame 4 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:42 rpi5_gl_scanout: frame 4 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:43 rpi5_gl_scanout: frame 4 pixel centre (960,540): 51 56 58 ff
+12:00:44 rpi5_gl_scanout: frame 4 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:00:45 dlswap swap4 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:00:46 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:00:47 u3 swap 4: buf B list-ptr=0x000003ab frcnt 22 -> 24 judge=ours slot=939 plane=0x0000c15000 fw=672+257 ours=10
+12:00:48 u3 vblank 4: landed=yes why=landed frcnt 22 -> 23 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:00:49 rpi5_gl_scanout: frame 5 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:50 rpi5_gl_scanout: frame 5 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:51 rpi5_gl_scanout: frame 5 pixel centre (960,540): 51 56 58 ff
+12:00:52 rpi5_gl_scanout: frame 5 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:00:53 dlswap swap5 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:00:54 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:00:55 u3 swap 5: buf A list-ptr=0x000003a1 frcnt 25 -> 27 judge=ours slot=929 plane=0x000040f000 fw=672+257 ours=10
+12:00:56 u3 vblank 5: landed=yes why=landed frcnt 25 -> 26 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:00:57 rpi5_gl_scanout: frame 6 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:00:58 rpi5_gl_scanout: frame 6 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:00:59 rpi5_gl_scanout: frame 6 pixel centre (960,540): 51 56 58 ff
+12:01:00 rpi5_gl_scanout: frame 6 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:01:01 dlswap swap6 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:01:02 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:01:03 u3 swap 6: buf B list-ptr=0x000003ab frcnt 28 -> 30 judge=ours slot=939 plane=0x0000c15000 fw=672+257 ours=10
+12:01:04 u3 vblank 6: landed=yes why=landed frcnt 28 -> 29 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:01:05 rpi5_gl_scanout: frame 7 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:01:06 rpi5_gl_scanout: frame 7 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:01:07 rpi5_gl_scanout: frame 7 pixel centre (960,540): 51 56 58 ff
+12:01:08 rpi5_gl_scanout: frame 7 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:01:09 dlswap swap7 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:01:10 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:01:11 u3 swap 7: buf A list-ptr=0x000003a1 frcnt 31 -> 33 judge=ours slot=929 plane=0x000040f000 fw=672+257 ours=10
+12:01:12 u3 vblank 7: landed=yes why=landed frcnt 31 -> 32 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:01:13 rpi5_gl_scanout: frame 8 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 2140 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x002a3000)
+12:01:14 rpi5_gl_scanout: frame 8 readback 2073600 px, 0 wrong (inside 518400/0 wrong, max diff 1, outside 1500000/0 wrong, edge 55200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+12:01:15 rpi5_gl_scanout: frame 8 pixel centre (960,540): 51 56 58 ff
+12:01:16 rpi5_gl_scanout: frame 8 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+12:01:17 dlswap swap8 ok none lptrs-readback ok frcnt-advance ok settle ok
+12:01:18 dlswap lact-pickup ok polls=9 frcnt=10..11 want=929 lact=929
+12:01:19 u3 swap 8: buf B list-ptr=0x000003ab frcnt 34 -> 36 judge=ours slot=939 plane=0x0000c15000 fw=672+257 ours=10
+12:01:20 u3 vblank 8: landed=yes why=landed frcnt 34 -> 35 steps=1 invblank=yes tight=ok pickup_reads=41000 pickup_us=16012.345 read_us=0.195 boundary=yes since_us=0.840 yline 1081 -> 2 (yline record only)
+12:01:21 dlswap restore-lact ok polls=30 frcnt=14..16 want=672 lact=672
+12:01:22 dlswap restore-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip
+12:01:23 u3 restore: PASS byte-equal except hw words off 4 (1 differed: 1 skip, 0 expect) list-ptr=0x000002a0 heade=672 words=257 hash=0xdeadbeef hwskip=4:skip
+12:01:24 rpi5_gl_scanout: PASS (8 frames rendered and read back, 8 swaps alternating A/B, ...)
+12:01:25 rpi5_gl_scanout: feeding stopped, reset expected (the PM watchdog resets the SoC, and tryboot returns the board to Linux)
