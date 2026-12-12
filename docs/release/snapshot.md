@@ -36,6 +36,16 @@ The cleaned tree is the tracked tree of the revision, minus the paths of
 decision that removes something from the public tree has been applied to the
 tree itself.
 
+One file differs from the revision: `NOTICE`. The repository's `NOTICE`
+holds a fixed pointer where its per-file provenance goes, because the
+entries are made from the `Upstream:` lines of the files' headers and a
+committed copy would be one shared file every such change regenerates.
+`make-snapshot.py` runs the revision's own `tools/notice.py --release` on
+the kept tree, which writes the entries in place of the pointer, then
+`tools/notice.py --released`, which passes only a `NOTICE` that holds every
+entry the headers make; a failure of either refuses the snapshot (exit 9).
+Every other kept path is the revision's, byte for byte.
+
 Already out of the tree (nothing to exclude):
 
 - **Scope cut, decision 3 of #1606** (applied 2026-10-26):
@@ -173,8 +183,9 @@ git -C "$OUT" log --format=%P          # empty: no parent
 git -C "$OUT" remote                   # empty: no remote
 ```
 
-The tool prints `source`, `snapshot`, `files` and `exclusions:` (its
-`--help` gives the exit codes). Then, inside `$OUT`, with the snapshot's own
+The tool prints `source`, `snapshot`, `files`, `exclusions:` and
+`notice:` (what `tools/notice.py` wrote into `NOTICE`; its `--help` gives
+the exit codes). Then, inside `$OUT`, with the snapshot's own
 copies of the tools:
 
 ```sh
