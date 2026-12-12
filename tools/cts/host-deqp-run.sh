@@ -45,8 +45,11 @@
 #             `tools/cts/deps-env.sh --build HOST_DEQP_CTS`; exported by
 #             `set -a; eval "$(tools/cts/deps-env.sh am62p)"; set +a`), else
 #             ~/com/github/KhronosGroup/VK-GL-CTS
-#   GPU       vivante | powervr | v3d: whose online back end compiles (default vivante,
-#             the GC7000's); each GPU gets its own library directory.
+#   GPU       vivante | powervr | v3d | v3d71: whose online back end compiles (default
+#             vivante, the GC7000's); each GPU gets its own library directory.
+#             v3d71 is the Pi 5's V3D 7.1 table (-DYAKOGL_GPU=v3d71, cargo gpu-v3d71),
+#             otherwise the same host model as v3d (command stream kept, render
+#             verdicts meaningless); its tiled-copy budget is v3d's.
 #             v3d's tiled-copy budget is the library's runtime setting
 #             YAKOGL_V3D_TILED_COPIES_BYTES (library default 8388608; the Pi 4
 #             dEQP image sets 16777216). For GPU=v3d this script exports
@@ -200,7 +203,9 @@ case "$GPU" in
     powervr) LIB=$BASE/lib-powervr; SUFFIX=-powervr ;;
     v3d) LIB=$BASE/lib-v3d; SUFFIX=-v3d
          export YAKOGL_V3D_TILED_COPIES_BYTES=${YAKOGL_V3D_TILED_COPIES_BYTES:-16777216} ;;
-    *) echo "host-deqp-run: GPU must be vivante, powervr or v3d, not '$GPU'" >&2; exit 1 ;;
+    v3d71) LIB=$BASE/lib-v3d71; SUFFIX=-v3d71
+         export YAKOGL_V3D_TILED_COPIES_BYTES=${YAKOGL_V3D_TILED_COPIES_BYTES:-16777216} ;;
+    *) echo "host-deqp-run: GPU must be vivante, powervr, v3d or v3d71, not '$GPU'" >&2; exit 1 ;;
 esac
 MODULE=${MODULE:-gles2}
 case "$MODULE" in
@@ -245,8 +250,9 @@ if [ -n "${REPORT:-}" ]; then
     echo "host-deqp-run: report of $OUT, run from $(cat "$OUT/commit" 2>/dev/null) (HOST-ONLY)"
 else
 echo "host-deqp-run: library and harness from $COMMIT, GPU $GPU, $MODULE (HOST-ONLY: compile/link outcomes only)"
-[ "$GPU" != v3d ] ||
-    echo "host-deqp-run: YAKOGL_V3D_TILED_COPIES_BYTES=$YAKOGL_V3D_TILED_COPIES_BYTES (the Pi 4 image uses 16777216)"
+case "$GPU" in v3d | v3d71)
+    echo "host-deqp-run: YAKOGL_V3D_TILED_COPIES_BYTES=$YAKOGL_V3D_TILED_COPIES_BYTES (the Pi 4 image uses 16777216)" ;;
+esac
 [ -z "${NATIVE_3D:-}" ] ||
     echo "host-deqp-run: YAKOGL_PVR_NATIVE_3D=$NATIVE_3D (the PowerVR's native 3D texture)"
 
