@@ -35,7 +35,9 @@ the 12 consoles of `tools/cts/log/2026-11-24-imx95-gles2-S1a-e63ab28e/` print
 **The OK3572-C's G310 is the same row.** The Forlinx OK3572-C's (RK3572)
 GPU, read on 2026-12-12 under its factory Linux (kbase g29p1) with the GPU
 held on, through `/dev/mem` and through kbase's `GET_GPUPROPS` and
-`CS_GET_GLB_IFACE`; no image of ours has read it yet:
+`CS_GET_GLB_IFACE`. The probe `tools/probes/ok3572_c/ok3572_gpu` read the
+same words from Zephyr on the same day, with the pinned firmware
+(`docs/notes/rk3572-gpu-power.md`, "What the board read"):
 
 | Word | OK3572-C | Verdin iMX95 |
 | --- | --- | --- |

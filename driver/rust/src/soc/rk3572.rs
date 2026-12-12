@@ -660,11 +660,13 @@ pub const GPU_OPP: [(u64, u32); 9] = [
 pub const DEFAULT_RATE_HZ: u64 = 300_000_000;
 
 /// The rate CLOCK_RATE_GET reads after CLOCK_RATE_SET of
-/// [`DEFAULT_RATE_HZ`], measured on the board (pre-study item B3).
-/// `None` until then: any rate above 0 and not above the table's highest
-/// is accepted and kept in [`GpuClock::rate_hz`] for the record. Once
-/// measured, the value goes here and every other answer is refused.
-pub const MEASURED_RATE_HZ: Option<u64> = None;
+/// [`DEFAULT_RATE_HZ`], measured on the OK3572-C on 2026-12-12 by the probe
+/// `tools/probes/ok3572_c/ok3572_gpu` (pre-study item B3): the BL31 answers
+/// the rate asked for, exactly (it held 786431952 Hz at hand-over from
+/// U-Boot). Every other answer is refused. With `None` any rate above 0
+/// and not above the table's highest is accepted and kept in
+/// [`GpuClock::rate_hz`] for the record.
+pub const MEASURED_RATE_HZ: Option<u64> = Some(300_000_000);
 
 /// The SCMI message a clock failure happened in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
