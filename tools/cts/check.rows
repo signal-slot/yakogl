@@ -85,3 +85,9 @@ run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
 row: tools   mp2-bootstate-table.py self-test (synthetic mp2_bootstate console logs)
 run: python3 -I tools/cts/mp2-bootstate-table.py --self-test
 rowkey: key_python_row tools/cts/mp2-bootstate-table.py
+
+# tools/cts/t6-console-pty-selftest.sh: t6-console-pty.py relays the console's
+# bytes (its --self-test) and its CPU time stays near zero while it waits, with
+# and without a reader holding the pty. Host only.
+row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
+run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
