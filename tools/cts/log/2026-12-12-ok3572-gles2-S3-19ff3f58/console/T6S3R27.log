@@ -1,0 +1,436 @@
+## Starting application at 0x60000000 ...
+OK3572:A1 EL1, MMU off: arming WDT0
+OK3572:A2 WDT0 refusal 00000000 CR 00000009
+OK3572:B console up (uart0 through the ns16550 driver)
+yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 600; load 0x60000000
+ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffef, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 600 s of uptime
+board: watchdog armed
+ok3572_c: console copied to the ramoops console zone 0x80000@0x40140000 (Linux's /sys/fs/pstore/console-ramoops-0 after the reset)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+ok3572_deqp: build 19ff3f589
+deqp: case filter 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.*_fragment'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x0002000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+ok3572_c: gpu: gates open: opened 0x0000
+ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+ok3572_c: gpu: power on: PASS
+osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 52 us
+mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.101_iterations_fragment'..
+mali shaderc table 'IR values': high-water 28 of 4608
+mali shaderc table 'locals': high-water 3 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+mali shaderc table 'NIR instructions': high-water 35 of 1536
+mali shaderc table 'BIR instructions': high-water 60 of 1536
+mali shaderc table 'FAU words': high-water 12 of 128
+mali shaderc table 'locals': high-water 5 of 512
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'desc': high-water 1200 of 1048576 bytes
+mali arena 'data': high-water 1104 of 262144 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.101_iterations_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_highp_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=378: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered 
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_highp_float_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_highp_int_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_highp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_lowp_float_fragment'..
+mali shaderc table 'uniform rows': high-water 2 of 256
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_lowp_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_lowp_int_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_lowp_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_mediump_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_mediump_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_mediump_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.basic_mediump_int_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.compound_statement_fragment'..
+mali shaderc table 'IR values': high-water 30 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.compound_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_body_fragment'..
+mali shaderc table 'IR values': high-water 31 of 4608
+mali shaderc table 'BIR values': high-water 35 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_body_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_break_fragment'..
+mali shaderc table 'IR values': high-water 33 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_continue_fragment'..
+mali shaderc table 'IR values': high-water 37 of 4608
+mali shaderc table 'BIR values': high-water 36 of 1536
+mali arena 'code': high-water 896 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.conditional_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.double_continue_fragment'..
+mali shaderc table 'IR values': high-water 41 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.double_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.empty_body_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.empty_body_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.function_call_inout_fragment'..
+mali shaderc table 'locals': high-water 6 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.function_call_inout_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.function_call_return_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.function_call_return_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_conditional_break_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_conditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_unconditional_break_first_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_unconditional_break_first_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_unconditional_break_last_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.infinite_with_unconditional_break_last_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.mixed_break_continue_fragment'..
+mali shaderc table 'NIR instructions': high-water 36 of 1536
+mali shaderc table 'BIR values': high-water 38 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.mixed_break_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=448: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_sequence_fragment'..
+mali shaderc table 'IR values': high-water 51 of 4608
+mali shaderc table 'locals': high-water 7 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=529: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_sequence_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_tricky_dataflow_1_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=499: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_tricky_dataflow_1_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_tricky_dataflow_2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=497: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.nested_tricky_dataflow_2_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.no_iterations_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.no_iterations_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.only_continue_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.only_continue_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.post_increment_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.post_increment_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.pre_increment_fragment'..
+yakogl-wdt: ok3572_c first feed at 1001 ms
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.pre_increment_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.select_iteration_count_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=401: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.select_iteration_count_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.sequence_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=433: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.sequence_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.sequence_statement_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.sequence_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.single_iteration_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.single_iteration_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.single_statement_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.single_statement_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.unconditional_break_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.unconditional_break_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.unconditional_continue_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=385: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.unconditional_continue_fragment
+  NotSupported (Loop type is not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.vector_counter_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.loops.for_dynamic_iterations.vector_counter_fragment
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        27/35 (77.1%)
+  Failed:        0/35 (0.0%)
+  Not supported: 8/35 (22.9%)
+  Warnings:      0/35 (0.0%)
+  Waived:        0/35 (0.0%)
+deqp: done: 27 passed, 0 failed, 8 not supported, 0 warnings, complete=1
+deqp: summary: 35 cases begun, 35 with a result, 0 without
+osal(mali): kicks 28, completed 28; pages 942 (high-water 1012) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: OK (rc=0)
+ok3572_c: deqp done: PSCI SYSTEM_RESET at 1239 ms (1 feeds)
