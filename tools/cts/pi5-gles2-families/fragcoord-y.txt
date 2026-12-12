@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# fragcoord-y: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, GL_INVALID_OPERATION. Cause uniform71::Refusal::FragCoordY: the table
+# refuses the gl_FragCoord / gl_PointCoord y transform (src/v3d uniform71;
+# pi5-family-refusals.txt fragcoord-y). Fix stays with plan #384.
+dEQP-GLES2.functional.shaders.builtin_variable.fragcoord_xyz
+dEQP-GLES2.functional.shaders.builtin_variable.pointcoord

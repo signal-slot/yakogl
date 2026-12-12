@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# flush-finish-timing: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# CompatibilityWarning "Suspicious performance behavior": a timing verdict of
+# the flush_finish tests (dEQP measures glFinish against wall time), not a
+# refusal and not a wrong picture; pi5-family-refusals.txt leaves it out on
+# purpose.
+dEQP-GLES2.functional.flush_finish.*	^Suspicious performance behavior$

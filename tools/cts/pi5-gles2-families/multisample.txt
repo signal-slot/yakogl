@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# multisample: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# NotSupported "No multisample buffers": dEQP's own platform answer
+# (es2fMultisampleTests.cpp), the same on every board; the default framebuffer
+# has no multisample config. Not a table refusal (pi5-family-refusals.txt
+# multisample).
+dEQP-GLES2.functional.multisample.*	^No multisample buffers$

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# no-texture: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, GL_INVALID_OPERATION. Cause REF_NO_TEXTURES: a product gpu-v3d71 build
+# carries table71 without the texture modules (src/v3d/mod.rs: texture71,
+# texglue71 and table71tex are host-test only), so every draw that samples a
+# texture is refused (pi5-family-refusals.txt no-texture). Images D, S1-S3,
+# S4, S5f, TF, U1 and the sampler cases of the rest. Fix: P10 texture wiring,
+# plan #384.
+dEQP-GLES2.functional.shaders.random.texture.*
+dEQP-GLES2.functional.shaders.random.all_features.fragment.*
+dEQP-GLES2.functional.shaders.texture_functions.*
+dEQP-GLES2.functional.shaders.discard.*_texture
+dEQP-GLES2.functional.shaders.struct.uniform.sampler_*
+dEQP-GLES2.functional.uniform_api.value.*.render.*sampler*
+dEQP-GLES2.functional.uniform_api.random.*
