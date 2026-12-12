@@ -4,7 +4,7 @@
 """A red gate run on main becomes a fix issue (docs/ci.md, "The nightly: a red
 one is a fix task").
 
-usage: python3 -I tools/ci/red_main_issue.py --job-status <status> --log <gate-ci.log>
+usage: python3 -I tools/ci/red_main_issue.py --job-status <status> --log <gate-ci.log> [--workflow <file>]
 
 Run by the `red-main` job of .github/workflows/gate.yml after a failed run on
 main, with the workflow's token in GITHUB_TOKEN and the run's facts in the
@@ -15,7 +15,9 @@ GITHUB_SERVER_URL, GITHUB_API_URL). It
    and `FAIL  <label>: N warning(s) [Ns]` lines of report_row, and the `gap`
    lines (a gap is not a pass and turns the run red too); with no row in the
    log (the job failed before or after check.sh), the failed steps of the run;
-2. finds the last green run of the gate on main and lists the commits between
+2. finds the last green run of the workflow that is running (--workflow; by
+   default the file of GITHUB_WORKFLOW_REF, gate.yml without it: main-watch.yml
+   is judged against its own green runs) on main and lists the commits between
    its commit and this one;
 3. comments on the open issue labelled LABEL when there is one (the red
    episode already has its issue), and opens one titled `main red: <rows>`,
@@ -152,10 +154,10 @@ class Api:
     def r(self, rest):
         return f"/repos/{self.repo}{rest}"
 
-    def last_green(self, run_id):
-        """The newest successful run of the gate on main other than this one:
+    def last_green(self, run_id, workflow=WORKFLOW):
+        """The newest successful run of `workflow` on main other than this one:
         (sha, run URL), or None."""
-        got = self.http("GET", self.r(f"/actions/workflows/{WORKFLOW}/runs"),
+        got = self.http("GET", self.r(f"/actions/workflows/{workflow}/runs"),
                         {"branch": BRANCH, "status": "success", "per_page": 30})
         for run in (got or {}).get("workflow" "_runs", []):
             if str(run.get("id")) != str(run_id) and run.get("event") != "pull_request":
@@ -255,7 +257,7 @@ def run(api, env, job_status, log_path):
     text = open(log_path, encoding="utf-8", errors="replace").read() if log_found else ""
     fails, gaps, summary = failed_rows(text)
     steps = [] if fails or gaps else api.failed_steps(env["run_id"])
-    green = api.last_green(env["run_id"])
+    green = api.last_green(env["run_id"], env.get("workflow") or WORKFLOW)
     commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
     body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
     number = api.open_issue()
@@ -268,6 +270,13 @@ def run(api, env, job_status, log_path):
     return f"opened issue #{number}: {title}"
 
 
+def workflow_of(ref):
+    """The workflow file of a GITHUB_WORKFLOW_REF
+    (`owner/repo/.github/workflows/<file>@<ref>`); WORKFLOW when unset."""
+    name = os.path.basename(ref.split("@", 1)[0]) if ref else ""
+    return name if name.endswith((".yml", ".yaml")) else WORKFLOW
+
+
 def env_of():
     need = {"repo": "GITHUB_REPOSITORY", "run_id": "GITHUB_RUN_ID", "sha": "GITHUB_SHA"}
     env = {k: os.environ.get(v, "") for k, v in need.items()}
@@ -276,6 +285,7 @@ def env_of():
         sys.exit(f"red_main_issue: {', '.join(missing)} not set")
     env["server"] = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     env["api"] = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+    env["workflow"] = workflow_of(os.environ.get("GITHUB_WORKFLOW_REF", ""))
     return env
 
 
@@ -283,11 +293,16 @@ def main(argv):
     ap = argparse.ArgumentParser(description="A red gate run on main becomes a fix issue.")
     ap.add_argument("--job-status", required=True, help="the gate job's result (failure, success, cancelled)")
     ap.add_argument("--log", default="", help="tools/check.sh's log (build/gate-ci.log); may be missing")
+    ap.add_argument("--workflow", default="",
+                    help="the workflow file whose last green run on main starts the commit range "
+                         "(default: the running workflow, GITHUB_WORKFLOW_REF; else gate.yml)")
     a = ap.parse_args(argv)
     if a.job_status != "failure":
         print(f"red_main_issue: the run is {a.job_status}, not failure: nothing to do")
         return 0
     env = env_of()
+    if a.workflow:
+        env["workflow"] = os.path.basename(a.workflow)
     token = os.environ.get("GITHUB_TOKEN", "")
     if not token:
         sys.exit("red_main_issue: GITHUB_TOKEN not set")
