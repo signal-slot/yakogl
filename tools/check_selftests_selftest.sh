@@ -73,6 +73,21 @@ else
   cat "$tmp/err"
 fi
 
+# --blocks: a row for each, as tools/check_rows.py --blocks prints one: the
+# label is the path, the scope is the path's (@path), check.sh's
+# selftest_row runs it
+us=$'\x1f'
+got=$(cd "$tree" && python3 -I "$tool" --blocks 2> "$tmp/err" | sed -n '1p;7p')
+if [ "$got" = "row${us}b/selftest.sh${us}tools   b/selftest.sh${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}b/selftest.sh
+row${us}tools/py_selftest.py${us}tools   tools/py_selftest.py${us}@path${us}${us}${us}${us}${us}${us}${us}${us}${us}${us}selftest_row${us}tools/py_selftest.py" ] &&
+  [ "$(cd "$tree" && python3 -I "$tool" --blocks | wc -l)" = 9 ]; then
+  ok "--blocks: the list as rows"
+else
+  bad "--blocks: the list as rows"
+  tr "$us" '|' <<<"$got"
+  cat "$tmp/err"
+fi
+
 if (cd "$tree" && python3 -I "$tool" extra > "$tmp/out" 2> "$tmp/err"); then
   bad "an argument is accepted"
 elif grep -q '^usage: ' "$tmp/err" && [ ! -s "$tmp/out" ]; then

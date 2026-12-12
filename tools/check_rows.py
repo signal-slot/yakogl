@@ -4,6 +4,7 @@
 """The gate rows declared beside what they check (issue #25328).
 
 usage: tools/check_rows.py
+       tools/check_rows.py --test-blocks
        tools/check_rows.py --scopes <path>...
        tools/check_rows.py --blocks
        tools/check_rows.py --claims
@@ -37,6 +38,11 @@ then in the order of the file:
 
 <form> is `plain` or `every-declared`: never empty, as a tab is a blank to
 the shell's `read` and two tabs in a row would join two fields.
+
+--test-blocks prints the same rows as --blocks prints a declared row (the
+fields of that mode, below): check.sh plans them with the declared rows.
+The scopes are the feature set's (its GPU's, and `precompile` with the
+precompiled tier) and those of `also`.
 
 Refuses the tree (exit 1, every reason on stderr, nothing on stdout) when a
 `gate:` line would not make the row it says:
@@ -412,6 +418,41 @@ def rows():
         seen.add(key)
         got.append("test\t%s\t%s\t%s\t%s" % (words[1], m.group(1), form, " ".join(also)))
     return got, bad
+
+
+def feature_scopes(features):
+    """The scopes a feature set reaches (config_scopes of check.sh, which
+    gives them to the suites' rows): its GPU's, and `precompile` with the
+    precompiled tier."""
+    out = ""
+    for word, scope in (("gpu-powervr", "pvr"), ("gpu-vivante", "vivante"), ("vivante-st", "vivante"),
+                        ("gpu-v3d", "v3d"), ("gpu-mali", "mali")):
+        if word in features:
+            out = scope
+            break
+    if "precompiled-shaders" in features:
+        out += " precompile"
+    return out
+
+
+def test_blocks(got):
+    """The rows of the test files (rows()) as --blocks lines: the row of a
+    plain gate line runs the target with cargo_test; an every-declared one
+    runs check.sh's every_declared_test and names its target (`tests:`)."""
+    lines = []
+    for row in got:
+        _, features, target, form, also = row.split("\t")
+        scopes = feature_scopes(features) + (" " + also if also else "")
+        if form == "every-declared":
+            label = "test    %s (tests/%s.rs, every declared test)" % (features, target)
+            tests, words = target, ["every_declared_test", target, features]
+        else:
+            label = "test    %s (tests/%s.rs)" % (features, target)
+            tests, words = "", ["cargo_test", "--no-fail-fast", "--no-default-features", "--features", features,
+                                "--test", target]
+        lines.append(US.join(["row", "tests/%s.rs" % target, label, scopes, "", "", "", "", "", "", "", tests, ""]
+                             + words))
+    return lines
 
 
 def blocks_of(path, bad, text=None):
@@ -881,11 +922,13 @@ def main():
         elif got:
             print("\n".join(got))
         return 0
-    if len(sys.argv) != 1:
+    if len(sys.argv) != 1 and sys.argv[1:] != ["--test-blocks"]:
         sys.exit(__doc__)
     got, bad = rows()
     if bad:
         return refused("gate lines", bad)
+    if mode == "--test-blocks":
+        got = test_blocks(got)
     if got:
         print("\n".join(got))
     return 0

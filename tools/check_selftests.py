@@ -4,6 +4,7 @@
 """The tracked self-tests that no row of tools/check.sh runs.
 
 usage: tools/check_selftests.py
+       tools/check_selftests.py --blocks
 
 A self-test is a tracked file whose name ends in `selftest.sh` or
 `selftest.py` (third_party/ aside). The gate runs it when a runner names it:
@@ -18,7 +19,12 @@ or `pr-configs/selftest.sh` for one of several `selftest.sh`.
 
 Prints the self-tests no runner names, one path per line, sorted.
 tools/check.sh gives each of them a row, so a self-test is in the gate from the
-commit that adds it. A self-test that runs others and is not in RUNNERS costs
+commit that adds it: --blocks prints those rows as tools/check_rows.py
+--blocks prints a declared row (the same fields), each labelled `tools
+<path>`, run by check.sh's selftest_row (no argument, a TMPDIR of its own)
+and under the scopes of its path (`@path`: check.sh's map of paths; `tools`
+where the path reaches every row). One that needs an argument, a lane or a host input
+has a row of its own, which names it. A self-test that runs others and is not in RUNNERS costs
 a second run of those; it never leaves one out.
 """
 import re
@@ -41,7 +47,7 @@ SCOPE_MAP = re.compile(r"^path_scopes\(\) \{\n.*?^\}\n", re.M | re.S)
 # a row in a script's header: its prefix, and the pathspecs of the scripts
 # that may carry one (tools/check_rows.py)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_rows import HEADER, HEADER_SPECS  # noqa: E402
+from check_rows import HEADER, HEADER_SPECS, US  # noqa: E402
 # what may stand next to a name without being part of a longer one
 WORD = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-")
 
@@ -141,7 +147,19 @@ def unnamed():
     return [p for p in paths if not named(name_of(p, count), runners)]
 
 
+def blocks(paths):
+    """The rows of the self-tests no runner names, as --blocks lines. The
+    scope is `@path`: check.sh gives the row the scopes of its path, by its
+    own map of paths (scopes_of there; `tools` where the path reaches every
+    row)."""
+    return [US.join(["row", p, "tools   " + p, "@path", "", "", "", "", "", "", "", "", "", "selftest_row", p])
+            for p in paths]
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
+    if sys.argv[1:] == ["--blocks"]:
+        print("\n".join(blocks(unnamed())))
+    elif len(sys.argv) != 1:
         sys.exit(__doc__)
-    print("\n".join(unnamed()))
+    else:
+        print("\n".join(unnamed()))

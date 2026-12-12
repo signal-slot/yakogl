@@ -400,6 +400,13 @@ place), in the line and in the command's words; `a|b` is either of two
 files, and a second `needs:` line is a second file with its own text (the
 images that embed the Mali's firmware).
 
+The rows the test files declare (`//! gate: test ...`) and the rows of the
+self-tests no row names are planned by the same loop of `tools/check.sh` as
+the rows of the `check.rows` files: `tools/check_rows.py --test-blocks` and
+`tools/check_selftests.py --blocks` print them in the form of `--blocks`
+(a self-test's scope is `@path`: the scopes of its path, `tools` where the
+path reaches every row).
+
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
 before the first row of the plan's order that reads the lane (`uses:
