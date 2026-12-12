@@ -1,0 +1,9 @@
+{
+ "total_count": 3,
+ "incomplete_results": false,
+ "items": [
+  {"number": 10, "state": "closed", "pull_request": {"merged_at": "2026-11-30T20:00:00Z"}},
+  {"number": 11, "state": "closed", "pull_request": {"merged_at": "2026-12-01T03:10:00Z"}},
+  {"number": 13, "state": "closed", "pull_request": {"merged_at": "2026-12-01T07:10:00Z"}}
+ ]
+}
