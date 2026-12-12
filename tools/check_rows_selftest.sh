@@ -581,5 +581,53 @@ else
   fi
 fi
 
+# cargo_test_judged (tools/check.sh), the command of a header row whose
+# script judges the output of its tests: the judge reads cargo_test's
+# output on stdin and its status in CARGO_TEST_STATUS, the row's output and
+# status are the judge's, and the row's fd 3 is the judge's. cargo_test is a
+# stand-in here: no cargo runs.
+judged=$(sed -n '/^cargo_test_judged() {$/,/^}$/p' tools/check.sh)
+if [ -z "$judged" ]; then
+  bad "cargo_test_judged is not a function of tools/check.sh"
+else
+  cat > "$tmp/judge.sh" <<'EOF'
+#!/bin/sh
+echo "status $CARGO_TEST_STATUS"
+sed 's/^/saw: /'
+echo note >&3
+[ "$CARGO_TEST_STATUS" -eq 0 ] || exit 5
+EOF
+  chmod +x "$tmp/judge.sh"
+  got=$(
+    eval "$judged"
+    cargo_test() { echo "args: $*"; echo "to stderr" >&2; return "$fake_status"; }
+    fake_status=0
+    cargo_test_judged "$tmp/judge.sh" -- --lib 3> "$tmp/notes"
+    echo "rc $?"
+    fake_status=101
+    cargo_test_judged "$tmp/judge.sh" -- -p x 3>> "$tmp/notes"
+    echo "rc $?"
+    cargo_test_judged "$tmp/judge.sh" --lib 3>> "$tmp/notes"
+    echo "rc $?"
+  )
+  want="status 0
+saw: args: --libtest --lib
+saw: to stderr
+rc 0
+status 101
+saw: args: --libtest -p x
+saw: to stderr
+rc 5
+cargo_test_judged: usage: <judge> -- <cargo_test arguments>
+rc 2"
+  if [ "$got" = "$want" ] && [ "$(cat "$tmp/notes")" = "note
+note" ]; then
+    ok "cargo_test_judged: the judge reads the tests' output and status, and decides the row"
+  else
+    bad "cargo_test_judged does not hand the tests' output and status to the judge"
+    diff <(echo "$want") <(echo "$got")
+  fi
+fi
+
 [ "$fails" -eq 0 ] || { echo "check_rows_selftest: $fails failed"; exit 1; }
 echo "check_rows_selftest: all passed"

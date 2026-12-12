@@ -105,7 +105,11 @@ pull request (step 1 above).
   sources `tools/gate/lib.sh` for `row_gap` (the row could not run: a gap,
   not a pass) and `row_private` (the directories only it reads), and
   `tools/gate/cargo.sh` (then `cargo_state row`) for check.sh's `cargo`,
-  which builds each feature set in a target directory of its own. A row whose check is
+  which builds each feature set in a target directory of its own. A row
+  that requires more of its tests than that they pass (tests by name, a
+  count) runs `cargo_test_judged <its script> -- <cargo_test arguments>`:
+  the script reads the tests' output on stdin and `cargo_test`'s status in
+  `CARGO_TEST_STATUS`, and decides the row. A row whose check is
   more than one command (a pipeline, a loop, a check of the output) is a
   script of its own under `tools/gate/rows/`, with that header; its name
   starts with the scope `tools/gate/rows/check.rows` gives it (`mali-`,
