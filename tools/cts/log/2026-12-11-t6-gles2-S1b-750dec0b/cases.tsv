@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-11-t6-gles2-S1b-750dec0b: one line per case, read from dEQP consoles (12) by tools/cts/slices.py cases
+# 2026-12-11-t6-gles2-S1b-750dec0b: one line per case, read from dEQP consoles (12) by tools/cts/slices.py cases --mustpass tools/cts/gles2-mustpass.txt
 case	status	value	detail
-dEQP-GLES2.functional.texture	Pass	-	
 dEQP-GLES2.functional.texture.format.a8_2d_npot	Pass	-	
 dEQP-GLES2.functional.texture.format.a8_2d_pot	Pass	-	
 dEQP-GLES2.functional.texture.format.a8_cube_npot	Pass	-	
@@ -136,7 +135,6 @@ dEQP-GLES2.functional.texture.size.2d.1024x1024_l8	Pass	-
 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap	Pass	-	
-dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap	Pass	-	
@@ -144,7 +142,6 @@ dEQP-GLES2.functional.texture.size.2d.2048x2048_l8	Pass	-
 dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap	Pass	-	
-dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap	Pass	-	
@@ -152,7 +149,6 @@ dEQP-GLES2.functional.texture.size.2d.512x512_l8	Pass	-
 dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap	Pass	-	
-dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap	Pass	-	
@@ -166,7 +162,6 @@ dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888	Pass	-
 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.65x63_l8	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.65x63_rgb888	Pass	-	
-dEQP-GLES2.functional.texture.size.2d.65x63_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.128x128_l8	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap	Pass	-	
@@ -192,7 +187,6 @@ dEQP-GLES2.functional.texture.size.cube.256x256_l8	Pass	-
 dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap	Pass	-	
-dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap	Pass	-	
@@ -200,7 +194,6 @@ dEQP-GLES2.functional.texture.size.cube.512x512_l8	Pass	-
 dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap	Pass	-	
-dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888	Pass	-	
 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap	Pass	-	
@@ -285,7 +278,6 @@ dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8	Pass	-
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444	Pass	-	
@@ -293,51 +285,9 @@ dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888	Pass	-
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1	Pass	-	
 dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1	Pass	-	
 dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1	Pass	-	
 dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1	Pass	-	
-dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888	Pass	-	
 dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_both	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_fragment	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_vertex	Pass	-	Passed
@@ -1048,7 +998,7 @@ dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_fragment	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec3_api_int_vertex	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_both	Pass	-	Passed
-dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_fragment	Pass	-	
+dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_fragment	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_float_vertex	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_both	Pass	-	Passed
 dEQP-GLES2.functional.uniform_api.value.assigned.by_value.get_uniform.basic.bvec4_api_int_fragment	Pass	-	Passed
