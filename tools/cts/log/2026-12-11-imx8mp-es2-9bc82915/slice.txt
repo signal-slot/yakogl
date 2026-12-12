@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-imx8mp-es2-9bc82915: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx8mp
+set=es2
+commit=9bc82915e06367b46e3a62b644dbf2bb659d72ad
+date=2026-12-11
+result=none
+scope=the 29 ES 2.0 regression rows of tools/cts/imx8mp-full-tree.txt (e00-e28), one kexec-dev jump each; measured on the Armadillo-X2 (board.sh x2), which stands in for the away Verdin i.MX8MP; the records are SNVS words, no console, so no cases.tsv
