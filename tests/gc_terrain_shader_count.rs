@@ -16,7 +16,8 @@
 //! `copy_source_dying_here`) and a blur tap's offset as one `mad` (`select.rs`
 //! `fuse_tap_offsets`, rank 5'; plan #421 item cc-tapmad) and a `step`'s
 //! `cmp`/`not`/`and` as `cmp`/`add` (`peephole.rs` `fold_step_masks`, plan
-//! #370 item gc-noise-fix-1).
+//! #370 item gc-noise-fix-1) and `x - a*b` as one `mad` through the negating
+//! copy between (`select.rs` `fuse_mul_add`, item gc-noise-fix-2).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -103,7 +104,7 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 /// The noise height map, `terrain-noise.frag` (4 calls of `snoise`; glmark2's
 /// hash `terrain-1637be2eef2e8a5e`), as `ShaderSource` hands it over: instructions
 /// and temporaries. etna_shc 414.
-const NOISE: (u32, u32) = (463, 14);
+const NOISE: (u32, u32) = (455, 14);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
