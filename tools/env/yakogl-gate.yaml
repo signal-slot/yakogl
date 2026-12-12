@@ -34,5 +34,10 @@ expected-disk-gb: 40
 generations:
   keep: 2
   before-capture:
+    # mcopy and mkfs.vfat for the tools/rpi5 self-test's FAT image test (a host
+    # without them reports a gap, which keeps the gate red). The image recipe
+    # gets them from setup-gate-host.sh --install; this line brings an existing
+    # generation up to date. Drop it once a rebuilt image carries them.
+    - sudo apt-get install -y --no-install-recommends mtools dosfstools
     - sudo rm -rf ~/.cache/yakogl/tmp ~/actions-runner/_work ~/actions-runner/_diag ~/runner.log
     - sudo fstrim -v /
