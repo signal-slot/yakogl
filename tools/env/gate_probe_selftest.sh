@@ -57,6 +57,21 @@ if grep -qE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' "$tmp/live/facts.txt"; then
   echo "FAIL facts hold an IPv4 address"; fail=1
 else echo "ok   facts hold no IPv4 address"; fi
 
+# facts: the job's user, uid and the sudo -n result, with a stub sudo for both outcomes
+mkdir "$tmp/sudo-ok" "$tmp/sudo-fail"
+printf '#!/bin/sh\n[ "$1" = -n ] && [ "$2" = true ] && exit 0\nexit 9\n' > "$tmp/sudo-ok/sudo"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/sudo-fail/sudo"
+chmod +x "$tmp/sudo-ok/sudo" "$tmp/sudo-fail/sudo"
+for o in ok fail; do
+  PATH="$tmp/sudo-$o:$PATH" GATE_CACHE_TRIM_MB=0 "$probe" start "$tmp/facts-$o" > /dev/null
+  "$probe" stop "$tmp/facts-$o" > /dev/null
+  f=$(cat "$tmp/facts-$o/facts.txt")
+  check "facts user ($o)" "user=$(id -un)" "$f"
+  check "facts uid ($o)" "uid=$(id -u)" "$f"
+done
+check "sudo ok" "sudo=ok" "$(cat "$tmp/facts-ok/facts.txt")"
+check "sudo fail with status" "sudo=fail 1" "$(cat "$tmp/facts-fail/facts.txt")"
+
 # cache trim: fake meminfo and drop_caches
 trim=$here/gate-cache-trim.sh
 mi() { printf 'MemTotal: 8000000 kB\nCached: %s kB\n' "$1" > "$tmp/meminfo"; }
