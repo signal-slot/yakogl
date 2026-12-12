@@ -483,7 +483,11 @@ pub fn assemble_from_ir_with(
      * instruction, never a 160-byte `Instr` array to encode afterwards (that
      * array was 475,200 of uniform_api.random.23's 2,251,896-byte peak). One
      * instruction's room at least, for the one-`nop` program below. */
-    let words = scratch.alloc_filled(ordered.len().max(1) * 4, 0u32)?;
+    /* The lane-z knob's mode 4 (`vivante::knobs_lane_z::fs_zw_split`, a test
+     * knob, off on every profile) rewrites a fragment program's `mul`s and
+     * `mad`s after allocation, up to three instructions for one. */
+    let zw_split = stage == alloc::Stage::Fragment && crate::vivante::knobs_lane_z::fs_zw_split();
+    let words = scratch.alloc_filled(ordered.len().max(1) * if zw_split { 12 } else { 4 }, 0u32)?;
 
     /* The registers the ABI pins, which no instruction need mention. The set
      * is `abi.rs`'s -- the one it checks `temps` against -- because a
@@ -523,6 +527,19 @@ pub fn assemble_from_ir_with(
      * list follow the survivors. */
     let identity = alloc::drop_identity_movs_encoded(scratch, words, out.count, back_edges)?;
     let kept = out.count - identity;
+    /* Mode 4 of the lane-z knob: no `mul` or `mad` of this fragment program
+     * writes lane z or w (`vivante::zw_split`); the lanes are computed in
+     * the first register above the allocator's count. */
+    let (kept, zw_temp) = if zw_split {
+        let tmp = u8::try_from(out.temps).map_err(|_| alloc::AllocError::OutOfRegisters(out.temps))?;
+        let added = super::vivante::zw_split::split_zw_encoded(scratch, words, kept, tmp, back_edges)?;
+        if added != 0 && out.temps >= alloc::MAX_TEMPS {
+            return Err(alloc::AllocError::OutOfRegisters(out.temps + 1).into());
+        }
+        (kept + added, u16::from(added != 0))
+    } else {
+        (kept, 0)
+    };
 
     /* Four dwords per 128-bit instruction. */
     let n = if kept == 0 {
@@ -555,7 +572,7 @@ pub fn assemble_from_ir_with(
      *
      * MEASURED before the workaround came out, over the GC7000 corpus: see
      * the commit message. */
-    let temps = out.temps;
+    let temps = out.temps + zw_temp;
 
     /* The io rows name where each output ENDED UP, not where selection
      * wrote it: the allocator placed every output an instruction writes. */

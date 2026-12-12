@@ -28,9 +28,25 @@
 //!   The all-ones "true" of a `cmp` (`builtins::compare`, `-1:s20`) stays
 //!   an immediate: the suspected fault sets bits 8-10, which all-ones has
 //!   set already. Pinned in tests/vivante_st_int_literals.rs.
+//! - [`LANE_Z_FS_ZW_SPLIT`] (4): mode 3, and no fragment-shader `mul` or
+//!   `mad` writes lane z or w (plan #443's lanez-zw-split). The host studies
+//!   of the DK-only dEQP-GLES2 Fails name that one predicate for the
+//!   fragment_ops.interaction.basic_shader cases, the colour-texture class
+//!   (the `* u_colorScale` of dEQP's TextureRenderer) and most of the
+//!   shader arithmetic, and no literal placement touches it. Under mode 4
+//!   such an instruction computes its z and w lanes in x and y of a spare
+//!   register and a `mov` copies them into place
+//!   (`shaderc::online::vivante::zw_split`, after allocation, on the
+//!   encoded fragment program; one more temporary when a shader has such
+//!   an instruction). Vertex shaders compile as under mode 3. No profile
+//!   does this and no board run has checked it: an A/B mode. The driver's
+//!   internal shaders and the precompiled table are not compiled online,
+//!   so the mode does not reach them. Pinned in
+//!   tests/vivante_lane_z_zw_split.rs.
 //!
 //! Any other value reads as 0. Modes 0-2 move only the float literals; the
-//! integer immediates are left as they are.
+//! integer immediates are left as they are. Modes 0-3 leave every `mul` and
+//! `mad` where it was.
 //!
 //! The knob's name and how a board session selects it: the C setter
 //! `gc_debug_set_lane_z_literals(mode)` (returns the previous mode) exists
@@ -62,22 +78,32 @@ pub const LANE_Z_LITERALS_CONSTANT_FILE: i32 = 2;
 /// Every float literal and the wide-mask integer literals in the constant
 /// file. Never a profile's placement: a test mode only.
 pub const LANE_Z_LITERALS_CONSTANT_FILE_INT: i32 = 3;
+/// [`LANE_Z_LITERALS_CONSTANT_FILE_INT`], and no fragment-shader `mul` or
+/// `mad` writes lane z or w. Never a profile's compile: a test mode only.
+pub const LANE_Z_FS_ZW_SPLIT: i32 = 4;
 
 /// Whether a float literal may be an f20 immediate under `mode`: the
 /// profile's answer for [`LANE_Z_LITERALS_PROFILE`] and any unknown value.
 pub const fn f20_literals_for(mode: i32) -> bool {
     match mode {
         LANE_Z_LITERALS_IMMEDIATE => true,
-        LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT => false,
+        LANE_Z_LITERALS_CONSTANT_FILE | LANE_Z_LITERALS_CONSTANT_FILE_INT | LANE_Z_FS_ZW_SPLIT => false,
         _ => super::backend::READS_LANE_Z_LITERALS,
     }
 }
 
 /// Whether an integer literal at a wide-mask site may be an s20 immediate
-/// under `mode`: false only for [`LANE_Z_LITERALS_CONSTANT_FILE_INT`]; every
-/// profile and every other mode keeps the immediates.
+/// under `mode`: false only for [`LANE_Z_LITERALS_CONSTANT_FILE_INT`] and
+/// [`LANE_Z_FS_ZW_SPLIT`]; every profile and every other mode keeps the
+/// immediates.
 pub const fn s20_literals_for(mode: i32) -> bool {
-    mode != LANE_Z_LITERALS_CONSTANT_FILE_INT
+    !matches!(mode, LANE_Z_LITERALS_CONSTANT_FILE_INT | LANE_Z_FS_ZW_SPLIT)
+}
+
+/// Whether a fragment shader's `mul`s and `mad`s are kept out of lanes z
+/// and w under `mode`: true only for [`LANE_Z_FS_ZW_SPLIT`].
+pub const fn fs_zw_split_for(mode: i32) -> bool {
+    mode == LANE_Z_FS_ZW_SPLIT
 }
 
 /// Whether a float literal compiled now may be an f20 immediate: what
@@ -90,6 +116,12 @@ pub fn f20_literals() -> bool {
 /// immediate: what `SelectOptions::now` hands selection (`s20_literals`).
 pub fn s20_literals() -> bool {
     s20_literals_for(mode())
+}
+
+/// Whether a fragment shader compiled now keeps its `mul`s and `mad`s out
+/// of lanes z and w: what `shaderc::online::codegen` asks after allocation.
+pub fn fs_zw_split() -> bool {
+    fs_zw_split_for(mode())
 }
 
 /// The knob as it stands: [`LANE_Z_LITERALS_PROFILE`] unless a test set it.
@@ -127,7 +159,8 @@ pub fn set_mode(mode: i32) -> i32 {
 
 /// The C knob: set the lane-z literal placement for the shaders compiled
 /// from now on (0 the profile's, 1 f20 immediates, 2 the constant file, 3
-/// the constant file for the wide-mask integer literals too);
+/// the constant file for the wide-mask integer literals too, 4 mode 3 with
+/// every fragment-shader `mul` and `mad` kept out of lanes z and w);
 /// returns the previous mode, so a caller can put it back. A test knob: it
 /// exists only with the `test-knobs` feature. In the host-test build it sets
 /// the calling thread's mode, as [`set_mode`].
