@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
+# each example's prj.conf: tests/pvr_fine_wait_default.rs reads it
+paths: */prj.conf
+scope: samples pvr
+
 scope: samples
 
 # The Slint sample's frame check (examples/slint/check): the AM62P reference

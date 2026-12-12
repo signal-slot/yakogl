@@ -14,6 +14,8 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d71,shaderc-online,no-shader-table --test v3d71_nostd_scan`
 
+#![cfg(feature = "gpu-v3d")]
+
 /// The files under src/v3d/ the scan covers. Append here.
 const FILES: &[&str] = &[
     "admit71.rs",
