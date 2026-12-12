@@ -64,6 +64,8 @@ struct yd_mp2_gpu {
 #define YD_MP2_GPU_STEP_POWER_VERSION    5u
 #define YD_MP2_GPU_STEP_POWER_ON         6u
 #define YD_MP2_GPU_STEP_POWER_ON_CHECK   7u
+#define YD_MP2_GPU_STEP_POWER_OFF        8u /* yd_mp2_gpu_power_off */
+#define YD_MP2_GPU_STEP_POWER_OFF_CHECK  9u
 
 struct yd_mp2_gpu_err {
 	uint32_t kind;
@@ -173,6 +175,27 @@ int32_t yd_mp2_gpu_intr_check(const struct yd_mp2_gpu *g, uint32_t value, uint32
  * idle (every module but AXI_LP). -EIO (RCC_GPUCFGR not as written),
  * -ETIMEDOUT (not idle). */
 int32_t yd_mp2_gpu_reset_idle(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_reset *out);
+
+/* The operating-point sweep of the mp2_bootstate probe
+ * (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP: the crate feature
+ * stm32mp2-bootstate-sweep, soc::stm32mp2::gpu_sweep_ffi; no other image has
+ * them). */
+
+/* The performance levels DESCRIBE_LEVELS lists for the GPU's domain, in the
+ * firmware's order, into khz[0..max); *n the number written. Read-only SCMI
+ * (PROTOCOL_VERSION, DESCRIBE_LEVELS) in one OP-TEE session; a failed query
+ * is a "fw ! ..." line and *n what was read before it. 0, -EIO (OP-TEE
+ * refused: err), -EINVAL. No register is touched. */
+int32_t yd_mp2_gpu_levels(const struct yd_mp2_gpu *g, uint32_t *khz, uint32_t max, uint32_t *n,
+			  struct yd_mp2_gpu_err *err);
+
+/* The GPU powered off: the RCC reset asserted and the gate off, then POWER
+ * domain 0 read and, only when on, switched off and read back (the level is
+ * not touched), in one OP-TEE session. Nothing may touch the GPU's registers
+ * after it until a power-on (yd_mp2_gpu_power_on_level, which can then set
+ * another level: OP-TEE refuses a change while the supply is on). 0, -EIO
+ * (err: YD_MP2_GPU_STEP_POWER_OFF / _CHECK for the SCMI kinds), -EINVAL. */
+int32_t yd_mp2_gpu_power_off(const struct yd_mp2_gpu *g, struct yd_mp2_gpu_err *err);
 
 #ifdef __cplusplus
 }

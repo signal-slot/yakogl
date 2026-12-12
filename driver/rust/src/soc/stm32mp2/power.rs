@@ -677,6 +677,49 @@ pub fn fw_state<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Config) -> F
     st
 }
 
+/// The performance domain's levels, as DESCRIBE_LEVELS lists them, into
+/// `out` in the firmware's order (at most `out.len()` of them and
+/// [`FW_MAX_LEVELS`]); the number written. Read-only: PROTOCOL_VERSION (for
+/// the entry size, as [`fw_state`] reads it) and DESCRIBE_LEVELS, nothing
+/// else. A failed query is a `fw ! ...` line and ends the walk with what was
+/// read; the last line is `levels <n>: <kHz> ...`. For the mp2_bootstate
+/// probe's sweep (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP), which sets each
+/// level in turn; kept below everything an image without it compiles.
+pub fn describe_levels<T: Transport, L: Log>(t: &mut T, log: &mut L, cfg: &Config, out: &mut [u32]) -> usize {
+    let mut st = FwState::default();
+    let d = cfg.perf_domain;
+    let max = out.len().min(FW_MAX_LEVELS as usize);
+    let mut perf_major = VERSION_MAJOR;
+    if let Some(v) = query(t, log, &mut st, "perf version", (scmi::PROTO_PERF, scmi::PROTOCOL_VERSION), &[], 1) {
+        perf_major = v.get(0) >> 16;
+    }
+    let per = if perf_major >= 4 { 4 } else { 3 };
+    let mut n = 0usize;
+    while n < max {
+        let Some(v) =
+            query(t, log, &mut st, "perf levels", (scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS), &[d, n as u32], 1)
+        else {
+            break;
+        };
+        let (count, remaining) = ((v.get(0) & 0xfff) as usize, v.get(0) >> 16);
+        let count = count.min((v.n - 1) / per).min(max - n);
+        for i in 0..count {
+            out[n + i] = v.get(1 + per * i);
+        }
+        n += count;
+        if count == 0 || remaining == 0 {
+            break;
+        }
+    }
+    let mut l = Line::new();
+    let _ = core::fmt::Write::write_fmt(&mut l, format_args!("levels {}:", n));
+    for khz in &out[..n] {
+        let _ = core::fmt::Write::write_fmt(&mut l, format_args!(" {}", khz));
+    }
+    log.line(l.as_str());
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1445,5 +1488,42 @@ mod tests {
         let st = fw_state(&mut Dead, &mut log, &Config::DK);
         assert_eq!(st, FwState { queries: 9, failed: 9, ..FwState::default() });
         assert_eq!(fw_lines(&log)[0], "fw ! power state: transport -5");
+    }
+
+    #[test]
+    fn describe_levels_lists_the_values_and_sends_reads_only() {
+        let mut t = Fw::new();
+        t.levels = (1..=7).map(|i| i * 100_000).collect();
+        t.per_reply = 3;
+        let mut log = Lines::default();
+        let mut out = [0u32; 8];
+        assert_eq!(describe_levels(&mut t, &mut log, &Config::DK, &mut out), 7);
+        assert_eq!(out, [100_000, 200_000, 300_000, 400_000, 500_000, 600_000, 700_000, 0]);
+        assert_eq!(log.0.last().unwrap(), "levels 7: 100000 200000 300000 400000 500000 600000 700000");
+        let sent: Vec<(u8, u8, Vec<u32>)> = t.sent.clone();
+        assert_eq!(sent[0], (scmi::PROTO_PERF, scmi::PROTOCOL_VERSION, vec![]));
+        for (proto, msg, p) in &sent[1..] {
+            assert_eq!((*proto, *msg, p[0]), (scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS, PERF_DOMAIN));
+        }
+        let idx: Vec<u32> = sent[1..].iter().map(|s| s.2[1]).collect();
+        assert_eq!(idx, [0, 3, 6]);
+    }
+
+    #[test]
+    fn describe_levels_stops_at_the_buffer_and_on_a_failure() {
+        let mut t = Fw::new();
+        let mut log = Lines::default();
+        let mut out = [0u32; 2];
+        assert_eq!(describe_levels(&mut t, &mut log, &Config::DK, &mut out), 2);
+        assert_eq!(out, [400_000, 600_000]);
+        assert_eq!(log.0.last().unwrap(), "levels 2: 400000 600000");
+
+        let mut t = Fw::new();
+        t.fail = Some((scmi::PROTO_PERF, scmi::PERF_DESCRIBE_LEVELS));
+        let mut log = Lines::default();
+        let mut out = [0u32; 4];
+        assert_eq!(describe_levels(&mut t, &mut log, &Config::DK, &mut out), 0);
+        assert!(log.0.iter().any(|l| l.starts_with("fw ! perf levels: status ")));
+        assert_eq!(log.0.last().unwrap(), "levels 0:");
     }
 }

@@ -11,6 +11,8 @@ pub mod display_ffi;
 pub mod display_regs;
 #[cfg(any(feature = "vivante", test))]
 pub mod gpu_ffi;
+#[cfg(any(feature = "stm32mp2-bootstate-sweep", test))]
+pub mod gpu_sweep_ffi;
 pub mod power;
 #[cfg(test)]
 mod power_model_tests;

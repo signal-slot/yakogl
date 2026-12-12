@@ -201,7 +201,7 @@ fn status_code(s: Status) -> i32 {
 }
 
 /// The C form of a [`power::Error`], and the errno it is returned as.
-fn power_err(e: power::Error) -> (YdMp2GpuErr, i32) {
+pub(super) fn power_err(e: power::Error) -> (YdMp2GpuErr, i32) {
     use power::Error as E;
     let (kind, step, a, b) = match e {
         E::Transport { step, code } => (YD_MP2_GPU_ERR_TRANSPORT, step_no(step), code as u32, 0),
@@ -233,7 +233,7 @@ impl CLog {
         }
     }
 
-    fn fmt(&self, args: core::fmt::Arguments<'_>) {
+    pub(super) fn fmt(&self, args: core::fmt::Arguments<'_>) {
         let mut l = Line::new();
         let _ = core::fmt::Write::write_fmt(&mut l, args);
         self.emit(l.as_str());
@@ -1676,5 +1676,117 @@ mod tests {
         for c in -10..=-1 {
             assert_eq!(status_code(Status::from_code(c)), c);
         }
+    }
+
+    // ---- gpu_sweep_ffi (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP), over this
+    // module's OP-TEE fake ----
+
+    fn power_off(
+        calls: Vec<Call>,
+        bus: &Bus,
+        channel: u32,
+        lines: &mut Vec<String>,
+        err: &mut YdMp2GpuErr,
+    ) -> (i32, usize) {
+        let rest: Rc<RefCell<VecDeque<Call>>> = Rc::default();
+        let smc = FakeSmc { script: calls.into(), ev: bus.ev.clone(), rest: rest.clone() };
+        let mut shm = Box::new(Shm::new());
+        let rc =
+            super::super::gpu_sweep_ffi::power_off_with(smc, &mut shm, PA, channel, bus, RCC_BASE, clog(lines), err);
+        let left = rest.borrow().len();
+        (rc, left)
+    }
+
+    const OFF: [&str; 4] = ["pd_protocol_version", "pd_state_get_on", "pd_state_set_off", "pd_state_get_off"];
+
+    #[test]
+    fn sweep_power_off_order_and_bytes() {
+        let bus = Bus::new(0x102, &[]);
+        let mut lines = vec![];
+        let mut err = YdMp2GpuErr { kind: 99, ..Default::default() };
+        let calls = with_open_close(OFF.iter().map(|n| scmi(n)).collect());
+        assert_eq!(power_off(calls, &bus, 0, &mut lines, &mut err), (0, 0));
+        assert_eq!(err, YdMp2GpuErr::default());
+        // the RCC first (reset held, gate off: no GPU access from here on),
+        // then the power domain, all inside one session
+        let mut want = smc_evs(&OPEN);
+        want.extend([Ev::RccR(0x102), Ev::RccW(0x103), Ev::RccR(0x103), Ev::RccW(0x101), Ev::RccR(0x101)]);
+        want.extend(smc_evs(&OFF));
+        want.extend(smc_evs(&CLOSE));
+        assert_eq!(bus.events(), want);
+        let scmi: Vec<&str> = lines.iter().filter(|l| l.starts_with("scmi")).map(|l| l.as_str()).collect();
+        assert_eq!(
+            scmi,
+            [
+                "scmi > 00440400",
+                "scmi < 004404000000000000000200",
+                "scmi > 0544040000000000",
+                "scmi < 054404000000000000000000",
+                "scmi > 04440400000000000000000000000040",
+                "scmi < 0444040000000000",
+                "scmi > 0544040000000000",
+                "scmi < 054404000000000000000040",
+            ]
+        );
+        assert!(lines.contains(&"rcc gpucfgr 0x00000101".to_string()));
+    }
+
+    #[test]
+    fn sweep_power_off_of_a_domain_already_off_sends_no_set() {
+        let bus = Bus::new(0x102, &[]);
+        let mut lines = vec![];
+        let mut err = YdMp2GpuErr::default();
+        let calls = with_open_close(vec![scmi("pd_protocol_version"), scmi("pd_state_get_off")]);
+        assert_eq!(power_off(calls, &bus, 0, &mut lines, &mut err), (0, 0));
+        assert!(lines.contains(&"power domain 0 already off".to_string()));
+    }
+
+    #[test]
+    fn sweep_power_off_refused_set_is_an_error_and_closes() {
+        let mut mid: Vec<Call> = OFF.iter().take(3).map(|n| scmi(n)).collect();
+        mid[2].arg_rep = Some(v("invoke_pd_state_set_async_flag_rejected_reply"));
+        mid[2].data_rep = Some(v("rep_pd_state_set_async_flag_rejected"));
+        let bus = Bus::new(0x102, &[]);
+        let mut lines = vec![];
+        let mut err = YdMp2GpuErr::default();
+        assert_eq!(power_off(with_open_close(mid), &bus, 0, &mut lines, &mut err), (-EIO, 0));
+        assert_eq!(err, YdMp2GpuErr { kind: YD_MP2_GPU_ERR_REFUSED, step: 8, a: -2i32 as u32, b: 0 });
+        assert!(bus.events().ends_with(&smc_evs(&CLOSE)));
+    }
+
+    #[test]
+    fn sweep_refuses_another_channel_and_a_refused_open() {
+        // another channel: nothing reaches the secure side or the RCC
+        let bus = Bus::new(0x102, &[]);
+        let mut lines = vec![];
+        let mut err = YdMp2GpuErr::default();
+        assert_eq!(power_off(vec![], &bus, 1, &mut lines, &mut err), (-EINVAL, 0));
+        assert_eq!((err.kind, err.step, err.b), (YD_MP2_GPU_ERR_OPTEE, YD_MP2_GPU_OPTEE_OPEN, 1));
+        assert!(bus.events().is_empty());
+
+        // a refused open: no SCMI, no RCC, and the levels say none
+        let mut s = open_calls();
+        s.truncate(3);
+        s[2].arg_rep = Some(v("open_session_unknown_uuid_reply"));
+        s.push(std_call("unregister_shm", v("unregister_shm_req"), v("unregister_shm_reply")));
+        let bus = Bus::new(0x102, &[]);
+        let rest: Rc<RefCell<VecDeque<Call>>> = Rc::default();
+        let smc = FakeSmc { script: s.into(), ev: bus.ev.clone(), rest: rest.clone() };
+        let mut shm = Box::new(Shm::new());
+        let mut lines = vec![];
+        let (mut khz, mut n) = ([7u32; 4], 9u32);
+        let rc = super::super::gpu_sweep_ffi::levels_with(
+            smc,
+            &mut shm,
+            PA,
+            0,
+            clog(&mut lines),
+            &mut khz,
+            &mut n,
+            &mut err,
+        );
+        assert_eq!((rc, n, rest.borrow().len()), (-EIO, 0, 0));
+        assert_eq!(err, YdMp2GpuErr { kind: YD_MP2_GPU_ERR_OPTEE, step: YD_MP2_GPU_OPTEE_OPEN, a: 0xffff_0008, b: 0 });
+        assert_eq!(bus.events(), smc_evs(&["exchange_capabilities", "register_shm", "open_session", "unregister_shm"]));
     }
 }
