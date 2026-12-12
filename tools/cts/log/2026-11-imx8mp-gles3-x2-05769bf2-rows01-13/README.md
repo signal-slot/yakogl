@@ -6,19 +6,19 @@ commit 05769bf2c24a00a8c69c608c2310c0edab3f807c
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin i.MX8MP.
 
-Run 2026-12-01, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route kexec): the slice
+Run 2026-12-12, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2 (crash-route kexec): the slice
 `2026-11-imx8mp-gles3-x2-05769bf2-rows01-13`, rows 1-13 of `tools/cts/imx8mp-gles3-tree.txt` (entries 0-12, counted from 0 as the
 selector does), one crash-route kexec per entry, from the campaign commit above. The Toradex Verdin iMX8M
 Plus is off the farm; by the owner's decision of 2026-11-27 these kexec-dev runs (board.sh's `DEV`, "never
 a row") are rows of this campaign. The procedure is `docs/es3/board-recipe-imx8mp.md`, "Running a GLES3
 slice on the Armadillo-X2".
 
-Records (gitignored): `records/x2/20261201-0924-es3-05769bf2-rows01-13-851891a6`.
+Records (gitignored): `records/x2/20261212-0411-es3-05769bf2-rows01-13-851891a6`.
 
 ## What ran
 
-Run 2026-12-01, 09:25-09:40 UTC (the board's clock): rows 1-13 of `tools/cts/imx8mp-gles3-tree.txt`
-(`TREE_ROWS=0-12`), one boot per entry.
+Run 2026-12-12, 04:11-06:18 UTC (the board's clock): rows 1-13 of `tools/cts/imx8mp-gles3-tree.txt`
+(`TREE_ROWS=0-12` in three invocations, see below), one boot per entry and one per failure-name page.
 
 `tools/cts/imx8mp-gles3-artefacts.sh x2/es3-05769bf2` (bytes, sha256, file below `$IMX8MP_OUT`):
 
@@ -39,36 +39,43 @@ Memory region         Used Size  Region Size  %age Used
 
 `tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit 05769bf2c24a00a8c69c608c2310c0edab3f807c --out $IMX8MP_OUT`: 13 `ok` lines, `preflight: all ok`.
 
-The run, knob names only (values come from the environment; `$REC` is
-`records/x2/<YYYYMMDD-HHMM>-es3-05769bf2-rows01-13-<image sha8>`):
+The run, knob names only (values come from the environment). Three invocations, one record directory each
+(`$REC_A`, `$REC_B`, `$REC_C` are `records/x2/<YYYYMMDD-HHMM>-es3-05769bf2-rows01-13-<image sha8>-A|B|C`), each row
+followed by its name pages (`NAMES` unset); the two largest rows went last so that the 150-minute board cap
+could have left them count-only:
 
 ```
-TREE_ROWS=0-12 TREE_IMAGE=$IMX8MP_OUT/x2/es3-05769bf2/zephyr/zephyr.bin IMX8MP_BOARD=x2 \
-  BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt BOARD_HOST=$BOARD_HOST [BOARD_UART=$BOARD_UART] \
-  tools/cts/imx8mp-gles3-board.sh tree $REC
-IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh tally $REC
+export TREE_IMAGE=$IMX8MP_OUT/x2/es3-05769bf2/zephyr/zephyr.bin IMX8MP_BOARD=x2 \
+  BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt BOARD_HOST=$BOARD_HOST X2_PING=ssh X2_KEEP_KEY=1   # BOARD_UART unset
+TREE_ROWS=0-5,7-8,10-12 tools/cts/imx8mp-gles3-board.sh --board x2 tree $REC_A    # 04:11:05 to 05:14:35
+TREE_ROWS=6             tools/cts/imx8mp-gles3-board.sh --board x2 tree $REC_B    # 05:14:45 to 05:42:35
+TREE_ROWS=9             tools/cts/imx8mp-gles3-board.sh --board x2 tree $REC_C    # 05:42:35 to 06:17:44
+# host only: the run directories of the three records copied into one $REC, then
+DEQP_CASELIST=<full dEQP-GLES3 case list> IMX8MP_BOARD=x2 tools/cts/imx8mp-gles3-board.sh tally $REC
 ```
 
-`BOARD_HOST` and `BOARD_UART` are named, never their values.
+`DEQP_CASELIST` was the `TEST:` lines (prefix removed) of a `DEQP_TARGET=null` build of VK-GL-CTS `93bca01`
+(48,306 cases), so that names outside `tools/cts/gles3-mustpass.txt` resolve too. `BOARD_HOST` and `BOARD_UART`
+are named, never their values.
 
 ## Verdict lines
 
 Verbatim from `tools/board.sh x2` (`back_after` is the jump to ssh; `DEV` and "never a row" are board.sh's words, rows here by the owner's decision of 2026-11-27):
 
 ```
-board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b082e,000002b7,00000000 back_after=54s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b087a,001802c5,00000000 back_after=87s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e03 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,0007013d,0000004c back_after=54s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e04 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08cc,00220100,00000064 back_after=55s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e05 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08de,003c00a5,0000002e back_after=51s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e06 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08ce,00600106,00000021 back_after=61s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e07 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b089a,000100ec,00000000 back_after=35s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e08 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08dc,00310152,0000000b back_after=49s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e09 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,006a00e5,00000041 back_after=65s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e10 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000001c4,00000000 back_after=51s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e11 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08b4,000000fa,00000000 back_after=39s containers_stopped=<container> (kexec-dev: a development run, never a row)
-board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000201c2,00000000 back_after=55s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s (kexec-dev: a development run, never a row)
+board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b082e,000002b7,00000000 back_after=55s (kexec-dev: a development run, never a row)
+board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b087a,001802c5,00000000 back_after=84s (kexec-dev: a development run, never a row)
+board.sh x2 e03 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,0007013d,0000004c back_after=55s (kexec-dev: a development run, never a row)
+board.sh x2 e04 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08cc,00220100,00000064 back_after=54s (kexec-dev: a development run, never a row)
+board.sh x2 e05 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08de,003c00a5,0000002e back_after=45s (kexec-dev: a development run, never a row)
+board.sh x2 e06 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08ce,00600106,00000021 back_after=55s (kexec-dev: a development run, never a row)
+board.sh x2 e07 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b089a,000100ec,00000000 back_after=35s (kexec-dev: a development run, never a row)
+board.sh x2 e08 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08dc,00310152,0000000b back_after=50s (kexec-dev: a development run, never a row)
+board.sh x2 e09 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,006a00e5,00000041 back_after=69s (kexec-dev: a development run, never a row)
+board.sh x2 e10 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000001c4,00000000 back_after=51s (kexec-dev: a development run, never a row)
+board.sh x2 e11 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08b4,000000fa,00000000 back_after=39s (kexec-dev: a development run, never a row)
+board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000201c2,00000000 back_after=50s (kexec-dev: a development run, never a row)
 ```
 
 ## Per entry
@@ -76,18 +83,18 @@ board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete resul
 | entry | rc | verdict | resets | back_after | uptime | pages | begun | pass | fail | n.s. | other | none |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | e0 | 0 | done | absent | 40s | - | 0 | 298 | 298 | 0 | 0 | 0 | - |
-| e1 | 0 | done | absent | 54s | - | 0 | 695 | 695 | 0 | 0 | 0 | - |
-| e2 | 0 | done | absent | 87s | - | 0 | 733 | 709 | 24 | 0 | 0 | - |
-| e3 | 0 | done | absent | 54s | - | 0 | 400 | 317 | 7 | 76 | 0 | - |
-| e4 | 0 | done | absent | 55s | - | 0 | 390 | 256 | 34 | 100 | 0 | - |
-| e5 | 0 | done | absent | 51s | - | 0 | 271 | 165 | 60 | 46 | 0 | - |
-| e6 | 0 | done | absent | 61s | - | 0 | 391 | 262 | 96 | 33 | 0 | - |
-| e7 | 0 | done | absent | 35s | - | 0 | 237 | 236 | 1 | 0 | 0 | - |
-| e8 | 0 | done | absent | 49s | - | 0 | 398 | 338 | 49 | 11 | 0 | - |
-| e9 | 0 | done | absent | 65s | - | 0 | 400 | 229 | 106 | 65 | 0 | - |
+| e1 | 0 | done | absent | 55s | - | 0 | 695 | 695 | 0 | 0 | 0 | - |
+| e2 | 0 | done | absent | 84s | - | 6 | 733 | 709 | 24 | 0 | 0 | - |
+| e3 | 0 | done | absent | 55s | - | 2 | 400 | 317 | 7 | 76 | 0 | - |
+| e4 | 0 | done | absent | 54s | - | 9 | 390 | 256 | 34 | 100 | 0 | - |
+| e5 | 0 | done | absent | 45s | - | 15 | 271 | 165 | 60 | 46 | 0 | - |
+| e6 | 0 | done | absent | 55s | - | 24 | 391 | 262 | 96 | 33 | 0 | - |
+| e7 | 0 | done | absent | 35s | - | 1 | 237 | 236 | 1 | 0 | 0 | - |
+| e8 | 0 | done | absent | 50s | - | 13 | 398 | 338 | 49 | 11 | 0 | - |
+| e9 | 0 | done | absent | 69s | - | 27 | 400 | 229 | 106 | 65 | 0 | - |
 | e10 | 0 | done | absent | 51s | - | 0 | 452 | 452 | 0 | 0 | 0 | - |
 | e11 | 0 | done | absent | 39s | - | 0 | 250 | 250 | 0 | 0 | 0 | - |
-| e12 | 0 | done | absent | 55s | - | 0 | 452 | 450 | 2 | 0 | 0 | - |
+| e12 | 0 | done | absent | 50s | - | 1 | 452 | 450 | 2 | 0 | 0 | - |
 
 ## Not-pass list
 
@@ -96,114 +103,75 @@ there; the other statuses come from the per-case sources beside it):
 
 - e0: none named
 - e1: none named
-- e2: none named
-- e3: none named
-- e4: none named
-- e5: none named
-- e6: none named
-- e7: none named
-- e8: none named
-- e9: none named
+- e2: 24 failing: dEQP-GLES3.functional.default_vertex_attrib.mat2x3.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat2x3.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat2x3.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat2x3.vertex_attrib_4fv; dEQP-GLES3.functional.default_vertex_attrib.mat2x4.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat2x4.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat2x4.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat2x4.vertex_attrib_4fv; dEQP-GLES3.functional.default_vertex_attrib.mat3x2.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat3x2.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat3x2.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat3x2.vertex_attrib_4fv; dEQP-GLES3.functional.default_vertex_attrib.mat3x4.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat3x4.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat3x4.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat3x4.vertex_attrib_4fv; dEQP-GLES3.functional.default_vertex_attrib.mat4x2.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat4x2.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat4x2.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat4.vertex_attrib_4f,dEQP-GLES3.functional.default_vertex_attrib.mat4x2.vertex_attrib_4fv; dEQP-GLES3.functional.default_vertex_attrib.mat4x3.vertex_attrib_1f; dEQP-GLES3.functional.default_vertex_attrib.mat4x3.vertex_attrib_1fv; dEQP-GLES3.functional.default_vertex_attrib.mat4x3.vertex_attrib_4f; dEQP-GLES3.functional.default_vertex_attrib.mat4x3.vertex_attrib_4fv
+- e3: 7 failing: dEQP-GLES3.functional.draw.random.14; dEQP-GLES3.functional.draw.random.141; dEQP-GLES3.functional.draw.random.162; dEQP-GLES3.functional.draw.random.179; dEQP-GLES3.functional.draw.random.200; dEQP-GLES3.functional.draw.random.209; dEQP-GLES3.functional.draw.random.72
+- e4: 34 failing: dEQP-GLES3.functional.fbo.blit.conversion.r16i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.r16ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.r32i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.r32ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.r8i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.r8ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rg16i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rg16ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rg32i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rg32ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rg8i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rg8ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba16i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rgba16ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r16i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r32i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_r8i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg16i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg32i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rg8i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba16i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32i_to_rgba8i; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r16ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_r8ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg16ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rg8ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgb10_a2ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba16ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.rgba32ui_to_rgba8ui
+- e5: 60 failing: dEQP-GLES3.functional.fbo.blit.conversion.rgba8i_to_rgba32i; dEQP-GLES3.functional.fbo.blit.conversion.rgba8ui_to_rgba32ui; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r16f; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r8; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg16f; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg8; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb10_a2; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb565; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb5_a1; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgb8; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba16f; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba4; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba8; dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_srgb8_alpha8; dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg8_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb10_a2_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb565_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb5_a1_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgb8_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba4_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba8_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_out_of_bounds_blit_to_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_linear_scale_blit_to_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_from_default; dEQP-GLES3.functional.fbo.blit.default_framebuffer.srgb8_alpha8_nearest_scale_blit_to_default; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_depth_only; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_scale; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_stencil_only; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_depth_only; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_scale; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_stencil_only; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_scale; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_scale; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_scale; dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_basic; dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_scale
+- e6: 96 failing: dEQP-GLES3.functional.fbo.color.blend.r8_src_over; dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over; dEQP-GLES3.functional.fbo.color.blend.rg8_src_over; dEQP-GLES3.functional.fbo.color.blend.rgb16f_src_over; dEQP-GLES3.functional.fbo.color.blend.rgb565_src_over; dEQP-GLES3.functional.fbo.color.blend.rgb8_src_over; dEQP-GLES3.functional.fbo.color.blend.srgb8_alpha8_src_over; dEQP-GLES3.functional.fbo.color.clear.rgba32i; dEQP-GLES3.functional.fbo.color.clear.rgba32ui; dEQP-GLES3.functional.fbo.color.clear.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r16ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r8ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg16ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg8ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb10_a2ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgb16f; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba16ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8i; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba8ui; dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16i; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r16ui; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8i; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r8ui; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16i; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg16ui; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8i; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg8ui; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgb16f; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui; dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.tex2d.r16i; dEQP-GLES3.functional.fbo.color.tex2d.r16ui; dEQP-GLES3.functional.fbo.color.tex2d.r8i; dEQP-GLES3.functional.fbo.color.tex2d.r8ui; dEQP-GLES3.functional.fbo.color.tex2d.rg16i; dEQP-GLES3.functional.fbo.color.tex2d.rg16ui; dEQP-GLES3.functional.fbo.color.tex2d.rg8i; dEQP-GLES3.functional.fbo.color.tex2d.rg8ui; dEQP-GLES3.functional.fbo.color.tex2d.rgb16f; dEQP-GLES3.functional.fbo.color.tex2d.rgba32i; dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui; dEQP-GLES3.functional.fbo.color.tex2d.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.tex2darray.r16i; dEQP-GLES3.functional.fbo.color.tex2darray.r16ui; dEQP-GLES3.functional.fbo.color.tex2darray.r8i; dEQP-GLES3.functional.fbo.color.tex2darray.r8ui; dEQP-GLES3.functional.fbo.color.tex2darray.rg16i; dEQP-GLES3.functional.fbo.color.tex2darray.rg16ui; dEQP-GLES3.functional.fbo.color.tex2darray.rg8i; dEQP-GLES3.functional.fbo.color.tex2darray.rg8ui; dEQP-GLES3.functional.fbo.color.tex2darray.rgb16f; dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i; dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui; dEQP-GLES3.functional.fbo.color.tex2darray.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.tex3d.r16i; dEQP-GLES3.functional.fbo.color.tex3d.r16ui; dEQP-GLES3.functional.fbo.color.tex3d.r8i; dEQP-GLES3.functional.fbo.color.tex3d.r8ui; dEQP-GLES3.functional.fbo.color.tex3d.rg16i; dEQP-GLES3.functional.fbo.color.tex3d.rg16ui; dEQP-GLES3.functional.fbo.color.tex3d.rg8i; dEQP-GLES3.functional.fbo.color.tex3d.rg8ui; dEQP-GLES3.functional.fbo.color.tex3d.rgb16f; dEQP-GLES3.functional.fbo.color.tex3d.rgba32i; dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui; dEQP-GLES3.functional.fbo.color.tex3d.srgb8_alpha8; dEQP-GLES3.functional.fbo.color.texcube.r16i; dEQP-GLES3.functional.fbo.color.texcube.r16ui; dEQP-GLES3.functional.fbo.color.texcube.r8i; dEQP-GLES3.functional.fbo.color.texcube.r8ui; dEQP-GLES3.functional.fbo.color.texcube.rg16i; dEQP-GLES3.functional.fbo.color.texcube.rg16ui; dEQP-GLES3.functional.fbo.color.texcube.rg8i; dEQP-GLES3.functional.fbo.color.texcube.rg8ui; dEQP-GLES3.functional.fbo.color.texcube.rgb16f; dEQP-GLES3.functional.fbo.color.texcube.rgba32i; dEQP-GLES3.functional.fbo.color.texcube.rgba32ui; dEQP-GLES3.functional.fbo.color.texcube.srgb8_alpha8
+- e7: 1 failing: dEQP-GLES3.functional.fbo.completeness.renderable.renderbuffer.color0.r32f
+- e8: 49 failing: dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r16ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r32f; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.r8ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg16ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg8ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb16f; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgb32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgb32ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgba32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgba32ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgb32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgb32ui; dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgba32i; dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgba32ui; dEQP-GLES3.functional.fbo.invalidate.format.r16i; dEQP-GLES3.functional.fbo.invalidate.format.r16ui; dEQP-GLES3.functional.fbo.invalidate.format.r8i; dEQP-GLES3.functional.fbo.invalidate.format.r8ui; dEQP-GLES3.functional.fbo.invalidate.format.rg16i; dEQP-GLES3.functional.fbo.invalidate.format.rg16ui; dEQP-GLES3.functional.fbo.invalidate.format.rg8i; dEQP-GLES3.functional.fbo.invalidate.format.rg8ui; dEQP-GLES3.functional.fbo.invalidate.format.rgba32i; dEQP-GLES3.functional.fbo.invalidate.format.rgba32ui; dEQP-GLES3.functional.fbo.invalidate.format.srgb8_alpha8; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth_stencil; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil; dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth_stencil; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil; dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil
+- e9: 106 failing: dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8; dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8; dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16; dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24; dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f; dEQP-GLES3.functional.fbo.msaa.2_samples.r16f; dEQP-GLES3.functional.fbo.msaa.2_samples.r8; dEQP-GLES3.functional.fbo.msaa.2_samples.rg16f; dEQP-GLES3.functional.fbo.msaa.2_samples.rg8; dEQP-GLES3.functional.fbo.msaa.2_samples.rgb10_a2; dEQP-GLES3.functional.fbo.msaa.2_samples.rgb565; dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1,dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.msaa.2_samples.rgb8; dEQP-GLES3.functional.fbo.msaa.2_samples.rgba4; dEQP-GLES3.functional.fbo.msaa.2_samples.rgba8; dEQP-GLES3.functional.fbo.msaa.2_samples.srgb8_alpha8; dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8; dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8; dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8; dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16; dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24; dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f; dEQP-GLES3.functional.fbo.msaa.4_samples.r16f; dEQP-GLES3.functional.fbo.msaa.4_samples.r8; dEQP-GLES3.functional.fbo.msaa.4_samples.rg16f; dEQP-GLES3.functional.fbo.msaa.4_samples.rg8; dEQP-GLES3.functional.fbo.msaa.4_samples.rgb10_a2; dEQP-GLES3.functional.fbo.msaa.4_samples.rgb565; dEQP-GLES3.functional.fbo.msaa.4_samples.rgb5_a1; dEQP-GLES3.functional.fbo.msaa.4_samples.rgb8; dEQP-GLES3.functional.fbo.msaa.4_samples.rgba4; dEQP-GLES3.functional.fbo.msaa.4_samples.rgba8; dEQP-GLES3.functional.fbo.msaa.4_samples.srgb8_alpha8; dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb565_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgb8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba32i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba32ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r16ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r8ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg16ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.msaa.2_samples.rgb5_a1,dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32i_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32ui_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.resize.rbo_rgba32i; dEQP-GLES3.functional.fbo.render.resize.rbo_rgba32ui; dEQP-GLES3.functional.fbo.render.resize.rbo_srgb8_alpha8; dEQP-GLES3.functional.fbo.render.resize.tex2d_r16i; dEQP-GLES3.functional.fbo.render.resize.tex2d_r16ui; dEQP-GLES3.functional.fbo.render.resize.tex2d_r8i; dEQP-GLES3.functional.fbo.render.resize.tex2d_r8ui; dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16i; dEQP-GLES3.functional.fbo.render.resize.tex2d_rg16ui; dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8i; dEQP-GLES3.functional.fbo.render.resize.tex2d_rg8ui; dEQP-GLES3.functional.fbo.render.resize.tex2d_rgb16f; dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32i; dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32ui; dEQP-GLES3.functional.fbo.render.resize.tex2d_srgb8_alpha8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_rg8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rg8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_rgb16f_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_srgb8_alpha8_depth_stencil_rbo_depth24_stencil8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_srgb8_alpha8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg8; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb16f; dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_srgb8_alpha8
 - e10: none named
 - e11: none named
-- e12: none named
+- e12: 2 failing: dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max; dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min
 
 ## Console
 
-Not captured by `tools/board.sh` (`BOARD_UART` unset): the X2's UART2 reached this session only through
-connected's serial-console lease of the console resource (target `x2-console`, read through the console
-MCP), which holds the bridge's one client connection. That console was read, never written, and nothing
-from it is committed (no `console.txt`, `e<NN>.console.txt` or `console-scan.txt`).
+`BOARD_UART` was unset: the X2's UART2 reached this session only through connected's serial-console lease of
+the console resource (target `x2-console`, read through the console MCP), which holds the bridge's one client
+connection. It was read, never written, and nothing from it is committed (no `console.txt`, `e<NN>.console.txt`
+or `console-scan.txt`).
 
-How it was read: each entry's span was searched with the regular expression `recovering the GPU \(|gc_wdog_arm:
-(FAILED|feeding bound|proof)|deqp: summary...`, one search per entry, each starting where the previous entry's
-summary ended. The two recovery strings are those `tools/cts/imx8mp-console-scan.py` counts (`gc_render.c`'s
-"recovering the GPU (...)" and the watchdog end lines of `gc_wdog_arm.c`). Each search matched the entry's
-own summary line first.
+How it was read: every two to three minutes the span since the previous search was searched with
+`recovering the GPU \(|gc_wdog_arm: (FAILED|feeding bound|proof)|ZEPHYR FATAL|FATAL ERROR|without a result,
+[1-9]|deqp: (Crash|Timeout|ResourceError|InternalError) `, each search starting where the previous one ended
+and before the start left the MCP's 1 MiB buffer (the console ran at 150-250 KB a minute). One span was lost:
+the first search was late, and bytes 222,386-639,854 of the session (the end of e01's boot and e02's row boot)
+had left the buffer before they were searched. e02's six page boots rerun the same 733 cases and were searched.
 
-- e00, e01 and e07-e12: searched in the slice's own boots (above). The console MCP keeps the last 1 MiB, and
-  e02-e05 and the start of e06 had dropped out of it before they were searched (searched from the end of
-  e01's summary, the first match was e06's summary at the oldest byte still held).
-- e02-e06: so these five entries were booted once more right after the slice (09:41-09:47 UTC, the same image
-  and runner, `TREE_ROWS=2-6`, a separate gitignored record that is **not** merged into this slice), with
-  each span searched before it dropped out. Their five records came back word for word as in the slice
-  (`594b087a,001802c5,00000000`, `594b08e0,0007013d,0000004c`, `594b08cc,00220100,00000064`,
-  `594b08de,003c00a5,0000002e`, `594b08ce,00600106,00000021`; `back_after` 84, 56, 49, 50, 60 s).
-
-**No GPU recovery and no watchdog end was printed in any of the 13 entries** (in the slice's boots for
-e00, e01, e07-e12 and the end of e06; in the second boots for e02-e06). Each entry printed the dEQP totals
-and its summary line; the 13 summary lines agree with the record words and `results.tsv`:
-
-```
-e00 deqp: summary: 298 cases begun, 298 with a result, 0 without   (done: 298 passed, 0 failed, 0 not supported)
-e01 deqp: summary: 695 cases begun, 695 with a result, 0 without   (done: 695 passed, 0 failed, 0 not supported)
-e02 deqp: summary: 733 cases begun, 733 with a result, 0 without   (done: 709 passed, 24 failed, 0 not supported)
-e03 deqp: summary: 400 cases begun, 400 with a result, 0 without   (done: 317 passed, 7 failed, 76 not supported)
-e04 deqp: summary: 390 cases begun, 390 with a result, 0 without   (done: 256 passed, 34 failed, 100 not supported)
-e05 deqp: summary: 271 cases begun, 271 with a result, 0 without   (done: 165 passed, 60 failed, 46 not supported)
-e06 deqp: summary: 391 cases begun, 391 with a result, 0 without   (done: 262 passed, 96 failed, 33 not supported)
-e07 deqp: summary: 237 cases begun, 237 with a result, 0 without   (done: 236 passed, 1 failed, 0 not supported)
-e08 deqp: summary: 398 cases begun, 398 with a result, 0 without   (done: 338 passed, 49 failed, 11 not supported)
-e09 deqp: summary: 400 cases begun, 400 with a result, 0 without   (done: 229 passed, 106 failed, 65 not supported)
-e10 deqp: summary: 452 cases begun, 452 with a result, 0 without   (done: 452 passed, 0 failed, 0 not supported)
-e11 deqp: summary: 250 cases begun, 250 with a result, 0 without   (done: 250 passed, 0 failed, 0 not supported)
-e12 deqp: summary: 452 cases begun, 452 with a result, 0 without   (done: 450 passed, 2 failed, 0 not supported)
-```
-
-(Every entry also printed `complete=1` and `0 warnings`.) `resets=absent` is `board.sh`'s; the recovery
-count above is from the MCP read, not from a `console-scan.txt`. Every run ended with the image's own reset,
-so WDOG1 expiring on a hung image is still not observed on the X2.
+**No GPU recovery, no watchdog end, no fatal error, no case without a result and no Crash, Timeout,
+ResourceError or InternalError status was printed** in any searched span (the 111 image boots, 13 rows and 98 pages, but for the lost span above, and the
+Linux boots between them). The image ends shown in the search output ended with `I: sample done (-1): resetting the SoC`
+(U-Boot then says `reset cause: watchdog`, the image's own reset, not a WDOG1 expiry); WDOG1 expiring on a hung
+image is still not observed on the X2. The summary lines read agree with the records, e.g. `deqp: summary: 390
+cases begun, 390 with a result, 0 without` (e04), `271 ...` (e05), `398 ...` (e08), `391 ...` (e06) and `400 ...`
+(e09). `resets=absent` above is `board.sh`'s.
 
 ## Session notes
 
-- **Board.** The Armadillo-X2 stands in for the Verdin iMX8M Plus, off the farm since 2026-11-16 (owner's rule
-  of 2026-11-27). The image is the campaign commit's (`05769bf2`, "Running a GLES3 slice on the Armadillo-X2"
-  in the recipe), built for `armadillo_x2/mimx8ml8/a53` (`IMX8MP_BOARD=x2`, `CONFIG_GC_BOARD_WDOG_SELF_ARM=y`,
-  `gc_wdog_arm: armed` in the image) from a clean worktree of `05769bf2`, with a gles3 stage 1 built in the
-  same session from VK-GL-CTS `93bca01`. Its sha256 `851891a6` is the same as the image of the first run of
-  this slice (2026-11-30, not merged), and so are the stage 1 library and table lines above. The runner and
-  the loader `kexec_zephyr` and `snvs_lpgpr` come from the integration tip `77e6b329` with this commit's self-test change (the loader compiled with
-  `aarch64-zephyr-elf-gcc -c` and linked with `aarch64-zephyr-elf-ld`, no lld on the host). `board.sh` read
-  the image's build as `YAKOGL_SAMPLE_TREE=05769bf2c`, `YAKOGL_SAMPLE_TABLE=6c5b8a70`, Zephyr `af17c0c8aa2a`,
-  footprint 239,476,736 bytes (inside the 256 MiB crash window).
-- **The board's container.** The X2 now autostarts one podman container, which the readiness read refuses.
-  The run set `X2_STOP_APPS=1` (`tools/board.sh` header): before each jump `podman stop -t 5` of that one
-  container, its undo `podman start` recorded first; after each return it was not running and the recorded
-  undo started it again (`app_back=... undo run once ..., rc 0, running now` in all 13 `meta.txt`). Its name is
-  written `<container>` here (the redactor's form). Nothing else on the board was changed.
-- **Runner knobs** (`tools/cts/imx8mp-gles3-board.sh`): `X2_PING=ssh`, `X2_KEEP_KEY=1` and `X2_STOP_APPS=1`,
-  besides `TREE_ROWS=0-12 NAMES=0`, and `RUN_BOUND=800` (set as the plan asked; `board.sh x2` does not read
-  it). The wrapper ran under `timeout 11700` with a host-side guard that would have stopped it after 900 s
-  without a new `=== e` line; neither fired. The wrapper printed `X2_KEEP_KEY: the persisted
-  /root/.ssh/authorized_keys is back as it was`.
-- **Per entry** (`meta.txt` timeline; wall time from the `=== eNN` line to its `rc=` line, staging and the
-  record read included; Linux uptime when the record was read after the return):
-
-  | entry | start (UTC) | ping lost | ssh back | Linux uptime at the read | wall |
-  |---|---|---|---|---|---|
-  | e00 | 09:25:00 | 8 s | 38 s | 21 s | 51 s |
-  | e01 | 09:25:53 | 8 s | 53 s | 16 s | 64 s |
-  | e02 | 09:27:00 | 9 s | 85 s | 21 s | 96 s |
-  | e03 | 09:28:39 | 8 s | 53 s | 19 s | 64 s |
-  | e04 | 09:29:47 | 9 s | 54 s | 21 s | 64 s |
-  | e05 | 09:30:55 | 9 s | 39 s | 20 s | 60 s |
-  | e06 | 09:31:59 | 9 s | 54 s | 21 s | 70 s |
-  | e07 | 09:33:14 | 9 s | 24 s | 17 s | 44 s |
-  | e08 | 09:34:03 | 9 s | 39 s | 22 s | 58 s |
-  | e09 | 09:35:08 | 9 s | 55 s | 18 s | 74 s |
-  | e10 | 09:36:28 | 8 s | 39 s | 22 s | 62 s |
-  | e11 | 09:37:39 | 8 s | 38 s | 18 s | 50 s |
-  | e12 | 09:38:39 | 8 s | 54 s | 22 s | 66 s |
-
-  The 13 rows took 14 min 45 s (`=== e00` at 09:25:00, `=== e12 rc=0` at 09:39:45 UTC). No row came near
-  the 600 s WDOG1 window or `board.sh`'s 1500 s bound: no entry of this slice needs re-splitting.
-- **No pass 2 (failure names).** Every row with fails is at or below 160 (e02 24, e03 7, e04 34, e05 60,
-  e06 96, e07 1, e08 49, e09 106, e12 2), so pages could name them all, but at four names a page that is
-  about 98 more boots (about 1 h 40 min). The rows keep their counts and the names are left to a later
-  session (pass 2 with `NAMES` unset, `TREE_ROWS=0-12`, the same `$REC`), or to a captured console.
-- **What the counts say.** 5,367 cases begun, 4,657 Pass, 379 Fail, 331 NotSupported, 0 other, 0 without a
-  result. The Verdin's `9bc82915` slice of the same rows (`2026-11-imx8mp-gles3-9bc82915-rows01-13`) is a
-  different commit and is not compared here.
+- **Why this rerun.** The first record of this slice (2026-12-01, `records/x2/20261201-0924-...`, image
+  `851891a6`) ran `NAMES=0` and named no failing case. This session reran rows e00-e12 with the same image
+  (rebuilt from `05769bf2`: the same sha256 `851891a6`) and their name pages. Every row's record came back
+  word for word as on 2026-12-01 (`594b0814,0000012a,00000000` ... `594b0848,000201c2,00000000`), and so did the
+  totals: 5,367 cases begun, 4,657 Pass, 379 Fail, 331 NotSupported, 0 other, 0 without a result.
+- **Names.** Every failing case of every row is named: e02 24, e03 7, e04 34, e05 60, e06 96, e07 1, e08 49, e09
+  106, e12 2 (379 names, four a page, 98 page boots); e00, e01, e10 and e11 have no fail. No row is count-only.
+  The 331 NotSupported cases are counted, not named: the pages name fail + other + no-result only.
+- **Two name checks hold two names each** (the CRC-16 collisions the recipe lists): e02's page slot 20 reads
+  `mat4.vertex_attrib_4f,mat4x2.vertex_attrib_4fv` (`default_vertex_attrib`), e09's slot reads
+  `fbo.msaa.2_samples.rgb5_a1,fbo.render.recreate_color.tex2d_rg8ui_depth_stencil_rbo_depth24_stencil8` twice (two
+  page positions, one inside `fbo.msaa.*` and one inside `fbo.render.*`: both fail). `results.tsv` keeps them as
+  `board.sh tally` wrote them and `slices.py cases` lists every candidate, so `cases.tsv` has 377 lines: 379
+  names, plus the extra e02 candidate, minus three e08 names outside `gles3-mustpass.txt`
+  (`fbo.completeness.renderable.texture.color0.red_float`, `rg_float`, `rgb16f`: `results.tsv` names them,
+  `cases.tsv` lists mustpass cases only). e02's pair is `mat4x2.vertex_attrib_4fv`: slot 20 sits between
+  `mat4x2.vertex_attrib_4f` and `mat4x3.vertex_attrib_1f`, and e02's 24 fails are the six non-square matrix types
+  in all four variants (6 x 4). So `mat4.vertex_attrib_4f` in `cases.tsv` is a candidate of that check, not a
+  measured fail.
+- **Board time** (the item's cap is 150 min): 04:11:00 to 06:17:44 UTC, 126 min 44 s, all of it jumps and
+  returns; no `not_back`, no refused jump, no `rc` other than 0; the chain never stopped. Board left on Linux,
+  reachable over ssh, no container running (as found).
+- **Per entry** (wall time from `=== eNN` to the next entry's `===` or the invocation's end: the row, its name
+  pages, staging and the record reads; `back_after` above is the row's jump to ssh): e00 95 s, e01 66 s, e02
+  10 min 55 s (row + 6 pages, about 94 s a boot), e03 3 min 14 s (+2), e04 10 min 45 s (+9), e05 15 min 26 s
+  (+15), e06 27 min 49 s (+24), e07 109 s (+1), e08 13 min 5 s (+13), e09 35 min 8 s (+27), e10 93 s, e11 85 s,
+  e12 156 s (+1, the tally included). Every boot is far inside the 600 s WDOG1 window (the longest, e02's,
+  about 94 s); no entry needs re-splitting.
+- **Runner knobs** (`tools/cts/imx8mp-gles3-board.sh`): `X2_PING=ssh`, `X2_KEEP_KEY=1`, `BOARD_UART` unset; no
+  container ran on the board, so `X2_STOP_APPS` was not needed. The loader `kexec_zephyr` and `snvs_lpgpr` were
+  built from the tip checkout (`clang -c`, linked with `aarch64-zephyr-elf-ld.bfd`). Each wrapper ended
+  `X2_KEEP_KEY: the persisted /root/.ssh/authorized_keys is back as it was`. The records were run through
+  `imx8mp-gles3-redact.py --fix` (the board address in each `kexec.log`) and then `--check` came back clean.
 
 `imx8mp-gles3-merge.py --check` reads the verdict lines above; `results.tsv` and `rows.md` of the
 same tally stand beside this README.
