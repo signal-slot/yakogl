@@ -103,10 +103,12 @@ Mali OSAL's board half (`yd_rk3572_osal_up`). The GPU's interrupts (SPI 334
 
 ## The words under the factory Linux
 
-Read on the board on 2026-12-13 over ssh under Forlinx's Linux 6.12.58
-(`devmem` and debugfs `clk_summary`; no image of ours ran).
+Read on the board on 2026-12-12, and again on 2026-12-13, over ssh under
+Forlinx's Linux 6.12.58
+(`devmem`, debugfs `clk_summary` and `pm_genpd`; no image of ours ran).
 "Off" is the GPU runtime-suspended (kbase's `coarse_demand`), "on" is the
-same boot with kbase's `power_policy` held at `always_on`.
+same boot with kbase's `power_policy` held at `always_on`, devfreq at its
+300 MHz floor.
 
 | Word | Off | On | Says |
 | --- | --- | --- | --- |
@@ -119,7 +121,7 @@ same boot with kbase's `power_policy` held at `always_on`.
 | PMU `IDLE`+4 (`0x134`) | `0x0000000c` | `0x00000004` | bit 3 |
 | PMU `REPAIR_STATUS` (`0x570`) | `0x00003c2f` | `0x0000bc2f` | bit 15, 1 = on |
 | PMU `CLK_UNGATE`+4 (`0x154`) | `0x00000000` | `0x00000000` | set only around the switch |
-| SYS_GRF `0x140` | `0x77e001db` | `0x77e001db` | bit 29 reads 1 with the domain off too: the wait of step 7 cannot fail on it, and proves nothing by passing |
+| SYS_GRF `0x140` | `0x77e001d3` (`0x77e001db` on 2026-12-13) | `0x77e001d3` (`0x77e001db` on 2026-12-13) | bit 29 reads 1 with the domain off too: the wait of step 7 cannot fail on it, and proves nothing by passing |
 | CRU `CLKGATE_CON(84)` | `0x000000ea` | `0x00000080` | bits 1, 3, 5, 6 are opened; bit 7 (`pclk_gpu_root`) stays gated while the GPU's registers answer |
 | CRU `CLKSEL_CON(202)` | `0x00000005` | `0x00000003` | the divider moves: `clk_gpu_src` 166666667 Hz off, 250000000 Hz on |
 | CRU `CLKSEL_CON(203)` | `0x00000080` | `0x00000080` | |
