@@ -660,8 +660,14 @@ impl Mock {
              * format: a byte or short array a backend fetches in place is
              * narrower than float32 (GlesAttrib::format) */
             let tsz = match a.format {
-                crate::backend::GLES_ATTRIBF_BYTE | crate::backend::GLES_ATTRIBF_UBYTE => 1,
-                crate::backend::GLES_ATTRIBF_SHORT | crate::backend::GLES_ATTRIBF_USHORT => 2,
+                crate::backend::GLES_ATTRIBF_BYTE
+                | crate::backend::GLES_ATTRIBF_UBYTE
+                | crate::backend::GLES_ATTRIBF_IBYTE
+                | crate::backend::GLES_ATTRIBF_IUBYTE => 1,
+                crate::backend::GLES_ATTRIBF_SHORT
+                | crate::backend::GLES_ATTRIBF_USHORT
+                | crate::backend::GLES_ATTRIBF_ISHORT
+                | crate::backend::GLES_ATTRIBF_IUSHORT => 2,
                 _ => 4,
             };
             let last = a.components as usize * tsz;

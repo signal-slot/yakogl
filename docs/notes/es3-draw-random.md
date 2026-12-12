@@ -204,31 +204,28 @@ stand-in back end replaces the real one. The real back ends differ only in
   `draw.random` case gets a GL error on the host. That holds for the 118
   shape replayed above; the other 150 are not replayed.
 
-## 5. GC7000UL: integer byte/short arrays fetched in place (D1 board-confirmed, not one of the 14)
+## 5. GC7000UL: integer byte/short arrays fetched in place (D1 board-confirmed, not one of the 14; fixed on the host)
 
-The Vivante back end claims `BYTE`, `UBYTE`, `SHORT`, `USHORT` and `FIXED`
-as native (`yakogl_backend_vivante`, `src/vivante/backend.rs` line 3493).
-So a full-width `glVertexAttribIPointer` array of those types in a buffer is
-fetched in place. `GlesAttrib` (`src/backend.rs`) carries `format` and
-`normalized` but **no integer flag**, so the back end cannot tell an integer
-input from a float one. `emit_vertex_elements` (`src/vivante/backend.rs` line
-1303) writes `NFE_GENERIC_ATTRIB_SCALE = 1.0f` for every element. Mesa's
-etnaviv (`etna_vertex_elements_state_create`) writes the integer `1` there
-for a pure-integer format, and `fui(1.0f)` otherwise. If the GC FE converts an
-element to float unless that scale is the integer 1, an `ivec`/`uvec` input
-reads float bits. The draw.random cases on that path are 14, 72, 141, 162,
-179, 200 and 209 (byte/ubyte/short/ushort -> `int`/`ivec2`/`uint`/`uvec2`/`uvec3`, buffer, full
-width). The same holds for `vertex_arrays.*` integer rows. 
+**The defect (D1).** The Vivante back end fetches `BYTE`, `UBYTE`, `SHORT`
+and `USHORT` arrays in place. A full-width `glVertexAttribIPointer` array
+of those types in a buffer reached it as the same formats as a
+`glVertexAttribPointer` array: `GlesAttrib` had no way to say "integer". The
+back end then programmed the float-converting element types
+(`GC_DATA_TYPE_BYTE` .. `UNSIGNED_SHORT`) with `NFE_GENERIC_ATTRIB_SCALE =
+1.0f`, so the front end converted each integer to a float and an
+`ivec`/`uvec` input read float bits. The draw.random cases on that path are
+14, 72, 141, 162, 179, 200 and 209 (byte/ubyte/short/ushort ->
+`int`/`ivec2`/`uint`/`uvec2`/`uvec3`, buffer, full width). The same holds for
+the integer rows of `vertex_arrays.*`.
 
 **Board evidence.** The i.MX8MP ran entry 3 (`dEQP-GLES3.functional.draw.*`)
 at 9bc82915; the record is
-`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/results.tsv`: 7 Fail,
-76 NotSupported, every other mustpass name passes. It was decoded against the
-generator of VK-GL-CTS 93bca01.
+`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/results.tsv`, decoded
+against the generator of VK-GL-CTS 93bca01. Its Fails are exactly the cases
+above, so the pass/fail split follows the D1 shape (integer byte/short array
+in a buffer). The arrays the GL core converted (client arrays, an array
+narrower than its input) pass.
 
-- **D1 confirmed.** The 7 Fails are 14, 72, 141, 162, 179, 200 and 209, the
-  list above: the pass/fail split follows the D1 shape (integer byte/short
-  array in a buffer, scale 1.0f).
 - **D2 contradicted for float and fixed.** Normalised `GL_FLOAT` buffer arrays
   (cases 131 and 177) and `GL_FIXED` arrays (cases 2 and 83) are fetched with
   `GC_NORMALIZE_SIGN_EXTEND` and pass. D2 as written does not hold for those
@@ -238,30 +235,45 @@ generator of VK-GL-CTS 93bca01.
   `draw.random`; slices s95 and s129 (`vertex_arrays`) test them, so D3 stays
   open for them.
 
-The code citations below are unchanged.
+**The fix: the front end fetches them as integers.** The GL core names a
+`glVertexAttribIPointer` array of 8/16-bit integers by its own source format,
+`GLES_ATTRIBF_IBYTE`, `IUBYTE`, `ISHORT` or `IUSHORT` (`src/backend.rs`,
+`src/backend.h`; `src/gl/draw.rs` `map_attrib_format`). `GlesAttrib` keeps its
+layout. Only the Vivante back end claims these formats in
+`native_attrib_formats`; every other back end leaves them clear, so the GL
+core widens their arrays to 32-bit integer rows in `convert_attrib`, as
+before. The Vivante writes what Mesa 26.2.1's etnaviv writes for a
+pure-integer vertex format on HALTI2 and later (`src/vivante/backend.rs`
+`attrib_data_type`, `attrib_normalize_of`, `emit_vertex_elements`):
 
-- **Fix, two options.** (i) GL core: `attrib_in_place_layout` returns false
-  for an integer 8/16-bit array, so `convert_attrib` widens it to 32-bit
-  integer rows. That is one place, and it costs CPU on the GC only. (ii) Add
-  an `integer: u8` to `GlesAttrib`, set it from `ga.integer`, and have the
-  Vivante write the integer 1 to `NFE_GENERIC_ATTRIB_SCALE` for it. That
-  matches etnaviv and keeps the in-place fetch. It changes `src/backend.rs`,
-  `src/backend.h`, `src/abi_layout*` and every back end's reading of
-  `GlesAttrib`. Option (i) is the smaller change. Take option (ii) only if a
-  board shows that the fetch cost matters.
-- **Host test:** a new `tests/es3_draw_random.rs` with
-  `host-test,gpu-vivante,shaderc-online`. For (i), a stand-in back end with
-  the Vivante's `native_attrib_formats` draws a `GL_UNSIGNED_BYTE` x4 ->
-  `uvec4` buffer array (case 72's shape: offset 5) and expects converted
-  integer rows, not an in-place fetch. For (ii), it reads
-  `NFE_GENERIC_ATTRIB_SCALE` from the GC command stream of the real Vivante
-  back end and expects 1 for that element and `0x3f800000` for a float
-  array.
-- **Paths and holders:** `src/gl/draw.rs` (#335) for (i); `src/vivante/**`
-  (#333/#328), `src/backend.rs` (#333/#328 and #339), and `src/backend.h` and
-  `src/abi_layout*` (#339) for (ii). It
-  waits for those plans. It needs a GC board check before it is called a
-  defect.
+| GL type (IPointer) | CONFIG0 TYPE | NORMALIZE | SCALE |
+|---|---|---|---|
+| `GL_BYTE` | `BYTE_I` 0xe | `SIGN_EXTEND` | integer 1 |
+| `GL_UNSIGNED_BYTE` | `BYTE_I` 0xe | `OFF` | integer 1 |
+| `GL_SHORT` | `SHORT_I` 0xf | `SIGN_EXTEND` | integer 1 |
+| `GL_UNSIGNED_SHORT` | `SHORT_I` 0xf | `OFF` | integer 1 |
+
+Mesa: `src/etnaviv/hw/state.xml.h:70-71` (`FE_DATA_TYPE_BYTE_I`,
+`SHORT_I`), `src/gallium/drivers/etnaviv/etnaviv_format.c:90-91,102-103`
+(R8/R16 `_UINT` and `_SINT` both take the `_I` type),
+`etnaviv_translate.h:406-414` (`SIGN_EXTEND` for pure sint, `OFF` for uint)
+and `etnaviv_state.c:777-780` (the integer 1 as scale for a pure-integer
+format, `fui(1.0f)` otherwise). The float and normalised arrays keep their
+types and the 1.0f scale. 32-bit integer arrays are unchanged: they are
+`GLES_ATTRIBF_FLOAT32` dwords moved as they lie.
+
+- **Host test:** `tests/gc_int_byte_short_attrib.rs`
+  (`host-test,gpu-vivante,shaderc-online`). For each of the four types it
+  draws an `ivec4` and a `uvec4` input from buffer arrays at case 72's offset
+  5 (shorts at offset 6), reads the emitted vertex-element words, checks that
+  nothing was staged (the stream reads the application's bytes) and widens
+  every vertex as those fields name. Beside it, a normalised `GL_SHORT` and a
+  plain `GL_BYTE` float array keep their float-converting types and scale
+  1.0f.
+- **Still open.** The board has not run this yet: whether the GC7000UL needs
+  `SIGN_EXTEND` for the signed `_I` types, as Mesa programs it, is confirmed
+  only by an X2 rerun of `dEQP-GLES3.functional.draw.*` and the integer rows
+  of `vertex_arrays.*`. D3 for multi-byte layouts is untouched.
 
 ## 6. What the fix item and the drafts take from this
 

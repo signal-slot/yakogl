@@ -407,6 +407,10 @@ fn the_vivante_table_and_flags_are_pinned() {
             | gles_attribf_bit(GLES_ATTRIBF_SHORT)
             | gles_attribf_bit(GLES_ATTRIBF_USHORT)
             | gles_attribf_bit(GLES_ATTRIBF_FIXED)
+            | gles_attribf_bit(GLES_ATTRIBF_IBYTE)
+            | gles_attribf_bit(GLES_ATTRIBF_IUBYTE)
+            | gles_attribf_bit(GLES_ATTRIBF_ISHORT)
+            | gles_attribf_bit(GLES_ATTRIBF_IUSHORT)
     );
     assert!(b.rt_rgba8888_is_bgra); // :3332
     assert_eq!(b.mip_level_align, 64); // :3336

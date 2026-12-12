@@ -56,7 +56,16 @@ pub const GLES_ATTRIBF_UBYTE: GlesAttribFormat = 2;
 pub const GLES_ATTRIBF_SHORT: GlesAttribFormat = 3;
 pub const GLES_ATTRIBF_USHORT: GlesAttribFormat = 4;
 pub const GLES_ATTRIBF_FIXED: GlesAttribFormat = 5;
-pub const GLES_ATTRIBF_COUNT: usize = 6;
+/* glVertexAttribIPointer arrays of 8/16-bit integers (ES 3.0 2.9): the
+ * shader input is an int/uint and reads the value, never a float. A backend
+ * claims these only if its fetch widens them to 32-bit integers; otherwise
+ * the GL core does (`convert_attrib`). 32-bit integer arrays stay
+ * GLES_ATTRIBF_FLOAT32: their dwords are moved as they lie. */
+pub const GLES_ATTRIBF_IBYTE: GlesAttribFormat = 6;
+pub const GLES_ATTRIBF_IUBYTE: GlesAttribFormat = 7;
+pub const GLES_ATTRIBF_ISHORT: GlesAttribFormat = 8;
+pub const GLES_ATTRIBF_IUSHORT: GlesAttribFormat = 9;
+pub const GLES_ATTRIBF_COUNT: usize = 10;
 
 /// `GLES_ATTRIBF_BIT(f)`: the bit of one format in `native_attrib_formats`.
 pub const fn gles_attribf_bit(f: GlesAttribFormat) -> u32 {
