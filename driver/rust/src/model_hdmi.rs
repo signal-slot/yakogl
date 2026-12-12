@@ -530,8 +530,13 @@ impl HdmiModel {
                     s.phy_acquiring = false;
                 } else if was == 0 {
                     let pdown = !s.ungated && HdmiModel::raw(&s, BLK, B_TXCTL0) & 0x8 != 0;
-                    let integer = HdmiModel::raw(&s, PHY, PHY_R4) & 0x80 == 0;
-                    s.phy_acquiring = !pdown && integer && !s.faults.phy_no_lock;
+                    // integer (SDM_K_EN and PLL_PI_EN clear), or fractional
+                    // with both set: the X2's Linux runs 1024x768 so
+                    // (PHY_REG4 0x89, PHY_REG7 0x40, its kexec dump)
+                    let sdm = HdmiModel::raw(&s, PHY, PHY_R4) & 0x80 != 0;
+                    let pi = HdmiModel::raw(&s, PHY, 0x1c) & 0x40 != 0;
+                    let consistent = sdm == pi || !sdm;
+                    s.phy_acquiring = !pdown && consistent && !s.faults.phy_no_lock;
                     s.phy_lock_reads = 2;
                 }
             }

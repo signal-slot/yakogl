@@ -67,6 +67,9 @@ pub struct YdImx8mpHdmiConfig {
     pub phy_conf0: u8,
     pub phyrstz: u8,
     pub reserved: [u8; 2],
+    /// `phy-regs`: PHY_REG1..47, used when `phy_regs_set` is not 0.
+    pub phy_regs: [u8; crate::ip::imx8mp_hdmi_phy::NREGS],
+    pub phy_regs_set: u8,
 }
 
 /// `struct yd_imx8mp_hdmi_data`: per instance, mutable.
@@ -102,13 +105,15 @@ pub struct YdImx8mpHdmiData {
     pub reserved: [u8; 2],
 }
 
-const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 72);
+const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 120);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, vback) == 32);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, flags) == 36);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, stop_after) == 60);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, test_rgb) == 64);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_conf0) == 68);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phyrstz) == 69);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs) == 72);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs_set) == 119);
 const _: () = assert!(size_of::<YdImx8mpHdmiData>() == 120);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, ccm) == 48);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, fb) == 56);
@@ -188,6 +193,7 @@ pub fn config(c: &YdImx8mpHdmiConfig) -> Result<Config, i32> {
         } else {
             TestPicture::None
         },
+        phy_regs: if c.phy_regs_set != 0 { Some(c.phy_regs) } else { None },
     })
 }
 
@@ -483,6 +489,8 @@ mod tests {
         phy_conf0: 0,
         phyrstz: 0,
         reserved: [0; 2],
+        phy_regs: [0; 47],
+        phy_regs_set: 0,
     };
 
     fn data(m: &HdmiModel) -> YdImx8mpHdmiData {

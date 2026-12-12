@@ -95,6 +95,10 @@ pub struct Config {
     /// 0 = run to the end.
     pub stop_after: u32,
     pub test: TestPicture,
+    /// `PHY_REG1..47` as measured from a running chain (the devicetree's
+    /// `phy-regs`): written as they are instead of the planned integer PLL,
+    /// for the mode they were measured at. `None`: [`phy::plan`].
+    pub phy_regs: Option<[u8; phy::NREGS]>,
 }
 
 /// What a bring-up did.
@@ -217,7 +221,11 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     use stage::*;
     // 1: check, plan, stop what runs
     cfg.mode.check().map_err(at(START))?;
-    let pll = phy::plan(cfg.mode.pixel_clock_hz, cfg.max_ppm).ok_or(Failed { stage: START, errno: -EINVAL })?;
+    let pll = match &cfg.phy_regs {
+        Some(r) => phy::pll_of_regs(r, cfg.mode.pixel_clock_hz),
+        None => phy::plan(cfg.mode.pixel_clock_hz, cfg.max_ppm),
+    }
+    .ok_or(Failed { stage: START, errno: -EINVAL })?;
     let was_running = is_running(m, b);
     if was_running {
         // the old picture stops at a frame boundary; a timeout means its
@@ -260,7 +268,11 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     done(cfg, BLK)?;
 
     // 4: PHY PLL
-    if let Err(e) = phy::program(m, b.phy, env, &pll) {
+    let programmed = match &cfg.phy_regs {
+        Some(r) => phy::program_regs(m, b.phy, env, r),
+        None => phy::program(m, b.phy, env, &pll),
+    };
+    if let Err(e) = programmed {
         use super::regs::hdmi_tx_blk_ctl as blk;
         let r = |o: u32| m.read32(b.blk + o as usize);
         let p = |n: u32| m.read32(b.phy + phy::reg(n) as usize) & 0xff;
@@ -378,6 +390,7 @@ mod tests {
         power_cycle: false,
         stop_after: 0,
         test: TestPicture::None,
+        phy_regs: None,
     };
     const LAYER: Layer = Layer { phys: 0x9000_0000, pitch: 0, desc3_extra: 0 };
 
@@ -431,6 +444,38 @@ mod tests {
             LCDIF_RUNNING | PHY_PLL_LOCK | PHY_READY | PVI_ON
         );
         assert_eq!(h & PVI_FIFO_ERROR, 0);
+    }
+
+    #[test]
+    fn cold_bring_up_with_the_measured_phy_set_at_xga() {
+        // the X2 devicetree since 2026-12-12: VESA DMT 1024x768 at 60 Hz
+        // with the running Linux's PHY_REG1..47 for it
+        let xga = VideoMode {
+            pixel_clock_hz: 65_000_000,
+            hactive: 1024,
+            hfront: 24,
+            hsync: 136,
+            hback: 160,
+            vactive: 768,
+            vfront: 3,
+            vsync: 6,
+            vback: 29,
+            hsync_high: false,
+            vsync_high: false,
+            de_high: true,
+        };
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let regs = crate::ip::imx8mp_hdmi_phy::tests::X2_LINUX_XGA;
+        let cfg = Config { mode: xga, phy_regs: Some(regs), ..CFG };
+        let r = bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        assert_eq!((r.pll.p, r.pll.m, r.pll.s, r.pll.tmds_hz), (1, 105, 8, 65_000_000));
+        assert_eq!(r.refresh_mhz, 60_003, "65 MHz / (1344 x 806)");
+        assert_eq!(m.peek(PHY, 0x10), 0x89, "PHY_REG4 as measured");
+        let s = scanout(&m, &b).unwrap();
+        assert_eq!((s.width, s.height), (1024, 768));
+        assert_ne!(health(&m, &b) & PHY_PLL_LOCK, 0);
     }
 
     #[test]
