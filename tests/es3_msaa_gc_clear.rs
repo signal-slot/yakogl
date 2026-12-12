@@ -14,7 +14,8 @@
 //! the file pins the layers the back end really asks for (a whole clear is
 //! one draw and needs no reload; a partial one reloads first).
 //!
-//! Every test needs `msaa-fbo`; without it the file has no tests.
+//! Every test needs `msaa-fbo`; the crate `cfg` names it, so a build without
+//! it compiles an empty file and no row counts it as running these tests.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_clear
@@ -22,9 +23,13 @@
 //!
 //! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 
-//! ```
-
-#![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "gpu-vivante",
+    feature = "shaderc-online",
+    feature = "msaa-fbo",
+    not(feature = "report-es2")
+))]
 /* the GPU model and the pixel helpers serve the `msaa-fbo` tests */
 #![allow(dead_code, unused_imports)]
 
