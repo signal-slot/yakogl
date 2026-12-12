@@ -856,7 +856,11 @@ fn blend_shader(g: &mut MaliState, eq: crate::shaderc::online::mali::blend::Key)
     };
     let mut p = BlendShaderProgram { eq, n, words: [0; BLEND_SHADER_WORDS] };
     p.words[..n].copy_from_slice(&out[..n]);
-    glog!("mali: blend shader of {:?} built: {} bytes of code", eq, 8 * n);
+    /* Once, then counted (glog_once!): a blend row of dEQP builds one per
+     * case, and the Key's Debug text made this a 300-byte line per case on
+     * the NanoPC-T6's console (docs/notes/mali-t6-runner.md). The refusals
+     * above stay one line each. */
+    glog_once!("mali: blend shader of {:?} built: {} bytes of code (later builds are counted, not printed)", eq, 8 * n);
     /* a full table drops its oldest entry */
     g.blend_shaders.copy_within(0..BLEND_SHADERS - 1, 1);
     g.blend_shaders[0] = p;
