@@ -345,6 +345,27 @@ packages.apt = ["git", "python3", "cmake", "ninja-build", "g++"]
 packages.portage = ["dev-vcs/git", "dev-lang/python", "dev-build/cmake", "dev-build/ninja", "sys-devel/gcc"]
 
 [[dep]]
+name = "SNIR_DEQP_MESA"
+path = "snir-deqp-mesa"
+marker = "snir-deqp-mesa/complete"
+requires = ["MESA_PAN_TREE", "DEQP_ES2_PROGRAMS"]
+note = "Mesa 26.2.1's reference words of every dEQP-GLES2 program, the cache tools/mali/snir_deqp.py reads (--mesa-cache, default $SNIR_DEQP_MESA): <key>.expect.json, <key>.noref (Mesa's reason) and <key>.zero-uniforms per program, keyed by tools/mali/corpus_diff.py's program key. Made by corpus_diff.py's gather stage over DEQP_ES2_PROGRAMS/programs and its ref stage (tools/mali/deqp_ref.sh: the drm-shim draw of the pan_shc tree MESA_PAN_TREE; the shim itself is built into $DEPS/mesa-shim when absent). The marker `complete` is written after the ref stage ran over every program, so a cache left by an interrupted build is not this entry. A reference does not depend on our commit, so the entry is made once per host. Not job_built: a draw per program, minutes to hours. Derived data, never committed"
+build = '''
+part="$DEPS/snir-deqp-mesa.part"
+rm -rf "$part" "$DEPS/snir-deqp-mesa"
+mkdir -p "$part/cache" "$part/work"
+export MESA_PAN_TREE="$DEPS/mesa-pan/mesa-26.2.1"
+python3 -I tools/mali/corpus_diff.py "$part/work" --pairs "$DEPS/deqp-es2-programs-da11eb6b/programs" --stage gather
+python3 -I tools/mali/corpus_diff.py "$part/work" --stage ref --ref-cache "$part/cache" --jobs "$(nproc)"
+cp "$part/work/corpus.tsv" "$part/cache/corpus.tsv"
+touch "$part/cache/complete"
+mv "$part/cache" "$DEPS/snir-deqp-mesa"
+rm -rf "$part"
+'''
+packages.apt = ["python3"]
+packages.portage = ["dev-lang/python"]
+
+[[dep]]
 name = "LZ4"
 job_built = true
 path = "lz4/bin/lz4"
