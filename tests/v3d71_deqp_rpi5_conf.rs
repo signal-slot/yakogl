@@ -20,6 +20,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 const CONF: &str = include_str!("../driver/samples/zephyr/deqp/boards/rpi_5.conf");
 const OVERLAY: &str = include_str!("../driver/samples/zephyr/deqp/boards/rpi_5.overlay");
 const GL_OVERLAY: &str = include_str!("../driver/samples/zephyr/gl_test/boards/rpi_5.overlay");

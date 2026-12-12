@@ -23,6 +23,7 @@
 //!  - each rule of `docs/notes/v3d71-record-u11.md` section 4.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/record71.rs"]

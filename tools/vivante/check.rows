@@ -4,7 +4,12 @@
 # glsl2pan.py and gl_ref.py (tools/mali) import es100.py: the Mali rows are
 # reached as well.
 paths: es100.py
-scope: vivante mali
+scope: vivante mali v3d
+
+# the GLSL rewrite tests/v3d71_ref/mod.rs runs (with es100.py) for Mesa's
+# 7.1 side of the V3D comparisons
+paths: glsl2vivante.py
+scope: vivante v3d
 
 scope: vivante
 

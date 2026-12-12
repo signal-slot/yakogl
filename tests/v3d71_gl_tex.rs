@@ -21,6 +21,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]
 mod format71;
@@ -239,10 +240,10 @@ fn revision(shape: &str) -> (u32, u32) {
     (n[0] * 10 + n[1], n[2])
 }
 
-/// The record words of the README table, per shape ("the same record"
+/// The record words of the README table (its copy, tests/fixtures/v3d71_pi5_records.txt), per shape ("the same record"
 /// repeats the row above).
 fn readme_records() -> BTreeMap<String, Vec<[u32; 6]>> {
-    let md = read("tools/v3d/pi5/README.md");
+    let md = read("tests/fixtures/v3d71_pi5_records.txt");
     let mut out: BTreeMap<String, Vec<[u32; 6]>> = BTreeMap::new();
     let mut last: Option<[u32; 6]> = None;
     for l in md.lines() {

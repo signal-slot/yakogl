@@ -200,8 +200,9 @@ code=$(grep -v '^[[:space:]]*#' "$col")
 for pat in 'fw_setenv' 'dd of=' 'mount ' 'umount' 'modprobe' 'rmmod' 'insmod' 'tailscale' 'sshd' 'systemctl' 'mkfs' 'tee '; do
     if grep -q -- "$pat" <<<"$code"; then bad "collect.sh has no '$pat'"; else ok "collect.sh has no '$pat'"; fi
 done
-# no board identity in the new files
-if grep -nE '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|\.ts\.net' "$here"/collect.sh "$here"/summarize.py "$here"/README.md; then
+# no board identity in the new files (the README, a document, is the
+# redaction scan's: tools/release/redaction-scan.py)
+if grep -nE '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|\.ts\.net' "$here"/collect.sh "$here"/summarize.py; then
     bad "no address, host name or tty path in the files"
 else
     ok "no address, host name or tty path in the files"

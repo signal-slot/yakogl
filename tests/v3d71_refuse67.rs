@@ -35,6 +35,7 @@
 //! (the module and this test use no crate feature.)
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/rt71.rs"]
 #[allow(dead_code)]
 mod rt71;

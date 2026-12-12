@@ -17,6 +17,7 @@
 //! no crate feature, but the default set does not build the library):
 //! `cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_pi5_tree`
 
+#![cfg(feature = "gpu-v3d")]
 use std::collections::{BTreeMap, BTreeSet};
 
 const PI5: &str = include_str!("../tools/cts/pi5-full-tree.txt");

@@ -45,6 +45,7 @@
 // this file's to edit.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/attr71.rs"]
 #[allow(dead_code, clippy::if_same_then_else)]
 mod attr71;
@@ -727,10 +728,10 @@ fn the_clear_is_clear_render_targets_never_the_store_bit() {
 
 #[test]
 fn the_board_identity_passes_ident71() {
-    // HUB_IDENT1 and HUB_IDENT3 of tools/v3d/pi5/v3d_ident.txt's board
-    // (README: `0x42554856 0x00081117 0x00001900 0x00020a10`)
-    let text = read("tools/v3d/pi5/README.md");
-    assert!(text.contains("0x42554856 0x00081117 0x00001900 0x00020a10"));
+    // HUB_IDENT1 and HUB_IDENT3 of the board's register dump
+    let text = read("tools/v3d/pi5/v3d_regs.txt");
+    assert!(text.contains("V3D_HUB_IDENT1 (0x000c): 0x00081117"));
+    assert!(text.contains("V3D_HUB_IDENT3 (0x0014): 0x00020a10"));
     let id = ident71::check_words(0x0008_1117, 0x0002_0a10).expect("the Pi 5's identity is accepted");
     assert_eq!(id, ident71::decode(0x0008_1117, 0x0002_0a10));
 }

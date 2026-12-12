@@ -16,6 +16,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 const BOARD_SH: &str = include_str!("../tools/board.sh");
 const MAIN_RPI5: &str = include_str!("../driver/samples/zephyr/gl_test/src/main_rpi5.c");
 const RUNNER: &str = include_str!("../driver/tools/pvrlab/runner/src/lib.rs");
