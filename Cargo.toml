@@ -12,11 +12,14 @@
 # base `yakogl-core` (src/core: the GL tokens and types, the helpers, the
 # OSAL's Rust half, the backend contract, the shader ABI, the GL limits and
 # the extension list, each GPU's facts the GL core and the compiler read),
-# taken by every build, and the Mali's instruction set `yakogl-mali-isa`
-# (src/shaderc/online/mali/isa) and descriptor packers `yakogl-mali-genxml`
-# (src/mali/genxml), both taken by `gpu-mali`. Their unit tests are not the
-# library's: `cargo test -p <name>` (src/core/check.rows; tools/check.sh, the
-# Mali rows). Host tools join as further members:
+# and the shader back ends `yakogl-shaderc` (src/shaderc: the on-device
+# compiler, the offline table, the precompiled table), both taken by every
+# build, and the Mali's instruction set `yakogl-mali-isa`
+# (src/shaderc/online/mali/isa, the compiler's) and descriptor packers
+# `yakogl-mali-genxml` (src/mali/genxml), both taken by `gpu-mali`. Their
+# unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
+# src/shaderc/check.rows; tools/check.sh, the tier and Mali rows). Host tools
+# join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
 # so a plain `cargo build` / `cargo test` / `cargo check` here never builds the
 # archive crate or a host tool; the C builds (CMakeLists.txt, baremetal.mk,
@@ -40,6 +43,7 @@ members = [
     "src/shaderc/online/mali/isa",
     "src/mali/genxml",
     "src/core",
+    "src/shaderc",
 ]
 default-members = ["."]
 resolver = "2"
@@ -76,9 +80,9 @@ default = ["osal-linux"]
 # application calls `osal_set_ops()` before the first GL call. The OSALs are C
 # (src/osal/<name>.c) and are linked by the build system, not by cargo.
 #
-# A feature that `yakogl-core` reads is forwarded to it under the same name
-# (`x = ["yakogl-core/x"]`), here and below.
-osal-linux = ["yakogl-core/osal-linux"]
+# A feature that `yakogl-core` or `yakogl-shaderc` reads is forwarded to it
+# under the same name (`x = ["yakogl-core/x"]`), here and below.
+osal-linux = ["yakogl-core/osal-linux", "yakogl-shaderc/osal-linux"]
 osal-zephyr = ["yakogl-core/osal-zephyr"]
 osal-baremetal = ["yakogl-core/osal-baremetal"]
 # Report OpenGL ES 2.0 instead of ES 3.0: glGetString(GL_VERSION) says
@@ -94,7 +98,7 @@ osal-baremetal = ["yakogl-core/osal-baremetal"]
 # (src/core/gl_extensions.rs). Off by default here; the C builds turn it on by default
 # (CMake YAKOGL_REPORT_ES2, Kconfig YAKOGL_REPORT_ES2, make REPORT_ES2) and a
 # build that needs an ES 3.0 context (Qt's RHI, dEQP-GLES3) turns it off.
-report-es2 = ["yakogl-core/report-es2"]
+report-es2 = ["yakogl-core/report-es2", "yakogl-shaderc/report-es2"]
 # The GPU whose backend and offline shader table are compiled in. Exactly one
 # of `gpu-powervr`, `gpu-vivante`, `gpu-v3d` and `gpu-mali` is in a build
 # (src/core/lib.rs refuses none and two). `default` names none: a default GPU would
@@ -102,19 +106,19 @@ report-es2 = ["yakogl-core/report-es2"]
 # two-GPU build.
 #
 # The AM62P's PowerVR BXS-4-64 (`pvr/`).
-gpu-powervr = ["yakogl-core/gpu-powervr"]
+gpu-powervr = ["yakogl-core/gpu-powervr", "yakogl-shaderc/gpu-powervr"]
 # The i.MX8MP's Vivante GC7000 (`vivante/`), which changes the shader ABI
 # (`struct shc_shader` grows its GC7000 half) and the table the shader back
 # end looks shaders up in.
-gpu-vivante = ["yakogl-core/gpu-vivante"]
+gpu-vivante = ["yakogl-core/gpu-vivante", "yakogl-shaderc/gpu-vivante"]
 # The Raspberry Pi 4's Broadcom V3D 4.2 (`v3d/`): the GL core draws through
 # the frame builder in driver/src/v3d/ (docs/online-shaderc/v3d-backend.md,
 # "M6"). The only shader back end for this GPU is the in-process compiler:
 # there is no offline table, so it needs `shaderc-online` and takes no
-# table (`no-shader-table` in the host tests; src/lib.rs says so at compile time rather than building
+# table (`no-shader-table` in the host tests; src/shaderc/lib.rs says so at compile time rather than building
 # a library that cannot compile a shader). Like the GC7000, `struct shc_shader`
 # grows a V3D half (`ShcShader::v3d`).
-gpu-v3d = ["yakogl-core/gpu-v3d"]
+gpu-v3d = ["yakogl-core/gpu-v3d", "yakogl-shaderc/gpu-v3d"]
 # The Raspberry Pi 5's Broadcom V3D 7.1 (BCM2712 D0, V3D 7.1.10): the same
 # `v3d/` module, the same online compiler and `ShcShader::v3d` half, with the
 # 7.1 table `yakogl_backend_v3d71` (src/v3d/table71.rs) as `g_backend` in
@@ -122,7 +126,7 @@ gpu-v3d = ["yakogl-core/gpu-v3d"]
 # exactly-one-GPU rule of src/core/lib.rs and every `gpu-v3d` rule stay as they
 # are (docs/notes/v3d71-gl-table.md section 4; zephyr/Kconfig's
 # YAKOGL_GPU_V3D71 names this feature).
-gpu-v3d71 = ["gpu-v3d"]
+gpu-v3d71 = ["gpu-v3d", "yakogl-shaderc/gpu-v3d71"]
 # The NanoPC-T6's Arm Mali-G610 (RK3588, Valhall arch 10; `mali/`): the
 # frame builder, the backend and the Valhall code generator
 # (src/shaderc/online/mali/). The descriptor packers are generated from
@@ -130,10 +134,11 @@ gpu-v3d71 = ["gpu-v3d"]
 # the frame builder or the compiler does not build yet is refused by name
 # (driver/docs/nanopc-t6-mali.md). As on the V3D, the only shader back end
 # is the in-process compiler: it needs `shaderc-online` and takes no table
-# (`no-shader-table` in the host tests; src/lib.rs refuses a `gpu-mali`
-# build without the compiler or with a table). The instruction set and the
-# packers are crates of their own (`dep:`: they read no feature).
-gpu-mali = ["yakogl-core/gpu-mali", "dep:yakogl-mali-isa", "dep:yakogl-mali-genxml"]
+# (`no-shader-table` in the host tests; src/shaderc/lib.rs refuses a `gpu-mali`
+# build without the compiler or with a table). The descriptor packers are a
+# crate of their own (`dep:`: it reads no feature), and so is the
+# instruction set, which `yakogl-shaderc` takes.
+gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-mali-genxml"]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
 # passes and selection, transcribed. With it the link compiles a program
@@ -142,7 +147,7 @@ gpu-mali = ["yakogl-core/gpu-mali", "dep:yakogl-mali-isa", "dep:yakogl-mali-genx
 # by the old walks as before. Without it the path is in the host tests only.
 # It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
 # (default n) turns it on in a Zephyr image.
-mali-shader-nir = ["gpu-mali"]
+mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.
@@ -157,7 +162,7 @@ vivante-depth-guard = ["gpu-vivante"]
 # `gpu-vivante`, so the exactly-one-GPU rule of src/core/lib.rs holds; nothing
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
-vivante-st = ["gpu-vivante", "yakogl-core/vivante-st"]
+vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and
@@ -210,7 +215,7 @@ pvr-instance-divisor = []
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.
 #   cargo test --no-default-features --features host-test,gpu-powervr
-host-test = ["yakogl-core/host-test"]
+host-test = ["yakogl-core/host-test", "yakogl-shaderc/host-test"]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
 # code generator of the build's GPU (powervr/, vivante/, v3d/, mali/ there)
@@ -223,42 +228,42 @@ host-test = ["yakogl-core/host-test"]
 # table (docs/online-shaderc/isa.md). It is the only back end that needs no
 # build-time table, so it is the one a product can ship with an application
 # that writes its shaders at run time, and the only one of `gpu-v3d` and
-# `gpu-mali` (src/lib.rs). With the feature in it is `g_shaderc`
+# `gpu-mali` (src/shaderc/lib.rs). With the feature in it is `g_shaderc`
 # (src/shaderc/mod.rs). A build that also links the Mesa reference table
 # (`cfg(mesa_reference)`) starts at the offline back end, and the first call
 # installs the compiler over it (`select_once`,
 # src/shaderc/online/backend.rs), except in a `host-test` build, whose tests
 # install their own back ends.
-shaderc-online = []
+shaderc-online = ["yakogl-shaderc/shaderc-online"]
 # The precompiled shaders: a table our own compiler made of
 # tools/shaders/precompiled.list at image-build time (yakogl-precompile,
 # tools/precompile), looked up by the same record key the compiler's cache
 # uses. With `shaderc-online` it is the tier in front of the compiler: a hit
 # runs no compile, a miss compiles. Without it, it is the whole back end (an
 # image with no compiler, no front end and no scratch region): a miss is
-# refused by name, -ENOENT. The table is a file build.rs is pointed at
+# refused by name, -ENOENT. The table is a file src/shaderc/build.rs is pointed at
 # with YAKOGL_PRECOMPILED_TABLE (the C builds generate it into their build
 # directory: Kconfig YAKOGL_PRECOMPILED_SHADERS, CMake
 # YAKOGL_PRECOMPILED_SHADERS); its toolchain mark must name this build's GPU
 # and ES level or the build stops. Off by default.
-precompiled-shaders = []
+precompiled-shaders = ["yakogl-shaderc/precompiled-shaders"]
 # MEASUREMENT IMAGES ONLY: link the Mesa reference table
 # (tests/reference/blobs.rs, PowerVR, from pco_shc; vivante_blobs.rs, GC7000,
 # from etna_shc) as this build's shader table, behind the offline back end
 # (src/shaderc/offline.rs, `g_shaderc` = `SHC_OFFLINE`). It exists so that an
 # image can still be built with Mesa's code for an A/B against our compiler
 # (gl_test 193..195's "table image"; Kconfig YAKOGL_SHADERC_OFFLINE, the C
-# builds' SHADERC offline, select it). build.rs turns it into
+# builds' SHADERC offline, select it). src/shaderc/build.rs turns it into
 # `cfg(mesa_reference)`, which is what the code reads; the PowerVR and the
-# GC7000 only (src/lib.rs refuses it with `gpu-v3d`, `gpu-mali` and
+# GC7000 only (src/shaderc/lib.rs refuses it with `gpu-v3d`, `gpu-mali` and
 # `no-shader-table`). It will be replaced by the precompiled table our own
 # compiler makes (`precompiled-shaders`, tools/precompile). Off by default:
 # without it no product build links a Mesa-built row (tools/check.sh, "no
 # Mesa reference in the artefact"), and a build
 # with none of this, `shaderc-online` and `precompiled-shaders` has no shader
-# back end and is refused (src/lib.rs). The host tests compile the reference
+# back end and is refused (src/shaderc/lib.rs). The host tests compile the reference
 # without it (`host-test`), to compare our compiler with it.
-mesa-reference-table = []
+mesa-reference-table = ["yakogl-shaderc/mesa-reference-table"]
 # Leave the Mesa reference table OUT of a host-test build too.
 #
 # Outside the host tests the table is only ever in a build that asks for it
@@ -270,19 +275,21 @@ mesa-reference-table = []
 #
 # Requires a back end that needs no table (`shaderc-online`); the build stops
 # otherwise, rather than producing a library that cannot compile anything.
-no-shader-table = []
+no-shader-table = ["yakogl-shaderc/no-shader-table"]
 
 [dependencies]
 # The shared base, in every build (the features it reads are forwarded to it).
 yakogl-core = { path = "src/core" }
-# The Mali's instruction set and descriptor packers (`gpu-mali`).
-yakogl-mali-isa = { path = "src/shaderc/online/mali/isa", optional = true }
+# The shader back ends, in every build (the features it reads are forwarded
+# to it): `yakogl::shaderc`.
+yakogl-shaderc = { path = "src/shaderc" }
+# The Mali's descriptor packers (`gpu-mali`).
 yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
 
-# build.rs compiles Mesa's QPU packer (third_party/mesa-26.2.1/src/broadcom/qpu)
-# for a `gpu-v3d` build and the PowerVR backend's csbgen packer wrappers
-# (driver/src/pvr/generated/csbgen_wrap.c) for a `gpu-powervr` build; the GC7000
-# build compiles no C here.
+# build.rs compiles the PowerVR backend's csbgen packer wrappers
+# (driver/src/pvr/generated/csbgen_wrap.c) for a `gpu-powervr` build; the
+# other builds compile no C here (Mesa's QPU packer for `gpu-v3d` is
+# src/shaderc/build.rs's).
 [build-dependencies]
 cc = "1.2"
 

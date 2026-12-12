@@ -174,7 +174,7 @@ pull request (step 1 above).
   `tests/fixtures/v3d_words.txt` and `tests/fixtures/v3d_words_es2.txt`:
   one generated line per corpus pair (each stage's words and a digest of
   them). Write them again with `V3D_WORDS_WRITE=1 cargo test
-  --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table
+  -p yakogl-shaderc --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table
   --lib compiled_corpus_words`, and once more with `,report-es2` added to
   the features, and say in the commit message why they moved. No total is
   kept: the test prints it. When a rebase conflicts in these files, take

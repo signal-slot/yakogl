@@ -60,5 +60,5 @@ rm -f "$tmp.log"
 export SNIR_XLATE_TEXTS=$tmp
 [ -n "$pairs" ] && export SNIR_PIPELINE_PAIRS=$pairs
 [ "$verbose" = 1 ] && export SNIR_XLATE_VERBOSE=1
-cargo test --lib --features "$features" "$test" -- --nocapture --test-threads=1 2>&1 |
+cargo test -p yakogl-shaderc --lib --features "$features" "$test" -- --nocapture --test-threads=1 2>&1 |
   grep -v '^\(warning\|   Compiling\|    Finished\|     Running\)' || true

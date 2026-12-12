@@ -7,8 +7,8 @@
 # cargo_test on stdin, cargo's own through a command). Checked: green when
 # the failures are the set's lines; red on a failure the list does not
 # have, on a listed test that passed, was ignored or did not run, on a
-# binary that failed with no failing test named (both forms, `--lib` and
-# `--test <t>`), on a log where no test passed, on a list line without its
+# binary that failed with no failing test named (both forms, `--lib`,
+# `--test <t>` and `-p <package> --lib`), on a log where no test passed, on a list line without its
 # issue or with an unknown set; each set reads its own lines and its own
 # binaries (lib and lib-es2 the library's, tests and tests-es2 the tests/
 # targets'); a wrong call exits 2.
@@ -142,6 +142,35 @@ Caused by:
   process didn't exit successfully: `.target/debug/deps/yakogl-0123456789abcdef` (signal: 11, SIGSEGV: invalid memory reference)
 EOF
 judged "cargo form: the library crashed" 1 "binary yakogl failed with no failing test named" "$E" lib cat "$CR"
+
+# cargo's own form for several packages (`-p yakogl -p yakogl-shaderc
+# --lib`): each library is its package's binary, and a rerun flag names
+# the package
+L2=$tmp/list2.txt
+printf 'lib yakogl a::known #1\nlib yakogl_shaderc c::known #4\n' > "$L2"
+P2=$tmp/two.log
+cat > "$P2" <<'EOF'
+     Running unittests src/lib.rs (.target/debug/deps/yakogl-0123456789abcdef)
+test a::known ... FAILED
+test a::other ... ok
+     Running unittests src/shaderc/lib.rs (.target/debug/deps/yakogl_shaderc-0123456789abcdef)
+test c::known ... FAILED
+test c::other ... ok
+error: 2 targets failed:
+    `-p yakogl --lib`
+    `-p yakogl-shaderc --lib`
+EOF
+judged "cargo form, two packages: each library's failures are the list's" 0 "2 passed, 2 failed (the 2 listed), 0 ignored, in 2 binaries" "$L2" lib cat "$P2"
+judged "cargo form, two packages: a failure listed under the other binary" 1 "failed, not in the list: yakogl_shaderc c::known" "$L" lib cat "$P2"
+P3=$tmp/two-crash.log
+cat > "$P3" <<'EOF'
+     Running unittests src/lib.rs (.target/debug/deps/yakogl-0123456789abcdef)
+test a::other ... ok
+     Running unittests src/shaderc/lib.rs (.target/debug/deps/yakogl_shaderc-0123456789abcdef)
+test c::other ... ok
+error: test failed, to rerun pass `-p yakogl-shaderc --lib`
+EOF
+judged "cargo form, two packages: a package's library crashed" 1 "binary yakogl_shaderc failed with no failing test named" "$E" lib cat "$P3"
 
 # the list
 B1=$tmp/bad-issue.txt

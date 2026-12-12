@@ -133,8 +133,8 @@ ifneq ($(RUST_TARGET_CPU),)
 CARGO_FLAGS += --config 'target.$(RUST_TARGET).rustflags=["-Ctarget-cpu=$(RUST_TARGET_CPU)"]'
 endif
 CARGO_ENV := $(if $(RUSTUP_TOOLCHAIN),RUSTUP_TOOLCHAIN=$(RUSTUP_TOOLCHAIN))
-# The C the crate compiles itself (build.rs: the PowerVR backend's csbgen
-# packer wrappers; Mesa's QPU packer for gpu-v3d) goes through the same
+# The C the crates compile themselves (build.rs: the PowerVR backend's csbgen
+# packer wrappers; src/shaderc/build.rs: Mesa's QPU packer for gpu-v3d) goes through the same
 # compiler as the C here: the `cc` crate reads CC_<target>/AR_<target>.
 RUST_TARGET_US := $(subst -,_,$(RUST_TARGET))
 CARGO_ENV += CC_$(RUST_TARGET_US)='$(CC)' AR_$(RUST_TARGET_US)='$(AR)'

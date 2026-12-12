@@ -355,9 +355,9 @@ function(yakogl_add_rust_archive)
   if(A_RUSTUP_TOOLCHAIN)
     list(APPEND _env "RUSTUP_TOOLCHAIN=${A_RUSTUP_TOOLCHAIN}")
   endif()
-  # The C a crate compiles itself (yakogl's build.rs: Mesa's QPU packer for
-  # gpu-v3d, the PowerVR backend's csbgen packer wrappers for a PowerVR
-  # build) is compiled by this build's C compiler: the `cc`
+  # The C a crate compiles itself (yakogl-shaderc's build script: Mesa's QPU
+  # packer for gpu-v3d; yakogl's: the PowerVR backend's csbgen packer
+  # wrappers for a PowerVR build) is compiled by this build's C compiler: the `cc`
   # crate reads CC_<target>/AR_<target> (CC/AR for a native build), so the
   # objects in the archive come from the same toolchain as the rest of the
   # image, and nothing compiles those files a second time.

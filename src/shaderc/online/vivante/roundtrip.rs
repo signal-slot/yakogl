@@ -205,7 +205,8 @@ fn isa_coverage() {
         for (k, v) in &rows {
             doc.push_str(&format!("| `{k}` | {v} |\n"));
         }
-        std::fs::write("docs/online-shaderc/gc7000-isa-coverage.md", doc).expect("write coverage");
+        std::fs::write(concat!(repo_root!(), "/docs/online-shaderc/gc7000-isa-coverage.md"), doc)
+            .expect("write coverage");
     }
     eprintln!(
         "gc7000 coverage: {n} instructions, {} of {} operations used: {}",

@@ -9,18 +9,22 @@
 # glCompileShader, so the online compiler compiles it as it would an
 # application's, and a shader it refuses fails the test with its log.
 #
+# The tests are two binaries, the library's and yakogl-shaderc's (the
+# compiler's own tests), and the row's counts are over both.
+#
 # Two things keep the row honest. The test count: at least min_tests must
 # pass, so a filter or a cfg that drops a population turns the row red. And
 # the ignored tests: each is printed with its reason, one line per test, and
 # kept in build/check/v3d-ignored.txt (`ignored<TAB><test><TAB><reason>`),
 # because an ignore nobody reads is a skip. Tests gated at compile time by
 # GPU (`cfg(feature = "gpu-powervr")`, the PowerVR table's own values) are
-# not in this binary and are not listed.
+# not in these binaries and are not listed.
 #
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
 # gate-row: row: test    host-test,gpu-v3d,shaderc-online,no-shader-table (--lib, GL suite on the online compiler)
-# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast --no-default-features
+# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl -p yakogl-shaderc
+# gate-row:   --no-default-features
 # gate-row:   --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib
 # gate-row: scope: v3d local
 set -u
@@ -45,14 +49,14 @@ if [ -s "$ignored" ]; then
   sed 's/^/      /' "$ignored" >&3
 fi
 [ "$status" -eq 0 ] || exit 1
-passed=$(sed -nE '/^test result: ok\. ([0-9]+) passed.*/{s//\1/p;q;}' <<<"$out")
+passed=$(awk '/^test result: ok\. [0-9]+ passed/ { n += $4; seen = 1 } END { if (seen) print n }' <<<"$out")
 if [ -z "$passed" ] || [ "$passed" -lt "$min_tests" ]; then
   echo "only ${passed:-no} test(s) passed; the row expects at least $min_tests"
   exit 1
 fi
 # The summary's own ignored count must equal the rows written; if not, a
 # line format changed and the list is incomplete.
-want=$(sed -nE '/^test result: ok\. .* ([0-9]+) ignored;.*/{s//\1/p;q;}' <<<"$out")
+want=$(awk '/^test result: ok\. .* [0-9]+ ignored;/ { for (i = 2; i <= NF; i++) if ($i == "ignored;") n += $(i - 1); seen = 1 } END { if (seen) print n }' <<<"$out")
 got=$(wc -l < "$ignored")
 if [ "$want" != "$got" ]; then
   echo "the summary says ${want:-?} ignored, $ignored lists $got"

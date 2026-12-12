@@ -178,6 +178,11 @@ yakogl/
                                 each GPU that the shared layers read). The library names
                                 them by their old paths (util, gl::consts, backend,
                                 shaderc, osal, pvr::target_keys, ...)
+  src/shaderc/                  `yakogl-shaderc`, the shader back ends (lib.rs; mod.rs is
+                                `yakogl::shaderc`): online/ the on-device compiler,
+                                offline.rs, precompiled.rs, the reference tables; build.rs
+                                compiles Mesa's QPU packer for `gpu-v3d`. It reads
+                                `yakogl-core` only
   capi/                         `yakogl-capi`: the staticlib (panic handler) and its
                                 post-processing (assemble.cmake) -> libyakogl.a
   src/gl/{context,buffer,texture,shader,program,state,vertex,vao,draw,framebuffer,egl}.rs
@@ -287,8 +292,8 @@ wait for the object's stamp while it is pending.
 ## The Rust crate (2026-09)
 
 The GL/EGL core, the PowerVR backend and the offline shader back end were rewritten from
-C to Rust: the crate `yakogl` at the repository root (`no_std`; `[dependencies]` in `./Cargo.toml` is empty, so no runtime dependencies: the
-only dependency is the build-time `cc` of `./build.rs`; an `rlib` without a panic handler; exactly one of `gpu-powervr` | `gpu-vivante` |
+C to Rust: the crate `yakogl` at the repository root (`no_std`; `[dependencies]` in `./Cargo.toml` names only the workspace's own crates, so no outside runtime dependency: the
+only outside dependency is the build-time `cc` of `./build.rs` and `src/shaderc/build.rs`; an `rlib` without a panic handler; exactly one of `gpu-powervr` | `gpu-vivante` |
 `gpu-v3d` | `gpu-mali` picks the GPU (`gpu-v3d71` implies `gpu-v3d` and selects the Pi 5's V3D 7.1 table), `osal-linux` | `osal-zephyr` | `osal-baremetal` pick the
 compile-time default of `g_osal`, `host-test` for host tests only). The static library for C is the crate `yakogl-capi` (capi/), which owns the
 panic handler. The C ABI is the product and did not

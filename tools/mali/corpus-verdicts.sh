@@ -20,7 +20,7 @@
 #                                            malformed file. --check never writes.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-out=$(YAKOGL_CORPUS_PRINT=1 cargo test -q --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table \
+out=$(YAKOGL_CORPUS_PRINT=1 cargo test -q -p yakogl-shaderc --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table \
   --lib -- --exact shaderc::online::mali::tests::the_corpus_verdicts_are_pinned --nocapture 2>/dev/null |
   sed -n 's/^corpus: //p')
 [ -n "$out" ] || { echo "corpus-verdicts.sh: the test printed no verdict" >&2; exit 1; }

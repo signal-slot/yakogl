@@ -100,10 +100,9 @@ arranges.
   `host-test` it is defined in `core`, null, as today; in every other build
   `core` declares it `extern` (`unsafe extern "C" { static mut g_backend:
   *const YakoglBackend; }`) and the facade defines it `#[no_mangle]` with the
-  GPU's table, which is the symbol C code already reads. `g_shaderc` the
-  same way: its three candidates (offline, online, precompiled) are all in
-  `shaderc`, so it may also be defined there; which of the two is the
-  owner's call (section 4).
+  GPU's table, which is the symbol C code already reads. `g_shaderc` is
+  defined in `shaderc` (`src/shaderc/mod.rs`), where its three candidates
+  (offline, online, precompiled) are: it needs no declaration elsewhere.
 - `testutil` (2,838 lines: the mock back ends, `TestGl`): its mocks name
   `GlContext`, so it cannot be a crate below `gl`, and a test-support crate
   above `gl` that `gl`'s own tests use would put two copies of `gl` in one
@@ -113,19 +112,28 @@ arranges.
   testutil`; a back-end crate's tests take `yakogl-gl` as a dev-dependency
   with `features = ["testutil"]`. The few mocks that need only `core` types
   (the heap constants, the recorded memory events) move to `core` under the
-  same pattern if `shaderc`'s tests need them.
+  same pattern if `shaderc`'s tests need them (they need none: stage 4).
+- Test support one crate's tests take from a lower crate cannot be
+  `cfg(test)` there (`cfg(test)` is the crate being tested only). It is
+  compiled under `feature = "host-test"` and is `#[doc(hidden)] pub`: no
+  feature of its own, because `host-test` already is "this build is a host
+  test" and is refused on a bare-metal target.
 - build.rs: each part goes to the crate that compiles the code it serves.
-  The V3D's QPU packer (Mesa's C) to `src/v3d/build.rs`, the PowerVR's
-  csbgen wrappers to `src/pvr/build.rs`, `precompiled_table()` to
-  `src/shaderc/build.rs` (it writes `shaderc::precompiled::table`). The
-  `cargo:rustc-link-lib` lines then come from those crates, and the final
-  link takes them as before.
+  The V3D's QPU packer (Mesa's C) to `src/shaderc/build.rs`: the code that
+  calls it (`online::v3d::ffi`, with the adapter `qpu_mesa.c`) is the
+  compiler's, not the back end's. The PowerVR's csbgen wrappers to
+  `src/pvr/build.rs`, `precompiled_table()` to `src/shaderc/build.rs` (it
+  writes `shaderc::precompiled::table`; a relative
+  `YAKOGL_PRECOMPILED_TABLE` is read from the repository root, as when the
+  root's script read it). The `cargo:rustc-link-lib` lines then come from
+  those crates, and the final link takes them as before.
 - `cfg(mesa_reference)` is read in `src/lib.rs`, `pvr`, `shaderc`,
   `shaderc::online`, `online::powervr`, `online::vivante` and `vivante`. It
   is a build-script cfg (`mesa-reference-table`, or `host-test` without
   `no-shader-table`), so each crate that reads it needs the same build-script
   function. It is one shared file that each of those build scripts
-  `include!`s, so the rule exists once; the alternative, a `cfg(any(...))`
+  `include!`s (`src/shaderc/mesa_reference_cfg.rs`), so the rule exists
+  once; the alternative, a `cfg(any(...))`
   written out at each use, repeats the rule about 40 times and is not
   proposed.
 
@@ -151,13 +159,21 @@ arranges.
   differ per feature set, as the library's do today. Their rows are the
   whole-suite rows' companions: one row per feature set that today has a
   `--lib` row, running `cargo test -p <crate>... --lib` with the facade's
-  feature set spelled per crate. Whether they join the whole-suite row's
-  cargo invocation (one build directory, shared units) or get rows of their
-  own (`cargo_build` puts a different `-p` list in a different target
-  directory, so the lower crates would be compiled again there) is decided
-  in stage 4 by measuring both on one feature set; `live_test_targets`
-  gives up on any row with `-p` today and would have to learn the library's
-  package list for the first form.
+  feature set spelled per crate. They are rows of their own
+  (`src/shaderc/check.rows`), not part of the whole-suite row's cargo
+  invocation: `cargo_build` puts a different `-p` list in a different
+  target directory, so `core` and the crate are compiled again there, and
+  that is the price of leaving the whole-suite rows, `live_test_targets`
+  (which gives up on any row with `-p`) and the test cache's keys as they
+  are. The rows whose verdict is about the unit tests as one population
+  name both packages in one invocation (`-p yakogl -p yakogl-shaderc
+  --lib`): the Mali rows (declared sources, known failures), the V3D row's
+  minimum count and ignored list, the compiler-less images' row. What the
+  second compile costs on the gate's hosts is not measured yet: one build
+  of each form on a development machine that other builds shared gave no
+  usable difference (stage 4's commit message has the numbers), so the
+  choice rests on the machinery it leaves alone and is open to the gate's
+  own timings.
 - Compiler slots: `tools/check_rustc_slot.py` books a whole slot (3 GiB) for
   every crate and unit-test rustc. The booking stays until a stage has made
   every library rustc of a feature set smaller; the last stage measures the
@@ -360,32 +376,84 @@ that only add a manifest and a `lib.rs`.
 ### Stage 4: `yakogl-shaderc`
 
 - Moves: `src/shaderc/` (the table, link, record keys, the precompiled tier,
-  the online compiler with every code generator) becomes a crate in place,
-  with `src/shaderc/lib.rs` (1.2) and `src/shaderc/build.rs`
-  (`precompiled_table`, `mesa_reference`). The tests of
-  `shaderc::precompiled` that call the GL entry points move to the facade's
-  unit tests (named in the pull request).
-- `pub`: what `gl`, the back ends and the facade name of `shaderc` that is
-  `pub(crate)` (79 `pub(crate)` items in `shaderc` today; the list is the
-  compiler's). `gl::tf_capture` keeps calling the evaluator directly (`gl`
-  is above `shaderc`), so `online::{ir, eval, lower, store, arena, fmath}`
-  are part of it.
-- Features: `shaderc` reads the GPU features, `report-es2`,
-  `shaderc-online`, `precompiled-shaders`, `no-shader-table`,
-  `mesa-reference-table`, `host-test`, `color-buffer-float`.
-- Gate: the compiler's unit tests (22,000 lines of the front end, the
-  code generators') run per feature set (1.6, decided here by measurement);
-  the Mali row's `shaderc::online::mali::` tests keep their names (1.2) but
-  are in `yakogl-shaderc`'s binary: the row groups `MALI_TEST_SOURCES` by
-  the package that holds each entry (the nearest `Cargo.toml` above it)
-  and runs one `--lib` binary per package with that package's entries,
-  which generalises stage 1's rule (packages below an entry); and
-  `tools/mali/known-failures.txt`'s lines name the new binary.
-- Effect (study, candidate A): the largest rustc of the PowerVR, GC7000 and
-  V3D sets becomes `shaderc`'s unit test at about 1.6 GiB (V3D 1.9) and the
-  library's at about 1.7 GiB, from 2.6 to 3.0; the Mali's is `shaderc` at
-  about 3.3 GiB. `gl` and the back end compile in parallel with `shaderc`'s
-  unit test.
+  the online compiler with every code generator) is a crate in place, with
+  `src/shaderc/lib.rs` (1.2: `#[path = "mod.rs"] pub mod shaderc;`, so
+  every item and every test keeps its path) and `src/shaderc/build.rs`
+  (`precompiled_table`, `mesa_reference`, and the V3D's QPU packer: 1.5).
+  The library names it by its old path (`pub use yakogl_shaderc::shaderc;`).
+  With it move `g_shaderc` and `backend()`, `release_shader` and
+  `retain_shader`, the compile knobs and the precompiled records (all of
+  `shaderc/mod.rs`), and the compile-time rules about the shader back end
+  (a build with none, the V3D and Mali rules, `mesa-reference-table` with
+  the wrong GPU), which `src/shaderc/lib.rs` now states: it is the lowest
+  crate that reads every feature they name.
+- The crate reads `yakogl-core` only. Its files name `core`'s items by the
+  library's paths (`crate::gl::consts`, `crate::gl::context::MAX_*`,
+  `crate::gl::state::advertises`, `crate::vivante::profile`,
+  `crate::vivante::regs::GC_NUM_CONSTANTS`, ...), and `lib.rs` gives those
+  paths as doc-hidden modules of re-exports, so no file's `use` lines
+  change and a later stage that makes `gl` or a back end a crate changes
+  nothing here.
+- The two Mali functions the compiler's tests share with the frame builder
+  (`fb_wpos_y_transform`, `f32_to_f16`) are `core::gpu::mali`'s;
+  `mali::frame` re-exports them.
+- Tests that are not the compiler's alone are the library's:
+  - `shaderc::precompiled::tests::a_gl_client_sees_the_refusal` (it calls
+    the GL entry points) is `gl::precompiled_tests::a_gl_client_sees_the_refusal`
+    (`src/gl/precompiled_tests.rs`).
+  - The assertions of `shaderc::online::mali::tests` about
+    `mali::program::StageMeta` (what the frame builder takes from a record)
+    are tests of `src/mali/program_tests.rs` (`mali::program::tests::`):
+    `the_record_meets_the_frame_builder_s_meta` (moved whole) and four that
+    were the last lines of compiler tests
+    (`the_varying_population_s_bytes_are_mesa_s_varying_allocation`,
+    `case_19_s_stored_varyings_are_six_words`,
+    `a_program_that_reads_no_varying_stores_none`,
+    `a_varying_of_constants_only_is_in_neither_stage_s_meta`). The compiler
+    tests keep their assertions on the record itself.
+  - Three compiler tests took the GL rig's lock (`testutil::serial`) though
+    they call no GL entry point; in a binary with no rig they do not.
+- Test data the compiler's tests share with the library (the GC7000 clear
+  shader of `tests/reference/gc_clear_shader.rs`, the PowerVR's own programs
+  of `src/pvr/internal.rs` and `tests/reference/pvr_internal.rs`) is
+  compiled into `shaderc`'s unit-test binary by `#[path]`; the files stay
+  where their generators write them. Paths the tests read at run time start
+  at the repository root (`repo_root!()`: two directories above the crate).
+- `pub`: nothing the library names was `pub(crate)` except the test
+  support, which is `host-test` now (1.5): `online::store::{test_lock,
+  Serial}` and the lock itself, taken by `with_scratch`, `begin_keep_at`
+  and each entry point of `online::backend`, `test_keep` and the keep
+  region's poison, `online::backend::{holders, owned_bytes,
+  v3d_sampler_variants_add}`. What stays `cfg(test)` guards `shaderc`'s own
+  unit tests only: the arena's poison, the refusal of a compile on the
+  ambient keep region, the lowering's and the unroller's counters. The
+  library's unit tests and `tests/` now serialise on the compiler's lock
+  as `shaderc`'s own do.
+- Features: `shaderc` reads the four GPU features, `gpu-v3d71`,
+  `mali-shader-nir`, `vivante-st`, `report-es2`, `shaderc-online`,
+  `precompiled-shaders`, `no-shader-table`, `mesa-reference-table`,
+  `host-test` and `osal-linux` (the compile knobs read the environment
+  there), each forwarded by the library. It does not read
+  `color-buffer-float` or `test-knobs`. `yakogl-mali-isa` is its
+  dependency, no longer the library's.
+- Gate: `src/shaderc/check.rows` has the package's test row and clippy row
+  for each feature set the library's unit tests run under (1.6). In
+  `tools/check.sh`: the tier sets' rows of the package (they read the tier
+  tables); the compiler-less images' row runs `shaderc::precompiled` and
+  `gl::precompiled_tests` of both packages; the V3D row counts both
+  binaries; the bare-metal lint names the package; the Mali row groups
+  `MALI_TEST_SOURCES` by the package that holds each entry (the nearest
+  `Cargo.toml` above it) and runs one `--lib` binary per package with that
+  package's entries, which generalises stage 1's rule (packages below an
+  entry), and the other Mali unit-test rows name both packages.
+  `tools/mali/known-failures.txt`'s lines name the new binary
+  (`yakogl_shaderc`), and `tools/mali/known-failures.sh` reads cargo's
+  lines for several packages.
+- Effect: to be measured on the gate; the study's estimate (candidate A)
+  was that the largest rustc of the PowerVR, GC7000 and V3D sets becomes
+  `shaderc`'s unit test at about 1.6 GiB (V3D 1.9) and the library's at
+  about 1.7 GiB, from 2.6 to 3.0; the Mali's is `shaderc` at about 3.3 GiB.
+  `gl` and the back end compile in parallel with `shaderc`'s unit test.
 
 ### Stage 5: `yakogl-shaderc-mali` (candidate C)
 
@@ -498,8 +566,10 @@ unit-test CPU and peak before and after, by the study's method.
 
 ## 4. Open questions for the owner
 
-1. `g_shaderc`: defined in the facade with `g_backend` (the decision's
-   wording), or in `shaderc`, where its three candidates are (1.5)?
+1. `g_shaderc` is defined in `shaderc`, where its three candidates are
+   (1.5, stage 4); the decision's wording put it in the facade with
+   `g_backend`. Moving it there needs an `extern` declaration in `shaderc`
+   and nothing else.
 2. The test renames of leaf crates (1.2, stage 1): acceptable as listed in
    each stage, or should a leaf crate also rebuild its old module path in a
    `lib.rs`, as the layer crates do, so its tests keep their full names?
@@ -509,8 +579,9 @@ unit-test CPU and peak before and after, by the study's method.
    Whether cargo's newer build-directory layout or locking allows sharing
    again is outside this plan; it decides whether the split also saves gate
    CPU or only memory and wall time.
-4. The unit-test rows of the feature-reading crates (1.6): part of the
-   whole-suite row's cargo invocation, or rows of their own; decided in
-   stage 4 by measurement unless the owner prefers one.
+4. The unit-test rows of the feature-reading crates (1.6) are rows of
+   their own since stage 4; joining the whole-suite row's cargo invocation
+   stays possible if the second compile of the lower crates costs more than
+   the rows' machinery is worth.
 5. `core`'s directory: `src/core/` (stage 2) is proposed here; it is the one
    new directory of the plan.

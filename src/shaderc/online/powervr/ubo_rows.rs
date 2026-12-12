@@ -16,7 +16,7 @@
 //! compile's arena; a dword in none is a default one.
 //!
 //! Unit-test feature set: `host-test,gpu-powervr,shaderc-online` (not `report-es2`)
-//! (`cargo test --lib --features host-test,gpu-powervr,shaderc-online ubo_rows`).
+//! (`cargo test -p yakogl-shaderc --lib --features host-test,gpu-powervr,shaderc-online ubo_rows`).
 
 use super::sel::{Bank, Mods, OpType, SelDst, SelGroup, SelOp, SelSrc, VReg, MAX_LD_BURST};
 use crate::shaderc::online::arena::{Arena, ArenaError};

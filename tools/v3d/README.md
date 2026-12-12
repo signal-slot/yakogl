@@ -330,7 +330,7 @@ words `OOB` instead of calling it.
 
 ### The tests
 
-Run them with `cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online -- v3d::`.
+Run them with `cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-powervr,shaderc-online -- v3d::`.
 
 - `golden`: the 45 ver 42 rows of Mesa's `tests/qpu_disasm.c`. Each row
   decodes to Mesa's exact text and encodes back to the same word. The 7
@@ -679,7 +679,7 @@ runs `tools/v3d/check71.sh` (`tools/v3d/check71.d/README.md`).
   configuration `tools/check.sh` runs for its `scope v3d` rows:
 
   ```sh
-  cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib -- v3d::roundtrip71 v3d::golden71
+  cargo test -p yakogl-shaderc --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib -- v3d::roundtrip71 v3d::golden71
   ```
 
   15 tests pass on `1673798c`. `listing71.rs` has no test of its own; `golden71`

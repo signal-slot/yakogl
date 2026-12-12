@@ -585,7 +585,7 @@ fn report_fragment(results: &[(String, Verdict)]) {
 /// variant is equal to Mesa's or refused; the counts are printed.
 #[test]
 fn the_pipeline_on_the_committed_references() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("the reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".vs.ssa.nir").map(String::from))
@@ -620,7 +620,7 @@ fn the_pipeline_on_the_committed_references() {
 /// ranges).
 #[test]
 fn uniform_arrays_take_the_programs_last_element() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     for n in ["unishrink_vs", "unishrink_fs", "unishrink_shared", "unishrink_keep"] {
         let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
         let v = pair_verdicts(
@@ -653,7 +653,7 @@ fn uniform_arrays_take_the_programs_last_element() {
 /// Mesa's.
 #[test]
 fn mediump_uniforms_load_16_bits() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     for n in ["alu_transc", "vsfp16_19_vec4"] {
         let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
         let v = pair_verdicts(
@@ -685,7 +685,7 @@ fn mediump_uniforms_load_16_bits() {
 /// Both vertex variants and the fragment shader are Mesa's.
 #[test]
 fn mediump_uniform_loads_combine_at_16_bits() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     for n in ["deqp_uniarray_vec3_const_fs", "deqp_unitype_vsmat3_mediump"] {
         let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
         let v = pair_verdicts(
@@ -716,7 +716,7 @@ fn mediump_uniform_loads_combine_at_16_bits() {
 /// booleans. The fragment shader and both vertex variants are Mesa's.
 #[test]
 fn boolean_uniforms_load_32_bits_and_a_b2b1() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     let n = "alu_boolany";
     let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
     let v = pair_verdicts(
@@ -742,7 +742,7 @@ fn boolean_uniforms_load_32_bits_and_a_b2b1() {
 /// vertex variants and the fragment shader of both pairs are Mesa's.
 #[test]
 fn joined_16_bit_uniforms_are_unpacked() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     for n in ["alu_armselect", "vsfp16_19_mixed"] {
         let read = |ext: &str| std::fs::read_to_string(format!("{dir}/{n}.{ext}")).expect("the reference's file");
         let v = pair_verdicts(
@@ -773,7 +773,7 @@ fn joined_16_bit_uniforms_are_unpacked() {
 #[test]
 fn the_pipeline_on_mesa_texts() {
     let Ok(dir) = std::env::var("SNIR_PIPELINE_TEXTS") else { return };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let filter = std::env::var("SNIR_PIPELINE_PAIRS").ok();
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the texts directory")
@@ -839,7 +839,7 @@ fn the_pipeline_follows_a_stream() {
     let (Ok(path), Ok(pair)) = (std::env::var("SNIR_PIPELINE_STREAM"), std::env::var("SNIR_PIPELINE_PAIR")) else {
         return;
     };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let text = std::fs::read_to_string(&path).expect("the stream");
     let dumps = stream_dumps(&text);
     /* the ssa point: the last print before the first find_array_copies */
@@ -901,7 +901,7 @@ fn the_pipeline_follows_a_stream() {
 /// are printed.
 #[test]
 fn the_fragment_pipeline_on_the_committed_references() {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("the reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".fs.nir").map(String::from))
@@ -934,7 +934,7 @@ fn the_fragment_pipeline_on_the_committed_references() {
 #[test]
 fn the_fragment_pipeline_on_mesa_texts() {
     let Ok(dir) = std::env::var("SNIR_PIPELINE_TEXTS") else { return };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let filter = std::env::var("SNIR_PIPELINE_PAIRS").ok();
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the texts directory")
@@ -975,7 +975,7 @@ fn the_fragment_pipeline_follows_a_stream() {
     ) else {
         return;
     };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let text = std::fs::read_to_string(&path).expect("the stream");
     let dumps = stream_dumps(&text);
     let first = dumps.iter().position(|d| d.0 == "nir_opt_find_array_copies").expect("the ssa point");
@@ -1157,7 +1157,7 @@ fn the_link_loop_follows_the_streams() {
         let stage = if kind == "vs" { Stage::Vertex } else { Stage::Fragment };
         /* the loops' do_while, from the pair's source ([`mark_do_while`]) */
         let (shc, ext) = if kind == "vs" { (SHC_STAGE_VERTEX, "vert") } else { (SHC_STAGE_FRAGMENT, "frag") };
-        let src = std::fs::read_to_string(format!("{}/tools/mali/testdata/{pair}.{ext}", env!("CARGO_MANIFEST_DIR")));
+        let src = std::fs::read_to_string(format!("{}/tools/mali/testdata/{pair}.{ext}", repo_root!()));
         let loops = src.ok().and_then(|src| front_loops(shc, &src));
         let dumps = stream_dumps(&text);
         let Some(first) = dumps.iter().position(|d| d.0 == "nir_opt_find_array_copies") else { continue };
@@ -1423,7 +1423,7 @@ pub(super) fn translated_at_ssa<'a>(
 /// (declaration order, a matrix one location per column), which are the
 /// front end's own.
 fn bindings_of(name: &str) -> Vec<(String, u8)> {
-    let path = format!("{}/tools/mali/testdata/{name}.bind", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/tools/mali/testdata/{name}.bind", repo_root!());
     let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
     text.lines()
         .filter_map(|l| {
@@ -2028,7 +2028,7 @@ impl Tally {
 #[test]
 fn the_references_have_the_products_attribute_locations() {
     let Ok(dir) = std::env::var("SNIR_XLATE_TEXTS") else { return };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .expect("the texts directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
@@ -2080,7 +2080,7 @@ fn the_references_have_the_products_attribute_locations() {
 #[test]
 fn the_translation_on_mesa_texts() {
     let Ok(dir) = std::env::var("SNIR_XLATE_TEXTS") else { return };
-    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let src = concat!(repo_root!(), "/tools/mali/testdata");
     let filter = std::env::var("SNIR_PIPELINE_PAIRS").ok();
     let verbose = std::env::var("SNIR_XLATE_VERBOSE").is_ok();
     let mut names: Vec<String> = std::fs::read_dir(&dir)

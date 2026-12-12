@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The Mali-G610's facts that the backend contract and the GL core read. The
-//! back end (`yakogl::mali`) re-exports each under the path it has there.
+//! The Mali-G610's facts that the backend contract and the GL core read, and
+//! the two conversions of a pushed word that the frame builder applies and
+//! the code generator's tests repeat. The back end (`yakogl::mali`)
+//! re-exports each under the path it has there.
 
 /// A framebuffer with no colour attachment is drawn
 /// (`backend::DEPTH_ONLY_TARGETS`): the GL core reports it complete and
@@ -47,3 +49,41 @@ pub const VS_TEX_UNITS: usize = 16;
 /// that ends in `max_point_size` and `max_point_size_aa`; the
 /// Primitive Size descriptor's float, v10.xml:2166).
 pub const POINT_SIZE_MAX: f32 = 4095.9375;
+
+/// Component `c` of `gl_FbWposYTransform` for a draw into a target of
+/// `height` rows stored top-down (`flip_y`) or bottom-up (the frame
+/// builder's `PushWord::FbWposYTransform`).
+pub fn fb_wpos_y_transform(flip_y: bool, height: u32, c: usize) -> f32 {
+    let h = height as f32;
+    let t = if flip_y { [-1.0, h, 1.0, 0.0] } else { [1.0, 0.0, -1.0, h] };
+    t[c & 3]
+}
+
+/// `_mesa_float_to_half` (Mesa 26.2.1 src/util/half_float.c, the
+/// round-to-nearest-even conversion) of an fp32 value's bits.
+pub fn f32_to_f16(bits: u32) -> u16 {
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xff) as i32;
+    let man = bits & 0x7f_ffff;
+    if exp == 0xff {
+        return sign | if man != 0 { 0x7e00 } else { 0x7c00 };
+    }
+    /* the fp16 biased exponent */
+    let e = exp - 127 + 15;
+    if e >= 31 {
+        return sign | 0x7c00;
+    }
+    let round = |q: u32, r: u32, half: u32| q + (r > half || (r == half && q & 1 == 1)) as u32;
+    if e <= 0 {
+        /* an fp16 subnormal; below half the smallest one it is zero */
+        if e < -10 || exp == 0 {
+            return sign;
+        }
+        let m = man | 0x80_0000;
+        let shift = (14 - e) as u32;
+        /* a carry to 0x400 is the smallest normal, encoded as it is */
+        return sign | round(m >> shift, m & ((1 << shift) - 1), 1 << (shift - 1)) as u16;
+    }
+    /* a carry out of the mantissa bumps the exponent, up to inf */
+    sign | round((e as u32) << 10 | man >> 13, man & 0x1fff, 0x1000) as u16
+}

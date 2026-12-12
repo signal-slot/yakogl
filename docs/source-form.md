@@ -547,9 +547,9 @@ Risks:
 
 **F. Rust transcriptions in the on-device compiler.** F1, through FFI:
 V3D `encode.rs`/`decode.rs`/`isa_tables.rs`/most of `isa.rs` become calls into
-Mesa's `qpu_pack.c`/`qpu_instr.c` compiled by `build.rs` (gate:
+Mesa's `qpu_pack.c`/`qpu_instr.c` compiled by `src/shaderc/build.rs` (gate:
 `v3d::mesa_ref`). State (2026-10-01): done. `qpu_pack.c`, `qpu_instr.[ch]` and
-`v3d_device_info.h` are vendored unmodified; the crate's `build.rs` compiles
+`v3d_device_info.h` are vendored unmodified; `src/shaderc/build.rs` compiles
 them (with the adapter `src/shaderc/online/v3d/qpu_mesa.c`) for `gpu-v3d`
 builds only, on every target (host tests; Zephyr through `CC_<target>` from
 `capi/yakogl_capi.cmake`; freestanding with the declarations of

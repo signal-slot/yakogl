@@ -488,7 +488,7 @@ fn isa_coverage() {
     if std::env::var("YAKOGL_WRITE_ISA_COVERAGE").as_deref() == Ok("1") {
         let mut s = String::new();
         s.push_str(&coverage_doc(groups, &hdrs, &variants, &ops, &secs));
-        std::fs::write("docs/online-shaderc/isa-coverage.md", s).expect("write coverage");
+        std::fs::write(concat!(repo_root!(), "/docs/online-shaderc/isa-coverage.md"), s).expect("write coverage");
     }
     eprintln!("coverage: {groups} groups, {} operations, {} instruction forms", ops.len(), variants.len());
 }

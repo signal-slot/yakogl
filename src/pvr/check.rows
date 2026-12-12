@@ -32,6 +32,6 @@ scope: pvr
 # The library as an image takes it (no `host-test`, the bare-metal target):
 # see the GC7000's row in src/vivante/check.rows.
 row: clippy  osal-zephyr,gpu-powervr,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-powervr,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-powervr,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
 scope: pvr

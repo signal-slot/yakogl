@@ -18,7 +18,8 @@
 //!
 //! What every layer reads and that reads none of them is the crate
 //! `yakogl-core` (src/core/: `util`, `osal`, the backend contract, the shader
-//! ABI, the GL tokens and limits), re-exported here under these paths.
+//! ABI, the GL tokens and limits), re-exported here under these paths, and
+//! `shaderc/` is the crate `yakogl-shaderc`, re-exported as `shaderc`.
 //!
 //! Threading: like the C library it replaces, YakoGL is single-threaded by
 //! contract (one thread issues GL/EGL calls). Global state lives in
@@ -46,7 +47,9 @@
 // they name: LP64 only (the shared structs are pinned at their LP64 layout,
 // src/abi_layout.rs and the C headers, the driver structs mirrored in
 // src/pvr/ffi.rs), at most one OSAL, no host-test on a bare-metal target,
-// exactly one GPU.
+// exactly one GPU. The rules about the shader back end (one in every build,
+// `no-shader-table` and `mesa-reference-table`, the V3D's and the Mali's
+// compiler) are yakogl-shaderc's (src/shaderc/lib.rs), for the same reason.
 
 // This crate's own unit tests, as yakogl-core's.
 #[cfg(all(test, not(feature = "host-test")))]
@@ -76,8 +79,9 @@ pub use yakogl_core::msaa_hw;
 pub use yakogl_core::msaa_store;
 /// The PowerVR BXS-4-64 backend (only in a `gpu-powervr` build).
 pub mod pvr;
-pub mod shaderc;
 pub use yakogl_core::target_key;
+/// The shader back ends (the crate `yakogl-shaderc`, src/shaderc/).
+pub use yakogl_shaderc::shaderc;
 /// The Raspberry Pi 4's V3D 4.2 backend (only in a `gpu-v3d` build).
 pub mod v3d;
 /// The i.MX8MP's Vivante GC7000 backend (only in a `gpu-vivante` build).
@@ -85,48 +89,3 @@ pub mod vivante;
 
 #[cfg(test)]
 pub mod testutil;
-
-/* `no-shader-table` removes the fallback, so a build that takes it must have a
- * back end needing none. Saying so here turns a confusing pile of missing-item
- * errors into one sentence. */
-#[cfg(all(feature = "no-shader-table", not(feature = "shaderc-online"), not(feature = "precompiled-shaders")))]
-compile_error!(
-    "feature \"no-shader-table\" needs a back end that needs no Mesa table: enable \"shaderc-online\" or \"precompiled-shaders\""
-);
-
-/* A build has a shader back end: the in-process compiler, the precompiled
- * shaders alone (`precompiled-shaders` without the compiler), or the Mesa
- * reference as its table (`mesa-reference-table`, measurement images only;
- * build.rs sets `mesa_reference`), or more than one in the host tests. */
-#[cfg(all(not(mesa_reference), not(feature = "shaderc-online"), not(feature = "precompiled-shaders")))]
-compile_error!(
-    "no shader back end: enable \"shaderc-online\" or \"precompiled-shaders\" (or, for a measurement image only, \"mesa-reference-table\")"
-);
-#[cfg(all(feature = "mesa-reference-table", feature = "no-shader-table"))]
-compile_error!("features \"mesa-reference-table\" and \"no-shader-table\" contradict each other");
-
-/* The V3D's only shader back end is the in-process compiler (no offline
- * table: docs/online-shaderc/v3d-backend.md), so a `gpu-v3d` build without
- * it, or with a table, is refused here by name
- * rather than built into a library that cannot compile a shader. */
-#[cfg(all(feature = "gpu-v3d", not(feature = "shaderc-online")))]
-compile_error!(
-    "feature \"gpu-v3d\" needs \"shaderc-online\": the in-process compiler is the V3D's only shader back end"
-);
-#[cfg(all(feature = "gpu-v3d", mesa_reference))]
-compile_error!(
-    "feature \"gpu-v3d\" takes no table (\"no-shader-table\" in the host tests, no \"mesa-reference-table\"): there is no Mesa reference for the V3D"
-);
-
-/* The Mali-G610's only shader back end is the in-process compiler as well
- * (driver/docs/nanopc-t6-mali.md, "Shader compiler": our own Valhall back
- * end in src/shaderc/online/mali/, no table), refused here by name in the
- * same two ways. */
-#[cfg(all(feature = "gpu-mali", not(feature = "shaderc-online")))]
-compile_error!(
-    "feature \"gpu-mali\" needs \"shaderc-online\": the in-process compiler is the Mali's only shader back end"
-);
-#[cfg(all(feature = "gpu-mali", mesa_reference))]
-compile_error!(
-    "feature \"gpu-mali\" takes no table (\"no-shader-table\" in the host tests, no \"mesa-reference-table\"): there is no Mesa reference table for the Mali"
-);

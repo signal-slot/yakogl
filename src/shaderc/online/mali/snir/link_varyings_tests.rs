@@ -504,7 +504,7 @@ fn slot_of(loc: &str) -> Option<(i32, u8)> {
 #[test]
 fn the_places_are_mesa_s_on_the_committed_pairs() {
     let Ok(texts) = std::env::var("SNIR_LINK_TEXTS") else { return };
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("the reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))
@@ -835,7 +835,7 @@ decl_var shader_in INTERP_MODE_NONE none mediump vec2 packed:eye_direction.yz (V
 #[test]
 fn the_final_places_are_mesa_s_on_the_committed_pairs() {
     let Ok(texts) = std::env::var("SNIR_LINK_TEXTS") else { return };
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let dir = concat!(repo_root!(), "/tools/mali/testdata");
     let mut names: Vec<String> = std::fs::read_dir(dir)
         .expect("the reference directory")
         .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".expect.json").map(String::from))

@@ -37,8 +37,9 @@
 #   `yakogl_rust_eh_personality`, which capi/eh_personality.c defines (a C
 #   forwarder to the GCC C personality), so it cannot collide with the one of
 #   a Rust std staticlib linked next to this archive.
-# - The C the crate compiles itself (build.rs: for `gpu-v3d` Mesa's
-#   qpu_pack.c and qpu_instr.c and our qpu_mesa.c, for PowerVR the csbgen
+# - The C the crates compile themselves (src/shaderc/build.rs: for `gpu-v3d`
+#   Mesa's qpu_pack.c and qpu_instr.c and our qpu_mesa.c; build.rs: for
+#   PowerVR the csbgen
 #   wrappers driver/src/pvr/generated/csbgen_wrap.c; bundled by rustc as the
 #   members `<hash>-qpu_pack.o`, `<hash>-csbgen_wrap.o` etc.) is neither Rust
 #   runtime nor compiler_builtins, although the cc crate's `<hash>-<source>.o`
@@ -112,7 +113,7 @@ function(_defined_globals archive out_lto out_rt)
     set(_member "${CMAKE_MATCH_1}")
     set(_sym "${CMAKE_MATCH_2}")
     if(_member MATCHES "^([0-9a-f]+-)?(qpu_pack|qpu_instr|qpu_mesa|csbgen_wrap)\\.o$")
-      # build.rs's C (see the header): kept, not localised.
+      # the build scripts' C (see the header): kept, not localised.
       continue()
     elseif(_member MATCHES "^${LTO_MEMBER}-.*\\.o$")
       list(APPEND _lto_members "${_member}")

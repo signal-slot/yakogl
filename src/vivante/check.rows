@@ -59,6 +59,6 @@ scope: vivante
 # cast the host needs is "unnecessary" on the product target. One row per
 # GPU (the back ends have their own cfg arms), each in its GPU's check.rows.
 row: clippy  osal-zephyr,gpu-vivante,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
 scope: vivante

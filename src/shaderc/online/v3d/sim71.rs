@@ -1145,8 +1145,8 @@ mod tests {
         use crate::shaderc::online::v3d::chain71::{compile_program71, TARGET71};
         use crate::shaderc::online::v3d::select::{QUNIFORM_CONSTANT, QUNIFORM_UNIFORM};
         use crate::shaderc::online::{lower, store};
-        let vs = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/shaders/es100/hello.vert"));
-        let fs = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tools/shaders/es100/hello.frag"));
+        let vs = include_str!(concat!(repo_root!(), "/tools/shaders/es100/hello.vert"));
+        let fs = include_str!(concat!(repo_root!(), "/tools/shaders/es100/hello.frag"));
         let (words, us, sizes, threads) = store::with_scratch(|a| {
             let mut m = Vec::new();
             for (stage, src) in [(Stage::Vertex, vs), (Stage::Fragment, fs)] {

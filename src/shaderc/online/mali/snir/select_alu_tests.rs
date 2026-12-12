@@ -21,7 +21,7 @@ use crate::shaderc::SHC_STAGE_FRAGMENT;
 
 /// Each reference selects to Mesa's words and draws its row.
 fn rows_select_as_mesa(refs: &[(&str, Row)]) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
+    let dir = std::path::Path::new(repo_root!()).join("tools/mali/testdata");
     for &(name, row) in refs {
         let read = |ext: &str| std::fs::read_to_string(dir.join(std::format!("{name}.{ext}"))).expect("the reference");
         let (frag, stderr) = (read("frag"), read("stderr"));

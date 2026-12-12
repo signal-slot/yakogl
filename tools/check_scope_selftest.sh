@@ -83,6 +83,10 @@ want src/backend.h all
 want src/osal/zephyr.c all
 want src/shaderc/online/sema.rs all
 want src/shaderc/online/mod.rs all
+want src/shaderc/lib.rs all
+want src/shaderc/build.rs all
+want src/shaderc/mesa_reference_cfg.rs all
+want src/shaderc/Cargo.toml all
 want capi/assemble.cmake all
 want Cargo.toml all
 want tools/check.sh all

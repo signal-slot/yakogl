@@ -38,7 +38,7 @@ const NO_ALPHA_NOT_SHADER_STATES: usize = 1084;
 const ONE: Factor = Factor { base: Base::One, invert: false };
 
 fn dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata/pan_blend_ref")
+    PathBuf::from(repo_root!()).join("tools/mali/testdata/pan_blend_ref")
 }
 
 fn read(name: &str) -> String {

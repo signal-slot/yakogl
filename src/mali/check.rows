@@ -3,11 +3,12 @@
 #
 scope: mali
 
-# The NanoPC-T6 and Verdin iMX95 images report ES 2.0: the library's tests of
+# The NanoPC-T6 and Verdin iMX95 images report ES 2.0: the library's tests
+# and yakogl-shaderc's (the compiler's, a test binary of its own) of
 # the report-es2 build, every test (the mali:: ones too), judged by set
 # lib-es2 of tools/mali/known-failures.txt (tools/mali/known-failures.sh).
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (--lib, failures as tools/mali/known-failures.txt)
-run: tools/mali/known-failures.sh lib-es2 cargo test --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --lib
+run: tools/mali/known-failures.sh lib-es2 cargo test --no-fail-fast -p yakogl -p yakogl-shaderc --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --lib
 scope: mali local
 
 row: tools   mali known-failures judge self-test
@@ -32,7 +33,7 @@ scope: mali local
 # triangle sample's Mali test are left to their own row, so none runs twice
 # (libtest's --skip is the same substring match as that row's filters).
 row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)
-run: mali_known_failures lib --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
+run: mali_known_failures lib --no-fail-fast -p yakogl -p yakogl-shaderc --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
   --lib -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
 scope: mali local
 
@@ -53,12 +54,12 @@ scope: mali local
 # without and with the shader NIR path: see the GC7000's row in
 # src/vivante/check.rows.
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl -p yakogl-shaderc --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
   --target aarch64-unknown-none --lib
 scope: mali
 
 row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (aarch64-unknown-none, no host-test)
-run: cargo clippy -p yakogl --no-default-features
+run: cargo clippy -p yakogl -p yakogl-shaderc --no-default-features
   --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
   --target aarch64-unknown-none --lib
 scope: mali

@@ -444,8 +444,8 @@ fn note_peak() {
 /// everything back, which a bump arena that is never reset could not do: a
 /// refused shader used to cost the region its code all the same.
 pub struct KeepTxn {
-    /// Test builds: the whole transaction holds [`test_lock`].
-    #[cfg(test)]
+    /// Host-test builds: the whole transaction holds [`test_lock`].
+    #[cfg(feature = "host-test")]
     _serial: Serial,
 }
 
@@ -489,7 +489,7 @@ pub enum KeepRefused {
 /// was, and does not count.
 pub fn begin_keep_at(end: KeepEnd) -> Result<KeepTxn, KeepRefused> {
     /* taken before the check, so the check and the open are one step */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let serial = test_lock();
     // SAFETY: single-threaded by contract.
     if let Some(o) = unsafe { KEEP_OPEN.get() } {
@@ -503,7 +503,7 @@ pub fn begin_keep_at(end: KeepEnd) -> Result<KeepTxn, KeepRefused> {
     }
     open(false, end);
     Ok(KeepTxn {
-        #[cfg(test)]
+        #[cfg(feature = "host-test")]
         _serial: serial,
     })
 }
@@ -516,11 +516,11 @@ pub fn free_keep(ext: KeepExtent) {
     let (s, n) = (ext.start as usize, ext.granules as usize);
     debug_assert!(s + n <= region().granules);
     debug_assert!((s..s + n).all(granule_used), "an extent freed twice");
-    /* Test builds: the freed bytes are poisoned (as the arena's give_back
-     * poisons), so a reader that kept a pointer into a freed record reads
+    /* Host-test builds: the freed bytes are poisoned (as the arena's
+     * give_back poisons in this crate's tests), so a reader that kept a pointer into a freed record reads
      * KEEP_POISON, never the old record (which the old placement left in
      * place for long) nor a plausible new one. */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     // SAFETY: the extent is inside the region, and freed: nothing may read
     // it any more, which is what the poison is there to show.
     unsafe {
@@ -543,9 +543,9 @@ pub fn keep_size() -> usize {
     region().granules * KEEP_GRANULE
 }
 
-/// The byte test builds write over a freed extent ([`free_keep`]); a word of
-/// it is 0xa5a5_a5a5.
-#[cfg(test)]
+/// The byte host-test builds write over a freed extent ([`free_keep`]); a
+/// word of it is 0xa5a5_a5a5.
+#[cfg(feature = "host-test")]
 pub const KEEP_POISON: u8 = 0xa5;
 
 /// Whether `p` points into the keep region: a pointer a compiled shader of
@@ -578,11 +578,11 @@ pub fn keep_in_use() -> usize {
 /// The arena is fresh on every call, which is what "reset per compile" means
 /// here: a bump allocator over a buffer that starts at offset zero.
 pub fn with_scratch<R>(f: impl FnOnce(&Arena<'_>) -> R) -> Option<R> {
-    /* Serialised in test builds so that no test has to remember to do it; see
+    /* Serialised in host-test builds so that no test has to remember to do it; see
      * [`test_lock`]. Re-entrant, so a test that holds it around a sequence of
      * compiles does not deadlock here. Nothing of this exists in a real
      * build, where the single-threaded contract holds. */
-    #[cfg(test)]
+    #[cfg(feature = "host-test")]
     let _serial = test_lock();
 
     // SAFETY: single-threaded by contract; the flag is read and written only
@@ -718,12 +718,12 @@ pub fn allow_ambient_keep() -> AmbientKeep {
     AmbientKeep(AMBIENT_KEEP.with(|a| a.replace(true)))
 }
 
-/// Tests only: the test lock and a keep transaction, for a test that
+/// Host tests only: the test lock and a keep transaction, for a test that
 /// compiles or assembles straight into [`keep`] (not through the back end's
 /// entry points, which open their own). Hold it for as long as the test
 /// reads what it compiled; dropping it keeps nothing, so no arena outlives
 /// the test.
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 pub fn test_keep() -> TestKeep {
     let serial = test_lock();
     let txn = begin_keep().expect("test_keep: a compile already holds the keep arena");
@@ -731,7 +731,7 @@ pub fn test_keep() -> TestKeep {
 }
 
 /// See [`test_keep`]: the transaction drops before the lock.
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 pub struct TestKeep {
     _txn: KeepTxn,
     _serial: Serial,
@@ -914,14 +914,14 @@ pub fn keep_used() -> usize {
     peak.max(keep_in_use())
 }
 
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 std::thread_local! {
     /// How many times THIS thread holds [`test_lock`]'s guard. One static, so
     /// that taking and dropping it count against the same number.
     static SERIAL_DEPTH: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
 }
 
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Serialises the tests that touch these statics.
@@ -948,13 +948,15 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// this lock, so a genuine compile-inside-a-compile is still refused and
 /// [`tests::a_compile_inside_a_compile_is_refused_rather_than_aliased`] still
 /// proves it.
-/// `pub(crate)` so that a test elsewhere in the crate that compiles through
-/// the in-process compiler can take it too: the V3D backend's rig builds and
-/// releases its clear program (src/v3d/backend_tests.rs), and the PowerVR
-/// backend's rig resets the `if` lowering switch a compile reads
-/// (src/pvr/backend_tests.rs).
-#[cfg(test)]
-pub(crate) fn test_lock() -> Serial {
+/// In every `host-test` build, not only this crate's tests, and `pub`: the
+/// library's unit tests compile through the same statics from their own
+/// binary, and a test there that compiles through the in-process compiler
+/// can take it too: the V3D backend's rig builds and releases its clear
+/// program (src/v3d/backend_tests.rs), and the PowerVR backend's rig resets
+/// the `if` lowering switch a compile reads (src/pvr/backend_tests.rs).
+#[cfg(feature = "host-test")]
+#[doc(hidden)]
+pub fn test_lock() -> Serial {
     let outermost = SERIAL_DEPTH.with(|d| {
         let n = d.get();
         d.set(n + 1);
@@ -972,10 +974,11 @@ pub(crate) fn test_lock() -> Serial {
 /// The `MutexGuard` is never read: it is held so that dropping it unlocks,
 /// which is the whole of its job. `None` on an inner acquisition, where some
 /// outer guard on this thread holds the mutex already.
-#[cfg(test)]
-pub(crate) struct Serial(#[allow(dead_code)] Option<std::sync::MutexGuard<'static, ()>>);
+#[cfg(feature = "host-test")]
+#[doc(hidden)]
+pub struct Serial(#[allow(dead_code)] Option<std::sync::MutexGuard<'static, ()>>);
 
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 impl Drop for Serial {
     fn drop(&mut self) {
         SERIAL_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
@@ -1149,8 +1152,8 @@ mod tests {
     /// the program the board and the host both named.
     #[test]
     fn femtovgs_thirty_programs_fit_when_each_lifetime_has_its_end() {
-        /* the region at rest: no GL test holds programs in it meanwhile */
-        let _gl = crate::testutil::serial();
+        /* the region at rest: no other test compiles meanwhile (this
+         * crate's tests hold no program outside the lock) */
         let _serial = test_lock();
         struct Restore(bool);
         impl Drop for Restore {
