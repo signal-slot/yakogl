@@ -1,0 +1,1048 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image T4 at f2750216: the console of the run (README.md)
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+
+Debian GNU/Linux 13 reterminal ttyS0
+
+My IP address is <addr> <addr6>
+
+reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   37.939523] ------------[ cut here ]------------
+[   37.945227] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   37.957703] Modules linked in: snd_seq_dummy snd_hrtimer snd_seq snd_seq_device xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep hci_uart btbcm binfmt_misc bluetooth ecdh_generic v3d gpu_sched ecc brcmfmac_wcc libaes drm_shmem_helper bcm2835_codec(C) bcm2835_v4l2(C) bcm2835_isp(C) raspberrypi_hwmon bcm2835_mmal_vchiq(C) brcmfmac brcmutil rpi_hevc_dec vc_sm_cma(C) videobuf2_vmalloc v4l2_mem2mem als_ltr30x(O) videobuf2_dma_contig videobuf2_memops videobuf2_v4l2 cfg80211 videodev i2c_brcmstb industrialio_triggered_buffer kfifo_buf videobuf2_common rfkill industrialio lis331dlh_i2c(O) snd_bcm2835(C) mc raspberrypi_gpiomem gpio_keys nvmem_rmem joydev sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 snd_soc_hdmi_codec snd_soc_core gpio_pca953x pinctrl_mcp23s08_i2c snd_compress pinctrl_mcp23s08 snd_pcm_dmaengine regmap_i2c
+[   37.957900]  mipi_dsi(O) rtc_pcf8563 snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm drm_panel_orientation_quirks backlight cec i2c_bcm2835 uio_pdrv_genirq uio
+[   38.081610] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+[   38.095704] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+[   38.102077] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+[   38.109694] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[   38.117852] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   38.124441] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+[   38.130930] sp : ffffffc08002b8b0
+[   38.135349] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff8045ae6400
+[   38.143657] x26: ffffffebfba13bb8 x25: 00000008d3cb08d6 x24: ffffff8044028000
+[   38.151951] x23: ffffff8041cbb480 x22: 0000000000000001 x21: ffffff80413e4508
+[   38.160244] x20: ffffff8044030080 x19: 0000000000000001 x18: ffffffffffffffff
+[   38.168524] x17: 656e2f74656e7265 x16: ffffffec4b73fff0 x15: 0000000000000000
+[   38.176806] x14: 0000000000000000 x13: 0000000000000000 x12: 0000000000000017
+[   38.185075] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffebfb7b6124
+[   38.193337] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 00000008d5296c00
+[   38.201590] x5 : 0000000000000016 x4 : 0000000000000000 x3 : 0000000040000000
+[   38.209843] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+[   38.218083] Call trace:
+[   38.221546]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   38.227688]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+[   38.233474]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+[   38.239069]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+[   38.245102]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+[   38.251607]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+[   38.260199]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+[   38.266235]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+[   38.272268]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+[   38.279531]  drm_atomic_commit+0xc0/0x110 [drm]
+[   38.285210]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+[   38.292911]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+[   38.300246]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+[   38.306439]  platform_shutdown+0x2c/0x48
+[   38.311360]  device_shutdown+0x150/0x278
+[   38.316280]  kernel_restart+0x48/0xc0
+[   38.320930]  __do_sys_reboot+0x1a8/0x240
+[   38.325834]  __arm64_sys_reboot+0x2c/0x40
+[   38.330818]  invoke_syscall+0x50/0x120
+[   38.335523]  el0_svc_common.constprop.0+0x48/0xf0
+[   38.341183]  do_el0_svc+0x24/0x38
+[   38.345419]  el0_svc+0x30/0xf8
+[   38.349383]  el0t_64_sync_handler+0x120/0x130
+[   38.354659]  el0t_64_sync+0x190/0x198
+[   38.359220] ---[ end trace 0000000000000000 ]---
+[   38.388862] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+[   38.397315] gpio-keys gpio_keys: failed to shutdown
+[   38.403175] reboot: Restarting system with command '0 tryboot'
+ 27.97 [sdcard] pieeprom.upd not found
+ 27.99 [sdcard] recover4.elf not found
+ 27.02 [sdcard] recovery.elf not found
+ 27.47 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.50 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.52 0x00c03140 0x00000000 0x00001fff
+ 27.56 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.11 Starting start4.elf @ 0xfec00200 partition 0
+ 27.35 PCI0 reset
+ 27.85 +
+
+MESS:00:00:28.085447:0: arasan: arasan_emmc_open
+MESS:00:00:28.087109:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.207346:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.220217:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.271045:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.272457:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.276836:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.443672:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.446516:0: brfs: File read: 162 bytes
+MESS:00:00:28.531349:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.535856:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.542184:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.546562:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.553525:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.023074:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.028714:0: *** Restart logging
+MESS:00:00:29.031359:0: brfs: File read: 162 bytes
+MESS:00:00:29.101698:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.106722:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.121055:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.129119:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.132931:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.141689:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.147179:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.163497:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.178773:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.182069:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.223344:0: brfs: File read: 56810 bytes
+MESS:00:00:29.241127:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.306516:0: brfs: File read: 5887 bytes
+MESS:00:00:29.311554:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.359168:0: brfs: File read: 162 bytes
+MESS:00:00:29.361846:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.366344:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.372179:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.521747:0: brfs: File read: 195 bytes
+MESS:00:00:31.350238:0: brfs: File read: /mfs/sd/yakogl-T4.bin
+MESS:00:00:31.352965:0: Loaded 'yakogl-T4.bin' to 0x200000 size 0xa7aa58
+MESS:00:00:31.359404:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:31.368185:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:31.374712:0: uart: Baud rate change done...
+MESS:00:00:31.376731:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build f27502168
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_l8,dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_l8,dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.65x63_l8,dEQP-GLES2.functional.texture.size.2d.65x63_rgb888,dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888,dEQP-GLES2.functional.texture.size.cube.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x2def000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8'..
+yakogl/v3d: tiled copies high-water 1052672 of 16777216 bytes
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+v3d_deqp: case #0 P 341ms k2/9 c20141/22547 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+v3d_deqp: case #1 P 130ms k2/9 c20141/22891 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888'..
+yakogl/v3d: tiled copies high-water 4198400 of 16777216 bytes
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+v3d_deqp: case #2 P 111ms k2/9 c20141/29715 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+v3d_deqp: case #3 P 125ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+v3d_deqp: case #4 P 174ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+v3d_deqp: case #5 P 100ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap'..
+yakogl/v3d: a stale tiled copy of 4198400 bytes given back before the job opened (the first; later ones are counted)
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+v3d_deqp: case #6 P 143ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8
+v3d_deqp: case #7 P 53ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+v3d_deqp: case #8 P 55ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+v3d_deqp: case #9 P 55ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+v3d_deqp: case #10 P 59ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+v3d_deqp: case #11 P 72ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+v3d_deqp: case #12 P 54ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+v3d_deqp: case #13 P 61ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8
+v3d_deqp: case #14 P 35ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+v3d_deqp: case #15 P 35ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+v3d_deqp: case #16 P 34ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+v3d_deqp: case #17 P 36ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+v3d_deqp: case #18 P 35ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+v3d_deqp: case #19 P 37ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+v3d_deqp: case #20 P 35ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+v3d_deqp: case #21 P 37ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_l8'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_l8
+v3d_deqp: case #22 P 34ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgb888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+v3d_deqp: case #23 P 34ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888'..
+deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+v3d_deqp: case #24 P 35ms k2/9 c20141/31083 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8'..
+  cube-bind: 0x14ec000 unit 0 kick 26 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 27 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 28 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 29 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 30 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 31 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8
+v3d_deqp: case #25 P 183ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 32 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 33 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 34 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 35 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 36 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 37 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+v3d_deqp: case #26 P 133ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888'..
+  cube-bind: 0x14ec000 unit 0 kick 38 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 39 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 40 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 41 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 42 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 43 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+v3d_deqp: case #27 P 185ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 44 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 45 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 46 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 47 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 48 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 49 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+v3d_deqp: case #28 P 134ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444'..
+  cube-bind: 0x14ec000 unit 0 kick 50 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 51 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 52 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 53 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 54 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 55 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+v3d_deqp: case #29 P 192ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 56 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 57 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 58 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 59 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 60 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 61 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+v3d_deqp: case #30 P 142ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888'..
+  cube-bind: 0x14ec000 unit 0 kick 62 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 63 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 64 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 65 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 66 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 67 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+v3d_deqp: case #31 P 187ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 68 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 69 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 70 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 71 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 72 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 73 (draw)
+  cube(draw) @0x14ec000 128x128 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+v3d_deqp: case #32 P 136ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_l8'..
+  cube-bind: 0x14ab600 unit 0 kick 74 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 75 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 76 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 77 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 78 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 79 (draw)
+  cube(draw) @0x14ab600 15x15 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_l8
+v3d_deqp: case #33 P 183ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgb888'..
+  cube-bind: 0x14ec000 unit 0 kick 80 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 81 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 82 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 83 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 84 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 85 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+v3d_deqp: case #34 P 180ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444'..
+  cube-bind: 0x14ec000 unit 0 kick 86 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 87 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 88 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 89 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 90 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 91 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+v3d_deqp: case #35 P 184ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888'..
+  cube-bind: 0x14ec000 unit 0 kick 92 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 93 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 94 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 95 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 96 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 97 (draw)
+  cube(draw) @0x14ec000 15x15 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+v3d_deqp: case #36 P 183ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8'..
+  cube-bind: 0x14ab600 unit 0 kick 98 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 99 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 100 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 101 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 102 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 103 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8
+v3d_deqp: case #37 P 177ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap'..
+  cube-bind: 0x14ab600 unit 0 kick 104 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 105 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 106 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 107 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 108 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+  cube-bind: 0x14ab600 unit 0 kick 109 (draw)
+  cube(draw) @0x14ab600 16x16 x6: fmt 8, cpu 0x1e5aa600 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+v3d_deqp: case #38 P 125ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888'..
+  cube-bind: 0x14ec000 unit 0 kick 110 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 111 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 112 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 113 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 114 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 115 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+v3d_deqp: case #39 P 178ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 116 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 117 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 118 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 119 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 120 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 121 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+v3d_deqp: case #40 P 125ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444'..
+  cube-bind: 0x14ec000 unit 0 kick 122 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 123 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 124 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 125 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 126 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 127 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+v3d_deqp: case #41 P 181ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 128 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 129 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 130 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 131 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 132 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 133 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+v3d_deqp: case #42 P 128ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888'..
+  cube-bind: 0x14ec000 unit 0 kick 134 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 135 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 136 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 137 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 138 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 139 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+v3d_deqp: case #43 P 180ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 140 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 141 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 142 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 143 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 144 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 145 (draw)
+  cube(draw) @0x14ec000 16x16 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+v3d_deqp: case #44 P 126ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8'..
+  cube-bind: 0x14ec000 unit 0 kick 146 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 147 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 148 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 149 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 150 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 151 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8
+v3d_deqp: case #45 P 223ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 152 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 153 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 154 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 155 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 156 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 157 (draw)
+  cube(draw) @0x14ec000 256x256 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+v3d_deqp: case #46 P 156ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888'..
+  cube-bind: 0x1687000 unit 0 kick 158 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 159 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 160 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 161 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 162 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 163 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+v3d_deqp: case #47 P 224ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 164 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 165 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 166 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 167 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 168 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 169 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+v3d_deqp: case #48 P 161ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444'..
+  cube-bind: 0x1687000 unit 0 kick 170 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 171 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 172 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 173 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 174 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 175 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+v3d_deqp: case #49 P 247ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 176 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 177 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 178 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 179 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 180 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 181 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+v3d_deqp: case #50 P 184ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888'..
+  cube-bind: 0x1687000 unit 0 kick 182 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 183 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 184 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 185 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 186 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 187 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+v3d_deqp: case #51 P 228ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 188 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 189 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 190 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 191 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 192 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 193 (draw)
+  cube(draw) @0x1687000 256x256 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+v3d_deqp: case #52 P 165ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8'..
+  cube-bind: 0x1687000 unit 0 kick 194 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 195 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 196 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 197 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 198 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 199 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8
+v3d_deqp: case #53 P 290ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 200 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 201 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 202 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 203 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 204 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 205 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 8, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+v3d_deqp: case #54 P 248ms k2/16 c20141/31083 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888'..
+  cube-bind: 0x1687000 unit 0 kick 206 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 207 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 208 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 209 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 210 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 211 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+v3d_deqp: case #55 P 298ms k2/16 c20141/34496 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 212 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+yakogl/v3d: tiled copies high-water 8409088 of 16777216 bytes
+  cube-bind: 0x1687000 unit 0 kick 213 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 214 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 215 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 216 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 217 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+v3d_deqp: case #56 P 265ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444'..
+  cube-bind: 0x1687000 unit 0 kick 218 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 219 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 220 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 221 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 222 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 223 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+v3d_deqp: case #57 P 363ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 224 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 225 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 226 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 227 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 228 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 229 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+v3d_deqp: case #58 P 338ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888'..
+  cube-bind: 0x1687000 unit 0 kick 230 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 231 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 232 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 233 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 234 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 235 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+v3d_deqp: case #59 P 308ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap'..
+  cube-bind: 0x1687000 unit 0 kick 236 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 237 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 238 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 239 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 240 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+  cube-bind: 0x1687000 unit 0 kick 241 (draw)
+  cube(draw) @0x1687000 512x512 x6: fmt 0, cpu 0x1e786000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+v3d_deqp: case #60 P 271ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8'..
+  cube-bind: 0x14ec000 unit 0 kick 242 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 243 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 244 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 245 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 246 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 247 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8
+v3d_deqp: case #61 P 179ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 248 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 249 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 250 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 251 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 252 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 253 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 8, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+v3d_deqp: case #62 P 127ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888'..
+  cube-bind: 0x14ec000 unit 0 kick 254 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 255 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 256 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 257 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 258 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 259 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+v3d_deqp: case #63 P 180ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 260 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 261 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 262 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 263 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 264 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 265 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+v3d_deqp: case #64 P 127ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444'..
+  cube-bind: 0x14ec000 unit 0 kick 266 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 267 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 268 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 269 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 270 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 271 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+v3d_deqp: case #65 P 184ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 272 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 273 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 274 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 275 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 276 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 277 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+v3d_deqp: case #66 P 131ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888'..
+  cube-bind: 0x14ec000 unit 0 kick 278 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 279 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 280 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 281 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 282 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 283 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+v3d_deqp: case #67 P 181ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap'..
+  cube-bind: 0x14ec000 unit 0 kick 284 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 285 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 286 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 287 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 288 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+  cube-bind: 0x14ec000 unit 0 kick 289 (draw)
+  cube(draw) @0x14ec000 64x64 x6: fmt 0, cpu 0x1e5eb000 - not dumped
+deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+v3d_deqp: case #68 P 129ms k2/16 c20141/36558 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        69/69 (100.0%)
+  Failed:        0/69 (0.0%)
+  Not supported: 0/69 (0.0%)
+  Warnings:      0/69 (0.0%)
+  Waived:        0/69 (0.0%)
+deqp: done: 69 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 69 cases begun, 69 with a result, 0 without
+v3d_deqp DONE, all passed: build f27502168, filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mi...
+  69 cases in 10369 ms, record at 10 s after boot, reset at ~250 s
+  totals: P 69  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 69 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 69 cases begun, 69 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 16; slowest #57 363 ms
+  carve-out (KiB, of 48636): after #0 20141, last 20141, high-water 36558
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 289 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20096256 bytes used now, 37435648 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 325 calls, 64255 map reads (197 a call, at most 2292 in one); free runs 2, longest 29706752 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 289 jobs ended; emitted 6069, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2def000, GPU VA 0x181000..0x3100000
+driver: ... 10 more lines (UART)
+v3d_deqp: build f27502168 DONE, all passed: 69 cases, P 69 F 0 R 0 N 0 other 0

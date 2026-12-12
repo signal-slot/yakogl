@@ -1,0 +1,671 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# reTerminal (CM4) dEQP-GLES2 image S5v at f2750216: the console of the run (README.md)
+[!p]104[?7h[6n[32766;32766H[6n[!p]104[?7h[6n[32766;32766H[6n
+
+Debian GNU/Linux 13 reterminal ttyS0
+
+My IP address is <addr> <addr6>
+
+reterminal login: [!p]104[?7h[6n[32766;32766H[6n[   42.764992] ------------[ cut here ]------------
+[   42.770663] WARNING: CPU: 1 PID: 1 at drivers/gpu/drm/vc4/vc4_hvs.c:1064 __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   42.783062] Modules linked in: xt_connmark xt_conntrack xt_MASQUERADE xt_tcpudp xt_mark nft_compat nft_chain_nat nf_nat nf_conntrack nf_defrag_ipv6 nf_defrag_ipv4 snd_seq_dummy snd_hrtimer snd_seq snd_seq_device tun nf_tables rfcomm cmac algif_hash aes_arm64 aes_generic algif_skcipher af_alg bnep brcmfmac_wcc binfmt_misc hci_uart btbcm bluetooth brcmfmac brcmutil cfg80211 ecdh_generic ecc bcm2835_v4l2(C) bcm2835_isp(C) rfkill libaes bcm2835_codec(C) bcm2835_mmal_vchiq(C) lis331dlh_i2c(O) als_ltr30x(O) rpi_hevc_dec industrialio_triggered_buffer raspberrypi_hwmon v3d v4l2_mem2mem gpu_sched vc_sm_cma(C) videobuf2_vmalloc videobuf2_dma_contig videobuf2_memops drm_shmem_helper kfifo_buf industrialio videobuf2_v4l2 i2c_brcmstb videodev videobuf2_common snd_bcm2835(C) raspberrypi_gpiomem mc gpio_keys joydev nvmem_rmem sch_fq_codel i2c_dev zram lz4_compress fuse nfnetlink ip_tables x_tables ipv6 vc4 gpio_pca953x snd_soc_hdmi_codec rtc_pcf8563 pinctrl_mcp23s08_i2c pinctrl_mcp23s08 mipi_dsi(O) regmap_i2c snd_soc_core
+[   42.783258]  snd_compress snd_pcm_dmaengine snd_pcm snd_timer snd drm_display_helper drm_dma_helper drm_kms_helper drm i2c_bcm2835 drm_panel_orientation_quirks backlight cec uio_pdrv_genirq uio
+[   42.906593] CPU: 1 UID: 0 PID: 1 Comm: systemd-shutdow Tainted: G        WC O       6.12.47+rpt-rpi-v8 #1  Debian 1:6.12.47-1+rpt1
+[   42.920620] Tainted: [W]=WARN, [C]=CRAP, [O]=OOT_MODULE
+[   42.926966] Hardware name: Raspberry Pi Compute Module 4 Rev 1.0 (DT)
+[   42.934554] pstate: 80000005 (Nzcv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[   42.942668] pc : __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   42.949221] lr : __vc4_hvs_stop_channel+0x50/0x180 [vc4]
+[   42.955672] sp : ffffffc08002b8b0
+[   42.960052] x29: ffffffc08002b8c0 x28: 0000000000000004 x27: ffffff80449c8000
+[   42.968326] x26: ffffffecf1732bb8 x25: 00000009f353758d x24: ffffff8042c50000
+[   42.976588] x23: ffffff8043ef4e00 x22: 0000000000000001 x21: ffffff8041242508
+[   42.984847] x20: ffffff8042cb8080 x19: 0000000000000001 x18: 00000000e1fb0fb8
+[   42.993106] x17: ffffffc080173be0 x16: 00000000eb477a32 x15: 00000000ebbce6bd
+[   43.001351] x14: 0000000000000000 x13: 0000000000000000 x12: 00000000000000e9
+[   43.009587] x11: 00000000000000c0 x10: 0000000000001a40 x9 : ffffffecf14ec124
+[   43.017816] x8 : ffffff8040239aa0 x7 : 7fffffffffffffff x6 : 00000009f4b1d200
+[   43.026039] x5 : 0000000000000019 x4 : 0000000000000000 x3 : 0000000040000000
+[   43.034262] x2 : 0000000000000000 x1 : 0000000010000000 x0 : 0000000000000000
+[   43.042467] Call trace:
+[   43.045895]  __vc4_hvs_stop_channel+0x158/0x180 [vc4]
+[   43.052001]  vc4_hvs_stop_channel+0x38/0x50 [vc4]
+[   43.057755]  vc4_crtc_disable+0x13c/0x1e8 [vc4]
+[   43.063326]  vc4_crtc_atomic_disable+0xa4/0xe0 [vc4]
+[   43.069332]  disable_outputs+0x22c/0x350 [drm_kms_helper]
+[   43.075804]  drm_atomic_helper_commit_modeset_disables+0x24/0x60 [drm_kms_helper]
+[   43.084379]  vc4_atomic_commit_tail+0xe4/0x958 [vc4]
+[   43.090383]  commit_tail+0xa8/0x1b0 [drm_kms_helper]
+[   43.096383]  drm_atomic_helper_commit+0x184/0x1c0 [drm_kms_helper]
+[   43.103611]  drm_atomic_commit+0xc0/0x110 [drm]
+[   43.109270]  drm_atomic_helper_disable_all+0x204/0x220 [drm_kms_helper]
+[   43.116932]  drm_atomic_helper_shutdown+0x94/0x158 [drm_kms_helper]
+[   43.124237]  vc4_platform_drm_shutdown+0x1c/0x30 [vc4]
+[   43.130396]  platform_shutdown+0x2c/0x48
+[   43.135287]  device_shutdown+0x150/0x278
+[   43.140176]  kernel_restart+0x48/0xc0
+[   43.144785]  __do_sys_reboot+0x1a8/0x240
+[   43.149652]  __arm64_sys_reboot+0x2c/0x40
+[   43.154603]  invoke_syscall+0x50/0x120
+[   43.159278]  el0_svc_common.constprop.0+0x48/0xf0
+[   43.164907]  do_el0_svc+0x24/0x38
+[   43.169109]  el0_svc+0x30/0xf8
+[   43.173038]  el0t_64_sync_handler+0x120/0x130
+[   43.178282]  el0t_64_sync+0x190/0x198
+[   43.182810] ---[ end trace 0000000000000000 ]---
+[   43.214329] gpio-keys gpio_keys: failed to configure IRQ 42 as wakeup source: -22
+[   43.222761] gpio-keys gpio_keys: failed to shutdown
+[   43.228601] reboot: Restarting system with command '0 tryboot'
+ 27.95 [sdcard] pieeprom.upd not found
+ 27.97 [sdcard] recover4.elf not found
+ 27.00 [sdcard] recovery.elf not found
+ 27.45 Read start4.elf bytes  2299008 hnd 0x64fb
+ 27.48 Read fixup4.dat bytes     5496 hnd 0x257
+ 27.50 0x00c03140 0x00000000 0x00001fff
+ 27.54 MEM GPU: 76 ARM: 948 TOTAL: 1024
+ 27.09 Starting start4.elf @ 0xfec00200 partition 0
+ 27.33 PCI0 reset
+ 27.83 +
+
+MESS:00:00:28.083363:0: arasan: arasan_emmc_open
+MESS:00:00:28.085025:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.205265:0: arasan: arasan_emmc_set_clock C0: 0x00800000 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 400000 max: 400000 delay: 5
+MESS:00:00:28.218135:0: arasan: arasan_emmc_set_clock C0: 0x00800f00 C1: 0x000e0047 emmc: 200000000 actual: 390625 div: 0x00000100 target: 400000 min: 390000 max: 400000 delay: 5
+MESS:00:00:28.268954:0: boot-part: 0 fs-type: 0
+MESS:00:00:28.270366:0: boot-part: 0 fs-type: 3
+MESS:00:00:28.274743:0: arasan: arasan_emmc_set_clock C0: 0x00800f02 C1: 0x000e0407 emmc: 200000000 actual: 25000000 div: 0x00000004 target: 25000000 min: 0 max: 25000000 delay: 1
+MESS:00:00:28.441167:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.443999:0: brfs: File read: 164 bytes
+MESS:00:00:28.528874:0: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:28.533382:0: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:28.539334:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:28.544086:0: gpioman: gpioman_get_pin_num: pin DISPLAY_SDA not defined
+MESS:00:00:28.551050:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.020633:0: gpioman: gpioman_get_pin_num: pin LEDS_PWR_OK not defined
+MESS:00:00:29.026272:0: *** Restart logging
+MESS:00:00:29.028917:0: brfs: File read: 164 bytes
+MESS:00:00:29.099256:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.104281:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.118979:0: hdmi: HDMI1:EDID error reading EDID block 0 attempt 0
+MESS:00:00:29.126445:0: hdmi: HDMI1:EDID giving up on reading EDID block 0
+MESS:00:00:29.130257:0: hdmi: HDMI:hdmi_get_state is deprecated, use hdmi_get_display_state instead
+MESS:00:00:29.139015:0: HDMI0: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.144505:0: HDMI1: hdmi_pixel_encoding: 300000000
+MESS:00:00:29.161519:0: dtb_file 'bcm2711-rpi-cm4.dtb'
+MESS:00:00:29.176808:0: brfs: File read: /mfs/sd/bcm2711-rpi-cm4.dtb
+MESS:00:00:29.180104:0: Loaded 'bcm2711-rpi-cm4.dtb' to 0x100 size 0xddea
+MESS:00:00:29.221380:0: brfs: File read: 56810 bytes
+MESS:00:00:29.238942:0: brfs: File read: /mfs/sd/overlays/overlay_map.dtb
+MESS:00:00:29.304326:0: brfs: File read: 5887 bytes
+MESS:00:00:29.306907:0: brfs: File read: /mfs/sd/tryboot.txt
+MESS:00:00:29.356560:0: brfs: File read: 164 bytes
+MESS:00:00:29.360290:0: brfs: File read: /mfs/sd/cmdline.txt
+MESS:00:00:29.363735:0: Read command line from file 'cmdline.txt':
+MESS:00:00:29.369570:0: 'console=serial0,115200 console=tty1 root=PARTUUID=b4c81969-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=JP logo.nologo vt.global_cursor_default=0 console=tty3 loglevel=0'
+MESS:00:00:29.519163:0: brfs: File read: 195 bytes
+MESS:00:00:31.351091:0: brfs: File read: /mfs/sd/yakogl-S5v.bin
+MESS:00:00:31.353904:0: Loaded 'yakogl-S5v.bin' to 0x200000 size 0xa79a58
+MESS:00:00:31.360430:0: Device tree loaded to 0x2eff1d00 (size 0xe2da)
+MESS:00:00:31.369210:0: uart: Set PL011 baud rate to 103448.300000 Hz
+MESS:00:00:31.375737:0: uart: Baud rate change done...
+MESS:00:00:31.377755:0:board: watchdog armed
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build f27502168
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+V3D clock 250000000 -> 500000000 Hz (0)
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.all_features.vertex.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-<192.0.2-2>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+I: V3D 4.2: 1 core(s), 8 QPUs, VPM 65536 bytes, PA 35 / VA 35 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 000e1124 00000100 00000e00 CTL_IDENT0..2 04443356 81001422 40078121 MMU_DEBUG_INFO 00000550
+osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+osal(v3d): UIFCFG 0x00000045
+osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+yakogl/v3d: depth and stencil apart (by renderbuffer), the platform's setting
+yakogl/v3d: job arenas for 1024 draws (the platform's budget): BCL 139264, indirect 458752, binner tile pool 2629632 bytes; tiled copies kept up to 16777216 bytes
+yakogl/v3d: two job arena sets (the second's texture arena 1048576 bytes): a job is recorded while the one before runs
+yakogl/v3d: clear program built: 400 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.0'..
+osal(v3d): BASELINE after a completed job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.0
+v3d_deqp: case #0 P 189ms k2/11 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.1'..
+yakogl/v3d: binner pool after job 1: given 0x00b96000 + 2629632, BPCA 0x00b99000 BPCS 2617344 CT0QMA 0x00b96000 CT0QMS 2629632, overflow blocks 0 of 2 (262144 bytes each)
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.1
+v3d_deqp: case #1 P 75ms k2/11 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.10'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.10
+v3d_deqp: case #2 P 60ms k2/11 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.11
+v3d_deqp: case #3 P 36ms k2/11 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.12
+v3d_deqp: case #4 P 60ms k2/11 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.13'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.13
+v3d_deqp: case #5 P 92ms k2/12 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.13
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.14
+v3d_deqp: case #6 P 87ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.15'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.15
+v3d_deqp: case #7 P 53ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.16
+v3d_deqp: case #8 P 67ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.17
+v3d_deqp: case #9 P 90ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.18
+v3d_deqp: case #10 P 61ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.19
+v3d_deqp: case #11 P 38ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.2'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.2
+v3d_deqp: case #12 P 95ms k2/13 c20142/20156 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.20
+v3d_deqp: case #13 P 89ms k2/13 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.21
+v3d_deqp: case #14 P 53ms k2/13 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.22
+v3d_deqp: case #15 P 109ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.23
+v3d_deqp: case #16 P 48ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.24'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.24
+v3d_deqp: case #17 P 39ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.25
+v3d_deqp: case #18 P 36ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.26'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.26
+v3d_deqp: case #19 P 80ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.27
+v3d_deqp: case #20 P 40ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.28'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.28
+v3d_deqp: case #21 P 75ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.29
+v3d_deqp: case #22 P 60ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.3
+v3d_deqp: case #23 P 39ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.30
+v3d_deqp: case #24 P 47ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.31
+v3d_deqp: case #25 P 44ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.32
+v3d_deqp: case #26 P 77ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.33
+v3d_deqp: case #27 P 43ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.34'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.34
+v3d_deqp: case #28 P 105ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.35
+v3d_deqp: case #29 P 42ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.36
+v3d_deqp: case #30 P 39ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.37
+v3d_deqp: case #31 P 52ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.38
+v3d_deqp: case #32 P 111ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.39
+v3d_deqp: case #33 P 121ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.4'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.4
+v3d_deqp: case #34 P 73ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.40
+v3d_deqp: case #35 P 89ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.41
+v3d_deqp: case #36 P 53ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.42
+v3d_deqp: case #37 P 47ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.43
+v3d_deqp: case #38 P 36ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.44
+v3d_deqp: case #39 P 51ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.45'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.45
+v3d_deqp: case #40 P 54ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.46
+v3d_deqp: case #41 P 92ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.47
+v3d_deqp: case #42 P 51ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.48
+v3d_deqp: case #43 P 56ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.49
+v3d_deqp: case #44 P 38ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.5'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.5
+v3d_deqp: case #45 P 78ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.50
+v3d_deqp: case #46 P 62ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.51
+v3d_deqp: case #47 P 69ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.52
+v3d_deqp: case #48 P 53ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.53
+v3d_deqp: case #49 P 57ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.54
+v3d_deqp: case #50 P 59ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.55
+v3d_deqp: case #51 P 82ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.56
+v3d_deqp: case #52 P 50ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.57
+v3d_deqp: case #53 P 38ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.58
+v3d_deqp: case #54 P 70ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.59
+v3d_deqp: case #55 P 43ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.6'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.6
+v3d_deqp: case #56 P 81ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.60
+v3d_deqp: case #57 P 42ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.61'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.61
+v3d_deqp: case #58 P 66ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.62
+v3d_deqp: case #59 P 95ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.63'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.63
+v3d_deqp: case #60 P 47ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.64
+v3d_deqp: case #61 P 64ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.65
+v3d_deqp: case #62 P 41ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.66
+v3d_deqp: case #63 P 90ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.67
+v3d_deqp: case #64 P 50ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.68
+v3d_deqp: case #65 P 40ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.69
+v3d_deqp: case #66 P 90ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.7
+v3d_deqp: case #67 P 63ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.70
+v3d_deqp: case #68 P 47ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.71
+v3d_deqp: case #69 P 77ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.72
+v3d_deqp: case #70 P 88ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.73'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.73
+v3d_deqp: case #71 P 61ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.73
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.74'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.74
+v3d_deqp: case #72 P 74ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.74
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.75
+v3d_deqp: case #73 P 47ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.76
+v3d_deqp: case #74 P 75ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.77
+v3d_deqp: case #75 P 61ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.78
+v3d_deqp: case #76 P 84ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.79
+v3d_deqp: case #77 P 396ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.8
+v3d_deqp: case #78 P 71ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.80
+v3d_deqp: case #79 P 89ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.81
+v3d_deqp: case #80 P 41ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.82
+v3d_deqp: case #81 P 63ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.83
+v3d_deqp: case #82 P 50ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.84
+v3d_deqp: case #83 P 41ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.85
+v3d_deqp: case #84 P 55ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.86
+v3d_deqp: case #85 P 59ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.87
+v3d_deqp: case #86 P 64ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.88
+v3d_deqp: case #87 P 100ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.89
+v3d_deqp: case #88 P 52ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.9
+v3d_deqp: case #89 P 76ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.90
+v3d_deqp: case #90 P 57ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.91
+v3d_deqp: case #91 P 36ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.92
+v3d_deqp: case #92 P 49ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.93
+v3d_deqp: case #93 P 297ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.94
+v3d_deqp: case #94 P 95ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.95
+v3d_deqp: case #95 P 53ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.96
+v3d_deqp: case #96 P 43ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.97
+v3d_deqp: case #97 P 57ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.98
+v3d_deqp: case #98 P 58ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.vertex.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.vertex.99
+v3d_deqp: case #99 P 36ms k2/15 c20142/20157 r0 dEQP-GLES2.functional.shaders.random.all_features.vertex.99
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        100/100 (100.0%)
+  Failed:        0/100 (0.0%)
+  Not supported: 0/100 (0.0%)
+  Warnings:      0/100 (0.0%)
+  Waived:        0/100 (0.0%)
+deqp: done: 100 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 100 cases begun, 100 with a result, 0 without
+v3d_deqp DONE, all passed: build f27502168, filter 'dEQP-GLES2.functional.shaders.random.all_features.vertex.*'
+  100 cases in 6974 ms, record at 7 s after boot, reset at ~250 s
+  totals: P 100  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 100 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 100 cases begun, 100 with a result, 0 without
+  keep region (KiB, of 1024): after #0 2, most 2 at #0, last 2, high-water 15; slowest #77 396 ms
+  carve-out (KiB, of 48636): after #0 20142, last 20142, high-water 20157
+  jobs: slow in 0 cases; no job hung or timed out
+BASELINE (first completed) job 1: core_sts 0x0 hub_sts 0x0 err 0x1000 ct0 cs 0x0 ea 0x201085 ca 0x201085 ra 0x0 qba 0x201000 qea 0x201085 ct1 ca 0x223097 ra 0x223096 qba 0x223000 qea 0x223097
+FIRST FAILURE: none (no timeout)
+slow jobs: 0 (past 1000 ms, ended; the slowest 0 ms); MMU faults: 0; recoveries: 0; hung: none
+binner out of memory: 0 jobs (2 overflow blocks of 256 KiB, CONFIG_YAKOGL_V3D_BIN_OVERFLOW_BLOCKS; each such job ends in a GPU reset)
+binning by interrupt (IRQ 106): 100 interrupts, 0 overflow blocks fed by the ISR
+carve-out: 20097792 bytes used now, 20641280 at most, of 49803264; 0 frees held
+osal(v3d): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+carve-out find: 235 calls, 14038 map reads (59 a call, at most 1153 in one); free runs 3, longest 29704448 bytes; small blocks from the top: off (CONFIG_YAKOGL_V3D_CARVEOUT_TOP_BELOW 0)
+packets (packet skip on, CONFIG_YAKOGL_V3D_PACK_SKIP): 100 jobs ended; emitted 2100, skipped 0; groups compared 0, mismatches 0
+allocations refused for lack of GPU memory: 0 (0 size slots; the line is printed at each size's 1st, 10th, 100th, ... refusal)
+UIFCFG 0x00000045 (read at init)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: osal(v3d): V3D 4.2, 8 QPUs, VPM 65536 bytes, MMU yes (identify 0)
+driver: osal(v3d): UIFCFG 0x00000045
+driver: osal(v3d): ready: carve-out 48 MiB at phys 0x2dee000, GPU VA 0x181000..0x3100000
+driver: ... 6 more lines (UART)
+v3d_deqp: build f27502168 DONE, all passed: 100 cases, P 100 F 0 R 0 N 0 other 0
