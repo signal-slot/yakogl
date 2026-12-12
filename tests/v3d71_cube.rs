@@ -19,6 +19,7 @@
 //! positions from the vendored v3d_packet.xml) with what `texture71::compose`
 //! and `sampler71::sampler71` produce for the same GL calls.
 
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/format71.rs"]

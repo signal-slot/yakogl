@@ -16,6 +16,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d71,shaderc-online,no-shader-table also v3d71
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 mod backend {

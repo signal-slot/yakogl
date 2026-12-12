@@ -38,6 +38,7 @@
 //! were made; a flipped window is checked on its own.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 /// The GL core's back-end types, as every test reaches them: glue71 reads

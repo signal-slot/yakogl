@@ -2,4 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # The drivers crate and the rest of driver/ (the GPU parts claim their own).
+# the T6 image preflight, which tools/cts/t6-deqp-images-selftest.sh runs
+paths: tools/uboot-t6/preflight.sh
+scope: drivers tools
+
 scope: drivers

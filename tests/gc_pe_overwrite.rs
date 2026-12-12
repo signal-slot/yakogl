@@ -13,6 +13,7 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_pe_overwrite
 //! ```
 
+#![cfg(feature = "gpu-vivante")]
 #[path = "../src/vivante/pe_overwrite.rs"]
 #[allow(dead_code)]
 mod pe_overwrite;

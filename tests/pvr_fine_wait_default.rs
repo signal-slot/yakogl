@@ -23,6 +23,7 @@
 //!
 //! The files are compiled in (`include_str!`); the test opens nothing.
 
+#![cfg(feature = "gpu-powervr")]
 const KCONFIG: &str = include_str!("../driver/zephyr/Kconfig");
 const CMAKE: &str = include_str!("../driver/zephyr/CMakeLists.txt");
 const DRIVERS_CARGO: &str = include_str!("../driver/rust/Cargo.toml");

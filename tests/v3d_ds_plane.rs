@@ -13,6 +13,7 @@
 //! `v3d_depth_resolve` reads a word's depth as `(word >> 8) as f32 /
 //! 16777215.0`, so a depth written must read back as the nearest 24-bit word.
 
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/ds_plane.rs"]
 mod ds_plane;
 

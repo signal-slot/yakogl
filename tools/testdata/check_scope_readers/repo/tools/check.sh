@@ -11,6 +11,7 @@ scope_of_path() {
   case "$1" in
   docs/*) echo docs ;;
   shaders/*) echo shaders ;;
+  tests/*.md) echo docs ;;
   tests/*) echo tests ;;
   tools/testdata/* | tools/doc_check*) echo tools ;;
   *) echo all ;;

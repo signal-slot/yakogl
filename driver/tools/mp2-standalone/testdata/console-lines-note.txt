@@ -1,5 +1,5 @@
 # Fixture: the '### Console lines' block of docs/notes/stm32mp257f-dk-standalone.md (section 7), as selftest.sh's lint reads it.
-# A copy, so a change to the live note cannot break the negative cases; the live note is checked once, in selftest.sh section 3.
+# A copy, so a change to the live note cannot break the lint; the note is a document and no check reads it.
 
 ### Console lines
 

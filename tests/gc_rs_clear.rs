@@ -36,6 +36,7 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_rs_clear
 //! ```
 
+#![cfg(feature = "gpu-vivante")]
 #[path = "../src/vivante/regs.rs"]
 mod regs;
 

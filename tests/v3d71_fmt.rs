@@ -25,6 +25,7 @@
 //! `host-test` set does not build the library.)
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/format71.rs"]
 // the view helpers (view_swizzle71, sample_row71, record_bits71) are
 // tests/v3d71_texfix.rs's, unused here

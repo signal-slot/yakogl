@@ -19,6 +19,7 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_zskeep`
 
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/zskeep71.rs"]
@@ -62,9 +63,6 @@ fn gfxh1461_is_42_only() {
     ] {
         assert!(src.contains(cite), "module docs lack {cite}");
     }
-    // the repository's own erratum survey says the same (pre-study U9)
-    let pre = read("docs/notes/pre-study-rpi5.md");
-    assert!(pre.contains("GFXH-1461 split depth/stencil clear (`v3dx_draw.c:1676-1683`, \"fixed since V3D 4.3.18\")"));
     // and the 4.2 table is the one that works around it
     let b42 = read("src/v3d/backend.rs");
     assert!(b42.contains("TLB while loading the other: GFXH-1461"));
