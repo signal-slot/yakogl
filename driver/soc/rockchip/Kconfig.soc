@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Additional Rockchip series provided by this module (the family symbol,
+# SOC_FAMILY_ROCKCHIP, lives in Zephyr's soc/rockchip/Kconfig.soc).
+rsource "*/Kconfig.soc"

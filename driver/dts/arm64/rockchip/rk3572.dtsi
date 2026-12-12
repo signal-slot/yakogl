@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * Rockchip RK3572, what a Zephyr image on CPU 0 uses: the CPU, the GIC-400,
+ * the arch timer, PSCI, uart0 and WDT0. No other CPU is described: the image
+ * runs on the boot CPU only (docs/notes/pre-study-ok3572-c.md, section 3.3).
+ *
+ * Every address, interrupt and rate is from Rockchip's kernel, branch
+ * develop-6.12 at 470f9dccbdc4, arch/arm64/boot/dts/rockchip/rk3572.dtsi
+ * (GPL-2.0: facts with their lines, nothing copied), and matches the live
+ * device tree of the Forlinx OK3572-C (the pre-study, section 1.1):
+ *
+ * - cpu@0: "arm,cortex-a53", reg 0x0 (:426-429).
+ * - GIC-400 (:4437-4447): GICD 0x2a601000 + 0x1000, GICC 0x2a602000 +
+ *   0x2000. Zephyr's GICv2 driver matches "arm,gic-v2", not "arm,gic-400"
+ *   (Zephyr drivers/interrupt_controller/intc_gic.c), as the BCM2711's
+ *   node in Zephyr's bcm2711.dtsi is written. GICH and GICV are not
+ *   used and not listed.
+ * - Arch timer PPIs 13, 14, 11, 10 (:1779-1783).
+ * - PSCI 1.0 over SMC (:1335-1337).
+ * - uart0 (:5166-5178): 0x2c130000 + 0x100, SPI 124, level high,
+ *   reg-shift 2, 32-bit registers. Its clock rate is the board's: the board
+ *   device tree sets it.
+ * - WDT0 (:5077-5083): "snps,dw-wdt", 0x2c0c0000 + 0x100, SPI 25, level
+ *   high; its counter clock tclk_wdt0 is xin24m (Rockchip kernel
+ *   develop-6.12 drivers/clk/rockchip/clk-rk3572.c:857-858), 24 MHz
+ *   (rk3572.dtsi:271-275).
+ */
+
+#include <arm64/armv8-a.dtsi>
+#include <zephyr/dt-bindings/interrupt-controller/arm-gic.h>
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <0x0>;
+		};
+	};
+
+	interrupt-parent = <&gic>;
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+			     <GIC_PPI 14 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+			     <GIC_PPI 11 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>,
+			     <GIC_PPI 10 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+	};
+
+	psci: psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "simple-bus";
+		ranges;
+
+		gic: interrupt-controller@2a601000 {
+			compatible = "arm,gic-v2", "arm,gic";
+			reg = <0x2a601000 0x1000>,
+			      <0x2a602000 0x2000>;
+			interrupt-controller;
+			#interrupt-cells = <4>;
+			status = "okay";
+		};
+
+		wdt0: watchdog@2c0c0000 {
+			compatible = "snps,designware-watchdog";
+			reg = <0x2c0c0000 0x100>;
+			interrupts = <GIC_SPI 25 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			clock-frequency = <24000000>;
+			status = "disabled";
+		};
+
+		uart0: serial@2c130000 {
+			compatible = "rockchip,rk3572-uart", "ns16550";
+			reg = <0x2c130000 0x100>;
+			interrupts = <GIC_SPI 124 IRQ_TYPE_LEVEL IRQ_DEFAULT_PRIORITY>;
+			reg-shift = <2>;
+			status = "disabled";
+		};
+	};
+};
