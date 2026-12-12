@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-x2-gles3-5b091df8-rows01-13: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=x2
+set=gles3
+commit=5b091df8e18fefc73b3ef67908c65072511328c5
+date=2026-12-11
+result=cases
+listed=all
+scope=rows 1-13 of tools/cts/imx8mp-gles3-tree.txt (entries 0-12), measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)
