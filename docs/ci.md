@@ -1231,8 +1231,19 @@ main until the nightly (2026-11-30: 15.5 h of red pull requests).
   there: no checkout, no environment step. An unreadable API answer runs the
   check. The cost of a skipped run is a few seconds on a runner; it still
   takes a self-hosted runner slot, so the rest of the job is conditional.
-- **Rows.** The environment steps are those of `gate.yml` (keep the two
-  lists equal), then `tools/check.sh --no-clippy --changed HEAD` with
+- **Whole-tree checks first.** After the checkout, `tools/ci/whole_tree.sh`:
+  `check_rows.py --blocks` and `--claims`, `check_scope_readers.py` and
+  `source_rules.py`. They need python3 and git only (seconds each, but
+  minutes for the scope readers check), so they run before the environment
+  step and do not depend on it. They are the checks two
+  pull requests can each pass and break together (a row declared in two
+  `check.rows` files; a file one adds that a row of the other reads), which
+  only a run on main sees. A break that shows only inside a row of
+  `check.sh` (a self-test that starts `check.sh`, a test) is not seen here:
+  that is the next step's, or the nightly's.
+- **Rows.** The environment steps are those of `gate.yml` (the entries
+  `tools/cts/deps.toml` marks `job_built`, `deps-env.sh --build-job`: one
+  list, in `deps.toml`), then `tools/check.sh --no-clippy --changed HEAD` with
   `YAKOGL_CHECK_PATHS` naming `tools/ci/main_watch.py` and four documents
   (`docs/ci.md`, `docs/es2-cts-failures.md`, the i.MX8MP glmark2 by-eye note,
   `README.md`): the `tools` and `docs` scopes and the three one-document rows

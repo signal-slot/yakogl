@@ -12,7 +12,12 @@
 #   - the first step (tools/ci/main_watch.py) asks the API for a successful
 #     run of gate.yml or main-watch.yml on main's tip; if there is one the job
 #     ends there, before the environment step;
-#   - else it prepares the environment as gate.yml does and runs
+#   - else it checks the tip out and runs tools/ci/whole_tree.sh: the checks
+#     that read the whole tree and need python3 and git only (minutes, most
+#     of it the scope readers check). A break of the kind two pull requests
+#     make together (each passed alone) is red here, before the environment
+#     step and whatever that step's state;
+#   - then it prepares the environment as gate.yml does and runs
 #     `tools/check.sh --no-clippy --changed HEAD` with YAKOGL_CHECK_PATHS naming
 #     one path of each scope wanted (tools, docs and the three one-document
 #     rows of the docs scope), so check.sh selects those rows and no GPU,
@@ -80,17 +85,19 @@ jobs:
         if: steps.seen.outputs.run == 'true'
         with:
           fetch-depth: 0
+      - name: the whole-tree checks (python3 and git only, tools/ci/whole_tree.sh)
+        if: steps.seen.outputs.run == 'true'
+        run: tools/ci/whole_tree.sh
       - name: the distro packages deps.toml names, when the runner lacks one
         if: steps.seen.outputs.run == 'true'
         run: tools/setup-gate-host.sh --install-packages
-      # The same entries as gate.yml's step (see there for why each is built
-      # here); keep the two lists equal.
+      # As gate.yml's step: the entries tools/cts/deps.toml marks job_built
+      # are built here when the runner lacks one (see there for why).
       - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          tools/cts/deps-env.sh --build MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS \
-            PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU
+          tools/cts/deps-env.sh --build-job
           tools/cts/deps-env.sh --check
           tools/cts/deps-env.sh >> "$GITHUB_ENV"
           {
