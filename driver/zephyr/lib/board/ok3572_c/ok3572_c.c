@@ -384,8 +384,10 @@ static int64_t psci_system_reset(void)
 {
 	register uint64_t x0 __asm__("x0") = 0x84000009u;
 
-	/* SMCCC: x0 in and out; x1-x3 may come back changed. */
-	__asm__ volatile("smc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
+	/* Every store before the reset complete first (the console's copy in
+	 * the ramoops zone, ok3572_c_pstore.c). SMCCC: x0 in and out; x1-x3 may
+	 * come back changed. */
+	__asm__ volatile("dsb sy\n\tsmc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
 	return (int64_t)x0;
 }
 

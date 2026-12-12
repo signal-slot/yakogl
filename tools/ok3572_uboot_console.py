@@ -55,6 +55,12 @@ no watchdog, so every path that reached the prompt ends in "go" or "reset".
         Exit 0 when every LINE may be typed, 2 (and why on stderr) if not.
     ok3572_uboot_console.py scan LOG [--end-re RE]
         The phases reached and one verdict. Exit 0 only for "done".
+    ok3572_uboot_console.py scan LOG [--end-re RE] --image FILE
+        As above, with FILE (the image's console as the board's Linux kept
+        it, /sys/fs/pstore/console-ramoops-0, read after ssh answered from a
+        new boot) standing for everything after LOG's go line, and Linux
+        back after it. A FILE whose first line is not "OK3572:B console up"
+        is not the image's and is left out (said on stderr).
     ok3572_uboot_console.py scan LOG --back
         Prints nothing. Exit 0 once the cycle is over: Linux started in a
         boot cycle after the go or the typed reset, or in a cycle in which
@@ -137,6 +143,9 @@ SPL_RX = re.compile(rb"U-Boot SPL ")
 READ_RX = re.compile(r"(\d+) bytes read in \d+ ms")
 MD5_RX = re.compile(r"md5 for [0-9a-fA-F]+ \.\.\. [0-9a-fA-F]+ ==> ([0-9a-f]{32})")
 STAMP = re.compile(r"^(\d{9,}\.\d+) (.*)$")
+# the first line of the image's console copy in pstore (ok3572_c.c's report,
+# the first printk after the copy is installed, ok3572_c_pstore.c)
+IMAGE_FIRST = "OK3572:B console up"
 
 PHASE_RX = [
     ("spl", re.compile(r"U-Boot SPL ")),
@@ -601,9 +610,20 @@ def read_lines(path):
     return out
 
 
-def scan(lines, end_re=None):
-    """{'phases': [...], 'verdict': str, 'back': bool, 'cycles': int}"""
+def scan(lines, end_re=None, image=None):
+    """{'phases': [...], 'verdict': str, 'back': bool, 'cycles': int}
+
+    image: the image's console as the board's Linux kept it in pstore
+    (--image), given only after ssh answered from a new boot: its lines
+    stand for everything after LOG's go line, and the cycle after them
+    is the one in which Linux came back."""
     end_rx = re.compile(end_re) if end_re else None
+    via_ssh = False
+    if image is not None:
+        go_at = next((i for i, (_, t) in enumerate(lines) if PHASE_RX[6][1].search(t)), None)
+        if go_at is not None:
+            lines = lines[:go_at + 1] + image
+            via_ssh = True
     ev = []          # (index, phase)
     for i, (_, text) in enumerate(lines):
         for name, rx in PHASE_RX:
@@ -625,7 +645,13 @@ def scan(lines, end_re=None):
     refused = first("refused")
     stopped = first("stopped")
     back = False
-    if go is not None or refused is not None:
+    if via_ssh:
+        # Linux came back after the image (ssh from a new boot): a cycle
+        # after the image's last line
+        ev.append((len(lines), cyc_phase))
+        ev.append((len(lines), "linux"))
+        back = True
+    elif go is not None or refused is not None:
         ours = go if go is not None else refused
         nxt = first(cyc_phase, ours)
         back = nxt is not None and first("linux", nxt) is not None
@@ -659,19 +685,37 @@ def scan(lines, end_re=None):
             "cycles": sum(1 for _, p in ev if p == cyc_phase)}
 
 
+def image_lines(path):
+    """[(None, text)] of the image's console from pstore, or None when the
+    file is not the image's: its first line must be the board glue's first
+    line after the UART console's init (IMAGE_FIRST), else it is the console
+    of a Linux boot (the image never ran, or stopped before the copy)."""
+    with open(path, "rb") as f:
+        rows = [(None, _clean(r)) for r in f.read().split(b"\n")]
+    return rows if rows and rows[0][1].startswith(IMAGE_FIRST) else None
+
+
 def scan_main(args):
     back = "--back" in args
-    end_re = None
+    end_re = image = None
     if "--end-re" in args:
         i = args.index("--end-re")
         end_re = args[i + 1]
         args = args[:i] + args[i + 2:]
+    if "--image" in args:
+        i = args.index("--image")
+        image = args[i + 1]
+        args = args[:i] + args[i + 2:]
     args = [a for a in args if a != "--back"]
     if len(args) != 1:
-        _stderr("usage: scan LOG [--end-re RE] [--back]")
+        _stderr("usage: scan LOG [--end-re RE] [--image FILE] [--back]")
         return 2
     try:
-        res = scan(read_lines(args[0]), end_re)
+        img = image_lines(image) if image else None
+        if image and img is None:
+            _stderr("scan: %s is not the image's console (its first line is not %r): left out"
+                    % (image, IMAGE_FIRST))
+        res = scan(read_lines(args[0]), end_re, img)
     except (OSError, re.error) as e:
         _stderr("scan: %s" % e)
         return 2
@@ -944,6 +988,32 @@ def self_test():
           sc(run + tail)["back"])
     check("scan: go and silence: hang", sc(run)["verdict"] == "hang")
     check("scan: Linux of the same cycle is not back", not sc(head + "\n" + "\n".join(LINUX_TAIL) + "\n=> reset")["back"])
+
+    # --image: the image's console from pstore, after ssh answered from a new boot
+    pst = "\n".join(IMAGE_LINES[3:]) + "\n"   # from "OK3572:B console up" on, as the copy starts
+    upto_go = run.split("## Starting application")[0] + "## Starting application at 0x60000000 ...\nOK3572:A1 EL1, MMU off: arming WDT0"
+
+    def sci(log, img, end_re=None):
+        return scan([(None, t) for t in log.split("\n")], end_re, [(None, t) for t in img.split("\n")])
+
+    check("scan --image: the UART to go, the image's end in pstore: done, back",
+          sci(upto_go, pst + END_LINE)["verdict"] == "done" and sci(upto_go, pst + END_LINE)["back"])
+    check("scan --image: --end-re's line is read from the image's console",
+          sci(upto_go, pst + END_LINE, "^ok3572_hello: PASS")["verdict"] == "done" and
+          sci(upto_go, pst + END_LINE, "^nothing: ")["verdict"] == "no_result")
+    check("scan --image: no end line in pstore: watchdog_reset",
+          sci(upto_go, pst)["verdict"] == "watchdog_reset")
+    check("scan --image: no marker in pstore: not_armed",
+          sci(upto_go, (pst + END_LINE).replace("yakogl-wdt: ok3572_c WDT0 armed at boot", "x"))["verdict"] == "not_armed")
+    check("scan --image: a log without go ignores the image (no_go)",
+          sci(head + "\n=> ", pst + END_LINE)["verdict"] == "no_go")
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(tmp + "/img", "wb") as f:
+            f.write((pst + END_LINE + "\n").encode())
+        with open(tmp + "/linux", "wb") as f:
+            f.write(b"[    1.777642] Booting Linux on physical CPU 0x0000000000\n" + (pst + END_LINE).encode())
+        check("image_lines: the image's copy is read", image_lines(tmp + "/img") is not None)
+        check("image_lines: a Linux console (first line not the image's) is refused", image_lines(tmp + "/linux") is None)
     return 1 if fails else 0
 
 

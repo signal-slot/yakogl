@@ -136,6 +136,52 @@ The agent then appends what the server gave to the file
 reads (`U-Boot SPL`, `U-Boot v5`, the prompt, the answers, `Starting
 kernel`). The cycle's bound is longer by `OK3572_AGENT_TYPING`.
 
+## The image's console through pstore
+
+Copying the image's console out of the serial server was most of a cycle:
+the session agent read every byte from the server and wrote it back into
+the console file (3 to 4 min per dEQP row on 2026-12-12, for 50 to 80 KB).
+The board's own Linux gives a way around the UART: the factory kernel has
+a ramoops region (`reserved-memory/ramoops@40110000`, 0xe0000 bytes, ecc 0;
+its dmesg lists `ramoops: console 0x80000@0x40140000`) and keeps the
+previous boot's console zone as `/sys/fs/pstore/console-ramoops-0`. The
+DRAM keeps it through U-Boot and through the image's PSCI reset (measured
+on 2026-12-12: the zone written by the image came back whole after the
+reset, `ok3572_hello`, verdict done).
+
+- The image (`CONFIG_YAKOGL_OK3572_C_PSTORE_CONSOLE`, on by default;
+  `driver/zephyr/lib/board/ok3572_c/ok3572_c_pstore.c`) writes every console
+  byte from the UART console's init on, as well as to uart0, into that zone
+  in Linux's `persistent_ram_buffer` layout (signature `DBGC`, start, size,
+  the ring), mapped as device memory; the PSCI reset is preceded by a
+  `dsb sy`. The copy begins with the line `OK3572:B console up`; the raw
+  lines `OK3572:A1`/`A2` before it are on uart0 only.
+- `OK3572_IMAGE_CONSOLE=pstore tools/board.sh ok3572-c run ...` (file mode
+  only): the cycle is over when ssh answers from a new boot; the runner
+  then reads `/sys/fs/pstore/console-ramoops-0` into the run directory's
+  `image-console.txt`, and the scan (`ok3572_uboot_console.py scan
+  --image`) takes its lines as everything after the go. A file whose first
+  line is not `OK3572:B console up` is a Linux boot's console (the image
+  never ran or stopped before the copy) and is left out: the verdict then
+  is not done.
+- The agent copies from the serial server only U-Boot's banner line and the
+  range from the prompt `=> ` before the ext4load to the line `OK3572:B
+  console up` (two `serial_read` replies with their offsets, appended by
+  `tools/console_unescape.py --json --since <offset>`): about 500 bytes, not
+  the whole console. The banner is what the scan counts a cycle by; the
+  prompt, the answers and the go are its route.
+- Typing: each line is sent in one `serial_write` without a line ending,
+  its echo is matched whole with `serial_expect`, then the line ending is
+  sent. On 2026-12-12 the 85-byte ext4load line came back intact this way.
+  The stop key must go in the same message as the wait for the banner (the
+  first try of the day with the wait and the keys in two messages sent the
+  keys after the autoboot check; U-Boot booted Linux, nothing ran).
+- A hang: the image's copy holds everything up to the hang; WDT0 resets the
+  board, and Linux is expected to keep the zone as after the PSCI reset (not
+  yet measured after a WDT0 reset; the scan says
+  `watchdog_reset`, and the last `Test case` line of `image-console.txt` is
+  the case begun).
+
 ## The way back
 
 - The image ends with `ok3572_c: <why>: PSCI SYSTEM_RESET at <n> ms`; the
