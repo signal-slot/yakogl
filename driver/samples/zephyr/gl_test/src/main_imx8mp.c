@@ -45,6 +45,9 @@
 #ifdef CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP
 #include "imx8mp_display.h"
 #endif
+#if CONFIG_GC_GL_TEST_SHOW_SECONDS > 0
+#include <gc_draw.h>
+#endif
 
 LOG_MODULE_REGISTER(gc_gl_test, LOG_LEVEL_INF);
 
@@ -613,6 +616,64 @@ static void report_result(int rc)
 	}
 }
 
+#if CONFIG_GC_GL_TEST_SHOW_SECONDS > 0
+/*
+ * GC_GL_TEST_SHOW_SECONDS: a picture on the display after the suite, for a
+ * capture of the screen. The GPU draws it (gc_draw: the resolve engine's
+ * clear, then gc_triangle's three-colour triangle through the 3D pipe) into a
+ * linear XRGB8888 buffer of the display's size from the carve-out, which is
+ * Normal non-cacheable, so the display reads what the GPU wrote once the
+ * fence is signalled. Nothing here decides the run's verdict: the record is
+ * written before this, and every step only logs.
+ */
+static void show_picture(void)
+{
+	static const struct gc_vertex tri[3] = {
+		{ .pos = { 0.0f, 0.8f, 0.0f, 1.0f }, .color = { 1.0f, 0.0f, 0.0f, 1.0f } },
+		{ .pos = { -0.8f, -0.8f, 0.0f, 1.0f }, .color = { 0.0f, 1.0f, 0.0f, 1.0f } },
+		{ .pos = { 0.8f, -0.8f, 0.0f, 1.0f }, .color = { 0.0f, 0.0f, 1.0f, 1.0f } },
+	};
+	uint32_t w = 0, h = 0, fence = 0;
+	struct gc_bo bo;
+	struct gc_target t;
+	int rc;
+
+	imx8mp_display_geometry(&w, &h);
+	t.width = w;
+	t.height = h;
+	t.stride = ROUND_UP(w * 4u, 64u);
+	rc = gc_render_alloc((size_t)t.stride * h, 64, &bo);
+	if (rc) {
+		LOG_ERR("gc_gl_test: show: gc_render_alloc(%ux%u): %d", w, h, rc);
+		return;
+	}
+	t.gpu = bo.gpu;
+	t.cpu = bo.cpu;
+	rc = gc_draw_clear(&t, gc_rgb(0x10, 0x20, 0x40), &fence);
+	if (rc == 0) {
+		rc = gc_render_wait(fence, 2000);
+	}
+	if (rc == 0) {
+		rc = gc_draw_triangle(&t, tri, &fence);
+	}
+	if (rc == 0) {
+		rc = gc_render_wait(fence, 2000);
+	}
+	gc_sample_service_wdog();
+	LOG_INF("gc_gl_test: show: drew %ux%u at 0x%llx: %d; centre 0x%06x, top 0x%06x, "
+		"corner 0x%06x", w, h, (unsigned long long)bo.phys, rc,
+		gc_target_pixel(&t, w / 2u, h / 2u), gc_target_pixel(&t, w / 2u, h / 5u),
+		gc_target_pixel(&t, 4u, 4u));
+	rc = imx8mp_display_on((uintptr_t)bo.phys, t.stride);
+	LOG_INF("gc_gl_test: show: imx8mp_display_on = %d, running %d, health 0x%x; holding %d s",
+		rc, imx8mp_display_is_running(), imx8mp_display_health(),
+		CONFIG_GC_GL_TEST_SHOW_SECONDS);
+	/* the supervisor feeds the watchdog meanwhile */
+	k_sleep(K_SECONDS(CONFIG_GC_GL_TEST_SHOW_SECONDS));
+	LOG_INF("gc_gl_test: show: done, health 0x%x", imx8mp_display_health());
+}
+#endif
+
 int main(void)
 {
 	const struct device *gpu = DEVICE_DT_GET_ONE(vivante_gc);
@@ -806,6 +867,9 @@ int main(void)
 			"%u skipped, the first case %d", gl_test_passed, gl_test_total,
 			gl_test_first_fail, gl_test_second_fail, gl_test_skipped, gl_test_first_skip);
 	}
+#if CONFIG_GC_GL_TEST_SHOW_SECONDS > 0
+	show_picture();
+#endif
 
 #if defined(CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD)
 	/*
