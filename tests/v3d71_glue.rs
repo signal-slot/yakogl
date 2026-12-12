@@ -1341,7 +1341,7 @@ fn prim_and_attrs_map_the_call() {
     assert!(!a[2].enabled && !a[3].enabled && !a[4].enabled, "locations no array names");
     assert_eq!(a[5].divisor, 1, "a per-instance array's divisor 0 is 1");
     let e = glue71::attrs(&d, &[]).unwrap_err();
-    assert_eq!((e.module, e.reason.as_str()), ("glue71", glue71::GLUE71_REFUSALS[3]));
+    assert_eq!((e.module, e.reason.as_str()), ("glue71", glue71::GLUE71_REFUSALS[2]));
 }
 
 #[test]
@@ -1371,22 +1371,21 @@ fn what_glue71_does_not_carry_is_refused_by_name() {
         assert_eq!((e.module, e.reason.as_str()), ("glue71", glue71::GLUE71_REFUSALS[k]));
     };
     named(refused(&|d| d.target_format = GLES_SURF_RGB565), 0);
-    named(refused(&|d| d.target_format = GLES_SURF_XRGB8888), 1);
-    named(refused(&|d| (d.target_gpu, d.ds_persist) = (0, false)), 2);
-    named(refused(&|d| d.target_gpu = 1 << 32), 3);
-    named(refused(&|d| d.num_textures = 1), 4);
-    named(refused(&|d| d.alpha_to_coverage = true), 5);
-    named(refused(&|d| d.targets[0].out_shift = 1), 6);
-    named(refused(&|d| d.index_count2 = 3), 7);
-    named(refused(&|d| d.instance_id = 2), 8);
+    named(refused(&|d| (d.target_gpu, d.ds_persist) = (0, false)), 1);
+    named(refused(&|d| d.target_gpu = 1 << 32), 2);
+    named(refused(&|d| d.num_textures = 1), 3);
+    named(refused(&|d| d.alpha_to_coverage = true), 4);
+    named(refused(&|d| d.targets[0].out_shift = 1), 5);
+    named(refused(&|d| d.index_count2 = 3), 6);
+    named(refused(&|d| d.instance_id = 2), 7);
     let z = [0.0f32; 4];
-    named(refused(&|d| d.depth_texels = z.as_ptr()), 9);
-    named(refused(&|d| d.prim = 9), 10);
-    named(refused(&|d| d.cull = 7), 11);
-    named(refused(&|d| d.depth_func = 8), 12);
-    named(refused(&|d| d.stencil_sfail = 8), 13);
-    named(refused(&|d| (d.blend, d.blend_src_rgb) = (true, 0x30)), 14);
-    named(glue71::ops(&base, &f, None).unwrap_err(), 15);
+    named(refused(&|d| d.depth_texels = z.as_ptr()), 8);
+    named(refused(&|d| d.prim = 9), 9);
+    named(refused(&|d| d.cull = 7), 10);
+    named(refused(&|d| d.depth_func = 8), 11);
+    named(refused(&|d| d.stencil_sfail = 8), 12);
+    named(refused(&|d| (d.blend, d.blend_src_rgb) = (true, 0x30)), 13);
+    named(glue71::ops(&base, &f, None).unwrap_err(), 14);
     // multisampling is draw71's refusal, for a clear as for a draw
     let e = refused(&|d| (d.samples, d.index_count, d.do_clear) = (4, 0, true));
     assert_eq!((e.module, e.reason.as_str()), ("draw71", draw71::Refusal71::Multisample.message()));

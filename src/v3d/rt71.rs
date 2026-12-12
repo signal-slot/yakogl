@@ -186,9 +186,37 @@ const fn row(type_clamp: TypeClamp, bpp: u32, class: ClearClass, integer: bool) 
     Rt71 { type_clamp, bpp, class, integer }
 }
 
+/// Not part of a GL enum (GLES enums stay below `1 << 16`): set on a colour
+/// format value, it names the same format stored with R and B swapped in
+/// memory, as the B,G,R,X bytes of an XRGB8888 window. Mesa keeps such a
+/// surface (`B8G8R8X8_UNORM`, `B8G8R8A8_UNORM`, `B8G8R8A8_SRGB`,
+/// v3dx_format_table.c:61-64) in the tile buffer in R,G,B,A order with the
+/// RGBA8 / SRGB8_ALPHA8 row, and swaps only when it moves the tile: its
+/// surface's `swap_rb` (a first swizzle of B, B5G6R5 excepted) is written as
+/// the `R/B swap` bit (20) of `Load Tile Buffer General` and `Store Tile
+/// Buffer General` (v3d_packet.xml:500, :537). The 7.1 render-target config
+/// parts have no such bit ([`PART1_FIELDS`]), so the rows of this module
+/// are the unswapped format's; the job's target carries the bit
+/// (`v3d_job71_rt.r_b_swap`).
+pub const R_B_SWAP: u32 = 1 << 16;
+
+/// A colour format value split into its GL enum and [`R_B_SWAP`].
+pub const fn split_r_b_swap(gl: u32) -> (u32, bool) {
+    (gl & !R_B_SWAP, gl & R_B_SWAP != 0)
+}
+
 /// The 7.1 render-target answers for a GL sized internal format (a GLES 3.0
-/// enum as `u32`).
+/// enum as `u32`), with [`R_B_SWAP`] allowed on the formats Mesa stores
+/// B-first: RGBA8, RGB8 (B8G8R8X8's no-alpha row) and SRGB8_ALPHA8.
 pub const fn rt_format71(gl_internal: u32) -> Result<Rt71, Refusal71> {
+    let (gl, swap) = split_r_b_swap(gl_internal);
+    if swap && !matches!(gl, 0x8058 /* RGBA8 */ | 0x8051 /* RGB8 */ | 0x8C43 /* SRGB8_ALPHA8 */) {
+        return Err(Refusal71::UnknownFormat);
+    }
+    rt_format71_gl(gl)
+}
+
+const fn rt_format71_gl(gl_internal: u32) -> Result<Rt71, Refusal71> {
     use ClearClass::*;
     use TypeClamp::*;
     Ok(match gl_internal {

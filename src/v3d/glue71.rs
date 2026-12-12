@@ -102,12 +102,17 @@
 //!   `job_state`, "rendered as RGBA8"; the GL core quantises its clear);
 //!   with none (`target_alpha_bits` 0) it is `GL_RGB8` (fill71's alpha-1
 //!   rule).
+//! * An XRGB8888 surface (B,G,R,X in memory, a window's) is
+//!   [`fill71::GL_BGRX8`]: RGB8's row, no alpha whatever
+//!   `target_alpha_bits` says (Mesa's `B8G8R8X8_UNORM` reads alpha 1,
+//!   v3dx_format_table.c:62), loaded and stored with the R/B swap as the
+//!   4.2 table does (src/v3d/backend.rs `bgr`).
 //! * A non-indexed draw starts at vertex 0: the GL core puts the first
 //!   vertex into the array offsets (the 4.2 table's `first: 0`).
 //! * glBlendColor is clamped to 0..1 here (fill71 takes it clamped).
 
 use super::admit71::reason;
-use super::{attr71, draw71, ffi71, fill71, prim71};
+use super::{attr71, draw71, ffi71, fill71, prim71, rt71};
 use crate::backend::{
     draw_pitch, GlesAttrib, GlesDraw, GLES_ATTRIBF_BYTE, GLES_ATTRIBF_FIXED, GLES_ATTRIBF_FLOAT32, GLES_ATTRIBF_SHORT,
     GLES_ATTRIBF_UBYTE, GLES_ATTRIBF_USHORT, GLES_CULL_CCW, GLES_CULL_CW, GLES_CULL_NONE, GLES_MAX_TARGETS,
@@ -121,9 +126,8 @@ pub use fill71::Refusal;
 
 /// The refusals this module names itself (module `glue71`): what a GlesDraw
 /// can carry that no 7.1 module takes yet, or a GlesDraw that is malformed.
-pub const GLUE71_REFUSALS: [&str; 16] = [
+pub const GLUE71_REFUSALS: [&str; 15] = [
     REF_SURFACE,
-    REF_BGRX,
     REF_NO_TARGET,
     REF_ADDRESS,
     REF_TEXTURES,
@@ -142,7 +146,6 @@ pub const GLUE71_REFUSALS: [&str; 16] = [
 
 const REF_SURFACE: &str =
     "V3D 7.1: no GL format is glued for this colour surface yet (RGBA8, RGB8 and SRGB8_ALPHA8 are)";
-const REF_BGRX: &str = "V3D 7.1: an XRGB8888 surface (B,G,R in memory) needs the R/B swap fill71 does not write yet";
 const REF_NO_TARGET: &str = "V3D 7.1: a draw with no colour target and no depth/stencil buffer";
 const REF_ADDRESS: &str = "V3D 7.1: a buffer outside the V3D's 32-bit address space";
 const REF_TEXTURES: &str = "V3D 7.1: a draw sampling textures (the 7.1 texture state is not glued yet)";
@@ -211,7 +214,7 @@ pub fn gl_format(surf: u8, alpha_bits: u8) -> Result<u32, Refusal> {
         GLES_SURF_RGBA8888 if alpha_bits == 0 => Ok(fill71::GL_RGB8),
         GLES_SURF_RGBA8888 => Ok(fill71::GL_RGBA8),
         GLES_SURF_SRGB8_A8 => Ok(fill71::GL_SRGB8_ALPHA8),
-        GLES_SURF_XRGB8888 => Err(refuse(REF_BGRX)),
+        GLES_SURF_XRGB8888 => Ok(fill71::GL_BGRX8),
         _ => Err(refuse(REF_SURFACE)),
     }
 }
@@ -446,7 +449,7 @@ pub fn draw_state(d: &GlesDraw, fr: &Frame71) -> Result<draw71::DrawState, Refus
          * (v3dx_emit.c:540-558) */
         let colors = &fr.colors[..fr.n.min(fr.colors.len())];
         let dst_alpha_one = d.target_alpha_bits == 0
-            && colors.iter().filter(|c| c.address != 0).all(|c| c.gl_format == fill71::GL_RGB8);
+            && colors.iter().filter(|c| c.address != 0).all(|c| rt71::split_r_b_swap(c.gl_format).0 == fill71::GL_RGB8);
         Some(draw71::BlendEq {
             rgb_mode: blend_mode(d.blend_eq_rgb)?,
             rgb_src: blend_factor(d.blend_src_rgb, dst_alpha_one)?,
