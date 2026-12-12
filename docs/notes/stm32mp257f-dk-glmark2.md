@@ -4,12 +4,11 @@
 
 The STM32MP257F-DK's glmark2-es2 at 800x600 on HDMI: the memory map above
 0xa0000000, the image and its build, the run length, and the first board run
-(all 33 scenes, from origin/main 77956ef0d): the per-scene verdict table
+(all 33 scenes, from origin/main 77956ef0d, and the slice run 03b1d7ae): the per-scene verdict table
 against the interim am62p reference, lane-z exposure marks, the display
-ceiling and the findings by cause; the by-eye column is pending. No score,
-frame time or count of a run is written here: the run's numbers live in its
-record, `20261204-0808-glmark2-all33-77956ef0` (section 6.1), and in the
-slice directory under `tools/cts/log/` once one is added.
+ceiling and the findings by cause; the by-eye column is pending. The run's record is the slice
+`tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`; section 6.2 reads its
+frame times and crcs and cites its score line.
 
 Status: **the first board runs are in section 6.** All 33 default scenes ran
 at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
@@ -152,6 +151,10 @@ Pairing with the runner (`tools/board-stm32mp2.sh`):
   the total wait is then 960 + 180 = 1140 s. A normal run ends on its own well
   before that; the 960 s only matters when the image hangs or never prints its
   end, so the wait is not cut short by the layer's reset.
+  `WDOG_BOUND` (default 120 s) replaces both bounds when the run is started
+  with `--expect-watchdog` (an image that is meant to end by the layer's
+  watchdog reset): the wait is then `WDOG_BOUND` seconds from the reboot
+  command. A glmark2 run ends on its own and does not use it.
   The runner's defaults stay as they are: a session passes its own bound.
   The runner is item runner-glmark2's.
 - A one-scene run (`-b build`) ends at the end of that scene; the lifetime is
@@ -226,6 +229,11 @@ restored the U-Boot environment and the board came back in ST's Linux.
   `records/stm32mp257f-dk/`). All 33 scenes ran, none failed, none was
   unsupported; no GPU reset, no GL error recorded or raised, no draw on an
   incomplete texture, no refused draw; `glmark2: PASS`.
+- **The run of the slice.** Image from origin/main-reachable commit
+  `03b1d7ae2ef9e600478fd2cacdb45503653389e2` (it includes the lane-z gate
+  `4bba247ee` and the knob's mode 3). The record is the slice
+  `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`; the per-scene table of 6.2
+  is read from it. Same result in kind: 33 scenes ran, no failure, no GL error.
 - **The first session.** Image from origin/main
   `e7d92d56c33bec777cc64cbed74ce2026c759e9a`, record
   `20261204-0735-glmark2-first-e7d92d56`: `-b build` alone and then five
@@ -239,67 +247,81 @@ of the runs are in the records named above (`scenes.tsv`, `console.txt`,
 on the machine this section was written on; the verdicts below are taken from
 the sessions' reports and nothing was re-judged here.
 
-**No screenshots.** The KVM's tool server did not connect in either session,
-so no scene was looked at. The by-eye column says `pending board-eye33` in
-every row; until it is filled, every picture verdict below rests on the
-probe values alone.
+**No screenshots.** The KVM's tool server did not connect in the first two
+sessions, and the slice run was offered no screenshot tools either, so no
+scene was looked at. The by-eye column says `pending KVM` in every row; until
+it is filled, every picture verdict rests on the probe values alone.
 
 ### 6.2 Per-scene table
+
+Run: the slice `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` is the record
+(image commit `03b1d7ae2ef9e600478fd2cacdb45503653389e2`, an ancestor of
+origin/main `7bde40960b22`; it contains the lane-z gate `4bba247ee` and the
+lane-z knob's mode 3). The run's own score line, from the slice's
+`console.txt`: `glmark2 Score: 18`; its summary line says 33 scenes ran, 0
+failed, 0 unsupported, GPU resets 0, GL errors recorded 0, GL errors raised 0,
+draws refused 0. Frame times are the slice's `cases.tsv`; the crcs are the
+`glmark2-picture:` lines of its `console.txt`.
 
 Default benchmark order, numbered from 0 as in `tools/cts/glmark2-pictures.txt`.
 *Tally* is `tools/cts/common-tally.py --gm-pictures <console> am62p`:
 **the am62p column is an interim reference** (the DK has no column of its
 own; a DK picture line goes into `glmark2-pictures.txt` only after it was
 looked at). A cell passes when every probe and the mean are within 8 levels
-of the reference, the size is the same and the picture is not black; crc16
-differences are not judged, since the boards' readbacks differ. The
-probe values that decide each mismatch are in the record. *Lane z* is the
-exposure to the f20 lane-z literal fault (6.4). *Cause* names the group of
-6.7 (and, for slow scenes, the performance finding of 6.3). No scene
-logged a GL error, a refused draw, a GPU fault or an out-of-memory line, so
-every non-passing row is a picture mismatch.
+of the reference, the size is the same and the picture is not black. The crc16
+values of two boards' readbacks are never equal, so the crc is shown but does
+not decide; the tally decides. *By eye*: the session had no KVM screenshot
+tools, so every row is **pending KVM**. *Lane z* is the exposure to the f20
+lane-z literal construct (6.4), read from the listings made before the gate;
+it marks suspects, not causes. *Cause and draft* names the failure kind and
+the group of 6.7, each of which has an issue draft in the report of the item
+that wrote this table. No scene failed, was refused, raised a GL error or ran
+out of GPU memory, so every non-passing row is a wrong picture.
 
-| # | scene | tally vs am62p (interim) | by eye | lane z | cause |
-| --- | --- | --- | --- | --- | --- |
-| 0 | build use-vbo=false | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 1 | build use-vbo=true | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 2 | texture nearest | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 3 | texture linear | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 4 | texture mipmap | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 5 | shading gouraud | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 6 | shading blinn-phong-inf | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 7 | shading phong | mismatch | pending board-eye33 | possibly (vertex, lighting) | G2 |
-| 8 | shading cel | mismatch | pending board-eye33 | **likely** | G1 |
-| 9 | bump high-poly | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 10 | bump normals | mismatch | pending board-eye33 | **likely** | G1 |
-| 11 | bump height | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 12 | effect2d 3x3 edge | mismatch | pending board-eye33 | **likely** | G1 |
-| 13 | effect2d 5x5 blur | mismatch | pending board-eye33 | not | G4 |
-| 14 | pulsar | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 15 | desktop blur | mismatch | pending board-eye33 | not | G4 |
-| 16 | desktop shadow | mismatch | pending board-eye33 | not | G4 |
-| 17 | buffer map, not interleaved | mismatch | pending board-eye33 | possibly (vertex) | G4; P1 |
-| 18 | buffer subdata | 50.170 | 301e/7817 | **match** | pending board-eye33 | possibly (vertex) | (passes the tally) |
-| 19 | buffer map, interleaved | mismatch | pending board-eye33 | possibly (vertex) | G4; P1 |
-| 20 | ideas | mismatch | pending board-eye33 | **likely** | G1 |
-| 21 | jellyfish | mismatch | pending board-eye33 | possibly (vertex, sensitive) | G2 |
-| 22 | terrain | mismatch | pending board-eye33 | **likely** | G1; P2 |
-| 23 | shadow | mismatch | pending board-eye33 | possibly (vertex, sensitive) | G2 |
-| 24 | refract | mismatch | pending board-eye33 | **likely** | G1; P3 |
-| 25 | conditionals fs0 vs0 | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 26 | conditionals fs5 vs0 | mismatch | pending board-eye33 | **likely** | G1 |
-| 27 | conditionals fs0 vs5 | mismatch | pending board-eye33 | possibly (vertex) | G2 |
-| 28 | function low | mismatch | pending board-eye33 | possibly (vertex) | G2 |
-| 29 | function medium | mismatch | pending board-eye33 | **likely** | G1 |
-| 30 | loop fragment-loop=false | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 31 | loop fragment-uniform=false | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 32 | loop fragment-uniform=true | mismatch | pending board-eye33 | probe (vertex only) | G2 |
+| # | scene | frame time (ms) | crc16/crc16q | crc and tally vs am62p (interim) | by eye | lane z | cause and draft |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | build use-vbo=false | 51.026 | 1747/5b1e | differs (am62p dfec/b762); tally mismatch | pending KVM | possibly (vertex) | wrong picture (white where grey): G3 |
+| 1 | build use-vbo=true | 49.94 | fa93/4579 | differs (am62p 332b/0b66); tally mismatch | pending KVM | possibly (vertex) | wrong picture (white where grey): G3 |
+| 2 | texture nearest | 50.003 | 1863/d905 | differs (am62p c49b/9692); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4 |
+| 3 | texture linear | 49.926 | 5b21/9c43 | differs (am62p 2dc4/3a6b); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4 |
+| 4 | texture mipmap | 49.99 | 47e7/f4ce | differs (am62p 5317/8916); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4 |
+| 5 | shading gouraud | 49.935 | 259c/83ba | differs (am62p f974/26c6); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4 |
+| 6 | shading blinn-phong-inf | 49.979 | bdc3/3907 | differs (am62p c901/4c7c); tally mismatch | pending KVM | possibly (vertex) | wrong picture (white): G3 |
+| 7 | shading phong | 49.961 | 79ad/ec6a | differs (am62p bae2/0226); tally mismatch | pending KVM | possibly (vertex) (sensitive) | wrong picture (centre white): G2 |
+| 8 | shading cel | 49.97 | e16b/f560 | differs (am62p 0f93/0c5a); tally mismatch | pending KVM | **likely** | wrong picture: G1 |
+| 9 | bump high-poly | 50.013 | eda8/1ae2 | differs (am62p fd79/3aa8); tally mismatch | pending KVM | possibly (vertex) | wrong picture (mild): G3 |
+| 10 | bump normals | 49.978 | 75d8/63ab | differs (am62p e006/48e9); tally mismatch | pending KVM | **likely** | wrong picture (mild): G1 |
+| 11 | bump height | 49.962 | 4058/dc7e | differs (am62p 4015/7013); tally mismatch | pending KVM | possibly (vertex) | wrong picture (mild): G3 |
+| 12 | effect2d 3x3 edge | 49.99 | 5b4f/c72f | differs (am62p 2116/e900); tally mismatch | pending KVM | **likely** | wrong picture (blue where black): G4, no lane-z cause |
+| 13 | effect2d 5x5 blur | 50.126 | 193d/11bc | differs (am62p e4c5/2953); tally mismatch | pending KVM | not | wrong picture (mild): G4, cause open |
+| 14 | pulsar | 49.934 | a2a2/9562 | differs (am62p a68f/a371); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4 |
+| 15 | desktop blur | 50.027 | 064e/9f3d | differs (am62p fb6f/fcda); tally mismatch | pending KVM | not | wrong picture: G4 |
+| 16 | desktop shadow | 50.012 | 8f97/d94c | differs (am62p 1631/707b); tally mismatch | pending KVM | not | wrong picture: G4 |
+| 17 | buffer map, not interleaved | 66.636 | 7318/fcf1 | differs (am62p 7469/10fd); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4; slow: P1 |
+| 18 | buffer subdata | 50.169 | fc24/760d | differs (am62p 9500/3f66); tally mismatch | pending KVM | possibly (vertex) | wrong picture (mild): G4 |
+| 19 | buffer map, interleaved | 50.178 | e947/318b | differs (am62p d8e7/309d); tally mismatch | pending KVM | possibly (vertex) | wrong picture: G4; P1 |
+| 20 | ideas | 50.052 | 9a49/5b99 | differs (am62p f953/e1db); tally mismatch | pending KVM | **likely** | wrong picture: G1 |
+| 21 | jellyfish | 49.964 | 2589/f1d1 | differs (am62p d3c2/0736); tally mismatch | pending KVM | possibly (vertex) (sensitive) | wrong picture (body missing): G2 |
+| 22 | terrain | 205.638 | f313/8f68 | differs (am62p 698d/e01a); tally mismatch | pending KVM | **likely** | wrong picture: G1; slow: P2 |
+| 23 | shadow | 50.011 | d388/d0d6 | differs (am62p 3229/d11e); tally mismatch | pending KVM | possibly (vertex) (sensitive) | wrong picture: G2 |
+| 24 | refract | 62.647 | 2262/058c | differs (am62p 3049/f02e); tally mismatch | pending KVM | **likely** | wrong picture: G1; slow: P3 |
+| 25 | conditionals fs0 vs0 | 50.009 | ecf2/4f1e | differs (am62p f14c/c00b); tally mismatch | pending KVM | probe (vertex only) | wrong picture (dark): G5 |
+| 26 | conditionals fs5 vs0 | 49.969 | 193c/6d73 | differs (am62p bd97/988c); tally mismatch | pending KVM | **likely** | wrong picture: G1, G5 |
+| 27 | conditionals fs0 vs5 | 49.968 | 24dc/afb5 | differs (am62p e701/fbdc); tally mismatch | pending KVM | possibly (vertex) | wrong picture (dark): G5 |
+| 28 | function low | 49.97 | f896/734a | differs (am62p e9e8/3106); tally mismatch | pending KVM | possibly (vertex) | wrong picture (dark): G5 |
+| 29 | function medium | 49.957 | 14c3/29db | differs (am62p 27bd/e8a4); tally mismatch | pending KVM | **likely** | wrong picture: G1, G5 |
+| 30 | loop fragment-loop=false | 49.956 | 3c13/6c53 | differs (am62p 787d/55db); tally mismatch | pending KVM | probe (vertex only) | wrong picture (dark): G5 |
+| 31 | loop fragment-uniform=false | 49.949 | 2e3f/aad4 | differs (am62p 4fd2/474b); tally mismatch | pending KVM | probe (vertex only) | wrong picture (dark): G5 |
+| 32 | loop fragment-uniform=true | 49.945 | 2876/a5ff | differs (am62p c714/cc81); tally mismatch | pending KVM | probe (vertex only) | wrong picture (dark): G5 |
 
-In sum: all 33 scenes ran; one matches the interim reference and 32 mismatch;
-none failed, was refused, raised a GL error or ran out of GPU memory. The 33
-picture lines the run printed (`--gm-picture-lines <console> stm32mp257f-dk`)
-are in the record; they go into `tools/cts/glmark2-pictures.txt` only after
-the eye check.
+All 33 rows fail the tally against am62p; none is black. Scene 18 (buffer
+subdata) matched in the first run and now differs only by its mean (off 10).
+After the lane-z gate, cel (8), bump normals (10), refract (24) and
+conditionals fs5 (26) moved towards the reference; 3x3 edge (12) and 5x5 blur
+(13) did not change, so the gate is not their cause. Terrain (22) got slower
+(148 to 205 ms) and refract (24) faster (181 to 63 ms) than in the first run.
+The 33 picture lines are in the slice; they go into
+`tools/cts/glmark2-pictures.txt` only after the eye check.
 
 ### 6.3 The display ceiling and the slow scenes
 
@@ -350,9 +372,10 @@ profile, but it does not fix the DK's failures.
 
 What this means for this note:
 
-- This run's image (77956ef0d) predates the gate, but since the gate does not
-  change the symptom, a rerun on a gate image alone would not separate the
-  scenes. A rerun waits for the per-boot cause.
+- The first run's image (77956ef0d) predates the gate; the slice run
+  (03b1d7ae) has it. The slice's pictures moved for cel, bump normals,
+  refract and conditionals fs5 and did not move for 3x3 edge and 5x5 blur, so
+  the gate is a partial help at most. A rerun waits for the per-boot cause.
 - The *lane z* column classifies each scene by its exposure to the
   f20-literal construct, read from main's listings of the glmark2 shaders
   compiled with `vivante-st` before the gate. It is an exposure table, not a
@@ -403,14 +426,14 @@ The non-passing rows are wrong pictures by the interim reference, grouped
 here; none is confirmed by eye yet.
 
 - **G1. Wrong picture where a fragment shader has a lane-z f20 literal on its
-  colour path** (8, 10, 12, 20, 22, 24, 26, 29). The lane-z fault of plan
+  colour path** (8, 10, 20, 22, 24, 26, 29; scene 12 is listed with the
+  exposed scenes of 6.4 but the gate did not move it, so it is G4). The lane-z fault of plan
   #426 first suspected; the cause is refuted (6.4) and the per-boot cause is
   under study. Rerun when it is found.
-- **G2. Wrong picture where only the vertex stage is exposed** (7, 21, 23,
-  25, 27, 28, 30, 31, 32): the grid scenes darker than am62p, scene 27
-  black at a probe where a light value is expected, phong's centre white,
-  jellyfish's body apparently missing (the centre shows the background blue
-  while the corners match am62p), shadow's ground with a blue cast.
+- **G2. Wrong picture where only the vertex stage is exposed, and the
+  picture is not uniformly dark** (7, 21, 23): phong's centre white,
+  jellyfish's body apparently missing (probe tr 070200 where am62p has the
+  background blue), shadow's ground off (probe br).
   Suspected: the per-boot lane-z fault in the vertex stage, which dEQP shows
   less often than in the fragment stage.
 - **G3. Lit surfaces saturate to white with no lane-z literal on their
@@ -422,11 +445,18 @@ here; none is confirmed by eye yet.
   `normalize`, or it is another fault of the ST part. The first session's
   background matched am62p exactly, so a readback-format or display cause is
   unlikely.
+- **G5. The grid scenes are uniformly darker** (25-32, which include 26 and
+  29 of G1): mean 32 to 34 where am62p has 54 to 55 in all eight, with lit
+  probes tr, bl and br present (for example conditionals fs0 vs0: tr and bl
+  000000 where am62p has fdfdfd). A shared cause, most likely missing lit
+  coverage of the grid; in the first run's G2 as a vertex-stage suspect. Not
+  confirmed by eye.
 - **G4. Differences with no lane-z colour path, judged only against another
-  board** (2, 3, 4, 5, 13, 14, 15, 16, 17, 19): the texture scenes' dark
+  board** (2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19): the texture scenes' dark
   corner where dark grey is expected, gouraud's lower corners, blur's mean
   blue, pulsar's probes, desktop's window colours, buffer map's centre. Scenes 13, 15 and 16 have no
-  lane-z literal at all. Some may be differences between the DK and the
+  lane-z literal at all, and 12 and 13 did not change with the gate (13's
+  cause is open here). Some may be differences between the DK and the
   am62p (readback, aliasing, animation phase) rather than faults; the eye
   check and a DK reference column decide.
 - **P1. The display ceiling is three periods, not two** (all scenes; buffer
@@ -442,8 +472,8 @@ here; none is confirmed by eye yet.
   profile has the ST part's own name. Not a picture fault, but the record
   names the wrong GPU.
 
-What is left: the eye check of all 33 pictures (board-eye33 and the
-writeup-eye item fill the by-eye column), a DK column in
+What is left: the eye check of all 33 pictures (the by-eye column is pending
+KVM), a DK column in
 `tools/cts/glmark2-pictures.txt` from the looked-at lines, the per-boot
 lane-z cause (`mp2_bootstate`, under study), and a rerun of the exposed
 scenes (G1, G2 and G3) once that cause is fixed.
