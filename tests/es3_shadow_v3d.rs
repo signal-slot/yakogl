@@ -72,18 +72,26 @@ fn compile(stage: u32, src: &str) -> Result<ShcShader, String> {
 /// glCompileShader on both stages, then glLinkProgram.
 fn build(vs: &str, fs: &str) -> Result<(), String> {
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::shaderc::online::backend::forget_compiled();
+    /* Not forget_compiled(): it resets the one shader store of the process,
+     * and the GL rig's context keeps compiled shaders in it. Each build
+     * gives back what it compiled. */
+    use yakogl::shaderc::online::backend::release;
     let vso = compile(SHC_STAGE_VERTEX, vs).map_err(|m| format!("vertex: {m}"))?;
-    let mut fso = compile(SHC_STAGE_FRAGMENT, fs).map_err(|m| format!("fragment: {m}"))?;
+    let mut fso = match compile(SHC_STAGE_FRAGMENT, fs) {
+        Ok(f) => f,
+        Err(m) => {
+            release(&vso);
+            return Err(format!("fragment: {m}"));
+        }
+    };
     let link = SHC_ONLINE.link.expect("the online back end links");
     let mut log = [0 as c_char; 1024];
     // SAFETY: two distinct compiled shaders and a log of the size announced.
     let rc = unsafe { link(&vso, &mut fso, log.as_mut_ptr(), log.len()) };
-    if rc == 0 {
-        Ok(())
-    } else {
-        Err(format!("link: {}", text_of(&log)))
-    }
+    let res = if rc == 0 { Ok(()) } else { Err(format!("link: {}", text_of(&log))) };
+    release(&vso);
+    release(&fso);
+    res
 }
 
 /// The shadow forms of GLSL ES 3.00 8.8: (sampler, expression of `t`, `p`
@@ -911,14 +919,15 @@ mod gl_records {
 
     /* ---- the context ---- */
 
-    static LOCK: Mutex<()> = Mutex::new(());
     static ONCE: Once = Once::new();
 
     /// The one context and back end of the module; the tests take turns and
-    /// each starts with nothing recorded and nothing pending. The lock also
-    /// serialises the interpreter's own compiles with the GL core's.
+    /// each starts with nothing recorded and nothing pending. It takes the
+    /// file's `COMPILING` lock: the compile's look-up key and the shader
+    /// store are one per process, so the interpreter's own compiles and the
+    /// GL core's must never overlap.
     fn rig() -> MutexGuard<'static, ()> {
-        let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let g = super::COMPILING.lock().unwrap_or_else(|e| e.into_inner());
         ONCE.call_once(|| {
             // SAFETY: statics; the lock serialises every GL call of the module.
             unsafe {
