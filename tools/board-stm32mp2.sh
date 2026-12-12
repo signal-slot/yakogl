@@ -161,7 +161,7 @@
 # partition's PARTLABEL, read from that disk alone, is the one expected
 # (u-boot-env, bootfs); and it is none of fsbla1, fsbla2, metadata1,
 # metadata2, fip-a, fip-b, vendorfs, rootfs or userfs. The eMMC is known by
-# its type, never by its number: in dk-linux-baseline the microSD was mmcblk0
+# its type (device/type, SD or MMC), never by a fixed name or number: in dk-linux-baseline the microSD was mmcblk0
 # (type SD, /boot = mmcblk0p8, u-boot-env = mmcblk0p7, 512 KiB) and the eMMC
 # mmcblk1 (type MMC, not booted, the same labels: its u-boot-env is mmcblk1p5,
 # 1 MiB), but those numbers are one boot's, not the board's (P10 gap G7,
@@ -1467,7 +1467,7 @@ needs_person() {
     [ "$V_RC" = 5 ] || return 0
     bound=$(mget wait_bound "$dir")
     bound=${bound:+$bound s}
-    echo "$TAG: NEEDS A PERSON: the board did not answer ssh from a new boot within ${bound:-the wait} after the reboot (the image $(mget name "$dir"), its staged copy left on the card). This runner has no reset of its own and never retries: do not run it again. The next step is a person's: power-cycle the board through the farm's reset resource (resource:stm32mp257f-dk-reset), wait for ST's Linux to answer ssh, then 'tools/board-stm32mp2.sh status' and 'disarm'. Release the board, report it, and let no other item take it until its owner says it is back."
+    echo "$TAG: NEEDS A PERSON: the board did not answer ssh from a new boot within ${bound:-the wait} after the reboot (the image $(mget name "$dir"), its staged copy left on the card). This runner has no reset of its own and never retries: do not run it again. The next step is a person's: power-cycle the board through the farm's reset resource (resource:stm32mp257f-dk-reset), wait for ST's Linux to answer ssh, then run 'tools/board-stm32mp2.sh disarm' and 'tools/board-stm32mp2.sh status', and read BL2's 'Reset reason:' on the console (a supply reset or the watchdog). Power-cycle once only, and do not retry the step in the same session. Release the board, report it, and let no other item take it until its owner says it is back."
 }
 write_index() {
     local dir=$1 f

@@ -840,7 +840,7 @@ check "the board did not come back: rc 5, not_back, back_after absent, even with
     eval '[ "$rc" = 5 ] && grep -q " rc=5 verdict=not_back boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=absent$" <<<"$out"'
 check "P10 G6: after not_back the NEEDS A PERSON line names the reset step (power-cycle through the farm's reset resource), says not to run again, then status and disarm" \
     eval 'l=$(grep "NEEDS A PERSON" <<<"$out"); [ "$(grep -c . <<<"$l")" = 1 ] && grep -q "power-cycle the board through the farm.s reset resource (resource:stm32mp257f-dk-reset)" <<<"$l" &&
-          grep -q "never retries: do not run it again" <<<"$l" && grep -q "then .tools/board-stm32mp2.sh status. and .disarm." <<<"$l" && ! grep -q "Nothing resets it from outside" <<<"$l"'
+          grep -q "never retries: do not run it again" <<<"$l" && grep -q "disarm" <<<"$l" && grep -q "status" <<<"$l" && grep -q "Reset reason:" <<<"$l" && grep -q "not retry the step in the same session" <<<"$l" && ! grep -q "Nothing resets it from outside" <<<"$l"'
 d="$S/runs/20261108-1209-trial-0123abcd"
 mkrun "$d" name=trial blind=1 back=1 t_reboot=1000 t_back=1060
 out=$("$B" tally "$d" 2>&1)
