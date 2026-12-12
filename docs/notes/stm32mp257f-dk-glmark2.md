@@ -3,13 +3,14 @@
 # STM32MP257F-DK: glmark2-es2 on the HDMI panel (layout, build and run length)
 
 The STM32MP257F-DK's glmark2-es2 at 800x600 on HDMI: the memory map above
-0xa0000000, the image and its build, the run length, and the first board run
-(all 33 scenes, from origin/main 77956ef0d): the per-scene verdict table
-against the interim am62p reference, lane-z exposure marks, the display
-ceiling and the findings by cause; the by-eye column is pending. No score,
-frame time or count of a run is written here: the run's numbers live in its
-record, `20261204-0808-glmark2-all33-77956ef0` (section 6.1), and in the
-slice directory under `tools/cts/log/` once one is added.
+0xa0000000, the image and its build, the run length, and the first board runs
+(all 33 scenes, from origin/main 77956ef0d, and again from the image of the
+slice 03b1d7ae): the per-scene verdict table against the interim am62p
+reference, lane-z exposure marks, the display ceiling and the findings by
+cause; the by-eye column is pending. No score, frame time or count of a run
+is written here: the run's numbers live in its record, the slice directory
+`tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` (and, for the first run,
+`20261204-0808-glmark2-all33-77956ef0`, section 6.1).
 
 Status: **the first board runs are in section 6.** All 33 default scenes ran
 at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
@@ -152,6 +153,10 @@ Pairing with the runner (`tools/board-stm32mp2.sh`):
   the total wait is then 960 + 180 = 1140 s. A normal run ends on its own well
   before that; the 960 s only matters when the image hangs or never prints its
   end, so the wait is not cut short by the layer's reset.
+  `WDOG_BOUND` (default 120 s) replaces both bounds when the run is started
+  with `--expect-watchdog` (an image that is meant to end by the layer's
+  watchdog reset): the wait is then `WDOG_BOUND` seconds from the reboot
+  command. A glmark2 run ends on its own and does not use it.
   The runner's defaults stay as they are: a session passes its own bound.
   The runner is item runner-glmark2's.
 - A one-scene run (`-b build`) ends at the end of that scene; the lifetime is
@@ -226,6 +231,12 @@ restored the U-Boot environment and the board came back in ST's Linux.
   `records/stm32mp257f-dk/`). All 33 scenes ran, none failed, none was
   unsupported; no GPU reset, no GL error recorded or raised, no draw on an
   incomplete texture, no refused draw; `glmark2: PASS`.
+- **The run of the slice.** Image from origin/main-reachable commit
+  `03b1d7ae2ef9e600478fd2cacdb45503653389e2` (it includes the lane-z gate
+  `4bba247ee` and the knob's mode 3). The record is the slice
+  `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/`; the per-scene table of 6.2
+  is read from it. Same result in kind as the first run: no failed scene and
+  no GL error (its summary line is in the slice's `console.txt`).
 - **The first session.** Image from origin/main
   `e7d92d56c33bec777cc64cbed74ce2026c759e9a`, record
   `20261204-0735-glmark2-first-e7d92d56`: `-b build` alone and then five
@@ -239,67 +250,82 @@ of the runs are in the records named above (`scenes.tsv`, `console.txt`,
 on the machine this section was written on; the verdicts below are taken from
 the sessions' reports and nothing was re-judged here.
 
-**No screenshots.** The KVM's tool server did not connect in either session,
-so no scene was looked at. The by-eye column says `pending board-eye33` in
-every row; until it is filled, every picture verdict below rests on the
-probe values alone.
+**No screenshots.** The KVM's tool server did not connect in the first two
+sessions, and the slice run was offered no screenshot tools either, so no
+scene was looked at. The by-eye column says `pending KVM` in every row; until
+it is filled, every picture verdict rests on the probe values alone.
 
 ### 6.2 Per-scene table
+
+Run: the slice `tools/cts/log/2026-12-11-mp2-glmark2-03b1d7ae/` is the
+record (image commit `03b1d7ae2ef9e600478fd2cacdb45503653389e2`, reachable
+from origin/main `75ef55721428`; it contains the lane-z gate `4bba247ee` and
+the lane-z knob's mode 3). The run's own score is its `glmark2 Score` line in
+the slice's `console.txt`; the frame time of each scene is its row in the
+slice's `cases.tsv`; the crc of each picture is its `glmark2-picture:` line in
+`console.txt`. None of these values is copied here.
 
 Default benchmark order, numbered from 0 as in `tools/cts/glmark2-pictures.txt`.
 *Tally* is `tools/cts/common-tally.py --gm-pictures <console> am62p`:
 **the am62p column is an interim reference** (the DK has no column of its
 own; a DK picture line goes into `glmark2-pictures.txt` only after it was
 looked at). A cell passes when every probe and the mean are within 8 levels
-of the reference, the size is the same and the picture is not black; crc16
-differences are not judged, since the boards' readbacks differ. The
-probe values that decide each mismatch are in the record. *Lane z* is the
-exposure to the f20 lane-z literal fault (6.4). *Cause* names the group of
-6.7 (and, for slow scenes, the performance finding of 6.3). No scene
-logged a GL error, a refused draw, a GPU fault or an out-of-memory line, so
-every non-passing row is a picture mismatch.
+of the reference, the size is the same and the picture is not black. The crc16
+values of two boards' readbacks are never equal, so the crc does not decide;
+the tally decides, and the probe values behind each mismatch are the tally's
+output on the slice's `console.txt` (the symptom in the *cause* column is
+read from it, in words). *By eye*: the session had no KVM screenshot
+tools, so every row is **pending KVM**. *Lane z* is the exposure to the f20
+lane-z literal construct (6.4), read from the listings made before the gate;
+it marks suspects, not causes. *Cause and draft* names the failure kind and
+the group of 6.7, each of which has an issue draft in the report of the item
+that wrote this table. No scene failed, was refused, raised a GL error or ran
+out of GPU memory, so every non-passing row is a wrong picture.
 
-| # | scene | tally vs am62p (interim) | by eye | lane z | cause |
+| # | scene | tally vs am62p (interim) | by eye | lane z | cause (symptom) and draft |
 | --- | --- | --- | --- | --- | --- |
-| 0 | build use-vbo=false | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 1 | build use-vbo=true | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 2 | texture nearest | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 3 | texture linear | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 4 | texture mipmap | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 5 | shading gouraud | mismatch | pending board-eye33 | possibly (vertex) | G4 |
-| 6 | shading blinn-phong-inf | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 7 | shading phong | mismatch | pending board-eye33 | possibly (vertex, lighting) | G2 |
-| 8 | shading cel | mismatch | pending board-eye33 | **likely** | G1 |
-| 9 | bump high-poly | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 10 | bump normals | mismatch | pending board-eye33 | **likely** | G1 |
-| 11 | bump height | mismatch | pending board-eye33 | possibly (vertex) | G3 |
-| 12 | effect2d 3x3 edge | mismatch | pending board-eye33 | **likely** | G1 |
-| 13 | effect2d 5x5 blur | mismatch | pending board-eye33 | not | G4 (blue-only fault; candidates ranked) |
-| 14 | pulsar | mismatch | pending board-eye33 | possibly (vertex) | G4 (phase, probable) |
-| 15 | desktop blur | mismatch | pending board-eye33 | not | G4 (phase; tr weak reference) |
-| 16 | desktop shadow | mismatch | pending board-eye33 | not | G4 (phase) |
-| 17 | buffer map, not interleaved | mismatch | pending board-eye33 | possibly (vertex) | G4 (phase, probable); P1 |
-| 18 | buffer subdata | match | pending board-eye33 | possibly (vertex) | (passes the tally) |
-| 19 | buffer map, interleaved | mismatch | pending board-eye33 | possibly (vertex) | G4 (phase; weak reference); P1 |
-| 20 | ideas | mismatch | pending board-eye33 | **likely** | G1 |
-| 21 | jellyfish | mismatch | pending board-eye33 | possibly (vertex, sensitive) | G2 |
-| 22 | terrain | mismatch | pending board-eye33 | **likely** | G1; P2 |
-| 23 | shadow | mismatch | pending board-eye33 | possibly (vertex, sensitive) | G2 list, but blue-only with no literal path: G4 candidates |
-| 24 | refract | mismatch | pending board-eye33 | **likely** | G1; P3 |
-| 25 | conditionals fs0 vs0 | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 26 | conditionals fs5 vs0 | mismatch | pending board-eye33 | **likely** | G1 (plus the vertex loss of 25) |
-| 27 | conditionals fs0 vs5 | mismatch | pending board-eye33 | possibly (vertex) | G2 |
-| 28 | function low | mismatch | pending board-eye33 | possibly (vertex) | G2 |
-| 29 | function medium | mismatch | pending board-eye33 | **likely** | G1 |
-| 30 | loop fragment-loop=false | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 31 | loop fragment-uniform=false | mismatch | pending board-eye33 | probe (vertex only) | G2 |
-| 32 | loop fragment-uniform=true | mismatch | pending board-eye33 | probe (vertex only) | G2 |
+| 0 | build use-vbo=false | mismatch | pending KVM | possibly (vertex) | wrong picture (centre white where grey): G3 |
+| 1 | build use-vbo=true | mismatch | pending KVM | possibly (vertex) | wrong picture (centre white where grey): G3 |
+| 2 | texture nearest | mismatch | pending KVM | possibly (vertex) | wrong picture (brighter centre and lower left, top left black): G4 |
+| 3 | texture linear | mismatch | pending KVM | possibly (vertex) | wrong picture (brighter centre and lower left, top left black): G4 |
+| 4 | texture mipmap | mismatch | pending KVM | possibly (vertex) | wrong picture (brighter mean, top left light blue): G4 |
+| 5 | shading gouraud | mismatch | pending KVM | possibly (vertex) | wrong picture (lower corners too blue): G4 |
+| 6 | shading blinn-phong-inf | mismatch | pending KVM | possibly (vertex) | wrong picture (centre and lower left brighter, saturated blue): G3 |
+| 7 | shading phong | mismatch | pending KVM | possibly (vertex), sensitive | wrong picture (centre and lower left white where blue): G2 |
+| 8 | shading cel | mismatch | pending KVM | **likely** | wrong picture (mean off in red and blue only): G1 |
+| 9 | bump high-poly | mismatch | pending KVM | possibly (vertex) | wrong picture (mean a little brighter): G3 |
+| 10 | bump normals | mismatch | pending KVM | **likely** | wrong picture (mean a little brighter): G1 |
+| 11 | bump height | mismatch | pending KVM | possibly (vertex) | wrong picture (mean a little brighter): G3 |
+| 12 | effect2d 3x3 edge | mismatch | pending KVM | **likely** | wrong picture (centre blue where black; the gate did not move it): G4, no lane-z cause |
+| 13 | effect2d 5x5 blur | mismatch | pending KVM | not | wrong picture (mean off in blue only): G4, cause open |
+| 14 | pulsar | mismatch | pending KVM | possibly (vertex) | wrong picture (darker probes and mean): G4 |
+| 15 | desktop blur | mismatch | pending KVM | not | wrong picture (two window probes grey where white): G4 |
+| 16 | desktop shadow | mismatch | pending KVM | not | wrong picture (shadow probe yellow where grey; window probe grey where white): G4 |
+| 17 | buffer map, not interleaved | mismatch | pending KVM | possibly (vertex) | wrong picture (centre and mean darker; slow: P1): G4 |
+| 18 | buffer subdata | mismatch | pending KVM | possibly (vertex) | wrong picture (mean a little darker only): G4 |
+| 19 | buffer map, interleaved | mismatch | pending KVM | possibly (vertex) | wrong picture (centre and mean darker; slow: P1): G4 |
+| 20 | ideas | mismatch | pending KVM | **likely** | wrong picture (centre near black): G1 |
+| 21 | jellyfish | mismatch | pending KVM | possibly (vertex), sensitive | wrong picture (top-right probe dark where background blue; centre close to the reference): G2 |
+| 22 | terrain | mismatch | pending KVM | **likely** | wrong picture (every probe and the mean off; slow: P2): G1 |
+| 23 | shadow | mismatch | pending KVM | possibly (vertex), sensitive | wrong picture (centre darker, lower right with a blue cast): G2 |
+| 24 | refract | mismatch | pending KVM | **likely** | wrong picture (centre and mean brighter; slow: P3): G1 |
+| 25 | conditionals fs0 vs0 | mismatch | pending KVM | probe (vertex only) | wrong picture (two probes black where white, mean dark): G5 |
+| 26 | conditionals fs5 vs0 | mismatch | pending KVM | **likely** | wrong picture (one probe (top right) a little brighter, nothing else): G1 |
+| 27 | conditionals fs0 vs5 | mismatch | pending KVM | possibly (vertex) | wrong picture (one probe black where white, mean dark): G5 |
+| 28 | function low | mismatch | pending KVM | possibly (vertex) | wrong picture (mean dark only): G5 |
+| 29 | function medium | mismatch | pending KVM | **likely** | wrong picture (three probes off, mean dark): G1, G5 |
+| 30 | loop fragment-loop=false | mismatch | pending KVM | probe (vertex only) | wrong picture (mean dark only): G5 |
+| 31 | loop fragment-uniform=false | mismatch | pending KVM | probe (vertex only) | wrong picture (mean dark only): G5 |
+| 32 | loop fragment-uniform=true | mismatch | pending KVM | probe (vertex only) | wrong picture (mean dark only): G5 |
 
-In sum: all 33 scenes ran; one matches the interim reference and 32 mismatch;
-none failed, was refused, raised a GL error or ran out of GPU memory. The 33
-picture lines the run printed (`--gm-picture-lines <console> stm32mp257f-dk`)
-are in the record; they go into `tools/cts/glmark2-pictures.txt` only after
-the eye check.
+No row passes the tally against am62p and none is black. Scene 18 (buffer
+subdata) passed it in the first run and now differs only by its mean.
+After the lane-z gate, cel (8), bump normals (10), refract (24) and
+conditionals fs5 (26) moved towards the reference; 3x3 edge (12) and 5x5 blur
+(13) did not change, so the gate is not their cause. Terrain (22) got slower
+and refract (24) faster than in the first run.
+The 33 picture lines are in the slice; they go into
+`tools/cts/glmark2-pictures.txt` only after the eye check.
 
 ### 6.3 The display ceiling and the slow scenes
 
@@ -350,9 +376,10 @@ profile, but it does not fix the DK's failures.
 
 What this means for this note:
 
-- This run's image (77956ef0d) predates the gate, but since the gate does not
-  change the symptom, a rerun on a gate image alone would not separate the
-  scenes. A rerun waits for the per-boot cause.
+- The first run's image (77956ef0d) predates the gate; the slice run
+  (03b1d7ae) has it. The slice's pictures moved for cel, bump normals,
+  refract and conditionals fs5 and did not move for 3x3 edge and 5x5 blur, so
+  the gate is a partial help at most. A rerun waits for the per-boot cause.
 - The *lane z* column classifies each scene by its exposure to the
   f20-literal construct, read from main's listings of the glmark2 shaders
   compiled with `vivante-st` before the gate. It is an exposure table, not a
@@ -410,73 +437,61 @@ compiler and default profile, draws the am62p picture on every G1-G3 scene,
 so the difference is the ST profile or the ST part.
 
 - **G1. Wrong picture where a fragment shader has a lane-z f20 literal on its
-  colour path** (8, 10, 12, 20, 22, 24, 26, 29). The f20-literal cause is
-  refuted (6.4); the per-boot lane-z fault (`mp2_bootstate`, under study)
-  is the leading cause. Evidence: the exposure table finds a literal on
-  every one of these colour paths, and 12 (blue centre) and 8 (blue clamped
-  to full) show the predicted symptom; but literal placement does not change
-  the symptom on the board, so the literal is where the fault shows, not
-  what causes it. Scene 26 also carries 25's vertex-stage loss (below). A
-  rerun waits for the per-boot cause.
-- **G2. Wrong picture where only the vertex stage is exposed** (21, 25, 27,
-  28, 30, 31, 32; 7 moved to G3, 23 below). Cause (suspected): the per-boot
-  fault in the vertex stage. In each vertex shader `gl_Position = M *
-  vec4(p, 1.0)` compiles to `mul tN, u3.xyzw, 1.0:f20`. A wrong lane z
-  there moves clip z; for the grid, an excess like the one gl_test shows
-  (1.3125 to 1.875 times) takes z_ndc past the far plane, so a regular half
-  of the vertices is clipped, which predicts a grid about 24 % darker. The
-  board reads 24-27 % darker. Jellyfish draws with depth test off, so
-  clipping alone removes the body; scene 27's black probe where a light
-  value is expected fits the same clip. Scene 32 loses more on the
-  fragment side, which points at lane-z integer immediates (a candidate for
-  plan #426's knob mode 3). The test: once the per-boot cause is fixed,
-  the grid means go back to the reference, jellyfish shows its body and
-  27's probe is no longer black.
-- **G3. Lit surfaces saturate to white with code byte-identical to the
-  i.MX8MP's** (0, 1, 6, 7, 9, 11): build's centre white against grey,
-  blinn-phong-inf's bottom-right white against blue, bump height white
-  against grey, phong's centre white against dark blue. Gouraud (5) is the
-  control case: no saturation, so the lit-colour path is hit, not blending
-  or readback. Candidates, in the order the evidence favours: (1) the
-  per-boot lane-z fault reaching the lighting through `rcp`/`rsq`-type
-  instructions in `normalize` or the `pow(max(x, 0.0), 100.0)` specular
-  (the exposure table finds only `gl_Position.z` on these colour paths, so
-  the known literal rule does not explain them); (2) a hardware-execution
-  difference of the ST part for `pow` with an argument at or below zero,
-  which the code cannot show. The background matched am62p exactly, so
-  readback or display is unlikely. Deciding data: scenes 0, 1, 5, 6, 9 and
-  11 after the per-boot cause is fixed; if they stay white, a `gl_test` case
-  `pow(max(x, 0.0), 100.0)` with x <= 0 on the DK and on the X2 settles
-  candidate 2.
-- **G4. Differences with no lane-z colour path** (2, 3, 4, 5, 13, 14, 15,
-  16, 17, 19, and 23). It splits in two.
-  - *Scenes 13 (blur) and 23 (shadow): a blue-channel fault, cause ranked
-    but not proven.* Neither has a lane-z literal the exposure table
-    counts, and the animation phase does not explain them: in both only
-    blue moves. Scene 12 (blue centre where black is expected) is blue-only
-    too, and it is the scene with the known lane-z literal. Candidates, in
-    the order the evidence favours: (1) the same per-boot fault through a
-    path the exposure table missed (the blur's kernel weights and
-    texel-offset constants, and 23's shadow-map bias); the shared
-    blue-only signature is the evidence; (2) a fault of the ST part in the
-    third colour lane that only shows where a value is summed or compared
-    (blur's accumulation, shadow's depth compare). This ranking comes from
-    the table's own rows: the host study of the blur shader (g4-nolanez)
-    did not reach this note, so the shader code itself has not been read
-    for it. Deciding data: after the per-boot cause is fixed, 13's mean
-    blue back within a level of am62p (candidate 1) or still off
-    (candidate 2); the DK's mean R and G of 13 and a frame dump of 13 to
-    see whether the whole picture or only one channel is shifted.
-  - *The rest: animation phase at capture.* 2, 3, 4, 15, 16 and 19 are
-    board differences; 5, 14 and 17 are probable ones. Evidence: the
-    reference boards' own reruns spread at the animated probes, and the
-    compiled code matches the boards that draw the reference picture. Do
-    not compare a new DK column with am62p at those probes. Reference
-    weakness: scene 19 and scene 15's tr probe are the only rows whose
-    am62p reference is itself weak, so do not count them as DK faults
-    without the DK's absolute values; scene 4's i.MX8MP top-left probe is
-    unexplained and is no reference. 5 and 14 keep a vertex-lane-z
-    alternative for the by-eye check.
+  colour path** (8, 10, 20, 22, 24, 26, 29). The lane-z fault of plan
+  #426 first suspected; the f20-literal cause is refuted (6.4) and the
+  per-boot lane-z fault (`mp2_bootstate`, under study) is the leading cause.
+  The exposure table finds a literal on every one of these colour paths, but
+  literal placement does not change the symptom on the board, so the literal
+  is where the fault shows, not what causes it. Scene 26 differs only at one
+  bright probe, so it is the mildest of the group. A rerun waits for the
+  per-boot cause.
+- **G2. Wrong picture where only the vertex stage is exposed, and the
+  picture is not uniformly dark** (7, 21, 23): phong's centre white,
+  jellyfish's top-right probe dark where the reference has the background
+  blue (the centre is close to the reference, so this shows something dark
+  where background is expected, not a missing body), shadow's ground with a
+  blue cast at one probe. Suspected: the per-boot lane-z fault in the vertex
+  stage, which dEQP shows less often than in the fragment stage. In each
+  vertex shader `gl_Position = M * vec4(p, 1.0)` compiles to `mul tN, u3.xyzw,
+  1.0:f20`, so a wrong lane z moves clip z; jellyfish draws with depth test
+  off, so clipping alone would remove vertices there.
+- **G3. Lit surfaces too bright or saturated with no lane-z literal on their
+  colour path** (0, 1, 6, 9, 11): white at the centre where the reference is
+  grey (build), saturated blue where the reference is darker blue
+  (blinn-phong-inf), a slightly brighter mean (bump height, bump high-poly).
+  The exposure table finds
+  only `gl_Position.z` (and the harmless NormalMatrix column) in these
+  shaders, so the known rule does not explain them. Either the per-boot fault reaches
+  lane z through `rcp`/`rsq`-type instructions in the lighting's
+  `normalize`, or it is another fault of the ST part. The first session's
+  background matched am62p exactly, so a readback-format or display cause is
+  unlikely. Gouraud (5) shows no saturation, so the lit-colour path is hit, not
+  blending or readback. Deciding data: scenes 0, 1, 6, 9 and 11 after the
+  per-boot cause is fixed; if they stay bright, a `gl_test` case
+  `pow(max(x, 0.0), 100.0)` with x <= 0 on the DK and on the X2 tells whether
+  the ST part executes `pow` differently.
+- **G4. Differences with no lane-z colour path, judged only against another
+  board** (2, 3, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19): the texture scenes'
+  top-left corner and brighter mean, gouraud's lower corners, blur's mean
+  blue, pulsar's probes, desktop's window colours, buffer map's centre. Scenes 13, 15 and 16 have no
+  lane-z literal at all, and 12 and 13 did not change with the gate (13's
+  cause is open here). Some may be differences between the DK and the
+  am62p (readback, aliasing, animation phase) rather than faults; the eye
+  check and a DK reference column decide. Reference weakness: scene 19 and
+  scene 15's tr probe are the only rows whose am62p reference is itself weak,
+  so do not count them as DK faults without the DK's absolute values. Scenes
+  13 and 23 (blue-only differences, no literal the exposure table counts)
+  need a frame dump of 13 and the DK's mean R and G to tell a one-channel
+  fault from a shifted picture.
+- **G5. The grid scenes are darker** (25, 27, 28, 29, 30, 31, 32; 29 is also
+  in G1): the mean is far outside the 8-level tolerance, darker in all three
+  channels, and where a lit probe is off it is black where am62p has
+  near-white (conditionals fs0 vs0: top right and lower left). Scene 26 does
+  not belong here (one bright probe only, G1). A shared cause, most likely
+  missing lit coverage of the grid, which fits clip z moved by the vertex-stage
+  fault (a regular half of the vertices clipped predicts a grid about a quarter
+  darker). The test: once the per-boot cause is fixed the grid means go back to
+  the reference. Not confirmed by eye.
 - **P1. The display ceiling is three periods, not two** (all scenes; buffer
   map one period above). Cause: the 800x600 window never takes the in-place
   branch of `board_show` (`board_stm32mp2.c`), so the `memcpy` of the
@@ -508,11 +523,7 @@ so the difference is the ST profile or the ST part.
   from `ACTIVE.renderer`, as the Mali and PowerVR arms already do. Not a
   picture fault, but the record names the wrong GPU.
 
-What is left: the eye check of all 33 pictures (board-eye33 and the
-writeup-eye item fill the by-eye column), a DK column in
+What is left: the eye check of all 33 pictures (the by-eye column is pending
+KVM), a DK column in
 `tools/cts/glmark2-pictures.txt` from the looked-at lines, the per-boot
 lane-z cause (`mp2_bootstate`, under study), and a rerun of the exposed
-scenes (G1, G2 and G3) once that cause is fixed. That run should keep the
-DK's full picture lines, the mean R/G of scene 13 and a frame dump of 13.
-Not proven: the candidate choice for 13 and 23 (G4), the G3 candidates and
-the P3 candidates.
