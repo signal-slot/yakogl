@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-x2-gles3-05769bf2-rows96-96: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rg32f_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgb32f_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgb32i_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgb32ui_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgba32f_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgba32f_3d	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgba32i_2d_array	Fail	-	
+dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgba32ui_2d_array	Fail	-	
