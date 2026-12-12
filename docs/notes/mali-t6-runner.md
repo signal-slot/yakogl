@@ -252,12 +252,16 @@ the ones that print most per case, not the ones that run longest.
 What the image does about it:
 
 - **The pace** (`driver/zephyr/lib/board/nanopc_t6`,
-  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS`, default 5000 bytes/s after a burst of
-  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST`, 512 bytes; 0 turns it off). Every
-  character of printk and of stdout (dEQP's `Test case` lines) goes through a
-  leaky bucket in arch timer cycles before the console driver. It is a busy
-  wait, so it holds in ISRs too. The image prints `t6: console paced: ...`
-  once at boot.
+  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS`, default 5000 bytes/s; 0 turns it
+  off). printk and stdout (dEQP's `Test case` lines) keep to that average.
+  The pace is paid by the line: a line goes out whole at the UART's rate, or
+  `CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST` (512) bytes of a longer one, and
+  the wait comes after it. Never pause between single bytes. The adapter
+  then sends each byte as a packet of its own, and an image that paced byte
+  by byte lost the link within seconds of every jump. The wait is a busy
+  wait on the arch timer, so it also holds in ISRs. It starts right after
+  the console driver (PRE_KERNEL_1), and the image prints `t6: console
+  paced: ...` once at boot.
 - **The case filter** is one short line (`CONFIG_DEQP_CASE_ECHO_SHORT=y` in
   the deqp sample's `boards/nanopc_t6.conf`): `deqp: case filter: <k>
   pattern(s), <n> bytes, fnv1a32 0x<hash>, first '<pattern>'`. The row's line
@@ -301,3 +305,18 @@ rare but does not prevent it: at 5000 bytes/s one 200 kB run stopped after
 and the shorter output make a stall unlikely within a row, and the capture
 still has to reopen a silent link (`t6-uart-rfc2217.py` does, in the
 runner's console session).
+
+### What the board showed (2026-12-12, at a branch commit, no slice)
+
+The six S2 rows of `2026-12-11-t6-gles2-S2-750dec0b` that had no end were run
+with these images, one image with the case slot. None reached its end.
+Every capture lost the link 2 to 7 s after the jump, paced or not: the
+byte-paced image, the line-paced image and the same image with the pace off.
+After each loss the adapter refused new connections for 10 to 60 s, so
+the adapter dropped out rather than overflowed. Within that window the
+line-paced image got more of a row through than the byte-paced one. The
+stall right after the jump is not made by the output's volume, and no image
+change removes it. It needs a look at the adapter (its supply and its
+firmware) and at what the jump does to the UART line. Until then the
+pace and the shorter output only lower the bytes at risk.
+

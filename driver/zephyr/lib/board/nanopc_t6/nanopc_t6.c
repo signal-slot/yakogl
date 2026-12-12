@@ -65,7 +65,10 @@
  *     Zephyr's own GICv3 driver needs: the devicetree's physical addresses
  *     are used as they are. Interrupts stay masked until the first thread
  *     runs (reset.S masks DAIF; only SError is unmasked before z_cstart).
- *   PRE_KERNEL_1 99 (after the early console at 60): map WDT0 and the CRU
+ *   PRE_KERNEL_1 98 (after the early console at 60): with
+ *     CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS, the console's output is paced from
+ *     here on (t6_console_pace, below).
+ *   PRE_KERNEL_1 99: map WDT0 and the CRU
  *     for the feeder; T6:B through the console, the marker and what the
  *     arming found, T6:C once WDT0 is armed; if it refused, say why and
  *     reset the SoC through PSCI at once: an image without its watchdog must
@@ -91,8 +94,6 @@
  *     (CONFIG_YAKOGL_BOARD) t6_watchdog_feed() is board_watchdog_feed(), and
  *     the timer asks the layer's board_wdog_alive() as every board's feeder
  *     does: one "still making progress" for the sample and the OSAL's waits.
- *   POST_KERNEL 1: with CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS, the console's
- *     output is paced (t6_console_pace, below).
  *
  * The marker (t6_marker, printed at boot) is what
  * driver/tools/kexec-zephyr/nanopc-t6.sh requires in an image before it
@@ -108,6 +109,7 @@
 #include <zephyr/sys/libc-hooks.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/kernel/mm.h>
+#include <zephyr/arch/arm64/lib_helpers.h>
 #include <zephyr/linker/section_tags.h>
 
 #include <yakogl_drivers.h>
@@ -434,36 +436,50 @@ SYS_INIT(t6_board_pins, PRE_KERNEL_2, 0);
  * dEQP row prints a hundred kilobytes and more. Every character of printk
  * and of stdout goes through here on its way to the console driver's
  * output (uart_console.c installs one function for both): a leaky bucket in
- * arch timer cycles. s_pace_free is the cycle at which every byte so far
- * has had its time; it never lags `now` by more than the burst, and a byte
- * that finds it ahead of `now` waits for it. A busy wait, not a sleep:
- * printk runs in ISRs (the feeder's lines) and with interrupts locked. A
- * race between an ISR and a thread only moves one byte's slot.
- * Installed at POST_KERNEL, after the system clock's init: the boot lines
- * before it are few and go out at the UART's rate.
+ * arch timer cycles, paid by the line. Each byte adds its time to
+ * s_pace_free, the cycle at which every byte so far has had its time (it
+ * never lags `now` by more than the burst), but a byte is never held back on
+ * its own: a line goes out back to back at the UART's rate, and the wait
+ * for s_pace_free comes after its '\n' (or after BURST bytes of a longer
+ * line). A pause between single bytes would make the adapter send each byte
+ * as a packet of its own: the first version paced byte by byte and lost the
+ * link within seconds of every jump (docs/notes/mali-t6-runner.md). A busy
+ * wait, not a sleep: printk runs in ISRs (the feeder's lines) and with
+ * interrupts locked. A race between an ISR and a thread only moves a slot.
+ * Installed at PRE_KERNEL_1 98, right after the console driver: every line
+ * of the image's but the raw T6:A banner is paced, its boot lines too (an
+ * unpaced burst of a few kilobytes is enough to stall the adapter). The
+ * timer's rate is read from CNTFRQ_EL0, which the system clock's init (at
+ * PRE_KERNEL_2) has not read yet; the counter runs from reset.
  */
 #if CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS > 0
 static printk_hook_fn_t s_console_out;
 static uint64_t s_pace_free;
 static uint64_t s_pace_per_byte;
 static uint64_t s_pace_burst;
+static uint32_t s_pace_run; /* bytes since the last wait */
 
 static int t6_paced_out(int c)
 {
 	uint64_t now = k_cycle_get_64();
+	int rc;
 
 	if (now > s_pace_burst && s_pace_free < now - s_pace_burst) {
 		s_pace_free = now - s_pace_burst;
 	}
 	s_pace_free += s_pace_per_byte;
-	while (k_cycle_get_64() < s_pace_free) {
+	rc = s_console_out(c);
+	if (c == '\n' || ++s_pace_run >= CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST) {
+		s_pace_run = 0;
+		while (k_cycle_get_64() < s_pace_free) {
+		}
 	}
-	return s_console_out(c);
+	return rc;
 }
 
 static int t6_console_pace(void)
 {
-	uint64_t hz = sys_clock_hw_cycles_per_sec();
+	uint64_t hz = read_cntfrq_el0();
 
 	s_console_out = __printk_get_hook();
 	if (s_console_out == NULL || hz == 0) {
@@ -478,11 +494,13 @@ static int t6_console_pace(void)
 #ifdef CONFIG_STDOUT_CONSOLE
 	__stdout_hook_install(t6_paced_out);
 #endif
-	printk("t6: console paced: %u bytes/s after a burst of %u bytes\n",
+	printk("t6: console paced: %u bytes/s, paid after each line (at most %u bytes)\n",
 	       CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BPS, CONFIG_YAKOGL_NANOPC_T6_CONSOLE_BURST);
 	return 0;
 }
-SYS_INIT(t6_console_pace, POST_KERNEL, 1);
+BUILD_ASSERT(!IS_ENABLED(CONFIG_UART_CONSOLE) || CONFIG_CONSOLE_INIT_PRIORITY < 98,
+	     "the pace wraps the console driver's output, so it is installed after it");
+SYS_INIT(t6_console_pace, PRE_KERNEL_1, 98);
 #endif
 
 #ifdef CONFIG_YAKOGL_NANOPC_T6_WDT_PROOF

@@ -107,10 +107,10 @@ config YAKOGL_NANOPC_T6_CONSOLE_BPS
 	  The board's console is read through a serial-over-network adapter
 	  that stalls for good on long output at the UART's full rate
 	  (1500000 baud, about 150000 bytes/s): the rest of the row is lost
-	  (#11686). With a non-zero value every character of printk and of
-	  stdout (dEQP's own lines) waits, after a burst of
-	  YAKOGL_NANOPC_T6_CONSOLE_BURST bytes, until the average stays at
-	  this rate. The wait is a busy wait on the arch timer, so it is
+	  (#11686). With a non-zero value printk and stdout (dEQP's own
+	  lines) keep to this average rate: each line goes out whole at the
+	  UART's rate, and after it the image waits until the average is
+	  back at this rate (YAKOGL_NANOPC_T6_CONSOLE_BURST). The wait is a busy wait on the arch timer, so it is
 	  safe from any context. The default is the measurement of
 	  docs/notes/mali-t6-runner.md ("Console output"): at 5000 bytes/s
 	  100 kB through the adapter mostly came through whole, at 10000
@@ -119,12 +119,14 @@ config YAKOGL_NANOPC_T6_CONSOLE_BPS
 	  not impossible. 0 writes at the UART's rate, as before.
 
 config YAKOGL_NANOPC_T6_CONSOLE_BURST
-	int "Console pace: bytes written at the UART's rate before the pace holds"
+	int "Console pace: bytes written back to back at most"
 	default 512
 	range 1 65536
 	help
-	  The bucket of YAKOGL_NANOPC_T6_CONSOLE_BPS: after a quiet time up
-	  to this many bytes go out at once, so a lone line is not slowed.
+	  The pace of YAKOGL_NANOPC_T6_CONSOLE_BPS is paid by the line: a
+	  line, or this many bytes of a longer one, goes out at the UART's
+	  rate, and the wait comes after it. It is also the bucket: after a
+	  quiet time this many bytes go out with no wait at all.
 
 config YAKOGL_NANOPC_T6_WDT_PROOF
 	bool "Proof: arm WDT0 and never feed it"
