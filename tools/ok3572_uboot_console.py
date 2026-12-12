@@ -19,6 +19,13 @@ no watchdog, so every path that reached the prompt ends in "go" or "reset".
         The console bytes unchanged to RAW, every completed line as
         "<unix time> <line>" to STAMPED, until killed. Exit 4: busy or
         unreachable.
+    ok3572_uboot_console.py follow FILE RAW STAMPED
+        "capture" from a console file instead of the console: FILE's bytes
+        from its size at the start on, as they are appended (the session
+        agent appends the leased console's serial_read replies through
+        tools/console_unescape.py while the farm's serial server holds the
+        bridge's one client; it also types the one-shot's lines through
+        that server). Until killed. Exit 4: FILE cannot be read.
     ok3572_uboot_console.py probe HOST:PORT|DEVICE
         Opens the console once. 0: free. 3: unreachable. 4: "busy".
         5: accepted and closed at once.
@@ -940,6 +947,33 @@ def self_test():
     return 1 if fails else 0
 
 
+def follow(path, raw_path, st_path, log=None):
+    say = log or _stderr
+    try:
+        f = open(path, "rb")
+        f.seek(0, os.SEEK_END)
+    except OSError as e:
+        say("follow: cannot read the console file (%s)" % e.strerror)
+        return 4
+    sink = _Sink(raw_path, st_path)
+    _term_exit()
+    try:
+        while True:
+            d = f.read(65536)
+            if d:
+                sink.feed(d, time.time())
+            else:
+                time.sleep(0.2)
+    except _Term:
+        d = f.read()
+        if d:
+            sink.feed(d, time.time())
+        return 0
+    finally:
+        sink.close()
+        f.close()
+
+
 def _opts(args):
     kw = {}
     rest = []
@@ -975,6 +1009,8 @@ def main(argv):
         return probe(args[0])
     if cmd == "capture" and len(args) == 3:
         return capture(*args)
+    if cmd == "follow" and len(args) == 3:
+        return follow(*args)
     rest, kw = _opts(args)
     if cmd == "lines" and len(rest) == 3:
         try:
