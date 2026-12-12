@@ -99,8 +99,8 @@ hypotheses, ranked:
 (SCMI power/performance/voltage/clock state before the GPU power-on, the
 register window after RCC release, `yd_gc_reset` and `yd_gc_hw_init`, a real
 clock count, and a bare-against-scaled texel pair as a direct level reading).
-Its board session is `bootstate-session`; an in-boot level sweep needs a GPU
-re-init entry (`bootstate-sweep`).
+Its board session is `bootstate-session` (section 5); an in-boot level sweep
+needs a GPU re-init entry (`bootstate-sweep`).
 
 ## 3. A correction to P9 on gl_test case 6
 
@@ -121,84 +121,231 @@ beside it, slices as above) report no new link refusal and no refused draw
 that is not in P9's list. If a slice shows a `refused` line, that is a
 regression of the gate, not of the boot level.
 
-## 5. Remaining failures
+## 5. Per-boot state
 
-Every draft below is one cause. None is a pass/fail table: the numbers are in
-the slices. The sweep comparison with P9 (`tools/cts/mp2-p9-diff.py`) is
-dominated by each boot's level (both sweep-b boot probes were L, so no H
-boot was swept by it); until the level is read per shard, new and fixed
-cannot be attributed to a cause.
+Board session `bootstate-session` (2026-12-12): the DK booted
+`mp2_bootstate` over and over through `tools/board-stm32mp2.sh run` in the
+console-file mode, with verdicts read from the serial console. Records, under
+the gitignored `records/stm32mp257f-dk/` (host-local, not committed, no slice
+in the tree):
 
-### 5.1 Per-boot lane-z excess (blue)
+| record | what it holds |
+| --- | --- |
+| `20261212-0810-bootstate-686abdc8-1` | boot 1: the probe built from origin/main as it stands, aborting at GPU+0x200 |
+| `20261212-0810-bootstate-686abdc8-2` .. `-10` | boots 2-10: the probe with its register window cut to 0x000..0x1fc (one line of `bootstate_mp2.c`, `WINDOW_WORDS (0x800u / 4u)` to `(0x200u / 4u)`, a diagnostic build that was not committed) |
+| `20261212-0810-bootstate-686abdc8-session` | the whole console, the runner's outputs, the one-line patch, the images' hashes, the register diff, and `uartfeed.py`, the console feeder |
 
-**Title:** `DK (GC8000): lane-z results carry a per-boot excess (x1.3125 or x1.875 of blue), independent of literal placement`
+Columns: the boot kind; the reset reason that TF-A prints
+(`NOTICE:  Reset reason: ...`); the level read, which is the SCMI performance
+level of the GPU domain that the probe found and set; the real clock, which is
+the probe's count of the GPU clock; the lane-z level from the scaled texel
+frame (`texel-scaled ... frame`, `half`, `mods`: blue 0xa8 is low, x1.3125,
+and 0xf0 is high, x1.875); alpha; and GPU register 0x00c, the only register in
+0x000..0x1fc that differs between boots (0x078 and 0x07c are counters).
 
-**Body:** On the STM32MP257F-DK, gl_test case 189 checks 2 and 3 read blue
-`0x3f`/`0x54` on some boots and `0x5a`/`0x78` on others (want `0x30`/`0x40`):
-x1.3125 or x1.875. Check 1 passes on every boot; cases 6 and 11 pass only on
-the low boots. The three literal arms (profile, immediate, constant file) of
-the lane-z knob give the same pixels within a boot, so the f20-immediate
-hypothesis of `stm32mp257f-dk-p9.md` is refuted; records
-`20261211-1402-gltest_lanez5-1258e7c7`, `-1409-gltest_lanez_ab-`,
-`-1436-gltest_lanez_ab2-`. The TextureRenderer shader compiles
-byte-identically to the i.MX8MP's, so the compile is not the cause.
-Hypotheses (boot-state study): H1 operating point left by OP-TEE/SCP, H2 real
-clock differs from the level read, H3 GPU state a warm reset keeps, H4
-shader-core SRAM left over. Next: `mp2_bootstate` over at least six boots,
-power-cycled and warm (`bootstate-session`); then an in-boot level sweep
-(`bootstate-sweep`). Do not remove the constant-file gate before the cause is
-known.
+| boot | boot kind | reset reason | level read | real clock (MHz) | lane-z level | alpha | reg 0x00c |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | warm (Linux `reboot`), origin/main image | SYSRST, warm | not reached | not reached | not reached | not reached | not reached |
+| 2 | warm | SYSRST, warm | 800 MHz found and set | 1599.548 | high | not read | 0xdd |
+| 3 | warm | SYSRST, warm | 800 MHz found and set | 1599.541 | low | not read | 0xa5 |
+| 4 | warm | SYSRST, warm | 800 MHz found and set | 1599.604 | low | not read | 0xf5 |
+| 5 | warm, galcore unloaded first | SYSRST, warm | 800 MHz found and set | 1599.846 | high | not read | 0xad |
+| 6 | warm | SYSRST, warm | 800 MHz found and set | 1600.127 | high | not read | 0xad |
+| 7 | warm | SYSRST, warm | 800 MHz found and set | 1599.506 | high | not read | 0xd5 |
+| 8 | warm | SYSRST, warm | 800 MHz found and set | 1600.134 | high | not read | 0xa1 |
+| 9 | warm, galcore unloaded first | SYSRST, warm | 800 MHz found and set | 1600.131 | low | not read | 0xa5 |
+| 10 | warm, galcore unloaded first | SYSRST, warm | 800 MHz found and set | 1600.120 | high | not read | 0xad |
 
-### 5.2 Per-boot alpha excess
+Notes on the table:
+
+- "galcore unloaded first": before the reboot the session stopped
+  `weston-graphical-session` and unloaded `galcore`, so Linux's GPU power
+  domain was off. It stands in for the cold boots the session could not do.
+- No boot was power-cycled or NRST-reset. The reset tool (`stlink-nrst`)
+  runs only on the machine the ST-LINK is plugged into, and the task machine
+  that held the lease could not reach it (6.6).
+- The verdict line of each completed boot has the form `bootstate: verdict
+  level=<high|low> found=800000000 set=800000000 clk=<MHz> vgpu=n/a
+  pd_before=off regs=<hash>`. The firmware names no GPU voltage domain
+  (`vgpu=n/a`), and the GPU domain was off before the probe's power-on on
+  every boot (`pd_before=off`). Every SCMI line and every `gc_power` and
+  `gc diag` line is byte-identical across boots 2-10.
+- Alpha was not read: the probe classifies blue only, and no frame showed a
+  value outside the exact, low and high classes. The alpha excess (6.2) is
+  still unmeasured per boot.
+- The `texel pair` line does not read the level. It reads only the centre
+  pixel (32,32), which lies in the unaffected half, and it was exact on every
+  boot. The level comes from the scaled frame. The bare frame was exact on
+  every boot.
+- Low and high boots fault on the same pixels: one fixed half, chosen by
+  column pair (even pairs mostly exact, odd pairs mostly faulty, the same in
+  every row). Only the size of the error changes.
+- glmark2's `conditionals` reading and terrain frame time were not taken. A
+  runner run is its own boot, so a glmark2 run cannot share a boot with a
+  probe run.
+
+What the readings say about the four hypotheses of section 2:
+
+- **H1 (an operating point left by OP-TEE or the SCP): refuted.** The
+  firmware state is the same on high and low boots: the performance level
+  found and set, the clocks, the power-domain state.
+- **H2 (the real clock differs from the level read): refuted.** The counted
+  clock is the same within a few hundredths of a percent on every boot and
+  does not follow the level.
+- **H3 (GPU state a warm reset keeps): not supported for 0x000..0x1fc.**
+  0x00c is the only register that differs, and it does not separate the
+  levels (0xa5 shows on low boots 3 and 9, 0xad on high boots 5, 6 and 10).
+  It holds the same value at all three read points, so the GPU's soft reset
+  does not clear it. 0x200..0x7fc are unread because of the abort (6.5), and
+  without cold boots a state that survives only a warm reset cannot be told
+  apart (6.6).
+- **H4 (leftover shader-core SRAM): not supported.** The GPU domain was off
+  before every power-on. Unloading galcore before the reboot gave high and
+  low boots alike. The fault sits on fixed pixels and only its gain changes.
+
+The cause the readings point to: each GPU power-on lands in one of two gains,
+x1.3125 or x1.875, which apply to one fixed half of the pixels, most likely
+one of the two shader cores. Nothing that the firmware exposes, and nothing in
+registers 0x000..0x1fc, predicts which gain a boot gets. galcore renders
+correctly on the same chip, so the leading suspect is GPU state set at
+power-on that yakogl's init does not program (per-core or shader-core
+configuration). The deciding test is `bootstate-sweep`: power the GPU down
+and up several times within one boot and read the level each time. If the
+level changes within a boot, the cause is power-on state that yakogl's init
+leaves unprogrammed. If it does not, the cause is set once per boot, before
+yakogl runs.
+
+## 6. Remaining failures
+
+Each draft below is one cause. None is a pass/fail table: the numbers are in
+the slices and records. The sweep comparison with P9
+(`tools/cts/mp2-p9-diff.py`) is dominated by each boot's level (both of
+sweep-b's boot probes were low, so it swept no high boot). Until the level is
+read per shard, new and fixed cases cannot be attributed to a cause.
+Symptoms that section 2 or the studies trace to an existing cause are named
+in that cause's draft and get no draft of their own: `texture.filtering.2d`
+and the other TextureRenderer groups (`tex-filter-study`) are in 6.1.
+
+### 6.1 Per-power-on lane-z gain (blue)
+
+**Title:** `DK (GC8000): lane-z results carry a gain (x1.3125 or x1.875) chosen per GPU power-on on one fixed half of the pixels`
+
+**Body:** On the STM32MP257F-DK, lane-z results (constants and ALU products)
+come back with extra bits in their f20 field (about `| 0x280` at low,
+`| 0x700` at high). gl_test 189 checks 2 and 3 read blue `0x3f`/`0x54` on low
+boots and `0x5a`/`0x78` on high boots, where `0x30`/`0x40` is wanted. Check 1
+passes on every boot. Cases 6 and 11 pass on low boots only. The same cause
+fails every colour `texture.*` case that goes through `u_colorScale.z`
+(`texture.filtering.2d`, `.size`, `.mipmap`, `.format`, `.wrap`) and
+`fbo.render.color.mix_*`. The TextureRenderer shader has no literal and
+compiles byte-identically to the i.MX8MP's
+(`tests/vivante_st_texture_renderer.rs`). A8 passes because its blue is 0,
+and groups that only `texld` pass.
+
+The literal placement is not the cause: the three arms of the lane-z knob give
+the same pixels within a boot (records `20261211-1402-gltest_lanez5-1258e7c7`,
+`20261211-1409-gltest_lanez_ab-`, `20261211-1436-gltest_lanez_ab2-`).
+
+`mp2_bootstate` over warm boots (records
+`records/stm32mp257f-dk/20261212-0810-bootstate-686abdc8-2` .. `-10` and
+`-session`) shows the following:
+- The SCMI state, the performance level (800 MHz found and set), the counted
+  clock and every `gc_power`/`gc diag` line are the same on high and low
+  boots. H1 and H2 are refuted.
+- Register 0x00c, the only one in 0x000..0x1fc that varies, does not follow
+  the level (H3 not supported there).
+- Unloading galcore before the reboot changes nothing (H4 not supported).
+- Low and high boots fault on the same pixels (one half, by column pair).
+  Only the gain differs, which points to one shader core.
+
+Next:
+- `bootstate-sweep`: re-power the GPU inside one boot and read the level
+  each time.
+- Compare yakogl's GPU init with galcore's (shader-core and per-core
+  configuration), with registers from 0x200 read safely (6.5).
+
+Do not remove the constant-file gate before the cause is known. See
+`docs/notes/stm32mp257f-dk-lane-z.md` sections 2 and 5.
+
+### 6.2 Per-boot alpha excess
 
 **Title:** `DK (GC8000): gl_test 47, 141 and 182 read an alpha excess that changes between boots`
 
 **Body:** The state-B alpha of gl_test 47 and 182 and the alpha of 141 come
 back above the wanted value on some boots (record
 `20261211-1402-gltest_lanez5-1258e7c7` against the other boots of
-`-1409-`/`-1436-`). The excess moves with the boot like the blue excess of
-189 does. Not shown to share a cause with 5.1: alpha is lane w, and a
-lane-z mechanism does not explain it unless the level scales all lanes.
-Read alpha with `mp2_bootstate`'s texel pair to decide.
+`20261211-1409-gltest_lanez_ab-` and `20261211-1436-gltest_lanez_ab2-`). The
+excess moves with the boot as the blue excess of 6.1 does. It is not shown to
+share 6.1's cause: alpha is lane w, and a lane-z mechanism does not explain it
+unless the gain scales every lane. `mp2_bootstate` classifies blue only, so
+the bootstate records (`20261212-0810-bootstate-686abdc8-*`) say nothing
+about alpha. Next: add an alpha reading of the scaled texel frame to
+`mp2_bootstate`, or run case 47 beside the probe in one boot (once
+`bootstate-sweep` gives an in-boot entry), and see whether the alpha excess
+follows the blue level.
 
-### 5.3 texture.filtering.2d
+### 6.3 dEQP div vec3 Pass-to-Fail: the fragment colour output register
 
-**Title:** `DK (GC8000): every dEQP-GLES2 texture.filtering.2d case with a colour scale fails`
-
-**Body:** The TextureRenderer shader (texld, mul by `u_colorScale`, add
-`u_colorBias`) has the same code words on the DK as on the i.MX8MP and no
-literal (`tests/vivante_st_texture_renderer.rs`), so the failure is not the
-compile. A8 passes because its blue is 0, and groups that sample bare
-(texld alone) pass, so the fault is the product with `u_colorScale.z`, which
-is lane z. Records `20261211-1431-deqp_filtering2d-`. Probably 5.1; the
-bare-against-scaled texel pair of `mp2_bootstate` reads the level directly.
-`texture.size`, `.mipmap`, `.format`, `.wrap` and `fbo.render.color.mix_*`
-fail the same way.
-
-### 5.4 Operator Pass-to-Fail churn: div vec3/vec4
-
-**Title:** `DK (GC8000): dEQP operator div vec3/vec4 cases that passed in P9 fail`
+**Title:** `DK (GC8000): dEQP operator div vec3 cases that passed in P9 fail; suspect the non-t1 fragment colour output`
 
 **Body:** A group of `shaders.operator` division cases passed in P9 and fail
-after the constant-file gate. The `div-gate-study` item asks whether the gate
-changes their code; until its result is read this is open: either the gate
-moves a literal in the divide sequence into the constant file (a compile
-difference, fixable on the host, and the gate may need to leave the divide
-literal in place) or the case reads the per-boot level (5.1) and flipped with
-the boot. Compare the compiled words of the case under knob modes 1 and 2 on
-the host, then run it on both boot levels.
+in the later sweeps. `div-gate-study` ruled out the constant-file gate. The
+float div vec3/vec4 code is identical with the gate on, with it off, and on
+the i.MX8MP profile. The div vec4 code is identical to the P9 image, and ivec
+div differs only by reading 1.0 from the existing `u0.y`. One compiler change
+is left between P9 and the sweeps: commit 965d678b9 (plan #421) moved the
+fragment colour output off `t1` for vec3, clamp and radians-shaped shaders,
+while vec4 is unaffected. Two outcomes are possible:
+- vec3 fails while vec4 passes in the same boot: a non-`t1`
+  `ps_color_out_reg` on the GCNANOULTRA is the suspect. A host test can pin
+  `ps_color_out_reg` and the PS output state for `div.highp_vec3_fragment`.
+- vec3 and vec4 fail together: the cause is 6.1.
 
-### 5.5 Other shard clusters from the sweep
+Board check: run `div.highp_vec4_fragment` and `div.highp_vec3_fragment` in
+one boot and record that boot's level.
+
+### 6.4 Other shard clusters from the sweep
 
 **Title:** `DK (GC8000): dEQP-GLES2 shader clusters (shards 75, 82, 85, 96) and texture shards 119-121 fail with the boot level unrecorded`
 
-**Body:** The cleanest check is a boot-level probe between shards (a
-gl_test case 189 run or `mp2_bootstate`) so each shard carries the level it
-ran at; sweep-b's cause-hunting list is shards 119-121 and the shader
-clusters 75, 82, 85 and 96. Integer immediates (`imm_s20`, `imm_u20`) show
-no signal (mode 3), so they are not a candidate until 5.1 is understood.
+**Body:** The sweep-b list for finding causes is shards 119-121 and the shader
+clusters 75, 82, 85 and 96. None of their runs recorded the boot level, so a
+failure there cannot be told apart from 6.1. Next: rerun them with a
+boot-level reading next to each shard (gl_test case 189, or the scaled texel
+frame of `mp2_bootstate`), then sort what still fails at both levels. The
+integer immediates (`imm_s20`, `imm_u20`) show no signal under knob mode 3,
+so they are not a candidate until 6.1 is understood.
 
-## 6. Stale wording
+### 6.5 mp2_bootstate aborts reading GPU+0x200
+
+**Title:** `stm32mp2: mp2_bootstate's register window aborts at GPU offset 0x200 on the DK`
+
+**Body:** Built from origin/main as it stands, `mp2_bootstate` takes a
+synchronous external abort on its first window read after the RCC release
+(`ESR_ELn 0x96000210`, `FAR_ELn 0x48280200`), then
+`mp2: fatal error: PSCI SYSTEM_RESET`. Record:
+`records/stm32mp257f-dk/20261212-0810-bootstate-686abdc8-1`. `bootstate_mp2.c`
+assumes that a missing register answers `0xdeadde..`. That holds at 0x3a8,
+which `gc diag` reads, but not at 0x200. With the window cut to 0x000..0x1fc
+the probe ran clean on every later boot of the session (records `-2` ..
+`-10`). Fix: read only known ranges, or a table of offsets that answer. That
+also gives H3 (section 5) the registers from 0x200 up, where the per-core
+configuration of 6.1 would be.
+
+### 6.6 No cold or NRST boot can be run from a task machine
+
+**Title:** `board-stm32mp2 sessions: stm32mp257f-dk-reset cannot be used from the task machine that holds the lease`
+
+**Body:** `stlink-nrst` exists only on the machine that the ST-LINK is
+plugged into. A task machine that leases `resource:stm32mp257f-dk-reset` has
+no forwarded command or tool for it, so `bootstate-session` ran warm (SYSRST)
+boots only (records `20261212-0810-bootstate-686abdc8-*`). The difference
+between a power-cycled and a warm boot is what H3 needs, so H3 stays open for
+any state that a warm reset keeps. Fix: a forwarded reset tool, as the serial
+console has, then a rerun of the session with power-cycled boots once 6.5 is
+fixed.
+
+## 7. Stale wording
 
 Searched `docs/`, `README.md` and `ROADMAP.md` for "pending Q11": no file
 this item touches holds it, and no other file says it either. The note
@@ -206,7 +353,7 @@ this item touches holds it, and no other file says it either. The note
 width range and the `state.rs` clamp as "a follow-up, not this row" (its Q11
 row); that is `q11-linewidth`'s to reword, and was left alone here.
 
-## 7. Evidence in the tree
+## 8. Evidence in the tree
 
 - `tools/cts/log/*-mp2-*`, `tools/cts/log/*-stm32mp257f-dk-*`: the
   `dk-lane-z-slice` slices (gl_test, targeted shards, sweep halves).
