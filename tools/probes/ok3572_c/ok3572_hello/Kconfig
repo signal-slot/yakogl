@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config OK3572_HELLO_WDT_PROOF
+	bool "The watchdog proof: stop feeding WDT0 and never end"
+	help
+	  The image prints its banner, stops the feeding of WDT0 and counts
+	  seconds for ever: no PSCI reset. The run ends when WDT0 resets the
+	  SoC, which is what it proves (wdt_proof.conf).
+
+source "Kconfig.zephyr"
