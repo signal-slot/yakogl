@@ -1185,8 +1185,15 @@ fn attrib_type_size(type_: GLenum) -> u32 {
 /// The bytes one array element occupies (the default stride): `size`
 /// components of the type, or the one word of a packed type.
 /// The attribute array's source format, as the backend contract names it.
-fn map_attrib_format(type_: GLenum) -> GlesAttribFormat {
+/// The source format of an array; `integer` (glVertexAttribIPointer) keeps
+/// an 8/16-bit array an integer format, which only a backend whose fetch
+/// widens it to a 32-bit integer claims.
+fn map_attrib_format(type_: GLenum, integer: bool) -> GlesAttribFormat {
     match type_ {
+        GL_BYTE if integer => GLES_ATTRIBF_IBYTE,
+        GL_UNSIGNED_BYTE if integer => GLES_ATTRIBF_IUBYTE,
+        GL_SHORT if integer => GLES_ATTRIBF_ISHORT,
+        GL_UNSIGNED_SHORT if integer => GLES_ATTRIBF_IUSHORT,
         GL_BYTE => GLES_ATTRIBF_BYTE,
         GL_UNSIGNED_BYTE => GLES_ATTRIBF_UBYTE,
         GL_SHORT => GLES_ATTRIBF_SHORT,
@@ -4773,7 +4780,7 @@ fn build_common(
         let a_first = if inst { 0 } else { vtx_first };
         let a_count = if inst { draw_instances().div_ceil(ga.divisor) } else { vtx_count };
 
-        let src_fmt = map_attrib_format(ga.type_);
+        let src_fmt = map_attrib_format(ga.type_, ga.integer);
 
         pa.vi_reg = sa.vi_reg;
         pa.components = comps;

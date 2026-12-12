@@ -208,6 +208,12 @@ pub const GC_DATA_TYPE_SHORT: u32 = 0x2;
 pub const GC_DATA_TYPE_UNSIGNED_SHORT: u32 = 0x3;
 pub const GC_DATA_TYPE_FLOAT: u32 = 0x8;
 pub const GC_DATA_TYPE_FIXED: u32 = 0xb;
+/// Pure-integer elements, signed and unsigned alike: the fetch widens them to
+/// 32-bit integers, sign-extended under GC_NORMALIZE_SIGN_EXTEND (Mesa 26.2.1
+/// `src/etnaviv/hw/state.xml.h:70-71` FE_DATA_TYPE_BYTE_I / SHORT_I;
+/// `etnaviv_format.c:90-91,102-103`; `etnaviv_translate.h:406-414`).
+pub const GC_DATA_TYPE_BYTE_I: u32 = 0xe;
+pub const GC_DATA_TYPE_SHORT_I: u32 = 0xf;
 
 // ---- vertex shader ------------------------------------------------------
 

@@ -2089,7 +2089,10 @@ fn emit_vertex_elements(c: &mut GcCmd, d: &GcDraw) {
             | attrib_normalize(e.normalize as u32)
             | attrib_start(e.start as u32);
         cfg1[i] = attrib_end(e.end as u32) | if e.nonconsecutive { GC_ATTRIB_NONCONSECUTIVE } else { 0 };
-        scale[i] = 1.0f32.to_bits(); /* float attributes: no extra scale */
+        /* the integer 1 for a pure-integer element, which the fetch passes
+         * on as an integer; 1.0f for every other one, which it converts to
+         * float (Mesa 26.2.1 etnaviv_state.c:777-780) */
+        scale[i] = if attrib_type_is_integer(e.type_) { 1 } else { 1.0f32.to_bits() };
     }
     c.state_multi(nfe_generic_attrib_config0(0), &cfg0[..n]);
     c.state_multi(nfe_generic_attrib_scale(0), &scale[..n]);
@@ -3919,6 +3922,8 @@ fn ubo_copy(f: &mut GcFrame, block: &[u32]) -> u64 {
 
 fn attrib_data_type(fmt: u8) -> u8 {
     (match fmt {
+        GLES_ATTRIBF_IBYTE | GLES_ATTRIBF_IUBYTE => GC_DATA_TYPE_BYTE_I,
+        GLES_ATTRIBF_ISHORT | GLES_ATTRIBF_IUSHORT => GC_DATA_TYPE_SHORT_I,
         GLES_ATTRIBF_BYTE => GC_DATA_TYPE_BYTE,
         GLES_ATTRIBF_UBYTE => GC_DATA_TYPE_UNSIGNED_BYTE,
         GLES_ATTRIBF_SHORT => GC_DATA_TYPE_SHORT,
@@ -3928,10 +3933,28 @@ fn attrib_data_type(fmt: u8) -> u8 {
     }) as u8
 }
 
+/// A pure-integer element type ([`GC_DATA_TYPE_BYTE_I`], [`GC_DATA_TYPE_SHORT_I`]).
+fn attrib_type_is_integer(type_: u8) -> bool {
+    matches!(type_ as u32, GC_DATA_TYPE_BYTE_I | GC_DATA_TYPE_SHORT_I)
+}
+
+/// The element's GC_NORMALIZE_* field. A glVertexAttribIPointer byte/short
+/// array is widened to a 32-bit integer, sign-extended for the signed types
+/// and zero-extended for the unsigned ones (Mesa 26.2.1
+/// etnaviv_translate.h:406-414: SIGN_EXTEND for pure sint, OFF for uint).
+fn attrib_normalize_of(a: &GlesAttrib) -> u8 {
+    (match a.format {
+        GLES_ATTRIBF_IBYTE | GLES_ATTRIBF_ISHORT => GC_NORMALIZE_SIGN_EXTEND,
+        GLES_ATTRIBF_IUBYTE | GLES_ATTRIBF_IUSHORT => GC_NORMALIZE_OFF,
+        _ if a.normalized != 0 => GC_NORMALIZE_SIGN_EXTEND,
+        _ => GC_NORMALIZE_OFF,
+    }) as u8
+}
+
 fn attrib_bytes(fmt: u8) -> u8 {
     match fmt {
-        GLES_ATTRIBF_BYTE | GLES_ATTRIBF_UBYTE => 1,
-        GLES_ATTRIBF_SHORT | GLES_ATTRIBF_USHORT => 2,
+        GLES_ATTRIBF_BYTE | GLES_ATTRIBF_UBYTE | GLES_ATTRIBF_IBYTE | GLES_ATTRIBF_IUBYTE => 1,
+        GLES_ATTRIBF_SHORT | GLES_ATTRIBF_USHORT | GLES_ATTRIBF_ISHORT | GLES_ATTRIBF_IUSHORT => 2,
         _ => 4,
     }
 }
@@ -3963,7 +3986,7 @@ fn build_vertex_input(f: &mut GcFrame, d: &mut GcDraw, gl: &GlesDraw) -> i32 {
             stream: i as u8,
             type_: attrib_data_type(a.format),
             components: a.components,
-            normalize: if a.normalized != 0 { GC_NORMALIZE_SIGN_EXTEND as u8 } else { GC_NORMALIZE_OFF as u8 },
+            normalize: attrib_normalize_of(a),
             start: 0,
             end: size,
             nonconsecutive: true,
@@ -4881,12 +4904,17 @@ pub unsafe extern "C" fn gc_counters(kicks: *mut u32, waits: *mut u32) {
 pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     name: super::profile::ACTIVE.name.as_ptr(),
     /* the front end reads byte and short arrays as they lie, so the GL core
-     * does not have to convert them to float32 first */
+     * does not have to convert them to float32 first; the integer ones
+     * (glVertexAttribIPointer) it widens to 32-bit integers (BYTE_I/SHORT_I) */
     native_attrib_formats: gles_attribf_bit(GLES_ATTRIBF_BYTE)
         | gles_attribf_bit(GLES_ATTRIBF_UBYTE)
         | gles_attribf_bit(GLES_ATTRIBF_SHORT)
         | gles_attribf_bit(GLES_ATTRIBF_USHORT)
-        | gles_attribf_bit(GLES_ATTRIBF_FIXED),
+        | gles_attribf_bit(GLES_ATTRIBF_FIXED)
+        | gles_attribf_bit(GLES_ATTRIBF_IBYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_IUBYTE)
+        | gles_attribf_bit(GLES_ATTRIBF_ISHORT)
+        | gles_attribf_bit(GLES_ATTRIBF_IUSHORT),
     /* pe_color_format(): this pixel engine has no RGBA8888 render format, so a
      * GL RGBA8888 target is written as A8R8G8B8, which is B,G,R,A in memory */
     rt_rgba8888_is_bgra: true,

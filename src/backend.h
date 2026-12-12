@@ -34,7 +34,9 @@ enum gles_cull { GLES_CULL_NONE=0, GLES_CULL_CW, GLES_CULL_CCW };
  * array to float32 into a staging buffer at draw time. */
 enum gles_attrib_format { GLES_ATTRIBF_FLOAT32 = 0, GLES_ATTRIBF_BYTE, GLES_ATTRIBF_UBYTE,
 			 GLES_ATTRIBF_SHORT, GLES_ATTRIBF_USHORT, GLES_ATTRIBF_FIXED,
-			 GLES_ATTRIBF_COUNT };
+			 /* glVertexAttribIPointer 8/16-bit integers: read as int/uint */
+			 GLES_ATTRIBF_IBYTE, GLES_ATTRIBF_IUBYTE, GLES_ATTRIBF_ISHORT,
+			 GLES_ATTRIBF_IUSHORT, GLES_ATTRIBF_COUNT };
 #define GLES_ATTRIBF_BIT(f) (1u << (unsigned)(f))
 /* Stencil operations, in the ISPB encoding order (= Vulkan's). */
 enum gles_stencil_op { GLES_SOP_KEEP=0, GLES_SOP_ZERO, GLES_SOP_REPLACE, GLES_SOP_INCR_SAT,
