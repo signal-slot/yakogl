@@ -101,9 +101,43 @@ Mali OSAL's board half (`yd_rk3572_osal_up`). The GPU's interrupts (SPI 334
 "GPU", 332 "MMU", 333 "JOB", RK `rk3572.dtsi:5450-5453`) are named in
 `yakogl_drivers.h` and not connected: the OSAL polls.
 
+## The words under the factory Linux
+
+Read on the board on 2026-12-12 over ssh under Forlinx's Linux 6.12.58
+(`devmem`, debugfs `clk_summary` and `pm_genpd`; no image of ours ran).
+"Off" is the GPU runtime-suspended (kbase's `coarse_demand`), "on" is the
+same boot with kbase's `power_policy` held at `always_on`, devfreq at its
+300 MHz floor.
+
+| Word | Off | On | Says |
+| --- | --- | --- | --- |
+| PMU `PWR`+4 (`0x214`) | `0x00000006` | `0x00000002` | bit 2 is PD_GPU's switch, 1 = off |
+| PMU `MEM_STATUS`+4 (`0x264`) | `0x00000006` | `0x00000002` | bit 2, 1 = off |
+| PMU `CHAIN_STATUS`+4 (`0x254`) | `0x00000006` | `0x00000002` | bit 2, 1 = off |
+| PMU `STATUS`+4 (`0x234`) | `0x00070006` | `0x00070002` | |
+| PMU `REQ`+4 (`0x114`) | `0x0000000c` | `0x00000004` | bit 3 is the idle request |
+| PMU `ACK`+4 (`0x124`) | `0x0002000c` | `0x00020004` | bit 3 |
+| PMU `IDLE`+4 (`0x134`) | `0x0000000c` | `0x00000004` | bit 3 |
+| PMU `REPAIR_STATUS` (`0x570`) | `0x00003c2f` | `0x0000bc2f` | bit 15, 1 = on |
+| PMU `CLK_UNGATE`+4 (`0x154`) | `0x00000000` | `0x00000000` | set only around the switch |
+| SYS_GRF `0x140` | `0x77e001d3` | `0x77e001d3` | bit 29 reads 1 with the domain off too: the wait of step 7 cannot fail on it, and proves nothing by passing |
+| CRU `CLKGATE_CON(84)` | `0x000000ea` | `0x00000080` | bits 1, 3, 5, 6 are opened; bit 7 (`pclk_gpu_root`) stays gated while the GPU's registers answer |
+| CRU `CLKSEL_CON(202)` | `0x00000005` | `0x00000003` | the divider moves: `clk_gpu_src` 166666667 Hz off, 250000000 Hz on |
+| CRU `CLKSEL_CON(203)` | `0x00000080` | `0x00000080` | |
+| `scmi_clk_gpu` (clock 462) | 200000000 Hz | 300000000 Hz | Linux's rate for the BL31's clock |
+
+So the register map and the polarities above are the board's, and the
+GPU's registers do not need `pclk_gpu_root`'s gate open: with bit 7 gated,
+`GPU_ID` and the other identity words were read through `/dev/mem`
+(`docs/notes/mali-g310-vs-g610.md`, "The OK3572-C's G310"). `gpu_gates_open`
+opens bit 7 as well, which Linux does not; nothing says that it hurts.
+Linux's 300000000 Hz is its clock framework's value for the SCMI clock, not
+our CLOCK_RATE_GET: `MEASURED_RATE_HZ` stays unset until the probe prints
+it.
+
 ## Unknowns the board reads
 
-Nothing of this has run on the board. The first GPU run is the probe
+No image of ours with the GPU has run on the board. The first GPU run is the probe
 `tools/probes/ok3572_c/ok3572_gpu` (pre-study B3 and B4); its README lists
 the lines and what each unexpected one means. It reads:
 
@@ -116,8 +150,6 @@ the lines and what each unexpected one means. It reads:
   PVTPLL (`gpu_pvtpll` and GPU_GRF words), whether its enable is the CRU
   gate `CLKGATE_CON(84)` bit 3, and what it writes in `CLKSEL_CON(202)` and
   `(203)` (`GpuUp::cru_before`, `cru_after`).
-- Whether the GPU's registers need `pclk_gpu_root` (`CLKGATE_CON(84)` bit 7
-  under Linux with the GPU active).
 - PD_GPU's words at the U-Boot hand-over (`GpuUp::pd_before`): whether the
   memory reset path runs there.
 - Whether the BL31 frees the channel within the SMC, as the code requires.
