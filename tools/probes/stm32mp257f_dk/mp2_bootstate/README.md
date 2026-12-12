@@ -82,10 +82,39 @@ before `main()`:
 
 `src/main.c` then prints:
 
+- **RCC** (`CONFIG_MP2_BOOTSTATE_RCC`, on by default; read-only), right
+  after the build line: `RCC_GPUCFGR` (0x83C: bit 0 the reset, bit 1 the
+  clock gate, bit 2 the gate in sleep), `RCC_MUXSELCFGR` (0x1000) and PLL3's
+  seven configuration words (`RCC_PLL3CFGR1` at 0x1338), then PLL3's fields
+  and its output worked out for each reference the DK has:
+  `bootstate: rcc pll3-khz hse <kHz> hsi <kHz>`. The GPU's kernel clock
+  `ck_ker_gpu` is a gate on `RCC_GPUCFGR` fed by `ck_pll3` directly, with no
+  flexgen channel (OP-TEE 4.0.0-stm32mp-r3.1, `clk-stm32mp25.c:652`,
+  `:4165`; docs/notes/pre-study-stm32mp257f-dk.md, Q3). Which `MUXSEL` field
+  is PLL3's is not decoded; the measured clocks below say which reference
+  holds. The offsets are ST's `stm32mp25_rcc.h` as
+  `mp2_display_state` names them (PLL3 one 0x28 stride below PLL4), the
+  field layout ST TF-A's; both are unconfirmed on the board until this runs.
+- **Identity**: `bootstate: id model .. rev .. customer .. product .. eco ..
+  identity .. date .. time ..`, then one `bootstate: id <name> <hex>` line
+  for the feature, minor-feature 0..5 and specs 1..4 words
+  (`driver/src/vivante/hw/state_hi.xml.h`, Mesa etnaviv's names).
+- **Controls**, after `gc_render_init`: one `bootstate: ctl <name> <hex>`
+  line each for `HI_CLOCK_CONTROL`, `HI_IDLE_STATE`, the AXI registers,
+  `PM_POWER_CONTROLS`, `PM_MODULE_CONTROLS`, `PM_MODULE_STATUS` and
+  `PM_PULSE_EATER`, then `bootstate: ctl fscale <n>/64 dvfs-period <n>
+  internal-dfs <0|1>`: what sets how many core clock edges the shader sees.
+  The shader's own state (0x0800 up) is loaded through the front end and
+  cannot be read back over MMIO; the window above is all of it that can.
+
 3. **Clock**: `CONFIG_MP2_BOOTSTATE_CLOCK_WAITS` (1000) front-end WAITs of
    0xffff cycles and a fence, against one NOP and a fence. Each is timed with
    CNTPCT, and the probe takes the shortest of three runs. The result is
-   `bootstate: gpu-clock <MHz> (...)`.
+   `bootstate: gpu-clock <MHz> (...)`. Then the same WAITs once more with
+   the GC's own cycle counter (`HI_PROFILE_TOTAL_CYCLES`, 0x078, and
+   `HI_PROFILE_IDLE_CYCLES`) read before and after, against CNTPCT:
+   `bootstate: gpu-counter <MHz> (...)`, or `n/a` when the counter did not
+   move. The counter's reading is not a step: `n/a` does not fail the probe.
 4. **Level**: the probe's own GL draws gl_test case 189's check 2 (`half`)
    and check 3 (`mods`) over the whole 64x64 frame, with gl_test.c's shaders
    and `u_x=0.25, u_q=0.125, u_a=0.25, u_b=0.25`. For each it prints one
@@ -112,6 +141,24 @@ before `main()`:
    layer's end line `mp2: mp2_bootstate done: PSCI SYSTEM_RESET at <n> ms`
    (the runner's `END_RE`). The runner's verdict is `done` with
    `result=pass:mp2_bootstate`.
+
+## Reading a log
+
+`verdicts.py` reads one boot's console log back into one line and says
+whether it holds:
+
+```
+python3 -I tools/probes/stm32mp257f_dk/mp2_bootstate/verdicts.py <run dir>/console.log
+mp2_bootstate: boot result=pass level=high found=800000 set=800000 clk=800 counter=800 pll3-hse=800000 pll3-hsi=1280000 gpucfgr=0x00000006 model=0x8000 rev=0x6205 customer=0x15 fscale=64 vgpu=n/a pd_before=off regs=........
+```
+
+It recomputes the level from the four draws' `frame exact .. low .. high ..
+other ..` totals and refuses a verdict line that says another (exit 3), as it
+does a `FAIL` line; a log that stops before the verdict or the end line is
+exit 1, usage exit 2. `verdicts_selftest.sh` feeds it canned logs (made up in
+the shape below, not a measurement); it is the row `tools   mp2_bootstate
+verdicts.py on canned consoles (offline)` of `../check.rows`, beside the
+image row `zephyr  stm32mp257f_dk mp2_bootstate image`.
 
 ## Expected lines (shape only)
 
@@ -141,9 +188,21 @@ bootstate: regs rcc-release hash 0x........ shown N changing M
 bootstate: regs reset ...
 bootstate: regs reset hash 0x........ shown N changing M
 mp2_bootstate: build <commit>, 1000 WAITs, lifetime 100000 ms
+bootstate: rcc gpucfgr 0x00000006 (reset released, gate on, sleep gate on)
+bootstate: rcc muxselcfgr 0x........
+bootstate: rcc pll3cfgr 0x........ 0x........ 0x........ 0x........ 0x........ 0x........ 0x........
+bootstate: rcc pll3 en 1 rdy 1 frefdiv .. fbdiv .. frac 0x...... dsm . postdiv . . (on) bypass 0
+bootstate: rcc pll3-khz hse ... hsi ...
+bootstate: id model 0x8000 rev 0x6205 customer 0x.. product 0x.. eco 0x.. identity 0x........ date 0x........ time 0x........
+bootstate: id feature 0x........
+...
 bootstate: regs hw-init ...
 bootstate: regs hw-init hash 0x........ shown N changing M
+bootstate: ctl clock_control 0x........
+...
+bootstate: ctl fscale 64/64 dvfs-period . internal-dfs .
 bootstate: gpu-clock 800 (MHz; 800.000 MHz from 1000 WAITs x 65535 cycles in ... ticks, empty ... ticks, cntfrq 40000000 Hz)
+bootstate: gpu-counter 800 (MHz; 800.000 MHz: total ... cycles, idle ..., in ... ticks)
 bootstate: half row 00 30:32 3f:0 5a:32 other:0
 ...
 bootstate: half cols even 30:.. 3f:.. 5a:.. other:..
