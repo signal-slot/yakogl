@@ -21,9 +21,9 @@
 //! spike-colourpair-rest ([`LOWERED`]): the pair `MKVEC.v2i16` (a
 //! constant first) or `U16_TO_U32` (a load's lane and 0.0) as the
 //! operation's operand. `f2i_seq` is byte-equal and `f2i_dead` compiles
-//! with other words ([`DIFFERS`]) since the walk builds nothing for a dead
-//! value (`nir_fs.rs` `ir_live`: the sequence's first operand, the dead
-//! `int d` and global `a`). Every other reference is refused, so its test
+//! since the walk builds nothing for a dead value (`nir_fs.rs` `ir_live`:
+//! the sequence's first operand, the dead `int d` and global `a`);
+//! `f2i_dead` is byte-equal since plan #336's negzero-fold16. Every other reference is refused, so its test
 //! is `#[ignore]`d with its refusal and [`refusals_pinned`] asserts the whole
 //! `MaliError` message of each one exactly, that each of [`LOWERED`] and
 //! [`MATCHED`] is still byte-equal and each of [`DIFFERS`] still compiles and
@@ -88,12 +88,16 @@ const MATCHED: &[&str] = &[
     "lz_rnd_other",
     "int_uniform_struct",
     "hp_param",
+    /* plan #336's negzero-fold16: `n * float(m)`, `0.0 * -2.0` of two
+     * globals, is a lone 16-bit `fmul` whose zero operand
+     * nir_opt_algebraic folds to +0.0 (nir_fs.rs `fold_group16`), Mesa's
+     * FAU half 0x0000 */
+    "f2i_dead",
 ];
 
-/// The references that compile with other words than Mesa's: `f2i_dead`'s
-/// colour holds a `-0.0` half (`80003c00`) where Mesa's FAU word has `0.0`
-/// (`00003c00`).
-const DIFFERS: &[&str] = &["f2i_dead"];
+/// The references that compile with other words than Mesa's (none since
+/// plan #336's negzero-fold16 made `f2i_dead` byte-equal).
+const DIFFERS: &[&str] = &[];
 
 /// Every reference (without the `deqp_mixcol_` prefix) and the whole
 /// `MaliError` message the compiler refuses its pair with now.
@@ -162,7 +166,6 @@ fn mixcol_f2i_rnd() {
 }
 
 #[test]
-#[ignore = "differs: fs.fragment's FAU word 80003c00 ours, 00003c00 Mesa's (a -0.0 half); pinned by refusals_pinned"]
 fn mixcol_f2i_dead() {
     mali_ref::assert_matches("deqp_mixcol_f2i_dead");
 }

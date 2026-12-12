@@ -1492,6 +1492,67 @@ fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
     Ok(super::select::f16_bits(r))
 }
 
+/// [`fold_const16`] of the lanes of one 16-bit ALU instruction of Mesa's
+/// NIR: a lane alone, or the pair that `nir_lower_alu_width` leaves
+/// (`bi_vectorize_filter`), `p[i]` and `q[i]` lane `i`'s operands (fp32
+/// bits, at most four lanes). `nir_opt_algebraic` runs before
+/// `nir_opt_constant_folding` in the optimisation loop, and its
+/// `fmul(nsz,nnan) a, 0.0 -> 0.0` (nir_opt_algebraic.py:277-278) matches
+/// an operand that is +0.0 or -0.0 in every lane of the instruction: the
+/// product is then +0.0 in every lane. A zero product of a pair whose zero
+/// operand is not zero in both lanes is the fold's IEEE product, the sign
+/// kept (`0.0 * -1.0` is -0.0). So a lane alone that multiplies by a zero
+/// is +0.0 (deqp_kfold_c_cmp29_fs's lane z, `0.0 * e` with the constant
+/// global `e = -1.0`; deqp_mixcol_f2i_dead's `n * float(m)`, `0.0 * -2.0`:
+/// Mesa's FAU half 0x0000 where the IEEE product is 0x8000). A product of
+/// two constant expressions of the GLSL source never reaches NIR: the front
+/// end folds it at fp32 in IEEE arithmetic (`constant_expression_value`),
+/// the sign of a zero product kept (`front_end`, [`front_end_constant`];
+/// deqp_cfdead_vs_unread_nested's `vec4(1, -0.5, 1, 0.5).argb * vec4(1, 0,
+/// false, 0)`, lane z the FAU half 0x8000).
+fn fold_group16(a: AluOp, p: &[u32], q: &[u32], front_end: bool) -> Result<[u32; 4], MaliError> {
+    let zero = |s: &[u32]| s.iter().all(|&b| b & !F32_NEG_ZERO == 0);
+    let mut r = [0; 4];
+    if a == AluOp::Fmul && !front_end && (zero(p) || zero(q)) {
+        return Ok(r);
+    }
+    for (o, (&p, &q)) in r.iter_mut().zip(p.iter().zip(q)) {
+        *o = fold_const16(a, p, q)?;
+    }
+    Ok(r)
+}
+
+/// IR value `v` is a constant expression of the GLSL source, which Mesa's
+/// front end folds before NIR ([`fold_group16`]): a literal, an operation
+/// on such values, or a constructor's temporary (an unnamed local) whose
+/// every store before instruction `at` is one. A named variable (a global
+/// with an initialiser, a uniform, a varying) is not, whatever value the
+/// walk later knows for it.
+fn front_end_constant(m: &Module<'_>, v: ir::ValueId, at: usize, depth: u8) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    match m.def(v) {
+        Some(ir::Op::ConstF32(_) | ir::Op::ConstI32(_) | ir::Op::ConstBool(_)) => true,
+        Some(&ir::Op::Alu(op, s)) => s[..ir_arity(op)].iter().all(|x| front_end_constant(m, x.val, at, depth + 1)),
+        Some(&ir::Op::LoadLocal { local, index: None, .. })
+            if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
+        {
+            let mut stores = m.instrs[..at.min(v.0 as usize)].iter().filter_map(|o| match *o {
+                ir::Op::StoreLocal { local: l, index: None, src, .. } if l == local => Some(src.val),
+                ir::Op::StoreLocal { local: l, .. } if l == local => Some(ir::ValueId(u32::MAX)),
+                _ => None,
+            });
+            let mut any = false;
+            stores.all(|x| {
+                any = true;
+                x.0 != u32::MAX && front_end_constant(m, x, at, depth + 1)
+            }) && any
+        }
+        _ => false,
+    }
+}
+
 /// `nir_opt_constant_folding` of a 16-bit `frcp` of a constant (fp32 bits;
 /// CONST_RCP16, docs/notes/mali-const-rcp16.md): the GLSL front end folds
 /// no quotient (`1.0 / c` is `frcp(c)` in NIR, nir_opt_algebraic.py
@@ -10126,11 +10187,22 @@ fn walk_instr(
                 .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_)))) =>
         {
             let w = width_of(m, ir::ValueId(id.0));
-            for (i, o) in out.iter_mut().enumerate().take(w) {
-                let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
+            let (mut p, mut q) = ([0; 4], [0; 4]);
+            for i in 0..w {
+                let (Val::Const(x), Val::Const(y)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
                     return Err(MaliError::Defect(Defect::IrIndex));
                 };
-                *o = Val::Const(fold_const16(a, p, q)?);
+                (p[i], q[i]) = (x, y);
+            }
+            /* one instruction per pair (`nir_lower_alu_width`), a lane
+             * alone a scalar one ([`fold_group16`]'s zero product) */
+            let fe = s[..2].iter().all(|x| front_end_constant(m, x.val, id.0 as usize, 0));
+            for g in (0..w).step_by(2) {
+                let e = w.min(g + 2);
+                let r = fold_group16(a, &p[g..e], &q[g..e], fe)?;
+                for i in g..e {
+                    out[i] = Val::Const(r[i - g]);
+                }
             }
         }
         /* a one-lane product of a negated literal the GLSL passes left
@@ -10364,11 +10436,19 @@ fn walk_instr(
                     .clone()
                     .all(|i| matches!((lane(vals, s[0], i), lane(vals, s[1], i)), (Val::Const(_), Val::Const(_))))
                 {
+                    let (mut p, mut q) = ([0; 4], [0; 4]);
                     for i in lanes.clone() {
-                        let (Val::Const(p), Val::Const(q)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
+                        let (Val::Const(x), Val::Const(y)) = (lane(vals, s[0], i), lane(vals, s[1], i)) else {
                             return Err(MaliError::Defect(Defect::IrIndex));
                         };
-                        out[i] = Val::Const(fold_const16(a, p, q)?);
+                        (p[i - g0], q[i - g0]) = (x, y);
+                    }
+                    /* the group is one instruction: [`fold_group16`]'s
+                     * zero product (deqp_kfold_c_cmp29_fs's lane z) */
+                    let fe = s[..2].iter().all(|x| front_end_constant(m, x.val, id.0 as usize, 0));
+                    let r = fold_group16(a, &p[..g1 - g0], &q[..g1 - g0], fe)?;
+                    for i in lanes.clone() {
+                        out[i] = Val::Const(r[i - g0]);
                     }
                     continue;
                 }
