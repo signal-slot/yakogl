@@ -13,15 +13,17 @@
 #   tools/board.sh <board> gm-lines <outdir>
 #   tools/board.sh [--dry-run] <board> default <image> <boots|forever> | nodefault
 #   tools/board.sh <board> tally <rundir> | diff <rundir-a> <rundir-b>
-#   tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall | nodefault
-#   tools/board.sh [--dry-run] stm32mp257f-dk default <image> <1-9|forever>
-#      (the DK's standalone verbs: exec'd to tools/board-stm32mp2-standalone.sh;
-#       status is the standalone runner's)
-#   tools/board.sh [--dry-run] stm32mp257f-dk run <image> <logdir> [name] | probe <logdir> | disarm | uboot-status
-#      (the DK's U-Boot one-shot verbs, BOARD_BOOT uboot-mmc|uboot-tftp: tools/board-stm32mp2-uboot.sh;
+#   tools/board.sh [--dry-run] stm32mp257f-dk run [--expect-watchdog] <image> <logdir> [name] | probe <logdir>
+#   tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall | disarm
+#      (the DK's default backend uboot-sd: tools/board-stm32mp2.sh, the board lease held around it)
+#   tools/board.sh [--dry-run] stm32mp257f-dk default <image> <1-9|forever> | nodefault
+#   BOARD_BOOT=sd-default tools/board.sh [--dry-run] stm32mp257f-dk status | install | uninstall
+#      (the DK's counted default: exec'd to tools/board-stm32mp2-standalone.sh)
+#   BOARD_BOOT=uboot-mmc|uboot-tftp tools/board.sh [--dry-run] stm32mp257f-dk run <image> <logdir> [name] | probe <logdir> | disarm | uboot-status
+#      (the DK's typed U-Boot one-shot: tools/board-stm32mp2-uboot.sh;
 #       uboot-status is that runner's status, probe is the same read)
 #      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk
-#      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev
+#      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev | uboot-sd | sd-default
 #
 # Only the boot backend differs between the boards; everything else is one
 # sequence. The backends: tryboot (pi4, pi5; the firmware boots the image once
@@ -76,23 +78,34 @@
 # sessions of 2026-12-06/08 armed the same one-shot by hand: the slice
 # READMEs of tools/cts/log/*-imx95-*).
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
-# TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
-# tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at ST's U-Boot
-# prompt (tools/mp2_uboot_console.py): nothing is armed in the stored U-Boot
-# environment, bootcmd is never written, and BL2's IWDG bounds a hang at
-# ~32 s (docs/notes/stm32mp257f-dk-uboot-boot.md, #1281). BOARD_BOOT picks
-# the route: uboot-mmc stages the script and the image on the bootfs of the
-# microSD ST's U-Boot booted from (its default), uboot-tftp serves them once
-# on UDP port 69 (ST's U-Boot has no CONFIG_TFTP_PORT, so NETBOOT_SERVER
-# names no port). The runner keeps its rules — its image checks and
-# environment guards, its board lock, its run directory and record under the
-# log directory, its verdict line (a row, never DEV; tools/
-# mp2_uboot_record_check.py reads the record). board.sh adds the image check
-# against the DK's 0xa0000000..0xb0000000 window and the board lease only
-# (the runner's board lock would refuse one held here, as nanopc-t6.sh).
-# install and uninstall mean nothing for a route that arms nothing, and
-# default and tree are refused with a pointer (the bootcmd hook for the
-# standalone boot is tools/board-stm32mp2.sh's env-edit).
+# TF-A v2.10 BL2/BL31 and OP-TEE 4.0). Its runs belong to its own runners;
+# BOARD_BOOT picks one. uboot-sd, the default: tools/board-stm32mp2.sh
+# (mp2_oneshot, below), the one-shot armed in the card's stored U-Boot
+# environment (the yako_* variables and preboot, edited on the host and
+# written back with dd) and loaded from the microSD's bootfs. Every verb of
+# it (run [--expect-watchdog], probe, status, install, uninstall, disarm)
+# is a call made with the board lease held and given back afterwards; its
+# verdict line (boot=uboot-sd, a row) and its exit code (0, 2..8, 129/130/143)
+# are the runner's, board.sh prints no line of its own. uboot-mmc and
+# uboot-tftp: tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at
+# ST's U-Boot prompt (tools/mp2_uboot_console.py): nothing is armed in the
+# stored U-Boot environment, bootcmd is never written, and BL2's IWDG bounds
+# a hang at ~32 s (docs/notes/stm32mp257f-dk-uboot-boot.md, #1281).
+# uboot-mmc stages the script and the image on the bootfs of the microSD ST's
+# U-Boot booted from, uboot-tftp serves them once on UDP port 69 (ST's U-Boot
+# has no CONFIG_TFTP_PORT, so NETBOOT_SERVER names no port). The runner keeps
+# its rules — its image checks and environment guards, its board lock, its
+# run directory and record under the log directory, its verdict line (a
+# row, never DEV; tools/mp2_uboot_record_check.py reads the record). board.sh
+# adds the image check against the DK's 0xa0000000..0xb0000000 window and
+# the board lease only (the runner's board lock would refuse one held here,
+# as nanopc-t6.sh). install and uninstall mean nothing for a route that arms
+# nothing, and tree is refused with a pointer. The counted default
+# (tools/board-stm32mp2-standalone.sh) is default and nodefault with any
+# BOARD_BOOT, and its own status, install and uninstall with
+# BOARD_BOOT=sd-default. BOARD_BOOT=standalone (the one-shot runner's old
+# spelling, run and status only, without the lease) is refused, pointing to
+# uboot-sd.
 #   tools/board.sh [--dry-run] x2 stage <image> <logdir> [name]
 #      every step of an x2 run up to the jump (image checks, readiness, the
 #      tools and the image copied, the record cleared and read back, the
@@ -391,7 +404,9 @@
 #   T6_RUNNER          nanopc-t6: the runner (default driver/tools/kexec-zephyr/
 #                      nanopc-t6.sh; tools/board_selftest.sh puts a fake there)
 #   BOARD_BOOT         the boot backend (default: pi4 tryboot, else uboot-tftp);
-#                      standalone: stm32mp257f-dk only, run and status to tools/board-stm32mp2.sh
+#                      stm32mp257f-dk: uboot-sd (its default, tools/board-stm32mp2.sh),
+#                      uboot-mmc, uboot-tftp, and sd-default for the counted default's
+#                      status, install and uninstall (standalone is refused)
 #   BOARD_PERSON_PRESENT  1: a person is at the board ("default ... forever" refuses without)
 #   NETBOOT_SERVER, NETBOOT_TFTP_ROOT, NETBOOT_TFTP_LOG (i.MX8MP), NETBOOT_ROUTE
 #                      (AM62P env|typed), NETBOOT_NO_WATCHDOG, NETBOOT_BACKUP_DIR:
@@ -464,7 +479,7 @@ set -- "${args[@]+"${args[@]}"}"
 DRYFLAG=()
 [ "$DRY" = 1 ] && DRYFLAG=(--dry-run)
 usage() {
-    sed -n '7,19p' "$SELF" >&2
+    sed -n '7,24p' "$SELF" >&2
     echo "   pi5 with a leased console (the bridge answers busy): BOARD_UART=file:<path>, fed by" \
         "tools/console_unescape.py from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
     echo "   pi5 without BOARD_UART: BOARD_CONSOLE_LOG=<path> is the same file mode (no UART opened; the end line" \
@@ -480,46 +495,43 @@ shift 2
 # facts, env names, messages and records are reterminal's
 [ "$BOARD" = cm4 ] && BOARD=reterminal
 
-# ---- BOARD_BOOT=standalone: the DK's one-shot runner tools/board-stm32mp2.sh
-# (not board-stm32mp2-standalone.sh, the standalone *boot* below). Only run and
-# status go through board.sh, exec'd to the runner with the arguments as given
-# (--dry-run passed first); its install, uninstall and env-edit do not fit
-# board.sh's model and stay direct calls. Any other board is refused. The
-# runner is MP2_ONESHOT_RUNNER (the self-test puts a stub there).
+# ---- BOARD_BOOT=standalone is gone: the DK's env-armed one-shot runner
+# tools/board-stm32mp2.sh is the DK's backend uboot-sd (its default, below,
+# with every verb under the board lease). The old value is refused, on every
+# board, with the pointer.
 if [ "${BOARD_BOOT:-}" = standalone ]; then
-    if [ "$BOARD" != stm32mp257f-dk ]; then
-        echo "board.sh $BOARD: BOARD_BOOT=standalone is for stm32mp257f-dk only" >&2
-        exit 2
-    fi
-    case "$VERB" in
-    run | status)
-        exec bash "${MP2_ONESHOT_RUNNER:-$HERE/board-stm32mp2.sh}" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$VERB" "$@"
-        ;;
-    *)
-        echo "board.sh stm32mp257f-dk: BOARD_BOOT=standalone sends only run and status to the runner; call tools/board-stm32mp2.sh $VERB directly (install, uninstall and env-edit are not board.sh verbs there)" >&2
-        exit 2
-        ;;
-    esac
+    echo "board.sh $BOARD: BOARD_BOOT=standalone is gone: the DK's one-shot runner tools/board-stm32mp2.sh is BOARD_BOOT=uboot-sd, the stm32mp257f-dk default (run [--expect-watchdog], probe, status, install, uninstall, disarm under the board lease); the counted default's status, install and uninstall are BOARD_BOOT=sd-default" >&2
+    exit 2
 fi
 
-# ---- the STM32MP257F-DK's standalone verbs: the runner's, before anything else
-# status, install, uninstall, default <image> <1-9|forever> and nodefault are
-# exec'd to tools/board-stm32mp2-standalone.sh (--dry-run passed through, its
-# exit code kept: 0 done, 2 usage, 3 refused). None of the Verdin/Pi machinery
-# below (yako_default, the U-Boot env code, take_lock) runs for them: the
-# runner owns the person gate for "forever" and its own board locking. The
-# U-Boot one-shot verbs (run, probe, disarm, uboot-status; tree is refused
-# with a pointer) go on to the main flow, whose DK branches hand them to
-# tools/board-stm32mp2-uboot.sh (mp2_uboot) with BOARD_BOOT. Every other verb
-# is refused with exit 2.
+# ---- the STM32MP257F-DK's verbs, by BOARD_BOOT, before anything else
+#   uboot-sd (the default; BOOTS below): run [--expect-watchdog], probe,
+#     status, install, uninstall and disarm go to tools/board-stm32mp2.sh
+#     under the board lease (mp2_oneshot, after the lease's code); tree goes
+#     on to the main flow (refused there with a pointer).
+#   sd-default: the counted default's status, install and uninstall,
+#     exec'd to tools/board-stm32mp2-standalone.sh.
+#   default <image> <1-9|forever> and nodefault, with any BOARD_BOOT: the
+#     same runner (--dry-run passed through, its exit code kept: 0 done,
+#     2 usage, 3 refused). None of the Verdin/Pi machinery below
+#     (yako_default, the U-Boot env code, take_lock) runs for them: the
+#     runner owns the person gate for "forever" and its own board locking.
+#   uboot-mmc, uboot-tftp: the typed U-Boot one-shot verbs (run, probe,
+#     disarm, uboot-status; tree is refused with a pointer) go on to the main
+#     flow, whose DK branches hand them to tools/board-stm32mp2-uboot.sh
+#     (mp2_uboot) with BOARD_BOOT.
+# Every other verb, and a verb another backend owns, is refused with exit 2.
 if [ "$BOARD" = stm32mp257f-dk ]; then
-    case "$VERB" in
-    status | install | uninstall | default | nodefault)
+    MP2_VERBS="the DK's verbs: BOARD_BOOT=uboot-sd (the default) run [--expect-watchdog], probe, status, install, uninstall, disarm, tools/board-stm32mp2.sh; BOARD_BOOT=uboot-mmc|uboot-tftp run, probe, disarm, uboot-status, tools/board-stm32mp2-uboot.sh; the counted default: default and nodefault, and BOARD_BOOT=sd-default status, install, uninstall, tools/board-stm32mp2-standalone.sh"
+    case "${BOARD_BOOT:-uboot-sd}:$VERB" in
+    *:default | *:nodefault | sd-default:status | sd-default:install | sd-default:uninstall)
         exec bash "${MP2S_STANDALONE_RUNNER:-$HERE/board-stm32mp2-standalone.sh}" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$VERB" "$@"
         ;;
-    run | probe | disarm | uboot-status | tree) ;;
-    *)
-        echo "board.sh stm32mp257f-dk: '$VERB' is not a board.sh verb for the DK (the standalone boot: status, install, uninstall, default, nodefault, tools/board-stm32mp2-standalone.sh; the U-Boot one-shot: run, probe, disarm, uboot-status, tools/board-stm32mp2-uboot.sh). Its other one-shot runner is tools/board-stm32mp2.sh" >&2
+    uboot-sd:run | uboot-sd:probe | uboot-sd:status | uboot-sd:install | uboot-sd:uninstall | uboot-sd:disarm | uboot-sd:tree) ;;
+    uboot-mmc:run | uboot-mmc:probe | uboot-mmc:disarm | uboot-mmc:uboot-status | uboot-mmc:tree) ;;
+    uboot-tftp:run | uboot-tftp:probe | uboot-tftp:disarm | uboot-tftp:uboot-status | uboot-tftp:tree) ;;
+    uboot-sd:* | uboot-mmc:* | uboot-tftp:* | sd-default:*)
+        echo "board.sh stm32mp257f-dk: '$VERB' is not a BOARD_BOOT=${BOARD_BOOT:-uboot-sd} verb ($MP2_VERBS)" >&2
         exit 2
         ;;
     esac
@@ -783,7 +795,9 @@ stm32mp257f-dk)
     # tools/board-stm32mp2-uboot.sh (mp2_uboot, and the header paragraph at
     # the top of this file); its default route stages on the bootfs of the
     # microSD ST's U-Boot booted from.
-    BOOTS="uboot-mmc uboot-tftp"
+    # uboot-sd, the default, is the env-armed one-shot runner
+    # tools/board-stm32mp2.sh (mp2_oneshot); uboot-mmc and uboot-tftp the typed one.
+    BOOTS="uboot-sd uboot-mmc uboot-tftp"
     # neither uboot-netboot-lib's hook nor board.sh's eMMC staging: the
     # typed line loads from ${boot_instance} or over TFTP, and nothing is
     # armed in the stored environment
@@ -3976,6 +3990,57 @@ mp2_lease() {
     HOLD_MAX=${HOLD_MAX:-2100}
     lease_take
 }
+
+# ---- the STM32MP257F-DK's backend uboot-sd: tools/board-stm32mp2.sh ----------------
+# mp2_oneshot VERB ARGS...: the env-armed one-shot runner (MP2_ONESHOT_RUNNER
+# names another, the self-test's stub) called, not exec'd, for run
+# [--expect-watchdog], probe, status, install, uninstall and disarm, with the
+# board lease taken first (mp2_lease, LEASE as the typed route uses it) and
+# given back after the runner returns (lease_release; the EXIT trap
+# lease_take sets gives it back on any other exit). The runner takes its own
+# board lock (board_lock.sh, on this host) as for the typed route, so
+# board.sh takes the lease and no lock. Everything else is the runner's: its
+# image checks, its run directory and record, its verdict line
+# (boot=uboot-sd, a row), its exit code (0 done, 2 usage, 3 refused, 4..8 as
+# its header says), passed on unchanged. The lease's hold is the runner's
+# own HOLD_MAX (its wait bound with MP2_HOLD_S, 900 s of staging, 300 s)
+# plus 600 s for the console read, the record and the verdict line: 2100 s
+# with the runner's default bounds, as mp2_lease's. An exported HOLD_MAX
+# is both the lease's and the runner's.
+mp2_oneshot() {
+    local verb=$1 runner=${MP2_ONESHOT_RUNNER:-$HERE/board-stm32mp2.sh} rc a wd=0 wait pos=()
+    shift
+    [ -f "$runner" ] || die "no $runner" 2
+    for a in "$@"; do
+        case "$a" in
+        --expect-watchdog) wd=1 ;;
+        *) pos+=("$a") ;;
+        esac
+    done
+    if [ -z "${HOLD_MAX:-}" ]; then
+        # whole seconds only (the runner refuses anything else with rc 2;
+        # a value it refuses counts as its default here)
+        mp2_s() { case "$1" in '' | *[!0-9]*) echo "$2" ;; *) echo "$1" ;; esac; }
+        if [ "$wd" = 1 ]; then wait=$(mp2_s "${WDOG_BOUND:-}" 120)
+        else wait=$(($(mp2_s "${RUN_BOUND:-}" 120) + $(mp2_s "${RETURN_BOUND:-}" 180))); fi
+        HOLD_MAX=$((wait + $(mp2_s "${MP2_HOLD_S:-}" 0) + 900 + 300 + 600))
+    fi
+    # the lease's row: the run's name, else the verb (the runner names the run itself)
+    NAME=$verb
+    [ "$verb" = run ] && [ -n "${pos[2]:-}" ] && NAME=${pos[2]}
+    need_board
+    mp2_lease
+    # lease_take's EXIT trap replaced the library's: both kept
+    trap 'lease_release; rm -rf "$TMP"' EXIT
+    bash "$runner" "${DRYFLAG[@]+"${DRYFLAG[@]}"}" "$verb" "$@"
+    rc=$?
+    lease_release
+    return "$rc"
+}
+if [ "$BOARD" = stm32mp257f-dk ] && [ "$BOOT" = uboot-sd ] && [ "$VERB" != tree ]; then
+    mp2_oneshot "$VERB" "$@"
+    exit $?
+fi
 
 # ---- status / install / uninstall / disarm -----------------------------------------
 cmd_status() {
