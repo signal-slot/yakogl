@@ -13,10 +13,12 @@
 #   tools/check.sh --changed <base>  the rows the diff from <base> can reach
 #   tools/check.sh --local <base>    the same, but a diff that reaches everything
 #                                    runs the local set only (what tools/land.sh
-#                                    runs before a push: about ten minutes)
-#   tools/check.sh --quick           the short gate (its rows: YAKOGL_CHECK_PLAN=1
-#                                    tools/check.sh --quick prints the plan), for a
-#                                    tight edit loop: fmt, the no_std capi
+#                                    runs before a push)
+#   tools/check.sh --quick           most of the full plan's rows, for a tight
+#                                    edit loop (its rows: YAKOGL_CHECK_PLAN=1
+#                                    tools/check.sh --quick prints the plan and
+#                                    runs none; without --quick it prints the
+#                                    full plan's): fmt, the no_std capi
 #                                    build, clippy in every GPU configuration,
 #                                    the full test suite in the PowerVR
 #                                    configuration and each GPU's focused
@@ -26,7 +28,8 @@
 #                                    third_party checks; the host-side C,
 #                                    OSAL, Mesa-reference and gl_test rows;
 #                                    the aarch64 lints and checks; three of
-#                                    the 26 release archives; and the tools'
+#                                    the release archives built with --quick
+#                                    (the control and the AM62P image); and the tools'
 #                                    self-tests (this script's own among
 #                                    them) and helper crates. Not run: the
 #                                    full gate's other feature
@@ -112,7 +115,7 @@
 # `std` import or an accidental `alloc` dependency in the front end passes
 # every other row and fails on Zephyr, where nobody would see it until the
 # image did not link. It is also the only row that runs the USC round trip,
-# which decodes all 2,476 blobs of the offline table and re-encodes them byte
+# which decodes every blob of the offline table and re-encodes it byte
 # for byte -- the gate on the instruction-set tables. It appears twice,
 # because each GPU has its own instruction set and its own table of blobs:
 # `shaderc-online` alone runs the PowerVR round trip, and paired with
@@ -122,10 +125,11 @@
 # The two tables were built by two different generators, so agreeing with one
 # says nothing about the other.
 #
-# Wall clock on a warm tree, measured 2026-10-25: 190 s for the 147 rows of
-# --quick on four lanes. A cold tree pays for a build of the crate and its
-# dev-dependencies per configuration, which is minutes; run it once and it
-# stays warm.
+# Wall clock: --quick takes from tens of minutes to over an hour, depending
+# on the host and on whether the tree is cold or warm (CONTRIBUTING.md); a
+# cold tree pays for a build of the crate and its dev-dependencies per
+# configuration, which is minutes. The number of rows is not kept here:
+# YAKOGL_CHECK_PLAN=1 tools/check.sh [--quick] prints the plan's rows.
 set -u
 
 # YAKOGL_CHECK_ROOT: the checkout, for a copy of this script kept elsewhere
