@@ -18,9 +18,10 @@ Verdin iMX8M Plus form of `docs/standalone-boot.md` (`BOARD_BOOT=uboot-mmc`,
 the X2: Zephyr booted from the board's own storage.
 
 **Status: the one boot has run** ("The first session" below: by hand at
-the prompt, then `probe` and `run` through the runner). The defaults
-(`default <image> N`, `forever`) and the picture have not. The facts come
-from three places:
+the prompt, then `probe` and `run` through the runner). The display chain
+comes up from cold in this boot form ("The display under U-Boot" below),
+but its picture has not been seen. The defaults (`default <image> N`,
+`forever`) have not run. The facts come from three places:
 
 - Atmark's source, read on the host.
 - A read-only Linux survey of the board (plan #424 item x2-uboot-board-survey,
@@ -356,11 +357,20 @@ What follows for the image:
   wrongly pass. The decision comes from the GPC's HDMIMIX state (plan item
   x2-display-auto).
 - **The picture in this boot form comes from cold** (`driver/docs/x2-hdmi-cold.md`:
-  HDMIMIX, LCDIF3, PVI, DW-HDMI and PHY brought up by the image; written and
-  host-tested, never run). This is plan item x2-uboot-display.
-- **Until then, build the first U-Boot `gl_test` without the adopt display**
-  (`CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n`, as `armadillo_x2_direct.conf`
-  does). The dEQP image already has the display off.
+  HDMIMIX, LCDIF3, PVI, DW-HDMI and PHY brought up by the image). This is
+  plan item x2-uboot-display. Measured on the Armadillo-X2, the default X2
+  `gl_test` build (`YAKOGL_X2_DISPLAY_AUTO`) started by the one-boot hook
+  chooses cold from the GPC's HDMIMIX state and reads no LCDIF3 register
+  before HDMIMIX is up. The causes the cold chain needed (the HDMI NoC
+  reset before the ADB400 wait, `mc_phyrstz` before the PHY, the block
+  control as Linux runs it) are in `driver/docs/x2-hdmi-cold.md`, "What the
+  board showed".
+- **No image for this route needs `CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n`.** An
+  image that leaves the display on brings the chain up only when the sample
+  calls `imx8mp_display_on()` with a buffer; `gl_test`'s call at start, with
+  none, is refused at once and touches nothing. `gl_test` with
+  `CONFIG_GC_GL_TEST_SHOW_SECONDS=N` (default 0) draws the GPU's triangle
+  after its record is written and holds it on the display for N s.
 
 Read at the prompt in the first session (`md.l`, one word each):
 

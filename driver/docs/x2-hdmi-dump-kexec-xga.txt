@@ -4,8 +4,7 @@
 # board's Linux left them, read by a kexec-dev image (crash route) built with
 # CONFIG_YAKOGL_X2_HDMI_DUMP=y, which prints board plan (a)'s read list
 # (driver/docs/x2-hdmi-cold.md) when it adopts the running chain. Measured on
-# the Armadillo-X2, 2026-12-12, image gl_test at 297f4a7a0
-# (gltest-dump-297f4a7a, kexec-dev, rc=0 verdict=done). Not
+# the Armadillo-X2, 2026-12-12, image gl_test (kexec-dev). Not
 # x2-hdmi-dump-linux.txt (the golden file of the 1920x1200 mode): no sink was
 # on CON8 (the NanoKVM gave no HPD), so the connector was forced on
 # (echo on > /sys/class/drm/card1-HDMI-A-1/status) and Linux ran its no-EDID
