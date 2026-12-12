@@ -10,7 +10,11 @@
 //! 1-row / 1-column pair of 2), sRGB red, green and blue averaged in linear
 //! space and encoded again, the narrow L8 / A8 / LA8 texels one byte a
 //! channel, half texels decoded, averaged and re-encoded toward zero, float
-//! texels averaged as floats. `docs/notes/pi4-slow-terrain.md` candidate 3a
+//! texels averaged as floats. A step with an odd side (75 -> 37) is not a
+//! truncating box but the bilinear sample at each texel's centre, with the
+//! same roundings (`ref_bilinear`; tests/gl_mipmap_levels.rs, plan #435 item
+//! mipmap-levels-fix, which regenerated the odd sizes' literals).
+//! `docs/notes/pi4-slow-terrain.md` candidate 3a
 //! plans to rewrite that loop with wide loads (on the Pi 4 it reads
 //! non-cacheable memory one byte at a time); this file is the byte record
 //! such a rewrite must reproduce before and after.
@@ -465,6 +469,9 @@ fn ref_filter(
     csize: usize,
     srgb: bool,
 ) -> Vec<u8> {
+    if !(sw == 2 * dw || sw == 1) || !(sh == 2 * dh || sh == 1) {
+        return ref_bilinear(src, (sw, sh), (dw, dh), comps, csize, srgb);
+    }
     let (sx, sy) = (if sw > 1 { 2 } else { 1 }, if sh > 1 { 2 } else { 1 });
     let n = (sx * sy) as f32;
     let bpt = comps * csize;
@@ -508,6 +515,80 @@ fn ref_filter(
                         }
                     }
                     out[d..d + 4].copy_from_slice(&(sum / n).to_le_bytes());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A step with an odd side (75 -> 37, 3 -> 1): the bilinear CLAMP_TO_EDGE
+/// sample of the level above at each destination texel's centre (the rule of
+/// tests/gl_mipmap_levels.rs and gl_test.c case 250): along an axis of `n`
+/// texels to `dn`, the source position times 2 dn is (2x + 1) n - dn, its
+/// floor and the next texel (clamped) weighted by the remainder. Integer
+/// weights over D = 4 dw dh; bytes (S + D / 2) / D, sRGB colour weighted in
+/// linear space, half and float texels as floats (a weight-0 tap unread).
+fn ref_bilinear(
+    src: &[u8],
+    (sw, sh): (u32, u32),
+    (dw, dh): (u32, u32),
+    comps: usize,
+    csize: usize,
+    srgb: bool,
+) -> Vec<u8> {
+    let tap = |x: usize, n: usize, dn: usize| {
+        let num = (2 * x + 1) * n - dn;
+        let lo = num / (2 * dn);
+        (lo, (lo + 1).min(n - 1), (num % (2 * dn)) as u64)
+    };
+    let (sw, sh, dw, dh) = (sw as usize, sh as usize, dw as usize, dh as usize);
+    let (dx, dy) = (2 * dw as u64, 2 * dh as u64);
+    let d = dx * dy;
+    let bpt = comps * csize;
+    let mut out = vec![0u8; dw * dh * bpt];
+    for y in 0..dh {
+        let (y0, y1, fy) = tap(y, sh, dh);
+        for x in 0..dw {
+            let (x0, x1, fx) = tap(x, sw, dw);
+            let taps = [
+                ((y0 * sw + x0) * bpt, (dx - fx) * (dy - fy)),
+                ((y0 * sw + x1) * bpt, fx * (dy - fy)),
+                ((y1 * sw + x0) * bpt, (dx - fx) * fy),
+                ((y1 * sw + x1) * bpt, fx * fy),
+            ];
+            for ch in 0..comps {
+                let o = ch * csize;
+                let at = (y * dw + x) * bpt + o;
+                if srgb && ch < 3 {
+                    let mut sum = 0.0f32;
+                    for &(p, wt) in &taps {
+                        sum += wt as f32 * srgb::decode(src[p + o]);
+                    }
+                    out[at] = srgb::encode(sum / d as f32);
+                } else if csize == 1 {
+                    let mut sum = 0u64;
+                    for &(p, wt) in &taps {
+                        sum += wt * u64::from(src[p + o]);
+                    }
+                    out[at] = ((sum + d / 2) / d) as u8;
+                } else {
+                    let mut sum = 0.0f32;
+                    for &(p, wt) in taps.iter().filter(|t| t.1 != 0) {
+                        let q = p + o;
+                        let v = if csize == 2 {
+                            half_to_float(u16::from_le_bytes([src[q], src[q + 1]]))
+                        } else {
+                            f32::from_le_bytes([src[q], src[q + 1], src[q + 2], src[q + 3]])
+                        };
+                        sum += wt as f32 * v;
+                    }
+                    sum /= d as f32;
+                    if csize == 2 {
+                        out[at..at + 2].copy_from_slice(&f32_to_half(sum).to_le_bytes());
+                    } else {
+                        out[at..at + 4].copy_from_slice(&sum.to_le_bytes());
+                    }
                 }
             }
         }
@@ -632,326 +713,326 @@ fn run_fmt(case: &Case, pins: &[&[u64]]) {
 pub const A8_1X1: [u64; 1] = [0xaf63c24c8601c05e];
 pub const A8_1X8: [u64; 4] = [0x5d4612832de2fd8e, 0xb2bb27b2f84ed18f, 0x0a0de507b67ef488, 0xaf64554c8602ba27];
 pub const A8_8X1: [u64; 4] = [0xf5000a6ff1c188ee, 0xbd30123e10b13506, 0x0a226f07b6908810, 0xaf63e14c8601f50b];
-pub const A8_3X5: [u64; 3] = [0x1e1acafb467569bd, 0x08a20c07b549a4f0, 0xaf643e4c86029312];
+pub const A8_3X5: [u64; 3] = [0x1e1acafb467569bd, 0x09379807b5c8b6c8, 0xaf643e4c86029312];
 pub const A8_75X37: [u64; 7] = [
     0x8ef05ac76e9f5ff3,
-    0xa66883aa9776ca8d,
-    0x9752d62a0aab7bf8,
-    0xb80b13a36e63820f,
-    0x82bf2471f20933bb,
-    0x09e60807b65ddded,
-    0xaf643d4c8602915f,
+    0xa27ce515526ff851,
+    0x73cc95677cb70fdd,
+    0xfecb5dcea2f05ee9,
+    0xfc07b39cf97506b6,
+    0x08cb4f07b56d1bdd,
+    0xaf63f54c86021707,
 ];
 pub const A8_257X255: [u64; 9] = [
     0xe3278052e19fdebb,
-    0x62eb77b0186e84e5,
-    0xfd0c4402b70f728f,
-    0x6fd885b94b1084c4,
-    0x783df20bf8b9c75a,
-    0xf45c37318f31e9d1,
-    0xecfb3134e2c8553f,
-    0x09e60807b65ddded,
-    0xaf643d4c8602915f,
+    0x959454f4ea48df10,
+    0x374053f7b556c09e,
+    0xaff7f70d1b82eae8,
+    0x8cde78f3c1a06e6f,
+    0x6e8fe6662286288a,
+    0xfaa2bc5b08591e51,
+    0x08f3ae07b58f0f5e,
+    0xaf643b4c86028df9,
 ];
 pub const A8_800X600: [u64; 10] = [
     0x226cfd70a466143b,
     0x57c8ffa6063e5855,
     0xd34750d15c24311c,
     0x651491471cd3e193,
-    0x7aca40407635e4d4,
-    0x81619f6fc18a9043,
-    0x9f7927b3a81ee22c,
-    0xf19d52b903014d21,
-    0x92d77679eb7cd157,
-    0xaf643d4c8602915f,
+    0x14928579044127ff,
+    0x9e2de07a50a3c8e4,
+    0xa851991fa225af3b,
+    0x68f2f4d5d951e758,
+    0xc1a331b2dd378f50,
+    0xaf643c4c86028fac,
 ];
 pub const L8_1X1: [u64; 1] = [0xaf643c4c86028fac];
 pub const L8_1X8: [u64; 4] = [0x7dc2118717a118c2, 0xa9cf914ea07fe94e, 0x08980b07b5414eb8, 0xaf64414c8602982b];
 pub const L8_8X1: [u64; 4] = [0xac8b7e929e64e052, 0x29c0d4f4a1e4708a, 0x09a16e07b6230b73, 0xaf63e64c8601fd8a];
-pub const L8_3X5: [u64; 3] = [0xb04f188d10cbcaf6, 0x08fe4407b59862c5, 0xaf64114c8602469b];
+pub const L8_3X5: [u64; 3] = [0xb04f188d10cbcaf6, 0x07ddf807b4a3ee3e, 0xaf63e14c8601f50b];
 pub const L8_75X37: [u64; 7] = [
     0x404be14bf2f04633,
-    0x09a6ffd071aaf8c2,
-    0x29c3f961c5dad9a1,
-    0x658629f8ed694a61,
-    0xd67e9484a37163c2,
-    0x08ea4507b587bb6e,
-    0xaf63f04c86020e88,
+    0x5e9591410c903599,
+    0x778b2528a1f4c0d3,
+    0x8249d5774307f527,
+    0xdfdb5f14834fb8d9,
+    0x08ed4907b589f811,
+    0xaf63f14c8602103b,
 ];
 pub const L8_257X255: [u64; 9] = [
     0x710343ab50528e06,
-    0xfaaa8c734d0f6f7e,
-    0xc3248501e69538ca,
-    0xde3201b983952ff6,
-    0xec6426368834e23e,
-    0x6c12fa8ef9e8870c,
-    0x5fb8cb7d92b1d4f7,
-    0x09e60807b65ddded,
-    0xaf643d4c8602915f,
+    0x5b286d2342ddb4ff,
+    0x180cf92be878a9db,
+    0xbf6a2914aed4dc76,
+    0x96fb2ca1e7db42fc,
+    0x6c635f7ecfca1e9f,
+    0xde0eba883dc58999,
+    0x08e3bf07b5826c0e,
+    0xaf63f24c860211ee,
 ];
 pub const L8_800X600: [u64; 10] = [
     0x22f14f4036b37362,
     0x943c73f5c1a675da,
     0xa92a319a599e03d2,
     0x9a7d00b94092bc55,
-    0x78af25232200587b,
-    0xf4e07d25918842ed,
-    0x03a312b94003d9d5,
-    0x3d1738add9f9d4c1,
-    0xa6090452b278ae67,
+    0x0d4b64223d6322bb,
+    0x7629f05b99e8ae8c,
+    0x27553d2940fe967e,
+    0x123473533838bdb6,
+    0xd03a418721e32e14,
     0xaf643c4c86028fac,
 ];
 pub const LA8_1X1: [u64; 1] = [0x08768507b52537a0];
 pub const LA8_1X8: [u64; 4] = [0xd7a8fcda704bf6be, 0x934b45adba854e03, 0x7fe0d69f54ed8569, 0x09de5907b65695e2];
 pub const LA8_8X1: [u64; 4] = [0x71e2fcded8023413, 0x5692bbf3572d4d1b, 0x5d6a2f0214c656fa, 0x088dd507b5389e71];
-pub const LA8_3X5: [u64; 3] = [0xe20bce2fdb579a5f, 0xec6d75f4a01b2d13, 0x08f39b07b58eef15];
+pub const LA8_3X5: [u64; 3] = [0xe20bce2fdb579a5f, 0xa0980ba0892e0951, 0x0a2f9307b69b4f98];
 pub const LA8_75X37: [u64; 7] = [
     0xa545160cd03ca0dc,
-    0x9e91dc18483eef31,
-    0xf7cc259c347e9a62,
-    0xf53a2e23185f5645,
-    0x7fe3493d32c58319,
-    0xf1f94ba31b7772de,
-    0x09e24907b65a6389,
+    0x8faca10ffa2ccec9,
+    0x47c6398f1fe12c5e,
+    0x95b77ad9afae01b9,
+    0x56c91399207f6e1e,
+    0x2b6092b8eac6cc32,
+    0x09e94807b6608084,
 ];
 pub const LA8_257X255: [u64; 9] = [
     0x2882ef8f8b4b3c97,
-    0x983dda1fdd396980,
-    0x6006658fed1decf4,
-    0x65a6db189110727f,
-    0xdfb5e4a0b270f578,
-    0xa36723990dfa8db4,
-    0xe27148453737d5d7,
-    0x601ce39ff4ced3e6,
-    0x09e1a307b6594977,
+    0xc8326b1b2ef14445,
+    0xc5d2be8650950be4,
+    0x5bb8ba83ded82bd9,
+    0x011e94c0bfdd03af,
+    0xbee10060c116ea72,
+    0x91b0ba3284c90ac3,
+    0x884303b51af78819,
+    0x09e24e07b65a6c08,
 ];
 pub const LA8_800X600: [u64; 10] = [
     0xb27c3422ded9eafe,
     0xfa279a49b0f475b1,
     0xd22e7f93ff00fe04,
     0x4c53fabbc456b7e3,
-    0x30fa6957e07ac716,
-    0x33d229ee50ec32c3,
-    0x29b464faf339ef73,
-    0x241ef795a7401f8b,
-    0xb996156f8af002b1,
+    0xa321061ac477deef,
+    0x0df4584747705066,
+    0xb9d7054527e2d094,
+    0x11f4d36e3f98d803,
+    0xa5931a8edb873e2e,
     0x09e1a307b6594977,
 ];
 pub const R16F_1X1: [u64; 1] = [0x09e52e07b65c6b7f];
 pub const R16F_1X8: [u64; 4] = [0x1f47c61ff46c6846, 0x1d527a4a8719da41, 0x96ae8925e6da1beb, 0x0b0a2207b755e655];
 pub const R16F_8X1: [u64; 4] = [0x3945a83d3c821c8c, 0xc07bd50ece57ef6c, 0x586d72ebbf437505, 0x08cb2e07b56ce3ca];
-pub const R16F_3X5: [u64; 3] = [0x9cee20ed025e2059, 0x2455885d0039359b, 0x09896e07b60e7992];
+pub const R16F_3X5: [u64; 3] = [0x9cee20ed025e2059, 0x4d328ca9065ad61f, 0x0a8f2107b6ecd566];
 pub const R16F_75X37: [u64; 7] = [
     0x5d4e2bf1f0b021ae,
-    0xc89ec7ea58a5060f,
-    0x65d3ea98386a3363,
-    0x0b033f99fad9b6bc,
-    0x24f577ad40a3eb58,
-    0x049ff6da55d66d02,
+    0x4e086ebcdb7490e4,
+    0x7cc3971395fe7643,
+    0xbdef81c6b9725b76,
+    0x198c00579839ffdf,
+    0xc7ebb75de4e6d2e2,
     0x0ad72107b72a8b09,
 ];
 pub const R16F_257X255: [u64; 9] = [
     0x144ee98299293448,
-    0x3a398076ad4b0e52,
-    0x166afb3018a46be6,
-    0xe349f9aa7cfac5dc,
-    0x5ee294d738d14cb3,
-    0xb2355ce8565142c0,
-    0x1f9d4203974a3de1,
-    0x752bc65d2ed2cb2e,
-    0x0aa77107b701ef37,
+    0xb32430c6bbc40317,
+    0xe212a4f7b82a582b,
+    0x9913454d56443ac7,
+    0x10a75b280f1ceb22,
+    0x702aa9a584f7a4c3,
+    0xe1e819193f779f03,
+    0x2972729c8c72ca51,
+    0x07d03107b49811bd,
 ];
 pub const R16F_800X600: [u64; 10] = [
     0xeaebc55743d4b001,
     0x03d508c911a419f0,
     0x31cebe8f47d8c52c,
     0xcac5f476bb45554c,
-    0xde82a4fcd57f1e15,
-    0x744e1a0af42c5003,
-    0xb8aeb492a7966c66,
-    0x48905ac08a284aa5,
-    0xa783b3f08b5a767d,
-    0x0a7b6107b6dc991c,
+    0x23adab699f283af6,
+    0xb68b9115238dfd2f,
+    0x096a3cafaedc933a,
+    0x7a6302821326185f,
+    0xdbd3120f62d45a1e,
+    0x0a446107b6ad56ac,
 ];
 pub const R32F_1X1: [u64; 1] = [0x4b2ebc7f9c23299b];
 pub const R32F_1X8: [u64; 4] = [0xfe64aaf04b4d3f1b, 0xcf9102054fd148a5, 0xf37e72878a88d9f6, 0x241e327e64f271bc];
 pub const R32F_8X1: [u64; 4] = [0xa83a52ac9735eca0, 0xaf63aeaf994d6f76, 0x75c1015896b7590a, 0x0d72337dc6af3c1f];
-pub const R32F_3X5: [u64; 3] = [0x0f49a5ba1d43626f, 0x9fc12d9558aa657b, 0x0d79037dc6b5093d];
+pub const R32F_3X5: [u64; 3] = [0x0f49a5ba1d43626f, 0x336a5875553dde98, 0x4a87ba7f9b94dc0e];
 pub const R32F_75X37: [u64; 7] = [
     0x3ee79cfe6155bfca,
-    0xef28dccd61bd68da,
-    0xbaaba86fe7dfae3c,
-    0xe2458b8b2e454ecc,
-    0xb3f2514f70d2f3ae,
-    0x8fc1afc320b2c9b2,
-    0xff4d499590380670,
+    0xfd4a7b7d26a1d5b0,
+    0xc3eeebab23ef1188,
+    0xebbe5839eadbc8cf,
+    0x0fbf5be5b09ee05a,
+    0xb0f029fe4df6cd67,
+    0x325aa74a457fd637,
 ];
 pub const R32F_257X255: [u64; 9] = [
     0xf5152f578acc8e0f,
-    0x93575b296c688c8f,
-    0xaf9617af9ae11e0e,
-    0x35c40fb7efd1e8af,
-    0xfef2ae7d819bd1fd,
-    0x1f30655b8af48367,
-    0xc2e71c83ed8a445c,
-    0xec522772b01ae123,
-    0x4c27922256d00554,
+    0x7cd5146981f95e24,
+    0x6e1855d07b5093c2,
+    0x9fd632d5468edc78,
+    0x08938dea238b3ad1,
+    0x50034c6ea32755f8,
+    0x2826d266867f8ad9,
+    0xedc88b85701ea9a9,
+    0x8e6048edbbc0d2e3,
 ];
 pub const R32F_800X600: [u64; 10] = [
     0xb4f02df553f0398b,
     0x40493bb8aefe993c,
     0xa9d1c5d9d40fe02f,
     0x37f5629649769b8d,
-    0xc46964644807404f,
-    0xa3f0664314bca5c7,
-    0x7de21c229fe9f706,
-    0xa8e12cb89dba9441,
-    0x3a52f52557c70b25,
-    0x54eb570627dcd898,
+    0x58339982bac5a71e,
+    0xc724b27f80da63c7,
+    0x3a578d6674e267ec,
+    0xcd7bafbb0de2e060,
+    0xa8a2980639e5e57c,
+    0xdf03d89f8ac5e1e0,
 ];
 pub const RGB8_1X1: [u64; 1] = [0x33547e409741e140];
 pub const RGB8_1X8: [u64; 4] = [0xc81882db8abea49a, 0xb89acd3ac8abf0f0, 0x42373b9e3052a624, 0x1c4ffa836faeccee];
 pub const RGB8_8X1: [u64; 4] = [0x8b4a719e8cb43199, 0x32cf39e0c029a294, 0xde15da2b2ebe6673, 0x3f756f97e5f992d7];
-pub const RGB8_3X5: [u64; 3] = [0xf370c0317a9f5b07, 0xb45fa85d1b551c06, 0x0162b66d9ecc0f91];
+pub const RGB8_3X5: [u64; 3] = [0xf370c0317a9f5b07, 0x441db2b8cb86d605, 0x1655f21fa0397971];
 pub const RGB8_75X37: [u64; 7] = [
     0xc03cce4969fcc1f4,
-    0x976134d75da37a47,
-    0x2cddc8c4a074e8af,
-    0xf0c023bed022813f,
-    0x8c8f92e4ee472576,
-    0x5d0e72cebcb0b204,
-    0x601f5e9ff4d027be,
+    0x3dea17fdd1bc0c5e,
+    0x40a3427b7dc64499,
+    0x6d165027fe01cd94,
+    0xaf684ada55d75477,
+    0x0e890a1aabcd44f2,
+    0x32251dbb329ae492,
 ];
 pub const RGB8_257X255: [u64; 9] = [
     0x830d81b7241389b8,
-    0x1b68edeb26e78617,
-    0xbd41367dcfe2f149,
-    0x4675f6cf273b48b5,
-    0xf29b6e66e72639bc,
-    0x0ebb815804dd14d0,
-    0xb3d090292b7068ff,
-    0x10d0756f943c9528,
-    0x984562ad29374c5a,
+    0xbf15160d878c3509,
+    0x58664434a031ad60,
+    0x778bff90098006fc,
+    0x53c74545867fa605,
+    0x778be93f672dbb21,
+    0xe2d09e10d92bd7f3,
+    0xfb53da5887229991,
+    0x917bae86fbf9706d,
 ];
 pub const RGB8_800X600: [u64; 10] = [
     0xd376347a7d4b181b,
     0xbca4ab8bb0c7a1be,
     0x1524b09c65f58710,
     0x3c54299bb53437ee,
-    0xd71e8a03c685a917,
-    0x17459aaf06ec7fac,
-    0x51dc823d35b29ceb,
-    0x1aa59403079c6995,
-    0x6ed50eb816588454,
-    0x984562ad29374c5a,
+    0xe856e23cf7284ce7,
+    0xdff89a726b3a0cfb,
+    0x40a6cd287f029a40,
+    0x53a8750d4fabe9e3,
+    0xe798e23079c9e490,
+    0x984362ad2936c983,
 ];
 pub const RGBA16F_1X1: [u64; 1] = [0x1322f98a6917d11d];
 pub const RGBA16F_1X8: [u64; 4] = [0x7c3a3359f945def1, 0x144d0bd0002e2616, 0x0ea0b74bf058857d, 0x1c8f46df9e6f8667];
 pub const RGBA16F_8X1: [u64; 4] = [0x9ad923dfc7af4dc2, 0xf64eb34d0e47d954, 0x638681aca1cd7312, 0x759abfcd45ca1aab];
-pub const RGBA16F_3X5: [u64; 3] = [0x4523c8319300bbc4, 0xc9688e1dc595294a, 0x9a077f44f99ad578];
+pub const RGBA16F_3X5: [u64; 3] = [0x4523c8319300bbc4, 0x3772393297292693, 0xb33cc88915155760];
 pub const RGBA16F_75X37: [u64; 7] = [
     0xc488c610ce200e78,
-    0xa467955f64bdb955,
-    0x15de7ddb363c7e47,
-    0x811481fa9ed02570,
-    0x721a5a1e331e9be3,
-    0x1663197bb3dea790,
-    0xa2a72e2298e01073,
+    0x088f5c40abbd2d28,
+    0x79a3a3e0d3600783,
+    0xb7678cd20ce9e44c,
+    0x264c87cf1b019750,
+    0xe3586a2d46022b06,
+    0xfb75fb88ab829a15,
 ];
 pub const RGBA16F_257X255: [u64; 9] = [
     0xef18ee9e3fc9cea1,
-    0xa87e449c31a53ad8,
-    0xdde34d17caebf8c0,
-    0x16df47ecefb404d0,
-    0x9f079e6e223c2291,
-    0x1b53ee801cb8aaab,
-    0x2922354f8f39b7e9,
-    0x0a3a091f05f9e535,
-    0x3ded2be9e4d1f468,
+    0x7493445c12accc8c,
+    0xe7ea843a05e94461,
+    0x03b5ff9559c3028e,
+    0xd3ea8d0d3f5d839c,
+    0xcf45bab470a0edea,
+    0x21beed5716b4369b,
+    0xb175f0aa32f04077,
+    0xdaa1a236fe71b893,
 ];
 pub const RGBA16F_800X600: [u64; 10] = [
     0x98dddba5b9870e7c,
     0xa66297dc7b2e103d,
     0xd6a282ad62fa4c9f,
     0x4d4087775165e885,
-    0x7d051dd1c9e65425,
-    0xe4b9cc6c27d86ead,
-    0xc35a9212c412a74a,
-    0x60007668c01efd21,
-    0x76a37b4e750af3ac,
-    0x52e5bd90b9b079bd,
+    0x3c24a95691116819,
+    0xc374a7cb46418d79,
+    0xf7d154ac71ec3ede,
+    0x5a6c10802ef7e54b,
+    0xc531b0b132764a2d,
+    0x7ce7b52cb352a179,
 ];
 pub const RGBA8_1X1: [u64; 1] = [0x8333c27fbd031ef0];
 pub const RGBA8_1X8: [u64; 4] = [0xe0e3d196adac6717, 0x72fa6cf6756a3186, 0xd710bbd3db16dea0, 0x653cc9988c2a7928];
 pub const RGBA8_8X1: [u64; 4] = [0xd1cedc2c4a55fbac, 0x307e8a9d5a997e9d, 0xc1c52c35e3c42356, 0x251960874fb09dda];
-pub const RGBA8_3X5: [u64; 3] = [0xdffa92516ccd4f33, 0x1358e40a0a16e297, 0xe922543ee4df971c];
+pub const RGBA8_3X5: [u64; 3] = [0xdffa92516ccd4f33, 0x6c92296e720a0573, 0x0026337ead4da9cd];
 pub const RGBA8_75X37: [u64; 7] = [
     0x9696fd25c7dad42c,
-    0x230ee0d632b44c33,
-    0x251aa6d6c1900667,
-    0x1742798936baea42,
-    0xf7c815f62c5d777c,
-    0x3fbb3f3d21c44bdd,
-    0x120b1642f2112005,
+    0x02363d93ea90ab9c,
+    0x62470a533e335ca6,
+    0x027f9dc8e7723f01,
+    0x56d5ec94195c3fc4,
+    0x7bd0622db4c82488,
+    0x482be637b017568e,
 ];
 pub const RGBA8_257X255: [u64; 9] = [
     0x5ddeeac73f49acab,
-    0x51957e255f797175,
-    0x91914136295919a1,
-    0x13b90e7a6b3d8bca,
-    0x5942d3da32cf62e7,
-    0xb7f250d4c086a99c,
-    0x6fac4c1a78396865,
-    0x81f625a6686a885f,
-    0x984564ad29374fc0,
+    0x8ac974f8235115bd,
+    0x40c63a912a722079,
+    0x066ea8a4e357c1f3,
+    0x9d7cada90cee0c21,
+    0x11e1e39b217a4d5a,
+    0x0312eee972ca247d,
+    0x29d106eed8b2a959,
+    0xa6f38558643b6abd,
 ];
 pub const RGBA8_800X600: [u64; 10] = [
     0x7ddbf2ebf56b0dd6,
     0x7065154c9f00dbe1,
     0xdf855b724175389b,
     0xb2d09a04d3d3c3df,
-    0x31c2b9707da43652,
-    0x7b221aa52eb6d21a,
-    0xb3b69d3500bd265d,
-    0xdf5f5425121cb614,
-    0x01be4231ece15acd,
-    0x984565ad29375173,
+    0xf15255e07d3649f0,
+    0xcdbab0aedcaed95f,
+    0x11a6c43467ddd7ff,
+    0x92c4b79914dbdaf8,
+    0x024e6f7509242b9a,
+    0x984300ad293622fd,
 ];
 pub const SRGB8_A8_1X1: [u64; 1] = [0x31c5ed848b2b112d];
 pub const SRGB8_A8_1X8: [u64; 4] = [0x7f376b7f96e0eca1, 0xb1a52b71b2802de0, 0xd916d1ccfb77a982, 0x2541b626e9ca04c5];
 pub const SRGB8_A8_8X1: [u64; 4] = [0xd50dd7336784053a, 0xafe29ee7d6ceab35, 0xd7f84de106cee2c4, 0x148979786762fe90];
-pub const SRGB8_A8_3X5: [u64; 3] = [0xcbb02de3d2379812, 0x634f0aa3bf68842c, 0x024f2819b3004907];
+pub const SRGB8_A8_3X5: [u64; 3] = [0xcbb02de3d2379812, 0x6e664c6ee42965d3, 0x2d6102a9f6410463];
 pub const SRGB8_A8_75X37: [u64; 7] = [
     0x03cb574dda53ae2c,
-    0x6a7e01633b0506c1,
-    0x9eb18a706101f4fb,
-    0x03d0e15b1f326a46,
-    0x9e198e4f958b13a0,
-    0x601d6d115086d12d,
-    0xc043316cc7957d3f,
+    0x30fdb3bbdcde5945,
+    0x159e9edc8f81273c,
+    0xa92bc0d8687fc2bd,
+    0xcdd7e5ee2c1c3104,
+    0xd7c64cc9e8cb419d,
+    0xa2c10822099b8459,
 ];
 pub const SRGB8_A8_257X255: [u64; 9] = [
     0x03088e8bf2289a69,
-    0xde48aa97d1531898,
-    0x9b35e9b10591e485,
-    0xd737701fd69bc0b3,
-    0x2a041a88ed8ae23a,
-    0x8f428351f4797cf0,
-    0x479f336d465d3301,
-    0x0fcf0f965bbbba95,
-    0x63ef1975b0d73bc5,
+    0x2842644e0749e75b,
+    0x3f492dda72be56ee,
+    0xd7a2e2bfcf62fe19,
+    0x27bbf1d24013c7df,
+    0x0171a9578cfb4840,
+    0xc5b50697994f2bbf,
+    0x04d30496fefddb6e,
+    0x783d0b5389f64e91,
 ];
 pub const SRGB8_A8_800X600: [u64; 10] = [
     0x900d1f0d0d0857ec,
     0xdd27cac6b31dc59e,
     0xf103e57c5e993e02,
     0x52de9305760323b3,
-    0x96f661e405bea0dc,
-    0x8ec06aa9c4f2e785,
-    0x99c96b9b8ef4158b,
-    0xc61bf65bf4b504b0,
-    0x8efda86c048bd702,
-    0x6d045275b619e92a,
+    0x7a21a00c5f2e25e5,
+    0x68e5a8ae4327af85,
+    0x1953a82a0956b742,
+    0x9573aede9fa2f16a,
+    0xc281e29dffa56048,
+    0x7b76901967afd8f5,
 ];
 
 #[test]

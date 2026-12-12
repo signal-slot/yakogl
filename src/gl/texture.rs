@@ -4827,6 +4827,101 @@ fn mip_step_gpu_sample(
     }
 }
 
+/// One axis of a bilinear mip step from `n` texels to `dn`: destination texel
+/// `x` samples the source at `(x + 0.5) * n / dn - 0.5`, i.e. between texels
+/// `i0` and `i1` (the next one, clamped to the edge) with the weight `f / (2
+/// dn)` on `i1`. The position is exact: its numerator over `2 dn` is
+/// `(2x + 1) n - dn`, never negative since `n >= dn`.
+#[inline]
+fn mip_bilinear_tap(x: usize, n: usize, dn: usize) -> (usize, usize, u64) {
+    let num = (2 * x + 1) * n - dn;
+    let i0 = (num / (2 * dn)).min(n - 1);
+    (i0, (i0 + 1).min(n - 1), (num % (2 * dn)) as u64)
+}
+
+/// One level of a 2D chain (each of `layers` faces on its own) from the level
+/// above where a side does not halve exactly: every destination texel is the
+/// bilinear CLAMP_TO_EDGE sample of the source at the texel's centre
+/// (`mip_bilinear_tap` along each axis). The weights are integers over
+/// `D = 4 dw dh`; a byte channel (and each field of the 10/10/10/2 word) is
+/// `(S + D / 2) / D`, round half up as the box rounds; sRGB red, green and
+/// blue are weighted in linear space; half and float texels as floats.
+/// Where a side does halve, its two weights are equal and this is the box.
+/// `src` and `dst` are (byte offset, pitch in texels, width, face height);
+/// `fmt` is (bytes a texel, channels, srgb, rgb10a2).
+fn mip_step_bilinear(
+    texels: &mut [u8],
+    (src, sp, w, fh): (usize, usize, usize, usize),
+    (dst, dp, dw, dfh): (usize, usize, usize, usize),
+    layers: usize,
+    (bpp, comps, srgb, rgb10a2): (usize, usize, bool, bool),
+) {
+    let csize = bpp / comps;
+    let (dx, dy) = (2 * dw as u64, 2 * dfh as u64);
+    let d = dx * dy;
+    for layer in 0..layers {
+        for y in 0..dfh {
+            let (y0, y1, fy) = mip_bilinear_tap(y, fh, dfh);
+            let (r0, r1) = (layer * fh + y0, layer * fh + y1);
+            for x in 0..dw {
+                let (x0, x1, fx) = mip_bilinear_tap(x, w, dw);
+                /* the four taps and their integer weights over d */
+                let taps = [
+                    (src + (r0 * sp + x0) * bpp, (dx - fx) * (dy - fy)),
+                    (src + (r0 * sp + x1) * bpp, fx * (dy - fy)),
+                    (src + (r1 * sp + x0) * bpp, (dx - fx) * fy),
+                    (src + (r1 * sp + x1) * bpp, fx * fy),
+                ];
+                let out = dst + ((layer * dfh + y) * dp + x) * bpp;
+                if rgb10a2 {
+                    let mut sums = [0u64; 4];
+                    for &(p, wt) in &taps {
+                        let v = u32::from_le_bytes([texels[p], texels[p + 1], texels[p + 2], texels[p + 3]]);
+                        sums[0] += wt * u64::from(v & 0x3ff);
+                        sums[1] += wt * u64::from((v >> 10) & 0x3ff);
+                        sums[2] += wt * u64::from((v >> 20) & 0x3ff);
+                        sums[3] += wt * u64::from(v >> 30);
+                    }
+                    let mean = |s: u64| ((s + d / 2) / d) as u32;
+                    let v = mean(sums[0]) | (mean(sums[1]) << 10) | (mean(sums[2]) << 20) | (mean(sums[3]) << 30);
+                    texels[out..out + 4].copy_from_slice(&v.to_le_bytes());
+                    continue;
+                }
+                for ch in 0..comps {
+                    let o = ch * csize;
+                    if srgb && ch < 3 {
+                        let sum: f32 = taps.iter().map(|&(p, wt)| wt as f32 * super::srgb::decode(texels[p + o])).sum();
+                        texels[out + o] = super::srgb::encode(sum / d as f32);
+                        continue;
+                    }
+                    if csize == 1 {
+                        let sum: u64 = taps.iter().map(|&(p, wt)| wt * u64::from(texels[p + o])).sum();
+                        texels[out + o] = ((sum + d / 2) / d) as u8;
+                        continue;
+                    }
+                    let mut sum = 0.0f32;
+                    /* a tap of weight 0 is not read: 0 * inf is NaN */
+                    for &(p, wt) in taps.iter().filter(|t| t.1 != 0) {
+                        let q = p + o;
+                        let v = if csize == 2 {
+                            draw::half_to_float(u16::from_le_bytes([texels[q], texels[q + 1]]))
+                        } else {
+                            f32::from_le_bytes([texels[q], texels[q + 1], texels[q + 2], texels[q + 3]])
+                        };
+                        sum += wt as f32 * v;
+                    }
+                    sum /= d as f32;
+                    if csize == 2 {
+                        texels[out + o..out + o + 2].copy_from_slice(&float_to_half(sum).to_le_bytes());
+                    } else {
+                        texels[out + o..out + o + 4].copy_from_slice(&sum.to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The CPU mipmap filter's totals since init: (ns of the OSAL's clock spent
 /// in the level loop of glGenerateMipmap, source bytes the filter read,
 /// calls that ran the loop). The time is short by the calls the clock could
@@ -5134,6 +5229,21 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
         read_bytes += (sx * sy * dw * dfh * layers * bpp) as u64;
         if gpu_sample {
             mip_step_gpu_sample(texels, (src, sp, w, fh), (dst, dp, dw, dfh));
+            w = dw;
+            fh = dfh;
+            continue;
+        }
+
+        /* A step that halves each side exactly (or keeps a side of 1) is
+         * the 2x2 box below. An odd side (a NPOT chain's 75 -> 37, 3 -> 1)
+         * is not: there each destination texel is the bilinear
+         * CLAMP_TO_EDGE sample of the level above at its own centre, the
+         * reduction of Mesa's u_gen_mipmap blit and of every GPU's mipmap
+         * pass (and the reference of gl_test case 250 miplevels). A
+         * truncating box drops the last row or column and shifts every
+         * footprint after it by up to one texel. */
+        if !(w == 2 * dw || w == 1) || !(fh == 2 * dfh || fh == 1) {
+            mip_step_bilinear(texels, (src, sp, w, fh), (dst, dp, dw, dfh), layers, (bpp, comps, srgb, rgb10a2));
             w = dw;
             fh = dfh;
             continue;
@@ -10870,8 +10980,9 @@ mod tests {
     /// The PowerVR's NPOT chain on this PowerVR-shaped mock: glGenerateMipmap
     /// of a 6x5 image lays its chain out as the 8x8 chain (`pot_chain_layout`:
     /// levels 8x8, 4x4, 2x2 back to back, pitches 8, 4, 2), keeps level 0's
-    /// texels at the 8-texel pitch and box-filters 3x2 and 1x1 into the top
-    /// left of levels 1 and 2. In both versions: the ES 2.0 surface claims
+    /// texels at the 8-texel pitch and filters 3x2 and 1x1 into the top
+    /// left of levels 1 and 2 (5 -> 2 rows and 3 -> 1 columns are odd steps:
+    /// the bilinear sample at each texel's centre, `mip_step_bilinear`). In both versions: the ES 2.0 surface claims
     /// GL_OES_texture_npot. Until 2026-10-08 the store kept level 0 alone
     /// and GL's chain was only recorded (glmark2 terrain aliased on the
     /// AM62P).
@@ -10900,26 +11011,27 @@ mod tests {
         for y in 0..5 {
             assert_eq!(s[y * 32..y * 32 + 24], base[y * 24..y * 24 + 24], "level 0 row {y} kept");
         }
-        /* level 1 texel (x, y): the 2x2 box at (2x, 2y) of level 0, rounded
-         * half up (generate_mipmap_box_filters_with_round_half_up) */
+        /* level 1 texel (x, y): columns 2x and 2x + 1 alike; rows 5 -> 2 are
+         * sampled at 0.75 (rows 0 and 1, weights 1/4 and 3/4) and 3.25
+         * (rows 3 and 4, 3/4 and 1/4): eighths, rounded half up */
         let px = |x: usize, y: usize| &base[(y * 6 + x) * 4..(y * 6 + x) * 4 + 4];
         let l1 = t.level_off[1] as usize;
         let mut lv1 = [[0u8; 4]; 6];
-        for y in 0..2 {
+        for (y, [(ra, wa), (rb, wb)]) in [[(0, 1u32), (1, 3u32)], [(3, 3), (4, 1)]].into_iter().enumerate() {
             for x in 0..3 {
                 for c in 0..4 {
-                    let quad = [px(2 * x, 2 * y), px(2 * x + 1, 2 * y), px(2 * x, 2 * y + 1), px(2 * x + 1, 2 * y + 1)];
-                    let sum: u32 = quad.iter().map(|p| p[c] as u32).sum();
-                    lv1[y * 3 + x][c] = ((sum + 2) / 4) as u8;
+                    let pair = |r: usize| px(2 * x, r)[c] as u32 + px(2 * x + 1, r)[c] as u32;
+                    lv1[y * 3 + x][c] = ((wa * pair(ra) + wb * pair(rb) + 4) / 8) as u8;
                     assert_eq!(s[l1 + y * 16 + x * 4 + c], lv1[y * 3 + x][c], "level 1 ({x}, {y}) channel {c}");
                 }
             }
         }
-        /* level 2 (1x1): the 2x2 box at (0, 0) of level 1 */
+        /* level 2 (1x1): 3 -> 1 columns sample column 1 alone; its two rows
+         * halve */
         let l2 = t.level_off[2] as usize;
         for c in 0..4 {
-            let sum: u32 = [lv1[0], lv1[1], lv1[3], lv1[4]].iter().map(|p| p[c] as u32).sum();
-            assert_eq!(s[l2 + c] as u32, (sum + 2) / 4, "level 2 channel {c}");
+            let sum = lv1[1][c] as u32 + lv1[4][c] as u32;
+            assert_eq!(s[l2 + c] as u32, (sum + 1) / 2, "level 2 channel {c}");
         }
     }
 
@@ -11172,7 +11284,8 @@ mod tests {
     /// On a backend that holds a NPOT chain (the GC7000's shape here; the
     /// V3D's in v3d/backend_tests.rs): glGenerateMipmap of a 5x3 image lays
     /// its chain out (5x3, 2x1, 1x1), keeps level 0's texels and
-    /// box-filters the rest from it; the texture's state survives.
+    /// filters the rest from it (odd steps: the bilinear sample at each
+    /// texel's centre, `mip_step_bilinear`); the texture's state survives.
     #[test]
     fn generate_mipmap_lays_a_npot_chain_out_where_the_backend_holds_one() {
         let gl = TestGl::new(4, 4);
@@ -11201,12 +11314,13 @@ mod tests {
         for y in 0..3 {
             assert_eq!(s[y * pitch..y * pitch + 20], base[y * 20..y * 20 + 20], "level 0 row {y} kept");
         }
-        /* level 1 texel (x, 0): the 2x2 box at (2x, 0) of level 0 */
+        /* level 1 texel (x, 0): rows 3 -> 1 sample row 1 alone; columns
+         * 5 -> 2 at 0.75 (columns 0 and 1, weights 1/4 and 3/4) and 3.25
+         * (columns 3 and 4, 3/4 and 1/4), rounded half up */
         let px = |x: usize, y: usize| &base[(y * 5 + x) * 4..(y * 5 + x) * 4 + 4];
-        for x in 0..2 {
+        for (x, [(ca, wa), (cb, wb)]) in [[(0, 1u32), (1, 3u32)], [(3, 3), (4, 1)]].into_iter().enumerate() {
             for c in 0..4 {
-                let sum: u32 =
-                    [px(2 * x, 0), px(2 * x + 1, 0), px(2 * x, 1), px(2 * x + 1, 1)].iter().map(|p| p[c] as u32).sum();
+                let sum = wa * px(ca, 1)[c] as u32 + wb * px(cb, 1)[c] as u32;
                 assert_eq!(s[l1 + x * 4 + c] as u32, (sum + 2) / 4, "level 1 ({x}, 0) channel {c}");
             }
         }
