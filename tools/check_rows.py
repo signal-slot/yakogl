@@ -92,8 +92,10 @@ in the check.rows file of the directory of what it checks:
   expansion), run from the top of the checkout. Its first word is a
   program on PATH, a tracked file (a path with a `/`), or one of check.sh's
   shared functions (no_board_env, selftest_row, cargo_test,
-  mali_known_failures, cargo; in a zephyr row also zephyr_werror_image and
-  the other zephyr_* helpers).
+  mali_known_failures, cargo; in a script's header also cargo_test_judged
+  <the script> -- <cargo_test arguments>, the script reading the tests'
+  output on stdin and cargo_test's status in CARGO_TEST_STATUS; in a zephyr
+  row also zephyr_werror_image and the other zephyr_* helpers).
 - `scope:` the scopes that reach the row (the words of check.sh's `scope`
   line). Without it, the scopes of the directory's claim: those a change of
   a file in the directory has (--scopes of the check.rows file's own path,

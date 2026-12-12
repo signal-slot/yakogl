@@ -3579,69 +3579,9 @@ if [ "$QUICK" -eq 0 ]; then
 fi
 
 
-# The test knobs (`test-knobs`, Cargo.toml): the C entry points and backend
-# options the gl_test (i.MX8MP, AM62P) and deqp images set, and the switches
-# behind them. No other row has the feature, so they test each knob's
-# default, which is what a product runs; these run the library's tests of
-# each GPU that has knobs with them in, the knob-driven ones among them
-# (the clippy rows of the feature sets are in src/vivante/check.rows and
-# src/pvr/check.rows). Those are named here, and each must have run and
-# passed: a knob test that stops being compiled would otherwise leave the
-# row green with one test fewer.
-KNOBS_CONFIG="host-test,gpu-vivante,shaderc-online,test-knobs"
-KNOBS_POWERVR_CONFIG="host-test,gpu-powervr,shaderc-online,test-knobs"
-KNOBS_POWERVR_TESTS=(
-  pvr::backend::rig_tests::a_dump_switched_on_before_the_backend_starts_keeps_its_budget
-  pvr::backend::rig_tests::a_frame_past_the_primitive_budget_is_split_into_kicks
-  pvr::backend::rig_tests::an_instanced_draw_past_the_budget_is_split_by_instances
-  pvr::backend::rig_tests::the_knob_selects_each_clip_mode
-  pvr::backend::rig_tests::the_pbe_twiddle_probe_sets_the_memlayout_and_log2_sizes_and_is_off_by_default
-  pvr::backend::rig_tests::the_per_draw_debug_dump_has_a_budget_of_draws_from_when_it_is_switched_on
-  pvr::backend::rig_tests::the_per_draw_debug_line_names_each_shaders_usc_size
-  gl::texture::tests::tex_image_alpha_and_luminance_rows
-  gl::texture::tests::narrow_off_keeps_luminance_in_rgba8
-)
-KNOBS_TESTS=(
-  vivante::backend::backend_tests::the_flip_study_draws_a_top_down_target_bottom_up_only_when_asked
-  vivante::backend::backend_tests::the_flip_study_ends_a_frame_with_flipped_resolve_copies_only_when_asked
-  vivante::backend::backend_tests::msaa_bit_one_adds_etnaviv_s_small_msaa_settings_and_the_probe_reads_the_scratch
-  vivante::backend::backend_tests::msaa_bit_two_writes_the_sample_mask_and_coverage_as_etnaviv_does
-  vivante::backend::backend_tests::a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on
-  vivante::backend::backend_tests::a_4x_rgb565_target_resolves_as_r5g6b5
-  vivante::backend::backend_tests::msaa_bit_three_scales_the_viewport_and_clip_to_the_scratch_samples
-  vivante::backend::backend_tests::tiled_rt_tests::a_depth_tested_draw_renders_into_a_tiled_shadow_the_rs_copies_back
-  vivante::backend::backend_tests::tiled_rt_tests::a_draw_into_a_tiled_shadow_takes_early_depth_and_nothing_else_does
-  vivante::backend::backend_tests::tiled_rt_tests::draws_that_do_not_qualify_for_a_shadow_are_drawn_as_before
-  vivante::backend::backend_tests::tiled_rt_tests::a_shadow_draw_that_clears_the_colour_tiles_nothing_in
-  vivante::backend::backend_tests::tiled_rt_tests::a_draw_elsewhere_finds_the_shadow_written_back_and_a_return_needs_no_tile_in
-  vivante::backend::backend_tests::tiled_rt_tests::released_storage_is_never_written_back_by_the_stream
-  vivante::backend::backend_tests::tiled_rt_tests::the_copy_back_survives_a_stream_filled_with_shadow_draws
-  vivante::ts_probe::tests::hook_tests::every_arm_reads_yes_on_mesas_ts_semantics
-  vivante::ts_probe::tests::hook_tests::a_ts_the_rs_ignores_reads_ignored_and_runs_no_k3
-  vivante::ts_probe::tests::hook_tests::a_hang_stops_the_arm
-  vivante::ts_probe::tests::hook_tests::the_hook_refuses_what_it_cannot_run
-  vivante::depth_dump::tests::hook_tests::the_hook_dumps_the_two_reachable_modes
-  vivante::depth_dump::tests::hook_tests::the_hook_refuses_what_it_cannot_read
-  gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on
-  gl::texture::tests::the_gc7000_narrow_la_knob_selects_the_rgba8_store
-  gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache
-)
-# knobs_lib_tests <features> <test names...>
-knobs_lib_tests() {
-  local f="$1" out t
-  shift
-  out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$f" --lib 2>&1) ||
-    { grep -m20 -E '^test result|FAILED|panicked' <<<"$out"; return 1; }
-  printf '%s\n' "$out" | grep -E '^test result'
-  for t in "$@"; do
-    grep -qxF "test $t ... ok" <<<"$out" || { echo "knob test did not run and pass: $t"; return 1; }
-  done
-}
-scope vivante
-step "test    $KNOBS_CONFIG (--lib, ${#KNOBS_TESTS[@]} knob tests by name)" knobs_lib_tests "$KNOBS_CONFIG" "${KNOBS_TESTS[@]}"
-scope pvr
-step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
-  knobs_lib_tests "$KNOBS_POWERVR_CONFIG" "${KNOBS_POWERVR_TESTS[@]}"
+# The test knobs' rows (the library's tests with `test-knobs`, the
+# knob-driven ones by name) are in tools/gate/rows/vivante-knob-tests.sh and
+# pvr-knob-tests.sh.
 
 
 # gl_FragDepth on the GC7000UL (plan #340, docs/notes/gl-fragdepth.md): the
@@ -3657,58 +3597,9 @@ scope vivante
 # The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
 # in-process compiler and it has no offline table, so its one host
 # configuration is the image's feature set plus `host-test` (lib.rs refuses
-# every other). Linted with every target (src/v3d/check.rows). Tested --lib, the GL suite
-# (`gl::`, `testutil::`) included: TestGl::shader hands each named shader's
-# GLSL ES 1.00 text (testutil::shader_source) to glShaderSource and
-# glCompileShader, so the online compiler compiles it as it would an
-# application's, and a shader it refuses fails the test with its log.
-#
-# Two things keep the row honest. The test count: at least V3D_MIN_TESTS must
-# pass (2460 when the GL suite joined the row, 2026-09-29), so a filter or a
-# cfg that drops a population turns the row red. And the ignored tests: each
-# is printed with its reason, one line per test, and kept in
-# build/check/v3d-ignored.txt (`ignored<TAB><test><TAB><reason>`), because
-# an ignore nobody reads is a skip. Tests gated at compile time by GPU
-# (`cfg(feature = "gpu-powervr")`, the
-# PowerVR table's own values) are not in this binary and are not listed.
+# every other). Its clippy rows are in src/v3d/check.rows and its --lib row,
+# the GL suite on the online compiler, in tools/gate/rows/v3d-lib-tests.sh.
 V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table"
-V3D_MIN_TESTS=2460
-V3D_IGNORED="build/check/v3d-ignored.txt"
-v3d_lib_tests() {
-  local out passed
-  out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$V3D_CONFIG" --lib 2>&1)
-  local status=$?
-  grep -m20 -E '^test result|FAILED|panicked' <<<"$out"
-  mkdir -p "$(dirname "$V3D_IGNORED")" || return 1
-  # "test <path> ... ignored, <reason>" (or no reason) -> one TSV row each
-  printf '%s\n' "$out" | sed -nE \
-    -e 's/^test ([^ ]+) \.\.\. ignored, (.*)$/ignored\t\1\t\2/p' \
-    -e 's/^test ([^ ]+) \.\.\. ignored$/ignored\t\1\t(no reason given)/p' |
-    sort > "$V3D_IGNORED" || return 1
-  # The ignored population, by name, never silent: on fd 3, which the log
-  # prints whatever the row's verdict (run_row).
-  if [ -s "$V3D_IGNORED" ]; then
-    echo "      $V3D_CONFIG: $(wc -l < "$V3D_IGNORED") ignored test(s), listed in $V3D_IGNORED:" >&3
-    sed 's/^/      /' "$V3D_IGNORED" >&3
-  fi
-  [ "$status" -eq 0 ] || return 1
-  passed=$(sed -nE '/^test result: ok\. ([0-9]+) passed.*/{s//\1/p;q;}' <<<"$out")
-  if [ -z "$passed" ] || [ "$passed" -lt "$V3D_MIN_TESTS" ]; then
-    echo "only ${passed:-no} test(s) passed; the row expects at least $V3D_MIN_TESTS"
-    return 1
-  fi
-  # The summary's own ignored count must equal the rows written; if not, a
-  # line format changed and the list is incomplete.
-  local want got
-  want=$(sed -nE '/^test result: ok\. .* ([0-9]+) ignored;.*/{s//\1/p;q;}' <<<"$out")
-  got=$(wc -l < "$V3D_IGNORED")
-  if [ "$want" != "$got" ]; then
-    echo "the summary says ${want:-?} ignored, $V3D_IGNORED lists $got"
-    return 1
-  fi
-}
-scope v3d local
-step "test    $V3D_CONFIG (--lib, GL suite on the online compiler)" v3d_lib_tests
 # Its every-tests/-target row is declared in tests/check.rows.
 # The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
 # with the feature set its tests' headers name: `gpu-v3d71`, which no other
@@ -3855,6 +3746,22 @@ mali_known_failures() {
   shift
   cargo_test --libtest "$@" 2>&1 | tools/mali/known-failures.sh "$set"
 }
+# cargo_test_judged <judge> -- <cargo_test arguments>: the tests run as
+# cargo_test runs them, and the judge decides the row: it reads their whole
+# output (libtest's lines) on stdin and cargo_test's status in
+# CARGO_TEST_STATUS, and its output and status are the row's. The judge is
+# a row's script (tools/gate/rows/), whose header declares the row with
+# this command: what the row requires beyond the tests passing (tests by
+# name, a count, the ignored ones listed) is in that script. The row's
+# notes (fd 3) are the judge's too.
+cargo_test_judged() {
+  local judge=$1 out status
+  [ "${2-}" = -- ] || { echo "cargo_test_judged: usage: <judge> -- <cargo_test arguments>"; return 2; }
+  shift 2
+  out=$(cargo_test --libtest "$@" 2>&1)
+  status=$?
+  printf '%s\n' "$out" | CARGO_TEST_STATUS=$status "$judge"
+}
 scope mali local
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
 
@@ -3970,39 +3877,8 @@ if command -v cc >/dev/null 2>&1; then
   else
     gap "v3d tex_check, cl_golden, job_check: MESA_V3D_TREE='$v3d_mesa_tree' has no build-v3d (see tools/v3d/README.md; unset MESA_V3D_TREE for the reference build): the V3D texture and CL packers were NOT compared with Mesa"
   fi
-  # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
-  # Rust port of the former driver/src/pvr_render_pool.h, which pvr_render.c
-  # calls in the Zephyr build): its host tests, the
-  # golden trace of the C pool replayed to equality among them. They also run
-  # in the "test    yakogl-drivers" row; this row asserts their population (the
-  # count and the golden test by name), so a test that stops being compiled
-  # or matched fails here instead of shrinking the row. A full table puts the
-  # free on the overflow chain, never drops it (a code review finding). The
-  # top region's tests and the glmark2/Slint/cluster replays on the AM62P's
-  # layout (pool/tests/replay.rs) are among them, glmark2's replay with
-  # the POT-extent NPOT chains per carve-out (pool/tests/replay/carveout.rs:
-  # refused at 64 MiB, fits the glmark2 image's overlay carve-out), and the
-  # same with the partial render's scratch reserved at the window's size
-  # (pool/tests/replay/pr_scratch.rs: the colour scratch fits at 800x600 and
-  # costs terrain its last HWRT block, the depth/stencil one costs refract).
-  pvr_pool_tests() {
-    local out want=38
-    out=$(cargo_test --libtest --no-fail-fast -p yakogl-drivers --all-features gpu::pvr::pool:: 2>&1) ||
-      { printf '%s\n' "$out" | tail -20; return 1; }
-    grep -qE "^test result: ok\. $want passed; 0 failed; 0 ignored;" <<<"$out" || {
-      echo "pvr pool tests: not exactly $want passed:"
-      grep -m3 -E '^test result' <<<"$out"
-      return 1
-    }
-    grep -qE 'pool::tests::the_rust_pool_replays_the_c_pools_golden_trace \.\.\. ok$' <<<"$out" || {
-      echo "pvr pool tests: the golden-trace replay did not run"
-      return 1
-    }
-  }
-  scope pvr drivers
-  step "test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)" pvr_pool_tests
 else
-  queue_line "$(red "check.sh: no C compiler: the Mesa and pool rows above were NOT run; this is a gap, not a pass")"
+  queue_line "$(red "check.sh: no C compiler: the Mesa rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
 
