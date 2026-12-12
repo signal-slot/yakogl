@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image XT at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisampled_render_to_texture.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8032 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.clip_control.depth_mode_one_to_one'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+v3d_deqp: case #0 N 100ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.depth_mode_one_to_one
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+v3d_deqp: case #1 N 28ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.depth_mode_zero_to_one
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.errors'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.errors
+v3d_deqp: case #2 N 26ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.errors
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.face_culling'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.face_culling
+v3d_deqp: case #3 N 26ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.face_culling
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.initial'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.initial
+v3d_deqp: case #4 N 25ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.initial
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.modify_get'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.modify_get
+v3d_deqp: case #5 N 25ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.modify_get
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.origin'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.origin
+v3d_deqp: case #6 N 24ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.origin
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.clip_control.viewport_bounds'..
+deqp: NotSupported dEQP-GLES2.functional.clip_control.viewport_bounds
+v3d_deqp: case #7 N 26ms k0/0 c2192/3131 r0 dEQP-GLES2.functional.clip_control.viewport_bounds
+  NotSupported (Required extension EXT_clip_control is not supported)
+
+Test case 'dEQP-GLES2.functional.debug_marker.invalid'..
+gl_fb_target: framebuffer 1 unknown (status 0x0)
+deqp: Pass dEQP-GLES2.functional.debug_marker.invalid
+v3d_deqp: case #8 P 29ms k0/0 c2984/3131 r0 dEQP-GLES2.functional.debug_marker.invalid
+  Pass (All calls passed)
+
+Test case 'dEQP-GLES2.functional.debug_marker.random'..
+deqp: Pass dEQP-GLES2.functional.debug_marker.random
+v3d_deqp: case #9 P 221ms k0/0 c2984/3131 r0 dEQP-GLES2.functional.debug_marker.random
+  Pass (All calls passed)
+
+Test case 'dEQP-GLES2.functional.debug_marker.supported'..
+deqp: Pass dEQP-GLES2.functional.debug_marker.supported
+v3d_deqp: case #10 P 21ms k0/0 c2984/3131 r0 dEQP-GLES2.functional.debug_marker.supported
+  Pass (GL_EXT_debug_marker is supported)
+
+Test case 'dEQP-GLES2.functional.multisampled_render_to_texture.readpixels'..
+deqp: NotSupported dEQP-GLES2.functional.multisampled_render_to_texture.readpixels
+v3d_deqp: case #11 N 26ms k0/0 c2984/3131 r0 dEQP-GLES2.functional.multisampled_render_to_texture.readpixels
+  NotSupported (EXT_multisampled_render_to_texture is not supported at es2fMultisampledRenderToTextureTests.cpp:77)
+
+DONE!
+
+Test run totals:
+  Passed:        3/12 (25.0%)
+  Failed:        0/12 (0.0%)
+  Not supported: 9/12 (75.0%)
+  Warnings:      0/12 (0.0%)
+  Waived:        0/12 (0.0%)
+deqp: done: 3 passed, 0 failed, 9 not supported, 0 warnings, complete=1
+deqp: summary: 12 cases begun, 12 with a result, 0 without
+v3d_deqp DONE, none failed: build 686abdc82, filter 'dEQP-GLES2.functional.clip_control.*,dEQP-GLES2.functional.debug_marker.*,dEQP-GLES2.functional.multisa...
+  12 cases in 577 ms, record at 0 s after boot, reset at ~250 s
+  totals: P 3 N 9  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 3 passed, 0 failed, 9 not supported, 0 warnings, complete=1
+  summary: 12 cases begun, 12 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 0, before #0 (first not passed) 0; slowest #9 221 ms
+  carve-out (KiB, of 48636): after #0 2192, last 2984, high-water 3131
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 3 submitted, 3 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2527232 bytes used now, 3206144 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 NNNNNNNNPPPN
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+not passed, by group (count, letters; reasons by count, F/R before N):
+  clip_control                                                8 N8                      8x Required extension EXT_clip_control is not supported
+  multisampled_render_to_texture                              1 N1                      1x ~ure is not supported at es2fMultisampledRenderToTextureTests.cpp:77
+    0 N clip_control.depth_mode_one_to_one               100ms k0/0 c2192/3131           Required extension EXT_clip_control is not supported
+    1 N clip_control.depth_mode_zero_to_one              28ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    2 N clip_control.errors                              26ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    3 N clip_control.face_culling                        26ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    4 N clip_control.initial                             25ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    5 N clip_control.modify_get                          25ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    6 N clip_control.origin                              24ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+    7 N clip_control.viewport_bounds                     26ms k0/0 c2192/3131            Required extension EXT_clip_control is not supported
+   11 N multisampled_render_to_texture.readpixels        26ms k0/0 c2984/3131            ~xture is not supported at es2fMultisampledRenderToTextureTests.cpp:77
+v3d_deqp: build 686abdc82 DONE, none failed: 12 cases, P 3 F 0 R 0 N 9 other 0
