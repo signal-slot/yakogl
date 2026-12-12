@@ -211,8 +211,8 @@ R2D=$W/rec2
 : > "$FAKE_LOG.rows"
 out=$(FAKE_BUSY=R1 RESOURCE_NANOPC_T6_CONSOLE_HOST=console-host-7c4e RESOURCE_NANOPC_T6_CONSOLE_PORT=port-7c4e \
 	T6_HAND=selftest run "$S" --run "$T" "$W/img" "$R2D" 2>&1); rc=$?
-chk "the lease's RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT become BOARD_UART=rfc2217://<host>:<port>" \
-	'[ "$(cat "$FAKE_LOG.uart")" = "rfc2217://console-host-7c4e:port-7c4e" ]'
+chk "the lease's RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT: one session for the tree, the runner gets a pty (never rfc2217:// per row)" \
+	'[[ "$(cat "$FAKE_LOG.uart")" == /dev/pts/* ]] && grep -qF "one session for the tree" <<<"$out"'
 chk "attended: the caller's T6_HAND passed on unchanged, the source named by variable name only, no host or port printed" \
 	'grep -qF "T6_HAND=set" "$FAKE_LOG.env" && [ "$(cat "$FAKE_LOG.hand")" = selftest ] && grep -qF "RESOURCE_NANOPC_T6_CONSOLE_HOST and RESOURCE_NANOPC_T6_CONSOLE_PORT" <<<"$out" && ! grep -qE "console-host-7c4e|port-7c4e" <<<"$out" "$R2D/INCOMPLETE.txt"'
 chk "a busy console stops the tree (rc 3) and INCOMPLETE.txt says the adapter's slot is held (rc $rc)" \

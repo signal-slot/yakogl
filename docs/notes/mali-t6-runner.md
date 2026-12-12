@@ -22,7 +22,7 @@ the shell, never from the checkout.
 | What | Variables, the first one set wins |
 | --- | --- |
 | The board (ssh, root) | `BOARD_HOST`, else the lease of `target:nanopc-t6`: `RESOURCE_NANOPC_T6_SSH` |
-| The console (debug UART, 1500000 8N1, read only) | `T6_CONSOLE_CMD` (a command whose stdout is the console; one session for the whole tree, given to the runner as a pty by `t6-console-pty.py`); else `T6_UART` / `BOARD_UART` (a tty or an `rfc2217://` adapter, opened per row); else the lease of `target:nanopc-t6-console` (resource `serial-nanopc-t6`): `<P>_HOST` and `<P>_PORT` for P = `$T6_CONSOLE_LEASE`, `RESOURCE_NANOPC_T6_CONSOLE`, `RESOURCE_SERIAL_NANOPC_T6`, taken as `rfc2217://` |
+| The console (debug UART, 1500000 8N1, read only) | `T6_CONSOLE_CMD` (a command whose stdout is the console; one session for the whole tree, given to the runner as a pty by `t6-console-pty.py`); else `T6_UART` / `BOARD_UART` (a tty or an `rfc2217://` adapter, opened per row); else the lease of `target:nanopc-t6-console` (resource `serial-nanopc-t6`): `<P>_HOST` and `<P>_PORT` for P = `$T6_CONSOLE_LEASE`, `RESOURCE_NANOPC_T6_CONSOLE`, `RESOURCE_SERIAL_NANOPC_T6`, taken as `rfc2217://` and opened once for the whole tree (below) |
 | The records directory | the third argument, else `T6_RECORDS`, else `records/nanopc-t6` of the checkout (gitignored) |
 | The row timeout | `T6_ROW_TIMEOUT` seconds (default 1800); `T6_POLL_S` (default 5), how often the row is looked at |
 | Legacy, attended | `T6_HAND=<name>`: the person at the power switch. `T6_UNATTENDED=0` without `T6_HAND` is refused |
@@ -122,6 +122,20 @@ does not answer). Unattended, nobody cuts the power, so check that the board
 answers over ssh before resuming. To run an incomplete row again, move its
 run directory out of the records directory first.
 
+### One console session on the lease path
+
+With the lease (`RESOURCE_NANOPC_T6_CONSOLE_HOST` / `_PORT`, no `T6_CONSOLE_CMD`,
+`T6_UART` or `BOARD_UART`) `--run` builds a `T6_CONSOLE_CMD` from the lease's
+variable names (the shell expands them; the values are never printed):
+`t6-uart-rfc2217.py run -- cat` reads the adapter once, sets 1500000 8N1 and
+reopens a silent link, and `t6-console-pty.py` gives `board.sh` a pty of that
+stream, exactly as for `T6_CONSOLE_CMD`. The adapter is opened once per tree,
+not once per row (#11686: a reopen per row stalled it and lost fast-printing
+rows). A busy adapter now shows as a console that produces no bytes
+(`t6-console-pty.py` retries it and says so in the stream), so the row ends
+`console-lost` or `noboot`, not as a refusal with rc 3. `--dry-run` starts no
+session. The raw capture has no host arrival times yet.
+
 ### Rerunning the rows whose console was lost
 
 `console-lost` rows are the ones to run again; the runner has no retry of its
@@ -178,10 +192,13 @@ Zephyr images (kexec)`), runs `slices.py cases` and `slices.py check`, and
 part must cover. A row with no usable capture (none, `noboot`, or a best
 capture with no result line) is named on stderr and the exit code is 1; its
 cases stay out of `cases.tsv` and `slices.py state --mustpass` shows them as
-Unnamed (no Lost status is made up). The image's console carries only
-`deqp: <Status> <case>` lines, not dEQP's `Test case` / `  <Status>
-(<message>)` lines (`CONFIG_DEQP_ECHO_QPA` is off), so the detail column of
-such a slice is empty. Self-test: `tools/cts/t6-tree-slice-selftest.sh`.
+Unnamed (no Lost status is made up). The image's console carries
+`deqp: <Status> <case>` result lines, but not only those: at 750dec0b9 it
+also carries the boot and `t6:` marker lines and the driver's and GL's own
+log lines, which is what makes a fast-printing row hard for the adapter. The
+slice tool reads the `deqp:` lines. dEQP's `Test case` / `  <Status>
+(<message>)` lines are not there (`CONFIG_DEQP_ECHO_QPA` is off), so the
+detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-selftest.sh`.
 
 ## Self-tests (no board)
 
