@@ -13,7 +13,7 @@
 #
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
-# gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 23 knob tests by name)
+# gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 25 knob tests by name)
 # gate-row: run: cargo_test_judged tools/gate/rows/vivante-knob-tests.sh -- --no-fail-fast --no-default-features
 # gate-row:   --features host-test,gpu-vivante,shaderc-online,test-knobs --lib
 # gate-row: scope: vivante
@@ -39,6 +39,8 @@ tests=(
   vivante::ts_probe::tests::hook_tests::the_hook_refuses_what_it_cannot_run
   vivante::depth_dump::tests::hook_tests::the_hook_dumps_the_two_reachable_modes
   vivante::depth_dump::tests::hook_tests::the_hook_refuses_what_it_cannot_read
+  backend::tests::the_narrow_la_answer_is_the_gc7000_s_knob_and_a_rig_puts_it_back
+  backend::tests::the_window_msaa_answer_is_the_gc7000_s_switch
   gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on
   gl::texture::tests::the_gc7000_narrow_la_knob_selects_the_rgba8_store
   gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache

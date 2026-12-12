@@ -31,6 +31,8 @@ pub mod etc2_store;
 /// glReadPixels (plan #360).
 pub mod float_pack;
 pub mod framebuffer;
+/// What the GL core asks the build's back end outside its table.
+pub mod hooks;
 pub mod limits;
 pub(crate) mod msaa;
 pub(crate) mod msaa_resolve;

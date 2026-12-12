@@ -13,7 +13,7 @@
 #
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
-# gate-row: row: test    host-test,gpu-powervr,shaderc-online,test-knobs (--lib, 9 knob tests by name)
+# gate-row: row: test    host-test,gpu-powervr,shaderc-online,test-knobs (--lib, 10 knob tests by name)
 # gate-row: run: cargo_test_judged tools/gate/rows/pvr-knob-tests.sh -- --no-fail-fast --no-default-features
 # gate-row:   --features host-test,gpu-powervr,shaderc-online,test-knobs --lib
 # gate-row: scope: pvr
@@ -26,6 +26,7 @@ tests=(
   pvr::backend::rig_tests::the_pbe_twiddle_probe_sets_the_memlayout_and_log2_sizes_and_is_off_by_default
   pvr::backend::rig_tests::the_per_draw_debug_dump_has_a_budget_of_draws_from_when_it_is_switched_on
   pvr::backend::rig_tests::the_per_draw_debug_line_names_each_shaders_usc_size
+  backend::tests::the_narrow_la_answer_is_the_powervr_s_knob_and_a_rig_puts_it_back
   gl::texture::tests::tex_image_alpha_and_luminance_rows
   gl::texture::tests::narrow_off_keeps_luminance_in_rgba8
 )

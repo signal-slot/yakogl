@@ -4,8 +4,18 @@
 //! the contract itself is `yakogl-core`'s (src/core/backend.rs: [`GlesDraw`],
 //! [`YakoglBackend`], the core's view of the table), re-exported here whole.
 //! What is here is what names the GPU's back end: the table this build links
-//! as [`g_backend`], and the answers that are not entries of the table.
+//! as [`g_backend`], and the answers that are not entries of the table, which
+//! the GL core reads through its own table of them
+//! ([`crate::gl::hooks::BackendHooks`], defined here).
 
+#[cfg(feature = "gpu-mali")]
+pub use crate::gl::hooks::renderer;
+#[cfg(feature = "host-test")]
+pub use crate::gl::hooks::rig_reset;
+use crate::gl::hooks::BackendHooks;
+pub use crate::gl::hooks::{
+    defers_depth_storage, narrow_la_texels, samples_rendered_depth, storage_current, window_msaa,
+};
 pub use yakogl_core::backend::*;
 
 /// The GPU backend of this build (`extern const struct yakogl_backend
@@ -43,14 +53,29 @@ pub static mut g_backend: *const YakoglBackend = &v3d_table;
 #[no_mangle]
 pub static mut g_backend: *const YakoglBackend = &crate::mali::backend::yakogl_backend_mali;
 
-/// Does this build's backend sample GL_LUMINANCE, GL_ALPHA and
-/// GL_LUMINANCE_ALPHA textures stored narrow ([`GLES_TEXFMT_L8`] and the
-/// others)? Every GPU does: the PowerVR and the GC7000 unless a `test-knobs`
-/// build has selected their RGBA8 arm (`pvr_debug_set_narrow_la(0)`,
-/// `gc_debug_set_narrow_la(0)`, gl_test 132); the V3D always, as the TMU's R8
-/// and RG8 with a swizzle (Mesa's L8_UNORM, A8_UNORM and L8A8_UNORM rows;
-/// the V3D's `texture::tmu_format`).
-pub fn narrow_la_texels() -> bool {
+/// What the GL core asks this build's back end outside its table
+/// (src/gl/hooks.rs says what each entry is asked): the symbol the GL core
+/// declares and reads, defined here, where the back ends are visible. Each
+/// function below names the back ends with an answer, as `DEPTH_ONLY_TARGETS`
+/// names its own; each back end answers from its own state alone, so a
+/// build on a mock table (the host tests) links them without the C job
+/// builders.
+#[no_mangle]
+pub static yakogl_gl_backend_hooks: BackendHooks = BackendHooks {
+    narrow_la_texels: hook_narrow_la_texels,
+    samples_rendered_depth: hook_samples_rendered_depth,
+    defers_depth_storage: hook_defers_depth_storage,
+    storage_current: hook_storage_current,
+    window_msaa: hook_window_msaa,
+    #[cfg(feature = "gpu-mali")]
+    renderer: crate::mali::backend::renderer,
+    #[cfg(feature = "host-test")]
+    rig_reset: hook_rig_reset,
+};
+
+/// `narrow_la_texels`: the PowerVR's and the GC7000's switch, the V3D
+/// always; the Mali samples nothing yet (`mali::backend::SAMPLED_TEXFMTS`).
+fn hook_narrow_la_texels() -> bool {
     #[cfg(feature = "gpu-vivante")]
     {
         crate::vivante::backend::narrow_la_on()
@@ -63,55 +88,14 @@ pub fn narrow_la_texels() -> bool {
     {
         crate::pvr::backend::narrow_la_on()
     }
-    /* The Mali samples nothing yet (`mali::backend::SAMPLED_TEXFMTS`). */
     #[cfg(feature = "gpu-mali")]
     {
         false
     }
 }
 
-/// Will this build's backend sample the depth its jobs rendered for GL
-/// object `id` (a depth texture's [`GlesDraw::depth_id`] form, `w` x `h` at
-/// its level 0) from its own depth buffer at the next draw, instead of the
-/// texels? Asked by the GL core right before a draw that samples a depth
-/// texture whose rendered depth is newer than its texels
-/// (`gl::texture::depth_for_draw`). True: the GL core does not resolve the
-/// depth into the texels (no CPU detile of the buffer, and no copy of the
-/// texels for the texture unit) and gives the draw's binding
-/// [`GlesTextureBind::depth_id`] `id`; the texels stay stale until a CPU
-/// read or write of them resolves them, as before. False: the GL core
-/// resolves as before ([`depth_resolve`]).
-///
-/// The caller has submitted the kick that rendered the depth ([`flush`])
-/// so that the backend's record of what that job stored is complete; the
-/// answer is a reading of that record, never a submit or a wait of its own.
-///
-/// The V3D's answer (`v3d_depth_sampled`): yes when the buffer owned by
-/// `id` holds stored depth of that size, single-sampled. The PowerVR's
-/// (`pvr_depth_sampled`): yes when the buffer owned by `id` holds depth a
-/// submitted kick stored, single-sampled, at that size; the TPU reads the
-/// ISP's packed D24S8 as X8U24 (docs/notes/pvr-depth-sample.md). The
-/// Mali's (`mali_depth_sampled`): yes when the attachment pair's linear
-/// D24S8 buffer holds the depth a submitted frame stored, at that size, on
-/// a row stride its texture unit reads; the draw's texture reads it as
-/// Z24X8 UNORM, as panfrost samples a depth resource and as the Mali's own
-/// depth preload reads the same buffer. The GC7000 answers yes for a Live,
-/// row-linear depth plane that covers the texture
-/// (`vivante::depth_sample::gc_depth_sampled`): its product default, dtpu
-/// mode 4, samples the surface in place as D24X8 behind a texture-cache
-/// flush (gl_test `dtpu` verdict code 3 with check 7 failing, measured on the
-/// Armadillo-X2; docs/notes/gc-depth-sample-wire.md). Its test knob also
-/// selects mode 0 (the CPU resolve), modes 1 and 2 (in place, no flush) and
-/// mode 3 (an RS copy the backend records before the draw, outcome (b).1).
-/// Not an entry of
-/// the table: the backends with an answer are named here, as
-/// `DEPTH_ONLY_TARGETS` and `narrow_la_texels` name theirs, and the host
-/// tests' mock tables (`testutil`) keep the resolve. Each answers only
-/// while it is initialised, which it is only under its own table: the GL
-/// suite runs with a mock table on every GPU build, and the answer there is
-/// no. (The functions read their backend's state alone, so a test binary of
-/// the GL core on the mock table links without the C job builders.)
-pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
+/// `samples_rendered_depth`: every back end has an answer.
+fn hook_samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
     #[cfg(feature = "gpu-v3d")]
     {
         crate::v3d::backend::v3d_depth_sampled(id, w, h)
@@ -128,23 +112,10 @@ pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
     {
         crate::mali::backend::mali_depth_sampled(id, w, h)
     }
-    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-mali")))]
-    {
-        let _ = (id, w, h);
-        false
-    }
 }
 
-/// May the GL core leave a depth texture laid out with no pixels without its
-/// R32F storage until something reads or writes its texels
-/// (`gl::texture::ensure_storage`, docs/notes/v3d-depth-storage.md)? Only
-/// where a draw samples rendered depth from the backend's own buffer
-/// ([`samples_rendered_depth`]): the V3D and the PowerVR, while
-/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`).
-/// Everywhere else a draw samples the texels, resolved into them on the
-/// CPU, and the storage is allocated at once as before. Not an entry of the
-/// table, as [`samples_rendered_depth`] is not.
-pub fn defers_depth_storage() -> bool {
+/// `defers_depth_storage`: the V3D and the PowerVR, while initialised.
+fn hook_defers_depth_storage() -> bool {
     #[cfg(feature = "gpu-v3d")]
     {
         crate::v3d::backend::v3d_defers_depth_storage()
@@ -159,21 +130,106 @@ pub fn defers_depth_storage() -> bool {
     }
 }
 
-/// The GL core is about to read or write the texels of the 2D texture `b`
-/// describes on the CPU: a backend that left level 0 of a render target in
-/// its own image writes it into the storage first. The V3D's lazy raster
-/// store (`v3d_storage_current`, docs/notes/v3d-lazy-raster.md): its jobs
-/// store a sampled render target's render image alone. The GC's lazy TILED
-/// shadow (`vivante::storage`, W10; nothing makes one yet) is written back
-/// by its resolve engine. Not an entry of the table, as
-/// [`samples_rendered_depth`] is not: the backends with work to do are named
-/// here, and each does nothing unless it is initialised and holds such an
-/// image (the mock tables of the host tests never initialise one).
-pub fn storage_current(b: &GlesTextureBind) {
+/// `storage_current`: the V3D's lazy raster store and the GC7000's lazy
+/// TILED shadow.
+fn hook_storage_current(b: &GlesTextureBind) {
     #[cfg(feature = "gpu-v3d")]
     crate::v3d::backend::v3d_storage_current(b);
     #[cfg(feature = "gpu-vivante")]
     crate::vivante::storage::gc_storage_current(b);
     #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-vivante")))]
     let _ = b;
+}
+
+/// `window_msaa`: the V3D's and the GC7000's MSAA switch; the PowerVR and
+/// the Mali multisample a 4x window surface in every build.
+fn hook_window_msaa() -> bool {
+    #[cfg(feature = "gpu-v3d")]
+    {
+        crate::v3d::backend::msaa_on()
+    }
+    #[cfg(feature = "gpu-vivante")]
+    {
+        crate::vivante::backend::msaa_on()
+    }
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-vivante")))]
+    {
+        true
+    }
+}
+
+/// `rig_reset`: the narrow luminance/alpha store of the PowerVR and the
+/// GC7000 is on again, whatever arm of the test knob a test selected.
+#[cfg(feature = "host-test")]
+fn hook_rig_reset() {
+    #[cfg(all(feature = "gpu-powervr", feature = "test-knobs"))]
+    crate::pvr::backend::pvr_debug_set_narrow_la(1);
+    #[cfg(all(feature = "gpu-vivante", feature = "test-knobs"))]
+    crate::vivante::backend::gc_debug_set_narrow_la(1);
+}
+
+/// The answers above as the GL core reads them, where a test can turn a
+/// back end's switch: the knobs of a `test-knobs` build, and the V3D's.
+#[cfg(all(
+    test,
+    any(feature = "gpu-v3d", all(feature = "test-knobs", any(feature = "gpu-powervr", feature = "gpu-vivante")))
+))]
+mod tests {
+    use crate::gl::hooks;
+    use crate::testutil::TestGl;
+
+    /// The GL core's narrow luminance/alpha answer is the PowerVR's test
+    /// knob, and a new rig starts at the knob's default whatever the test
+    /// before it selected.
+    #[cfg(all(feature = "gpu-powervr", feature = "test-knobs"))]
+    #[test]
+    fn the_narrow_la_answer_is_the_powervr_s_knob_and_a_rig_puts_it_back() {
+        let gl = TestGl::new(4, 4);
+        assert!(hooks::narrow_la_texels(), "narrow by default");
+        crate::pvr::backend::pvr_debug_set_narrow_la(0);
+        assert!(!hooks::narrow_la_texels(), "the RGBA8 arm");
+        drop(gl);
+        let _gl = TestGl::new(4, 4);
+        assert!(hooks::narrow_la_texels(), "the next rig");
+    }
+
+    /// The same on the GC7000, with its knob.
+    #[cfg(all(feature = "gpu-vivante", feature = "test-knobs"))]
+    #[test]
+    fn the_narrow_la_answer_is_the_gc7000_s_knob_and_a_rig_puts_it_back() {
+        let gl = TestGl::new(4, 4);
+        assert!(hooks::narrow_la_texels(), "narrow by default");
+        assert_eq!(crate::vivante::backend::gc_debug_set_narrow_la(0), 1);
+        assert!(!hooks::narrow_la_texels(), "the RGBA8 arm");
+        drop(gl);
+        let _gl = TestGl::new(4, 4);
+        assert!(hooks::narrow_la_texels(), "the next rig");
+    }
+
+    /// The GL core's question for the 4x EGL config is the GC7000's MSAA
+    /// switch: off, and on while the test knob says so.
+    #[cfg(all(feature = "gpu-vivante", feature = "test-knobs"))]
+    #[test]
+    fn the_window_msaa_answer_is_the_gc7000_s_switch() {
+        let _gl = TestGl::new(4, 4);
+        assert!(!hooks::window_msaa());
+        crate::vivante::backend::gc_debug_set_msaa(1);
+        let on = hooks::window_msaa();
+        crate::vivante::backend::gc_debug_set_msaa(0);
+        assert!(on);
+        assert!(!hooks::window_msaa());
+    }
+
+    /// The same on the V3D, with its switch.
+    #[cfg(feature = "gpu-v3d")]
+    #[test]
+    fn the_window_msaa_answer_is_the_v3d_s_switch() {
+        let _gl = TestGl::new(4, 4);
+        assert!(!hooks::window_msaa());
+        crate::v3d::backend::v3d_debug_set_msaa(1);
+        let on = hooks::window_msaa();
+        crate::v3d::backend::v3d_debug_set_msaa(0);
+        assert!(on);
+        assert!(!hooks::window_msaa());
+    }
 }
