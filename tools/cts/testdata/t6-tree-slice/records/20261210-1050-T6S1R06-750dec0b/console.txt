@@ -1,0 +1,11 @@
+T6:A
+T6:B console up
+t6_deqp: build 750dec0b9
+*** Booting Zephyr OS build v4
+usb 1-1: SerialNumber: @SERIAL@
+root=PARTUUID=@UUID@ rw
+Machine model: @NODE@ board
+deqp: Pass dEQP-GLES2.functional.f.one
+deqp: done: 1 passed, 0 failed, 0 not supported, 0 warnings
+deqp: OK (rc=0)
+t6: done: PSCI SYSTEM_RESET at 9000 ms (20 feeds)

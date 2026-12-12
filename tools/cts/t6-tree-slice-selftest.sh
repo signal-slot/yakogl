@@ -4,7 +4,7 @@
 # Self-test of tools/cts/t6-tree-slice.py on synthetic run directories
 # (tools/cts/testdata/t6-tree-slice/): a clean row, a reset row, a console-lost
 # row whose rerun is a second directory, a row whose console carries board
-# addresses (written into a copy here, never into the tree), and a noboot row.
+# addresses, a serial number, a UUID and a node@addr (written into a copy here, never into the tree), and a noboot row.
 # Host only; no board, no pinned count.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,6 +18,9 @@ cp -r "$here/testdata/t6-tree-slice" "$t/fx"
 # the board addresses are put together here so no address literal is in the tree
 a1="192.168.$((70 + 7)).5"; a2="10.$((70 + 7)).8.9"
 sed -i "s/@ADDR@/$a1/; s/@ADDR2@/$a2/" "$t"/fx/records/*R04*/console.txt
+# a console with a serial number, a UUID and a node@addr, built here for the same reason
+sn="XY$((70 + 7))Z0$((70 + 7))"; uu="1234abcd-12ab-34cd-56ef-0123456789ab"; nd="serial@$((70 + 7))00a000"
+sed -i "s/@SERIAL@/$sn/; s/@UUID@/$uu/; s/@NODE@/$nd/" "$t"/fx/records/*R06*/console.txt
 C=0123456789abcdef0123456789abcdef01234567
 out="$t/2026-12-10-t6-gles2-S1x-${C:0:8}"
 run() { python3 -I "$tool" --part S1x --commit "$C" --date 2026-12-10 --out "$out" "$@"; }
@@ -27,14 +30,18 @@ run "$t/fx/records" "$t/fx/rerun" >"$t/o" 2>"$t/e"; rc=$?
 [ "$rc" = 1 ] && ok "a noboot row makes exit 1" || bad "exit code $rc"
 grep -q 'T6S1R05: no usable capture' "$t/e" && ok "the noboot row is named on stderr" || bad "noboot not named"
 [ ! -e "$out/T6S1R05.console.txt" ] && ok "no file for the unusable row" || bad "file for noboot row"
-for l in T6S1R01 T6S1R02 T6S1R03 T6S1R04; do [ -f "$out/$l.console.txt" ] && ok "$l written" || bad "$l missing"; done
+for l in T6S1R01 T6S1R02 T6S1R03 T6S1R04 T6S1R06; do [ -f "$out/$l.console.txt" ] && ok "$l written" || bad "$l missing"; done
 grep -q 'T6S1R03 <- .*1100-T6S1R03.*(done' "$t/o" && ok "the rerun's done capture wins over console-lost" || bad "rerun not chosen"
 grep -q 'dEQP-GLES2.functional.c.two' "$out/cases.tsv" && ok "rerun's case in cases.tsv" || bad "rerun case missing"
 grep -q $'functional.b.two\tCrash' "$out/cases.tsv" && ok "reset row's Crash kept" || bad "Crash lost"
 grep -q 'a.three' "$out/cases.tsv" && grep -q $'a.two\tFail' "$out/cases.tsv" && ok "Fail and NotSupported read" || bad "statuses"
-grep -q '^scope=rows T6S1R01 T6S1R02 T6S1R03 T6S1R04 of the T6 gles2 tree, Zephyr images (kexec)$' "$out/slice.txt" && ok "slice.txt scope" || bad "scope"
+grep -q '^scope=rows T6S1R01 T6S1R02 T6S1R03 T6S1R04 T6S1R06 of the T6 gles2 tree, Zephyr images (kexec)$' "$out/slice.txt" && ok "slice.txt scope" || bad "scope"
 grep -q '^board=t6$' "$out/slice.txt" && grep -q '^set=gles2$' "$out/slice.txt" && grep -q '^result=cases$' "$out/slice.txt" && ok "slice.txt keys" || bad "keys"
 grep -rqF -e "$a1" -e "$a2" "$out" && bad "an address survived" || ok "addresses redacted"
+grep -rqF -e "$sn" -e "$uu" -e "$nd" "$out" && bad "a serial, UUID or node@addr survived" || ok "serial, UUID and node@addr redacted"
+grep -q 'SerialNumber <redacted>' "$out/T6S1R06.console.txt" && grep -q '<uuid>' "$out/T6S1R06.console.txt" && grep -q '<userhost>' "$out/T6S1R06.console.txt" \
+	&& ok "placeholders in place" || bad "placeholders missing"
+python3 -I "$here/mali-slice-redact.py" "$out" >/dev/null && ok "mali-slice-redact.py passes" || bad "mali-slice-redact.py"
 python3 -I "$here/slices.py" check "$out" >/dev/null && ok "slices.py check passes" || bad "slices.py check"
 printf '%s\n' dEQP-GLES2.functional.d.one dEQP-GLES2.functional.e.one > "$t/mp.txt"
 mkdir "$t/log"; cp -r "$out" "$t/log/"

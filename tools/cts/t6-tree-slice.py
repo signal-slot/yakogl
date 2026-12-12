@@ -12,7 +12,8 @@ console.txt (else uart.log) and console-row.txt. The reruns follow, earlier
 first. Per row the capture the merge rule of `t6-console-row.py --merge` ranks
 best is taken (done, reset, hang, console-lost, noboot; within a status more
 result lines, then the later directory, then the later name) and written,
-redacted (console-redact.py, then mali-slice-redact.py over the slice), as
+redacted (console-redact.py, then the patterns of mali-slice-redact.py for
+node@addr, SerialNumber values and UUIDs, then mali-slice-redact.py checks the slice), as
 SLICEDIR/<label>.console.txt with three '#' lines in front.
 
 SLICEDIR must be tools/cts/log/<date>-t6-gles2-<part>-<sha8>. It gets
@@ -89,6 +90,38 @@ def redact(text):
     return r.stdout.decode("utf-8", "replace")
 
 
+_RULES = {}
+
+
+def rules():
+    """The two rule modules, loaded once: mali-slice-redact.py (the slice check's
+    patterns) and console-redact.py (its UUID pattern). No second rule list."""
+    if not _RULES:
+        _RULES["mali"] = load("mali_slice_redact", "mali-slice-redact.py")
+        _RULES["console"] = load("console_redact", "console-redact.py")
+    return _RULES
+
+
+def redact_rest(text):
+    """What console-redact.py leaves and the slice check refuses: every line the
+    check's kinds() flags gets the check's own patterns replaced, so the slice
+    passes it: node@addr and user@host (userhost), a SerialNumber value
+    (usb-serial), a UUID anywhere (console-redact.py's UUID pattern)."""
+    mali, con = rules()["mali"], rules()["console"]
+    uuid = re.compile(con.UUID.pattern.decode("ascii"))
+    out = []
+    for line in text.split("\n"):
+        line = uuid.sub("<uuid>", line)
+        ks = mali.kinds(line)
+        if "usb-serial" in ks:
+            # any value after ':' or '=' (even a placeholder) is a hit: drop the sign too
+            line = re.sub(r"(SerialNumber)[:=]\s*\S+", r"\1 <redacted>", line, flags=re.I)
+        if "userhost" in ks:
+            line = mali.USERHOST.sub("<userhost>", line)
+        out.append(line)
+    return "\n".join(out)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--part", required=True)
@@ -125,7 +158,7 @@ def main(argv):
         body = text.replace("\x00", "").replace("\r", "")
         title = "# %s: console of the T6 dEQP image, capture %s (%s), redacted" % (label, os.path.basename(rd), verdict)
         with open(os.path.join(a.out, label + ".console.txt"), "w", encoding="utf-8") as f:
-            f.write("\n".join(LICENCE + [title]) + "\n" + redact(body))
+            f.write("\n".join(LICENCE + [title]) + "\n" + redact_rest(redact(body)))
         taken.append(label)
         print("t6-tree-slice: %s <- %s (%s, %d results)" % (label, os.path.basename(rd), verdict, n))
     for label, why in unusable:
