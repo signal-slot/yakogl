@@ -1233,6 +1233,15 @@ tools/cts/t6-deqp-images.sh --run --unattended tools/cts/mali-gles2-tree.txt bui
 
 The record directory must lie outside the checkout (the runner's rule).
 Attended runs set `T6_HAND=<name>` instead of `--unattended`, as before.
+
+The two aarch64 helpers each row's jump needs (the kexec loader,
+`KEXEC_ZEPHYR`, and the MMIO reader, `MMIO_RD`) come from the environment if
+set; else `nanopc-t6.sh` cross-builds them with `CROSS_GCC` (default
+`aarch64-linux-gnu-gcc`). When no such compiler is on `PATH` (farm task
+machines have none), `--run` copies `driver/tools/kexec-zephyr/kexec_zephyr.c`
+and `mmio_rd.c` to the board over ssh, builds them there with the board's own
+`gcc` (the same freestanding flags), copies the binaries back and sets both
+variables for the tree. A `--dry-run` only says that it would.
 Unattended, the script gives `nanopc-t6.sh --go` a `T6_HAND` that says
 nobody is at the switch (`nobody (T6_UNATTENDED=1: ...)`, in each row's
 `record.txt`). A row that does not come back into Armbian ends as a hang or
