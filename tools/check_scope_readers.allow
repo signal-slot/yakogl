@@ -31,6 +31,18 @@ not-read: tools/mp2s_selftest_all_selftest.sh names driver/tools/mp2-standalone/
 # text inside a fixture the self-test writes
 not-read: tools/cts/gles3-issue-drafts-selftest.sh names src/pvr/backend.rs	a citation inside the synthetic document it feeds the lister
 not-read: tools/cts/pr-pin-audit-selftest.sh names driver/rust/src/gpu/pvr/render.rs	a line the self-test expects in the audit's output on its fixture
+not-read: tools/check_scope_selftest.sh names *	the scope map's self-test names paths as inputs of the map, it does not read them
+not-read: tools/check_order_selftest.sh names tests/gc_layout.rs	a path given to the plan (YAKOGL_CHECK_PATHS) as a changed file; nothing is built or read
+not-read: tools/check_order_selftest.sh names tests/common/gc_scenes.rs	a path given to the plan (YAKOGL_CHECK_PATHS) as a changed file; nothing is built or read
+not-read: tools/check_testcache_selftest.sh names tests/reference/blobs.rs	a row label the self-test expects in the plan
+not-read: tools/gate/rows/pvr-spm-load.sh names tools/cts/deps-env.sh	named in a failure message, how to build the capture
+not-read: tools/gate/rows/pvr-rgx.sh names tools/pvr/km/README.md	named in a failure message, where to read how to diff a record
+not-read: tools/cts/fault-record.py names driver/tools/kexec-zephyr/board-sudo-setup.sh	named in an error message, how to install the board's wrapper
+not-read: tools/cts/glmark2-mali-e2e-selftest.sh names tools/mali/panthor-gles/build.sh	a line the self-test expects in the dry run's plan; the dry run runs nothing
+not-read: tools/cts/glmark2-mali-e2e-selftest.sh names tools/mali/panthor-gles/check.sh	a line the self-test expects in the dry run's plan; the dry run runs nothing
+not-read: tools/cts/mali-glmark2-build-selftest.sh names tools/mali/panthor-gles/build.sh	a line the self-test expects in the dry run's plan; the dry run runs nothing
+not-read: tools/cts/mali-glmark2-build-selftest.sh names tools/mali/panthor-gles/check.sh	a line the self-test expects in the dry run's plan; the dry run runs nothing
+not-read: tools/cts/imx8mp-gles3-issues-selftest.sh names src/vivante/texture.rs	a citation inside the synthetic cause table it feeds the lister
 
 # documents among the data of directories that tests walk; each walker opens
 # the files it selects by name or extension (.vert/.frag pairs, *_counts_71.tsv,
