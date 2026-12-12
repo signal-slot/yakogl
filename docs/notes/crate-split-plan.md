@@ -457,27 +457,94 @@ that only add a manifest and a `lib.rs`.
 
 ### Stage 5: `yakogl-shaderc-mali` (candidate C)
 
-- Moves: `src/shaderc/online/mali/` (234,663 lines, `snir` included; the
-  `isa` crate of stage 1 becomes its dependency) into a crate above
-  `shaderc`. First, in the same pull request, the front end's direct calls
-  into the Mali code generator (`online::backend`, the
-  `MAT_TIMES_VEC_ORDER` constant and the other `cfg(feature = "gpu-mali")`
-  references of `shaderc::online`) become calls through a table of function
-  pointers that `shaderc` declares and the Mali crate defines (the same
-  `extern` symbol pattern as `g_backend`, 1.5). Not generics: a generic
-  entry instantiated in the facade would compile the code generator in the
-  facade's rustc and undo the cut (risk 3.2).
-- `pub`: the front end's IR and pass entry points the code generator uses
-  (50 files reach `shaderc::online`; study 3.2, edge 8), doc-hidden, and
-  `online::powervr::{unroll, abi}`.
-- Features: `gpu-mali` takes it (`dep:`), `mali-shader-nir` is forwarded to
-  it.
-- Gate: `MALI_TEST_SOURCES`' `src/shaderc/online/mali` entry is a package
-  directory and runs as its own binary (stage 1's rule); the known-failures
-  list names the binary.
-- Effect: the Mali's largest rustc about 2.4 GiB (study, candidate C),
-  under the 3 GiB slot for the first time; the Mali code generator's 58,420
-  test lines build in their own binary.
+- Moves: `src/shaderc/online/mali/` (`snir` included; the `isa` crate of
+  stage 1 becomes its dependency, no longer `shaderc`'s) is a crate in
+  place above `shaderc`, with `src/shaderc/online/mali/lib.rs`. Its files
+  name the front end by the paths they had as a module of `shaderc`
+  (`super::ir`, `crate::shaderc::online::arena`, `crate::util`): `lib.rs`
+  declares `shaderc` as `yakogl-shaderc`'s module re-exported whole, and in
+  its `online` the code generator as `mali`, so no `use` line of the code
+  generator and no test name changes. The library takes its `shaderc` from
+  this crate in a Mali build and from `yakogl-shaderc` in every other, so
+  `yakogl::shaderc::online::mali::...` resolves as before.
+- The table: the front end's calls into the code generator go through
+  `shaderc::online::mali_codegen::MaliCodegen`, a table of function
+  pointers that `shaderc` declares (`extern "Rust" { static
+  yakogl_shaderc_mali_codegen }`) and the Mali crate defines
+  (`mali/entry.rs`), the same pattern as `g_backend` (1.5). Not generics: a
+  generic entry instantiated in the facade would compile the code generator
+  in the facade's rustc and undo the cut (risk 3.2). Its entries are the
+  stage compiles (`compile_linked_blocks`, `compile_vs_for_reads`,
+  `compile_fs_for_vs`, `compile_vs_mapped_blocks`), the constants a stage
+  hands the other (`vs_constants`, `fs_constants`), the link (`link`), what
+  a fragment stage reads (`fragment_reads`, `program_reads`,
+  `reads_at_vertex_locations`), with `mali-shader-nir` the program compile
+  and its refusal (`compile_program_stage`, `awaits_program`), and with
+  `host-test` the code generator's libm (`libm`), which the front end's
+  constant-folding oracle compares against.
+- What this plan had wrong: `MAT_TIMES_VEC_ORDER` is not a table entry. It
+  is a constant the front end's lowering reads at compile time, so it is
+  `shaderc`'s (`mali_codegen`), and the code generator re-exports it. The
+  same holds for every type that crosses the table: the types of the
+  table's signatures and of the records the back end keeps (`MaliError`,
+  `Defect`, `VaryingConsts`, `FsConsts`, `ProgramReads`, `Sources`, the
+  lane tags, `MAX_VARYINGS`, `MAX_CONSTS`, `MAX_MOVED_BYTES`) are declared
+  in `mali_codegen` and re-exported at their old paths in the code
+  generator.
+- `pub`: the front end's IR and passes were `pub` already, so the list is
+  short (1.3: the compiler's errors), all doc-hidden: the modules
+  `online::fold` and `online::mesa_fold` with `fold_float`, `fold_glsl`,
+  `Libm`, `fma32`, `f32_to_f16`, `f16_to_f32`;
+  `online::codegen::{lower_source, lower_source_nir, deferred_record}`;
+  `shaderc::link::{reject_duplicate, reject_truncated_names,
+  duplicate_name}`. `online::powervr::{unroll, abi}` needed nothing.
+- Tests. `shaderc`'s unit-test binary cannot hold the code generator: a
+  dev-dependency on the crate above would be a second copy of `shaderc`
+  with its own compile cache and its own table. So in a Mali build the
+  front end's tests that compile or link a shader are compiled into the
+  Mali crate's test binary, from the same files by `#[path]` and under the
+  same module paths: `shaderc::online::backend::tests`
+  (`online/backend_tests.rs`, a file of its own for this) and
+  `shaderc::online::triangle_sample_tests`. `shaderc` declares them for the
+  other GPUs only. In `shaderc`'s own test binary the table is a function
+  that panics with that sentence, so a test that reaches the code generator
+  from there fails by name. What those tests name of `online::backend`
+  is `pub`, doc-hidden: the six entry points (`online_compile`,
+  `online_link`, `online_blend_variant`, `online_sampler_variant`,
+  `online_compile_vs_linked`, `online_lod_sensitivity`), `base_of` and the
+  fields of `Base` they read, `Compiled::shader`, `Kept`, `LinkConsts`,
+  `SAMPLE_KILL_VARIANTS`, and under `host-test` `publish`, `cache_clear`
+  and `Kept::EMPTY`. Two tests renamed, on every GPU, by that rule: the
+  cache's overflow test builds a record by hand and compiles nothing, so it
+  stays beside the cache as `shaderc::online::backend::cache_tests::
+  the_cache_reports_its_overflow_instead_of_evicting_silently` (it was in
+  `backend::tests`); the compiler-run counter's test compiles a shader, so
+  it is `shaderc::online::backend::tests::
+  the_compiler_run_count_counts_compiles_not_cache_hits` (it was in
+  `online::store::lend_tests`). The scan of the varyings' use
+  (`online/varying_use.rs`) folds a built-in with the code generator's libm
+  port through the table in a `host-test` build; in `shaderc`'s own unit
+  tests it has none and folds as on the other GPUs (one front-end test
+  reaches the scan there, and asserts no folded value); the values with
+  the port are pinned by the code generator's tests.
+- Features: `gpu-mali` takes the crate (`dep:`); `mali-shader-nir`,
+  `report-es2` and `host-test` are forwarded to it (`yakogl-shaderc-mali?/`,
+  which names no feature of the library: `tools/check_live_tests.py` reads
+  the entry so). The crate has `gpu-mali`, `shaderc-online` and
+  `no-shader-table` as well, forwarded to `shaderc`, so a build of the
+  package alone names the library's feature set. A build of another GPU
+  does not take the crate.
+- Gate: `src/shaderc/online/mali/check.rows` has the crate's clippy rows
+  (the Mali set, and with `mali-shader-nir`). The Mali unit-test rows and
+  the bare-metal lint of `src/mali/check.rows` name the three packages.
+  `MALI_TEST_SOURCES`' `src/shaderc/online/mali` entry is the package's
+  directory; the two front-end files its binary compiles are written
+  `<package directory>:<source>` (`tools/mali/gate.env`), which
+  `mali_lib_tests` reads. The known-failures list names the binary
+  (`yakogl_shaderc_mali`).
+- Effect: to be measured on the gate; the study's estimate (candidate C)
+  was the Mali's largest rustc at about 2.4 GiB, under the 3 GiB slot for
+  the first time, with the code generator's tests in a binary of their own.
 
 ### Stage 6: `yakogl-gl`
 

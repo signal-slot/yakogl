@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-shaderc-mali: the Mali's code generator of the in-process compiler
+# (docs/notes/crate-split-plan.md, stage 5): the Valhall back end from the
+# IR to the words Mesa makes, its link, its blend shaders and its shader
+# NIR (snir/). A layer above yakogl-shaderc: it reads the front end (the
+# IR, the arena, the reflection, the store), and the front end calls it
+# through the table it declares (`online::mali_codegen`), which this crate
+# defines (entry.rs). The library takes it in a `gpu-mali` build and names
+# it `shaderc::online::mali` (`yakogl::shaderc::online::mali::...`), which
+# is the path its own files use (lib.rs). no_std outside a `host-test`
+# build.
+[package]
+name = "yakogl-shaderc-mali"
+description = "The Mali-G610 (Valhall) code generator of YakoGL's in-process compiler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is); this crate has no default feature. The first three are read
+# here and forwarded to yakogl-shaderc, which reads them too.
+#
+# Host tests: std, the shader NIR and its tools, the compiler's test lock.
+host-test = ["yakogl-shaderc/host-test"]
+# The ES 2.0 report: what an ES 2.0 context's shaders may be compiled as.
+report-es2 = ["yakogl-shaderc/report-es2"]
+# The shader NIR compile path in the link.
+mali-shader-nir = ["yakogl-shaderc/mali-shader-nir"]
+# What yakogl-shaderc needs of a Mali build, so that a build of this
+# package alone names its features as the library's does (`cargo test -p
+# yakogl-shaderc-mali --no-default-features --features
+# host-test,gpu-mali,shaderc-online,no-shader-table`). The code generator
+# reads none of the three; the front end's tests that are compiled into this
+# crate's test binary (lib.rs) read `gpu-mali` and `no-shader-table`.
+gpu-mali = ["yakogl-shaderc/gpu-mali"]
+shaderc-online = ["yakogl-shaderc/shaderc-online"]
+no-shader-table = ["yakogl-shaderc/no-shader-table"]
+
+[dependencies]
+yakogl-shaderc = { path = "../.." }
+# The instruction set, `shaderc::online::mali::isa`.
+yakogl-mali-isa = { path = "isa" }
+
+# The tests hold a record's pushed words to the frame builder's two
+# conversions, which are yakogl-core's (`gpu::mali`).
+[dev-dependencies]
+yakogl-core = { path = "../../../core" }
+
+# The front end's tests compiled into this crate's test binary (lib.rs) are
+# every GPU's: they name the other GPUs' features, which this package does
+# not have and are off here.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("gpu-powervr", "gpu-vivante", "gpu-v3d"))'] }

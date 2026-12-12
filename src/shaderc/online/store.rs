@@ -1343,38 +1343,6 @@ mod lend_tests {
         drop(mine);
     }
 
-    /// shc_online_compiler_runs counts a compile the cache could not answer,
-    /// and not one it answered.
-    #[test]
-    fn the_compiler_run_count_counts_compiles_not_cache_hits() {
-        let _serial = test_lock();
-        let f = super::super::backend::SHC_ONLINE.compile.unwrap();
-        /* Text no other test compiles, so the first compile is a miss. */
-        let src = b"precision mediump float; void main(){ gl_FragColor = vec4(0.5); } // compile count\n\0";
-        let compile = || {
-            let mut sh = crate::shaderc::ShcShader::ZERO;
-            // SAFETY: a NUL-terminated source and a real output; no log.
-            let rc = unsafe {
-                f(
-                    crate::shaderc::SHC_STAGE_FRAGMENT,
-                    src.as_ptr() as *const core::ffi::c_char,
-                    &mut sh,
-                    core::ptr::null_mut(),
-                    0,
-                )
-            };
-            assert_eq!(rc, 0);
-            sh
-        };
-        let n0 = shc_online_compiler_runs();
-        let a = compile();
-        assert_eq!(shc_online_compiler_runs(), n0.wrapping_add(1), "a miss is one run");
-        let b = compile();
-        assert_eq!(shc_online_compiler_runs(), n0.wrapping_add(1), "a cache hit is not a run");
-        crate::shaderc::release_shader(&b);
-        crate::shaderc::release_shader(&a);
-    }
-
     /// A draw's variant refused because the keep region is full is refused
     /// again AT ONCE, without a compile, until something is freed; then it is
     /// compiled again and, with room, succeeds. The two refusals say which

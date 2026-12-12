@@ -10,8 +10,10 @@ use crate::shaderc::online::mali_codegen::MaliCodegen;
 use crate::shaderc::online::store;
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT};
 
-/// The table of this code generator.
-pub static CODEGEN: MaliCodegen = MaliCodegen {
+/// The table of this code generator: the symbol `yakogl-shaderc` declares
+/// and reads (`mali_codegen::codegen`).
+#[no_mangle]
+pub static yakogl_shaderc_mali_codegen: MaliCodegen = MaliCodegen {
     compile_linked_blocks: super::compile_linked_blocks,
     compile_vs_for_reads: super::compile_vs_for_reads,
     vs_constants: super::vs_constants,

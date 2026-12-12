@@ -39,8 +39,10 @@ gpu-vivante = ["yakogl-core/gpu-vivante"]
 gpu-v3d = ["yakogl-core/gpu-v3d"]
 # The V3D 7.1 code generator in place of the 4.2 one.
 gpu-v3d71 = ["gpu-v3d"]
-# The Valhall code generator; its instruction set is a crate of its own.
-gpu-mali = ["yakogl-core/gpu-mali", "dep:yakogl-mali-isa"]
+# The Mali: the front end's Mali rules and the table it calls the Valhall
+# code generator through (online/mali_codegen.rs). The code generator is the
+# crate above this one, yakogl-shaderc-mali (online/mali).
+gpu-mali = ["yakogl-core/gpu-mali"]
 # The Mali's shader NIR compile path in the link.
 mali-shader-nir = ["gpu-mali"]
 # The STM32MP257F's part: the selector's literal options follow its profile.
@@ -58,8 +60,6 @@ no-shader-table = []
 
 [dependencies]
 yakogl-core = { path = "../core" }
-# The Mali's instruction set (`gpu-mali`), `shaderc::online::mali::isa`.
-yakogl-mali-isa = { path = "online/mali/isa", optional = true }
 
 # build.rs compiles Mesa's QPU packer (third_party/mesa-26.2.1/src/broadcom/qpu)
 # and its adapter (online/v3d/qpu_mesa.c) for a `gpu-v3d` build.

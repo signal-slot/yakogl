@@ -58,8 +58,9 @@ use crate::util::{cstr_bytes, CStrWriter, Global, EINVAL, ENOMEM, ENOSPC, ENOTSU
 ///
 /// `Copy` because the arena stores plain data — [`super::arena::Arena`] takes
 /// `T: Copy` so that an allocation is never partly initialised.
+#[doc(hidden)]
 #[derive(Clone, Copy)]
-struct Compiled {
+pub struct Compiled {
     /// [`MAGIC`] while the record is live; cleared when it is freed, so a
     /// stale copy released twice is caught rather than freeing a stranger.
     magic: u32,
@@ -90,7 +91,7 @@ struct Compiled {
     /// switch when the source was compiled, `shaderc::if_lowering`); every
     /// record compiled again from this one keeps it.
     if_lowering: IfLowering,
-    shader: ShcShader,
+    pub shader: ShcShader,
     /// The shader's uniform blocks, in this record's keep extent
     /// ([`keep_blocks`]).
     blocks: crate::shaderc::ShcBlocks,
@@ -145,15 +146,16 @@ pub type UniformNames = &'static [(u16, &'static str)];
 
 /// What a compile keeps in its record beside the shader: the block table
 /// and the name pool ([`keep_blocks`]).
+#[doc(hidden)]
 #[derive(Clone, Copy)]
-struct Kept {
+pub struct Kept {
     blocks: crate::shaderc::ShcBlocks,
     names: UniformNames,
 }
 
-#[cfg(test)]
+#[cfg(feature = "host-test")]
 impl Kept {
-    const EMPTY: Kept = Kept { blocks: crate::shaderc::ShcBlocks::EMPTY, names: &[] };
+    pub const EMPTY: Kept = Kept { blocks: crate::shaderc::ShcBlocks::EMPTY, names: &[] };
 }
 
 /// The tier marker of a code generator's own `priv_`: bit 0 of the pointer.
@@ -352,8 +354,9 @@ fn cache_put(rec: *const Compiled) {
 
 /// Forget every cached shader. Tests only: the records themselves stay
 /// where they are, owned by whoever holds them.
-#[cfg(test)]
-fn cache_clear() {
+#[cfg(feature = "host-test")]
+#[doc(hidden)]
+pub fn cache_clear() {
     // SAFETY: single-threaded by contract.
     let c = unsafe { CACHE.get() };
     c.slots = [core::ptr::null(); CACHE_SLOTS];
@@ -369,9 +372,10 @@ fn cache_clear() {
 /// caller turns that into the log line that names the constant to raise.
 /* only the tests publish without saying (the V3D's program record says its
  * fragment stage's sampler-state key, `link_program`) */
-#[cfg(test)]
+#[cfg(feature = "host-test")]
+#[doc(hidden)]
 #[allow(clippy::too_many_arguments)]
-fn publish(
+pub fn publish(
     txn: store::KeepTxn,
     sha: [u8; 32],
     stage: u32,
@@ -464,14 +468,16 @@ impl SnirPartner {
 /// the same lanes into one fragment shader share its record, whatever
 /// order each declares its varyings in.
 #[cfg(feature = "gpu-mali")]
+#[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct LinkConsts(super::mali_codegen::FsConsts);
+pub struct LinkConsts(super::mali_codegen::FsConsts);
 
 /// No other GPU folds a vertex shader's constants into the fragment shader:
 /// nothing, in no bytes.
 #[cfg(not(feature = "gpu-mali"))]
+#[doc(hidden)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct LinkConsts;
+pub struct LinkConsts;
 
 impl LinkConsts {
     #[cfg(feature = "gpu-mali")]
@@ -480,7 +486,7 @@ impl LinkConsts {
     const NONE: LinkConsts = LinkConsts;
 
     #[cfg(feature = "gpu-mali")]
-    fn is_none(&self) -> bool {
+    pub fn is_none(&self) -> bool {
         self.0.is_empty()
     }
     /* the V3D links a program record, never `link_substituted` */
@@ -826,20 +832,21 @@ fn record_of(sh: &ShcShader) -> Option<*mut Compiled> {
 /// sampler-state question are asked of either the same way: the record key,
 /// the source, the facts and the blocks come from here. A copy; its
 /// references live as long as the record (or, for a row, the image).
+#[doc(hidden)]
 #[derive(Clone, Copy)]
-struct Base {
-    sha: [u8; 32],
+pub struct Base {
+    pub sha: [u8; 32],
     stage: u32,
     blend_key: u32,
-    source: &'static [u8],
+    pub source: &'static [u8],
     w_constant: bool,
     lod_key: LodKey,
     if_lowering: IfLowering,
     attrib_map: Option<&'static crate::shaderc::ShcAttribMap>,
     blocks: crate::shaderc::ShcBlocks,
-    names: UniformNames,
+    pub names: UniformNames,
     fs_reads: FsReads<'static>,
-    consts: LinkConsts,
+    pub consts: LinkConsts,
     snir: SnirPartner,
 }
 
@@ -885,7 +892,8 @@ impl Base {
 }
 
 /// The record or precompiled row behind a shader this back end handed out.
-fn base_of(sh: &ShcShader) -> Option<Base> {
+#[doc(hidden)]
+pub fn base_of(sh: &ShcShader) -> Option<Base> {
     // SAFETY: a live record is valid until its last holder releases it, and
     // the caller holds `sh`.
     record_of(sh)
@@ -1369,7 +1377,8 @@ fn link_consts_of(vs: &[u8], fs: &[u8]) -> Option<LinkConsts> {
 
 /* ---- the three entry points of `struct shc_backend` ---------------------- */
 
-unsafe extern "C" fn online_compile(
+#[doc(hidden)]
+pub unsafe extern "C" fn online_compile(
     stage: u32,
     glsl: *const c_char,
     out: *mut ShcShader,
@@ -1464,7 +1473,8 @@ fn variant_keyed(
 /// ahead of time whether a draw ever asks for it or not. Here there is no
 /// list: the source is still in the `keep` arena, so whatever key a draw
 /// actually asks for is compiled on demand and cached under that key.
-unsafe extern "C" fn online_blend_variant(
+#[doc(hidden)]
+pub unsafe extern "C" fn online_blend_variant(
     fs: *const ShcShader,
     blend_key: u32,
     out: *mut ShcShader,
@@ -1509,7 +1519,8 @@ unsafe extern "C" fn online_blend_variant(
     }
 }
 
-unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, log: *mut c_char, log_sz: usize) -> i32 {
+#[doc(hidden)]
+pub unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, log: *mut c_char, log_sz: usize) -> i32 {
     /* test builds: the cache is read before any keep transaction opens, so
      * the whole entry is serialised (store::KeepTxn) */
     #[cfg(feature = "host-test")]
@@ -2212,7 +2223,8 @@ pub fn v3d_f32_rt_variant(
 /// locations (#11388); the other GPUs do not read it then.
 /// A program's copy, so at the program's end of the keep region, and cached
 /// under the source and the map or the reads.
-unsafe extern "C" fn online_compile_vs_linked(
+#[doc(hidden)]
+pub unsafe extern "C" fn online_compile_vs_linked(
     glsl: *const c_char,
     map: *const crate::shaderc::ShcAttribMap,
     fs: *const ShcShader,
@@ -2484,7 +2496,8 @@ fn vs_for_fragment(
 /// Does this build's compiler honour [`LodKey::sample_kill`]? The PowerVR's
 /// does (`powervr::select`); the GC7000 and the V3D take the sample state as
 /// pipeline state and never ask for the variant.
-const SAMPLE_KILL_VARIANTS: bool = !cfg!(not(feature = "gpu-powervr"));
+#[doc(hidden)]
+pub const SAMPLE_KILL_VARIANTS: bool = !cfg!(not(feature = "gpu-powervr"));
 
 /// The [`LodKey`] sensitivity of a compiled record: its source through the
 /// front end again, and the look-ups whose code the key would change --
@@ -2884,7 +2897,8 @@ pub fn rt_planes_variant(
 
 /// `lod_sensitivity`: which bindings' filter state `sh`'s code depends on
 /// ([`LodKey::bits`]); 0 for a shader this back end did not compile.
-unsafe extern "C" fn online_lod_sensitivity(sh: *const ShcShader) -> u64 {
+#[doc(hidden)]
+pub unsafe extern "C" fn online_lod_sensitivity(sh: *const ShcShader) -> u64 {
     #[cfg(feature = "host-test")]
     let _serial = store::test_lock();
     if sh.is_null() {
@@ -2936,7 +2950,8 @@ pub fn v3d_sampler_variants_add(built: u32, refused: u32) {
 /// variant, so at the program's end of the keep region; cached under the
 /// source and the key like a blend variant. The caller links a fragment
 /// result (`link`), which keeps the key.
-unsafe extern "C" fn online_sampler_variant(
+#[doc(hidden)]
+pub unsafe extern "C" fn online_sampler_variant(
     sh: *const ShcShader,
     key: u64,
     out: *mut ShcShader,
@@ -3080,10 +3095,65 @@ fn wanted() -> bool {
     !cfg!(feature = "host-test")
 }
 
+/// The cache's own test, on a record made by hand: it compiles nothing, so
+/// it is this crate's on every GPU.
+#[cfg(test)]
+mod cache_tests {
+    use super::store::test_lock;
+    use super::*;
+
+    #[test]
+    fn the_cache_reports_its_overflow_instead_of_evicting_silently() {
+        let _serial = test_lock();
+        let _keep = store::begin_keep().expect("no compile is open"); /* the fake record's memory */
+        /* The cache is a bounded array; when it is full the compile still
+         * works, and the count says how often that happened -- so "slow" can
+         * be told from "too small". */
+        cache_clear();
+        // SAFETY: single-threaded by contract.
+        let c = unsafe { CACHE.get() };
+        c.used = CACHE_SLOTS;
+        let rec = store::keep()
+            .alloc_filled(
+                1,
+                Compiled {
+                    magic: MAGIC,
+                    refs: 1,
+                    extent: store::KeepExtent::EMPTY,
+                    sha: [0; 32],
+                    stage: SHC_STAGE_VERTEX,
+                    blend_key: 0,
+                    switches: 0,
+                    source: b"",
+                    w_constant: false,
+                    lod_key: LodKey::NONE,
+                    if_lowering: IfLowering::Default,
+                    shader: ShcShader::ZERO,
+                    blocks: crate::shaderc::ShcBlocks::EMPTY,
+                    names: &[],
+                    attrib_map: None,
+                    fs_reads: FsReads::NONE,
+                    consts: LinkConsts::NONE,
+                    snir: SnirPartner::NONE,
+                    backend_priv: core::ptr::null(),
+                },
+            )
+            .expect("the keep arena has room for one record");
+        let ptr = rec.as_ptr();
+        // SAFETY: an ambient keep arena's allocations are kept for the process.
+        cache_put(unsafe { &*ptr });
+        let (used, overflowed, _, _) = stats();
+        assert_eq!((used, overflowed), (CACHE_SLOTS, 1));
+        cache_clear();
+    }
+}
+
 /// This back end's tests (backend_tests.rs): they compile shaders, so they
 /// are a file of their own, which the binary that has the build's code
-/// generator compiles.
-#[cfg(test)]
+/// generator compiles: this crate's, but on the Mali, whose code generator
+/// is a crate above this one (mali/lib.rs declares them there, under the
+/// same path).
+#[cfg(all(test, not(feature = "gpu-mali")))]
 #[path = "backend_tests.rs"]
 mod tests;
 

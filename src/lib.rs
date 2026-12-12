@@ -81,7 +81,13 @@ pub use yakogl_core::msaa_store;
 pub mod pvr;
 pub use yakogl_core::target_key;
 /// The shader back ends (the crate `yakogl-shaderc`, src/shaderc/).
+#[cfg(not(feature = "gpu-mali"))]
 pub use yakogl_shaderc::shaderc;
+/// The shader back ends: `yakogl-shaderc`'s module with the Mali's code
+/// generator in it (`shaderc::online::mali`, the crate
+/// `yakogl-shaderc-mali`, src/shaderc/online/mali/lib.rs).
+#[cfg(feature = "gpu-mali")]
+pub use yakogl_shaderc_mali::shaderc;
 /// The Raspberry Pi 4's V3D 4.2 backend (only in a `gpu-v3d` build).
 pub mod v3d;
 /// The i.MX8MP's Vivante GC7000 backend (only in a `gpu-vivante` build).

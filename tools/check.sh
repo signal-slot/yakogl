@@ -3726,7 +3726,9 @@ MALI_TEST_SOURCES=()
 # row's filters: the tests that passed must be the tests the package's
 # entries declare. A directory under an entry that has a Cargo.toml is a
 # package of its own too (declared_tests leaves it out of the entry): its
-# binary runs whole, its directory its declared source. A package that has
+# binary runs whole, its directory its declared source. An entry
+# `<package directory>:<source>` is a source compiled into that package's
+# binary from outside its directory. A package that has
 # the features of the Mali set is built with them, one that reads none
 # without; the library is named by no `-p`, so its binary is built where the
 # set's tests/ rows build theirs.
@@ -3737,9 +3739,14 @@ mali_lib_tests() {
   [ "${#MALI_TEST_SOURCES[@]}" -gt 0 ] ||
     { echo "no MALI_TEST_SOURCES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
   for s in "${MALI_TEST_SOURCES[@]}"; do
-    d=${s%%#*}
-    [ -d "$d" ] || d=$(dirname "$d")
-    while [ "$d" != . ] && [ ! -e "$d/Cargo.toml" ]; do d=$(dirname "$d"); done
+    case "$s" in
+    *:*) d=${s%%:*} s=${s#*:} ;;
+    *)
+      d=${s%%#*}
+      [ -d "$d" ] || d=$(dirname "$d")
+      while [ "$d" != . ] && [ ! -e "$d/Cargo.toml" ]; do d=$(dirname "$d"); done
+      ;;
+    esac
     [ -n "${sources[$d]+x}" ] || order+=("$d")
     sources[$d]+=" $s"
     [ -d "$s" ] || continue

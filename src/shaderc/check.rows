@@ -15,10 +15,12 @@
 # - `precompiled-shaders` needs the tier tables, which tools/check.sh makes
 #   for the rows that read them; its rows of this package are there, beside
 #   the library's of the same sets;
-# - the Mali sets' test rows judge the library's and this package's
-#   binaries together (the declared sources of tools/mali/gate.env, the
-#   failures of tools/mali/known-failures.txt): tools/check.sh and
-#   src/mali/check.rows;
+# - the Mali sets' test rows judge the library's, this package's and the
+#   code generator's (yakogl-shaderc-mali, online/mali) binaries together
+#   (the declared sources of tools/mali/gate.env, the failures of
+#   tools/mali/known-failures.txt): tools/check.sh and src/mali/check.rows;
+#   on the Mali this package's binary holds the front end's tests that
+#   compile no shader, and the code generator's the others;
 # - the V3D 4.2 set's test row counts the tests that passed and lists the
 #   ignored ones over both binaries (v3d_lib_tests in tools/check.sh);
 # - the bare-metal lint (aarch64-unknown-none, where `c_char` is `u8`) is

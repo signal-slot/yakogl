@@ -39,7 +39,8 @@ pub const VS_POS_DWORDS: u32 = 4;
 /// Quick 3D builds these as `qt_<MapName>_uv_coords<N>` -- so the headroom is
 /// a few characters of map name. Task #47 removes the limit; until then, a
 /// link that cannot be done correctly is refused rather than guessed.
-pub(crate) fn duplicate_name<'a, T>(items: &'a [T], name: impl Fn(&'a T) -> &'a [u8]) -> Option<&'a [u8]> {
+#[doc(hidden)]
+pub fn duplicate_name<'a, T>(items: &'a [T], name: impl Fn(&'a T) -> &'a [u8]) -> Option<&'a [u8]> {
     for (i, a) in items.iter().enumerate() {
         let na = name(a);
         if na.is_empty() {
@@ -115,7 +116,8 @@ fn whole_uniform_row(sh: &ShcShader, k: usize) -> bool {
 }
 
 /// Every name of one stage, refused if any may have been truncated.
-pub(crate) fn reject_truncated_names(sh: &ShcShader, log: &mut CStrWriter, who: &str, stage: &str) -> i32 {
+#[doc(hidden)]
+pub fn reject_truncated_names(sh: &ShcShader, log: &mut CStrWriter, who: &str, stage: &str) -> i32 {
     let varyings = &sh.varyings[..(sh.num_varyings as usize).min(sh.varyings.len())];
     if let Some(v) = varyings.iter().find(|v| name_maxes_field(&v.name)) {
         return reject_truncated(log, who, stage, "varying", &v.name);
@@ -144,7 +146,8 @@ fn reject_truncated(log: &mut CStrWriter, who: &str, stage: &str, what: &str, fi
 }
 
 /// The message both GPUs' link arms give for it.
-pub(crate) fn reject_duplicate(log: &mut CStrWriter, who: &str, what: &str, dup: &[u8]) -> i32 {
+#[doc(hidden)]
+pub fn reject_duplicate(log: &mut CStrWriter, who: &str, what: &str, dup: &[u8]) -> i32 {
     let _ = write!(
         log,
         "{who}: two {what} are both named '{}': the reflection's fixed name field truncated two \

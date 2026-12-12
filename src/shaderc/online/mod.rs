@@ -74,11 +74,6 @@
 //! actually use.
 //!
 
-/// The Arm Mali-G610 (Valhall) back end, first slice: the triangle
-/// programs' shapes compiled to Mesa 26.2.1's bytes, every other shape
-/// refused as "not lowered yet". Only in a `gpu-mali` build.
-#[cfg(feature = "gpu-mali")]
-pub mod mali;
 /// The PowerVR Rogue USC instruction set and code generator. Its code
 /// generator is in a `gpu-powervr` build only (`powervr/mod.rs`); two of its
 /// passes, the loop unroll and the attribute map, are in every build of the
@@ -122,7 +117,8 @@ pub mod eval;
 pub mod fmath;
 /// Float operations on constants, folded exactly (the V3D's `prepare` and the
 /// USC's `select`).
-pub(crate) mod fold;
+#[doc(hidden)]
+pub mod fold;
 /// The contract between the front end and the code generator.
 pub mod ir;
 pub mod lexer;
@@ -135,6 +131,9 @@ pub mod loop_count;
 pub mod lower;
 /// The Mali's code generator as the front end names it: the table of its
 /// entry points and the values that cross it. Only in a `gpu-mali` build.
+/// The code generator itself (the Arm Mali-G610's Valhall back end, mali/
+/// here) is the crate `yakogl-shaderc-mali`, a layer above this one, which
+/// the library names `shaderc::online::mali`.
 #[cfg(feature = "gpu-mali")]
 pub mod mali_codegen;
 /// The constant fold of GLSL built-ins with Mesa 26.2.1's bits
@@ -144,7 +143,8 @@ pub mod mali_codegen;
 /// section 5).
 #[cfg(feature = "gpu-mali")]
 #[allow(dead_code, reason = "fold_nir, fold_nir_f16 and fma32 have no caller until CF1 and K4")]
-pub(crate) mod mesa_fold;
+#[doc(hidden)]
+pub mod mesa_fold;
 pub mod parser;
 pub mod pp;
 pub mod precision;
@@ -183,8 +183,9 @@ pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = vivante::MAT_TIMES_VEC_ORDE
 pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = powervr::MAT_TIMES_VEC_ORDER;
 
 /// The one triangle sample's shader texts through this compiler (the gate
-/// that they are GLSL ES 1.00 it builds).
-#[cfg(test)]
+/// that they are GLSL ES 1.00 it builds). On the Mali they run where the
+/// code generator is (mali/lib.rs).
+#[cfg(all(test, not(feature = "gpu-mali")))]
 mod triangle_sample_tests;
 
 /// One rejection: where, what token, and why.

@@ -54,7 +54,6 @@ mod blend_nir_rules;
 mod cfdead;
 pub mod emit;
 mod entry;
-pub use entry::CODEGEN;
 pub mod fau;
 pub mod flow;
 pub mod glsl;

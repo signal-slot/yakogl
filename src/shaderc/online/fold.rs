@@ -21,7 +21,8 @@ use super::ir::AluOp;
 ///
 /// The USC folds with it too (`powervr::select` `fold_constants`, dEQP
 /// random all_features.fragment.53 and vertex.39 on the AM62P).
-pub(crate) fn fold_float(alu: AluOp, x: u32, y: u32, z: u32) -> Option<u32> {
+#[doc(hidden)]
+pub fn fold_float(alu: AluOp, x: u32, y: u32, z: u32) -> Option<u32> {
     let (fx, fy, fz) = (f32::from_bits(x), f32::from_bits(y), f32::from_bits(z));
     let plain = |v: f32| v == 0.0 || v.is_normal();
     let n = alu.arity();
