@@ -264,6 +264,20 @@ keeps them, and `git show <that commit>:tools/cts/log/<dir>` (or
 slice is renamed, and no copy, table or count of the removed slices is kept
 in any document.
 
+The i.MX8MP dEQP-GLES3 tree (`tools/cts/imx8mp-gles3-tree.txt`, Verdin and
+Armadillo-X2 slices) does not need that removal: its campaign commit is
+declared in one place, `tools/cts/imx8mp-gles3-campaign.txt`, and
+`imx8mp-gles3-acceptance.sh` and `imx8mp-gles3-report.py` read only the
+slices of that commit. The current campaign is the one that file declares.
+Slices of any other commit (the earlier X2 restart slices among them) stay
+in the tree as superseded records of their own runs: they are not inputs
+of the campaign, and they are not deleted or renamed to make a check pass.
+A campaign at another commit changes the declaration, never the record
+directories. The declared campaign's slices must be in the tree for its
+acceptance checks to pass; a slice removed earlier comes back with
+`git checkout <commit that still holds it> -- tools/cts/log/<dir>`, in a
+pull request of its own.
+
 ## Redaction: what must never appear
 
 Board addresses are environment (CLAUDE.md): nothing under `tools/cts/log/`

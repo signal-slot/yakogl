@@ -9,10 +9,13 @@
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
 #
 # Self-test of imx8mp-gles3-acceptance.sh: a fake repository under
-# $TMPDIR with stub python tools, one all-pass case and one case per check
-# that must turn only that check to FAIL; Armadillo-X2 slices (alone, mixed with
-# a Verdin slice, without their measured-on line) and, with the real merge
-# tool, a mixed Verdin + X2 tree of 133 entries. Every run_case case also
+# $TMPDIR with stub python tools and a campaign declaration
+# (tools/cts/imx8mp-gles3-campaign.txt), one all-pass case and one case per
+# check that must turn only that check to FAIL; slices of another commit
+# beside the declared campaign (not read), no declaration (exit 2);
+# Armadillo-X2 slices (alone, mixed with a Verdin slice, without their
+# measured-on line) and, with the real merge tool, a mixed Verdin + X2 tree
+# of 133 entries. No check reads a document: c4-c6 read the records. Every run_case case also
 # asserts the exact final line 'summary: <ok> ok, <fail> FAIL of 8' (issue
 # #24's c2); the all-pass fixture and a fixture with one failing check pin
 # that line as literals.
@@ -42,24 +45,29 @@ print("""$2""")
 PYEOF
 }
 
+# the campaign commit of the fixtures, in full; every slice README names it (c5)
+FULL=0123abcd00000000000000000000000000000000
+CL="commit $FULL"
 mkfix() { # mkfix <dir>: an all-pass fake repository
 	R=$1
 	mkdir -p "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" \
 		"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" \
 		"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/docs/es3"
+	printf '# SPDX-License-Identifier: Apache-2.0\n# the campaign\n\n%s\n' "$FULL" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
 	stub imx8mp-gles3-merge.py "checked 2 inputs, 133 entries with a record: OK"
 	stub imx8mp-gles3-report.py "drafts"
 	stub check-imx8mp-gles3-tree.py "matched exactly once 42810
 OK"
-	printf 'GC7000UL board run at 0123abcd\n' >"$R/docs/es3-cts-failures.md"
-	printf 'slices rows01-13 and rows17-31\n' >"$R/docs/es3/board-recipe-imx8mp.md"
-	i=0
-	: >"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/README.md"
-	while [ $i -lt 29 ]; do
-		echo "board.sh imx8mp e$i rc=0" >>"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/README.md"
-		i=$((i + 1))
-	done
-	echo "ok log" >"$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13/README.md"
+	stub imx8mp-gles3-compare.py "# verdict	cause	entry	outcome	case
+board-only	rc1-int-color-rt	e00	Fail	dEQP-GLES3.functional.a"
+	stub imx8mp-es2-regress.py "es2 regress: 29/29 entries, 0 worse, 0 missing"
+	: >"$R/tools/cts/imx8mp-gles3-causes.tsv"
+	# documents the checks no longer read (p1e touches one)
+	printf 'GC7000UL board run is pending\n' >"$R/docs/es3-cts-failures.md"
+	printf 'nothing has run on the board yet\n' >"$R/docs/es3/board-recipe-imx8mp.md"
+	echo "board.sh imx8mp e0 rc=0" >"$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/README.md"
+	printf 'ok log\n%s\n' "$CL" >"$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13/README.md"
+	printf 'ok log\n%s\n' "$CL" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
 	stub imx8mp-gles3-redact.py "redact: clean"
 	mkdir -p "$R/third_party" "$R/driver/src/v3d/generated" "$R/driver/src/pvr/generated" "$R/driver/src/fw"
 	echo v >"$R/third_party/f"; echo g >"$R/driver/src/v3d/generated/f"; echo g >"$R/driver/src/pvr/generated/f"
@@ -109,7 +117,7 @@ else
 	BAD=$((BAD + 1))
 fi
 fresh c1only
-touch "$R/fail-imx8mp-gles3-merge.py"
+touch "$R/fail-check-imx8mp-gles3-tree.py"
 out=$(sh "$ACC" --since base "$R" 2>/dev/null); rc=$?
 if [ $rc -ne 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "summary: 7 ok, 1 FAIL of 8" ]; then
 	echo "ok   one failing check: exactly 'summary: 7 ok, 1 FAIL of 8', exit non-zero"
@@ -120,11 +128,11 @@ fi
 
 fresh c1
 touch "$R/fail-imx8mp-gles3-merge.py"
-run_case "c1 fails when the merge tool fails" 1 "c1"
+run_case "c1 and c4 fail when the merge tool fails (c4 reads its not-pass list)" 1 "c1 c4"
 
 fresh c1b
 rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*-rows*
-run_case "no slice directory fails c1 c3 (c6 8 stay)" 1 "c1 c3"
+run_case "no slice directory fails c1 c3 c4 c5 (c6 c7 c8 stay)" 1 "c1 c3 c4 c5"
 
 fresh c3
 touch "$R/fail-imx8mp-gles3-report.py"
@@ -150,20 +158,47 @@ run_case "c3 no day in the rows01-13 name" 1 "c3"
 
 fresh c3c
 mv "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13"
-printf '# slice\n\nRun 2026-11-12, 19:47-22:19 UTC (the board clock)\n' >"$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13/README.md"
+printf '# slice\n\nRun 2026-11-12, 19:47-22:19 UTC (the board clock)\n%s\n' "$CL" >"$R/tools/cts/log/2026-11-imx8mp-gles3-0123abcd-rows01-13/README.md"
 run_case "c3 day from the README run window" 0 ""
 
 fresh c4
-printf 'the GC7000UL board run is pending, see 0123abcd\n' >"$R/docs/es3-cts-failures.md"
-run_case "c4 pending" 1 "c4"
+touch "$R/fail-imx8mp-gles3-compare.py"
+run_case "c4 compare.py --causes fails" 1 "c4"
+
+fresh c4b
+stub imx8mp-gles3-compare.py "board-only	rc1-int-color-rt	e00	Fail	dEQP-GLES3.functional.a
+board-only	unclassified	e01	Fail	dEQP-GLES3.functional.b"
+run_case "c4 a not-pass case without a cause" 1 "c4"
+if sh "$ACC" --since base "$R" 2>/dev/null | grep -q '^c4 FAIL 1 of 2 not-pass case(s) .*unclassified.* (first: dEQP-GLES3.functional.b)$'; then
+	echo "ok   c4 names the first unclassified case"
+else
+	echo "FAIL c4 unclassified detail"; BAD=$((BAD + 1))
+fi
 
 fresh c5
-echo "nothing has run on the board yet; rows01-13" >"$R/docs/es3/board-recipe-imx8mp.md"
-run_case "c5 recipe still says nothing has run" 1 "c5"
+printf 'ok log\ncommit 0123abcd\n' >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
+run_case "c5 a slice README without the full commit" 1 "c5"
+if sh "$ACC" --since base "$R" 2>/dev/null | grep -q '^c5 FAIL .*: 2026-11-13-imx8mp-gles3-0123abcd-rows17-31$'; then
+	echo "ok   c5 names the slice"
+else
+	echo "FAIL c5 slice name"; BAD=$((BAD + 1))
+fi
+
+fresh c5b
+printf 'ok log\ncommit 0123abcdffffffffffffffffffffffffffffffff\n' >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
+run_case "c5 a README naming another commit of the same 8-digit prefix" 1 "c5"
 
 fresh c6
-sed -i '1d' "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/README.md"
-run_case "c6 28 lines" 1 "c6"
+touch "$R/fail-imx8mp-es2-regress.py"
+run_case "c6 es2-regress fails" 1 "c6"
+
+fresh c6b
+mv "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/tools/cts/log/2026-11-12-imx8mp-es2-4567cdef"
+run_case "c6 no ES 2.0 record of the campaign commit (another commit's does not count)" 1 "c6"
+
+fresh c6c
+mv "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd" "$R/tools/cts/log/2026-12-11-x2-es2-0123abcd"
+run_case "c6 reads an x2-es2-<sha8> record" 0 ""
 
 fresh c7
 touch "$R/fail-check-imx8mp-gles3-tree.py"
@@ -209,7 +244,18 @@ ARGS=
 
 fresh empty
 rm -r "$R"/tools/cts/log/*
-run_case "empty log tree: clean FAIL, c7 ok" 1 "c1 c3 c6"
+run_case "empty log tree: clean FAIL, c7 ok" 1 "c1 c3 c4 c5 c6"
+
+fresh nodecl
+rm "$R/tools/cts/imx8mp-gles3-campaign.txt"
+out=$(sh "$ACC" --since base "$R" 2>"$WORK/stderr"); rc=$?
+if [ "$rc" = 2 ] && grep -q 'no campaign commit' "$WORK/stderr"; then
+	echo "ok   no declaration and no --commit: exit 2"
+else
+	echo "FAIL no declaration: rc=$rc"; BAD=$((BAD + 1))
+fi
+ARGS="--commit 0123abcd" run_case "no declaration, --commit given" 0 ""
+ARGS=
 
 # two campaigns in one tree: the merge tool refuses a directory of the other commit
 mk2() {
@@ -219,10 +265,24 @@ mk2() {
 }
 fresh two
 mk2
-run_case "two campaigns without --commit: c1 fails" 1 "c1"
+run_case "two campaigns: the declared commit reads only its own slices" 0 ""
+if sh "$ACC" --since base "$R" 2>/dev/null | head -1 | grep -qx 'campaign 0123abcd'; then
+	echo "ok   the first line names the declared campaign"
+else
+	echo "FAIL campaign line"; BAD=$((BAD + 1))
+fi
+printf '%s\n' 9bc8291500000000000000000000000000000000 >"$R/tools/cts/imx8mp-gles3-campaign.txt"
+git -C "$R" commit -qam decl
+out=$(sh "$ACC" --since base "$R" 2>/dev/null)
+if grep -qx 'campaign 9bc82915' <<<"$out" && grep -q '^c1 FAIL ' <<<"$out" && ! grep -q '0123abcd' <<<"$out"; then
+	echo "ok   a declaration of the other commit reads only that commit's slices"
+else
+	echo "FAIL declaration of another commit"; printf '%s\n' "$out"; BAD=$((BAD + 1))
+fi
+printf '%s\n' "$FULL" >"$R/tools/cts/imx8mp-gles3-campaign.txt"
 ARGS="--commit 0123abcd"
 run_case "--commit reads only that campaign's slices" 0 ""
-ARGS="--commit 0123abcdef0123"
+ARGS="--commit 0123abcd000000"
 run_case "--commit takes a longer hash (cut to 8)" 0 ""
 ARGS=
 out=$(sh "$ACC" --commit xyz "$R" 2>&1); rc=$?
@@ -231,7 +291,7 @@ if [ "$rc" = 2 ]; then echo "ok   --commit with non-hex: usage error 2"; else ec
 # Armadillo-X2 slices (board.sh x2 verdict lines; rows by the owner's decision of 2026-11-27)
 X2L='board.sh x2 e17 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent back_after=40s (kexec-dev: a development run, never a row)'
 fresh x2
-printf 'Run 2026-11-13 on the Armadillo-X2, measured on the Armadillo-X2 (tools/board.sh x2, crash-route kexec)\n%s\n' "$X2L" \
+printf 'Run 2026-11-13 on the Armadillo-X2, measured on the Armadillo-X2 (tools/board.sh x2, crash-route kexec)\n%s\n%s\n' "$X2L" "$CL" \
 	>"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
 run_case "a Verdin and an X2 slice (mixed tree) pass" 0 ""
 if sh "$ACC" "$R" 2>/dev/null | grep -q '^c1 ok .*(2 slice dirs, 1 measured on the Armadillo-X2)$'; then
@@ -240,21 +300,18 @@ else
 	echo "FAIL c1 X2 count"; BAD=$((BAD + 1))
 fi
 fresh x2b
-printf '%s\n' "$X2L" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
+printf '%s\n%s\n' "$X2L" "$CL" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31/README.md"
 run_case "an X2 slice that does not say it was measured on the X2 fails c1" 1 "c1"
 if sh "$ACC" "$R" 2>/dev/null | grep -q "^c1 FAIL X2 slice README without 'measured on the Armadillo-X2': 2026-11-13-imx8mp-gles3-0123abcd-rows17-31$"; then
 	echo "ok   c1 names the unmarked X2 slice"
 else
 	echo "FAIL c1 unmarked X2 slice name"; BAD=$((BAD + 1))
 fi
-fresh x2c
-sed -i 's/^board\.sh imx8mp /board.sh x2 /' "$R/tools/cts/log/2026-11-12-imx8mp-es2-0123abcd/README.md"
-run_case "c6 counts board.sh x2 lines of an es2 record" 0 ""
 
 # X2 slice directories named x2-<sha8> (the recorded shape) next to the Verdin form
 fresh xn
 mv "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31"
-printf 'measured on the Armadillo-X2\n%s\n' "$X2L" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31/README.md"
+printf 'measured on the Armadillo-X2\n%s\n%s\n' "$X2L" "$CL" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31/README.md"
 ARGS="--commit 0123abcd"
 run_case "x2-<sha8> slice found with --commit <sha8> beside the Verdin one" 0 ""
 out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)
@@ -273,7 +330,7 @@ else
 	echo "FAIL --commit x2-<sha8>"; printf '%s\n' "$out"; BAD=$((BAD + 1))
 fi
 ARGS=
-printf '%s\n' "$X2L" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31/README.md"
+printf '%s\n%s\n' "$X2L" "$CL" >"$R/tools/cts/log/2026-11-13-imx8mp-gles3-x2-0123abcd-rows17-31/README.md"
 ARGS="--commit 0123abcd"
 run_case "an x2-<sha8> slice without the measured-on line fails c1" 1 "c1"
 ARGS=
@@ -346,26 +403,29 @@ else
 	echo "FAIL incomplete campaign passed c1"; BAD=$((BAD + 1))
 fi
 mv "$WORK/x2-away" "$X"
-# a slice of another commit fails c1 (merge refuses mixed commits); --commit reads only one campaign
+# a slice of another commit beside the declared campaign is not read (the real merge tool would refuse the
+# mix); --commit of that other commit reads only it, an incomplete campaign
 Y="$R/tools/cts/log/2026-11-21-imx8mp-gles3-1111aaaa-rows01-13"
 mkdir -p "$Y"
 sed 's/0123abcd/1111aaaa/' "$V/README.md" | head -1 >"$Y/README.md"
 cp "$V/results.tsv" "$Y/results.tsv"
-if sh "$ACC" --date 2026-11-14 "$R" 2>/dev/null | grep -q '^c1 FAIL'; then
-	echo "ok   a slice of another commit fails c1"
+out=$(sh "$ACC" --date 2026-11-14 "$R" 2>/dev/null)
+if grep -q '^c1 ok 133 entries' <<<"$out" && grep -q '^c4 ok ' <<<"$out" && grep -q '^c5 ok ' <<<"$out"; then
+	echo "ok   a slice of another commit beside the declared campaign is not read"
 else
-	echo "FAIL mixed-commit tree passed c1"; BAD=$((BAD + 1))
+	echo "FAIL foreign slice beside the declared campaign"; printf '%s\n' "$out"; BAD=$((BAD + 1))
 fi
-if sh "$ACC" --date 2026-11-14 --commit 0123abcd "$R" 2>/dev/null | grep -q '^c1 ok'; then
-	echo "ok   --commit selects the one campaign again"
+if sh "$ACC" --date 2026-11-14 --commit 1111aaaa "$R" 2>/dev/null | grep -q '^c1 FAIL'; then
+	echo "ok   --commit of the other commit reads only its slice (incomplete: c1 FAIL)"
 else
-	echo "FAIL --commit with a foreign slice"; BAD=$((BAD + 1))
+	echo "FAIL --commit of the foreign slice"; BAD=$((BAD + 1))
 fi
 
 # slices named <date>-x2-gles3-<sha8>-rowsAA-BB (from 2026-12-07) are read beside the old form
 fresh names
 rm -rf "$R/tools/cts/log/2026-11-12-imx8mp-gles3-0123abcd-rows01-13" "$R/tools/cts/log/2026-11-13-imx8mp-gles3-0123abcd-rows17-31"
 cp -R "$HERE/testdata/imx8mp-gles3-acceptance/log/." "$R/tools/cts/log/"
+for f in "$R"/tools/cts/log/*-gles3-0123abcd-rows*/README.md; do echo "$CL" >>"$f"; done
 ARGS="--commit 0123abcd"
 run_case "both name forms of one commit: c1 reads them" 0 ""
 out=$(sh "$ACC" --commit 0123abcd "$R" 2>/dev/null)

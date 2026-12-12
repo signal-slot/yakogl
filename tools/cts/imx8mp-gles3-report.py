@@ -18,7 +18,12 @@ Other, No result) sums to the mustpass count (see mustpass_counts). They are nam
 never make the drafts PARTIAL: a campaign is complete when every entry has a record with a clean verdict
 (merge --check), whatever its records begin beyond the mustpass list.
 
-  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--names] <slice dir>...
+  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--names] [--campaign SHA8|all] <slice dir>...
+
+--campaign: only the slices of this commit are read; the others are left out, one stderr line each. Default: the
+commit declared in tools/cts/imx8mp-gles3-campaign.txt beside this script (the one place the campaign commit is
+written down); an input list with no slice of it is an error (exit 2). 'all' (or no declaration file) reads every
+slice given, and slices of several commits are then refused as mixed (PARTIAL, exit 1).
 
 --names (opt-in; without it the output is unchanged) adds, after everything else, a block "names": per slice
 directory and per entry the record's verdict counts (Pass, Fail, NotSupported, other) and the cases that are not
@@ -42,9 +47,24 @@ import sys
 import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+CAMPAIGN_FILE = os.path.join(HERE, 'imx8mp-gles3-campaign.txt')
 MERGE = os.path.join(HERE, 'imx8mp-gles3-merge.py')
 HEX40 = re.compile(r'\b[0-9a-f]{40}\b')
 HEXREF = re.compile(r'(?i)(?:main|commit)\W+`?([0-9a-f]{8,40})\b')
+
+
+def declared_campaign(path=CAMPAIGN_FILE):
+    """The campaign commit declared in imx8mp-gles3-campaign.txt: its first line that is not a comment or blank;
+    None when there is no such file."""
+    try:
+        lines = open(path).read().splitlines()
+    except FileNotFoundError:
+        return None
+    for l in lines:
+        l = l.strip()
+        if l and not l.startswith('#'):
+            return l
+    return None
 
 
 def merge(mode, args):
@@ -359,13 +379,21 @@ def main():
     ap.add_argument('--date', default=datetime.date.today().isoformat(), help='date of the drafts (default: today)')
     ap.add_argument('--names', action='store_true',
                     help='after the default output, per slice and entry the verdict counts and the cases that are not Pass')
-    ap.add_argument('--campaign', metavar='SHA8', help='use only the slices of this commit (8+ hex digits); without it '
-                    'slices of several commits are refused')
+    ap.add_argument('--campaign', metavar='SHA8|all', default=None,
+                    help='use only the slices of this commit (8+ hex digits); default: the commit declared in '
+                    'tools/cts/imx8mp-gles3-campaign.txt; all: every slice given (several commits are refused)')
     ap.add_argument('dirs', nargs='+', help='slice record directories (tools/cts/log/*-imx8mp-gles3-*/)')
     args = ap.parse_args()
     mod = load_merge()
+    declared = args.campaign is None
+    if declared:
+        args.campaign = declared_campaign()
+    elif args.campaign == 'all':
+        args.campaign = None
     args.dirs, msgs, err = mod.select_campaign(args.dirs, mod.load_table(args.table), args.campaign)
     if err:
+        if declared:
+            err += ' (the campaign declared in tools/cts/imx8mp-gles3-campaign.txt; --campaign SHA8 or all reads others)'
         print('error:', err, file=sys.stderr)
         return 2
     for l in msgs:

@@ -8,6 +8,9 @@
 # slices (exit 0), the record order by first row, and that no ROADMAP.md draft and no --apply are left
 # (no document keeps a copy of the result). --names (per slice and entry verdict counts and the
 # not-Pass names) on a small fixture and on the three real slices, the default output unchanged before it.
+# Campaign selection: --campaign SHA8, --campaign all (every slice given, as the cases above run), and the
+# default, the commit declared in tools/cts/imx8mp-gles3-campaign.txt (whatever it names: a synthetic
+# campaign at it is generated).
 # The three real slices are read from tools/cts/testdata/imx8mp-gles3-report/ (their README.md, results.tsv
 # and crc-resolved.tsv as recorded, the files report.py reads), not from tools/cts/log, which grows.
 #
@@ -89,7 +92,7 @@ mapfile -t S < <(ls -d "$work"/*-imx8mp-gles3-*/)
 [ ${#S[@]} = 3 ] || { echo "generator wrote an unexpected layout" >&2; exit 2; }
 
 echo "== complete run"
-python3 "$REPORT" --date 2026-11-10 "${S[@]}" > "$work/full.out" 2> "$work/full.err"; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[@]}" > "$work/full.out" 2> "$work/full.err"; rc=$?
 expect "complete run exits 0" "$rc"
 grep -q "$C1" "$work/full.out"; expect "full commit is present" $?
 grep -q '`01234567`' "$work/full.out"; expect "short sha is present" $?
@@ -107,10 +110,10 @@ for h in 'result (' 'issue #24'; do
 done
 sed -n '/^--- result/,/^--- GitHub/p' "$work/full.out" | tr '\n' ' ' | tr -s ' ' | grep -q '; 0 resets (every entry run'; expect "the result block says 0 resets" $?
 grep -q -- '--- ROADMAP\|--- anchors' "$work/full.out"; [ $? = 1 ]; expect "no ROADMAP.md draft and no anchors block" $?
-python3 "$REPORT" --apply "$work" "${S[@]}" > /dev/null 2>&1; [ $? = 2 ]; expect "--apply is gone: a usage error" $?
+python3 "$REPORT" --campaign all --apply "$work" "${S[@]}" > /dev/null 2>&1; [ $? = 2 ]; expect "--apply is gone: a usage error" $?
 
 echo "== record names: numeric slice order, no absolute path"
-python3 "$REPORT" --date 2026-11-10 "${S[2]}" "${S[1]}" "${S[0]}" > "$work/ord.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[2]}" "${S[1]}" "${S[0]}" > "$work/ord.out" 2>&1; rc=$?
 expect "slices given in reverse order: exit 0" "$rc"
 grep -qF "$work" "$work/ord.out"; [ $? = 1 ]; expect "no absolute path of the scratch directory in the drafts" $?
 python3 - "$work/ord.out" <<'PY'
@@ -123,7 +126,7 @@ PY
 expect "Records lists the slices by their first row (rows001 before rows0xx), as tools/cts/log/<name>" $?
 
 echo "== incomplete run (entries 90-132 missing)"
-python3 "$REPORT" --date 2026-11-10 "${S[0]}" "${S[1]}" > "$work/part.out" 2> "$work/part.err"; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[0]}" "${S[1]}" > "$work/part.out" 2> "$work/part.err"; rc=$?
 expect "incomplete run exits 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
 grep -q 'PARTIAL' "$work/part.out"; expect "marked PARTIAL" $?
 grep -q '90-132' "$work/part.out"; expect "the missing entries 90-132 are named" $?
@@ -133,7 +136,7 @@ grep -q '^--- GitHub issue #24 comment' "$work/part.out"; expect "issue comment 
 echo "== a reset verdict"
 rs="$work/reset"; cp -r "${S[1]}" "$rs"
 sed -i 's/e46 rc=0 verdict=done resets=absent/e46 rc=0 verdict=done_with_resets resets=2/' "$rs/README.md"
-python3 "$REPORT" "${S[0]}" "$rs" "${S[2]}" > "$work/rs.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all "${S[0]}" "$rs" "${S[2]}" > "$work/rs.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$work/rs.out" && grep -q 'e46' "$work/rs.out"; }; expect "reset verdict: exit 1, PARTIAL, e46 named" $?
 
 FIX=$HERE/testdata/imx8mp-gles3-report
@@ -159,7 +162,7 @@ PY
 
 echo "== an entry in two slices, begun counted once"
 python3 -I "$work/gen1.py" "$work/dup1" "$HERE" "$C1" 46 500 || { echo "rerun generator failed" >&2; exit 2; }
-python3 "$REPORT" --date 2026-11-10 "${S[@]}" "$work/dup1" > "$work/dup.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[@]}" "$work/dup1" > "$work/dup.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$work/dup.out" && grep -q 'entry 46 is in both' "$work/dup.out"; }
 expect "entry in two slices: exit 1, PARTIAL, entry 46 named" $?
 grep -Fq 'Totals over the 42,810 mustpass cases (42,810 begun)' "$work/dup.out"
@@ -167,7 +170,7 @@ expect "the rerun is not summed into begun (42,810, not 43,310 of 42,810)" $?
 
 echo "== a constructed overcount is named, never printed silently"
 python3 -I "$work/gen1.py" "$work/dup2" "$HERE" "$C1" 46 5000 || { echo "rerun generator failed" >&2; exit 2; }
-python3 "$REPORT" --date 2026-11-10 "$work/dup2" "${S[@]}" > "$work/over.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "$work/dup2" "${S[@]}" > "$work/over.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$work/over.out" && grep -q 'entry 46 is in both' "$work/over.out" \
 	&& grep -qF '5,000 results the records give beyond' "$work/over.out" && grep -qF 'records begin 47,810 cases' "$work/over.out"; }
 expect "overcount: exit 1, PARTIAL for the entry in two slices, the 5,000 excess and the raw 47,810 named" $?
@@ -199,7 +202,7 @@ mapfile -t X1 < <(ls -d "$work"/x1/*-imx8mp-gles3-*/)
 mapfile -t X2 < <(ls -d "$work"/x2/*-imx8mp-gles3-*/)
 python3 "$HERE/imx8mp-gles3-merge.py" --totals "${X1[@]}" 2>/dev/null | awk '$1=="total"{exit !($3>$2)}'
 expect "the synthetic records begin more cases than the mustpass list has (merge --totals begun > mustpass)" $?
-python3 "$REPORT" --date 2026-11-10 "${X1[@]}" > "$work/x1.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${X1[@]}" > "$work/x1.out" 2>&1; rc=$?
 expect "out-of-list cases: exit 0" "$rc"
 grep -q PARTIAL "$work/x1.out"; [ $? = 1 ]; expect "out-of-list cases: no PARTIAL marker" $?
 sums_to "$work/x1.out"; expect "out-of-list cases: the five-number row sums to the $MP mustpass cases" $?
@@ -209,7 +212,7 @@ grep -q '^note: mustpass cases only: [0-9,]* results' "$work/x1.out" && grep -q 
 expect "the left-out cases are named in a note and in the result draft" $?
 grep -Fq 'Totals over the 42,810 mustpass cases (42,810 begun)' "$work/x1.out"
 expect "out-of-list cases: begun is the mustpass count" $?
-python3 "$REPORT" --date 2026-11-10 "${X2[@]}" > "$work/x2.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${X2[@]}" > "$work/x2.out" 2>&1; rc=$?
 { [ "$rc" = 0 ] && ! grep -q PARTIAL "$work/x2.out" && sums_to "$work/x2.out"; }
 expect "extra NotSupported cases too: exit 0, no PARTIAL, the row sums to $MP" $?
 
@@ -217,7 +220,7 @@ echo "== the three real 9bc82915 slices"
 # the three Verdin slices only (later X2 slices of the campaign sit beside them in tools/cts/log), frozen in the fixture
 mapfile -t REAL < <(ls -d "$FIX"/*-imx8mp-gles3-9bc82915-rows01-13/ "$FIX"/*-imx8mp-gles3-9bc82915-rows17-34/ "$FIX"/*-imx8mp-gles3-9bc82915-rows35-51/ 2>/dev/null)
 if [ ${#REAL[@]} = 3 ]; then
-	python3 "$REPORT" --date 2026-11-10 "${REAL[@]}" > "$work/real.out" 2>&1; rc=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 "${REAL[@]}" > "$work/real.out" 2>&1; rc=$?
 	{ [ "$rc" = 1 ] && grep -q '^\*\*\* PARTIAL' "$work/real.out" && grep -q 'no record: 85 of 133 entries (13-15, 51-132)' "$work/real.out"; }
 	expect "real slices: exit 1, PARTIAL, entries 13-15, 51-132 named" $?
 	sums_to "$work/real.out"; expect "real slices: the row sums to the $MP mustpass cases" $?
@@ -237,7 +240,7 @@ PY
 		|| { echo "generator failed" >&2; exit 2; }
 	touch -d 2026-11-01 "$work"/fill/*-rows14-16
 	mapfile -t FILL < <(ls -d "$work"/fill/*/)
-	python3 "$REPORT" --date 2026-11-10 "${FILL[@]}" "${REAL[@]}" > "$work/real133.out" 2>&1; rc=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 "${FILL[@]}" "${REAL[@]}" > "$work/real133.out" 2>&1; rc=$?
 	expect "real slices completed: exit 0" "$rc"
 	grep -q PARTIAL "$work/real133.out"; [ $? = 1 ]; expect "real slices completed: no PARTIAL although they begin cases outside the list" $?
 	sums_to "$work/real133.out"; expect "real slices completed: the row sums to the $MP mustpass cases" $?
@@ -273,7 +276,7 @@ if [ -n "${MIXED:-}" ]; then
 		printf '\nMeasured on the Armadillo-X2.\n' >> "$r"
 	done
 	mapfile -t MFILL < <(ls -d "$work"/mixfill/*/)
-	python3 "$REPORT" --date 2026-11-10 "${MFILL[@]}" "${REAL[@]}" > "$work/mix.out" 2>&1; rc=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 "${MFILL[@]}" "${REAL[@]}" > "$work/mix.out" 2>&1; rc=$?
 	expect "mixed complete: exit 0" "$rc"
 	grep -q PARTIAL "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no PARTIAL (X2 slices are full records)" $?
 	grep -qi 'unknown' "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no unknown board" $?
@@ -286,11 +289,11 @@ if [ -n "${MIXED:-}" ]; then
 	mkdir "$work/mixv"; cp -r "$work"/mixfill/* "$work/mixv/"
 	for d in "$work"/mixv/*-rows108-133; do sed 's/board\.sh x2/board.sh imx8mp/' "$d/README.md" | grep -v 'Armadillo-X2' > "$d/R"; mv "$d/R" "$d/README.md"; done
 	mapfile -t MV < <(ls -d "$work"/mixv/*/)
-	python3 "$REPORT" --date 2026-11-10 "${MV[@]}" "${REAL[@]}" > "$work/mixv.out" 2>&1; rc=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 "${MV[@]}" "${REAL[@]}" > "$work/mixv.out" 2>&1; rc=$?
 	sec "$work/mixv.out" 'result' | grep -qF 'entries 0-12, 16-50 and 107-132 on the Verdin iMX8M Plus, 13-15 and 51-106 on the Armadillo-X2,'
 	expect "mixed: the ranges follow each slice's README (entries 107-132 moved to the Verdin)" $?
 	# a mixed campaign with a real gap: the X2 slice of entries 51-106 is missing
-	python3 "$REPORT" --date 2026-11-10 "$work"/mixfill/*-rows14-16 "$work"/mixfill/*-rows108-133 "${REAL[@]}" > "$work/mixp.out" 2>&1; rc=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 "$work"/mixfill/*-rows14-16 "$work"/mixfill/*-rows108-133 "${REAL[@]}" > "$work/mixp.out" 2>&1; rc=$?
 	expect "mixed partial: exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
 	grep -q '^\*\*\* PARTIAL' "$work/mixp.out"; expect "mixed partial: marked PARTIAL" $?
 	grep -q 'no record: .*(51-106)' "$work/mixp.out"; expect "mixed partial: the missing entries 51-106 are named" $?
@@ -305,22 +308,45 @@ C2=fedcba9876543210fedcba9876543210fedcba98
 mkdir "$work/camp"
 python3 -I "$work/gen.py" "$work/camp" "$HERE" "$C2" 0 '0-20:2026-11-12-imx8mp-gles3-fedcba98-rows01-20' || { echo "generator failed" >&2; exit 2; }
 C2D=("$work"/camp/*-imx8mp-gles3-fedcba98-*/)
-python3 "$REPORT" --date 2026-11-10 "${S[@]}" "${C2D[@]}" > "$work/camp.out" 2> "$work/camp.err"; rc=$?
-expect "two commits without --campaign: refused, exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
-python3 "$REPORT" --date 2026-11-10 --campaign 01234567 "${S[@]}" "${C2D[@]}" > "$work/camp1.out" 2> "$work/camp1.err"; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[@]}" "${C2D[@]}" > "$work/camp.out" 2> "$work/camp.err"; rc=$?
+expect "two commits with --campaign all: refused, exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+python3 "$REPORT" --campaign all --date 2026-11-10 --campaign 01234567 "${S[@]}" "${C2D[@]}" > "$work/camp1.out" 2> "$work/camp1.err"; rc=$?
 expect "--campaign takes the full commit: exit 0" "$rc"
 cmp -s "$work/full.out" "$work/camp1.out"; expect "--campaign: stdout equals the report of that commit alone" $?
 [ "$(grep -c 'ignoring' "$work/camp1.err")" = 1 ] && grep -q 'campaign 01234567: ignoring .*fedcba98-rows01-20' "$work/camp1.err"
 expect "--campaign: one stderr line names the chosen commit and the ignored slice" $?
 grep -q fedcba98 "$work/camp1.out"; [ $? = 1 ]; expect "--campaign: the ignored commit does not appear in the report" $?
-python3 "$REPORT" --date 2026-11-10 "${S[@]}" > "$work/single.out" 2> "$work/single.err"
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[@]}" > "$work/single.out" 2> "$work/single.err"
 cmp -s "$work/full.out" "$work/single.out" && [ ! -s "$work/single.err" ]; expect "one commit: output unchanged, nothing on stderr" $?
-python3 "$REPORT" --date 2026-11-10 --campaign fedcba98 "${S[@]}" "${C2D[@]}" > "$work/camp2.out" 2> "$work/camp2.err"; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 --campaign fedcba98 "${S[@]}" "${C2D[@]}" > "$work/camp2.out" 2> "$work/camp2.err"; rc=$?
 expect "--campaign takes the smaller commit: exit 1 (PARTIAL)" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
 grep -q '^\*\*\* PARTIAL' "$work/camp2.out" && grep -q fedcba98 "$work/camp2.out" && [ "$(grep -c 'ignoring' "$work/camp2.err")" = 3 ]
 expect "--campaign: partial for that commit, the three other slices named on stderr" $?
-python3 "$REPORT" --date 2026-11-10 --campaign 11111111 "${S[@]}" "${C2D[@]}" > /dev/null 2> "$work/camp3.err"; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 --campaign 11111111 "${S[@]}" "${C2D[@]}" > /dev/null 2> "$work/camp3.err"; rc=$?
 expect "--campaign matching no input: exit 2 and a message" "$([ "$rc" = 2 ] && grep -q 'matches no input' "$work/camp3.err" && echo 0 || echo 1)"
+
+echo "== the declared campaign (tools/cts/imx8mp-gles3-campaign.txt): the default"
+# whatever commit the declaration names: a complete synthetic campaign at it, beside the slices of C1
+DECL=$(grep -v '^[[:space:]]*\(#\|$\)' "$HERE/imx8mp-gles3-campaign.txt" | head -1 | tr -d '[:space:]')
+if [ -n "$DECL" ] && [ "${DECL:0:8}" != "${C1:0:8}" ]; then
+	mkdir "$work/decl"
+	python3 -I "$work/gen.py" "$work/decl" "$HERE" "$DECL" 0 "0-60:2026-11-14-imx8mp-gles3-${DECL:0:8}-rows01-60,60-133:2026-11-15-imx8mp-gles3-${DECL:0:8}-rows61-133" \
+		|| { echo "generator failed" >&2; exit 2; }
+	mapfile -t DD < <(ls -d "$work"/decl/*/)
+	python3 "$REPORT" --date 2026-11-10 "${S[@]}" "${DD[@]}" > "$work/decl.out" 2> "$work/decl.err"; rc=$?
+	expect "no --campaign: the declared commit's complete campaign, exit 0" "$rc"
+	grep -q "$DECL" "$work/decl.out" && ! grep -q "${C1:0:8}" "$work/decl.out" && ! grep -q PARTIAL "$work/decl.out"
+	expect "no --campaign: the report names the declared commit only, no PARTIAL" $?
+	[ "$(grep -c 'ignoring' "$work/decl.err")" = "${#S[@]}" ] && ! grep 'ignoring' "$work/decl.err" | grep -q "${DECL:0:8}-rows"
+	expect "no --campaign: every slice of the other commit is named as ignored on stderr, none of the declared one" $?
+	python3 "$REPORT" --date 2026-11-10 "${S[@]}" > /dev/null 2> "$work/decl2.err"; rc=$?
+	{ [ "$rc" = 2 ] && grep -q 'matches no input' "$work/decl2.err" && grep -q 'imx8mp-gles3-campaign.txt' "$work/decl2.err"; }
+	expect "no --campaign and no slice of the declared commit: exit 2 naming the declaration" $?
+	python3 "$REPORT" --date 2026-11-10 --campaign all "${S[@]}" "${DD[@]}" > /dev/null 2>&1; rc=$?
+	expect "--campaign all over both commits: refused, exit 1" "$([ "$rc" = 1 ] && echo 0 || echo 1)"
+else
+	bad "the declaration names no commit or the synthetic commit: '$DECL'"
+fi
 
 echo "== drafts in the layout of their target files"
 python3 - "$REPORT_FMT" <<'PY'
@@ -378,18 +404,18 @@ blk() { sed -n '/^--- GitHub issue #24/,$p' "$1"; }
 mkdir "$work/bx2" "$work/bmx"
 X=()
 for i in 0 1 2; do mkx "$work/bx2/$(basename "${S[$i]}")" "${S[$i]}"; X+=("$work/bx2/$(basename "${S[$i]}")"); done
-python3 "$REPORT" --date 2026-11-10 "${X[@]}" > "$work/bx2.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "${X[@]}" > "$work/bx2.out" 2>&1; rc=$?
 expect "all-X2: exit 0" "$rc"
 blk "$work/bx2.out" | grep -q 'measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'; expect "all-X2: the #24 block says measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)" $?
 blk "$work/bx2.out" | grep -q 'Boards:'; [ $? = 1 ]; expect "all-X2: no per-slice board list" $?
 mkx "$work/bmx/$(basename "${S[0]}")" "${S[0]}" readme
 mkdir "$work/brd"; cp -r "${S[1]}" "${S[2]}" "$work/brd/"
-python3 "$REPORT" --date 2026-11-10 "$work/bmx/$(basename "${S[0]}")" "$work/brd/$(basename "${S[1]}")" "$work/brd/$(basename "${S[2]}")" > "$work/brd.out" 2>&1
+python3 "$REPORT" --campaign all --date 2026-11-10 "$work/bmx/$(basename "${S[0]}")" "$work/brd/$(basename "${S[1]}")" "$work/brd/$(basename "${S[2]}")" > "$work/brd.out" 2>&1
 blk "$work/brd.out" | grep -q 'Boards:.*rows001-045.*Armadillo-X2.*rows046-090.*Verdin'; expect "mixed: the #24 block names each slice's board" $?
 blk "$work/brd.out" | grep -q 'measured on the Armadillo-X2'; [ $? = 1 ]; expect "mixed: no blanket X2 claim" $?
 mkdir "$work/bro"; ro="$work/bro/$(basename "${S[0]}")"; cp -r "${S[0]}" "$ro"
 grep -v 'board\.sh' "$ro/README.md" > "$ro/R" && mv "$ro/R" "$ro/README.md"; echo 'Board: Armadillo-X2' >> "$ro/README.md"
-python3 "$REPORT" --date 2026-11-10 "$ro" 2>&1 | sed -n '/^--- GitHub issue #24/,$p' | grep -q 'Armadillo-X2'; expect "a README line 'Armadillo-X2' alone names the X2" $?
+python3 "$REPORT" --campaign all --date 2026-11-10 "$ro" 2>&1 | sed -n '/^--- GitHub issue #24/,$p' | grep -q 'Armadillo-X2'; expect "a README line 'Armadillo-X2' alone names the X2" $?
 blk "$work/full.out" | grep -qE 'Armadillo|Board'; [ $? = 1 ]; expect "all-Verdin: the #24 block names no board" $?
 # the result draft names the board too (lines joined: the drafts are wrapped)
 sec() { sed -n "/^--- $2/,/^--- /p" "$1" | sed '$d' | tr '\n' ' ' | tr -s ' '; }
@@ -422,7 +448,7 @@ open(d0 + '/results.tsv', 'w').write('\n'.join(rows))
 open(d0 + '/README.md', 'a').write('\nWDOG1 e03 ended on the watchdog reset after 600 s, the run returned to Linux\nThe watchdog did not reset the other entries.\n')
 open(d1 + '/README.md', 'a').write('\nHang: e50 on its last case; the board was power-cycled\n')
 PY
-python3 "$REPORT" --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" > "$wd.out" 2>&1
+python3 "$REPORT" --campaign all --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" > "$wd.out" 2>&1
 grep -q '2 resets or hangs counted from the records (1 reset line, 1 hang line; entries begun short: 3)' "$wd.out"
 expect "a WDOG1 end and a hang counted (1 reset line, 1 hang line, shortfall entry 3)" $?
 grep -q '0 resets' "$wd.out"; [ $? = 1 ]; expect "no '0 resets' when a WDOG1 end is recorded" $?
@@ -432,7 +458,7 @@ import sys
 t = open(sys.argv[1] + '/README.md').read().replace('WDOG1 e03', 'e03')
 open(sys.argv[1] + '/README.md', 'w').write(t)
 PY
-python3 "$REPORT" --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" 2>&1 | grep -q '1 shortfall entry no README line names (3)'
+python3 "$REPORT" --campaign all --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" 2>&1 | grep -q '1 shortfall entry no README line names (3)'
 expect "a shortfall no README line names still counts" $?
 
 echo "== a refused X2 jump and a ping-less return (made-up data)"
@@ -451,7 +477,7 @@ open(d1 + '/meta.txt', 'w').write('jump=refused (exit 3)\nrefused_rc=3\nrefused=
 # slice 2: a return without ping: lost=, back=1 and a timeline with 'ping n/a'
 open(d2 + '/README.md', 'a').write('\nlost=120 back=1\ntimeline: t0 reboot, ping n/a, ssh up at 95 s\n')
 PY
-python3 "$REPORT" --date 2026-11-10 "$r1" "$(dirname "$r1")/$(basename "${S[0]}")" "$r2" > "$rf.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "$r1" "$(dirname "$r1")/$(basename "${S[0]}")" "$r2" > "$rf.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$rf.out"; }; expect "refused row: exit 1, PARTIAL (no record for the entry)" $?
 grep -q 'refused, not a reset or hang and not counted: e46 (kexec_zephyr refused (exit 3): made-up loader line)' "$rf.out"
 expect "refused row: e46 named with its cause" $?
@@ -463,13 +489,13 @@ python3 - "$rf/ok/$(basename "${S[2]}")" <<'PY'
 import sys
 open(sys.argv[1] + '/README.md', 'a').write('\nlost=120 back=1\ntimeline: t0 reboot, ping n/a, ssh up at 95 s\n')
 PY
-python3 "$REPORT" --date 2026-11-10 "$rf"/ok/*-imx8mp-gles3-* > "$rf/ok.out" 2>&1; rc=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "$rf"/ok/*-imx8mp-gles3-* > "$rf/ok.out" 2>&1; rc=$?
 expect "ping-less return: complete run exits 0" "$rc"
-python3 "$REPORT" --date 2026-11-10 "${S[@]}" > "$rf/base.out" 2>&1
+python3 "$REPORT" --campaign all --date 2026-11-10 "${S[@]}" > "$rf/base.out" 2>&1
 sed "s#$rf/ok#$work#g" "$rf/ok.out" > "$rf/ok2.out"
 cmp -s "$rf/base.out" "$rf/ok2.out"; expect "ping-less return: an ordinary return, the drafts are unchanged" $?
 
-python3 "$REPORT" --help > /dev/null; expect "--help works" $?
+python3 "$REPORT" --campaign all --help > /dev/null; expect "--help works" $?
 
 # --names: opt-in per slice and entry verdict counts and not-Pass names, after the default output, which stays
 # byte for byte what it is without the option.
@@ -513,8 +539,8 @@ with open(os.path.join(root, 'expect'), 'w') as f:
     f.write('    Fail %s\n    NotSupported %s\n' % (c2[0], c2[1]))
 PY
 ND=$(ls -d "$nf"/*-rows01-04)
-python3 "$REPORT" --date 2026-11-10 "$ND" > "$nf/def.out" 2>&1; rc_d=$?
-python3 "$REPORT" --date 2026-11-10 --names "$ND" > "$nf/nam.out" 2>&1; rc_n=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 "$ND" > "$nf/def.out" 2>&1; rc_d=$?
+python3 "$REPORT" --campaign all --date 2026-11-10 --names "$ND" > "$nf/nam.out" 2>&1; rc_n=$?
 [ "$rc_d" = "$rc_n" ]; expect "--names leaves the exit status as it is ($rc_d)" $?
 head -c "$(wc -c < "$nf/def.out")" "$nf/nam.out" | cmp -s - "$nf/def.out"; expect "--names: the default output comes first, unchanged" $?
 grep -qF -- '--- names (--names:' "$nf/def.out"; [ $? = 1 ]; expect "without --names there is no names block" $?
@@ -535,7 +561,7 @@ grep -q '^  e4' "$nf/block"; [ $? = 1 ]; expect "--names: all-'-' rows are left 
 echo "== --names on the recorded 9bc82915 slices"
 if [ "${#REAL[@]}" = 3 ]; then
 	# real.out is the default output of the same command, written by the real-slices check above
-	python3 "$REPORT" --date 2026-11-10 --names "${REAL[@]}" > "$work/rn.nam" 2>&1; rc_n=$?
+	python3 "$REPORT" --campaign all --date 2026-11-10 --names "${REAL[@]}" > "$work/rn.nam" 2>&1; rc_n=$?
 	[ "$rc_n" = 1 ]; expect "real slices: --names leaves the exit status as it is (1, PARTIAL)" $?
 	head -c "$(wc -c < "$work/real.out")" "$work/rn.nam" | cmp -s - "$work/real.out"
 	expect "real slices: the default output comes first, unchanged" $?
