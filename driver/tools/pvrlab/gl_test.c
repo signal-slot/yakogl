@@ -25364,18 +25364,20 @@ void gl_test_log(const char *line)
  * float immediate in lane z. The library's knob
  * gc_debug_set_lane_z_literals(mode) (src/vivante/knobs_lane_z.rs, a test
  * knob) puts every float literal of the shaders compiled after it in an f20
- * immediate (mode 1), the constant file (mode 2), or where the part's
+ * immediate (mode 1), the constant file (mode 2), the constant file for
+ * float and wide-mask integer literals (mode 3), or where the part's
  * profile says (mode 0: the constant file on the ST row, immediates on the
  * i.MX8MP).
  *
  * gl_test_lane_z_ab: when the harness sets it non-zero (the DK image with
  * CONFIG_GL_TEST_MP2_LANE_Z_AB=y, beside CONFIG_GL_TEST_MP2_CASES), the
- * selected cases run three times on the harness context, once an arm:
- * immediate, constant file, then the profile's. Each arm starts with a
+ * selected cases run four times on the harness context, once an arm:
+ * immediate, constant file, constant file with integers, then the profile's. Each arm starts with a
  * "gl_test: lane-z arm <mode> <name>: gc_debug_set_lane_z_literals(<mode>)"
- * line and its cases print their usual lines; after the three a
- * "gl_test: lane-z A/B: immediate rc R1, constant-file rc R2, profile rc R0"
- * line. The profile's arm runs last, so the tally, the "all:" line a
+ * line and its cases print their usual lines; after the four a
+ * "gl_test: lane-z A/B: immediate rc R1, constant-file rc R2, profile rc R0,
+ * constant-file-int rc R3" line (the mode-3 field is appended last, so a
+ * parser of the first three keeps working). The profile's arm runs last, so the tally, the "all:" line a
  * verdict tool reads last and the record are the image's own. Case 189 is
  * the first reader: failing with the immediates and passing with the
  * constant file confirms the cause on one image. 0 (the default) runs the
@@ -25391,10 +25393,11 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 	static const struct {
 		int mode;
 		const char *name;
-	} arms[] = { { 1, "immediate" }, { 2, "constant-file" }, { 0, "profile" } };
-	int rcs[3];
+	} arms[] = { { 1, "immediate" }, { 2, "constant-file" }, { 3, "constant-file-int" }, { 0, "profile" } };
+	int rcs[ARRAY_SIZE(arms)];
+	const unsigned last = ARRAY_SIZE(arms) - 1u;
 
-	for (unsigned i = 0; i < 3u; i++) {
+	for (unsigned i = 0; i < ARRAY_SIZE(arms); i++) {
 		pr_info("gl_test: lane-z arm %d %s: gc_debug_set_lane_z_literals(%d)\n", arms[i].mode,
 			arms[i].name, arms[i].mode);
 		gc_debug_set_lane_z_literals(arms[i].mode);
@@ -25404,9 +25407,9 @@ static int lane_z_arms(int gl_case, int pretransform, int debug)
 		pr_info("gl_test: lane-z arm %d %s: rc %d\n", arms[i].mode, arms[i].name, rcs[i]);
 	}
 	gc_debug_set_lane_z_literals(0);
-	pr_info("gl_test: lane-z A/B: immediate rc %d, constant-file rc %d, profile rc %d\n", rcs[0], rcs[1],
-		rcs[2]);
-	return rcs[2];
+	pr_info("gl_test: lane-z A/B: immediate rc %d, constant-file rc %d, profile rc %d, constant-file-int rc %d\n",
+		rcs[0], rcs[1], rcs[last], rcs[2]);
+	return rcs[last];
 }
 #endif
 
