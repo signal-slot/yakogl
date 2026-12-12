@@ -21,8 +21,10 @@
 //!   `CTRL` aliases (13.3.3.1.2.1).
 //! - GPC PU14/PU15: triggers self-clear, power-up needs the A53 mapping,
 //!   power-down needs PCR and sets PSR (write 1 clears); the HDMIMIX ADB400
-//!   acknowledge follows its request while HDMIMIX is powered and the HDMI
-//!   NoC clock is enabled (the RM states the power-down direction only).
+//!   acknowledge follows its request while HDMIMIX is powered, the HDMI
+//!   NoC clock is enabled and its reset released (the RM states the
+//!   power-down direction only; the X2 board did not acknowledge with the
+//!   clock alone, 2026-12-12).
 //!   Powering a domain down returns its blocks to their reset values.
 //! - PHY: `PHY_REG34` reads locked a few reads after `MODE_SET_DONE` is
 //!   released with the PHY out of power-down (`TX_CONTROL0[TX_PHY_PDOWN]`).
@@ -298,7 +300,8 @@ impl HdmiModel {
             (BLK, o) => raw(o & !0xf),
             (LCDIF, o) if o < 0x10 => raw(L_CTRL),
             (GPC, GPC_PWRHSK) => {
-                let noc = s.ungated || HdmiModel::raw(s, BLK, B_CLK0) & (1 << 10) != 0;
+                let noc = s.ungated
+                    || (HdmiModel::raw(s, BLK, B_CLK0) & (1 << 10) != 0 && HdmiModel::raw(s, BLK, B_RESET) & 1 != 0);
                 let ack = raw(off) & ADB_REQ != 0 && s.powered & PU_HDMIMIX != 0 && noc && !s.faults.adb_no_ack;
                 (raw(off) & !ADB_ACK) | if ack { ADB_ACK } else { 0 }
             }
@@ -527,8 +530,13 @@ impl HdmiModel {
                     s.phy_acquiring = false;
                 } else if was == 0 {
                     let pdown = !s.ungated && HdmiModel::raw(&s, BLK, B_TXCTL0) & 0x8 != 0;
-                    let integer = HdmiModel::raw(&s, PHY, PHY_R4) & 0x80 == 0;
-                    s.phy_acquiring = !pdown && integer && !s.faults.phy_no_lock;
+                    // integer (SDM_K_EN and PLL_PI_EN clear), or fractional
+                    // with both set: the X2's Linux runs 1024x768 so
+                    // (PHY_REG4 0x89, PHY_REG7 0x40, its kexec dump)
+                    let sdm = HdmiModel::raw(&s, PHY, PHY_R4) & 0x80 != 0;
+                    let pi = HdmiModel::raw(&s, PHY, 0x1c) & 0x40 != 0;
+                    let consistent = sdm == pi || !sdm;
+                    s.phy_acquiring = !pdown && consistent && !s.faults.phy_no_lock;
                     s.phy_lock_reads = 2;
                 }
             }

@@ -18,9 +18,10 @@ Verdin iMX8M Plus form of `docs/standalone-boot.md` (`BOARD_BOOT=uboot-mmc`,
 the X2: Zephyr booted from the board's own storage.
 
 **Status: the one boot has run** ("The first session" below: by hand at
-the prompt, then `probe` and `run` through the runner). The defaults
-(`default <image> N`, `forever`) and the picture have not. The facts come
-from three places:
+the prompt, then `probe` and `run` through the runner). The display chain
+has also run from cold in this boot form ("The display under U-Boot", 2026-12-12),
+but nobody has seen its picture yet. The defaults (`default <image> N`,
+`forever`) have not run. The facts come from three places:
 
 - Atmark's source, read on the host.
 - A read-only Linux survey of the board (plan #424 item x2-uboot-board-survey,
@@ -360,7 +361,24 @@ What follows for the image:
   host-tested, never run). This is plan item x2-uboot-display.
 - **Until then, build the first U-Boot `gl_test` without the adopt display**
   (`CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n`, as `armadillo_x2_direct.conf`
-  does). The dEQP image already has the display off.
+  does). The dEQP image already has the display off. (Superseded on
+  2026-12-12, below: the default build's display decides by itself.)
+
+**The display in this boot form (2026-12-12, measured on the
+Armadillo-X2;** plan #373 item x2-uboot-display, the runs in issue #23138).
+The default X2 `gl_test` build (`YAKOGL_X2_DISPLAY_AUTO`) started by the
+runner's one-boot hook prints `x2 display: cold (HDMIMIX off), 1920x1080 at
+148500000 Hz`. It reads no LCDIF3 register before HDMIMIX is up. With
+`CONFIG_GC_GL_TEST_SHOW_SECONDS` set it then brings the chain up from cold
+after its case (`hdmi: up, ...`, every health bit but HPD). What that needed
+(the HDMI NoC reset before the ADB400 wait, `mc_phyrstz` before the PHY, the
+block control as Linux runs it) is in `driver/docs/x2-hdmi-cold.md`, "What
+the board showed". The NanoKVM captured nothing, also with Linux driving
+CON8, so the picture is still unseen. No image built for this route
+needs `CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP=n` any more. One that leaves it on
+brings the chain up only when the sample calls `imx8mp_display_on()` with a
+buffer. `gl_test`'s own call at start, with none, is refused at once and
+touches nothing (`hdmi: on = -22 (stage 0, cold)`).
 
 Read at the prompt in the first session (`md.l`, one word each):
 

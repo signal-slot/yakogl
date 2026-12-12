@@ -36,6 +36,14 @@
 //! - `PHY_REG34` (read only): bit 7 PHY_READY, 6 PLL_LOCK, 5 PHY_CLK_RDY,
 //!   4 AFC_DONE, 3:0 AFC code.
 //!
+//! Measured on the Armadillo-X2 (a kexec-dev image's register dump of the
+//! running Linux at 1024x768, 2026-12-12, driver/docs/x2-hdmi-cold.md):
+//! - Linux runs with `PHY_REG33` 0x82: [`f::MODE_SET_DONE`] and bit 1
+//!   ([`f::REG33_BIT1`]), which this module now writes with it.
+//! - Linux shows a picture with `PHY_REG34` 0x4a: `PLL_LOCK` set, `PHY_READY`
+//!   clear. So [`is_locked`] asks for `PLL_LOCK` only; `PHY_READY` is
+//!   reported, not required.
+//!
 //! Not stated in IMX8MPRM Rev. 3, decided here:
 //! - The programming order. The RM documents the registers but gives no
 //!   sequence; this module holds the forced global reset
@@ -82,12 +90,18 @@ pub mod f {
     pub const PCLK_SEL: u32 = 0x70;
     /// `PHY_REG33`.
     pub const MODE_SET_DONE: u32 = 0x80;
+    /// `PHY_REG33` bit 1: set with `MODE_SET_DONE` by the running Linux
+    /// (0x82 in the X2's dump); its RM field is not relied on here.
+    pub const REG33_BIT1: u32 = 0x02;
     /// `PHY_REG34` (read only).
     pub const PHY_READY: u32 = 0x80;
     pub const PLL_LOCK: u32 = 0x40;
     pub const PHY_CLK_RDY: u32 = 0x20;
     pub const AFC_DONE: u32 = 0x10;
 }
+
+/// `PHY_REG1..47`: the registers a measured set ([`program_regs`]) holds.
+pub const NREGS: usize = 47;
 
 /// The reset values of `PHY_REG1..47` (13.10.3.1.1 memory map), index n - 1.
 pub const RESET: [u8; 47] = [
@@ -209,10 +223,10 @@ pub fn status(m: &impl Mmio, base: usize) -> u32 {
     rd(m, base, 34)
 }
 
-/// Locked and ready.
+/// The PLL is locked (`PLL_LOCK`; see the module text for why not
+/// `PHY_READY` too).
 pub fn is_locked(m: &impl Mmio, base: usize) -> bool {
-    let s = status(m, base);
-    s & (f::PLL_LOCK | f::PHY_READY) == f::PLL_LOCK | f::PHY_READY
+    status(m, base) & f::PLL_LOCK != 0
 }
 
 /// Program the PLL for `pll` and wait for lock (see the module text for the
@@ -222,7 +236,7 @@ pub fn program(m: &impl Mmio, base: usize, env: &impl Env, pll: &Pll) -> Result<
     if !(1..=11).contains(&pll.p) || !(1..=255).contains(&pll.m) || !S_VALUES.contains(&pll.s) || pll.fld_code > 0x1ff {
         return Err(-EINVAL);
     }
-    modify(m, base, 33, f::MODE_SET_DONE, 0);
+    modify(m, base, 33, f::MODE_SET_DONE | f::REG33_BIT1, f::REG33_BIT1);
     modify(m, base, 1, f::PMS_P, field(f::PMS_P, pll.p));
     wr(m, base, 2, pll.m);
     modify(m, base, 3, f::PMS_S, field(f::PMS_S, s_code(pll.s)));
@@ -233,7 +247,51 @@ pub fn program(m: &impl Mmio, base: usize, env: &impl Env, pll: &Pll) -> Result<
     modify(m, base, 14, f::FLD_TG_CODE_HI, pll.fld_code >> 8);
     // 8 bits per component: the pixel clock is the TMDS clock
     modify(m, base, 21, f::PCLK_SEL, 0);
-    modify(m, base, 33, f::MODE_SET_DONE, f::MODE_SET_DONE);
+    modify(m, base, 33, f::MODE_SET_DONE | f::REG33_BIT1, f::MODE_SET_DONE | f::REG33_BIT1);
+    wait_lock(m, base, env)
+}
+
+/// What a measured register set (`PHY_REG1..47`, index n - 1) programs, for
+/// the logs and the report: its P/M/S and FLD fields, and `pixel_hz` as the
+/// rate (the set is taken to be made for the mode; its fractional part, if
+/// any, is not decoded). `None` when P/M/S are out of range.
+pub fn pll_of_regs(r: &[u8; NREGS], pixel_hz: u32) -> Option<Pll> {
+    let p = get(f::PMS_P, u32::from(r[0])).max(1);
+    let m = u32::from(r[1]);
+    let sc = get(f::PMS_S, u32::from(r[2]));
+    let s = if sc == 0 { 1 } else { sc + 1 };
+    if p > 11 || m == 0 || !S_VALUES.contains(&s) {
+        return None;
+    }
+    Some(Pll {
+        p,
+        m,
+        s,
+        tmds_hz: pixel_hz,
+        err_ppm: 0,
+        fld_div: get(f::FLD_CK_DIV, u32::from(r[11])),
+        fld_code: u32::from(r[12]) | (u32::from(r[13]) & f::FLD_TG_CODE_HI) << 8,
+    })
+}
+
+/// Write a measured register set and wait for lock: the forced global reset
+/// held (`PHY_REG33` as given without `MODE_SET_DONE`), `PHY_REG1..32` and
+/// `35..47` as given (`PHY_REG34` is read only), then `PHY_REG33` as given,
+/// which must release the reset. The order is [`program`]'s.
+pub fn program_regs(m: &impl Mmio, base: usize, env: &impl Env, r: &[u8; NREGS]) -> Result<(), i32> {
+    let r33 = u32::from(r[32]);
+    if r33 & f::MODE_SET_DONE == 0 {
+        return Err(-EINVAL);
+    }
+    wr(m, base, 33, r33 & !f::MODE_SET_DONE);
+    for n in (1..=NREGS as u32).filter(|n| *n != 33 && *n != 34) {
+        wr(m, base, n, u32::from(r[n as usize - 1]));
+    }
+    wr(m, base, 33, r33);
+    wait_lock(m, base, env)
+}
+
+fn wait_lock(m: &impl Mmio, base: usize, env: &impl Env) -> Result<(), i32> {
     let mut waited = 0;
     loop {
         if is_locked(m, base) {
@@ -256,7 +314,7 @@ pub fn read_pms(m: &impl Mmio, base: usize) -> (u32, u32, u32) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::TestEnv;
     use crate::model_hdmi::{HdmiFaults, HdmiModel, PHY};
@@ -298,6 +356,25 @@ mod tests {
     }
 
     #[test]
+    fn plan_for_the_x2_nanokvm_1080p() {
+        // The X2's sink since 2026-11-06 is a NanoKVM at 1920x1080 (CEA VIC
+        // 16, 148.5 MHz). 742.5 MHz has no integer P/M/S at 24 MHz; the
+        // nearest is the PHY's own reset setting, P 1 M 62 S 2: 744 MHz,
+        // 148.8 MHz, +2020 ppm, inside HDMI's 0.5 %.
+        let p = plan(148_500_000, 5000).unwrap();
+        assert_eq!((p.p, p.m, p.s), (1, 62, 2));
+        assert_eq!(p.tmds_hz, 148_800_000);
+        assert_eq!(p.err_ppm, 2020);
+        assert_eq!(p.vco_hz(), 1_488_000_000);
+        assert_eq!((p.fld_div, p.fld_code), (2, 165));
+        assert_eq!(
+            (get(f::PMS_P, u32::from(RESET[0])).max(1), u32::from(RESET[1]), get(f::PMS_S, u32::from(RESET[2])) + 1),
+            (p.p, p.m, p.s),
+            "the reset values"
+        );
+    }
+
+    #[test]
     fn program_holds_the_global_reset_around_the_pll_writes() {
         let m = HdmiModel::phy_only();
         let e = TestEnv::default();
@@ -315,7 +392,47 @@ mod tests {
         assert_eq!(read_pms(&m, b), (7, 225, 1));
         assert_eq!(m.peek(PHY, reg(1)), 0xd7, "reserved and CLK_SEL bits kept");
         assert_eq!(m.peek(PHY, reg(13)), 159);
+        assert_eq!(m.peek(PHY, reg(33)), 0x82, "MODE_SET_DONE and bit 1, as the running Linux has it");
         assert!(is_locked(&m, b));
+    }
+
+    /// PHY_REG1..47 of the X2's running Linux at 1024x768, 65 MHz
+    /// (driver/docs/x2-hdmi-dump-kexec-xga.txt).
+    pub(crate) const X2_LINUX_XGA: [u8; NREGS] = [
+        0xd1, 0x69, 0x74, 0x89, 0x08, 0x80, 0x40, 0x4f, 0x30, 0x33, // 1-10
+        0x65, 0x10, 0xbe, 0x24, 0x80, 0x6c, 0xf2, 0x67, 0x00, 0x10, // 11-20
+        0x81, 0x30, 0x32, 0x60, 0x8f, 0x00, 0x00, 0x08, 0x00, 0x00, // 21-30
+        0x00, 0x00, 0x82, 0x4a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 31-40
+        0xe0, 0x83, 0x0f, 0x3e, 0xf8, 0x00, 0x00, // 41-47
+    ];
+
+    #[test]
+    fn a_measured_set_is_written_inside_the_global_reset() {
+        let m = HdmiModel::phy_only();
+        let e = TestEnv::default();
+        let b = m.base(PHY);
+        let pll = pll_of_regs(&X2_LINUX_XGA, 65_000_000).unwrap();
+        // P 1 M 105 S 8 (fractional on top, not decoded); FLD /2, code 190
+        assert_eq!((pll.p, pll.m, pll.s, pll.tmds_hz), (1, 105, 8, 65_000_000));
+        assert_eq!((pll.fld_div, pll.fld_code), (1, 190));
+        program_regs(&m, b, &e, &X2_LINUX_XGA).unwrap();
+        let w = m.writes();
+        let r33: Vec<_> = w.iter().enumerate().filter(|(_, x)| x.1 == reg(33)).collect();
+        assert_eq!(r33.len(), 2);
+        assert_eq!(r33[0].1 .2, 0x02, "held, bit 1 kept");
+        assert_eq!(r33[1].1 .2, 0x82, "released last");
+        assert_eq!(r33[1].0, w.len() - 1);
+        assert!(!w.iter().any(|x| x.1 == reg(34)), "PHY_REG34 is read only");
+        for n in [1u32, 2, 3, 4, 7, 13, 21, 45] {
+            assert_eq!(m.peek(PHY, reg(n)), u32::from(X2_LINUX_XGA[n as usize - 1]), "PHY_REG{n}");
+        }
+        assert!(is_locked(&m, b));
+        // a set that does not release the reset is refused unwritten
+        let mut bad = X2_LINUX_XGA;
+        bad[32] = 0x02;
+        let m = HdmiModel::phy_only();
+        assert_eq!(program_regs(&m, m.base(PHY), &e, &bad), Err(-EINVAL));
+        assert!(m.writes().is_empty());
     }
 
     #[test]

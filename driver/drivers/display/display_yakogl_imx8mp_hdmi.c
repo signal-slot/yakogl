@@ -159,6 +159,66 @@ static void boot_decide(const struct hdmi_cfg *cfg, struct hdmi_data *d)
 #define ADOPTING(d) false
 #endif
 
+#if defined(CONFIG_YAKOGL_X2_HDMI_DUMP)
+/* Board plan (a)'s read list (driver/docs/x2-hdmi-cold.md), in its order,
+ * printed as the golden file's lines. Only called when the decision adopted
+ * a running chain: every block below is powered and clocked then. */
+static void dump_one(const struct hdmi_cfg *cfg, uintptr_t *const base[NREGS], int r, uint32_t off,
+		     int width)
+{
+	uintptr_t va = *base[r] + off;
+	uint32_t v = width == 8 ? sys_read8(va) : sys_read32(va);
+
+	printk("hdmi-dump: 0x%08lx %d 0x%0*x\n", (unsigned long)(cfg->phys[r] + off), width,
+	       width == 8 ? 2 : 8, v);
+}
+
+static void hdmi_dump(const struct hdmi_cfg *cfg, uintptr_t *const base[NREGS])
+{
+	static const uint16_t ccm[] = {0x8b00, 0x8b80, 0xbc00, 0x45f0};
+	static const uint16_t blk[] = {0x00, 0x10, 0x20, 0x40, 0x50, 0x60, 0x70,
+				       0x80, 0x90, 0xa0, 0xb0, 0x200, 0x220, 0x230};
+	static const uint16_t lcdif[] = {0x00,  0x10,  0x14,  0x18,  0x1c,  0x20,  0x24,  0x28,
+					 0x30,  0x34,  0x200, 0x208, 0x20c, 0x210, 0x214, 0x21c,
+					 0x220, 0x224, 0x228, 0x22c, 0x230, 0x234, 0x238};
+	static const uint16_t ctl[] = {0x0000, 0x0001, 0x0002, 0x0003, 0x01ff, 0x0200, 0x0201,
+				       0x0800, 0x0801, 0x0802, 0x0803, 0x0804, 0x10e0, 0x1200,
+				       0x3000, 0x3004, 0x3006, 0x3007, 0x4001, 0x4002, 0x4004,
+				       0x4005, 0x4006, 0x4100, 0x4101};
+	static const uint16_t gpc[] = {0xd8, 0x190, 0x1cc};
+
+	printk("hdmi-dump: begin (board plan (a) read list, adopted chain)\n");
+	for (size_t i = 0; i < ARRAY_SIZE(ccm); i++) {
+		dump_one(cfg, base, R_CCM, ccm[i], 32);
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(blk); i++) {
+		dump_one(cfg, base, R_BLK, blk[i], 32);
+	}
+	for (uint32_t o = 0; o <= 0x40; o += 4) {
+		dump_one(cfg, base, R_PVI, o, 32);
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(lcdif); i++) {
+		dump_one(cfg, base, R_LCDIF, lcdif[i], 32);
+	}
+	for (uint32_t n = 1; n <= 47; n++) {
+		dump_one(cfg, base, R_PHY, 4 * n, 32);
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(ctl); i++) {
+		dump_one(cfg, base, R_HDMI, ctl[i], 8);
+		if (ctl[i] == 0x0804) {
+			/* the frame composer's timing and control, 0x1000..0x1013 */
+			for (uint32_t o = 0x1000; o <= 0x1013; o++) {
+				dump_one(cfg, base, R_HDMI, o, 8);
+			}
+		}
+	}
+	for (size_t i = 0; i < ARRAY_SIZE(gpc); i++) {
+		dump_one(cfg, base, R_GPC, gpc[i], 32);
+	}
+	printk("hdmi-dump: end\n");
+}
+#endif
+
 static int hdmi_init(const struct device *dev)
 {
 	const struct hdmi_cfg *cfg = dev->config;
@@ -177,6 +237,11 @@ static int hdmi_init(const struct device *dev)
 	d->mapped = true;
 #if defined(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
 	boot_decide(cfg, d);
+#if defined(CONFIG_YAKOGL_X2_HDMI_DUMP)
+	if (d->adopt) {
+		hdmi_dump(cfg, base);
+	}
+#endif
 	if (d->adopt) {
 		/* Nothing beyond the decision's reads: the adopt driver's. */
 		return 0;
@@ -350,6 +415,7 @@ static DEVICE_API(display, hdmi_api) = {
 	 FLAG_IF(DT_PROP(NODE, power_cycle), YD_IMX8MP_HDMI_POWER_CYCLE) |                     \
 	 SEL_FLAGS(htx_pipe_clk_sel, YD_IMX8MP_HDMI_PIPE_SEL_SET, YD_IMX8MP_HDMI_PIPE_SEL_ONE) | \
 	 SEL_FLAGS(htxphy_clk_sel, YD_IMX8MP_HDMI_PHY_SEL_SET, YD_IMX8MP_HDMI_PHY_SEL_ONE) |    \
+	 SEL_FLAGS(lcdif_clk_sel, YD_IMX8MP_HDMI_LCDIF_SEL_SET, YD_IMX8MP_HDMI_LCDIF_SEL_ONE) | \
 	 COND_CODE_1(DT_NODE_HAS_PROP(NODE, dw_phy_conf0), (YD_IMX8MP_HDMI_CONF0_SET), (0u)) | \
 	 COND_CODE_1(DT_NODE_HAS_PROP(NODE, dw_phy_rstz), (YD_IMX8MP_HDMI_PHYRSTZ_SET), (0u)) | \
 	 FLAG_IF(DT_ENUM_IDX(NODE, test_picture) == 1, YD_IMX8MP_HDMI_TEST_FORCED) |           \
@@ -385,8 +451,15 @@ static const struct hdmi_cfg hdmi_cfg0 = {
 		.test_rgb = DT_PROP(NODE, test_rgb),
 		.phy_conf0 = DT_PROP_OR(NODE, dw_phy_conf0, 0),
 		.phyrstz = DT_PROP_OR(NODE, dw_phy_rstz, 0),
+		.phy_regs = COND_CODE_1(DT_NODE_HAS_PROP(NODE, phy_regs), (DT_PROP(NODE, phy_regs)), ({0})),
+		.phy_regs_set = DT_NODE_HAS_PROP(NODE, phy_regs),
+		.blk_clk0 = DT_PROP_OR(NODE, blk_clk_ctl0, 0),
+		.blk_clk1 = DT_PROP_OR(NODE, blk_clk_ctl1, 0),
+		.blk_resets = DT_PROP_OR(NODE, blk_reset_ctl0, 0),
 	},
 };
+
+BUILD_ASSERT(DT_PROP_LEN_OR(NODE, phy_regs, 47) == 47, "phy-regs is PHY_REG1..47: 47 bytes");
 
 static struct hdmi_data hdmi_data0;
 

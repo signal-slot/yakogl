@@ -95,6 +95,12 @@ pub struct Config {
     /// 0 = run to the end.
     pub stop_after: u32,
     pub test: TestPicture,
+    /// `PHY_REG1..47` as measured from a running chain (the devicetree's
+    /// `phy-regs`): written as they are instead of the planned integer PLL,
+    /// for the mode they were measured at. `None`: [`phy::plan`].
+    pub phy_regs: Option<[u8; phy::NREGS]>,
+    /// Block control bits beyond the driver's own ([`hdmi::BlkExtra`]).
+    pub blk_extra: hdmi::BlkExtra,
 }
 
 /// What a bring-up did.
@@ -217,7 +223,11 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     use stage::*;
     // 1: check, plan, stop what runs
     cfg.mode.check().map_err(at(START))?;
-    let pll = phy::plan(cfg.mode.pixel_clock_hz, cfg.max_ppm).ok_or(Failed { stage: START, errno: -EINVAL })?;
+    let pll = match &cfg.phy_regs {
+        Some(r) => phy::pll_of_regs(r, cfg.mode.pixel_clock_hz),
+        None => phy::plan(cfg.mode.pixel_clock_hz, cfg.max_ppm),
+    }
+    .ok_or(Failed { stage: START, errno: -EINVAL })?;
     let was_running = is_running(m, b);
     if was_running {
         // the old picture stops at a frame boundary; a timeout means its
@@ -244,16 +254,64 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     done(cfg, START)?;
 
     // 2: power
-    let power = hdmi::power_on(m, &b.soc(), env).map_err(|f| at(POWER)(f.errno()))?;
+    let power = hdmi::power_on(m, &b.soc(), env).map_err(|f| {
+        // which wait, and what the GPC says (the GPC is always readable;
+        // nothing behind HDMIMIX is read here)
+        let pwrhsk = m.read32(b.gpc + super::regs::gpc::PU_PWRHSK as usize);
+        ylog!(env, Err, "hdmi: power: {:?}; PU_PWRHSK {:#010x}", f, pwrhsk);
+        ylog!(env, Err, "hdmi: hdmimix {:?}", super::gpc::state(m, b.gpc, &hdmi::HDMIMIX));
+        ylog!(env, Err, "hdmi: hdmi-phy {:?}", super::gpc::state(m, b.gpc, &hdmi::HDMI_PHY));
+        at(POWER)(f.errno())
+    })?;
     done(cfg, POWER)?;
 
     // 3: block control
-    hdmi::blk_enable(m, b.blk, env, &cfg.clock_sel, cfg.noc_hurry).map_err(at(BLK))?;
+    hdmi::blk_enable(m, b.blk, env, &cfg.clock_sel, &cfg.blk_extra, cfg.noc_hurry).map_err(at(BLK))?;
     done(cfg, BLK)?;
 
-    // 4: PHY PLL
-    if let Err(e) = phy::program(m, b.phy, env, &pll) {
-        ylog!(env, Err, "hdmi: PHY PLL no lock, PHY_REG34 {:#04x}", phy::status(m, b.phy));
+    // 4: PHY PLL, with the controller's PHY interface (mc_phyrstz) set first
+    dw::set_phy_if(m, b.hdmi, &cfg.phy_if);
+    let programmed = match &cfg.phy_regs {
+        Some(r) => phy::program_regs(m, b.phy, env, r),
+        None => phy::program(m, b.phy, env, &pll),
+    };
+    if let Err(e) = programmed {
+        use super::regs::hdmi_tx_blk_ctl as blk;
+        let r = |o: u32| m.read32(b.blk + o as usize);
+        let p = |n: u32| m.read32(b.phy + phy::reg(n) as usize) & 0xff;
+        // three lines: Env::log cuts a line at LINE_MAX (160) characters
+        ylog!(
+            env,
+            Err,
+            "hdmi: PHY PLL no lock, PHY_REG34 {:#04x}, mc_phyrstz {:#04x}",
+            phy::status(m, b.phy),
+            dw::phyrstz(m, b.hdmi)
+        );
+        ylog!(
+            env,
+            Err,
+            "hdmi: blk CLK_CTL0 {:#010x} CLK_CTL1 {:#010x} RESET_CTL0 {:#010x} TX_CONTROL0 {:#010x} TX_STATUS0 {:#010x}",
+            r(blk::RTX_CLK_CTL0),
+            r(blk::RTX_CLK_CTL1),
+            r(blk::RTX_RESET_CTL0),
+            r(blk::TX_CONTROL0),
+            r(blk::TX_STATUS0)
+        );
+        ylog!(
+            env,
+            Err,
+            "hdmi: PHY_REG1-4 {:02x} {:02x} {:02x} {:02x} REG7 {:02x} REG12-14 {:02x} {:02x} {:02x} REG21 {:02x} REG33 {:02x}",
+            p(1),
+            p(2),
+            p(3),
+            p(4),
+            p(7),
+            p(12),
+            p(13),
+            p(14),
+            p(21),
+            p(33)
+        );
         return Err(at(PHY)(e));
     }
     done(cfg, PHY)?;
@@ -332,7 +390,7 @@ mod tests {
     pub(crate) const CFG: Config = Config {
         mode: WUXGA_60_RB,
         max_ppm: 5000,
-        clock_sel: ClockSel { htx_pipe: None, htxphy: None },
+        clock_sel: ClockSel { htx_pipe: None, htxphy: None, lcdif: None },
         phy_if: PhyIf { conf0: None, phyrstz: None },
         lcdif_pxck_rising: false,
         desc3_extra: 0,
@@ -341,6 +399,8 @@ mod tests {
         power_cycle: false,
         stop_after: 0,
         test: TestPicture::None,
+        phy_regs: None,
+        blk_extra: hdmi::BlkExtra { clk0: 0, clk1: 0, resets: 0 },
     };
     const LAYER: Layer = Layer { phys: 0x9000_0000, pitch: 0, desc3_extra: 0 };
 
@@ -371,6 +431,76 @@ mod tests {
         assert!(first(HDMI) < first(PVI));
         assert!(first(PVI) < first(LCDIF));
         assert_eq!(scanout(&m, &b).unwrap().phys, 0x9000_0000);
+    }
+
+    #[test]
+    fn cold_bring_up_at_the_x2_devicetree_1080p_mode() {
+        // armadillo_x2_mimx8ml8_a53.dts since 2026-12-12: CEA 1920x1080 at
+        // 60 Hz for the NanoKVM on CON8.
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let cfg = Config { mode: crate::video::FHD1080_60, ..CFG };
+        let r = bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        assert_eq!((r.pll.p, r.pll.m, r.pll.s), (1, 62, 2));
+        assert_eq!(r.pll.tmds_hz, 148_800_000);
+        assert_eq!(r.pitch, 7680);
+        assert_eq!(r.refresh_mhz, 60_121, "148.8 MHz / (2200 x 1125)");
+        let s = scanout(&m, &b).unwrap();
+        assert_eq!((s.width, s.height, s.phys), (1920, 1080, 0x9000_0000));
+        let h = health(&m, &b);
+        assert_eq!(
+            h & (LCDIF_RUNNING | PHY_PLL_LOCK | PHY_READY | PVI_ON),
+            LCDIF_RUNNING | PHY_PLL_LOCK | PHY_READY | PVI_ON
+        );
+        assert_eq!(h & PVI_FIFO_ERROR, 0);
+    }
+
+    #[test]
+    fn cold_bring_up_with_the_measured_phy_set_at_xga() {
+        // VESA DMT 1024x768 at 60 Hz (the X2 Linux's no-EDID fallback, not
+        // the devicetree's mode) with the running Linux's PHY_REG1..47 for
+        // it: a mode the integer PLL cannot make, written through phy-regs
+        let xga = VideoMode {
+            pixel_clock_hz: 65_000_000,
+            hactive: 1024,
+            hfront: 24,
+            hsync: 136,
+            hback: 160,
+            vactive: 768,
+            vfront: 3,
+            vsync: 6,
+            vback: 29,
+            hsync_high: false,
+            vsync_high: false,
+            de_high: true,
+        };
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let regs = crate::ip::imx8mp_hdmi_phy::tests::X2_LINUX_XGA;
+        let cfg = Config { mode: xga, phy_regs: Some(regs), ..CFG };
+        let r = bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        assert_eq!((r.pll.p, r.pll.m, r.pll.s, r.pll.tmds_hz), (1, 105, 8, 65_000_000));
+        assert_eq!(r.refresh_mhz, 60_003, "65 MHz / (1344 x 806)");
+        assert_eq!(m.peek(PHY, 0x10), 0x89, "PHY_REG4 as measured");
+        let s = scanout(&m, &b).unwrap();
+        assert_eq!((s.width, s.height), (1024, 768));
+        assert_ne!(health(&m, &b) & PHY_PLL_LOCK, 0);
+    }
+
+    #[test]
+    fn the_phy_interface_is_set_before_the_phy_is_programmed() {
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let cfg = Config { phy_if: PhyIf { conf0: None, phyrstz: Some(1) }, ..CFG };
+        bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        let w = m.writes();
+        let rstz = w.iter().position(|x| x.0 == HDMI && x.1 == 0x4005).unwrap();
+        let first_phy = w.iter().position(|x| x.0 == PHY).unwrap();
+        assert!(rstz < first_phy, "mc_phyrstz before the PHY's PLL: {rstz} {first_phy}");
+        assert_eq!(w[rstz].2, 1);
     }
 
     #[test]

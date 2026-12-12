@@ -38,6 +38,8 @@ pub mod flags {
     pub const PHYRSTZ_SET: u32 = 1 << 11;
     pub const TEST_FORCED: u32 = 1 << 12;
     pub const TEST_BGND: u32 = 1 << 13;
+    pub const LCDIF_SEL_SET: u32 = 1 << 14;
+    pub const LCDIF_SEL_ONE: u32 = 1 << 15;
 }
 
 /// `struct yd_imx8mp_hdmi_config`: from the devicetree.
@@ -65,6 +67,13 @@ pub struct YdImx8mpHdmiConfig {
     pub phy_conf0: u8,
     pub phyrstz: u8,
     pub reserved: [u8; 2],
+    /// `phy-regs`: PHY_REG1..47, used when `phy_regs_set` is not 0.
+    pub phy_regs: [u8; crate::ip::imx8mp_hdmi_phy::NREGS],
+    pub phy_regs_set: u8,
+    /// `blk-clk-ctl0`, `blk-clk-ctl1`, `blk-reset-ctl0` (0 when absent).
+    pub blk_clk0: u32,
+    pub blk_clk1: u32,
+    pub blk_resets: u32,
 }
 
 /// `struct yd_imx8mp_hdmi_data`: per instance, mutable.
@@ -100,13 +109,17 @@ pub struct YdImx8mpHdmiData {
     pub reserved: [u8; 2],
 }
 
-const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 72);
+const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 132);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, vback) == 32);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, flags) == 36);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, stop_after) == 60);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, test_rgb) == 64);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_conf0) == 68);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phyrstz) == 69);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs) == 72);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs_set) == 119);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, blk_clk0) == 120);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, blk_resets) == 128);
 const _: () = assert!(size_of::<YdImx8mpHdmiData>() == 120);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, ccm) == 48);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, fb) == 56);
@@ -160,7 +173,11 @@ pub fn config(c: &YdImx8mpHdmiConfig) -> Result<Config, i32> {
     Ok(Config {
         mode,
         max_ppm: c.max_ppm,
-        clock_sel: ClockSel { htx_pipe: pick(PIPE_SEL_SET, PIPE_SEL_ONE), htxphy: pick(PHY_SEL_SET, PHY_SEL_ONE) },
+        clock_sel: ClockSel {
+            htx_pipe: pick(PIPE_SEL_SET, PIPE_SEL_ONE),
+            htxphy: pick(PHY_SEL_SET, PHY_SEL_ONE),
+            lcdif: pick(LCDIF_SEL_SET, LCDIF_SEL_ONE),
+        },
         phy_if: PhyIf {
             conf0: if f & CONF0_SET != 0 { Some(c.phy_conf0) } else { None },
             phyrstz: if f & PHYRSTZ_SET != 0 { Some(c.phyrstz) } else { None },
@@ -182,6 +199,8 @@ pub fn config(c: &YdImx8mpHdmiConfig) -> Result<Config, i32> {
         } else {
             TestPicture::None
         },
+        phy_regs: if c.phy_regs_set != 0 { Some(c.phy_regs) } else { None },
+        blk_extra: crate::soc::imx8mp::hdmi::BlkExtra { clk0: c.blk_clk0, clk1: c.blk_clk1, resets: c.blk_resets },
     })
 }
 
@@ -477,6 +496,11 @@ mod tests {
         phy_conf0: 0,
         phyrstz: 0,
         reserved: [0; 2],
+        phy_regs: [0; 47],
+        phy_regs_set: 0,
+        blk_clk0: 0,
+        blk_clk1: 0,
+        blk_resets: 0,
     };
 
     fn data(m: &HdmiModel) -> YdImx8mpHdmiData {
@@ -495,13 +519,19 @@ mod tests {
     #[test]
     fn config_maps_the_flags() {
         let c = config(&YdImx8mpHdmiConfig {
-            flags: X2.flags | flags::PIPE_SEL_SET | flags::PHY_SEL_SET | flags::PHY_SEL_ONE | flags::CONF0_SET,
+            flags: X2.flags
+                | flags::PIPE_SEL_SET
+                | flags::PHY_SEL_SET
+                | flags::PHY_SEL_ONE
+                | flags::LCDIF_SEL_SET
+                | flags::LCDIF_SEL_ONE
+                | flags::CONF0_SET,
             phy_conf0: 0x0e,
             ..X2
         })
         .unwrap();
         assert!(c.mode.hsync_high && !c.mode.vsync_high && c.mode.de_high);
-        assert_eq!(c.clock_sel, ClockSel { htx_pipe: Some(false), htxphy: Some(true) });
+        assert_eq!(c.clock_sel, ClockSel { htx_pipe: Some(false), htxphy: Some(true), lcdif: Some(true) });
         assert_eq!(c.phy_if, PhyIf { conf0: Some(0x0e), phyrstz: None });
         assert_eq!(c.panic, Some(Panic { low: 170, high: 340 }));
         assert!(config(&YdImx8mpHdmiConfig { flags: flags::TEST_FORCED | flags::TEST_BGND, ..X2 }).is_err());
