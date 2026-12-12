@@ -69,14 +69,7 @@ fn oom<E>(_: E) -> PassError {
     PassError::Mali(MaliError::OutOfScratch)
 }
 
-/// The two sources of a program and its attribute map (gl/program.rs
-/// `attrib_layout`, `None` when the link keeps the front end's locations).
-#[derive(Clone, Copy)]
-pub struct Sources<'p> {
-    pub vs: &'p [u8],
-    pub fs: &'p [u8],
-    pub map: Option<&'p ShcAttribMap>,
-}
+pub use crate::shaderc::online::mali_codegen::Sources;
 
 /// A program the path compiled: both stages' code and facts, in the
 /// caller's scratch, as `compile_stage` gives them to `record`.

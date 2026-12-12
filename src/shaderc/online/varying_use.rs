@@ -1504,32 +1504,35 @@ type Libm = fn(f32, f32) -> f32;
 /// :457-458, sinf, cosf :568-569, atanf, acosf, asinf :570-572, powf :725,
 /// atan2f :752; `tan` is `sin(x) / cos(x)`), as glibc 2.44's function. The
 /// Mali back end carries the exact port (`mali::snir::fold_libm`, built
-/// where `mali::snir` is, the only reader of this scan); elsewhere, none:
+/// where `mali::snir` is, the only reader of this scan, and reached through
+/// the code generator's table); elsewhere, none:
 /// [`Scan::eval_builtin`] falls back to `fold_float`'s exact cases.
-#[cfg(all(feature = "gpu-mali", any(test, feature = "host-test")))]
+#[cfg(all(feature = "gpu-mali", feature = "host-test"))]
 fn libm(name: &str, arity: usize) -> Option<Libm> {
-    use super::mali::snir::fold_libm as c;
+    fn c() -> &'static super::mali_codegen::FoldLibm {
+        &super::mali_codegen::codegen().libm
+    }
     Some(match (name, arity) {
-        ("exp", 1) => |x, _| c::expf(x),
-        ("log", 1) => |x, _| c::logf(x),
-        ("exp2", 1) => |x, _| c::exp2f(x),
-        ("log2", 1) => |x, _| c::log2f(x),
-        ("sin", 1) => |x, _| c::sinf(x),
-        ("cos", 1) => |x, _| c::cosf(x),
-        ("pow", 2) => c::powf,
+        ("exp", 1) => |x, _| (c().expf)(x),
+        ("log", 1) => |x, _| (c().logf)(x),
+        ("exp2", 1) => |x, _| (c().exp2f)(x),
+        ("log2", 1) => |x, _| (c().log2f)(x),
+        ("sin", 1) => |x, _| (c().sinf)(x),
+        ("cos", 1) => |x, _| (c().cosf)(x),
+        ("pow", 2) => |x, y| (c().powf)(x, y),
         /* tan's body is sin(x) / cos(x) (builtin_functions.cpp:6512-6519) */
-        ("tan", 1) => |x, _| c::sinf(x) / c::cosf(x),
-        ("asin", 1) => |x, _| c::asinf(x),
-        ("acos", 1) => |x, _| c::acosf(x),
-        ("atan", 1) => |x, _| c::atanf(x),
+        ("tan", 1) => |x, _| (c().sinf)(x) / (c().cosf)(x),
+        ("asin", 1) => |x, _| (c().asinf)(x),
+        ("acos", 1) => |x, _| (c().acosf)(x),
+        ("atan", 1) => |x, _| (c().atanf)(x),
         /* atan(y, x) is atan2f(y, x) (builtin_functions.cpp:6866-6871,
          * binop's operands in order, :6454-6471) */
-        ("atan", 2) => c::atan2f,
+        ("atan", 2) => |y, x| (c().atan2f)(y, x),
         _ => return None,
     })
 }
 
-#[cfg(not(all(feature = "gpu-mali", any(test, feature = "host-test"))))]
+#[cfg(not(all(feature = "gpu-mali", feature = "host-test")))]
 fn libm(_: &str, _: usize) -> Option<Libm> {
     None
 }

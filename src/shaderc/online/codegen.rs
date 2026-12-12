@@ -223,11 +223,11 @@ pub enum BackEndError {
 }
 
 /// The Mali back half's refusals: every one a gap of the Valhall back end
-/// (`mali::MaliError`, "... is not lowered yet").
+/// (`mali_codegen::MaliError`, "... is not lowered yet").
 #[cfg(feature = "gpu-mali")]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BackEndError {
-    Mali(super::mali::MaliError),
+    Mali(super::mali_codegen::MaliError),
     /* the link-time attribute layout (the shared `powervr::abi` helpers:
      * with_attrib_map, deferred_record's declared list), as on the GC7000 */
     Attrib(super::powervr::abi::UscAbiError),
@@ -682,7 +682,7 @@ pub fn compile_linked_blocks<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    super::mali::compile_linked_blocks(stage, glsl, blend_key, zero, scratch, keep)
+    (super::mali_codegen::codegen().compile_linked_blocks)(stage, glsl, blend_key, zero, scratch, keep)
 }
 
 /// A program's vertex shader built for its fragment shader's reads (the
@@ -696,7 +696,7 @@ pub fn compile_vs_for_reads<'s>(
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    super::mali::compile_vs_for_reads(glsl, reads, moved, scratch, keep)
+    (super::mali_codegen::codegen().compile_vs_for_reads)(glsl, reads, moved, scratch, keep)
 }
 
 /// The varying lanes vertex shader `glsl` stores as constants, which the
@@ -704,8 +704,8 @@ pub fn compile_vs_for_reads<'s>(
 /// nir_opt_varyings), at the vertex shader's own varying locations:
 /// `mali::vs_constants`.
 #[cfg(feature = "gpu-mali")]
-pub fn vs_constants(glsl: &[u8], scratch: &Arena<'_>) -> Result<super::mali::link::VaryingConsts, CompileError> {
-    super::mali::vs_constants(glsl, scratch)
+pub fn vs_constants(glsl: &[u8], scratch: &Arena<'_>) -> Result<super::mali_codegen::VaryingConsts, CompileError> {
+    (super::mali_codegen::codegen().vs_constants)(glsl, scratch)
 }
 
 /// The lanes of [`vs_constants`] that the link folds into the program's
@@ -717,8 +717,8 @@ pub fn fs_constants(
     vs_glsl: &[u8],
     fs_glsl: &[u8],
     scratch: &Arena<'_>,
-) -> Result<Option<super::mali::link::FsConsts>, CompileError> {
-    super::mali::fs_constants(vs_glsl, fs_glsl, scratch)
+) -> Result<Option<super::mali_codegen::FsConsts>, CompileError> {
+    (super::mali_codegen::codegen().fs_constants)(vs_glsl, fs_glsl, scratch)
 }
 
 /// A program's fragment shader compiled with its vertex shader's constant
@@ -726,11 +726,11 @@ pub fn fs_constants(
 #[cfg(feature = "gpu-mali")]
 pub fn compile_fs_for_vs<'s>(
     glsl: &[u8],
-    consts: super::mali::link::FsConsts,
+    consts: super::mali_codegen::FsConsts,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    super::mali::compile_fs_for_vs(glsl, consts, scratch, keep)
+    (super::mali_codegen::codegen().compile_fs_for_vs)(glsl, consts, scratch, keep)
 }
 
 /// A vertex shader alone whose varyings hold the constant lanes `consts`
@@ -743,7 +743,7 @@ pub fn compile_fs_for_vs<'s>(
 #[cfg(feature = "gpu-mali")]
 pub fn compile_vs_without_consts<'s>(
     glsl: &[u8],
-    consts: super::mali::link::VaryingConsts,
+    consts: super::mali_codegen::VaryingConsts,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
@@ -758,7 +758,9 @@ pub fn compile_vs_without_consts<'s>(
             continue;
         }
         let Some(r) = reads.get_mut(n) else {
-            return Err(CompileError::BackEnd(BackEndError::Mali(super::mali::MaliError::VaryingNotFromAttribute)));
+            return Err(CompileError::BackEnd(BackEndError::Mali(
+                super::mali_codegen::MaliError::VaryingNotFromAttribute,
+            )));
         };
         *r = (o.location, mask);
         n += 1;
@@ -778,7 +780,7 @@ pub fn compile_vs_mapped_blocks<'s>(
     scratch: &'s Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    super::mali::compile_vs_mapped_blocks(glsl, map, reads, moved, scratch, keep)
+    (super::mali_codegen::codegen().compile_vs_mapped_blocks)(glsl, map, reads, moved, scratch, keep)
 }
 
 /// [`compile_linked`], and the shader's uniform-block table.
