@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-12-t6-gles2-S3b-750dec0b: one line per case, read from dEQP consoles (14) by tools/cts/slices.py cases
+# 2026-12-12-t6-gles2-S3b-750dec0b: one line per case, read from dEQP consoles (14) by tools/cts/slices.py cases --mustpass tools/cts/gles2-mustpass.txt
 case	status	value	detail
 dEQP-GLES2.functional.shaders.loops.do_while_dynamic_iterations.101_iterations_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.loops.do_while_dynamic_iterations.basic_highp_float_fragment	NotSupported	-	Loop type is not supported
@@ -358,7 +358,6 @@ dEQP-GLES2.functional.shaders.random.conditionals.combined.49	Pass	-
 dEQP-GLES2.functional.shaders.random.conditionals.combined.5	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.conditionals.combined.50	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.conditionals.combined.51	Fail	-	Failed to compile shader
-dEQP-GLES2.functional.shaders.random.conditionals.combined.52yakogl-wdt:	Pass	-	
 dEQP-GLES2.functional.shaders.random.conditionals.combined.53	Pass	-	
 dEQP-GLES2.functional.shaders.random.conditionals.combined.54	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.conditionals.combined.55	Fail	-	Failed to compile shader
@@ -610,9 +609,8 @@ dEQP-GLES2.functional.shaders.random.exponential.fragment.73	Fail	-	Failed to co
 dEQP-GLES2.functional.shaders.random.exponential.fragment.74	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.exponential.fragment.75	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.exponential.fragment.76	Fail	-	Failed to compile shader
-dEQP-GLES2.functional.shaders.random.exponential.fragment.78	Fail	-	
+dEQP-GLES2.functional.shaders.random.exponential.fragment.78	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.exponential.fragment.79	Fail	-	Failed to compile shader
-dEQP-GLES2.functional.shaders.random.exponential.fragment.82	Fail	-	
 dEQP-GLES2.functional.shaders.random.exponential.fragment.83	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.exponential.fragment.84	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.exponential.fragment.85	Pass	-	
@@ -1228,7 +1226,6 @@ dEQP-GLES2.functional.shaders.random.texture.fragment.48	Fail	-	Failed to compil
 dEQP-GLES2.functional.shaders.random.texture.fragment.49	Pass	-	
 dEQP-GLES2.functional.shaders.random.texture.fragment.5	Pass	-	
 dEQP-GLES2.functional.shaders.random.texture.fragment.50	Pass	-	
-dEQP-GLES2.functional.shaders.random.texture.fragment.65	Fail	-	
 dEQP-GLES2.functional.shaders.random.texture.fragment.66	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.texture.fragment.67	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.texture.fragment.68	Pass	-	
