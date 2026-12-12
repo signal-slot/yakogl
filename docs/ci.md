@@ -1190,6 +1190,25 @@ The run on main (`YAKOGL_CHECK_EMPTY_TARGETS=prove`, the nightly) still
 builds and runs them in all nine rows: that is where what a pull request
 leaves out runs, and the proof of the reading on the real tree.
 
+The whole-suite rows of the other GPUs, declared in `tests/check.rows`, leave
+out the same targets when a `CONFIGS` row of the same run builds and runs
+them (`cargo_test --leave @same-ran`; `tools/check.sh` puts in the targets
+`SAME_RAN` holds, and nothing in the prove mode):
+
+- `test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/
+  target)`: the targets it leaves out on a pull request still run in this
+  row in the nightly full run of `gate.yml` on main.
+- `test    host-test,gpu-mali,shaderc-online,no-shader-table (every tests/
+  target, ...)`: the targets it leaves out on a pull request still run in
+  this row in the nightly full run on main.
+- `test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
+  (every tests/ target, ...)`: the targets it leaves out on a pull request
+  still run in this row in the nightly full run on main.
+
+The V3D 7.1 feature set (`gpu-v3d71`) has no whole-suite row of tests/ (its
+rows are `--lib` rows and the rows its test files declare, which name their
+target), so it has nothing to leave out.
+
 The saving per run that reaches all nine rows, as an estimate to be confirmed
 with `tools/ci/ci_stats.py` on CI runs:
 
