@@ -3203,7 +3203,7 @@ fn the_demo13_direct_loop_draws_every_frame_and_holds_its_memory() {
     let rig = async_rig();
     /* the check part's FBOs: depth written, holding slots */
     for id in 1..=6u32 {
-        let mut d = kept_depth_draw(&rig, id);
+        let mut d = kept_depth_draw(&rig, ds_both(id));
         (d.do_clear_depth, d.clear_depth) = (true, 1.0);
         assert_eq!(draw(&d), 0);
         assert_eq!(v3d_finish(), 0);
@@ -6179,6 +6179,14 @@ fn kept_depth_draw(rig: &Rig, id: u32) -> GlesDraw {
     d
 }
 
+/// The `ds_id` of an FBO with object `n` on both its depth and stencil
+/// points (`(depth << 16) | stencil`, draw.rs `ds_pair_id`): one buffer. A
+/// bare `n` has no depth half, which is a stencil-only framebuffer's id
+/// (`zs_keys`: the stencil half alone, no Z buffer).
+const fn ds_both(n: u32) -> u32 {
+    (n << 16) | n
+}
+
 fn job_clear(rig: &Rig, i: usize) -> V3dJobClear {
     rig.jobs()[i].clear.expect("the job ended")
 }
@@ -6190,14 +6198,14 @@ fn job_clear(rig: &Rig, i: usize) -> V3dJobClear {
 fn a_depth_buffer_is_stored_by_the_job_that_writes_it_and_loaded_by_the_next() {
     let rig = Rig::new();
     rig.init();
-    let mut d = kept_depth_draw(&rig, 7);
+    let mut d = kept_depth_draw(&rig, ds_both(7));
     d.do_clear_depth = true;
     assert_eq!(draw(&d), 0);
     assert_eq!(v3d_flush(), 0);
     let first = job_clear(&rig, 0);
     assert!(first.zs_store && !first.zs_load, "cleared and written: stored, nothing to load");
     assert!(first.zs_address != 0 && first.zs_address.is_multiple_of(4096), "0x{:x}", first.zs_address);
-    let mut again = kept_depth_draw(&rig, 7);
+    let mut again = kept_depth_draw(&rig, ds_both(7));
     again.do_clear = false;
     assert_eq!(draw(&again), 0, "{:?}", rig.gl.logs());
     assert_eq!(v3d_flush(), 0);
@@ -6212,13 +6220,13 @@ fn a_depth_buffer_is_stored_by_the_job_that_writes_it_and_loaded_by_the_next() {
 fn a_job_that_only_clears_stores_nothing_and_the_next_starts_from_the_clear() {
     let rig = Rig::new();
     rig.init();
-    let mut c = kept_depth_draw(&rig, 3);
+    let mut c = kept_depth_draw(&rig, ds_both(3));
     (c.index_count, c.do_clear_depth, c.clear_depth) = (0, true, 0.25);
     assert_eq!(draw(&c), 0);
     assert_eq!(v3d_flush(), 0);
     let only = job_clear(&rig, 0);
     assert!(!only.zs_store && !only.zs_load);
-    let mut d = kept_depth_draw(&rig, 3);
+    let mut d = kept_depth_draw(&rig, ds_both(3));
     d.do_clear = false;
     assert_eq!(draw(&d), 0);
     assert_eq!(v3d_flush(), 0);
@@ -6284,7 +6292,7 @@ fn a_depth_stencil_without_memory_is_refused_by_name_and_asked_again_later() {
     rig.init();
     let live = || g().zsbufs.iter().filter(|b| b.live()).count();
     let depth_job = |id: u32| {
-        let mut d = kept_depth_draw(&rig, id);
+        let mut d = kept_depth_draw(&rig, ds_both(id));
         (d.do_clear_depth, d.clear_depth) = (true, 1.0);
         let rc = draw(&d);
         assert_eq!(v3d_flush(), 0);
@@ -6316,7 +6324,7 @@ fn a_depth_stencil_without_memory_is_refused_by_name_and_asked_again_later() {
     with_platform(|p| p.fail_alloc_from = None);
     let tries = (0..=ZS_RETRY_JOBS).position(|_| depth_job(100) == 0);
     assert_eq!(tries, Some(ZS_RETRY_JOBS as usize - 1), "drawn at the first ask after the hold-off");
-    assert!(g().zsbufs.iter().any(|b| b.live() && b.id == 100), "allocated once asked again");
+    assert!(g().zsbufs.iter().any(|b| b.live() && b.id == ds_both(100)), "allocated once asked again");
     assert_eq!(live(), 8, "into a free slot; nothing given up");
 }
 
@@ -6327,7 +6335,7 @@ fn a_depth_stencil_without_memory_is_refused_by_name_and_asked_again_later() {
 fn a_partial_clear_whose_other_half_is_stored_is_drawn_by_the_quad() {
     let rig = Rig::new();
     rig.init();
-    let mut s = kept_depth_draw(&rig, 5);
+    let mut s = kept_depth_draw(&rig, ds_both(5));
     (s.do_clear_depth, s.do_clear_stencil) = (true, true);
     (s.stencil, s.stencil_func, s.stencil_dppass) = (true, GLES_CMP_ALWAYS, GLES_SOP_REPLACE);
     (s.stencil_write_mask, s.stencil_cmp_mask) = (0xff, 0xff);
@@ -6335,7 +6343,7 @@ fn a_partial_clear_whose_other_half_is_stored_is_drawn_by_the_quad() {
     assert_eq!(v3d_flush(), 0);
     assert!(job_clear(&rig, 0).zs_store);
     let before = rig.draws().len();
-    let mut d = kept_depth_draw(&rig, 5);
+    let mut d = kept_depth_draw(&rig, ds_both(5));
     (d.do_clear, d.do_clear_depth, d.clear_depth) = (false, true, 0.5);
     assert_eq!(draw(&d), 0, "{:?}", rig.gl.logs());
     assert_eq!(rig.draws().len(), before + 2, "the depth clear is a quad, then the draw");
@@ -6351,12 +6359,12 @@ fn a_partial_clear_whose_other_half_is_stored_is_drawn_by_the_quad() {
 fn a_new_size_under_the_same_id_gets_a_new_buffer() {
     let rig = Rig::new();
     rig.init();
-    let mut d = kept_depth_draw(&rig, 9);
+    let mut d = kept_depth_draw(&rig, ds_both(9));
     d.do_clear_depth = true;
     assert_eq!(draw(&d), 0);
     assert_eq!(v3d_flush(), 0);
     let first = job_clear(&rig, 0);
-    let mut small = kept_depth_draw(&rig, 9);
+    let mut small = kept_depth_draw(&rig, ds_both(9));
     (small.target_w, small.target_h, small.viewport, small.do_clear) = (32, 32, [0, 0, 32, 32], false);
     assert_eq!(draw(&small), 0);
     assert_eq!(v3d_flush(), 0);
@@ -6448,12 +6456,12 @@ fn a_deleted_or_cleared_depth_lets_its_slot_go() {
 fn a_new_depth_buffer_on_the_same_colour_target_starts_a_new_job() {
     let rig = Rig::new();
     rig.init();
-    let mut a = kept_depth_draw(&rig, 1);
+    let mut a = kept_depth_draw(&rig, ds_both(1));
     a.do_clear_depth = true;
     assert_eq!(draw(&a), 0);
     /* no clear of its own (a TLB clear would start a job anyway): only the
      * other buffer id can separate the two draws */
-    let mut b = kept_depth_draw(&rig, 2);
+    let mut b = kept_depth_draw(&rig, ds_both(2));
     b.do_clear = false;
     assert_eq!(draw(&b), 0);
     assert_eq!(v3d_flush(), 0);
@@ -9306,14 +9314,10 @@ fn femtovg_frame_one(rig: &Rig, s8: bool) -> Vec<(u32, usize)> {
         let j = job_clear(rig, rig.jobs().len() - 1);
         let b = g().zsbufs.iter().find(|b| b.live() && b.id == l[0].ds_id).copied().expect("a buffer of its own");
         assert_eq!((b.z, b.s, b.s8), (ZsKnown::Untouched, ZsKnown::Stored, s8), "layer {i}: stencil kept, no depth");
-        if s8 {
-            /* the stencil half alone: no Z buffer, the S8 one stored */
-            assert!(j.zs_address == 0 && j.s_address == b.address && j.s_s8, "layer {i}: {j:?}");
-            assert!(j.s_store && !j.s_load && !j.zs_store, "layer {i}: cleared, filled, stored: {j:?}");
-        } else {
-            assert!(j.zs_address == b.address && j.s_address == 0 && !j.s_s8, "layer {i}: {j:?}");
-            assert!(j.zs_store && !j.zs_load, "layer {i}: cleared, filled, stored: {j:?}");
-        }
+        /* the stencil half alone, S8 or D24S8: no Z buffer, so the job
+         * stores buffer STENCIL and never Z (issue #27326, D-C) */
+        assert!(j.zs_address == 0 && j.s_address == b.address && j.s_s8 == s8, "layer {i}: {j:?}");
+        assert!(j.s_store && !j.s_load && !j.zs_store, "layer {i}: cleared, filled, stored: {j:?}");
         kept.push((b.address, b.mem.size));
     }
     let logs = rig.gl.logs();
@@ -9332,9 +9336,8 @@ fn femtovg_frame_one(rig: &Rig, s8: bool) -> Vec<(u32, usize)> {
         assert_eq!(draw(&test), 0, "layer {i}: {:?}", rig.gl.logs());
         assert_eq!(v3d_flush(), 0);
         let j = job_clear(rig, rig.jobs().len() - 1);
-        let (address, loads) = if s8 { (j.s_address, j.s_load) } else { (j.zs_address, j.zs_load) };
-        assert!(loads, "layer {i}: its stencil is loaded");
-        assert_eq!(address, kept[i].0, "layer {i}: from its own buffer");
+        assert!(j.s_load && !j.zs_load, "layer {i}: its stencil alone is loaded");
+        assert_eq!(j.s_address, kept[i].0, "layer {i}: from its own buffer");
     }
     let (mut peak, mut slots, mut bytes) = (0u32, 0u32, 0u64);
     // SAFETY: three writable values.

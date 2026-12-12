@@ -2726,17 +2726,25 @@ pub unsafe extern "C" fn v3d_return_mipmap_chain(b: *const GlesTextureBind, _lev
 /// (dEQP fbo.render.shared_depthbuffer), and an FBO whose stencil is
 /// detached keeps its depth (recreate_stencilbuffer.no_rebind_*).
 ///
-/// `s8` (`V3dState::s8_stencil`, with `split` on, single-sampled): a
-/// stencil-only framebuffer's id is its stencil half alone, `(None,
-/// Some(stencil))`, under the same key the stencil has once a depth is
-/// attached, so its S8 contents stay with the stencil renderbuffer (ES
-/// 2.0.25 4.4.3) whatever the framebuffer's other attachments.
-fn zs_keys(id: u32, split: bool, s8: bool) -> (Option<u32>, Option<u32>) {
+/// A stencil-only framebuffer's id (no depth attachment) is its stencil
+/// half alone, `(None, Some(stencil))`, split or not: the key is the id it
+/// had as one buffer (its depth half is 0), and the job loads and stores
+/// buffer STENCIL only, never Z, as Mesa does for a zsbuf whose job touches
+/// stencil alone (v3dx_rcl.c:173-180 zs_buffer_from_pipe_bits, :285-309).
+/// The buffer is S8 with `V3dState::s8_stencil` (split on, single-sampled:
+/// `target_zs_bufs`), else D24S8, its depth bits never written: a D24S8
+/// object attached as GL_STENCIL_ATTACHMENT alone keeps its depth (issue
+/// #27326, defect D-C; dEQP fbo.render.shared_depth_stencil,
+/// recreate_depth_stencil, stencil_clear). Under the same key the stencil
+/// has once a depth is attached (split), so its contents stay with the
+/// stencil renderbuffer (ES 2.0.25 4.4.3) whatever the framebuffer's other
+/// attachments.
+fn zs_keys(id: u32, split: bool) -> (Option<u32>, Option<u32>) {
     let (depth, stencil) = (id >> 16, id & 0xffff);
     let fbo = id & 0x8000_0000 == 0;
     if split && fbo && depth != 0 && stencil != 0 && depth != stencil {
         (Some(depth << 16), Some(stencil))
-    } else if split && s8 && fbo && depth == 0 && stencil != 0 {
+    } else if fbo && depth == 0 && stencil != 0 {
         (None, Some(stencil))
     } else {
         (Some(id), None)
@@ -2841,7 +2849,7 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     let (z, s) = match (zs, ss) {
         (Some(zi), Some(si)) => (g.zsbufs[zi].z, g.zsbufs[si].s),
         (Some(i), None) => (g.zsbufs[i].z, g.zsbufs[i].s),
-        /* a stencil half alone (S8): the framebuffer has no depth */
+        /* a stencil half alone (S8 or D24S8): the framebuffer has no depth */
         (None, Some(si)) => (ZsKnown::Untouched, g.zsbufs[si].s),
         (None, None) => zs_known(g, gpu),
     };
@@ -2975,7 +2983,7 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
 fn target_zs_bufs(g: &mut V3dState, target: &Target) -> Result<(Option<usize>, Option<usize>), i32> {
     let (w, h, msaa) = (target.w, target.h, target.msaa);
     let (zkey, skey) = match target.ds {
-        Some(id) => zs_keys(id, g.split_zs, g.s8_stencil && !msaa),
+        Some(id) => zs_keys(id, g.split_zs),
         None => (None, None),
     };
     /* the stencil half is S8 when the knob is on (with split, single-
@@ -3143,9 +3151,10 @@ fn flush_job(g: &mut V3dState) -> i32 {
             j.clear.s_store = (j.s_written || j.s_cleared) && !j.zs_discard;
         }
         (None, Some(si)) => {
-            /* a stencil-only framebuffer's S8 buffer (zs_keys): the
-             * stencil half alone, as above, and no depth buffer (zs_address
-             * 0: no Z load or store) */
+            /* a stencil-only framebuffer's buffer, S8 or D24S8 (zs_keys):
+             * the stencil half alone, as above (buffer STENCIL), and no
+             * depth buffer (zs_address 0: no Z load or store, so a D24S8
+             * object's depth bits are never written) */
             let (sb, j) = (g.zsbufs[si], &mut g.j);
             j.clear.s_address = sb.address;
             j.clear.s_memory_format = sb.memory_format;
@@ -3582,7 +3591,7 @@ fn submit_job(g: &mut V3dState) -> i32 {
      * or the target's when it has none */
     let target = g.j.target.gpu;
     if let (None, Some(si)) = (g.j.zs, g.j.ss) {
-        /* a stencil half alone (S8): as each half apart below */
+        /* a stencil half alone (S8 or D24S8): as each half apart below */
         let j = &g.j;
         let s = if j.zs_discard {
             ZsKnown::Untouched
