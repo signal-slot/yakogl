@@ -1,0 +1,25 @@
+# one row per run shard of this slice (shards 23..45 of the 7abb37b1 plan), measured on the STM32MP257F-DK; columns as tools/cts/log/2026-11-mp2-gles2-p9/times.tsv: run_ms is the layer's 'PSCI SYSTEM_RESET at <n> ms' (uptime of the image), lifetime_ms the image's CONFIG_YAKOGL_STM32MP2_LIFETIME_S, back_after_s the runner's reboot-to-ssh time; slice is the part (2 of 6)
+index	slice	cases	est_ms	run_ms	lifetime_ms	lifetime_used_pct	back_after_s	pass	fail	notsupported	other	noresult	verdict
+23	2	125	12500	16248	600000	2.7	74	125	0	0	0	0	rc=0 verdict=done result=record:APP
+24	2	125	12500	16272	600000	2.7	74	125	0	0	0	0	rc=0 verdict=done result=record:APP
+25	2	125	12500	16208	600000	2.7	70	125	0	0	0	0	rc=0 verdict=done result=record:APP
+26	2	125	12500	17475	600000	2.9	70	122	3	0	0	0	rc=4 verdict=failed result=record:APP
+27	2	125	12500	14597	600000	2.4	63	117	8	0	0	0	rc=4 verdict=failed result=record:APP
+28	2	125	12500	9586	600000	1.6	70	125	0	0	0	0	rc=0 verdict=done result=record:APP
+29	2	125	12500	4317	600000	0.7	49	108	0	17	0	0	rc=0 verdict=done result=record:APP
+30	2	125	12500	4107	600000	0.7	61	116	0	9	0	0	rc=0 verdict=done result=record:APP
+31	2	125	12500	12512	600000	2.1	58	120	0	0	5	0	rc=0 verdict=done result=record:APP
+32	2	125	12500	5923	600000	1.0	63	124	1	0	0	0	rc=4 verdict=failed result=record:APP
+33	2	125	12500	4578	600000	0.8	48	123	2	0	0	0	rc=4 verdict=failed result=record:APP
+34	2	125	12500	4731	600000	0.8	62	101	24	0	0	0	rc=4 verdict=failed result=record:APP
+35	2	125	12500	4920	600000	0.8	48	116	9	0	0	0	rc=4 verdict=failed result=record:APP
+36	2	125	12500	3947	600000	0.7	62	123	2	0	0	0	rc=4 verdict=failed result=record:APP
+37	2	125	12500	5326	600000	0.9	51	122	3	0	0	0	rc=4 verdict=failed result=record:APP
+38	2	125	12500	5748	600000	1.0	57	125	0	0	0	0	rc=0 verdict=done result=record:APP
+39	2	125	12500	5417	600000	0.9	47	125	0	0	0	0	rc=0 verdict=done result=record:APP
+40	2	125	12500	4918	600000	0.8	57	119	6	0	0	0	rc=4 verdict=failed result=record:APP
+41	2	125	12500	5860	600000	1.0	49	117	8	0	0	0	rc=4 verdict=failed result=record:APP
+42	2	125	12500	4761	600000	0.8	61	121	4	0	0	0	rc=4 verdict=failed result=record:APP
+43	2	125	12500	8785	600000	1.5	52	113	12	0	0	0	rc=4 verdict=failed result=record:APP
+44	2	125	12500	12603	600000	2.1	71	108	17	0	0	0	rc=4 verdict=failed result=record:APP
+45	2	125	12500	11673	600000	1.9	62	112	13	0	0	0	rc=4 verdict=failed result=record:APP
