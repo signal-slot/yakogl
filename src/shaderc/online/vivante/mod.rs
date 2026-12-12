@@ -50,6 +50,8 @@ pub(crate) mod peephole;
 pub mod wide128;
 #[cfg(feature = "gpu-vivante")]
 pub mod wide128_rt;
+#[cfg(feature = "gpu-vivante")]
+pub mod zw_split;
 /* The round trip and the default audit both read the offline table. */
 #[cfg(all(test, not(feature = "no-shader-table")))]
 mod program_end;
