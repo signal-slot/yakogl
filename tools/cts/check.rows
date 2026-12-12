@@ -92,3 +92,9 @@ rowkey: key_python_row tools/cts/mp2-bootstate-table.py
 # refused, slices.py check on the result. Host only.
 row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
 run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
+
+# tools/cts/t6-console-pty-selftest.sh: t6-console-pty.py relays the console's
+# bytes (its --self-test) and its CPU time stays near zero while it waits, with
+# and without a reader holding the pty. Host only.
+row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
+run: no_board_env bash tools/cts/t6-console-pty-selftest.sh

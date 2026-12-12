@@ -175,7 +175,12 @@ def run(argv):
         if con.proc is None and time.monotonic() >= con.next_start:
             con.start()
             note_q.append("console command started again (start %d)" % con.starts)
-        fds = [master] + ([con.fd()] if con.proc else [])
+        # While no process has the slave open the master reports POLLHUP all
+        # the time, so select() would return at once on it: leave it out of the
+        # wait then (the console's bytes are dropped anyway) and look again
+        # after the timeout. Waiting on it while open blocks until the runner
+        # writes or the console prints.
+        fds = ([master] if was_open else []) + ([con.fd()] if con.proc else [])
         try:
             r, _, _ = select.select(fds, [], [], 0.2)
         except InterruptedError:
