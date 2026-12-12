@@ -14,6 +14,10 @@
 #          pi5-gltest-verdicts.sh) and a GM row (the GLMARK2 record; counters
 #          absent, not zero; no picture column: it has no screen)
 #   pi4    the Raspberry Pi 4 (tryboot) and am62p (kexec-dev): four words
+# The pictures are judged against testdata/common-tally/glmark2-pictures.txt
+# (COMMON_TALLY_PICTURES), a frozen copy of the four imx8mp rows the x2 fixture
+# names, never the live tools/cts/glmark2-pictures.txt: a board session that
+# rewrites the live imx8mp column must not move this test's verdicts.
 # For each case the exit code and output (the "build" line, which names the
 # checkout, left out) are compared with testdata/common-tally/expected/<case>.out.
 # Needs yakogl-tools (YAKOGL_TOOLS, else cargo builds it), as common-tally.py does.
@@ -32,7 +36,7 @@ fail=0
 check() {  # check <case> <args...>: run common-tally.py from tools/cts, compare with expected/<case>.out
     local c=$1 rc out exp=$D/expected/$1.out
     shift
-    out=$(cd "$HERE" && python3 -I "$SCRIPT" "$@" 2>&1); rc=$?
+    out=$(cd "$HERE" && COMMON_TALLY_PICTURES="$D/glmark2-pictures.txt" python3 -I "$SCRIPT" "$@" 2>&1); rc=$?
     out=$(printf 'rc %s\n%s\n' "$rc" "$out" | grep -v '^common-tally: build ')
     if [ "$update" = 1 ]; then mkdir -p "$D/expected"; printf '%s\n' "$out" > "$exp"; echo "  updated $c"; return; fi
     if [ "$out" = "$(cat "$exp" 2>/dev/null)" ]; then
