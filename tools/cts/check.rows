@@ -85,3 +85,10 @@ run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
 row: tools   mp2-bootstate-table.py self-test (synthetic mp2_bootstate console logs)
 run: python3 -I tools/cts/mp2-bootstate-table.py --self-test
 rowkey: key_python_row tools/cts/mp2-bootstate-table.py
+
+# tools/cts/x2-es2-slice-selftest.sh: x2-es2-slice.py (the Armadillo-X2 ES 2.0
+# regression slice, one directory filled by several sessions) on fake session
+# records: write, extend, wrong commit, duplicate entry and a planted address
+# refused, slices.py check on the result. Host only.
+row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
