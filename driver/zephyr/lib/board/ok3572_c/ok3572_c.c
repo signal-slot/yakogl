@@ -8,6 +8,22 @@
  * soc::rk3588::gate_open, over the RK3572's addresses and gates.
  *
  * Order:
+ *   z_arm64_el2_plat_prep_c (or the EL1 one), reset.S's first hook, before
+ *     any stack: the exception level and SCTLR_ELx the image was entered
+ *     with go into s_entry (two stores, nothing else), for the report
+ *     below. U-Boot's `go` on this board is a plain call from U-Boot
+ *     proper (Rockchip U-Boot v5 at 18e35f2e75dd, cmd/boot.c:17-26, :45;
+ *     the ARM override arch/arm/lib/cmd_boot.c is built for ARMv7-M only,
+ *     arch/arm/lib/Makefile:31), which runs at EL2 (the board's Linux,
+ *     started by the same U-Boot, reports "CPU: All CPU(s) started at
+ *     EL2") with the MMU and both caches on and all of DRAM mapped 1:1 as
+ *     Normal, executable memory (arch/arm/mach-rockchip/rk3572/rk3572.c:
+ *     137-168). Zephyr's z_arm64_el2_init then cleans and invalidates the
+ *     data cache and turns it and the MMU off
+ *     (CONFIG_ARM64_BOOT_DISABLE_DCACHE, ok3572_c_defconfig; zephyr
+ *     af17c0c8 arch/arm64/core/reset.c:157-171); the stores here are made
+ *     before that, through the same cache, so they reach DRAM with it.
+ *     check_early_hooks.cmake holds z_arm64_el2_init to what that needs.
  *   z_arm64_el1_plat_init, the end of Zephyr's z_arm64_el1_init (EL1, MMU
  *     and data cache off): the raw line OK3572:A1 on uart0, WDT0's two CRU
  *     gates opened, WDT0 armed, the raw line OK3572:A2 with the result.
@@ -46,12 +62,13 @@
  *     board's firmware reports PSCI 1.1 (its dmesg; the pre-study,
  *     docs/notes/pre-study-ok3572-c.md, section 1.1).
  *
- * Not known, so not done: whether a WDT0 timeout resets the whole SoC
- * (the CRU's global reset configuration is not in the sources read; the
- * pre-study's U12 is the board run that answers it).
+ * A WDT0 timeout resets the whole SoC: the boot ROM starts again and the
+ * boot chain runs from the DDR init into Linux, one period after the last
+ * feed (ok3572_hello with wdt_proof.conf, run on the board;
+ * docs/notes/ok3572-c-uboot-route.md).
  *
  * The marker (s_marker, printed at boot) says the watchdog is armed at boot
- * and with which bound. Built, not run on a board yet.
+ * and with which bound.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/init.h>
@@ -157,6 +174,44 @@ struct wdt_arm {
 	uint32_t period_ms;
 };
 static __noinit struct wdt_arm s_arm;
+
+/* The state the image was entered in ("Order"): written by the two
+ * plat_prep_c hooks below, before z_prep_c zeroes the BSS: so not in the
+ * BSS. */
+struct ok3572_c_entry {
+	uint64_t el;
+	uint64_t sctlr;
+};
+__noinit struct ok3572_c_entry ok3572_c_entry_state;
+
+#define SCTLR_M BIT64(0)
+#define SCTLR_C BIT64(2)
+#define SCTLR_I BIT64(12)
+
+/*
+ * reset.S's plat_prep_c hooks (zephyr af17c0c8 arch/arm64/core/reset.S:
+ * 69, :83): no stack yet, x23-x25 are reset.S's; x9 and x10 are free.
+ */
+__asm__(".pushsection .text.ok3572_c_plat_prep_c, \"ax\"\n"
+	".global z_arm64_el2_plat_prep_c\n"
+	".type z_arm64_el2_plat_prep_c, %function\n"
+	"z_arm64_el2_plat_prep_c:\n"
+	"	mrs x9, sctlr_el2\n"
+	"	mov x10, #2\n"
+	"	b 1f\n"
+	".size z_arm64_el2_plat_prep_c, . - z_arm64_el2_plat_prep_c\n"
+	".global z_arm64_el1_plat_prep_c\n"
+	".type z_arm64_el1_plat_prep_c, %function\n"
+	"z_arm64_el1_plat_prep_c:\n"
+	"	mrs x9, sctlr_el1\n"
+	"	mov x10, #1\n"
+	"1:\n"
+	"	adrp x11, ok3572_c_entry_state\n"
+	"	add x11, x11, :lo12:ok3572_c_entry_state\n"
+	"	stp x10, x9, [x11]\n"
+	"	ret\n"
+	".size z_arm64_el1_plat_prep_c, . - z_arm64_el1_plat_prep_c\n"
+	".popsection\n");
 
 static mm_reg_t s_wdt;
 static volatile bool s_released;
@@ -329,8 +384,10 @@ static int64_t psci_system_reset(void)
 {
 	register uint64_t x0 __asm__("x0") = 0x84000009u;
 
-	/* SMCCC: x0 in and out; x1-x3 may come back changed. */
-	__asm__ volatile("smc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
+	/* Every store before the reset complete first (the console's copy in
+	 * the ramoops zone, ok3572_c_pstore.c). SMCCC: x0 in and out; x1-x3 may
+	 * come back changed. */
+	__asm__ volatile("dsb sy\n\tsmc #0" : "+r"(x0) : : "x1", "x2", "x3", "memory");
 	return (int64_t)x0;
 }
 
@@ -348,6 +405,12 @@ static int ok3572_c_wdt_report(void)
 
 	printk("OK3572:B console up (uart0 through the ns16550 driver)\n");
 	printk("%s\n", s_marker);
+	printk("ok3572_c: entered at EL%u with SCTLR_EL%u 0x%016llx (MMU %s, D-cache %s, I-cache %s)\n",
+	       (unsigned int)ok3572_c_entry_state.el, (unsigned int)ok3572_c_entry_state.el,
+	       (unsigned long long)ok3572_c_entry_state.sctlr,
+	       (ok3572_c_entry_state.sctlr & SCTLR_M) ? "on" : "off",
+	       (ok3572_c_entry_state.sctlr & SCTLR_C) ? "on" : "off",
+	       (ok3572_c_entry_state.sctlr & SCTLR_I) ? "on" : "off");
 	if (a->refusal != REFUSED_NONE) {
 		printk("ok3572_c: WDT0 arming FAILED (refusal %u): CLKGATE_CON(17) 0x%08x as found, "
 		       "COMP_TYPE 0x%08x PARAM_1 0x%08x, CR 0x%08x TORR 0x%08x as found, read back "
@@ -398,6 +461,11 @@ static int ok3572_c_wdt_feed_start(void)
 	return 0;
 }
 SYS_INIT(ok3572_c_wdt_feed_start, POST_KERNEL, 0);
+
+void ok3572_c_watchdog_release(void)
+{
+	s_released = true;
+}
 
 FUNC_NORETURN void ok3572_c_reset(const char *why)
 {

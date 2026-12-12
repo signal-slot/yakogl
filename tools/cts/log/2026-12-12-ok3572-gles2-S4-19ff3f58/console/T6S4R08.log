@@ -1,0 +1,867 @@
+## Starting application at 0x60000000 ...
+OK3572:A1 EL1, MMU off: arming WDT0
+OK3572:A2 WDT0 refusal 00000000 CR 00000009
+OK3572:B console up (uart0 through the ns16550 driver)
+yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 600; load 0x60000000
+ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffef, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 600 s of uptime
+board: watchdog armed
+ok3572_c: console copied to the ramoops console zone 0x80000@0x40140000 (Linux's /sys/fs/pstore/console-ramoops-0 after the reset)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+ok3572_deqp: build 19ff3f589
+deqp: case filter 'dEQP-GLES2.functional.shaders.struct.*,dEQP-GLES2.functional.shaders.texture_functions.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x0002000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+ok3572_c: gpu: gates open: opened 0x0000
+ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+ok3572_c: gpu: power on: PASS
+osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 52 us
+mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment'..
+mali shaderc table 'IR values': high-water 4 of 4608
+mali shaderc table 'NIR instructions': high-water 32 of 1536
+mali shaderc table 'IR values': high-water 50 of 4608
+mali shaderc table 'locals': high-water 6 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=405: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_vertex'..
+mali shaderc table 'NIR instructions': high-water 48 of 1536
+mali shaderc table 'BIR instructions': high-water 61 of 1536
+mali shaderc table 'BIR values': high-water 36 of 1536
+mali shaderc table 'FAU words': high-water 14 of 128
+mali shaderc table 'uniform rows': high-water 3 of 256
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 378336 of 524288 bytes
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.array_member_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=345: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.array_member_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.array_member_vertex'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.array_member_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_equal_fragment'..
+mali shaderc table 'IR values': high-water 99 of 4608
+mali shaderc table 'locals': high-water 17 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=653: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.basic_equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_equal_vertex'..
+mali shaderc table 'IR values': high-water 101 of 4608
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=721: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.basic_equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_fragment'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.basic_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_fragment'..
+mali shaderc table 'IR values': high-water 102 of 4608
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=653: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_vertex'..
+mali shaderc table 'IR values': high-water 104 of 4608
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=721: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.basic_not_equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.basic_vertex'..
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.basic_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=379: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.conditional_assignment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=429: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=512: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_assignment_vertex
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_fragment'..
+mali shaderc table 'IR values': high-water 196 of 4608
+mali shaderc table 'locals': high-water 29 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1755: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the ba
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_fragment
+  NotSupported (Dynamic loops not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1838: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+mali shaderc table 'NIR instructions': high-water 49 of 1536
+mali shaderc table 'BIR instructions': high-water 87 of 1536
+mali shaderc table 'BIR values': high-water 56 of 1536
+mali shaderc table 'immediates': high-water 6 of 64
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_nested_struct_array_vertex
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=539: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the bac
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_fragment
+  NotSupported (Dynamic loops not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=622: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.dynamic_loop_struct_array_vertex
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=395: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.loop_assignment_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_assignment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.loop_assignment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1721: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex'..
+mali shaderc table 'NIR instructions': high-water 71 of 1536
+mali shaderc table 'FAU words': high-water 18 of 128
+mali shaderc table 'uniform rows': high-water 7 of 256
+mali arena 'desc': high-water 1200 of 1048576 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.loop_nested_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=510: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.loop_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=449: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=529: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=612: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a varying lane computed from no attribute (a constant or a uniform alone, which Mesa's link moves or rewrites)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.nested_dynamic_loop_assignment_vertex
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_equal_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=741: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_equal_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=809: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=495: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_loop_assignment_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=741: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=809: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.nested_not_equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment'..
+mali shaderc table 'IR values': high-water 343 of 4608
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1772: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not 
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex'..
+yakogl-wdt: ok3572_c first feed at 1001 ms
+mali shaderc table 'NIR instructions': high-water 155 of 1536
+mali shaderc table 'BIR instructions': high-water 139 of 1536
+mali shaderc table 'BIR values': high-water 113 of 1536
+mali shaderc table 'FAU words': high-water 20 of 128
+mali shaderc table 'uniform rows': high-water 9 of 256
+mali arena 'code': high-water 1280 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_highp_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_lowp_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_inout_mediump_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_nested_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_nested_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_highp_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_lowp_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_out_mediump_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.parameter_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.parameter_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.return_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_nested_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.return_nested_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.return_nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.return_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.return_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=418: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.struct_array_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=386: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.local.struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.local.struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.local.struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=294: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.array_member_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.array_member_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.array_member_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.array_member_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.basic_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.basic_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.basic_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.basic_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1016: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the ba
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_fragment
+  NotSupported (Dynamic loops not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1099: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a loop in a vertex shader is not lowered yet)
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_nested_struct_array_vertex
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=426: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_fragment
+  NotSupported (Dynamic loops not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.dynamic_loop_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.equal_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=462: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.equal_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=530: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=982: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_vertex'..
+mali shaderc table 'FAU words': high-water 36 of 128
+mali shaderc table 'uniform rows': high-water 17 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.loop_nested_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=397: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.loop_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=314: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.nested_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=844: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex'..
+mali shaderc table 'NIR instructions': high-water 181 of 1536
+mali shaderc table 'BIR instructions': high-water 152 of 1536
+mali shaderc table 'BIR values': high-water 124 of 1536
+mali shaderc table 'FAU words': high-water 38 of 128
+mali shaderc table 'uniform rows': high-water 19 of 256
+mali arena 'desc': high-water 1392 of 1048576 bytes
+mali arena 'code': high-water 1408 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=631: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.not_equal_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=462: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.not_equal_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.not_equal_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=530: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lower
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.not_equal_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=272: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_array_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=257: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.sampler_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_array_function_arg_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_in_function_arg_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 12 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_nested_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.sampler_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=307: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not l
+deqp: NotSupported dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_fragment
+  NotSupported (Dynamic indexing not supported)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.struct_array_dynamic_index_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=275: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.struct.uniform.struct_array_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.struct.uniform.struct_array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.struct.uniform.struct_array_vertex
+  Pass (Pass)
+GL error 0x500 in glGetIntegerv
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d'..
+mali arena 'desc': high-water 1456 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=178: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2d_bias
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=138: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec3_bias
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=138: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texture2dproj_vec4_bias
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube'..
+  cube-bind: 0x40004cd000 unit 0 kick 61 (draw)
+  cube(draw) @0x40004cd000 256x256 x6: fmt 0, cpu 0x638e1000 - not dumped
+mali arena 'desc': high-water 2928 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, 
+deqp: Fail dEQP-GLES2.functional.shaders.texture_functions.fragment.texturecube_bias
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex'..
+glCompileShader(3): 0:0: 'texture2D' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 157 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2d_bias_in_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment'..
+glCompileShader(5): 0:0: 'texture2DLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 114 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texture2dlod_in_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex'..
+glCompileShader(3): 0:0: 'textureCube' : a texture lookup with a bias is only allowed in a fragment shader [vertex stage, 161 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecube_bias_in_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment'..
+glCompileShader(5): 0:0: 'textureCubeLod' : a 'Lod' texture lookup is only allowed in a vertex shader [fragment stage, 118 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.invalid.texturecubelod_in_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d'..
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2d
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod'..
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dlod
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3'..
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4'..
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dproj_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3'..
+mali arena 'data': high-water 378348 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4'..
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+mali arena 'data': high-water 412932 of 786432 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texture2dprojlod_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube'..
+  cube-bind: 0x4000596000 unit 0 kick 72 (draw)
+  cube(draw) @0x4000596000 256x256 x6: fmt 0, cpu 0x639aa000 - not dumped
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecube
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod'..
+  cube-bind: 0x4000596000 unit 0 kick 73 (draw)
+  cube(draw) @0x4000596000 256x256 x6: fmt 0, cpu 0x639aa000 - not dumped
+mali arena 'desc': high-water 2992 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.texture_functions.vertex.texturecubelod
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        72/122 (59.0%)
+  Failed:        33/122 (27.0%)
+  Not supported: 17/122 (13.9%)
+  Warnings:      0/122 (0.0%)
+  Waived:        0/122 (0.0%)
+deqp: done: 72 passed, 33 failed, 17 not supported, 0 warnings, complete=1
+deqp: summary: 122 cases begun, 122 with a result, 0 without
+osal(mali): kicks 73, completed 73; pages 1232 (high-water 2069) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+ok3572_c: deqp done: PSCI SYSTEM_RESET at 4033 ms (4 feeds)

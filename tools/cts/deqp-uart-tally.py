@@ -112,6 +112,11 @@ DONE = re.compile(r"^deqp: done: (\d+) passed, (\d+) failed, (\d+) not supported
 DONE_STOPPED = re.compile(r"^deqp: done: .*, complete=0\s*$")
 V3D_DONE = re.compile(r"^v3d_deqp: build \S+ DONE[^:]*: (\d+) cases, P (\d+) F (\d+) R (\d+) N (\d+) other (\d+)")
 V3D_CASE = re.compile(r"^v3d_deqp: case #(\d+) \S .*?(\S+)$")
+# a case's name: dot-separated words (dEQP-GLES2.functional..., KHR-...). A result line spliced
+# with another console line carries a name that is not one: the OK3572-C's and the NanoPC-T6's
+# first watchdog feed, printed from the timer in the middle of a result line
+# ("deqp: Fail dEQP-GLESyakogl-wdt: ok3572_c first feed at 1001 ms").
+CASE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)+$")
 LINE = re.compile(r"^deqp: (Pass|Fail|NotSupported|QualityWarning|CompatibilityWarning|"
                   r"InternalError|ResourceError|Crash|Timeout) (\S+)")
 
@@ -174,9 +179,10 @@ def scan(text):
         if m:
             r["cases"][int(m.group(1))] = (m.group(2), st)
             last_no = int(m.group(1))
-    # a result line whose name no case line carries: the capture damaged it (a splice of two lines)
+    # a result line whose name no case line carries, or that is no case name at all: the capture
+    # or the console damaged it (a splice of two lines)
     names = {n for n, _ in r["cases"].values()}
-    r["damaged"] = sorted(c for c in r["got"] if c not in names) if names else []
+    r["damaged"] = sorted(c for c in r["got"] if (names and c not in names) or not CASE_NAME.match(c))
     # holes in the time stamps inside the run of result lines (informational: a bridge that
     # stalls and flushes later shows as a silent stretch; the loss is not at the hole itself)
     res = [i for i, x in enumerate(stamped) if x[2]]
@@ -471,6 +477,12 @@ def capture_self_test():
     splice = lossy_text.replace("deqp: Pass %s" % names[4], "deqp: Pass %sXX" % names[4])
     checks.append(("a damaged result line is named and the case stays lost",
                    scan(splice)["damaged"] == [names[4] + "XX"]))
+    # no case numbering (dEQP's own "Test case" lines): a result line spliced by a console line has
+    # a name no case has (the OK3572-C's console of 2026-12-12 T6S3R17); intact names stay results
+    tc = "".join("Test case '%s'..\ndeqp: Fail %s\n" % (n, n) for n in names[:3]).replace(
+        "deqp: Fail %s\n" % names[1], "deqp: Fail dEQP-GLESyakogl-wdt: first feed at 1001 ms\n%s\n" % names[1][7:])
+    checks.append(("a result line spliced by a console line is damaged; the intact ones are not",
+                   scan(tc)["damaged"] == ["dEQP-GLESyakogl-wdt:"] and not scan(plain)["damaged"]))
     # a result whose case line was spliced (Pi 4, 2026-10-10 full F1: #379) is a result, not a lost case
     sp = lossy_text.replace("deqp: Pass %s\n" % names[1], "deqp: Pass %s\ndeqp: Pass %s\n" % (names[1], names[2])) \
         .replace("v3d_deqp: case #1 P 40ms k2/8 c1/2 r0 %s\n" % names[1],

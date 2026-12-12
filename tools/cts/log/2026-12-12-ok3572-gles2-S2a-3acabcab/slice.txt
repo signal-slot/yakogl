@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-ok3572-gles2-S2a-3acabcab: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=ok3572
+set=gles2
+commit=3acabcabdab36585d137765df1d2bb04b71973ba
+date=2026-12-12
+result=cases
+scope=rows T6S2R01-T6S2R08 of tools/cts/mali-gles2-tree.txt

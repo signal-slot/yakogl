@@ -20,7 +20,7 @@
 #   tools/board.sh [--dry-run] stm32mp257f-dk run <image> <logdir> [name] | probe <logdir> | disarm | uboot-status
 #      (the DK's U-Boot one-shot verbs, BOARD_BOOT uboot-mmc|uboot-tftp: tools/board-stm32mp2-uboot.sh;
 #       uboot-status is that runner's status, probe is the same read)
-#      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk
+#      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk | ok3572-c
 #      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev
 #
 # Only the boot backend differs between the boards; everything else is one
@@ -75,6 +75,33 @@
 # the two. The console-file route has not run on a board yet (the hand
 # sessions of 2026-12-06/08 armed the same one-shot by hand: the slice
 # READMEs of tools/cts/log/*-imx95-*).
+# ok3572-c is the Forlinx OK3572-C (RK3572, Mali-G310) under Forlinx's
+# Buildroot image: uboot-mmc only, the typed one-shot at U-Boot's "=> "
+# prompt through tools/ok3572_uboot_console.py (run_ok3572_typed, below),
+# with BOARD_UART required (host:port of the console's bridge, or a device).
+# Linux stages the image under /userdata/yakogl (the eMMC's partition 8,
+# ext4, U-Boot's mmc 0:8: the one place the owner allows a write), read back
+# by sha256, and reboots; the helper stops the autoboot with the space key,
+# leaves Forlinx's menu with "0", and types "ext4load", "md5sum" and, when
+# U-Boot's md5 of the loaded bytes is the host's, "go 0x60000000" (the
+# image's zephyr,sram); else "reset". Nothing is stored in U-Boot's
+# environment and no other partition is written. The board has no remote
+# power control and U-Boot's prompt has no watchdog: every path of the
+# helper that reached the prompt ends in "go" or "reset", the image arms
+# WDT0 at boot, and a run whose Linux does not come back says NEEDS-PERSON
+# (the carrier's power switch) and is rc 5. The verdict is the helper's scan
+# of the console; OK3572_EXPECT=watchdog turns it round for an image that
+# must end by WDT0's reset (ok3572_hello's wdt_proof.conf). run, probe (the
+# cycle with no file staged: the load fails, "reset" is typed) and status;
+# every other verb is refused. BOARD_UART=file:<path> when the farm's serial
+# server holds the bridge (a leased console): the helper only follows the
+# file, and the session agent stops the autoboot and types
+# <rundir>/typed-lines.txt through the server, then appends the console to
+# the file (docs/notes/ok3572-c-uboot-route.md, "When the farm's serial
+# server holds the bridge"). With OK3572_IMAGE_CONSOLE=pstore the image's
+# console is read over ssh after the cycle from the board's Linux
+# (/sys/fs/pstore/console-ramoops-0, where the image copies it), and the
+# file needs only U-Boot's part up to the go (run_ok3572_typed).
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
 # tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at ST's U-Boot
@@ -778,6 +805,27 @@ nanopc-t6)
     LEGACY_RE='^(deqp: summary: |gl_test: all: )'
     TREE_RETRIES_DEFAULT=0
     ;;
+ok3572-c)
+    # The Forlinx OK3572-C (docs/notes/pre-study-ok3572-c.md): the typed
+    # one-shot at U-Boot's prompt (run_ok3572_typed,
+    # tools/ok3572_uboot_console.py).
+    BOOTS="uboot-mmc"
+    # /userdata is the eMMC's partition 8 (ext4), U-Boot's mmc 0:8
+    NB_MMC=0:8; MMC_PART=/dev/mmcblk0p8
+    # driver/boards/forlinx/ok3572_c/ok3572_c.dts zephyr,sram: 256 MiB at
+    # 0x60000000, the link, load and go address
+    YAKO_ADDR=0x60000000; LOAD_END=0x70000000
+    # driver/zephyr/lib/board/ok3572_c/ok3572_c.c, s_marker
+    MARKER='yakogl-wdt: ok3572_c WDT0 armed at boot'
+    NB_WATCHDOG=WDT0
+    # root logs in over ssh and the image has no sudo
+    SU=
+    NO_CONSOLE_WHY="BOARD_UART was not set"
+    # the board glue's line that ends every image (ok3572_c_reset)
+    END_RE_DEFAULT='^ok3572_c: [^:]+: PSCI SYSTEM_RESET at '
+    LEGACY_RE=
+    TREE_RETRIES_DEFAULT=0
+    ;;
 stm32mp257f-dk)
     # The STM32MP257F-DK: every run step is its own runner's,
     # tools/board-stm32mp2-uboot.sh (mp2_uboot, and the header paragraph at
@@ -823,6 +871,20 @@ if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then
             exit 2
         fi
         ;;
+    esac
+fi
+# ok3572-c: the typed route stores nothing and stages on /userdata only
+if [ "$BOARD" = ok3572-c ]; then
+    case "$VERB" in
+    run | probe | status | tally | diff) ;;
+    *)
+        echo "board.sh ok3572-c: '$VERB' is refused: the board's route is the typed one-shot (run, probe, status), which writes no boot command, no default and no U-Boot environment" >&2
+        exit 2
+        ;;
+    esac
+    case ${OK3572_EXPECT:-end} in
+    end | watchdog) ;;
+    *) echo "board.sh ok3572-c: OK3572_EXPECT='$OK3572_EXPECT': end (the image ends by its own PSCI reset, the default) or watchdog (it must end by WDT0's reset)" >&2; exit 2 ;;
     esac
 fi
 # x2: the permanent boot is U-Boot's, and kexec-dev (x2's default backend)
@@ -1043,7 +1105,7 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 # (console_from_file takes the new bytes every 2 s); no bridge or device is
 # opened. imx95 with BOARD_BOOT=uboot-mmc too (IMX95_HOOK). Every other
 # board: never (BOARD_UART as before).
-uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
+uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path || [ "$IMX95_HOOK" = 1 ] || [ "$BOARD" = ok3572-c ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
@@ -1570,6 +1632,27 @@ verdict_line() {
                     { [ -z "$rec" ] || [ "$rec" = "$rec0" ]; }; then bv=probe_ok; else bv=probe_failed; fi
                 verdict=$bv
             fi
+        elif [ "$BOARD" = ok3572-c ]; then
+            # the typed one-shot: tools/ok3572_uboot_console.py's scan of the
+            # console is the boot verdict. The image prints no record, so a
+            # scan that says done (go, the marker, the image's own PSCI end
+            # line, Linux from a new cycle) is the run's verdict; with
+            # OK3572_EXPECT=watchdog the run is done only when WDT0 ended it
+            ok3572_scan "$dir"
+            up=$(mget up "$dir")
+            if [ "$rcc" = 5 ]; then
+                if [ -n "$up" ]; then bv=no_reboot; else bv=no_answer; fi
+            elif [ "$probe" = 1 ]; then
+                if [ -z "$rcc" ] && [ "$bv" = refused ] && [ "$OK3572_BACK" = 1 ]; then bv=probe_ok; else bv=probe_failed; fi
+                verdict=$bv
+            elif [ "$(mget expect "$dir")" = watchdog ]; then
+                if [ "$bv" = watchdog_reset ] && [[ $scan == *,armed,* ]]; then
+                    verdict=done; result=console:watchdog_reset
+                elif [ "$bv" = done ]; then verdict=failed; result=console:image_end
+                fi
+            elif [ "$bv" = done ] && ! grep -aq 'yk-record: ' "$console" 2>/dev/null; then
+                verdict=done; result=console:image_end
+            fi
         elif [ "$boot" = uboot-mmc ]; then
             # no console and no server log: the board came back from a new boot
             # with the one-shot cleared (rc_cycle 6 otherwise), and the record
@@ -1722,7 +1805,7 @@ verdict_line() {
     fi
     case "$BOARD:$boot" in
     imx8mp:uboot-tftp | imx95:uboot-tftp) V_LINE+=" tftp=$tftp uptime=${up:-?}s" ;;
-    imx8mp:uboot-mmc | imx95:uboot-mmc) V_LINE+=" uptime=${up:-?}s" ;;
+    imx8mp:uboot-mmc | imx95:uboot-mmc | ok3572-c:uboot-mmc) V_LINE+=" uptime=${up:-?}s" ;;
     x2:uboot-mmc) V_LINE+=" uptime=${up:-?}s" ;;
     esac
     if [ "$ROW" = DEV ]; then V_LINE+=" (kexec-dev: a development run, never a row)"; fi
@@ -1892,6 +1975,8 @@ LEASE=/var/tmp/yakogl-board.lease
 # and nothing of a run is written to the eMMC: the lease is on the tmpfs /tmp,
 # so the reboot that ends a run removes it (lease_release then finds none)
 [ "$BOARD" != x2 ] || LEASE=/tmp/yakogl-board.lease
+# ok3572-c: /var/tmp is a link to the tmpfs /tmp there, so the lease is not
+# an eMMC write either and goes with the reboot
 LEASE_HELD=0
 LEASE_ME="$(hostname -s 2>/dev/null || echo host):$$"
 
@@ -2470,6 +2555,8 @@ if [ "$BOARD" = imx8mp ] && [ "$BOOT" = uboot-mmc ]; then
     run | probe | stage | disarm | status | uboot-status) STAGE_DIR=/boot/yakogl STAGE_BOOT=1 ;;
     esac
 fi
+# ok3572-c: /userdata is the one partition a run may write
+[ "$BOARD" != ok3572-c ] || STAGE_DIR=/userdata/yakogl
 
 # mmc_where: sets UB_DIR (STAGE_DIR as U-Boot names it) after checking that
 # STAGE_DIR is on MMC_PART, the partition NB_MMC names; and MMC_FREE.
@@ -2634,6 +2721,7 @@ run_uboot() {
     # the Verdin iMX95 from the eMMC without a console file: the typed
     # one-shot, no hook (run_imx95_typed); with one, the hook's one-shot here
     if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ] && [ "$IMX95_HOOK" = 0 ]; then run_imx95_typed; return; fi
+    if [ "$BOARD" = ok3572-c ]; then run_ok3572_typed; return; fi
     # --dry-run stands in for what a real run would refuse without; only what
     # the backend reads: a uboot-mmc dry run sees no NETBOOT_* (set -u catches
     # a TFTP-only variable on the eMMC path, as on a board)
@@ -3158,6 +3246,268 @@ run_imx95_typed() {
         if [ "$rcc" = 5 ]; then
             meta cleanup "not done: Linux not back ($MMC_STAGED left on the eMMC)"
         elif b "${SU}rm -f $MMC_STAGED && ! test -e $MMC_STAGED"; then
+            meta cleanup "$MMC_STAGED removed (read back)"
+        else
+            meta cleanup "$MMC_STAGED NOT removed"
+            note "warning: $MMC_STAGED was not removed" >&2
+        fi
+    fi
+    finish
+}
+
+# ---- ok3572-c: the typed one-shot from /userdata ------------------------------------
+# The Forlinx OK3572-C's route (the header's paragraph; docs/notes/
+# pre-study-ok3572-c.md, section 2.4), in run_imx95_typed's order: the console
+# probed (one client at a time: a busy bridge is waited for), the board lease,
+# the pre-checks, /userdata read from /proc/mounts (it must be MMC_PART: the
+# Buildroot image has no findmnt), the image staged there and read back by
+# sha256 from the eMMC, the helper started on the console, "sync; reboot".
+# The helper types the route (OK3572_CON's header) and its scan is the boot
+# verdict. The cycle is over when the console shows Linux from a new cycle;
+# then ssh must answer from a new boot (a new boot_id) with the kernel it ran
+# before, and the staged file is removed.
+# Bounds: RUN_BOUND is the image's own (its marker's lifetime_s, after which
+# nothing feeds WDT0, plus 90 s for WDT0's longest period), OK3572_BOOT_ALLOW
+# is added for Linux's shutdown, the boot chain and the load, counted from the
+# reboot, then RETURN_BOUND for ssh. A board that is not back by then needs a
+# person at the carrier's power switch: NEEDS-PERSON, rc 5, and nothing more
+# is sent.
+OK3572_CON=$HERE/ok3572_uboot_console.py
+OK3572_BOOT_ALLOW=120
+# added in the file mode (BOARD_UART=file:<path>): the time the session agent
+# may take to type the three lines through the console's serial server
+OK3572_AGENT_TYPING=300
+OK3572_BACK=0
+# OK3572_IMAGE_CONSOLE=pstore (the file mode only): the image's console is
+# read from the board's Linux after the cycle, /sys/fs/pstore/
+# console-ramoops-0, where the image's copy of it is
+# (CONFIG_YAKOGL_OK3572_C_PSTORE_CONSOLE, ok3572_c_pstore.c), into
+# image-console.txt; the console file then needs only U-Boot's part up to the
+# go (docs/notes/ok3572-c-uboot-route.md, "The image's console through
+# pstore"), and the cycle is over when ssh answers from a new boot. Unset:
+# the whole console comes through the file, as before.
+OK3572_IMAGE_CONSOLE=${OK3572_IMAGE_CONSOLE:-}
+ok3572_con() { python3 -I "$OK3572_CON" "$@"; }
+
+# ok3572_scan DIR: the helper's scan of DIR's console.ts: sets bv (its
+# verdict word), scan (its line) and OK3572_BACK (1: Linux came back)
+ok3572_scan() {
+    local d=$1 er img=()
+    er=$(mget end_re "$d")
+    # the image's console from pstore (OK3572_IMAGE_CONSOLE=pstore): read
+    # after ssh answered from a new boot, it stands for the console after go
+    [ ! -f "$d/image-console.txt" ] || img=(--image "$d/image-console.txt")
+    if [ -n "$er" ]; then
+        scan=$(ok3572_con scan "$d/console.ts" --end-re "$er" "${img[@]}" 2>/dev/null)
+    else
+        scan=$(ok3572_con scan "$d/console.ts" "${img[@]}" 2>/dev/null)
+    fi
+    bv=$(sed -n 's/^ok3572-scan: verdict=\([a-z_]*\) .*/\1/p' <<<"$scan" | head -1)
+    bv=${bv:-scan_failed}
+    if ok3572_con scan "$d/console.ts" --back "${img[@]}" 2>/dev/null; then OK3572_BACK=1; else OK3572_BACK=0; fi
+}
+
+# ok3572_uart_free: BOARD_UART is a bridge that accepts and is not busy (a
+# busy one is waited for, 10 tries 6 s apart), or a local device nobody holds
+ok3572_uart_free() {
+    local rc try
+    [[ $BOARD_UART == rfc2217://* ]] && die "BOARD_UART: tools/ok3572_uboot_console.py types through a host:port bridge (raw TCP) or a local device; an rfc2217:// console has no typed client" 2
+    if ! uart_is_bridge; then pi4_uart_free; return; fi
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py probe $(uart_shown)   # the bridge must accept and not be busy (a busy one is waited for)"
+        return 0
+    fi
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+        rc=0
+        ok3572_con probe "$BOARD_UART" || rc=$?
+        [ "$rc" = 0 ] && return 0
+        if [ "$rc" = 4 ] || [ "$rc" = 5 ]; then [ "$try" -lt 10 ] && sleep 6; else break; fi
+    done
+    case $rc in
+    3) die "BOARD_UART bridge refused or unreachable" ;;
+    4) die "BOARD_UART bridge is busy (another client holds it) after $try tries" ;;
+    *) die "BOARD_UART bridge probe failed (rc $rc) after $try tries" ;;
+    esac
+}
+
+# ok3572_where: STAGE_DIR's mount point is MMC_PART (ext4), read from
+# /proc/mounts; sets UB_DIR (STAGE_DIR as U-Boot names it) and MMC_FREE
+ok3572_where() {
+    local m mnt=${STAGE_DIR%/*}
+    bget m "awk -v m=$mnt '\$2 == m { print \$1, \$3 }' /proc/mounts" "$MMC_PART ext4" || die "cannot read /proc/mounts on the board"
+    [ "$m" = "$MMC_PART ext4" ] ||
+        die "$mnt is '$m', not $MMC_PART ext4 (U-Boot's mmc $NB_MMC): U-Boot would not find the image there (nothing was written)"
+    UB_DIR=${STAGE_DIR#"$mnt"}
+    meta mmc_where "$STAGE_DIR = mmc $NB_MMC $UB_DIR ($MMC_PART)"
+    bget MMC_FREE "df -P -B1 $mnt | awk 'NR == 2 { print \$4 }'" 999999999999 || die "df on the board failed"
+    MMC_FREE=${MMC_FREE// /}
+    [[ $MMC_FREE =~ ^[0-9]+$ ]] || die "cannot read the free space of $mnt ('$MMC_FREE')"
+    [ "$MMC_FREE" -ge $((2 * IMG_SIZE)) ] || die "$mnt has $MMC_FREE bytes free, less than twice the image ($IMG_SIZE)"
+    b "mkdir -p $STAGE_DIR" || die "cannot make $STAGE_DIR"
+}
+
+# ok3572_lifetime IMAGE: the seconds the image feeds WDT0 (its marker's lifetime_s), 60 without one
+ok3572_lifetime() {
+    local l
+    l=$(grep -aoE 'yakogl-wdt: ok3572_c WDT0 armed at boot; top [0-9]+; lifetime_s [0-9]+' "$1" 2>/dev/null | head -1)
+    echo "${l##* }" | grep -E '^[0-9]+$' || echo 60
+}
+
+run_ok3572_typed() {
+    local file path md5 size lines st el up="" rcc="" er="" cyc kern0 kern1="" boot1=""
+    if [ "$DRY" = 1 ]; then BOARD_UART=${BOARD_UART:-'<BOARD_UART>'}; fi
+    : "${BOARD_UART:?set BOARD_UART=host:port of the serial bridge of the console (raw TCP), or the local serial device: the typed one-shot is the route}"
+    UCAP=1
+    RUN_BOUND=${RUN_BOUND:-$(($(ok3572_lifetime "${IMG:-}") + 90))}; RETURN_BOUND=${RETURN_BOUND:-180}
+    # the file mode: the session agent types the lines through the console's
+    # serial server, one tool call per chunk, which takes minutes, not seconds
+    if uart_is_file; then OK3572_BOOT_ALLOW=$((OK3572_BOOT_ALLOW + OK3572_AGENT_TYPING)); fi
+    case $OK3572_IMAGE_CONSOLE in
+    '') ;;
+    pstore) uart_is_file || die "OK3572_IMAGE_CONSOLE=pstore is for the file mode (BOARD_UART=file:<path>)" 2 ;;
+    *) die "OK3572_IMAGE_CONSOLE='$OK3572_IMAGE_CONSOLE': pstore, or unset" 2 ;;
+    esac
+    cyc=$((RUN_BOUND + OK3572_BOOT_ALLOW))
+    HOLD_MAX=${HOLD_MAX:-$((cyc + RETURN_BOUND + 300))}
+    er=${BOARD_END_RE:-}
+    meta run_bound "$RUN_BOUND s from the go, $cyc s from the reboot to Linux in the console, then $RETURN_BOUND s for ssh"
+    if [ -n "$er" ]; then meta end_re "$er"; fi
+    meta expect "${OK3572_EXPECT:-end}"
+    TOKEN=$(printf '%s' "$NAME-${IMG_SHA:0:16}-$(date +%s)" | tr -c 'A-Za-z0-9._-' '_')
+    file="once-$TOKEN.bin"
+    if [ "$PROBE" = 1 ]; then
+        md5=d41d8cd98f00b204e9800998ecf8427e; size=1   # nothing staged: U-Boot's ext4load finds no file
+    else
+        md5=$(md5sum "$IMG" | cut -d' ' -f1); size=$IMG_SIZE
+    fi
+    meta token "$TOKEN"
+    meta route typed
+    meta image_md5 "$md5"
+    note "$NAME: route typed source mmc $NB_MMC token $TOKEN expect ${OK3572_EXPECT:-end}"
+
+    # 2. the console, then the board
+    if uart_is_file; then console_file_check; else ok3572_uart_free; fi
+    take_lock
+    bget kern0 'uname -r' DRY-KERNEL || die "the board's Linux does not answer"
+    meta kernel_before "$kern0"
+    common_prechecks
+    ok3572_where
+    if [ "$DRY" = 1 ]; then
+        b "ls $STAGE_DIR/once-*.bin 2>/dev/null   # must print nothing"
+    else
+        st=$(b "ls $STAGE_DIR/once-*.bin 2>/dev/null")
+        [ -z "$st" ] || die "$STAGE_DIR holds a one-shot image of a run that did not clean up ($st): look at it, remove it by hand"
+    fi
+    path=$UB_DIR/$file
+    # the lines the helper will type, checked by it before anything changes
+    lines=$(ok3572_con lines "$path" "$size" "$md5" --part "$NB_MMC" --addr "$YAKO_ADDR" --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" 2>&1) ||
+        die "tools/ok3572_uboot_console.py refuses the one-shot's lines: $lines" 2
+
+    ARMED=0
+    REBOOTED=0
+    UB_FILE=$file
+    trap uboot_on_exit EXIT
+
+    # 3. the stage: written to /userdata, read back from the eMMC
+    if [ "$PROBE" = 1 ]; then note "probe: $file is deliberately not staged"; else mmc_stage "$file"; fi
+
+    # 4. the helper: the capture, the stop, the typed lines
+    if [ "$DRY" = 1 ]; then
+        echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py oneshot $(uart_shown) <rundir>/console.raw <rundir>/console.ts $path $size $md5 --part $NB_MMC --addr $YAKO_ADDR --window $(printf '0x%x' $((LOAD_END - YAKO_ADDR))) 2> <rundir>/typed.log &"
+        echo "    from 'Loading Environment' the helper sends the space key until 'Hit key to stop autoboot', then '0' at the menu; at the '=> ' prompt it types, one line at a time:"
+        while IFS= read -r st; do echo "    typed: $st"; done <<<"$lines"
+        echo "    go only when ext4load read $size bytes and U-Boot's md5 is $md5; else, and when the prompt or a line's answer does not come, reset"
+        echo "    nothing else is typed: U-Boot's stored environment, its boot command and every partition but /userdata stay as they are"
+    elif uart_is_file; then
+        # the file mode: the helper only follows the file; the session agent
+        # types these lines (and nothing else) through the serial server
+        printf '%s\n' "$lines" > "$RD/typed-lines.txt"
+        python3 -I "$OK3572_CON" follow "$(uart_file)" "$RD/console.raw" "$RD/console.ts" 2> "$RD/typed.log" &
+        CAP=$!
+        sleep 1
+        kill -0 "$CAP" 2>/dev/null || { CAP=; die "tools/ok3572_uboot_console.py follow ended at once: $(tail -1 "$RD/typed.log" 2>/dev/null)"; }
+        meta console_capture file
+        meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py; the caller typed typed-lines.txt through the console's serial server): console.raw, console.ts; console.txt derived"
+        [ "$OK3572_IMAGE_CONSOLE" != pstore ] ||
+            meta image_console "pstore: the image's console as the board's Linux kept it after the cycle (/sys/fs/pstore/console-ramoops-0), image-console.txt; the console file holds U-Boot's part to the go"
+        note "file mode: the lines to type at U-Boot's prompt are in $RD/typed-lines.txt (the last one, reset, only when a line's answer is wrong)"
+    else
+        # python3 itself in the background (stop_cap's SIGTERM must reach the helper)
+        python3 -I "$OK3572_CON" oneshot "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" "$path" "$size" "$md5" --part "$NB_MMC" --addr "$YAKO_ADDR" \
+            --window "$(printf '0x%x' $((LOAD_END - YAKO_ADDR)))" 2> "$RD/typed.log" &
+        CAP=$!
+        sleep 3
+        if ! kill -0 "$CAP" 2>/dev/null; then
+            wait "$CAP"; st=$?
+            CAP=
+            die "tools/ok3572_uboot_console.py ended before the reboot (rc $st): $(tail -1 "$RD/typed.log" 2>/dev/null)"
+        fi
+        meta console "typed: console.raw, console.ts, typed.log (tools/ok3572_uboot_console.py); console.txt derived"
+    fi
+
+    # 5. reboot; the ssh session ends with it
+    b "sync; reboot" || true
+    REBOOTED=1
+    T_REBOOT=$(date +%s)
+    meta t_reboot "$T_REBOOT"
+    if [ "$DRY" = 1 ]; then
+        if [ "$OK3572_IMAGE_CONSOLE" = pstore ]; then
+            echo "DRY host\$ wait for ssh from a new boot with kernel DRY-KERNEL, <= $((cyc + RETURN_BOUND)) s from the reboot (the image's console comes from pstore, not the console file)"
+            echo "DRY board\$ cat /sys/fs/pstore/console-ramoops-0   # > <rundir>/image-console.txt"
+        else
+            echo "DRY host\$ wait until python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts --back (Linux from a new cycle): the image's run <= $RUN_BOUND s (RUN_BOUND) + $OK3572_BOOT_ALLOW s for the reboot, U-Boot and the load, <= $cyc s from the reboot; then ssh from a new boot with kernel DRY-KERNEL, <= $RETURN_BOUND s more"
+        fi
+        echo "DRY host\$ kill -TERM <the helper>   # the capture ends"
+        [ "$PROBE" = 1 ] || b "rm -f $STAGE_DIR/$file"
+        echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts${er:+ --end-re '$er'}   # the boot verdict (OK3572_EXPECT=${OK3572_EXPECT:-end})"
+        echo "DRY host\$   # no ssh within the bounds: NEEDS-PERSON (the carrier's power switch; the board has no remote power control), rc 5, nothing more is sent"
+        exit 0
+    fi
+
+    # 6. the cycle is over: Linux in the console from a new cycle, then ssh from a new boot
+    until [ "$OK3572_IMAGE_CONSOLE" = pstore ] || ok3572_con scan "$RD/console.ts" --back 2>/dev/null; do
+        if [ $(($(date +%s) - T_REBOOT)) -gt "$cyc" ]; then meta cycle "no Linux in the console within $cyc s"; break; fi
+        if ! kill -0 "$CAP" 2>/dev/null; then meta cycle "the helper ended before Linux was in the console"; break; fi
+        sleep 2
+    done
+    meta t_linux "$(date +%s)"
+    while :; do
+        sleep 3
+        el=$(($(date +%s) - T_REBOOT))
+        boot1=$(timeout 8 ssh "${SSH_OPTS[@]}" -o ConnectTimeout=5 "$BOARD_HOST" 'cat /proc/sys/kernel/random/boot_id' 2>/dev/null)
+        if [ -n "$boot1" ] && [ "$boot1" != "$BOOT0" ]; then break; fi
+        if [ "$el" -gt $((cyc + RETURN_BOUND)) ]; then rcc=5; break; fi
+    done
+    meta t_back "$(date +%s)"
+    if [ "$rcc" = 5 ]; then
+        # the same boot still answering is a reboot that never happened
+        [ -z "$boot1" ] || meta up "$(b 'cut -d. -f1 /proc/uptime' 2>/dev/null)"
+        meta rc_cycle 5
+        meta needs_person "Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot; the board has no remote power control"
+        note "NEEDS-PERSON: Linux did not answer from a new boot within $((cyc + RETURN_BOUND)) s of the reboot, and the OK3572-C has no remote power control: a person must switch it at the carrier's power switch. Nothing more is sent. Do not retry." >&2
+    else
+        meta back 1
+        up=$(b 'cut -d. -f1 /proc/uptime' 2>/dev/null); [ -n "$up" ] && meta up "$up"
+        kern1=$(b 'uname -r' 2>/dev/null)
+        meta kernel_after "$kern1"
+        [ "$kern1" = "$kern0" ] || note "warning: the kernel after the cycle is '$kern1', before it '$kern0'" >&2
+        if [ "$OK3572_IMAGE_CONSOLE" = pstore ]; then
+            if b 'cat /sys/fs/pstore/console-ramoops-0' > "$RD/image-console.txt"; then
+                meta image_console_bytes "$(wc -c < "$RD/image-console.txt" | tr -d ' ')"
+            else
+                rm -f "$RD/image-console.txt"
+                meta image_console_bytes "none: /sys/fs/pstore/console-ramoops-0 not read"
+            fi
+        fi
+    fi
+    stop_cap
+
+    # 7. the console derived, the stage removed
+    console_from_ts
+    if [ -n "${MMC_STAGED:-}" ]; then
+        if [ "$rcc" = 5 ]; then
+            meta cleanup "not done: Linux not back ($MMC_STAGED left on /userdata)"
+        elif b "rm -f $MMC_STAGED && ! test -e $MMC_STAGED"; then
             meta cleanup "$MMC_STAGED removed (read back)"
         else
             meta cleanup "$MMC_STAGED NOT removed"
@@ -3986,6 +4336,11 @@ cmd_status() {
     uboot-mmc)
         # imx95: the typed route has no hook, so there is no env to read
         # (the console-file route arms the hook's one-shot: its env is read)
+        if [ "$BOARD" = ok3572-c ]; then
+            # no hook and no findmnt on the board's Buildroot image
+            b "ls -l $STAGE_DIR 2>/dev/null; grep ' ${STAGE_DIR%/*} ' /proc/mounts; cut -d' ' -f1 /proc/uptime; uname -r"
+            return
+        fi
         { [ "$BOARD" = imx95 ] && [ "$IMX95_HOOK" = 0 ]; } || nb_status
         b "ls -l $STAGE_DIR 2>/dev/null; findmnt -n -v -o SOURCE,TARGET,FSROOT -T ${STAGE_DIR%/*}"
         ;;

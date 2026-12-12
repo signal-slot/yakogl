@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Ev {
+pub(crate) enum Ev {
     W(usize, u32),
     Smc(u32),
     Delay(u32),
@@ -34,27 +34,27 @@ const FW: usize = G + 0x140;
 /// The SoC's blocks and the BL31's SCMI clock server. Writes by the code
 /// under test are logged; the model's own reactions are not.
 #[derive(Default)]
-struct Soc {
+pub(crate) struct Soc {
     regs: RefCell<BTreeMap<usize, u32>>,
     log: RefCell<Vec<Ev>>,
     /// The repair status never follows the power write.
-    power_stuck: bool,
+    pub(crate) power_stuck: bool,
     /// The firmware shift status never reads ready.
-    fw_never: bool,
+    pub(crate) fw_never: bool,
     /// The SCMI message id answered with DENIED.
-    deny: Option<u8>,
+    pub(crate) deny: Option<u8>,
     /// What CLOCK_RATE_GET answers instead of the rate set.
-    rate_reply: Option<u64>,
+    pub(crate) rate_reply: Option<u64>,
     /// x0 of the SMC.
-    smc_x0: u64,
+    pub(crate) smc_x0: u64,
     /// The firmware leaves the channel busy.
     leave_busy: bool,
     /// The reply's length word, instead of the real one.
     bad_len: Option<u32>,
     /// The reply's header, instead of the echo.
     bad_echo: Option<u32>,
-    rate: Cell<u64>,
-    enabled: Cell<bool>,
+    pub(crate) rate: Cell<u64>,
+    pub(crate) enabled: Cell<bool>,
 }
 
 impl Soc {
@@ -62,7 +62,7 @@ impl Soc {
     /// GPU gates closed (with other bits of CLKGATE_CON(84) set beside
     /// them); the SCMI channel free; the QoS words at values the restore
     /// must not touch.
-    fn cold() -> Soc {
+    pub(crate) fn cold() -> Soc {
         let s = Soc::default();
         for (a, v) in [
             (PWR, 0x0000_0004),
@@ -81,11 +81,11 @@ impl Soc {
         s
     }
 
-    fn get(&self, a: usize) -> u32 {
+    pub(crate) fn get(&self, a: usize) -> u32 {
         *self.regs.borrow().get(&a).unwrap_or(&0)
     }
 
-    fn set(&self, a: usize, v: u32) {
+    pub(crate) fn set(&self, a: usize, v: u32) {
         self.regs.borrow_mut().insert(a, v);
     }
 
@@ -94,7 +94,7 @@ impl Soc {
         self.set(a, if on { v | bit } else { v & !bit });
     }
 
-    fn take(&self) -> Vec<Ev> {
+    pub(crate) fn take(&self) -> Vec<Ev> {
         std::mem::take(&mut *self.log.borrow_mut())
     }
 
@@ -103,7 +103,7 @@ impl Soc {
     }
 
     /// The BL31: one SCMI clock command from the channel, answered in it.
-    fn smc(&self, fid: u32) -> u64 {
+    pub(crate) fn smc(&self, fid: u32) -> u64 {
         self.log.borrow_mut().push(Smc(fid));
         if self.smc_x0 != 0 {
             return self.smc_x0;
@@ -208,7 +208,7 @@ fn scmi_msg(msg: u8, token: u16, payload: &[u32]) -> Vec<Ev> {
 }
 
 /// The clock part of a power-on: rate set, enable, rate get.
-fn clock_on_msgs(first_token: u16) -> Vec<Ev> {
+pub(crate) fn clock_on_msgs(first_token: u16) -> Vec<Ev> {
     let mut v = scmi_msg(scmi::CLOCK_RATE_SET, first_token, &[0, 462, 300_000_000, 0]);
     v.extend(scmi_msg(scmi::CLOCK_CONFIG_SET, first_token + 1, &[462, 1]));
     v.extend(scmi_msg(scmi::CLOCK_RATE_GET, first_token + 2, &[462]));
@@ -405,9 +405,17 @@ fn a_denied_enable_stops_the_clock_after_the_rate() {
 }
 
 #[test]
-fn a_rate_of_zero_or_above_the_table_is_refused_until_measured() {
-    assert_eq!(MEASURED_RATE_HZ, None, "a measured rate changes these cases");
-    for (got, ok) in [(0, false), (1, true), (250_000_000, true), (1_050_000_000, true), (1_050_000_001, false)] {
+fn only_the_measured_rate_is_accepted() {
+    assert_eq!(MEASURED_RATE_HZ, Some(DEFAULT_RATE_HZ), "the board's answer to the rate asked for");
+    // 786431952 Hz is what the BL31 held at hand-over on the board
+    for (got, ok) in [
+        (0, false),
+        (1, false),
+        (250_000_000, false),
+        (300_000_000, true),
+        (786_431_952, false),
+        (1_050_000_001, false),
+    ] {
         assert_eq!(rate_accepted(got), ok, "{got}");
         let s = Soc { rate_reply: Some(got), ..Soc::cold() };
         let r = gpu_clock_on(&mut client(&s), DEFAULT_RATE_HZ);
