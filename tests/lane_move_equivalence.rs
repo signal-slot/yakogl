@@ -286,11 +286,14 @@ fn moving_a_value_to_another_lane_changes_no_output() {
      * 2026-10-24); 249 / 165 while the Qt shaders were in the GC7000 table,
      * until #1509. 104 / 86 since the retarget past a constant lane
      * (select.rs `producer_behind`, 2026-11-11): two more programs keep a
-     * single-lane value the allocator may move. */
+     * single-lane value the allocator may move. 105 / 87 since
+     * `alloc.rs` `sink_definitions` stops before a value live across its
+     * stop point (plan #370 item gc-temps-gap, 2026-12-12): one more program
+     * keeps a single-lane value the allocator may move, every one run. */
     let es2 = cfg!(feature = "report-es2");
     assert_eq!(
         with_moves,
-        if es2 { 86 } else { 104 },
+        if es2 { 87 } else { 105 },
         "the population moved: {with_moves} programs move a lane; re-derive the pin"
     );
     assert_eq!(

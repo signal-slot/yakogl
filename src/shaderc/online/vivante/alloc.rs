@@ -5375,6 +5375,34 @@ pub fn sink_definitions(scratch: &Arena<'_>, sel: &mut [SelInstr]) -> Result<usi
                 }
             }
         }
+        /* And not past a definition whose value is still live at the stop
+         * point -- read by the reader or after it -- when this instruction
+         * writes more than one lane and the move keeps one of its own sources
+         * alive across that definition. The crossed value is live there
+         * whichever way this one moves, so the move only stacks this
+         * instruction's sources on top of it. The sibling rule above is the
+         * case of a value the reader reads and two sources; this one is
+         * wider. Without it glmark2 terrain's tilt-shift passes took 10
+         * temporaries against etna_shc's 5, its bloom passes 6 against 5, its
+         * normal map 6 and terrain.frag 12 against 11 (plan #370 item
+         * gc-temps-gap, tests/gc_terrain_shader_count.rs).
+         *
+         * MEASURED, not derived, over tests/temps_survey.rs's corpus and the
+         * glmark2 shadow/refract texts (GC7000, 2026-12-12; no instruction
+         * count moved in any variant): stopping at every such definition, 22
+         * sources down a temporary and 8 up; with the source condition, 22
+         * down and 3 up (matattr4.vert, one of int_div.frag's two stages,
+         * glmark2 shadow's horse vertex 5 to 6, there by stopping a one-lane
+         * definition); with the lane condition too, 16 down (949
+         * temporaries in total to 932) and 1 up by one (matattr4.vert);
+         * asking two sources, as the sibling rule does, leaves the tilt-shift
+         * passes at 6. */
+        let wide = matches!(sel[i].dst, Some(SelDst::Virtual { write_mask, .. }) if write_mask.count_ones() > 1);
+        if let Some(k) = (i + 1..limit)
+            .find(|&k| wide && crossed_value_outlives(sel, k, limit) && sources_last_read_here(sel, i, k) >= 1)
+        {
+            limit = k;
+        }
         let target = limit.saturating_sub(1);
         if target > i {
             sel[i..=target].rotate_left(1);
@@ -5382,6 +5410,16 @@ pub fn sink_definitions(scratch: &Arena<'_>, sel: &mut [SelInstr]) -> Result<usi
         }
     }
     Ok(moved)
+}
+
+/// Whether `sel[k]` writes a virtual register that `sel[stop]` or something
+/// after it still reads: a value live across the stop point.
+fn crossed_value_outlives(sel: &[SelInstr], k: usize, stop: usize) -> bool {
+    let Some(SelDst::Virtual { v, .. }) = sel[k].dst else { return false };
+    sel.get(stop..)
+        .unwrap_or(&[])
+        .iter()
+        .any(|s| s.srcs.iter().flatten().any(|src| matches!(src, SelSrc::Virtual { v: u, .. } if *u == v)))
 }
 
 /// How many registers `sel[i]` reads that nothing from `sel[after]` on
