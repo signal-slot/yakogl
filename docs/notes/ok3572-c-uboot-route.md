@@ -108,12 +108,25 @@ waits and gives its verdict as before, and its helper only follows the
 file (`ok3572_uboot_console.py follow`). The session agent does the two
 things that need the console, through the server's tools:
 
-- The stop: one `serial_expect` for `Loading Environment` followed, in the
-  same message, by eight `serial_write` calls of two spaces (no line
-  ending). The server runs them one after the other at once, which puts the
-  key in the UART's FIFO before `Hit key to stop autoboot` (it stopped
-  every cycle of the session of 2026-12-12). A write sent after the reply has been
-  read comes seconds late and misses the window.
+- The stop, in one message: `serial_expect` for U-Boot proper's banner
+  (`\nU-Boot v5 (`), three `serial_write` calls of four spaces (no line
+  ending), `serial_expect` for `Loading Environment`, six `serial_write`
+  calls of two spaces. The server runs the calls one after the other, but
+  the first write reaches the console anything from under 0.1 s to over
+  2 s after the line it waited for, and the window from `Loading
+  Environment` to the autoboot check is under a second: with the keys sent
+  from that line alone, one cycle in six of 2026-12-12 was not stopped
+  (U-Boot booted Linux; the staged image is removed by `board.sh`, verdict
+  `no_prompt`). Keys sent from the banner on are still there at the check:
+  the board's U-Boot keeps the pre-loader's UART (`PreSerial: 0, raw`), for
+  which the ns16550 driver skips its init and so the FIFO reset
+  (`drivers/serial/ns16550.c:326`), and before the autoboot check only
+  `hotkey_init` (`common/hotkey.c:30-35`, `common/board_r.c:697`, before
+  `initr_env`) and `board_debug_init`
+  (`arch/arm/mach-rockchip/board.c:107-112`) read the console, one
+  character each, acting on control characters only. A wait given a start
+  offset past the banner never matches: leave the offset out or take it
+  from `serial_status`.
 - The lines of `<rundir>/typed-lines.txt`, each in chunks of 8 bytes, its
   echo read back and compared before the line ending is sent, the `bytes
   read` and the md5 compared before `go`.
