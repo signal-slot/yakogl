@@ -5,8 +5,10 @@
 The NanoPC-T6 (RK3588, Mali-G610) runs the dEQP-GLES2 tree as one Zephyr
 image per row of `tools/cts/mali-gles2-tree.txt`, each started by a kexec
 jump out of Armbian (`driver/tools/kexec-zephyr/nanopc-t6.sh --go`, chained
-by `tools/board.sh nanopc-t6 tree`). `tools/cts/t6-deqp-images.sh` builds the
-images and, with `--run`, runs the tree. The 2026-11-17 run
+by `tools/board.sh nanopc-t6 tree`). `tools/cts/t6-deqp-images.sh` builds
+one image per commit and writes each row's case list into the case slot of
+a copy of it (`CONFIG_DEQP_CASE_SLOT`, `tools/cts/mp2-deqp-slot.py`), and,
+with `--run`, runs the tree. The 2026-11-17 run
 (`d6cdac887:tools/cts/RESULTS.md`, the `t6_deqp` row) still had a person (`T6_HAND`)
 watching the console and stepping it between images. Since plan #387's item
 t6-runner-host, `--run` is unattended by default. It reads the console from

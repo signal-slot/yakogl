@@ -19,7 +19,9 @@ config DEQP_CASE_SLOT
 	depends on !GC_COMMON_RESULT_SNVS
 	help
 	  For a board without the SNVS selector (the STM32MP257F-DK: its
-	  board layer has none). The image carries a fixed block in .rodata,
+	  board layer has none; the NanoPC-T6, whose tree is one image with
+	  a row's case list written per row by tools/cts/t6-deqp-images.sh).
+	  The image carries a fixed block in .rodata,
 	  found by its magic, that tools/cts/mp2-deqp-slot.py writes in
 	  zephyr.bin after the build: either a DEQP_CASE_TABLE index (as the
 	  SNVS selector) or a --deqp-case filter of its own (patterns

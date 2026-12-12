@@ -178,9 +178,15 @@ west build -p always -b nanopc_t6 -d build/t6-deqp driver/samples/zephyr/deqp --
     -DCONFIG_DEQP_CASE='"dEQP-GLES2.functional.prerequisite.*"'
 ```
 
-The whole tree, one image per row of `tools/cts/mali-gles2-tree.txt`, is
-built by `tools/cts/t6-deqp-images.sh` and run by `tools/board.sh nanopc-t6
-tree` (`tools/cts/README.md`, section 2d).
+The whole tree of `tools/cts/mali-gles2-tree.txt` is one image per commit:
+`boards/nanopc_t6.conf` turns on the DK's patch slot (`CONFIG_DEQP_CASE_SLOT`,
+room 65535 bytes, above the table's longest row), and
+`tools/cts/t6-deqp-images.sh` builds the image once (`<img-dir>/base/`) and
+writes each row's filter into the slot of a copy, `<img-dir>/<LABEL>/zephyr/
+zephyr.bin`, with `tools/cts/mp2-deqp-slot.py`; `tools/board.sh nanopc-t6
+tree` runs the copies (`tools/cts/README.md`, section 2d). The image prints
+`deqp: slot filter, <n> bytes` and then `deqp: case filter '...'`, so the
+console names the row's list.
 
 Memory: about 183 MiB of the board's 256 MiB window (`nanopc_t6.dts`): the
 gl_test image's GL core and OSAL memory, with a 64 MiB carve-out
@@ -188,8 +194,8 @@ gl_test image's GL core and OSAL memory, with a 64 MiB carve-out
 33.5 MiB), dEQP's code and the 64 MiB C heap. `zephyr.bin` is about 12 MiB
 of the 64 MiB `kexec_zephyr` reads: the OSAL's memory is `.noinit`
 (`src/osal/zephyr_mali.c`), so the file does not hold it. Every case
-filter gives the same sizes (the whole package is linked; only the filter
-string differs). `driver/tools/kexec-zephyr/nanopc-t6.sh` refuses an image
+filter gives the same sizes (the whole package is linked; only the slot's
+bytes differ). `driver/tools/kexec-zephyr/nanopc-t6.sh` refuses an image
 over either limit before it copies anything to the board.
 
 ## Verdin iMX95 (Mali-G310, built only)

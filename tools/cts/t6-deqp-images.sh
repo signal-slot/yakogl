@@ -2,10 +2,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Stage 2 of dEQP on Zephyr, NanoPC-T6 (RK3588, Mali-G610): one image per
-# "# image <LABEL>:" block of a table. The builder is
-# tools/cts/deqp-tree-images.sh (its header says the arguments and the
-# environment); this name gives it the board nanopc_t6.
+# Stage 2 of dEQP on Zephyr, NanoPC-T6 (RK3588, Mali-G610): ONE image per
+# commit for every "# image <LABEL>:" row of a table, and per row a copy of it
+# whose case slot holds the row's filter. The image is built by
+# tools/cts/deqp-tree-images.sh (its header says the environment; this name
+# gives it the board nanopc_t6 and a one-row table, label base, filter
+# dEQP-GLES2.info.* for an unwritten slot); the slot is Kconfig
+# DEQP_CASE_SLOT of driver/samples/zephyr/deqp, the SNVS-free one of the
+# STM32MP257F-DK, turned on with its room (CONFIG_DEQP_CASE_SLOT_SIZE) in
+# boards/nanopc_t6.conf; tools/cts/mp2-deqp-slot.py writes and reads it back.
+# Only the row's case list differs between two rows' images, so the build is
+# about one image's time, not one per row.
 #
 #   tools/cts/t6-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #   tools/cts/t6-deqp-images.sh --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
@@ -28,28 +35,54 @@
 # only, never values: ZEPHYR_WS, ZEPHYR_SDK_INSTALL_DIR and DEQP_WORK — the
 # builder reads DEQP_WORK, not DEQP_STAGE1), that DEQP_MODULE answers gles2
 # or gles3, and that every LABEL is a row of the table (no LABEL: all rows);
-# then it prints, per row, the cmake and ninja commands and the output paths
-# as the builder will run them, the rows resolved through the builder's own
-# --dry-run. An unknown row, a missing variable, a bad DEQP_MODULE or an
-# unreadable table: exit 2 with a message naming it. What a name cannot be
-# checked against (a real stage 1 in DEQP_WORK, the west workspace in
-# ZEPHYR_WS, driver/src/fw/mali_csffw_blob.h) is refused at build time, as
-# before. Self-test without toolchain or board: tools/cts/t6-deqp-images-selftest.sh.
+# then it prints the cmake and ninja commands of the one image (or that the
+# image of <img-dir> is reused), and per row its filter, the slot write and
+# the output paths, the rows resolved through the builder's own --dry-run.
 #
-# The exit status of a build is the builder's: 0 every selected image built,
-# 1 an image was not built (the builder names it; --keep-going goes on past
-# it, the builder's header), 2 refused before the first image. A build that
-# was not refused (exit 0 or 1; a refused one keeps its code and leaves
-# nothing) additionally leaves two files at the top of <img-dir>, for
-# driver/tools/uboot-t6/preflight.sh:
+# Refused before anything is built, exit 2, with a message naming it (the
+# build and --plan alike): an unknown row, a row with cmake arguments of its
+# own (a "(with texture-2048.conf)" marker: one image serves every row), a row
+# labelled base, a row whose filter does not fit the slot (CONFIG_DEQP_CASE_SLOT
+# and CONFIG_DEQP_CASE_SLOT_SIZE read from boards/nanopc_t6.conf), and for
+# --plan a missing variable, a bad DEQP_MODULE or an unreadable table. What a
+# name cannot be checked against (a real stage 1 in DEQP_WORK, the west
+# workspace in ZEPHYR_WS, driver/src/fw/mali_csffw_blob.h) is refused by the
+# builder. Self-test without toolchain or board:
+# tools/cts/t6-deqp-images-selftest.sh.
+#
+# What a build writes in <img-dir>:
+#   base/, base.built, base.log   the one image (the builder's directory, its
+#               .built line and log). A base/ whose base.built says rc=0 and
+#               whose zephyr.bin has the sha256 recorded there is reused: a
+#               later selective call into the same directory (same COMMIT)
+#               writes only its rows' slots, it does not build again.
+#   <LABEL>/zephyr/zephyr.bin    the row's image: base's with the row's filter
+#               in the slot, read back by mp2-deqp-slot.py; <LABEL>/build.ninja
+#               a link to base's (board.sh reads the build ids beside an
+#               image). An existing <LABEL>/ is refused (rc=exists), never
+#               reused.
+#   <LABEL>.built, <LABEL>.log   "<LABEL> rc=<rc> sha256=<row image> build=<the
+#               image's build string>", the builder's form, which
+#               `board.sh nanopc-t6 tree` waits for (TREE_IMAGE_DIR=<img-dir>);
+#               the log is mp2-deqp-slot.py's. rc is 0, slot (the write failed:
+#               the log says why), exists, no_image, no_base (the image was not
+#               built; every selected row gets it, so a waiting tree goes on) or
+#               stopped (a row after a failed one, without --keep-going).
+#
+# The exit status of a build: 0 the image and every selected row written, 1
+# the image or a row was not (named on stderr; --keep-going goes on past a
+# failed row), 2 refused before the image (the builder's refusal keeps its
+# code and leaves nothing). A build that was not refused additionally leaves
+# two files at the top of <img-dir>, for driver/tools/uboot-t6/preflight.sh:
 #
 #   SHA256SUMS  sha256sum format, "<sum>  <LABEL>/zephyr/zephyr.bin" per label
 #               of this call whose <LABEL>.built says rc=0 and whose image is
-#               not empty. A selected row that failed or came out empty is
-#               named on stderr and left out (preflight names it too). The
-#               file is merged: a later selective build into the same
-#               directory replaces only the lines of the labels it
-#               selected and keeps the others.
+#               not empty, and the same line for base (preflight checks every
+#               first-level directory holding a zephyr/). A selected row that
+#               failed or came out empty is named on stderr and left out
+#               (preflight names it too). The file is merged: a later
+#               selective build into the same directory replaces only the
+#               lines of base and the labels it selected and keeps the others.
 #   COMMIT      the full hash of this checkout's HEAD, the commit built from.
 #               A directory whose COMMIT holds another commit than this
 #               checkout's HEAD is refused before building, exit 2 ("use a
@@ -559,63 +592,162 @@ fi
 if [ "${1:-}" = --dry-run ] || { [ "${1:-}" = --keep-going ] && [ "${2:-}" = --dry-run ]; }; then
 	exec "$BUILDER" nanopc_t6 "$@"
 fi
+# ---- the build: one image per commit, a slot payload per row -----------------
+# t6_rows TABLE OUT [LABEL...]: "<LABEL> <filter>" per selected row, through the
+# builder's own --dry-run (the one resolver of --plan and the build). A LABEL
+# that is not a row, a row with cmake arguments of its own (a "(with ...)"
+# marker: one image serves every row, so no row can have its own
+# configuration), the label base (the image's own directory) or no row at all:
+# exit 2.
+t6_rows() {
+	local table=$1 out=$2 rows l bad
+	shift 2
+	rows=$(env -u DEQP_MODULE "$BUILDER" nanopc_t6 --dry-run "$table" "$out" "$@") ||
+		t6_die "the rows of $table did not resolve (the builder's message is above)"
+	for l in "$@"; do
+		grep -qxF -- "$l" <<<"$(cut -d' ' -f1 <<<"$rows")" || t6_die "unknown row $l in $table"
+	done
+	[ -n "$rows" ] || t6_die "no rows selected in $table"
+	bad=$(grep -m1 ' \[.*\]$' <<<"$rows")
+	[ -z "$bad" ] || t6_die "row ${bad%% *} has cmake arguments of its own (${bad##* [}: one image serves every row of the tree, its case list is the only thing a row changes"
+	grep -q '^base ' <<<"$rows" && t6_die "a row of $table is labelled base, the name of the image every row is written from"
+	printf '%s\n' "$rows"
+}
+t6_die() { echo "t6-deqp-images: $*" >&2; exit 2; }
+# the slot's room, from the board's conf (Kconfig DEQP_CASE_SLOT_SIZE, the NUL
+# included); a row's filter must be shorter
+SLOTCONF=$HERE/../../driver/samples/zephyr/deqp/boards/nanopc_t6.conf
+t6_slot_size() { sed -n 's/^CONFIG_DEQP_CASE_SLOT_SIZE=\([0-9][0-9]*\)$/\1/p' "$SLOTCONF" | tail -1; }
+# t6_fits ROWS: exit 2 naming the first row whose filter does not fit the slot
+t6_fits() {
+	local size l f
+	grep -qx 'CONFIG_DEQP_CASE_SLOT=y' "$SLOTCONF" || t6_die "$SLOTCONF does not set CONFIG_DEQP_CASE_SLOT=y: the image would carry no slot"
+	size=$(t6_slot_size)
+	[ -n "$size" ] || t6_die "$SLOTCONF does not set CONFIG_DEQP_CASE_SLOT_SIZE"
+	while IFS= read -r l; do
+		f=${l#* }
+		[ "${#f}" -lt "$size" ] || t6_die "row ${l%% *}: its filter is ${#f} bytes, the slot holds $((size - 1)) (CONFIG_DEQP_CASE_SLOT_SIZE in $SLOTCONF)"
+	done <<<"$1"
+}
+# the filter the image runs when its slot is not written
+t6_base_filter() { [ "${DEQP_MODULE:-gles2}" = gles3 ] && echo 'dEQP-GLES3.info.*' || echo 'dEQP-GLES2.info.*'; }
+
 if [ "${1:-}" != --plan ]; then
 	# images of two commits never mix: an <img-dir> whose COMMIT names
 	# another commit than this checkout's HEAD is refused before building.
-	OPTS=()
-	while [ "${1:-}" = --keep-going ]; do OPTS+=("$1"); shift; done
+	KEEP=0
+	while [ "${1:-}" = --keep-going ]; do KEEP=1; shift; done
+	[ $# -ge 2 ] || t6_die "usage: $0 [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]"
 	HEADSHA=$(git -C "$HERE/../.." rev-parse HEAD 2>/dev/null)
-	if [ $# -ge 2 ] && [ -n "$HEADSHA" ] && [ -s "$2/COMMIT" ] &&
+	if [ -n "$HEADSHA" ] && [ -s "$2/COMMIT" ] &&
 		[ "$(head -n1 "$2/COMMIT")" != "$HEADSHA" ]; then
 		echo "t6-deqp-images: $2/COMMIT is $(head -n1 "$2/COMMIT" | cut -c1-8), this checkout is ${HEADSHA:0:8}: use a fresh directory, images of two commits must not mix" >&2
 		exit 2
 	fi
-	"$BUILDER" nanopc_t6 "${OPTS[@]+"${OPTS[@]}"}" "$@"
-	brc=$?
-	# 0: every image built; 1: an image was not built (the builder named
-	# it), the two files still list the images that were; any other code:
-	# refused before building, the code stands and nothing is written.
-	case $brc in 0 | 1) ;; *) exit $brc ;; esac
-	# resolve this call's labels through the builder's own --dry-run, one
-	# resolver as for --plan, and write the two files; the exit status
-	# stays the builder's.
-	[ $# -ge 2 ] || exit $brc
 	TABLE=$1 OUT=$2
 	shift 2
+	ROWS=$(t6_rows "$TABLE" "$OUT" "$@") || exit 2
+	t6_fits "$ROWS"
+	B=$OUT/base
+	BASE=$B/zephyr/zephyr.bin
+	# the image: built once per commit. One already built into this directory
+	# (base.built rc=0, the image's sha256 as recorded; COMMIT is this
+	# checkout's, checked above) is reused, so a later selective call only
+	# writes its rows' slots.
+	read -r _ brc bsha bbuild _ 2>/dev/null < "$OUT/base.built"
+	if [ "${brc:-}" = rc=0 ] && [ -s "$BASE" ] && [ "${bsha#sha256=}" = "$(sha256sum "$BASE" | cut -d' ' -f1)" ]; then
+		echo "t6-deqp-images: the image of this commit is built: $BASE (${bsha:7:8}), reused"
+		brc=0
+	else
+		BT=$(mktemp "${TMPDIR:-/tmp}/t6base.XXXXXX") || t6_die "cannot make a temporary table"
+		trap 'rm -f "$BT"' EXIT
+		printf '# image base: the one image of the tree; each row writes its case list into a copy'"'"'s slot\n%s\n' "$(t6_base_filter)" > "$BT"
+		"$BUILDER" nanopc_t6 "$BT" "$OUT"
+		brc=$?
+		rm -f "$BT"
+		# 0: built; 1: not built (the builder named it and wrote base.built);
+		# any other code: refused before building, the code stands and
+		# nothing is written
+		case $brc in 0 | 1) ;; *) exit $brc ;; esac
+		read -r _ _ bsha bbuild _ 2>/dev/null < "$OUT/base.built"
+	fi
+	# one slot payload per row: a copy of the image whose case slot holds the
+	# row's filter (tools/cts/mp2-deqp-slot.py writes and reads it back), at
+	# <LABEL>/zephyr/zephyr.bin where `board.sh nanopc-t6 tree` and
+	# t6-uboot-rows.sh take a row's image, its <LABEL>.built line as the
+	# builder's, and <LABEL>/build.ninja a link to the image's own (board.sh
+	# reads the build ids from it).
+	stop= failed=() n=0
+	[ "$brc" = 0 ] || stop=base
+	while read -r l f; do
+		n=$((n + 1))
+		sha=none
+		if [ "$stop" = base ]; then
+			rc=no_base
+		elif [ -n "$stop" ]; then
+			rc=stopped
+		elif [ -e "$OUT/$l" ]; then
+			echo "$l: $OUT/$l exists, not reused" >&2
+			rc=exists
+		else
+			mkdir -p "$OUT/$l/zephyr" && ln -s ../base/build.ninja "$OUT/$l/build.ninja" &&
+				python3 -I "$HERE/mp2-deqp-slot.py" write "$BASE" --filter "$f" -o "$OUT/$l/zephyr/zephyr.bin" > "$OUT/$l.log" 2>&1
+			rc=$?
+			[ "$rc" = 0 ] || rc=slot
+			[ "$rc" != 0 ] || [ -s "$OUT/$l/zephyr/zephyr.bin" ] || rc=no_image
+			[ "$rc" != 0 ] || sha=$(sha256sum "$OUT/$l/zephyr/zephyr.bin" | cut -d' ' -f1)
+		fi
+		line="$l rc=$rc sha256=$sha ${bbuild:-build=none}"
+		printf '%s\n' "$line" > "$OUT/$l.built" || { rc=no_record; echo "t6-deqp-images: cannot write $OUT/$l.built" >&2; }
+		echo "$line"
+		case $rc in
+		0) ;;
+		no_base | stopped) failed+=("$l rc=$rc (not tried)") ;;
+		slot) failed+=("$l rc=slot log $OUT/$l.log"); [ "$KEEP" = 1 ] || stop=${stop:-$l} ;;
+		*) failed+=("$l rc=$rc"); [ "$KEEP" = 1 ] || stop=${stop:-$l} ;;
+		esac
+	done <<<"$ROWS"
+	if [ ${#failed[@]} != 0 ]; then
+		{
+			echo "t6-deqp-images: ${#failed[@]} of $n row image(s) not written:"
+			printf '  %s\n' "${failed[@]}"
+			case $stop in
+			base) echo "t6-deqp-images: the image was not built (base rc=${brc}, log $OUT/base.log): no row has a slot payload" ;;
+			?*) echo "t6-deqp-images: stopped at $stop (--keep-going writes the rows after a failed one)" ;;
+			esac
+		} >&2
+		brc=1
+	fi
 	if [ ! -d "$OUT" ]; then
 		echo "t6-deqp-images: no directory $OUT: the builder wrote no image, no SHA256SUMS and no COMMIT" >&2
 		exit $brc
 	fi
-	if ! SEL=$("$BUILDER" nanopc_t6 --dry-run "$TABLE" "$OUT" "$@"); then
-		echo "t6-deqp-images: the rows of $TABLE did not resolve after the build" >&2
-		exit 2
-	fi
-	SEL=$(printf '%s\n' "$SEL" | cut -d' ' -f1)
+	SEL="base $(cut -d' ' -f1 <<<"$ROWS" | tr '\n' ' ')"
 	# keep the lines of the labels this call did not select; the lines of
-	# the selected ones are replaced by this call's result.
+	# the selected ones (and the image's own, base) are replaced by this
+	# call's result.
 	: > "$OUT/SHA256SUMS.new"
 	if [ -f "$OUT/SHA256SUMS" ]; then
 		while IFS= read -r line; do
 			[ -n "$line" ] || continue
 			k=${line#*  }
 			k=${k%%/*}
-			case " $(echo $SEL) " in *" $k "*) continue ;; esac
+			case " $SEL " in *" $k "*) continue ;; esac
 			printf '%s\n' "$line" >> "$OUT/SHA256SUMS.new"
 		done < "$OUT/SHA256SUMS"
 	fi
 	for l in $SEL; do
 		img=$OUT/$l/zephyr/zephyr.bin
 		if ! grep -q "^$l rc=0 " "$OUT/$l.built" 2>/dev/null || [ ! -s "$img" ]; then
-			echo "t6-deqp-images: $l is not listed in SHA256SUMS (no rc=0 build of this call with a non-empty image)" >&2
+			echo "t6-deqp-images: $l is not listed in SHA256SUMS (no rc=0 image of this call)" >&2
 			continue
 		fi
 		(cd "$OUT" && sha256sum "$l/zephyr/zephyr.bin") >> "$OUT/SHA256SUMS.new"
 	done
 	mv "$OUT/SHA256SUMS.new" "$OUT/SHA256SUMS"
-	COMMIT=$(git -C "$HERE/../.." rev-parse HEAD 2>/dev/null)
-	if [ -n "$COMMIT" ]; then
-		echo "$COMMIT" > "$OUT/COMMIT"
-		echo "t6-deqp-images: wrote $OUT/SHA256SUMS ($(wc -l < "$OUT/SHA256SUMS") image(s)) and $OUT/COMMIT (${COMMIT:0:8})"
+	if [ -n "$HEADSHA" ]; then
+		echo "$HEADSHA" > "$OUT/COMMIT"
+		echo "t6-deqp-images: wrote $OUT/SHA256SUMS ($(wc -l < "$OUT/SHA256SUMS") image(s), the image and its row copies) and $OUT/COMMIT (${HEADSHA:0:8})"
 	else
 		echo "t6-deqp-images: wrote $OUT/SHA256SUMS ($(wc -l < "$OUT/SHA256SUMS") image(s)); no COMMIT: $(cd "$HERE/../.." && pwd) has no git HEAD (preflight names the missing file)" >&2
 	fi
@@ -641,37 +773,40 @@ case "$DEQP_MODULE" in
 	gles3) ;;
 	*) die "DEQP_MODULE must be gles2 or gles3, not '$DEQP_MODULE'" ;;
 esac
-# the rows through the builder's own --dry-run: one resolver for both modes.
-ROWS=$("$HERE/deqp-tree-images.sh" nanopc_t6 --dry-run "$TABLE" "$OUT" "$@") ||
-	die "the rows of $TABLE did not resolve (the builder's message is above)"
-for l in "$@"; do
-	grep -qxF -- "$l" <<<"$(cut -d' ' -f1 <<<"$ROWS")" ||
-		die "unknown row $l in $TABLE"
-done
-[ -n "$ROWS" ] || die "no rows selected in $TABLE"
+# the rows through the builder's own --dry-run: one resolver for the plan and
+# the build; a row that does not fit the slot is refused here as there.
+ROWS=$(t6_rows "$TABLE" "$OUT" "$@") || exit 2
+t6_fits "$ROWS"
 REPO=$(cd "$HERE/../.." && pwd)
+MODARGS=
+[ "$DEQP_MODULE" = gles3 ] && MODARGS=" -DDEQP_MODULE=gles3 -DCONFIG_DEQP_REPORT_ES2=n -DCONFIG_YAKOGL_REPORT_ES2=n"
+SIZE=$(t6_slot_size)
+LONG=$(while read -r _ f; do echo "${#f}"; done <<<"$ROWS" | sort -n | tail -1)
 echo "t6-deqp-images: --plan: nothing is built. Rows of $TABLE, images under $OUT."
 echo "t6-deqp-images: --plan: environment set: ZEPHYR_WS ZEPHYR_SDK_INSTALL_DIR DEQP_WORK${WEST_VENV:+ WEST_VENV} (values not shown), DEQP_MODULE=$DEQP_MODULE"
+echo "t6-deqp-images: --plan: one image for every row, its case slot $((SIZE - 1)) bytes (CONFIG_DEQP_CASE_SLOT_SIZE, boards/nanopc_t6.conf); the longest selected filter is $LONG bytes"
+read -r _ brc bsha _ 2>/dev/null < "$OUT/base.built"
+if [ "${brc:-}" = rc=0 ] && [ -s "$OUT/base/zephyr/zephyr.bin" ] && [ "${bsha#sha256=}" = "$(sha256sum "$OUT/base/zephyr/zephyr.bin" | cut -d' ' -f1)" ]; then
+	echo "base: the image of this directory is built and is reused (base.built rc=0, sha256 ${bsha:7:8})"
+else
+	echo "base: the image, filter $(t6_base_filter) when its slot is not written"
+	echo "  cmake -GNinja -S $REPO/driver/samples/zephyr/deqp -B $OUT/base -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON -DWEST_PYTHON=<the python west runs with> -DZEPHYR_MODULES=\"\$($HERE/zephyr-modules.sh \"\$ZEPHYR_WS\")\" -DDEQP_SRC=\$DEQP_WORK/cts -DDEQP_BUILD=\$DEQP_WORK/build$MODARGS \"-DCONFIG_DEQP_CASE=\\\"$(t6_base_filter)\\\"\""
+	echo "  ninja -C $OUT/base"
+	echo "  image: $OUT/base/zephyr/zephyr.bin  .built: $OUT/base.built  log: $OUT/base.log"
+fi
 printf '%s\n' "$ROWS" | while IFS= read -r line; do
 	l=${line%% *}
 	rest=${line#"$l" }
-	extra=
-	if [[ $rest == *" ["*"]"* ]]; then
-		extra=${rest##* [}
-		extra=${extra%]}
-		rest=${rest% [*}
-	fi
 	echo "$l: filter $rest"
-	echo "  cmake -GNinja -S $REPO/driver/samples/zephyr/deqp -B $OUT/$l -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON -DWEST_PYTHON=<the python west runs with> -DZEPHYR_MODULES=\"\$($HERE/zephyr-modules.sh \"\$ZEPHYR_WS\")\" -DDEQP_SRC=\$DEQP_WORK/cts -DDEQP_BUILD=\$DEQP_WORK/build${extra:+ $extra} \"-DCONFIG_DEQP_CASE=\\\"$rest\\\"\""
-	echo "  ninja -C $OUT/$l"
+	echo "  slot: python3 -I $HERE/mp2-deqp-slot.py write $OUT/base/zephyr/zephyr.bin --filter <the filter, ${#rest} bytes> -o $OUT/$l/zephyr/zephyr.bin"
 	echo "  image: $OUT/$l/zephyr/zephyr.bin  .built: $OUT/$l.built  log: $OUT/$l.log"
 done
 HEADSHA=$(git -C "$HERE/../.." rev-parse HEAD 2>/dev/null)
 if [ -s "$OUT/COMMIT" ] && [ -n "$HEADSHA" ] && [ "$(head -n1 "$OUT/COMMIT")" != "$HEADSHA" ]; then
 	echo "t6-deqp-images: --plan: a build would be refused (exit 2): $OUT/COMMIT is $(head -n1 "$OUT/COMMIT" | cut -c1-8), HEAD is ${HEADSHA:0:8}; use a fresh directory"
 else
-	echo "t6-deqp-images: --plan: a build would write $OUT/SHA256SUMS: replace the lines of $(printf '%s\n' "$ROWS" | cut -d' ' -f1 | tr '\n' ' ')and keep every other line; COMMIT ${HEADSHA:+${HEADSHA:0:8}}${HEADSHA:-none (no git HEAD)}"
+	echo "t6-deqp-images: --plan: a build would write $OUT/SHA256SUMS: replace the lines of base $(printf '%s\n' "$ROWS" | cut -d' ' -f1 | tr '\n' ' ')and keep every other line; COMMIT ${HEADSHA:+${HEADSHA:0:8}}$([ -n "$HEADSHA" ] || echo "none (no git HEAD)")"
 fi
-echo "t6-deqp-images: --plan: the builder also exports ZEPHYR_BASE=\$ZEPHYR_WS/zephyr, unsets DEQP_GL_CONFIG_NAME and refuses an existing $OUT/<LABEL>/ (never reused)."
-[ "$DEQP_MODULE" = gles3 ] && echo "t6-deqp-images: --plan: after each image check-deqp-images.py runs with --gles3 (the context reports ES 3.0)."
+echo "t6-deqp-images: --plan: the builder also exports ZEPHYR_BASE=\$ZEPHYR_WS/zephyr and unsets DEQP_GL_CONFIG_NAME; an existing $OUT/<LABEL>/ is refused (never reused), $OUT/base/ only when its base.built says rc=0 with the image's sha256."
+[ "$DEQP_MODULE" = gles3 ] && echo "t6-deqp-images: --plan: after the image check-deqp-images.py runs with --gles3 (the context reports ES 3.0)."
 exit 0
