@@ -18,6 +18,23 @@
 //! | 3 `VIEWPORT_Y_SCALE` | `scale[1] * 64` |
 //! | 4 `VIEWPORT_Z_OFFSET` | `translate[2]` |
 //! | 5 `VIEWPORT_Z_SCALE` | `scale[2]` |
+//! | 0x10000 `FB_WPOS_Y_SCALE` | `wpos.y_scale`: -1.0 flipped (a window), 1.0 not (an FBO) |
+//! | 0x10001 `FB_WPOS_Y_OFFSET` | `wpos.y_offset`: the framebuffer height flipped, 0.0 not |
+//! | 0x10002 `FB_PNTC_Y_SCALE` | `wpos.y_scale` |
+//! | 0x10003 `FB_PNTC_Y_OFFSET` | 1.0 flipped, 0.0 not |
+//!
+//! The four `FB_*` words are our own contents codes, outside Mesa's enum
+//! (`driver/src/v3d/v3d_frame.h`): gl_FragCoord.y = FYCD * scale + offset
+//! and gl_PointCoord.y = y_raw * scale + offset, Mesa st/mesa's
+//! `STATE_FB_WPOS_Y_TRANSFORM` / `STATE_FB_PNTC_Y_TRANSFORM` XY pairs
+//! (prog_statevars.c) for a GPU whose fragment origin is the upper left.
+//! They are the words of the 4.2 writer `v3d_wpos_uniform()`
+//! (`driver/src/v3d/v3d_frame.c`, shared with `v3d_job71.c`) from the same
+//! [`Wpos`], with the same checks: `data` 0, the scale exactly 1.0 or -1.0,
+//! and the offset the one that scale means (0.0, or the framebuffer height).
+//! [`word_y`] and [`fill_y`] take the draw's [`Wpos`] and framebuffer height;
+//! [`word`] and [`fill`] are the same with [`Wpos::ABSENT`], which refuses
+//! the four words (the C writer refuses a zeroed `v3d_wpos` the same way).
 //!
 //! Every other contents is a named [`Refusal`], never a 0 word. The clear
 //! colour of the gl_test clear program is a `UNIFORM` list: the caller puts
@@ -70,6 +87,31 @@ impl Viewport {
     }
 }
 
+/// `struct v3d_wpos` (`driver/src/v3d/v3d_frame.h`, `ffi71::V3dWpos`):
+/// gl_FragCoord.y = FYCD * y_scale + y_offset. All zero is absent.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wpos {
+    pub y_scale: f32,
+    pub y_offset: f32,
+}
+
+impl Wpos {
+    /// No transform given: the `FB_*` words are refused.
+    pub const ABSENT: Wpos = Wpos { y_scale: 0.0, y_offset: 0.0 };
+
+    /// `v3d_wpos_gl()` (`driver/src/v3d/v3d_frame.c`; `state::wpos` on the
+    /// 4.2 Rust side): (-1.0, height) for a framebuffer whose first row in
+    /// memory is the top of the picture (`flip_y`, a window), (1.0, 0.0)
+    /// otherwise (an FBO).
+    pub fn gl(flip_y: bool, fb_height: u32) -> Wpos {
+        if flip_y {
+            Wpos { y_scale: -1.0, y_offset: fb_height as f32 }
+        } else {
+            Wpos { y_scale: 1.0, y_offset: 0.0 }
+        }
+    }
+}
+
 /// Why a stream is not filled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -79,8 +121,14 @@ pub enum Refusal {
     TextureSize { contents: u32 },
     /// TMU configuration words 0 and 1: the 7.1 texture state is P10.
     TmuConfig { contents: u32 },
-    /// `gl_FragCoord.y` / `gl_PointCoord.y` window transform words.
+    /// A `gl_FragCoord.y` / `gl_PointCoord.y` transform word, and the draw
+    /// gave no transform ([`Wpos::ABSENT`]).
     FragCoordY { contents: u32 },
+    /// A transform word whose `data` is not 0.
+    FragCoordYData { contents: u32, data: u32 },
+    /// A transform word, and the given [`Wpos`] is not (1.0, 0.0) or
+    /// (-1.0, `fb_height`): the f32 bits of its scale and offset.
+    FragCoordYTransform { contents: u32, y_scale: u32, y_offset: u32, fb_height: u32 },
     /// Any other contents.
     Unknown { contents: u32 },
     /// The output slice holds fewer words than the list.
@@ -100,16 +148,63 @@ impl core::fmt::Display for Refusal {
                 write!(f, "TMU config uniform (contents {contents}): the 7.1 texture state is not written yet")
             }
             Refusal::FragCoordY { contents } => {
-                write!(f, "gl_FragCoord/gl_PointCoord y transform (contents {contents:#x}) is not given on 7.1 yet")
+                write!(f, "gl_FragCoord/gl_PointCoord y transform (contents {contents:#x}): the draw gives no framebuffer y transform")
             }
+            Refusal::FragCoordYData { contents, data } => {
+                write!(f, "gl_FragCoord/gl_PointCoord y transform (contents {contents:#x}) with data {data:#x}, not 0")
+            }
+            Refusal::FragCoordYTransform { contents, y_scale, y_offset, fb_height } => write!(
+                f,
+                "gl_FragCoord/gl_PointCoord y transform (contents {contents:#x}): scale/offset f32 bits {y_scale:#x}/{y_offset:#x} are not (1, 0) or (-1, {fb_height})"
+            ),
             Refusal::Unknown { contents } => write!(f, "uniform contents {contents:#x} is not supported on 7.1"),
             Refusal::OutputTooSmall { need, have } => write!(f, "uniform stream needs {need} words, room for {have}"),
         }
     }
 }
 
-/// One word of the stream.
+/// One word of the stream, with no y transform ([`Wpos::ABSENT`]).
 pub fn word(w: Word, vp: &Viewport, gl_words: &[u32]) -> Result<u32, Refusal> {
+    word_y(w, vp, &Wpos::ABSENT, 0, gl_words)
+}
+
+/// The word of an `FB_WPOS_Y_*` or `FB_PNTC_Y_*` entry (`contents`,
+/// `data`) for a framebuffer `fb_height` rows high: `v3d_wpos_uniform()`
+/// (`driver/src/v3d/v3d_frame.c`).
+pub fn fb_y_word(contents: u32, data: u32, wpos: &Wpos, fb_height: u32) -> Result<u32, Refusal> {
+    if data != 0 {
+        return Err(Refusal::FragCoordYData { contents, data });
+    }
+    if *wpos == Wpos::ABSENT {
+        return Err(Refusal::FragCoordY { contents });
+    }
+    let offset = if wpos.y_scale == 1.0 {
+        Some(0.0)
+    } else if wpos.y_scale == -1.0 {
+        Some(fb_height as f32)
+    } else {
+        None
+    };
+    if offset != Some(wpos.y_offset) {
+        return Err(Refusal::FragCoordYTransform {
+            contents,
+            y_scale: wpos.y_scale.to_bits(),
+            y_offset: wpos.y_offset.to_bits(),
+            fb_height,
+        });
+    }
+    let flipped = wpos.y_scale == -1.0;
+    Ok(match contents {
+        FB_WPOS_Y_SCALE | FB_PNTC_Y_SCALE => wpos.y_scale.to_bits(),
+        FB_WPOS_Y_OFFSET => wpos.y_offset.to_bits(),
+        FB_PNTC_Y_OFFSET => (if flipped { 1.0f32 } else { 0.0f32 }).to_bits(),
+        c => return Err(Refusal::Unknown { contents: c }),
+    })
+}
+
+/// One word of the stream for a draw whose y transform is `wpos` on a
+/// framebuffer `fb_height` rows high.
+pub fn word_y(w: Word, vp: &Viewport, wpos: &Wpos, fb_height: u32, gl_words: &[u32]) -> Result<u32, Refusal> {
     Ok(match w.contents {
         CONSTANT => w.data,
         UNIFORM => match gl_words.get(w.data as usize) {
@@ -125,7 +220,7 @@ pub fn word(w: Word, vp: &Viewport, gl_words: &[u32]) -> Result<u32, Refusal> {
             return Err(Refusal::TextureSize { contents: w.contents });
         }
         FB_WPOS_Y_SCALE | FB_WPOS_Y_OFFSET | FB_PNTC_Y_SCALE | FB_PNTC_Y_OFFSET => {
-            return Err(Refusal::FragCoordY { contents: w.contents });
+            fb_y_word(w.contents, w.data, wpos, fb_height)?
         }
         c => return Err(Refusal::Unknown { contents: c }),
     })
@@ -134,11 +229,24 @@ pub fn word(w: Word, vp: &Viewport, gl_words: &[u32]) -> Result<u32, Refusal> {
 /// Fill `out[..list.len()]` and return the word count. Nothing past the
 /// first refusal is meaningful; the caller drops the stream.
 pub fn fill(list: &[Word], vp: &Viewport, gl_words: &[u32], out: &mut [u32]) -> Result<usize, Refusal> {
+    fill_y(list, vp, &Wpos::ABSENT, 0, gl_words, out)
+}
+
+/// [`fill`] for a draw whose y transform is `wpos` on a framebuffer
+/// `fb_height` rows high ([`word_y`]).
+pub fn fill_y(
+    list: &[Word],
+    vp: &Viewport,
+    wpos: &Wpos,
+    fb_height: u32,
+    gl_words: &[u32],
+    out: &mut [u32],
+) -> Result<usize, Refusal> {
     if out.len() < list.len() {
         return Err(Refusal::OutputTooSmall { need: list.len(), have: out.len() });
     }
     for (o, w) in out.iter_mut().zip(list) {
-        *o = word(*w, vp, gl_words)?;
+        *o = word_y(*w, vp, wpos, fb_height, gl_words)?;
     }
     Ok(list.len())
 }
