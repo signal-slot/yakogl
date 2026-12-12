@@ -69,6 +69,17 @@ weight: 2
 row: tools   scope readers checker on fixtures (check_scope_readers_selftest.py)
 run: python3 -I tools/check_scope_readers_selftest.py
 
+# The live dEQP image tables (tools/cts/baseline-tree.txt, am62p-full-tree.txt,
+# am62p-ms4-tree.txt, common-tree.txt): tools/board_selftest.sh dry-runs the
+# image builders on copies of them (tools/testdata/board_selftest/), so these
+# rows run the builders themselves on the tables as they are. They are tools/cts
+# files, so the tools scope (the catch-all below) reaches them when one changes.
+row: tools   am62p-deqp-images.sh --dry-run reads the live baseline, am62p-full and am62p-ms4 tables
+run: sh -c 'for t in baseline-tree am62p-full-tree am62p-ms4-tree; do tools/cts/am62p-deqp-images.sh --dry-run tools/cts/$t.txt "${TMPDIR:-/tmp}/live-tree-dry" t >/dev/null || exit 1; done'
+
+row: tools   common-images.sh --dry-run reads the live common-tree.txt for pi4, am62p and imx8mp
+run: sh -c 'for b in pi4 am62p imx8mp; do tools/cts/common-images.sh --dry-run $b tools/cts/common-tree.txt "${TMPDIR:-/tmp}/live-common-dry" >/dev/null || exit 1; done'
+
 # Everything else: the tools, their self-tests, fixtures and documents. A
 # new tool or self-test needs no line here. A change of one reaches the
 # tools rows (a self-test's own row is one of them), and, through the reads
