@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-am62p-gles2-ms4-36c4305a: one line per case, read from dEQP consoles (1) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES2.functional.multisample.common_edge_big_quad	Pass	-	Passed
+dEQP-GLES2.functional.multisample.common_edge_small_quads	Pass	-	Passed
+dEQP-GLES2.functional.multisample.common_edge_viewport_quad	Pass	-	Passed
+dEQP-GLES2.functional.multisample.constancy_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES2.functional.multisample.constancy_both	Pass	-	Passed
+dEQP-GLES2.functional.multisample.constancy_both_inverted	Pass	-	Passed
+dEQP-GLES2.functional.multisample.constancy_sample_coverage	Pass	-	Passed
+dEQP-GLES2.functional.multisample.constancy_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES2.functional.multisample.depth	Pass	-	Passed
+dEQP-GLES2.functional.multisample.num_samples_line	Pass	-	Passed
+dEQP-GLES2.functional.multisample.num_samples_polygon	Pass	-	Passed
+dEQP-GLES2.functional.multisample.proportionality_alpha_to_coverage	Pass	-	Passed
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage	Pass	-	Passed
+dEQP-GLES2.functional.multisample.proportionality_sample_coverage_inverted	Pass	-	Passed
+dEQP-GLES2.functional.multisample.sample_coverage_invert	Pass	-	Passed
+dEQP-GLES2.functional.multisample.stencil	Pass	-	Passed
