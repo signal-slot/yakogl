@@ -316,7 +316,10 @@ After each loss the adapter refused new connections for 10 to 60 s, so
 the adapter dropped out rather than overflowed. Within that window the
 line-paced image got more of a row through than the byte-paced one. The
 stall right after the jump is not made by the output's volume, and no image
-change removes it. It needs a look at the adapter (its supply and its
+change removes it. Later the same day the same adapter also stopped on
+plain Armbian output with no jump at all: 5000 bytes/s of numbered lines
+through the farm's console server stopped after 22 kB, and the link stayed
+dead for more than 80 s. It needs a look at the adapter (its supply and its
 firmware) and at what the jump does to the UART line. Until then the
 pace and the shorter output only lower the bytes at risk.
 
