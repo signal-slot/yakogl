@@ -4,7 +4,8 @@
 #
 #   tools/probes/rpi_5/rpi5_gl_scanout/verdicts.sh <console.log>
 #
-# Reads the console log of the rpi5_gl_scanout probe (G2 and G3 of
+# Reads the console log (board.sh's console.txt with its 'HH:MM:SS ' line
+# prefixes, console.raw, or a plain log) of the rpi5_gl_scanout probe (G2 and G3 of
 # docs/notes/rpi5-gl-scanout.md: V3D 7.1 frames rendered into buffers A and
 # B, our XBGR8888 plane swapped in at vblank between them, the firmware's
 # list restored) and names the result. Verdicts come from registers and
@@ -85,7 +86,10 @@ fi
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/rpi5_gl_v.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT INT TERM
-tr -d '\r' < "$LOG" > "$T/log"
+# board.sh's console.txt starts every line with 'HH:MM:SS ' (its console
+# writers print the arrival time and one space); that prefix is dropped, so
+# console.txt, console.raw and a slice's plain console.txt read alike.
+tr -d '\r' < "$LOG" | sed -E 's/^[0-9]{2}:[0-9]{2}:[0-9]{2} //' > "$T/log"
 
 fails=() missing=() imgfail=0
 fail() { fails+=("$1"); }
