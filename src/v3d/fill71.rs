@@ -180,6 +180,10 @@ fn named<E: core::fmt::Display>(module: &'static str) -> impl Fn(E) -> Refusal {
 pub const GL_RGBA8: u32 = 0x8058;
 pub const GL_RGB8: u32 = 0x8051;
 pub const GL_SRGB8_ALPHA8: u32 = 0x8C43;
+/// An XRGB8888 surface, B,G,R,X in memory (Mesa's `B8G8R8X8_UNORM`,
+/// v3dx_format_table.c:62): RGB8's row, loaded and stored with the R/B swap.
+/// Not a GL enum ([`rt71::R_B_SWAP`]).
+pub const GL_BGRX8: u32 = GL_RGB8 | rt71::R_B_SWAP;
 pub const GL_DEPTH_COMPONENT16: u32 = 0x81A5;
 pub const GL_DEPTH_COMPONENT24: u32 = 0x81A6;
 pub const GL_DEPTH_COMPONENT32F: u32 = 0x8CAC;
@@ -254,7 +258,13 @@ pub struct ColorRow {
 }
 
 /// The output image format of a GL colour format, or the `fill71` refusal.
+/// The R/B-swapped value of a format ([`rt71::R_B_SWAP`]) has its format's
+/// row: the swap is the job target's `r_b_swap`, not the image format.
 pub fn color_format(gl: u32) -> Result<ColorRow, Refusal> {
+    let (gl, swap) = rt71::split_r_b_swap(gl);
+    if swap && rt71::rt_format71(gl | rt71::R_B_SWAP).is_err() {
+        return Err(refuse(REF_COLOR_FORMAT));
+    }
     Ok(match gl {
         GL_RGBA8 => ColorRow { output_format: ffi71::V3D_OUTPUT_IMAGE_FORMAT_RGBA8, has_alpha: true },
         GL_RGB8 => ColorRow { output_format: ffi71::V3D_OUTPUT_IMAGE_FORMAT_RGBA8, has_alpha: false },
@@ -851,7 +861,9 @@ fn frame(fb: &Framebuffer<'_>) -> Result<Frame, Refusal> {
                 format: row.output_format,
                 memory_format: c.memory_format,
                 height_in_ub_or_stride: c.height_in_ub_or_stride,
-                r_b_swap: false,
+                /* B,G,R(,X) in memory: the load and the store swap
+                 * (rt71::R_B_SWAP, Mesa's swap_rb) */
+                r_b_swap: rt71::split_r_b_swap(c.gl_format).1,
                 force_alpha_1: !row.has_alpha,
                 pad: [0; 2],
             };
