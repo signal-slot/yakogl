@@ -392,6 +392,24 @@ def deqp_results(text, stamp, line_re):
     return got, msgs, dropped
 
 
+CONSOLE_LOSS = "#### t6-uart-rfc2217:"  # the T6 console relay's loss note, written into the capture
+
+
+def drop_cut_results(text):
+    """the console text without the result lines a console-loss note cut: the
+    note's own line, the text before the note on its line, and the 'deqp: '
+    line just before a note that starts its line (the capture stopped inside
+    it, so its case name or status may be cut). Those cases have no verdict."""
+    out = []
+    for line in text.split("\n"):
+        i = line.find(CONSOLE_LOSS)
+        if i < 0:
+            out.append(line)
+        elif i == 0 and out and "deqp: " in out[-1]:
+            out.pop()
+    return "\n".join(out)
+
+
 def from_deqp_consoles(paths, notes=None):
     """dEQP consoles of one slice: each case's last status in its console
     (deqp_results: garbled result lines are not read, named in notes);
@@ -399,7 +417,7 @@ def from_deqp_consoles(paths, notes=None):
     tally = load_module("deqp-uart-tally.py", "deqp_uart_tally")
     out, probs = {}, []
     for p in paths:
-        text = open(p, encoding="utf-8", errors="replace").read()
+        text = drop_cut_results(open(p, encoding="utf-8", errors="replace").read())
         r = tally.scan(text)
         got, msgs, dropped = deqp_results(text.replace("\0", "").replace("\r", ""), tally.STAMP, tally.LINE)
         damaged = set(r["damaged"])

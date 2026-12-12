@@ -98,3 +98,9 @@ run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
 # and without a reader holding the pty. Host only.
 row: tools   t6-console-pty-selftest.sh (t6-console-pty.py blocks while idle and still relays)
 run: no_board_env bash tools/cts/t6-console-pty-selftest.sh
+
+# tools/cts/slices-cutoff-selftest.sh: slices.py cases gives no verdict to a
+# dEQP result line a console-loss note cut (fixture testdata/slices-cutoff).
+# Host only.
+row: tools   slices-cutoff-selftest.sh (slices.py cases ignores result lines cut by a console-loss note)
+run: no_board_env bash tools/cts/slices-cutoff-selftest.sh
