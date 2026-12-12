@@ -1,0 +1,2708 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image TV at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.texture.vertex.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8040 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp
+v3d_deqp: case #0 F 145ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror
+v3d_deqp: case #1 F 69ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat'..
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat
+v3d_deqp: case #2 F 43ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp'..
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp
+v3d_deqp: case #3 F 53ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror
+v3d_deqp: case #4 F 55ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat
+v3d_deqp: case #5 F 54ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp
+v3d_deqp: case #6 F 49ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror
+v3d_deqp: case #7 F 50ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat
+v3d_deqp: case #8 F 50ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp
+v3d_deqp: case #9 F 46ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror
+v3d_deqp: case #10 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat
+v3d_deqp: case #11 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp
+v3d_deqp: case #12 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror
+v3d_deqp: case #13 F 44ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat
+v3d_deqp: case #14 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_mipmap_nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp
+v3d_deqp: case #15 F 42ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror
+v3d_deqp: case #16 F 41ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat
+v3d_deqp: case #17 F 41ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp
+v3d_deqp: case #18 F 40ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror
+v3d_deqp: case #19 F 41ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat
+v3d_deqp: case #20 F 41ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp
+v3d_deqp: case #21 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror
+v3d_deqp: case #22 F 50ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat
+v3d_deqp: case #23 F 50ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp
+v3d_deqp: case #24 F 44ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror
+v3d_deqp: case #25 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat
+v3d_deqp: case #26 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp
+v3d_deqp: case #27 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror
+v3d_deqp: case #28 F 44ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat
+v3d_deqp: case #29 F 45ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp
+v3d_deqp: case #30 F 43ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror
+v3d_deqp: case #31 F 42ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat
+v3d_deqp: case #32 F 43ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_mipmap_nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp
+v3d_deqp: case #33 F 39ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror
+v3d_deqp: case #34 F 39ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat
+v3d_deqp: case #35 F 39ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.filtering.nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp
+v3d_deqp: case #36 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror
+v3d_deqp: case #37 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat
+v3d_deqp: case #38 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.clamp_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp
+v3d_deqp: case #39 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror
+v3d_deqp: case #40 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat
+v3d_deqp: case #41 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.mirror_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp
+v3d_deqp: case #42 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror
+v3d_deqp: case #43 F 48ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat
+v3d_deqp: case #44 F 47ms k0/6 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.2d.wrap.repeat_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp
+v3d_deqp: case #45 F 265ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror
+v3d_deqp: case #46 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat
+v3d_deqp: case #47 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp
+v3d_deqp: case #48 F 268ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror
+v3d_deqp: case #49 F 269ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat
+v3d_deqp: case #50 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp
+v3d_deqp: case #51 F 269ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror
+v3d_deqp: case #52 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat
+v3d_deqp: case #53 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp
+v3d_deqp: case #54 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror
+v3d_deqp: case #55 F 269ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat
+v3d_deqp: case #56 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp
+v3d_deqp: case #57 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror
+v3d_deqp: case #58 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat
+v3d_deqp: case #59 F 270ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_mipmap_nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp
+v3d_deqp: case #60 F 267ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror
+v3d_deqp: case #61 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat
+v3d_deqp: case #62 F 267ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp
+v3d_deqp: case #63 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror
+v3d_deqp: case #64 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat
+v3d_deqp: case #65 F 266ms k0/11 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp
+v3d_deqp: case #66 F 268ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror
+v3d_deqp: case #67 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat
+v3d_deqp: case #68 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp
+v3d_deqp: case #69 F 269ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror
+v3d_deqp: case #70 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat
+v3d_deqp: case #71 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_linear_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp
+v3d_deqp: case #72 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror
+v3d_deqp: case #73 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat
+v3d_deqp: case #74 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_linear_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp
+v3d_deqp: case #75 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror
+v3d_deqp: case #76 F 269ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat
+v3d_deqp: case #77 F 270ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_mipmap_nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp
+v3d_deqp: case #78 F 267ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror
+v3d_deqp: case #79 F 266ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat
+v3d_deqp: case #80 F 266ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.filtering.nearest_nearest_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp
+v3d_deqp: case #81 F 264ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror
+v3d_deqp: case #82 F 262ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat
+v3d_deqp: case #83 F 263ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.clamp_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp
+v3d_deqp: case #84 F 262ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror
+v3d_deqp: case #85 F 263ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat
+v3d_deqp: case #86 F 263ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.mirror_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp
+v3d_deqp: case #87 F 262ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_clamp
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror
+v3d_deqp: case #88 F 263ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_mirror
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 32x32 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+  cube-bind: 0x3ad000 unit 0 kick 1 (draw)
+  cube(draw) @0x3ad000 32x32 x6: fmt 0, cpu 0x1d4ac000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat
+v3d_deqp: case #89 F 263ms k0/12 c4181/4365 r0 dEQP-GLES2.functional.texture.vertex.cube.wrap.repeat_repeat
+  Fail (Image comparison failed)
+
+DONE!
+
+Test run totals:
+  Passed:        0/90 (0.0%)
+  Failed:        90/90 (100.0%)
+  Not supported: 0/90 (0.0%)
+  Warnings:      0/90 (0.0%)
+  Waived:        0/90 (0.0%)
+deqp: done: 0 passed, 90 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 90 cases begun, 90 with a result, 0 without
+v3d_deqp DONE: build 686abdc82, filter 'dEQP-GLES2.functional.texture.vertex.*'
+  90 cases in 14207 ms, record at 14 s after boot, reset at ~250 s
+  totals: F 90  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 0 passed, 90 failed, 0 not supported, 0 warnings, complete=1
+  summary: 90 cases begun, 90 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 12, before #0 (first not passed) 0; slowest #50 270 ms
+  carve-out (KiB, of 48636): after #0 4181, last 4181, high-water 4365
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 0 submitted, 0 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 3753728 bytes used now, 4470272 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 1259 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  2d.filtering                                               36 F36                    36x Image comparison failed
+  2d.wrap                                                     9 F9                      9x Image comparison failed
+  cube.filtering                                             36 F36                    36x Image comparison failed
+  cube.wrap                                                   9 F9                      9x Image comparison failed
+    0 F 2d.filtering.linear_linear_clamp                 145ms k0/6 c4181/4365           Image comparison failed
+    1 F 2d.filtering.linear_linear_mirror                69ms k0/6 c4181/4365            Image comparison failed
+    2 F 2d.filtering.linear_linear_repeat                43ms k0/6 c4181/4365            Image comparison failed
+    3 F 2d.filtering.linear_mipmap_linear_linear_clamp   53ms k0/6 c4181/4365            Image comparison failed
+    4 F 2d.filtering.linear_mipmap_linear_linear_mirror  55ms k0/6 c4181/4365            Image comparison failed
+    5 F 2d.filtering.linear_mipmap_linear_linear_repeat  54ms k0/6 c4181/4365            Image comparison failed
+    6 F 2d.filtering.linear_mipmap_linear_nearest_clamp  49ms k0/6 c4181/4365            Image comparison failed
+    7 F 2d.filtering.linear_mipmap_linear_nearest_mirror 50ms k0/6 c4181/4365            Image comparison failed
+    8 F 2d.filtering.linear_mipmap_linear_nearest_repeat 50ms k0/6 c4181/4365            Image comparison failed
+    9 F 2d.filtering.linear_mipmap_nearest_linear_clamp  46ms k0/6 c4181/4365            Image comparison failed
+   10 F 2d.filtering.linear_mipmap_nearest_linear_mirror 47ms k0/6 c4181/4365            Image comparison failed
+   11 F 2d.filtering.linear_mipmap_nearest_linear_repeat 47ms k0/6 c4181/4365            Image comparison failed
+   12 F 2d.filtering.linear_mipmap_nearest_nearest_clamp 45ms k0/6 c4181/4365            Image comparison failed
+   13 F ~.filtering.linear_mipmap_nearest_nearest_mirror 44ms k0/6 c4181/4365            Image comparison failed
+   14 F ~.filtering.linear_mipmap_nearest_nearest_repeat 45ms k0/6 c4181/4365            Image comparison failed
+   15 F 2d.filtering.linear_nearest_clamp                42ms k0/6 c4181/4365            Image comparison failed
+   16 F 2d.filtering.linear_nearest_mirror               41ms k0/6 c4181/4365            Image comparison failed
+   17 F 2d.filtering.linear_nearest_repeat               41ms k0/6 c4181/4365            Image comparison failed
+   18 F 2d.filtering.nearest_linear_clamp                40ms k0/6 c4181/4365            Image comparison failed
+  ... 71 more not passed (the UART has every line)
+v3d_deqp: build 686abdc82 DONE: 90 cases, P 0 F 90 R 0 N 0 other 0
