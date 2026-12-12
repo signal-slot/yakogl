@@ -5,7 +5,8 @@
 The Forlinx OK3572-C's first GPU image (`docs/notes/pre-study-ok3572-c.md`,
 board items B3 and B4 in one image): is the GPU the Mali-G310 the tree
 takes, which variant is it, and does the pinned CSF firmware boot on it?
-Built, not run on the board.
+Run on the board on 2026-12-12: every line below came as written, with the
+values in `docs/notes/rk3572-gpu-power.md` ("What the board read").
 
     west build -p always -b ok3572_c tools/probes/ok3572_c/ok3572_gpu \
       -- -DZEPHYR_MODULES=... -DYAKOGL_DIR=<repo> -DYAKOGL_WERROR=ON
@@ -57,7 +58,7 @@ ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 3000000
 ok3572_gpu: power on rc 0
 ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET <hz> Hz
 ok3572_c: gpu: CRU after: CLKSEL_CON(202) <x> CLKSEL_CON(203) <x> CLKGATE_CON(84) <x> (before: ...)
-ok3572_c: gpu: MEASURE soc::rk3572::MEASURED_RATE_HZ = Some(<hz>) (unset in this build: ...)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
 ok3572_c: gpu: power on: PASS
 ok3572_gpu: identity next: the first GPU register read (GPU_ID at 0x2d000000)
 ok3572_gpu: identity rc 0
