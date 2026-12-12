@@ -59,9 +59,9 @@ void gc_kick_diff_stats(uint32_t out[3]); /* checks, late, most words changed */
 int  gc_kick_diff_arm_target(uint32_t delay_us, void (*delay)(uint32_t us));
 ```
 
-`gc_kick_diff_arm_target` (src/gl/framebuffer.rs) arms the instrument on the
+`gc_kick_diff_arm_target` (src/vivante/kick.rs) arms the instrument on the
 current render target: the CPU view, offset and row pitch glReadPixels
-uses. It returns 0, or one negative value per cause: -1 no current context,
+uses, which the GL core gives it (`gl::framebuffer::read_target_words`). It returns 0, or one negative value per cause: -1 no current context,
 -2 no colour target, -3 not 4 bytes per pixel, -4 no CPU view, -5 larger
 than the instrument holds (refused, not watched in part). gl_test uses it,
 so it does not need to know where the library keeps its surfaces.
@@ -70,7 +70,7 @@ Each read first invalidates the CPU's view of the target, as
 `read_pixels_sync` does before glReadPixels. Without that, on a cached
 mapping both reads could hit the same stale cache lines and always say
 "stable". The host test
-`gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache`
+`vivante::kick::diff::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache`
 shows it: the mock's CPU view is a cache, and the late write is seen only
 with the invalidate (verdict 2; 1 without it). The i.MX8MP maps the
 carveout Normal non-cacheable (`gc_render.c`), so there the invalidate
@@ -314,7 +314,7 @@ older recipe quotes. Do not bisect on 3 boots.
 - The pull request's CI gate; see the report of this item for the output and
   the base comparison.
 - The gl_test wiring (2026-10-12): the host test
-  `gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache`
+  `vivante::kick::diff::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache`
   (fails with verdict 1 when the invalidate is removed); the decoder's
   tests in `tools/yakogl-tools/src/kickdiffrec.rs` (round trip of the
   page as gl_test.c packs it, and the layout read out of gl_test.c);

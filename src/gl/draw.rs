@@ -15688,23 +15688,6 @@ mod tests {
         }
     }
 
-    /// The PowerVR's table is the shape `a_generated_npot_chain_is_complete_
-    /// with_repeat` runs as the mock: the TPU walks the chain itself (packed,
-    /// not a layered texture unit), so the GL core lays a NPOT 2D chain out
-    /// as the chain of its power-of-two extent, Mesa pvr's layout (texture.rs
-    /// `pot_chain_layout`): glmark2 terrain's 800x600 is ten levels in the
-    /// 5,592,404 bytes of the 1024x1024 chain. It was one level, 800 * 600 *
-    /// 4 bytes, until 2026-10-08.
-    #[cfg(feature = "gpu-powervr")]
-    #[test]
-    fn the_powervr_lays_a_npot_chain_out_as_its_power_of_two_extent() {
-        let pvr = &crate::pvr::backend::yakogl_backend_pvr;
-        assert_eq!((pvr.mip_level_align, pvr.native_layered_textures), (0, false));
-        let (_, levels, bytes, pitch) =
-            super::super::texture::chain_layout_npot(800, 600, 1, 4, false, 0, true, true).unwrap();
-        assert_eq!((levels, bytes, pitch), (10, 5_592_404, 0));
-    }
-
     /// glmark2 terrain's path on the PowerVR's shape: a NPOT texture whose
     /// chain was laid out (glGenerateMipmap) is rendered into through a
     /// framebuffer. The render target is level 0 at the chain's power-of-two

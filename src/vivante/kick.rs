@@ -229,6 +229,39 @@ pub mod diff {
         MAX_CHANGED.store(0, Ordering::Relaxed);
     }
 
+    /// KICK_DIFF on the current render target: arms the instrument on the
+    /// CPU view glReadPixels reads -- the same descriptor, the attached
+    /// level's offset and the same row pitch
+    /// (`gl::framebuffer::read_target_words`) -- so gl_test does not need to
+    /// know where the library keeps its surfaces. The bound framebuffer at
+    /// the call is the one watched; arm again after binding another.
+    ///
+    /// `delay` waits `delay_us` microseconds between the two reads (the
+    /// harness's busy wait; None: the second read follows at once).
+    ///
+    /// Returns 0 when armed, or why not, one value per cause (nothing is
+    /// armed then): -1 no current context, -2 no colour target (no surface,
+    /// an incomplete or depth-only framebuffer), -3 not 4 bytes per pixel
+    /// (the instrument compares 32-bit words), -4 the target has no CPU
+    /// view, -5 the target is larger than the instrument holds
+    /// ([`KICK_DIFF_MAX_WORDS`]): refused rather than watched in part.
+    #[no_mangle]
+    pub extern "C" fn gc_kick_diff_arm_target(delay_us: u32, delay: Option<unsafe extern "C" fn(u32)>) -> i32 {
+        let (ptr, pitch, rows) = match crate::gl::framebuffer::read_target_words() {
+            Ok(target) => target,
+            Err(why) => return why,
+        };
+        let words = match pitch.checked_mul(rows) {
+            Some(n) if n as usize <= KICK_DIFF_MAX_WORDS => n,
+            _ => return -5,
+        };
+        // SAFETY: the target's CPU mapping covers `pitch` x `rows` words from
+        // `ptr` on; it stays mapped while the target exists, and gl_test
+        // disarms at the end of the case, before the surface can go.
+        unsafe { gc_kick_diff_enable(ptr, words, pitch, delay_us, delay) };
+        0
+    }
+
     /// Checks made, checks that saw a late write, the most words one check
     /// saw change, written to `out[0..3]`. For the harness's record.
     ///
@@ -338,6 +371,62 @@ pub mod diff {
                 );
                 2
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::gl::consts::{GL_RGBA, GL_UNSIGNED_BYTE};
+        use crate::gl::framebuffer::glReadPixels;
+        use crate::testutil::{gpu_render, TestGl};
+        use core::ffi::c_void;
+        use core::sync::atomic::AtomicU64;
+
+        /// The surface the delay below writes to, as the GPU would.
+        static KICK_DIFF_TARGET: AtomicU64 = AtomicU64::new(0);
+
+        /// The harness's delay: the pixel engine lands one pixel (word 1)
+        /// while the CPU waits, after the fence -- a late write.
+        unsafe extern "C" fn gpu_lands_late(_us: u32) {
+            gpu_render(KICK_DIFF_TARGET.load(Ordering::Relaxed) + 4, &[0x11, 0x22, 0x33, 0x44]);
+        }
+
+        /// gc_kick_diff_arm_target watches the memory glReadPixels reads,
+        /// and reads it the way glReadPixels does: through an invalidate.
+        /// The mock's CPU view is a cache (a GPU write is not seen until
+        /// invalidated), so a late write shows only if each read invalidates
+        /// first; without that both reads hit the same stale view and say
+        /// "stable", whatever the GPU did.
+        #[test]
+        fn kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache() {
+            const SENTINEL: u8 = 0x77;
+            let gl = TestGl::new(4, 3);
+            let surf = gl.ctx().default_surface;
+            /* the GPU renders the surface: 3 rows at a pitch of 4 texels */
+            assert!(surf.size >= 4 * 3 * 4);
+            let frame: std::vec::Vec<u8> =
+                (0..3u8).flat_map(|row| (0..4u8).flat_map(move |x| [x + 1, row + 0x10, 0xAB, 0xCD])).collect();
+            gpu_render(surf.gpu, &frame);
+            /* control: the drawn frame is in the CPU's view once glReadPixels ran */
+            let mut before = std::vec![SENTINEL; 4 * 3 * 4];
+            // SAFETY: `before` holds 3 rows of 4 RGBA pixels.
+            unsafe { glReadPixels(0, 0, 4, 3, GL_RGBA, GL_UNSIGNED_BYTE, before.as_mut_ptr() as *mut c_void) };
+            assert!(before.iter().any(|b| *b != SENTINEL));
+            KICK_DIFF_TARGET.store(surf.gpu, Ordering::Relaxed);
+
+            assert_eq!(gc_kick_diff_arm_target(2000, Some(gpu_lands_late)), 0);
+            assert_eq!(gc_kick_diff_after_fence(), 2, "the write that landed during the delay is seen");
+            assert_eq!(gc_kick_diff_after_fence(), 1, "the next first read already holds it");
+            let mut stats = [0u32; 3];
+            // SAFETY: three words.
+            unsafe { gc_kick_diff_stats(stats.as_mut_ptr()) };
+            assert_eq!(stats, [2, 1, 1], "checks, late, most words changed");
+
+            // SAFETY: a null pointer disarms.
+            unsafe { gc_kick_diff_enable(core::ptr::null(), 0, 0, 0, None) };
+            assert_eq!(gc_kick_diff_after_fence(), 0);
+            KICK_DIFF_TARGET.store(0, Ordering::Relaxed);
         }
     }
 }
