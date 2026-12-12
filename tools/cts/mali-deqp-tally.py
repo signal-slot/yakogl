@@ -126,6 +126,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import importlib.util
 
 STATUSES = ("Pass", "Fail", "NotSupported", "QualityWarning",
             "CompatibilityWarning", "InternalError", "ResourceError",
@@ -188,8 +189,57 @@ def read_tsv(path, header):
     return rows
 
 
+def slices_module():
+    """tools/cts/slices.py, which defines the current slice format."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location(
+        "slices_fmt", os.path.join(here, "slices.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# slices.py's board word -> this tool's board name; another word is kept, so
+# RULE board-unknown names it.
+SLICE_BOARDS = {"t6": "nanopc-t6", "imx95": "verdin-imx95"}
+
+
+def load_current_slice(path):
+    """A slice of the current format (slice.txt and cases.tsv, tools/cts/log/
+    README.md), read with slices.py's checker: the keys it holds stand for
+    meta.txt's commit, board and replaces, cases.tsv for results.tsv. Such a
+    slice has no chunks.tsv: what meta.txt, chunks.tsv and kmsg recorded of
+    the runner is not in it and is not asked for. Its format problems are
+    kept for check_cover (RULE slice-format)."""
+    fmt = slices_module()
+    keys, cases, probs = fmt.check_dir(path)
+    if keys.get("result") != "cases":
+        probs = probs + ["result=%s: no per-case result to tally"
+                         % keys.get("result", "?")]
+    if keys.get("listed", "all") != "all":
+        probs = probs + ["listed=%s: the cases it passed are not named"
+                         % keys["listed"]]
+    meta = {"commit": keys.get("commit", ""),
+            "board": SLICE_BOARDS.get(keys.get("board", ""),
+                                      keys.get("board", "")),
+            "replaces": keys.get("replaces", "")}
+    results = []
+    for n, (case, (st, _val, det)) in enumerate(sorted((cases or {}).items()),
+                                                1):
+        results.append((n, [case, st, det], True))
+    refusals = None
+    if os.path.exists(os.path.join(path, "refusals.tsv")):
+        refusals = read_tsv(os.path.join(path, "refusals.tsv"), REFUSAL_COLS)
+    return {"path": path, "name": os.path.basename(path), "meta": meta,
+            "chunks": [], "results": results, "refusals": refusals,
+            "current": True, "problems": probs}
+
+
 def load_slice(path):
     path = path.rstrip("/")
+    if not os.path.exists(os.path.join(path, "meta.txt")) and \
+            os.path.exists(os.path.join(path, "slice.txt")):
+        return load_current_slice(path)
     meta = {}
     try:
         with open(os.path.join(path, "meta.txt"), encoding="utf-8") as f:
@@ -331,6 +381,11 @@ def replace_rows(s, p, errs):
     """The result indexes of slice p that slice s replaces: every chunk of p
     whose label s ran. Cases of those chunks that s lacks are RULE
     replace-cover errors."""
+    if s.get("current"):
+        # no chunks: s replaces the cases of p that it lists itself
+        have = {f[0] for _ln, f, _w in s["results"]}
+        return {i for i, (_ln, f, _w) in enumerate(p["results"])
+                if f[0] in have}
     mine = chunk_rows(s)
     theirs = chunk_rows(p)
     if mine is None or theirs is None:
@@ -379,6 +434,10 @@ def resolve(slices):
                 ps, pi = prev
                 if ps["name"] in rs and ps["results"][pi][1][1] == "Lost":
                     superseded[ps["name"]].add(pi)
+                elif s.get("current") and ps["name"] < s["name"]:
+                    # the current format's rule (slices.py state): a later
+                    # slice of the same board and set holds the case now
+                    superseded[ps["name"]].add(pi)
                 else:
                     dups[(s["name"], i)] = "%s results.tsv:%d" % (
                         ps["name"], ps["results"][pi][0])
@@ -397,7 +456,9 @@ def check_cover(mustpass, slices, git=True, main_ref="origin/main", cwd=None):
     seen = {}
     for s in slices:
         n = s["name"]
-        for k in META_KEYS:
+        for pr in s.get("problems", ()):
+            errs.append("RULE slice-format: %s: %s" % (n, pr))
+        for k in (("commit",) if s.get("current") else META_KEYS):
             if not s["meta"].get(k):
                 errs.append("RULE meta-field: %s: meta.txt has no %s" % (n, k))
         board, berr = slice_board(s)
@@ -944,6 +1005,69 @@ def self_test():
              "--check-cover", "--no-git", mp,
              cp(good[0], "x4", [("chunks.tsv", "\t0\t0\tyes\tyes\t-",
                                  "\t-\t-\t-\t-\t-")]), good[1])
+    # a slice of the current format: slice.txt and cases.tsv, no meta.txt
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as t:
+        sha = "0123456789abcdef0123456789abcdef01234567"
+
+        def current(name, edit=None, drop=()):
+            """good[0]'s cases as a slice.txt + cases.tsv slice."""
+            d = os.path.join(t, name)
+            os.makedirs(d)
+            rows = sorted(r[1] for r in load_slice(good[0])["results"])
+            lic = ["# SPDX-License-Identifier: Apache-2.0",
+                   "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc."]
+            cases = lic + ["# " + name + ": cases", "case\tstatus\tvalue\tdetail"]
+            cases += ["%s\t%s\t-\t%s" % (c, "NoResult" if st == "Lost" else st,
+                                         det) for c, st, det in rows
+                      if c not in drop]
+            keys = ["board=t6", "set=gles2", "commit=" + sha,
+                    "date=" + name[:10], "result=cases"]
+            txt = "\n".join(lic + ["# " + name + ": what ran"] + keys) + "\n"
+            ctxt = "\n".join(cases) + "\n"
+            for a, bb in edit or ():
+                txt = txt.replace(a, bb)
+                ctxt = ctxt.replace(a, bb)
+            with open(os.path.join(d, "slice.txt"), "w", encoding="utf-8") as f:
+                f.write(txt)
+            with open(os.path.join(d, "cases.tsv"), "w", encoding="utf-8") as f:
+                f.write(ctxt)
+            return d
+        nm = "2026-12-11-t6-gles2-01234567"
+        cur = current(nm)
+        chk("slice.txt only: the slice is read, no meta.txt asked for",
+            not os.path.exists(os.path.join(cur, "meta.txt")) and
+            run("--check-cover", "--no-git", mp, cur, good[1])[0] == 0)
+        rc, o, _e = run("--tally", "--no-git", cur, good[1])
+        chk("slice.txt only: --tally reads cases.tsv", rc == 0 and
+            re.search(r"^TOTAL +\d+$", o, re.M) is not None)
+        must("slice.txt only: a case the slice lacks is still uncovered",
+             "cover-missing", "--check-cover", "--no-git", mp,
+             current("2026-12-11-t6-gles2-x1-01234567",
+                     drop=[load_slice(good[0])["results"][0][1][0]]), good[1])
+        must("slice.txt only: a malformed cases.tsv is refused",
+             "slice-format", "--check-cover", "--no-git", mp,
+             current("2026-12-11-t6-gles2-x2-01234567",
+                     [("case\tstatus\tvalue\tdetail", "case\tstatus")]),
+             good[1])
+        must("slice.txt only: a slice.txt without commit= is refused",
+             "slice-format", "--check-cover", "--no-git", mp,
+             current("2026-12-11-t6-gles2-x3-01234567", [("commit=" + sha, "")]),
+             good[1])
+        must("slice.txt only: a case outside the mustpass list is refused",
+             "cover-unknown", "--check-cover", "--no-git", mp,
+             current("2026-12-11-t6-gles2-x4-01234567",
+                     [(load_slice(good[0])["results"][0][1][0],
+                       "dEQP-GLES2.not.in.the.list")]), good[1])
+        must("slice.txt only: an unknown board word is refused",
+             "board-unknown", "--check-cover", "--no-git", mp,
+             current("2026-12-11-t6-gles2-x5-01234567",
+                     [("board=t6", "board=x2")]))
+        newer = current("2026-12-12-t6-gles2-x6-01234567")
+        chk("slice.txt only: a later slice holds the cases of an earlier one",
+            run("--check-cover", "--no-git", mp, good[0], good[1], newer)[0]
+            == 0)
+        must("meta.txt slices keep the duplicate rule", "cover-duplicate",
+             "--check-cover", "--no-git", mp, cur, good[0], good[1])
     # ancestor rule, in a throwaway repository
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as t:
         def git(*a):
