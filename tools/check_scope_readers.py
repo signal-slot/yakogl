@@ -97,6 +97,7 @@ TESTS = "tests"
 JOBS = max(1, min(8, os.cpu_count() or 1))
 
 TRACE_CALL = re.compile(r"^\++ (step|scope|tests_row)(?: |$)")
+GATE_PART = re.compile(r'^gate_file=(tools/gate/[a-z_]+\.sh); eval "\$GATE_PART"$', re.M)
 FUNCTION = re.compile(r"^(\w+)\(\) [{(]\n(.*?)^[})]\n", re.M | re.S)
 ASSIGN = re.compile(r"^\s*(?:(?:local|export|readonly|declare)\s+(?:-\w+\s+)*)?(\w+)=(.*)$", re.M)
 SCRATCH = re.compile(r"mktemp|TMPDIR|tempfile|/tmp\b")
@@ -396,7 +397,9 @@ def live_targets(tree, argv, targets, cache):
 
 
 def find_readers(tree, rows, not_read):
+    # the gate is its script and the parts the script loads
     gate = tree.text(GATE)
+    gate += "".join(tree.text(part) for part in GATE_PART.findall(gate))
     functions = dict(FUNCTION.findall(gate))
     targets = sorted(f[len(TESTS) + 1:-3] for f in tree.files
                      if f.startswith(TESTS + "/") and f.endswith(".rs") and f.count("/") == 1)

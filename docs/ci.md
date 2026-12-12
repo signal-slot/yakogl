@@ -422,6 +422,20 @@ sources the merge base's copies of these two files, so a change of them is
 a change of the definitions or of the machinery, as the same edit inside
 check.sh is.
 
+check.sh itself is short: its arguments, the order of its parts and the
+rows that are not declared. Its machinery is in parts by concern,
+`tools/gate/<part>.sh`, each loaded where the line `gate_file=<part>; eval
+"$GATE_PART"` stands in check.sh, as if its text stood there. A part is
+check.sh to every rule about it: the definitions are read from the script
+with each part's text in the place of its line, so a change of a part
+selects the rows whose definition it changed, or every row when it changes
+the machinery, and text that moves between check.sh and a part changes
+nothing. To the scopes a part is every row (its claim in
+`tools/gate/check.rows`), which is what a change of it reaches when the
+definitions cannot be compared. The readers of check.sh's text
+(`tools/check_selftests.py`, `tools/check_scope_readers.py`, the
+self-tests that take a function out of it) read the parts with it.
+
 It verifies the same as running every row because a row's verdict depends
 on its definition and on the files it reads, and the diff changed neither
 for any other row: their definitions are byte-equal on both sides, and the

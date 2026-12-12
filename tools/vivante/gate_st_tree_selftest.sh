@@ -186,8 +186,8 @@ if [ "$rc" -eq 64 ] && [ ! -s "$LOG" ]; then pass; else fail "a bound of 0 is a 
 
 # In this checkout: exit 77 of a self-test is a gap row, and the gate runs the
 # three rows.
-if sed -n '/^selftest_row() {/,/^}/p' "$ROOT/tools/check.sh" | grep -q '"$status" -eq 77' &&
-	sed -n '/^selftest_row() {/,/^}/p' "$ROOT/tools/check.sh" | grep -q '\.gap"'; then pass; else
+if sed -n '/^selftest_row() {/,/^}/p' "$ROOT/tools/check.sh" "$ROOT"/tools/gate/*.sh | grep -q '"$status" -eq 77' &&
+	sed -n '/^selftest_row() {/,/^}/p' "$ROOT/tools/check.sh" "$ROOT"/tools/gate/*.sh | grep -q '\.gap"'; then pass; else
 	fail "tools/check.sh's selftest_row no longer makes exit 77 a gap row"
 fi
 if unnamed=$(cd "$ROOT" && python3 -I tools/check_selftests.py); then

@@ -195,10 +195,13 @@ ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3
 mkdir "$pl/base" || exit 2
 # script_case <case> <python expression of s> [<paths>]: the plan of a change
 # of <paths> (tools/check.sh when none) whose merge base's script is this
-# script edited by the expression, into $pl/script.<case>
+# script edited by the expression, into $pl/script.<case>. s is the script
+# with the text of each of its parts (tools/gate/<part>.sh) in the place of
+# the line that loads it: the base is one file, and the gate reads its own
+# definitions the same way (gate_script_text), so a case can edit any part.
 script_case() {
   local base=$pl/base/$1.sh
-  if ! python3 -c 'import re, sys; s = open("tools/check.sh").read(); t = eval(sys.argv[1]); assert t != s or sys.argv[1] == "s", "the edit changed nothing"; open(sys.argv[2], "w").write(t)' "$2" "$base"; then
+  if ! python3 -c 'import re, sys; s = re.sub(r"(?m)^gate_file=(tools/gate/[a-z_]+\.sh); eval \"\$GATE_PART\"\n", lambda m: open(m.group(1)).read(), open("tools/check.sh").read()); t = eval(sys.argv[1]); assert t != s or sys.argv[1] == "s", "the edit changed nothing"; open(sys.argv[2], "w").write(t)' "$2" "$base"; then
     echo "FAIL script, $1: the edit of the base does not apply"
     fails=$((fails + 1))
     return
@@ -219,6 +222,10 @@ script_case variable 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick
 script_case machinery 's.replace("  export ROW_SEQ=$n", "  export ROW_SEQ=$n ROW_X=1", 1).replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1).replace("# ==== the rows ====\n", "# ==== the rows ====\numask 0022\n", 1)'
 # a comment of the set-up: the script is the same in every row definition
 script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)'
+# the text of a part (tools/gate/scope.sh), the part as the only changed
+# path: a comment of it, and a function of it no row calls
+script_case part_comment 's.replace("path_scopes() {\n", "# a comment\npath_scopes() {\n", 1)' tools/gate/scope.sh
+script_case part_machinery 's.replace("path_scopes() {\n", "path_scopes() {\n  :\n", 1)' tools/gate/scope.sh
 # a merge base from before the rule
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # A planned reader of a lane whose writer the plan leaves out: --only keeps
@@ -279,6 +286,10 @@ ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
 # a row the base did not have (its block, from its `row:` line on)
 rows_case new_row check.rows '__import__("re").sub(r"\nrow: no Mesa reference in the artefact\n(?:[^\n]+\n)*", "\n", s, count=1)'
+# a part of the script in the base commit, which the base's script loads
+# from that commit: a comment of it, and a function of it no row calls
+rows_case part_comment tools/gate/scope.sh 's.replace("path_scopes() {\n", "# a comment\npath_scopes() {\n", 1)'
+rows_case part_machinery tools/gate/scope.sh 's.replace("path_scopes() {\n", "path_scopes() {\n  :\n", 1)'
 # a row's command, with another path
 rows_case command check.rows 's.replace("run: check_table_absent\n", "run: check_table_absent x\n", 1)' "check.rows src/mali/x.rs"
 # the engine (a statement of the set-up) and that check.rows file in one diff
@@ -737,7 +748,7 @@ esac
 # --claims; a row block's `scope:` claims no path), and treekey
 # (scope_of_path()).
 checks=$((checks + 1))
-selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh |
+selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh tools/gate/*.sh |
   sed -nE 's/.*\) PATH_SCOPES="?([a-z0-9 ]+)"? ;;$/\1/p'
   python3 -I tools/check_rows.py --claims | cut -f3; } |
   tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')"
@@ -803,6 +814,22 @@ for why in fn:run_row setup shell; do
   expect "script, machinery $why: every row" "^      every row: tools/check.sh \(outside the row definitions: ([^ ]+ )*$why( [^ ]+)*\)$" "$out"
 done
 expect "script, machinery: the test row runs" "$heavy" "$out"
+# a part of the script is the script: its definitions say what a change of
+# it reaches, not its claim (every row)
+out=$(cat "$pl/script.part_comment")
+expect "script, a part's comment: no row changed" '^check.sh: tools/check.sh and the check.rows files changed the definition of 0 row\(s\)' "$out"
+expect "script, a part's comment: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
+expect "script, a part's comment: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
+out=$(cat "$pl/script.part_machinery")
+expect "script, a part's function no row calls: every row" '^      every row: tools/check.sh \(outside the row definitions: fn:path_scopes\)$' "$out"
+expect "script, a part's function no row calls: the test row runs" "$heavy" "$out"
+# the same two from a base commit: the base's script loads that commit's part
+out=$(cat "$pl/rows.part_comment")
+expect "script, a part's comment in the base commit: no row changed" '^check.sh: tools/check.sh and the check.rows files changed the definition of 0 row\(s\)' "$out"
+expect "script, a part's comment in the base commit: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
+out=$(cat "$pl/rows.part_machinery")
+expect "script, a part's function in the base commit: every row" '^      every row: tools/check.sh \(outside the row definitions: fn:path_scopes\)$' "$out"
+expect "script, a part's function in the base commit: the test row runs" "$heavy" "$out"
 # a merge base from before the rule: every row
 out=$(cat "$pl/script.old_base")
 expect "script, old base: every row" "^      every row: tools/check.sh \(the merge base's script cannot list its row definitions\)$" "$out"

@@ -678,7 +678,7 @@ fi
 # needed file is missing. One file; several, each needed (a,b); one of
 # several (a|b), the gap naming the first; two needs with their own texts,
 # the first missing one the gap; `$NAME` the gate's path of that name.
-needs_fns=$(sed -n '/^needs_missing() {$/,/^}$/p; /^row_paths() {$/,/^}$/p' tools/check.sh)
+needs_fns=$(sed -n '/^needs_missing() {$/,/^}$/p; /^row_paths() {$/,/^}$/p' tools/check.sh tools/gate/*.sh)
 if [ "$(grep -c '^}$' <<<"$needs_fns")" != 2 ]; then
   bad "needs_missing and row_paths are not functions of tools/check.sh"
 else
@@ -707,7 +707,7 @@ fi
 
 # the tree key row: the label of check.sh's --tree-key-scan mode
 # (TREE_KEY_ROW) is the label of the row tools/check.rows declares
-tree_key_row=$(sed -n 's/^TREE_KEY_ROW="\(.*\)"$/\1/p' tools/check.sh)
+tree_key_row=$(sed -n 's/^TREE_KEY_ROW="\(.*\)"$/\1/p' tools/check.sh tools/gate/*.sh)
 [ -n "$tree_key_row" ] && grep -qxF "row: $tree_key_row" tools/check.rows &&
   ok "the tree key row is declared with the label of --tree-key-scan" ||
   bad "tools/check.rows does not declare the row TREE_KEY_ROW names: '$tree_key_row'"
@@ -717,7 +717,7 @@ tree_key_row=$(sed -n 's/^TREE_KEY_ROW="\(.*\)"$/\1/p' tools/check.sh)
 # output on stdin and its status in CARGO_TEST_STATUS, the row's output and
 # status are the judge's, and the row's fd 3 is the judge's. cargo_test is a
 # stand-in here: no cargo runs.
-judged=$(sed -n '/^cargo_test_judged() {$/,/^}$/p' tools/check.sh)
+judged=$(sed -n '/^cargo_test_judged() {$/,/^}$/p' tools/check.sh tools/gate/*.sh)
 if [ -z "$judged" ]; then
   bad "cargo_test_judged is not a function of tools/check.sh"
 else
