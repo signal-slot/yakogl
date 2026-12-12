@@ -130,5 +130,24 @@ check "refuses an ancestor of \$HOME" rc_is 2 env HOME="$fakehome" bash "$prune"
 check "\$HOME is untouched" test -d "$fakehome/debug/incremental"
 check "refuses no argument" rc_is 2 bash "$prune"
 
+# cargo's new build-dir layout: debug/build/<pkg>/<hash>/out/<name>-<hash>
+mk "$t"
+for p in debug x86_64-unknown-linux-gnu/debug release; do
+  o=$t/$p/build/p/0123456789abcdef/out
+  mkdir -p "$o" "$t/$p/build/q-0123456789abcdef/out"
+  echo x >"$o/x-0123456789abcdef"
+  echo x >"$o/x-0123456789abcdef.d"
+  echo x >"$o/build_script_build"
+  echo x >"$t/$p/build/q-0123456789abcdef/out/y-0123456789abcdef"
+  chmod +x "$o/x-0123456789abcdef" "$o/build_script_build" "$t/$p/build/q-0123456789abcdef/out/y-0123456789abcdef"
+done
+bash "$prune" "$t" --artefacts >/dev/null 2>&1
+check "new layout: removes test executable" test ! -e "$t/debug/build/p/0123456789abcdef/out/x-0123456789abcdef"
+check "new layout: removes triple test executable" test ! -e "$t/x86_64-unknown-linux-gnu/debug/build/p/0123456789abcdef/out/x-0123456789abcdef"
+check "old layout beside it: still removed" test ! -e "$t/debug/$exe"
+check "new layout: keeps .d and build script" test -f "$t/debug/build/p/0123456789abcdef/out/x-0123456789abcdef.d" -a -x "$t/debug/build/p/0123456789abcdef/out/build_script_build"
+check "new layout: keeps release tree" test -f "$t/release/build/p/0123456789abcdef/out/x-0123456789abcdef"
+check "old layout build-script out is kept" test -f "$t/debug/build/q-0123456789abcdef/out/y-0123456789abcdef"
+
 [ "$fail" -eq 0 ] && echo "gate_prune_selftest: all ok"
 exit "$fail"

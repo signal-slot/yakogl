@@ -11,13 +11,131 @@
 //! captures it into each attribute's `buffer` at call time.
 //!
 //! `vaos[0]` backs the default VAO (name 0): it holds the default's state while a
-//! non-default VAO is bound. Generated names use slots 1..MAX_VAOS-1.
+//! non-default VAO is bound. Generated names are 1..MAX_VERTEX_ARRAYS-1: the
+//! first ones are the slots 1..MAX_VAOS-1 of `GlContext::vaos`, the rest are
+//! records in heap chunks of the context slot, taken when a name first needs
+//! one and kept until the context slot is reset (docs/notes/vertex-array-storage.md).
 #![allow(non_snake_case)]
 
 use super::buffer::debug_bind_hist;
 use super::consts::*;
-use super::context::{self, gl_trace, GlContext, GlVao, GlVertexAttrib, MAX_VAOS, MAX_VERTEX_ATTRIBS};
+use super::context::{self, gl_trace, GlContext, GlVao, GlVertexAttrib, MAX_CONTEXTS, MAX_VAOS, MAX_VERTEX_ATTRIBS};
 use super::types::*;
+use crate::util::{self, Global};
+use core::ffi::c_void;
+
+/// Vertex array names a context can hold at once, the default one (0)
+/// included: glGenVertexArrays answers GL_OUT_OF_MEMORY past them. The
+/// first MAX_VAOS are `GlContext::vaos`; the others cost nothing until a
+/// name needs one (heap chunks of [`CHUNK`] records), so this bounds only
+/// the chunk directory and the used bitmap of each context slot.
+pub const MAX_VERTEX_ARRAYS: usize = 4096;
+/// Records per heap chunk.
+const CHUNK: usize = 64;
+/// Names past `GlContext::vaos`.
+const HEAP_NAMES: usize = MAX_VERTEX_ARRAYS - MAX_VAOS;
+const CHUNKS: usize = HEAP_NAMES.div_ceil(CHUNK);
+const USED_WORDS: usize = HEAP_NAMES.div_ceil(64);
+
+/// The vertex arrays of one context slot past `GlContext::vaos`: record
+/// `i` (name `MAX_VAOS + i`) is `chunks[i / CHUNK][i % CHUNK]`, and bit `i`
+/// of `used` mirrors its `GlVao::used`, so a new name is found without
+/// reading the records. A chunk is a `util::calloc` block (all-zero is a
+/// free record); chunks are taken lowest first and kept until
+/// [`reset_context`], so the lowest free name is always in a chunk that
+/// exists or in the next one to take.
+struct VaoHeap {
+    chunks: [*mut GlVao; CHUNKS],
+    used: [u64; USED_WORDS],
+}
+
+/// Per context slot (index = `GlContext::index`), beside the pool, so that
+/// the `#[repr(C)]` context the C suite reads does not change.
+static HEAPS: Global<[VaoHeap; MAX_CONTEXTS]> = Global::zeroed();
+
+fn heap(index: u8) -> &'static mut VaoHeap {
+    // SAFETY: single-threaded by contract (util::Global); no caller keeps a
+    // reference into HEAPS across a call to this module.
+    unsafe { &mut HEAPS.get()[index as usize % MAX_CONTEXTS] }
+}
+
+/// The heap record of name `v` (`MAX_VAOS <= v < MAX_VERTEX_ARRAYS`) in
+/// context slot `index`, used or free; `None` while its chunk is not taken.
+fn heap_record(index: u8, v: usize) -> Option<&'static mut GlVao> {
+    let i = v.checked_sub(MAX_VAOS).filter(|&i| i < HEAP_NAMES)?;
+    let chunk = heap(index).chunks[i / CHUNK];
+    // SAFETY: a non-null chunk is a live block of CHUNK records that only
+    // this module reaches, freed only by `reset_context`.
+    (!chunk.is_null()).then(|| unsafe { &mut *chunk.add(i % CHUNK) })
+}
+
+/// The record of name `v`, used or free: `GlContext::vaos[v]` or a heap
+/// record. `None` for a name past the pool or whose chunk is not taken.
+fn record(c: &mut GlContext, v: usize) -> Option<&mut GlVao> {
+    if v < MAX_VAOS {
+        c.vaos.get_mut(v)
+    } else {
+        heap_record(c.index, v)
+    }
+}
+
+/// Is `v` a name glGenVertexArrays returned and nothing deleted since?
+fn generated(c: &mut GlContext, v: GLuint) -> bool {
+    v != 0 && record(c, v as usize).is_some_and(|o| o.used)
+}
+
+/// The heap names in use in context slot `index`.
+fn heap_names(index: u8) -> impl Iterator<Item = usize> {
+    let used = heap(index).used;
+    (0..USED_WORDS).flat_map(move |w| {
+        let mut bits = used[w];
+        core::iter::from_fn(move || {
+            (bits != 0).then(|| {
+                let b = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                MAX_VAOS + w * 64 + b
+            })
+        })
+    })
+}
+
+/// The lowest free name, its record taken (a chunk allocated for it when
+/// it is the first of one), or `None`: every name is in use, or the heap
+/// refused the chunk.
+fn take_name(c: &mut GlContext) -> Option<usize> {
+    if let Some(v) = (1..MAX_VAOS).find(|&v| !c.vaos[v].used) {
+        return Some(v);
+    }
+    let h = heap(c.index);
+    let i =
+        h.used.iter().enumerate().find(|(_, w)| **w != u64::MAX).map(|(w, x)| w * 64 + x.trailing_ones() as usize)?;
+    if i >= HEAP_NAMES {
+        return None;
+    }
+    let chunk = &mut h.chunks[i / CHUNK];
+    if chunk.is_null() {
+        // SAFETY: a plain heap allocation; all-zero records are free ones.
+        *chunk = unsafe { util::calloc(CHUNK, core::mem::size_of::<GlVao>()) } as *mut GlVao;
+        if chunk.is_null() {
+            return None;
+        }
+    }
+    h.used[i / 64] |= 1 << (i % 64);
+    Some(MAX_VAOS + i)
+}
+
+/// A context slot starts with no heap vertex arrays: the chunks a context
+/// that had the slot before took go back to the heap.
+pub(super) fn reset_context(index: u8) {
+    let h = heap(index);
+    for chunk in h.chunks.iter_mut().filter(|p| !p.is_null()) {
+        // SAFETY: a block `take_name` took from util::calloc, freed once
+        // (the pointer is cleared with it).
+        unsafe { util::free(*chunk as *mut c_void) };
+        *chunk = core::ptr::null_mut();
+    }
+    h.used = [0; USED_WORDS];
+}
 
 /// A VAO slot as memset(0) leaves it.
 const fn zeroed_vao() -> GlVao {
@@ -60,11 +178,13 @@ unsafe fn name_at(p: *const GLuint, i: usize) -> GLuint {
 pub(super) fn holds_buffer(c: &GlContext, slot: GLuint) -> bool {
     let holds =
         |attribs: &[GlVertexAttrib], element: GLuint| element == slot || attribs.iter().any(|a| a.buffer == slot);
+    let bound = c.bound_vertex_array as usize;
     holds(&c.attribs, c.bound_element_buffer)
-        || c.vaos
-            .iter()
-            .enumerate()
-            .any(|(v, o)| v != c.bound_vertex_array as usize && holds(&o.attribs, o.element_buffer))
+        || c.vaos.iter().enumerate().any(|(v, o)| v != bound && holds(&o.attribs, o.element_buffer))
+        || heap_names(c.index)
+            .filter(|&v| v != bound)
+            .filter_map(|v| heap_record(c.index, v))
+            .any(|o| holds(&o.attribs, o.element_buffer))
 }
 
 /// The orphan in buffer slot `from` moved to slot `to` (`buffer::move_orphan`):
@@ -87,17 +207,27 @@ pub(super) fn orphan_moved(c: &mut GlContext, from: GLuint, to: GLuint) {
     for o in c.vaos.iter_mut() {
         follow(&mut o.attribs, &mut o.element_buffer);
     }
+    for v in heap_names(c.index) {
+        if let Some(o) = heap_record(c.index, v) {
+            follow(&mut o.attribs, &mut o.element_buffer);
+        }
+    }
 }
 
 /// The buffer slots vertex array object `v` attaches (the element array
 /// buffer first, 0 where there is none).
 fn buffers_of(c: &GlContext, v: usize) -> [GLuint; MAX_VERTEX_ATTRIBS + 1] {
+    let mut out = [0; MAX_VERTEX_ATTRIBS + 1];
     let (attribs, element) = if v == c.bound_vertex_array as usize {
         (&c.attribs, c.bound_element_buffer)
-    } else {
+    } else if v < MAX_VAOS {
         (&c.vaos[v].attribs, c.vaos[v].element_buffer)
+    } else {
+        match heap_record(c.index, v) {
+            Some(o) => (&o.attribs, o.element_buffer),
+            None => return out,
+        }
     };
-    let mut out = [0; MAX_VERTEX_ATTRIBS + 1];
     out[0] = element;
     for (o, a) in out[1..].iter_mut().zip(attribs.iter()) {
         *o = a.buffer;
@@ -105,14 +235,26 @@ fn buffers_of(c: &GlContext, v: usize) -> [GLuint; MAX_VERTEX_ATTRIBS + 1] {
     out
 }
 
+/// Copy the live state into the record of `v` (a generated name or 0).
 fn vao_save_live(c: &mut GlContext, v: usize) {
-    c.vaos[v].attribs = c.attribs;
-    c.vaos[v].element_buffer = c.bound_element_buffer;
+    if v < MAX_VAOS {
+        c.vaos[v].attribs = c.attribs;
+        c.vaos[v].element_buffer = c.bound_element_buffer;
+    } else if let Some(o) = heap_record(c.index, v) {
+        o.attribs = c.attribs;
+        o.element_buffer = c.bound_element_buffer;
+    }
 }
 
+/// Make the record of `v` (a generated name or 0) the live state.
 fn vao_load_live(c: &mut GlContext, v: usize) {
-    c.attribs = c.vaos[v].attribs;
-    c.bound_element_buffer = c.vaos[v].element_buffer;
+    if v < MAX_VAOS {
+        c.attribs = c.vaos[v].attribs;
+        c.bound_element_buffer = c.vaos[v].element_buffer;
+    } else if let Some(o) = heap_record(c.index, v) {
+        c.attribs = o.attribs;
+        c.bound_element_buffer = o.element_buffer;
+    }
 }
 
 #[no_mangle]
@@ -128,24 +270,26 @@ pub unsafe extern "C" fn glGenVertexArraysOES(n: GLsizei, arrays: *mut GLuint) {
     }
     let n = n as usize;
     let mut made = 0usize;
-    for (h, vao) in c.vaos.iter_mut().enumerate().take(MAX_VAOS).skip(1) {
-        if made >= n {
-            break;
-        }
-        if !vao.used {
+    while made < n {
+        let Some(h) = take_name(c) else { break };
+        if let Some(vao) = record(c, h) {
             *vao = zeroed_vao();
             vao.used = true;
             vao.element_buffer = VAO_NOT_YET_BOUND;
-            // SAFETY: the application passes room for `n` names (n >= 0
-            // checked above); written unaligned (see name_at).
-            arrays.wrapping_add(made).write_unaligned(h as GLuint);
-            made += 1;
         }
+        // SAFETY: the application passes room for `n` names (n >= 0
+        // checked above); written unaligned (see name_at).
+        arrays.wrapping_add(made).write_unaligned(h as GLuint);
+        made += 1;
     }
-    /* pool exhausted: 0 is not a valid VAO name */
-    for i in made..n {
-        // SAFETY: as above.
-        arrays.wrapping_add(i).write_unaligned(0);
+    if made < n {
+        /* every name in use, or no heap for the next chunk, as a full
+         * buffer or texture pool: 0 is not a vertex array name */
+        for i in made..n {
+            // SAFETY: as above.
+            arrays.wrapping_add(i).write_unaligned(0);
+        }
+        c.set_error(GL_OUT_OF_MEMORY, "glGenVertexArraysOES");
     }
 }
 
@@ -153,7 +297,7 @@ pub unsafe extern "C" fn glGenVertexArraysOES(n: GLsizei, arrays: *mut GLuint) {
 pub unsafe extern "C" fn glBindVertexArrayOES(array: GLuint) {
     gl_trace!(glBindVertexArrayOES);
     let Some(c) = context::current() else { return };
-    if array as usize >= MAX_VAOS || (array != 0 && !c.vaos[array as usize].used) {
+    if array != 0 && !generated(c, array) {
         c.set_error(GL_INVALID_OPERATION, "glBindVertexArrayOES"); /* not a name returned by glGenVertexArrays */
         return;
     }
@@ -161,8 +305,8 @@ pub unsafe extern "C" fn glBindVertexArrayOES(array: GLuint) {
     if array == c.bound_vertex_array {
         return;
     }
-    if c.vaos[array as usize].element_buffer == VAO_NOT_YET_BOUND {
-        c.vaos[array as usize].element_buffer = 0; /* the first bind creates the object */
+    if let Some(o) = record(c, array as usize).filter(|o| o.element_buffer == VAO_NOT_YET_BOUND) {
+        o.element_buffer = 0; /* the first bind creates the object */
     }
     vao_save_live(c, c.bound_vertex_array as usize);
     vao_load_live(c, array as usize);
@@ -185,7 +329,7 @@ pub unsafe extern "C" fn glDeleteVertexArraysOES(n: GLsizei, arrays: *const GLui
     for i in 0..n as usize {
         // SAFETY: the application passes `n` names (n >= 0 checked above).
         let h = name_at(arrays, i);
-        if h == 0 || h as usize >= MAX_VAOS || !c.vaos[h as usize].used {
+        if !generated(c, h) {
             continue;
         }
         let held = buffers_of(c, h as usize);
@@ -194,7 +338,12 @@ pub unsafe extern "C" fn glDeleteVertexArraysOES(n: GLsizei, arrays: *const GLui
             vao_load_live(c, 0);
             c.bound_vertex_array = 0;
         }
-        c.vaos[h as usize] = zeroed_vao();
+        if let Some(o) = record(c, h as usize) {
+            *o = zeroed_vao();
+        }
+        if let Some(i) = (h as usize).checked_sub(MAX_VAOS) {
+            heap(c.index).used[i / 64] &= !(1 << (i % 64));
+        }
         /* a deleted buffer only this object attached is freed now */
         for slot in held {
             super::tf::release_slot(c, slot);
@@ -206,11 +355,10 @@ pub unsafe extern "C" fn glDeleteVertexArraysOES(n: GLsizei, arrays: *const GLui
 pub unsafe extern "C" fn glIsVertexArrayOES(array: GLuint) -> GLboolean {
     gl_trace!(glIsVertexArrayOES);
     let Some(c) = context::current() else { return GL_FALSE_B };
-    if array == 0 || array as usize >= MAX_VAOS {
+    if array == 0 {
         return GL_FALSE_B;
     }
-    let v = &c.vaos[array as usize];
-    if v.used && v.element_buffer != VAO_NOT_YET_BOUND {
+    if record(c, array as usize).is_some_and(|v| v.used && v.element_buffer != VAO_NOT_YET_BOUND) {
         GL_TRUE_B
     } else {
         GL_FALSE_B
@@ -260,7 +408,6 @@ mod tests {
     use crate::gl::buffer::{glBindBuffer, glDeleteBuffers, glGenBuffers};
     use crate::gl::vertex::*;
     use crate::testutil::TestGl;
-    use core::ffi::c_void;
 
     fn gen_vao() -> GLuint {
         let mut v = 0;
@@ -307,7 +454,7 @@ mod tests {
         // SAFETY: room for four names.
         unsafe { glGenVertexArraysOES(4, names.as_mut_ptr()) };
         for (i, n) in names.iter().enumerate() {
-            assert!(*n != 0 && (*n as usize) < MAX_VAOS);
+            assert!(*n != 0 && (*n as usize) < MAX_VERTEX_ARRAYS);
             assert!(!names[..i].contains(n));
         }
         assert!(!names.contains(&gen_vao()));
@@ -329,19 +476,207 @@ mod tests {
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
+    /// Past the last name glGenVertexArrays writes 0 for each name it could
+    /// not make and raises GL_OUT_OF_MEMORY, as a full buffer or texture
+    /// pool does; the names it made are valid.
     #[test]
-    fn gen_beyond_the_pool_returns_zero_names() {
+    fn gen_beyond_the_pool_returns_zero_names_and_out_of_memory() {
         let gl = TestGl::new(8, 8);
-        let mut names = [77; MAX_VAOS + 1];
+        let mut names = [77; MAX_VERTEX_ARRAYS + 1];
         // SAFETY: room for every name asked for.
         unsafe { glGenVertexArraysOES(names.len() as GLsizei, names.as_mut_ptr()) };
-        /* slot 0 backs the default VAO: MAX_VAOS - 1 names exist */
-        assert!(names[..MAX_VAOS - 1].iter().all(|&n| n != 0));
-        assert_eq!(names[MAX_VAOS - 1..], [0, 0]);
-        // SAFETY: valid names.
-        unsafe { glDeleteVertexArraysOES(1, &names[3]) };
+        /* name 0 is the default vertex array: MAX_VERTEX_ARRAYS - 1 names exist */
+        let made = MAX_VERTEX_ARRAYS - 1;
+        assert!(names[..made].iter().enumerate().all(|(i, &n)| n == i as GLuint + 1), "lowest names first");
+        assert_eq!(names[made..], [0, 0]);
+        assert_eq!(gl.error(), GL_OUT_OF_MEMORY);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        let mut more = [77; 2];
+        // SAFETY: room for two names; the ES 3.0 entry point is the same call.
+        unsafe { glGenVertexArrays(2, more.as_mut_ptr()) };
+        assert_eq!(more, [0, 0]);
+        assert_eq!(gl.error(), GL_OUT_OF_MEMORY, "glGenVertexArrays too");
+        // SAFETY: valid names, one in GlContext::vaos and one on the heap.
+        unsafe { glDeleteVertexArraysOES(2, [names[3], names[2000]].as_ptr()) };
         assert_eq!(gen_vao(), names[3], "a deleted name is available again");
-        drop(gl);
+        assert_eq!(gen_vao(), names[2000]);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        // SAFETY: plain GL calls on the last name.
+        unsafe {
+            glBindVertexArrayOES(names[made - 1]);
+            assert_eq!(binding(), names[made - 1] as GLint);
+            assert_eq!(glIsVertexArrayOES(names[made - 1]), GL_TRUE_B);
+            glDeleteVertexArraysOES(made as GLsizei, names.as_ptr());
+        }
+        assert_eq!(binding(), 0);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// A map client's load: 1200 vertex arrays alive in one context, each
+    /// with its own attribute layout and element buffer binding. Each array
+    /// keeps its state across the binds of all the others, and the default
+    /// vertex array keeps its own.
+    #[test]
+    fn twelve_hundred_vertex_arrays_keep_their_own_state() {
+        const N: usize = 1200;
+        /* the buffer pool (MAX_BUFFERS) is smaller than N: arrays share
+         * buffers, as a map's segments share a tile's buffers, and differ
+         * in the offsets, layout and divisor */
+        const IBOS: usize = 400;
+        const VBOS: usize = 100;
+        let gl = TestGl::new(8, 8);
+        let ibos: [GLuint; IBOS] = core::array::from_fn(|_| gen_buffer());
+        let vbos: [GLuint; VBOS] = core::array::from_fn(|_| gen_buffer());
+        let default_ibo = gen_buffer();
+        let mut names = [0; N];
+        // SAFETY: plain GL calls; the pointers are buffer offsets.
+        unsafe {
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, default_ibo);
+            glVertexAttribPointer(0, 4, GL_UNSIGNED_BYTE, 1, 0, 3 as *const c_void);
+            glEnableVertexAttribArray(0);
+            glGenVertexArrays(N as GLsizei, names.as_mut_ptr());
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert!(names.iter().enumerate().all(|(i, &n)| n == i as GLuint + 1));
+        let attr = |i: usize| (i % MAX_VERTEX_ATTRIBS) as GLuint;
+        for (i, &v) in names.iter().enumerate() {
+            // SAFETY: plain GL calls; the pointers are buffer offsets.
+            unsafe {
+                assert_eq!(glIsVertexArray(v), GL_FALSE_B, "not an object until bound");
+                glBindVertexArray(v);
+                assert_eq!(glIsVertexArray(v), GL_TRUE_B);
+                glBindBuffer(GL_ARRAY_BUFFER, vbos[i % VBOS]);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibos[i % IBOS]);
+                glVertexAttribPointer(
+                    attr(i),
+                    1 + (i % 4) as GLint,
+                    GL_FLOAT,
+                    0,
+                    4 * (i % 7) as GLsizei,
+                    (16 * i) as *const c_void,
+                );
+                glVertexAttribDivisor(attr(i), i as GLuint);
+                glEnableVertexAttribArray(attr(i));
+            }
+        }
+        // SAFETY: plain GL call.
+        unsafe { glBindVertexArray(0) };
+        let c = gl.ctx();
+        assert!(c.attribs[0].enabled && (c.attribs[0].type_, c.attribs[0].offset) == (GL_UNSIGNED_BYTE, 3));
+        assert!(c.attribs[1..].iter().all(|a| !a.enabled && a.divisor == 0), "the default vertex array is untouched");
+        assert_eq!(element_binding() as GLuint, default_ibo);
+        for (i, &v) in names.iter().enumerate().rev() {
+            // SAFETY: plain GL call.
+            unsafe { glBindVertexArray(v) };
+            let c = gl.ctx();
+            let a = c.attribs[attr(i) as usize];
+            assert!(a.enabled, "array {v}");
+            assert_eq!(
+                (a.buffer, a.size, a.type_, a.stride, a.offset, a.divisor),
+                (vbos[i % VBOS], 1 + (i % 4) as GLint, GL_FLOAT, 4 * (i % 7) as GLsizei, 16 * i, i as GLuint),
+                "array {v}"
+            );
+            assert_eq!(c.attribs.iter().filter(|a| a.enabled).count(), 1, "array {v}");
+            assert_eq!(element_binding() as GLuint, ibos[i % IBOS], "array {v}");
+            assert_eq!(binding(), v as GLint);
+        }
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindVertexArray(0);
+            glDeleteVertexArrays(N as GLsizei, names.as_ptr());
+            assert!(names.iter().all(|&v| glIsVertexArray(v) == GL_FALSE_B));
+        }
+        assert_eq!(element_binding() as GLuint, default_ibo);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// A name past `GlContext::vaos` that is deleted is the next one made,
+    /// and comes back as a new object: no state of the old one, not an
+    /// object until it is bound.
+    #[test]
+    fn a_deleted_heap_name_is_reused_as_a_new_object() {
+        let gl = TestGl::new(8, 8);
+        let ibo = gen_buffer();
+        let mut names = [0; 3 * MAX_VAOS];
+        // SAFETY: room for every name.
+        unsafe { glGenVertexArraysOES(names.len() as GLsizei, names.as_mut_ptr()) };
+        let v = names[2 * MAX_VAOS];
+        assert!(v as usize >= MAX_VAOS);
+        // SAFETY: plain GL calls.
+        unsafe {
+            glBindVertexArrayOES(v);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+            glEnableVertexAttribArray(7);
+            glDeleteVertexArraysOES(1, &v);
+            assert_eq!(binding(), 0, "deleting the bound array binds the default");
+            assert_eq!(glIsVertexArrayOES(v), GL_FALSE_B);
+            glBindVertexArrayOES(v);
+            assert_eq!(gl.error(), GL_INVALID_OPERATION, "the name is gone");
+        }
+        assert_eq!(gen_vao(), v);
+        // SAFETY: plain GL calls.
+        unsafe {
+            assert_eq!(glIsVertexArrayOES(v), GL_FALSE_B, "false until bound again");
+            glBindVertexArrayOES(v);
+        }
+        assert!(!gl.ctx().attribs[7].enabled);
+        assert_eq!(element_binding(), 0);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// The heap records count as holders of a deleted buffer, as the ones
+    /// in `GlContext::vaos` do (ES 3.0 D.1.2), and deleting the last one
+    /// frees it.
+    #[test]
+    fn a_heap_vertex_array_keeps_a_deleted_buffer_until_it_is_deleted() {
+        use crate::gl::buffer::glBufferData;
+        let gl = TestGl::new(8, 8);
+        let vbo = gen_buffer();
+        let mut names = [0; 2 * MAX_VAOS];
+        // SAFETY: room for every name.
+        unsafe { glGenVertexArraysOES(names.len() as GLsizei, names.as_mut_ptr()) };
+        let v = names[names.len() - 1];
+        assert!(v as usize >= MAX_VAOS);
+        // SAFETY: plain GL calls; the data are 16 zero bytes.
+        unsafe {
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferData(GL_ARRAY_BUFFER, 16, [0u8; 16].as_ptr().cast(), GL_STATIC_DRAW);
+            let allocs = gl.live_allocs();
+            glBindVertexArrayOES(v);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, core::ptr::null());
+            glBindVertexArrayOES(0);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            glDeleteBuffers(1, &vbo);
+            assert_eq!(gl.live_allocs(), allocs, "kept for the array");
+            assert_ne!(gen_buffer(), vbo, "the slot is still held");
+            glBindVertexArrayOES(v);
+            assert_eq!(gl.ctx().attribs[0].buffer, vbo);
+            glBindVertexArrayOES(0);
+            glDeleteVertexArraysOES(1, &v);
+            assert_eq!(gl.live_allocs(), allocs - 1, "the last holder let go");
+        }
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// A context slot starts without heap records, whatever the context
+    /// that had it before made.
+    #[test]
+    fn a_new_context_has_no_heap_vertex_arrays() {
+        {
+            let _gl = TestGl::new(8, 8);
+            let mut names = [0; 2 * MAX_VAOS];
+            // SAFETY: room for every name.
+            unsafe { glGenVertexArraysOES(names.len() as GLsizei, names.as_mut_ptr()) };
+        }
+        let gl = TestGl::new(8, 8);
+        let h = heap(gl.ctx().index);
+        assert!(h.chunks.iter().all(|p| p.is_null()) && h.used.iter().all(|&w| w == 0));
+        // SAFETY: plain GL calls.
+        unsafe {
+            assert_eq!(glIsVertexArrayOES(MAX_VAOS as GLuint), GL_FALSE_B);
+            glBindVertexArrayOES(MAX_VAOS as GLuint);
+        }
+        assert_eq!(gl.error(), GL_INVALID_OPERATION);
     }
 
     #[test]
@@ -368,6 +703,7 @@ mod tests {
             assert_eq!(glIsVertexArrayOES(0), GL_FALSE_B, "the default VAO is not an object name");
             assert_eq!(glIsVertexArrayOES(v + 1), GL_FALSE_B);
             assert_eq!(glIsVertexArrayOES(MAX_VAOS as GLuint), GL_FALSE_B);
+            assert_eq!(glIsVertexArrayOES(MAX_VERTEX_ARRAYS as GLuint), GL_FALSE_B);
             assert_eq!(glIsVertexArrayOES(GLuint::MAX), GL_FALSE_B);
             glDeleteVertexArraysOES(1, &v);
             assert_eq!(glIsVertexArrayOES(v), GL_FALSE_B);
@@ -399,6 +735,8 @@ mod tests {
             glBindVertexArrayOES(v + 1);
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
             glBindVertexArrayOES(MAX_VAOS as GLuint);
+            assert_eq!(gl.error(), GL_INVALID_OPERATION);
+            glBindVertexArrayOES(MAX_VERTEX_ARRAYS as GLuint);
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
             glBindVertexArrayOES(GLuint::MAX);
             assert_eq!(gl.error(), GL_INVALID_OPERATION);
@@ -684,7 +1022,7 @@ mod tests {
     fn delete_ignores_zero_and_unknown_names_and_rejects_a_negative_count() {
         let gl = TestGl::new(8, 8);
         let v = gen_vao();
-        let names = [0, v + 1, MAX_VAOS as GLuint, GLuint::MAX];
+        let names = [0, v + 1, MAX_VAOS as GLuint, MAX_VERTEX_ARRAYS as GLuint, GLuint::MAX];
         // SAFETY: `names` holds the four names passed; null is tolerated.
         unsafe {
             glBindVertexArrayOES(v);

@@ -1,0 +1,1108 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin AM62P console, 1x image img10 of tools/cts/am62p-full-tree.txt at 03b1d7ae (run 20261211-1954-img10-03b1d7ae-702cdd10): the whole captured span (times are the host relay clock, not the board clock)
+19:55:28 [   85.741688] PVR_K:(Error):  1326: PVRSRVWaitForValueKM: Failed with error 351. Found value 0x0 but was expected to be 0x1 (Mask 0x00000001). Retrying [3414]
+19:55:30 [   87.460675] watchdog: watchdog0: watchdog did not stop!
+19:55:30 [   87.747768] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+19:55:30 [   87.757292] watchdog: watchdog0: watchdog did not stop!
+19:55:30 [   87.902839] failed to disconnect on suspend
+19:55:30 [   87.909128] reboot: Restarting system
+19:55:30 �
+19:55:30 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:55:30 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:55:31 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+19:55:31 SPL initial stack usage: 17088 bytes
+19:55:31 Trying to boot from MMC1
+19:55:31 Authentication passed
+19:55:31 Authentication passed
+19:55:31 Authentication passed
+19:55:31 Loading Environment from nowhere... OK
+19:55:31 init_env from device 9 not supported!
+19:55:31 Authentication passed
+19:55:31 Authentication passed
+19:55:31 Starting ATF on ARM64 core...
+19:55:31 
+19:55:31 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+19:55:31 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+19:55:31 
+19:55:31 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:55:31 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:55:31 SPL initial stack usage: 1920 bytes
+19:55:31 HW CFG: 0x00
+19:55:31 Trying to boot from MMC1
+19:55:31 Authentication passed
+19:55:31 Authentication passed
+19:55:33 
+19:55:33 
+19:55:33 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:55:33 
+19:55:33 SoC:   AM62PX SR1.0 HS-FS
+19:55:33 DRAM:  2 GiB
+19:55:33 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+19:55:33 Core:  161 devices, 34 uclasses, devicetree: separate
+19:55:33 MMC:   <userhost>: 0, <userhost>: 1
+19:55:33 Loading Environment from MMC... OK
+19:55:33 In:    serial@2800000
+19:55:33 Out:   serial@2800000
+19:55:33 Err:   serial@2800000
+19:55:33 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+19:55:33 Serial#: <serial>
+19:55:33 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+19:55:33 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+19:55:33 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+19:55:33 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+19:55:33 
+19:55:33 Hit any key to stop autoboot:  0 
+19:55:33 yakogl-netboot: once=img10-03b1d7ae-702cdd102b356a1b-1797018893
+19:55:33 Saving Environment to MMC... Writing to MMC(0)... OK
+19:55:33 yakogl-netboot: cleared
+19:55:33 11543160 bytes read in 85 ms (129.5 MiB/s)
+19:55:33 yakogl-netboot: go 0x82000000
+19:55:33 ## Starting application at 0x82000000 ...
+19:55:33 H0sample: build tree=03b1d7ae2 table=6c5b8a70
+19:55:33 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 600 s
+19:55:33 board: watchdog armed
+19:55:33 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+19:55:33 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+19:55:33 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+19:55:33 I: DSS rev 0x64040901
+19:55:33 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x848e4a00
+19:55:33 I: TISCI: power domain 237 on
+19:55:33 I: TISCI: power domain 242 on
+19:55:33 I: TISCI: GPU clock 237/3 = 800000000 Hz
+19:55:33 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+19:55:33 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+19:55:33 I: CORE_ID = 0x002400350068031c -> BVNC 36.53.104.796
+19:55:33 I: PowerVR BXS-4-64 MC1 alive (BVNC 36.53.104.796)
+19:55:33 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+19:55:33 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+19:55:33 I: GPU carveout phys 0xa0000000 (256 MiB) mapped at 0x91e00000
+19:55:33 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+19:55:33 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+19:55:33 I: runtime cfg: ActivePMLatency 5 ms
+19:55:33 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+19:55:33 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0xa0430000
+19:55:33 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+19:55:33 I: FW boot: firmware_started=0x1 after ~1 ms
+19:55:33 I: GPU bring-up milestone 4 complete (firmware booted)
+19:55:33 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+19:55:34 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+19:55:34 I: D-PHY: 307812500 bit/s per lane, band 5
+19:55:34 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+19:55:34 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+19:55:34 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+19:55:34 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+19:55:34 W: bridge up, video on, IRQ_STAT 0x00, at 268 ms
+19:55:34 W: backlight on at 272 ms
+19:55:34 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+19:55:34 *** Booting Zephyr OS build af17c0c8aa2a ***
+19:55:34 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+19:55:34 Secondary CPU core 1 (MPID:0x1) is up
+19:55:34 Secondary CPU core 2 (MPID:0x2) is up
+19:55:34 Secondary CPU core 3 (MPID:0x3) is up
+19:55:34 deqp: case filter 'dEQP-GLES2.functional.texture.size.*'
+19:55:34 deqp: pvr_native_cube=1 (CONFIG_DEQP_PVR_NATIVE_CUBE=-1: the library's default)
+19:55:34 deqp: pvr_native_array=1 (CONFIG_DEQP_PVR_NATIVE_ARRAY=-1: the library's default)
+19:55:34 deqp: pvr_native_3d=1 (CONFIG_DEQP_PVR_NATIVE_3D=-1: the library's default)
+19:55:34 Writing test log into deqp.qpa
+19:55:34 dEQP Core vulkan-cts-<192.0.2-1>-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+19:55:34   target implementation = 'YakoGL-Zephyr'
+19:55:34 I: freelist grow pool: 16384 pages (64 MiB) at phys 0xa0858000
+19:55:34 I: render: parameter buffer: carveout 256 MiB -> 2048 pages listed, 18432 max, grow 1024, pool 16384 pages
+19:55:34 I: freelist id=1 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00000000 pages_phys=0xa4858000 cur_dev=0xfa00010000 pfn[16384]=0x000a4858 pfn[18431]=0x000a5057
+19:55:34 I: freelist id=2 np=2048 max=18432 backing=2048 fpm=0 ebase=16384 arr.gpu=0xfa00014000 pages_phys=0xa506c000 cur_dev=0xfa00024000 pfn[16384]=0x000a506c pfn[18431]=0x000a586b
+19:55:34 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00028000 pages_phys=0xa5880000 cur_dev=0xfa00028010 pfn[4]=0x000a5880 pfn[31]=0x00000000
+19:55:34 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f0080101 f0090201  usc0: 0580a044 ff000000 00000000 00000000
+19:55:34 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0x5234000 pds_b=0x1000 usc_b=0xb000)
+19:55:34 I: osal(zephyr): ready (regs=0xfd80000)
+19:55:34 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x804ff00000, vdm 0x8005234000, clear_fs off 0xd000)
+19:55:34 
+19:55:34 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8'..
+19:55:34 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+19:55:34 I: render: hrt[0]: 0002c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+19:55:34 I: render: hrt[24]: 00000000 00000000 0530e000 00000080 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[32]: 00000000 00000000 00000000 00000000 0530a000 00000080 05320000 00000080
+19:55:34 I: render: hrt[40]: 05310000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+19:55:34 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+19:55:34   Pass (Pass)
+19:55:34 
+19:55:34 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap'..
+19:55:34 I: render: hc dwords: 00000000 00ff00ff 00000088 00000000 00000088 00000000 00000000 00000200 0000f00f 00000010 00000000 00100000 00100000 00000000 00000000 00000000
+19:55:34 I: render: hrt[0]: 00030000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+19:55:34 I: render: hrt[24]: 00000000 00000000 05325000 00000080 00000000 00000000 00000000 00000000
+19:55:34 I: render: hrt[32]: 00000000 00000000 00000000 00000000 05321000 00000080 05337000 00000080
+19:55:35 I: render: hrt[40]: 05327000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:35 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:35 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+19:55:35 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888'..
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap'..
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444'..
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap'..
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888'..
+19:55:35 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+19:55:35   Pass (Pass)
+19:55:35 
+19:55:35 Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap'..
+19:55:36 deqp: Pass dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+19:55:36   Pass (Pass)
+19:55:36 
+19:55:36 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8'..
+19:55:36 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_l8
+19:55:36   Pass (Pass)
+19:55:36 
+19:55:36 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap'..
+19:55:37 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_l8_mipmap
+19:55:37   Pass (Pass)
+19:55:37 
+19:55:37 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888'..
+19:55:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888
+19:55:38   Pass (Pass)
+19:55:38 
+19:55:38 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap'..
+19:55:38 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgb888_mipmap
+19:55:38   Pass (Pass)
+19:55:38 
+19:55:38 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444'..
+19:55:39 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444
+19:55:39   Pass (Pass)
+19:55:39 
+19:55:39 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap'..
+19:55:40 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba4444_mipmap
+19:55:40   Pass (Pass)
+19:55:40 
+19:55:40 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888'..
+19:55:41 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888
+19:55:41   Pass (Pass)
+19:55:41 
+19:55:41 Test case 'dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap'..
+19:55:41 deqp: Pass dEQP-GLES2.functional.texture.size.2d.2048x2048_rgba8888_mipmap
+19:55:41   Pass (Pass)
+19:55:41 
+19:55:41 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8'..
+19:55:41 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8
+19:55:41   Pass (Pass)
+19:55:41 
+19:55:41 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap'..
+19:55:41 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_l8'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_l8
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgb888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgba4444'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgba4444
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888'..
+19:55:42 deqp: Pass dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+19:55:42   Pass (Pass)
+19:55:42 
+19:55:42 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8'..
+19:55:42 I:   cube-bind: 0x8005342000 unit 0 kick 37 (draw)
+19:55:42 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:42 I:   cube-bind: 0x8005342000 unit 0 kick 38 (draw)
+19:55:42 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:42 I:   cube-bind: 0x8005342000 unit 0 kick 39 (draw)
+19:55:42 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:42 I:   cube-bind: 0x8005342000 unit 0 kick 40 (draw)
+19:55:42 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:42 I:   cube-bind: 0x8005342000 unit 0 kick 41 (draw)
+19:55:42 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:43 I:   cube-bind: 0x8005342000 unit 0 kick 42 (draw)
+19:55:43 I:   cube(draw) @0x8005342000 128x128 x6: fmt 8, cpu 0x97ae5000 - not dumped
+19:55:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8
+19:55:43   Pass (Pass)
+19:55:43 
+19:55:43 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap'..
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 43 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 44 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 45 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 46 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 47 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 I:   cube-bind: 0x8005338000 unit 0 kick 48 (draw)
+19:55:43 I:   cube(draw) @0x8005338000 128x128 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:55:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+19:55:43   Pass (Pass)
+19:55:43 
+19:55:43 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888'..
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 49 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 50 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 51 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 52 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 53 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 54 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+19:55:43   Pass (Pass)
+19:55:43 
+19:55:43 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap'..
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 55 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 56 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 57 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 58 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 59 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 60 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+19:55:43   Pass (Pass)
+19:55:43 
+19:55:43 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444'..
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 61 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 62 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 63 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 64 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 65 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:43 I:   cube-bind: 0x804fb55000 unit 0 kick 66 (draw)
+19:55:43 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+19:55:44   Pass (Pass)
+19:55:44 
+19:55:44 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap'..
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 67 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 68 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 69 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 70 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 71 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 72 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+19:55:44   Pass (Pass)
+19:55:44 
+19:55:44 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888'..
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 73 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 74 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 75 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 76 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 77 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 78 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+19:55:44   Pass (Pass)
+19:55:44 
+19:55:44 Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap'..
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 79 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 80 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 81 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 82 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 83 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 I:   cube-bind: 0x804fb55000 unit 0 kick 84 (draw)
+19:55:44 I:   cube(draw) @0x804fb55000 128x128 x6: fmt 0, cpu 0xa1955000 - not dumped
+19:55:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+19:55:44   Pass (Pass)
+19:55:44 
+19:55:44 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_l8'..
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 85 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 86 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 87 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 88 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 89 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 90 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:44 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_l8
+19:55:44   Pass (Pass)
+19:55:44 
+19:55:44 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgb888'..
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 91 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:44 I:   cube-bind: 0x80052c3000 unit 0 kick 92 (draw)
+19:55:44 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 93 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 94 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 95 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 96 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444'..
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 97 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 98 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 99 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 100 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 101 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 102 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888'..
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 103 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 104 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 105 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 106 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 107 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 108 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 15x15 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8'..
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 109 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 110 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 111 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 112 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 113 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 114 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap'..
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 115 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 116 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 117 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 118 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 119 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 120 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 8, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888'..
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 121 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 122 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 123 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 124 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 125 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 I:   cube-bind: 0x80052c3000 unit 0 kick 126 (draw)
+19:55:45 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:45 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+19:55:45   Pass (Pass)
+19:55:45 
+19:55:45 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap'..
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 127 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 128 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 129 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 130 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 131 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 132 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+19:55:46   Pass (Pass)
+19:55:46 
+19:55:46 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444'..
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 133 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 134 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 135 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 136 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 137 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 138 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+19:55:46   Pass (Pass)
+19:55:46 
+19:55:46 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap'..
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 139 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 140 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 141 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 142 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 143 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 144 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+19:55:46   Pass (Pass)
+19:55:46 
+19:55:46 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888'..
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 145 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 146 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 147 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 148 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 149 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 150 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+19:55:46   Pass (Pass)
+19:55:46 
+19:55:46 Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap'..
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 151 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 152 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 153 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 154 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 155 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 I:   cube-bind: 0x80052c3000 unit 0 kick 156 (draw)
+19:55:46 I:   cube(draw) @0x80052c3000 16x16 x6: fmt 0, cpu 0x97a5d000 - not dumped
+19:55:46 deqp: Pass dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+19:55:46   Pass (Pass)
+19:55:46 
+19:55:46 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8'..
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 157 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 158 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 159 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 160 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 161 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 162 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8
+19:55:47   Pass (Pass)
+19:55:47 
+19:55:47 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap'..
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 163 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 164 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 165 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 166 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 167 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 I:   cube-bind: 0x804fb55000 unit 0 kick 168 (draw)
+19:55:47 I:   cube(draw) @0x804fb55000 256x256 x6: fmt 8, cpu 0xa1955000 - not dumped
+19:55:47 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+19:55:47   Pass (Pass)
+19:55:47 
+19:55:47 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888'..
+19:55:47 I:   cube-bind: 0x804f955000 unit 0 kick 169 (draw)
+19:55:47 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:47 I:   cube-bind: 0x804f955000 unit 0 kick 170 (draw)
+19:55:47 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:48 I:   cube-bind: 0x804f955000 unit 0 kick 171 (draw)
+19:55:48 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:48 I:   cube-bind: 0x804f955000 unit 0 kick 172 (draw)
+19:55:48 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:48 I:   cube-bind: 0x804f955000 unit 0 kick 173 (draw)
+19:55:48 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:48 I:   cube-bind: 0x804f955000 unit 0 kick 174 (draw)
+19:55:48 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:48 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+19:55:48   Pass (Pass)
+19:55:48 
+19:55:48 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap'..
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 175 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 176 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 177 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 178 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 179 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 180 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+19:55:49   Pass (Pass)
+19:55:49 
+19:55:49 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444'..
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 181 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 182 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 183 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 184 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 185 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 186 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+19:55:49   Pass (Pass)
+19:55:49 
+19:55:49 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap'..
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 187 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 188 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 189 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 190 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 191 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 192 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+19:55:49   Pass (Pass)
+19:55:49 
+19:55:49 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888'..
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 193 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 194 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 195 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 196 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 197 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 I:   cube-bind: 0x804f955000 unit 0 kick 198 (draw)
+19:55:49 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:49 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+19:55:49   Pass (Pass)
+19:55:49 
+19:55:49 Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap'..
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 199 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 200 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 201 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 202 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 203 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 I:   cube-bind: 0x804f955000 unit 0 kick 204 (draw)
+19:55:50 I:   cube(draw) @0x804f955000 256x256 x6: fmt 0, cpu 0xa1755000 - not dumped
+19:55:50 deqp: Pass dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+19:55:50   Pass (Pass)
+19:55:50 
+19:55:50 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8'..
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 205 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 206 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 207 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 208 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 209 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 I:   cube-bind: 0x804f955000 unit 0 kick 210 (draw)
+19:55:51 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:51 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8
+19:55:51   Pass (Pass)
+19:55:51 
+19:55:51 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap'..
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 211 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 212 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 213 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 214 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 215 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 I:   cube-bind: 0x804f955000 unit 0 kick 216 (draw)
+19:55:53 I:   cube(draw) @0x804f955000 512x512 x6: fmt 8, cpu 0xa1755000 - not dumped
+19:55:53 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+19:55:53   Pass (Pass)
+19:55:53 
+19:55:53 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888'..
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 217 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 218 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 219 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 220 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 221 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 I:   cube-bind: 0x804f155000 unit 0 kick 222 (draw)
+19:55:54 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:54 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+19:55:54   Pass (Pass)
+19:55:54 
+19:55:54 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap'..
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 223 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 224 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 225 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 226 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 227 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 I:   cube-bind: 0x804f155000 unit 0 kick 228 (draw)
+19:55:55 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:55 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+19:55:55   Pass (Pass)
+19:55:55 
+19:55:55 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444'..
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 229 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 230 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 231 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 232 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 233 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 I:   cube-bind: 0x804f155000 unit 0 kick 234 (draw)
+19:55:56 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:56 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+19:55:56   Pass (Pass)
+19:55:56 
+19:55:56 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap'..
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 235 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 236 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 237 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 238 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 239 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:57 I:   cube-bind: 0x804f155000 unit 0 kick 240 (draw)
+19:55:57 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:58 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+19:55:58   Pass (Pass)
+19:55:58 
+19:55:58 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888'..
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 241 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 242 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 243 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 244 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 245 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 I:   cube-bind: 0x804f155000 unit 0 kick 246 (draw)
+19:55:59 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:55:59 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+19:55:59   Pass (Pass)
+19:55:59 
+19:55:59 Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap'..
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 247 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 248 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 249 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 250 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 251 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 I:   cube-bind: 0x804f155000 unit 0 kick 252 (draw)
+19:56:00 I:   cube(draw) @0x804f155000 512x512 x6: fmt 0, cpu 0xa0f55000 - not dumped
+19:56:00 deqp: Pass dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+19:56:00   Pass (Pass)
+19:56:00 
+19:56:00 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8'..
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 253 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 254 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 255 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 256 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 257 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 258 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8
+19:56:00   Pass (Pass)
+19:56:00 
+19:56:00 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap'..
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 259 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 260 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 261 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 262 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 263 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 264 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 8, cpu 0x97adb000 - not dumped
+19:56:00 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+19:56:00   Pass (Pass)
+19:56:00 
+19:56:00 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888'..
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 265 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 266 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 267 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 268 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 269 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 270 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+19:56:00   Pass (Pass)
+19:56:00 
+19:56:00 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap'..
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 271 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 272 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 273 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 274 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 275 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 I:   cube-bind: 0x8005338000 unit 0 kick 276 (draw)
+19:56:00 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:00 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+19:56:00   Pass (Pass)
+19:56:00 
+19:56:01 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444'..
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 277 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 278 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 279 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 280 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 281 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 282 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+19:56:01   Pass (Pass)
+19:56:01 
+19:56:01 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap'..
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 283 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 284 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 285 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 286 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 287 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 288 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+19:56:01   Pass (Pass)
+19:56:01 
+19:56:01 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888'..
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 289 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 290 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 291 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 292 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 293 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 294 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+19:56:01   Pass (Pass)
+19:56:01 
+19:56:01 Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap'..
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 295 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 296 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 297 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 298 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 299 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 I:   cube-bind: 0x8005338000 unit 0 kick 300 (draw)
+19:56:01 I:   cube(draw) @0x8005338000 64x64 x6: fmt 0, cpu 0x97adb000 - not dumped
+19:56:01 deqp: Pass dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+19:56:01   Pass (Pass)
+19:56:01 
+19:56:01 DONE!
+19:56:01 
+19:56:01 Test run totals:
+19:56:01   Passed:        80/80 (100.0%)
+19:56:01   Failed:        0/80 (0.0%)
+19:56:01   Not supported: 0/80 (0.0%)
+19:56:01   Warnings:      0/80 (0.0%)
+19:56:01   Waived:        0/80 (0.0%)
+19:56:01 deqp: done: 80 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+19:56:01 deqp: summary: 80 cases begun, 80 with a result, 0 without
+19:56:01 I: dss stats before hold t=28010 ms: vsyncs 1633 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+19:56:21 I: dss stats after hold t=48021 ms: vsyncs 2810 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+19:56:21 I: sample done (0): resetting the SoC
+19:56:21 �
+19:56:21 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:56:21 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:56:22 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+19:56:22 SPL initial stack usage: 17088 bytes
+19:56:22 Trying to boot from MMC1
+19:56:22 Authentication passed
+19:56:22 Authentication passed
+19:56:22 Authentication passed
+19:56:22 Loading Environment from nowhere... OK
+19:56:22 init_env from device 9 not supported!
+19:56:22 Authentication passed
+19:56:22 Authentication passed
+19:56:22 Starting ATF on ARM64 core...
+19:56:22 
+19:56:22 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+19:56:22 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+19:56:22 
+19:56:22 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:56:22 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+19:56:22 SPL initial stack usage: 1920 bytes
+19:56:22 HW CFG: 0x00
+19:56:22 Trying to boot from MMC1
+19:56:22 Authentication passed
+19:56:22 Authentication passed
+19:56:24 
+19:56:24 
+19:56:24 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+19:56:24 
+19:56:24 SoC:   AM62PX SR1.0 HS-FS
+19:56:24 DRAM:  2 GiB
+19:56:24 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+19:56:24 Core:  161 devices, 34 uclasses, devicetree: separate
+19:56:24 MMC:   <userhost>: 0, <userhost>: 1
+19:56:24 Loading Environment from MMC... OK
+19:56:24 In:    serial@2800000
+19:56:24 Out:   serial@2800000
+19:56:24 Err:   serial@2800000
+19:56:24 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+19:56:24 Serial#: <serial>
+19:56:24 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+19:56:24 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+19:56:24 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+19:56:24 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+19:56:24 
+19:56:24 Hit any key to stop autoboot:  0 
+19:56:24 6188160 bytes read in 55 ms (107.3 MiB/s)
+19:56:24 288 bytes read in 20 ms (13.7 KiB/s)
+19:56:24 Failed to load '/safeui/zephyr_a53.bin'
+19:56:24 SafeUI images not found, booting Linux
+19:56:24 7[r[999;999H[6n8MMC: no card present
+19:56:24 No EFI system partition
+19:56:24 No EFI system partition
+19:56:24 Failed to persist EFI variables
+19:56:24 No EFI system partition
+19:56:24 Failed to persist EFI variables
+19:56:24 No EFI system partition
+19:56:24 Failed to persist EFI variables
+19:56:24 ** Booting bootflow '<NULL>' with efi_mgr
+19:56:24 Loading Boot0000 'mmc 0' failed
+19:56:24 EFI boot manager: Cannot load any image
+19:56:24 Boot failed (err=-14)
+19:56:24 MMC: no card present
+19:56:24 MMC: no card present
+19:56:24 MMC: no card present
+19:56:24 MMC: no card present
+19:56:24 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+19:56:24 6956 bytes read in 21 ms (323.2 KiB/s)
+19:56:24 75135 bytes read in 21 ms (3.4 MiB/s)
+19:56:24 65 bytes read in 21 ms (2.9 KiB/s)
+19:56:24 Working FDT set to 90200000
+19:56:24 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+19:56:24 4693 bytes read in 21 ms (217.8 KiB/s)
+19:56:25 11272338 bytes read in 83 ms (129.5 MiB/s)
+19:56:25 13381763 bytes read in 95 ms (134.3 MiB/s)
+19:56:25    Uncompressing Kernel Image to 0
+19:56:25 ## Flattened Device Tree blob at 90200000
+19:56:25    Booting using the fdt blob at 0x90200000
+19:56:25 Working FDT set to 90200000
+19:56:25    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+19:56:25    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+19:56:25 Working FDT set to fc19d000
+19:56:25 
+19:56:25 Starting kernel ...
+19:56:25 
+19:56:26 [    1.059185] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+19:56:26 [    1.084395] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+19:56:26 [    1.084728] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+19:56:27 [    1.664714] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:56:27 [    1.725896] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:56:27 [    1.735627] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+19:56:27 [    1.744755] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+19:56:27 [    1.757705] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+19:56:27 Starting systemd-udevd version 255.21^
+19:56:28 sysroot.readonly configuration value: 0 (fs writable: 1)
+19:56:28 Using legacy ostree bind mount for /
+19:56:34 [    8.308360] omap-mailbox 29000000.mailbox: no available mbox devices found
+19:56:34 [    8.334349] omap-mailbox 29020000.mailbox: no available mbox devices found
+19:56:34 [    8.367887] omap-mailbox 29030000.mailbox: no available mbox devices found
+19:56:34 [    8.528509] vdec 30210000.video-codec: OPP table not found in device tree
+19:56:34 [    8.743639] remoteproc remoteproc0: request_firmware failed: -2
+19:56:34 [    8.806095] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+19:56:34 [    8.828699] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+19:56:34 [    8.854571] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+19:56:58 
+19:56:58 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+19:56:58 
+19:57:02 <board-host> login: 

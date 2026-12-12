@@ -19,7 +19,7 @@ No document holds a copy of a slice's numbers (#25294).
   was not kept carry `YYYY-MM` alone;
 - `board`: `am62p`, `imx8mp`, `x2`, `pi4`, `reterminal` (`tools/board.sh`'s
   names; `cm4` is its alias, never a slice board), or
-  `t6`, `imx95`, `mp2`, `pi5` for the boards the slice was run on by ssh or
+  `t6`, `imx95`, `mp2`, `pi5`, `ok3572` (the Forlinx OK3572-C, RK3572) for the boards the slice was run on by ssh or
   by hand; `host` for the host harness;
 - `set`: what ran, the tree file's stem (`gles3` for
   `tools/cts/am62p-gles3-tree.txt`), `gles2`, `es2`, `gltest`, `glmark2`,
@@ -62,7 +62,7 @@ line:
 - `board` (required): `am62p`, `imx8mp`, `x2` (the Armadillo-X2, an i.MX 8M
   Plus board), `pi4`, `reterminal` (the reTerminal, a Compute Module 4 running
   the Pi 4's V3D 4.2 work; its slices are measured on the reTerminal, not the
-  Pi 4), `pi5`, `t6`, `imx95`, `mp2`, or `host` (the host
+  Pi 4), `pi5`, `t6`, `imx95`, `mp2`, `ok3572` (the Forlinx OK3572-C, RK3572), or `host` (the host
   harness, not a board).
 - `set` (required): what ran, one word: `gles2`, `gles3`, `es2` (the dEQP-GLES2
   regression rows of a GLES3 session), `gltest`, `glmark2`, `sweep`

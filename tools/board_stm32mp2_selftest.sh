@@ -54,7 +54,9 @@
 #    mp2_identify PASS run is done (rc 0), a FAIL line failed (rc 4), no end
 #    line no_end_line with the boot_verdict naming how far it got, PSCI
 #    returning psci_returned, a board that did not come back not_back (rc 5),
-#    a blind run returned, a one-shot left over rc 6.
+#    a blind run returned, a one-shot left over rc 6. The layer's reset
+#    after a fatal error ("mp2: fatal error: PSCI SYSTEM_RESET ...") is
+#    fatal_error (rc 4), never done, through tally and judge alike.
 # 5. Redaction of a run directory: host names, addresses and the console's
 #    path or bridge become placeholders in the copies.
 # 6. A fake board: ssh is a script that logs every command and runs it in a
@@ -90,7 +92,13 @@
 #    after the reboot, are REFUSED (rc 7, NEEDS A PERSON) with no write after
 #    the reboot. The fake board's "test -b" is isblk. A card whose
 #    environment has a preboot of its own: install stops with rc 7 before
-#    any write or backup.
+#    any write or backup. The console file (BOARD_UART=file:<path>,
+#    BOARD_CONSOLE_LOG): a file that grows during the run (its last lines
+#    after the board is back) gives a row with the record's verdict, only
+#    the bytes appended after the capture started in console.raw and
+#    console.txt, console_capture=file, the path nowhere; the same without
+#    the end line is no_end_line after RUN_BOUND s; a fatal-error reset in
+#    it is fatal_error. Its dry run follows the file and opens no bridge.
 # 7. The expected-watchdog run (run --expect-watchdog, the hang option of
 #    mp2_hello): the dry run waits WDOG_BOUND, replays of consoles with the
 #    hang line give watchdog_reset only when the banner and the hang line
@@ -347,6 +355,11 @@ rc=$?
 check "run (device): rc 0, stty on <BOARD_UART>, the line reader, no bridge command, no device path printed" \
     eval '[ "$rc" = 0 ] && grep -q "stty -F <BOARD_UART> 115200" <<<"$out" && grep -q "read <BOARD_UART> line by line" <<<"$out" &&
           ! grep -q "am62p_netboot_uart.py" <<<"$out" && ! grep -q "ttyFAKE0" <<<"$out"'
+out=$(BOARD_HOST=$FAKE_HOST BOARD_CONSOLE_LOG=$S/dry-console.example.lab dry run "$S/img/mp2.bin" "$S/logs" 2>&1)
+rc=$?
+check "run (console file, BOARD_CONSOLE_LOG): rc 0, the file checked and followed as <BOARD_UART>, no bridge probe, no path in the output, no file made in --dry-run" \
+    eval '[ "$rc" = 0 ] && grep -q "^DRY host\$ test the console file <BOARD_UART>" <<<"$out" && grep -q "^DRY host\$ follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|stty" <<<"$out" && ! grep -q "dry-console" <<<"$out" && ! leaks "$out" && [ ! -e "$S/dry-console.example.lab" ] && untouched'
 out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 dry run "$S/img/mp2.bin" "$S/logs" 2>&1)
 rc=$?
 check "run (blind, MP2_NO_CONSOLE=1): rc 0, no probe, no capture" \
@@ -894,6 +907,38 @@ out=$("$B" tally "$d" 2>&1)
 rc=$?
 check "a run that hits the lifetime: rc 8, verdict=lifetime, elapsed seconds" \
     eval '[ "$rc" = 8 ] && grep -q " rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=70s lifetime_after=100s$" <<<"$out"'
+# the layer's reset after a fatal error matches the end line's pattern but
+# is a crash (display-bringup finding 5): never done, run, tally and judge alike
+FATAL_END='12:00:03 mp2: fatal error 4
+12:00:03 mp2: fatal error: PSCI SYSTEM_RESET at 394 ms'
+d="$S/runs/20261108-1220-fatal-0123abcd"
+mkrun "$d" name=fatal blind=0 back=1 t_reboot=1000 t_back=1045
+printf '%s\n%s\n%s\n' "$UBOOT" "$LAYER" "$FATAL_END" > "$d/console.txt"
+out=$("$B" tally "$d" 2>&1)
+rc=$?
+check "a fatal-error reset (no result line): rc 4, fatal_error, boot_verdict=fatal, never done" \
+    eval '[ "$rc" = 4 ] && [ "$out" = "board-stm32mp2.sh stm32mp257f-dk fatal rc=4 verdict=fatal_error boot=uboot-sd row boot_verdict=fatal result=none back_after=45s" ]'
+d="$S/runs/20261108-1221-fatal-0123abcd"
+mkrun "$d" name=fatal blind=0 back=1 t_reboot=1000 t_back=1045
+printf '%s\n%s\n12:00:02 mp2_identify: PASS: ok\n%s\n' "$UBOOT" "$LAYER" "$FATAL_END" > "$d/console.txt"
+out=$("$B" tally "$d" 2>&1)
+rc=$?
+check "a fatal-error reset after a PASS line: rc 4, fatal_error (the crash is not a clean end)" \
+    eval '[ "$rc" = 4 ] && grep -q " rc=4 verdict=fatal_error boot=uboot-sd row boot_verdict=fatal result=pass:mp2_identify back_after=45s$" <<<"$out"'
+d="$S/runs/20261108-1222-fatal-0123abcd"
+mkrun "$d" name=fatal blind=1 back=1 t_reboot=1000 t_back=1045
+printf '%s\n%s\n%s\n' "$UBOOT" "$LAYER" "$FATAL_END" > "$S/ext-fatal.txt"
+out=$("$B" judge "$d" "$S/ext-fatal.txt" 2>&1)
+rc=$?
+check "judge: a blind run whose external console ends in the fatal-error reset: rc 4, fatal_error, console=external" \
+    eval '[ "$rc" = 4 ] && grep -q " rc=4 verdict=fatal_error boot=uboot-sd row boot_verdict=fatal result=none back_after=45s console=external$" <<<"$out"'
+d="$S/runs/20261108-1223-fatal-0123abcd"
+mkrun "$d" name=fatal blind=0 back=1 t_reboot=1000 t_back=1045
+printf '%s\n%s\n%s\n' "$UBOOT" "$LAYER" "$FATAL_END" > "$d/console.txt"
+out=$(BOARD_END_RE='PSCI SYSTEM_RESET at' "$B" tally "$d" 2>&1)
+rc=$?
+check "a fatal-error reset with a wider BOARD_END_RE: still rc 4, fatal_error" \
+    eval '[ "$rc" = 4 ] && grep -q " verdict=fatal_error .* boot_verdict=fatal " <<<"$out"'
 # G3: the image's yk-record lines (tools/testdata/mp2-env-yk-record/README.md)
 ykr() { # ykr FIXTURE: tally of a run that came back with that console
     local dd="$S/runs/20261110-1200-ykr$1-0123abcd"
@@ -1304,6 +1349,67 @@ rc=$?
 check "live run with MP2_HOLD_S=3 on a gc_triangle console: the hold line shows and the verdict has result=pass:gc_triangle" \
     eval '[ "$rc" = 0 ] && [ "$(grep -c "^hold: result seen" <<<"$out")" = 1 ] && grep -qE " verdict=done boot=uboot-sd row boot_verdict=complete result=pass:gc_triangle back_after=[0-9]+s$" <<<"$out"'
 cp "$F/console.pass" "$F/console.txt"
+
+# the console file (a leased console, P10 H2): the file the session agent
+# fills grows during the run; the bytes it had before the capture are not
+# this run's (here an older run's FAIL and end lines). feed FILE LINES...:
+# in the background, once the fake board has been told to reboot, append the
+# lines (no stamps) one by one, the last ones after the board is back (the
+# caller lags behind the board)
+CFILE=$S/dkcon-feed.example.lab
+feed() {
+    local f=$1
+    shift
+    (
+        wait_for "$F/ssh.log" "systemctl reboot" 30 || exit 0
+        for l in "$@"; do printf '%s\r\n' "$l" >> "$f"; sleep 0.7; done
+    ) &
+    FEED=$!
+}
+plain_lines() { sed -E 's/^[0-9:]{8} //' "$1"; }
+live_file() { PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART="file:$CFILE" LOCK=$S/board.lock LOCK_WAIT=0 MP2_BACKUP_DIR=$S/backup RUN_BOUND=${RUN_BOUND:-1} RETURN_BOUND=${RETURN_BOUND:-1} "$B" "$@"; }
+OLD_RUN='12:00:00 mp2_identify: FAIL: an older run
+12:00:01 mp2: mp2_identify done: PSCI SYSTEM_RESET at 999 ms'
+mapfile -t YKR_LINES < <(sed 's/^[0-9:]\{8\} //' "$YKR/pass.console.txt")
+printf '%s\n' "$OLD_RUN" | sed 's/^[0-9:]\{8\} //' > "$CFILE"
+cp "$CFILE" "$S/cfile.before"
+: > "$F/ssh.log"
+feed "$CFILE" "${YKR_LINES[@]}"
+out=$(RUN_BOUND=25 live_file run "$S/img/mp2.bin" "$S/live-logs" cfile 2>&1)
+rc=$?
+wait "$FEED" 2>/dev/null
+rd=$(ls -d "$S"/live-logs/*-cfile-* 2>/dev/null | head -1)
+check "live run with a console file that grows during the run (BOARD_UART=file:): rc 0, verdict=done, row, complete, result=record:CASE" \
+    eval '[ "$rc" = 0 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk cfile rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:CASE back_after=[0-9]+s resets=absent record=594b0101,00010101,00000001,00000000$" <<<"$out"'
+check "live run with a console file: console.raw holds exactly the bytes appended after the capture started, console.txt their lines stamped, the older run's lines in neither" \
+    eval '[ -n "$rd" ] && cmp -s "$rd/console.raw" <(tail -c +$(($(stat -c %s "$S/cfile.before") + 1)) "$CFILE") && [ "$(plain_lines "$rd/console.txt")" = "$(printf "%s\n" "${YKR_LINES[@]}")" ] &&
+          grep -qE "^[0-9]{2}:[0-9]{2}:[0-9]{2} gl_test: all: 0 of 1 cases failed" "$rd/console.txt" && ! grep -q "an older run" "$rd/console.raw" "$rd/console.txt"'
+check "live run with a console file: meta.txt has console_capture=file and console_file_start with the offset, no row_eligible=no, the path nowhere in the record or the output (<BOARD_UART>), the file not truncated" \
+    eval 'grep -qx "console_capture=file" "$rd/meta.txt" && grep -qE "^console_file_start=.* offset $(stat -c %s "$S/cfile.before")$" "$rd/meta.txt" && ! grep -q "^row_eligible=" "$rd/meta.txt" &&
+          ! grep -q "^console_via=" "$rd/meta.txt" && ! grep -rq "dkcon-feed" "$rd" && ! grep -q "dkcon-feed" <<<"$out" && ! leaks_live "$out" && cmp -s "$S/cfile.before" <(head -c $(stat -c %s "$S/cfile.before") "$CFILE")'
+# the same file and BOARD_CONSOLE_LOG (BOARD_UART names a device: the file wins), without the end line
+: > "$F/ssh.log"
+NOEND=("${YKR_LINES[@]:0:${#YKR_LINES[@]}-1}")
+feed "$CFILE" "${NOEND[@]}"
+t0=$(date +%s)
+out=$(RUN_BOUND=12 BOARD_CONSOLE_LOG=$CFILE live run "$S/img/mp2.bin" "$S/live-logs" cfnoend 2>&1)
+rc=$?
+t1=$(date +%s)
+wait "$FEED" 2>/dev/null
+rd=$(ls -d "$S"/live-logs/*-cfnoend-* 2>/dev/null | head -1)
+check "live run, console file without the end line (BOARD_CONSOLE_LOG): rc 4, verdict=no_end_line, row, image_started; the end line in the file from before the run does not count" \
+    eval '[ "$rc" = 4 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk cfnoend rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=record:CASE back_after=[0-9]+s resets=absent record=594b0101,00010101,00000001,00000000$" <<<"$out"'
+check "live run, console file without the end line: the file was followed for RUN_BOUND s from the reboot (12 s), console_via names BOARD_CONSOLE_LOG, the device BOARD_UART unopened" \
+    eval '[ $((t1 - t0)) -ge 12 ] && grep -qx "console_capture=file" "$rd/meta.txt" && grep -q "^console_via=the farm.s console connection (BOARD_CONSOLE_LOG" "$rd/meta.txt" &&
+          grep -q "gl_test: all: 0 of 1" "$rd/console.txt" && ! grep -rq "dkcon-feed" "$rd" && ! leaks_live "$out"'
+# the fatal-error reset through the console file
+: > "$F/ssh.log"
+feed "$CFILE" "MP2:B console up (USART2, polled)" "mp2: fatal error 4" "mp2: fatal error: PSCI SYSTEM_RESET at 394 ms"
+out=$(RUN_BOUND=25 live_file run "$S/img/mp2.bin" "$S/live-logs" cffatal 2>&1)
+rc=$?
+wait "$FEED" 2>/dev/null
+check "live run, console file ending in the fatal-error reset: rc 4, verdict=fatal_error, row, boot_verdict=fatal" \
+    eval '[ "$rc" = 4 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk cffatal rc=4 verdict=fatal_error boot=uboot-sd row boot_verdict=fatal result=none back_after=[0-9]+s$" <<<"$out"'
 
 # G10: the reboot command did not reboot: the old boot goes on answering
 echo noreboot > "$F/state/mode"

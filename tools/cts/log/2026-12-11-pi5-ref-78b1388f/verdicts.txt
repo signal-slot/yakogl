@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# verdicts.sh output for console.txt (tools/probes/rpi_5/rpi5_gl_scanout/verdicts.sh console.txt, exit 0)
+verdicts: build: ok
+verdicts: gpu: ok (mailbox ok, power_on ok, identity ok, mmu_init ok, G2 ok)
+verdicts: sizes: 1920x1080: tile 64x64, 30x17 tiles, supertile 2x2 (15x9), last tile row 56 of 64 rows (edge rows 1080..1087), tile alloc 106496 (draws 1, array 262144), tile state 130560 (array 262144)
+verdicts: plane: fmt=XBGR8888
+verdicts: frame 1: buf A job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 2: buf B job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 3: buf A job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 4: buf B job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 5: buf A job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 6: buf B job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 7: buf A job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: frame 8: buf B job done, readback 2073600 px 0 wrong, guard 0 bytes changed, edge rows 1080..1087 0 of 61440 (record), orientation ok
+verdicts: end: rpi5_gl_scanout: PASS (8 frames rendered and read back, 8 swaps alternating A/B, list at word 929, each written in the vblank and picked up within one frame step, DL.LACT picked up each and came back, FRCNT advanced, firmware list restored byte-equal except hw words off 4)
+display: 8 of 8 expected verdict lines in the translated log (8 swap line(s))
+  [1] u3 snapshot: list-ptr=0x000002a0 heade=672 words=257 hash=0x7fdcbefd hwskip=4:skip
+  [2] u3 walk: heade=672 end=928 words=257 entries=8 invalid=7 mem=4096 len=20 place=929
+  [3] u3 dlist: placed word 929 len 20 (slot A 929, slot B 939)
+  [4] u3 plane: addr=0x000022d000 fmt=XRGB8888 pitch=7680 w=1920 h=1080 addr_b=0x0000a43000 content=v3d71-frames
+  [5] u3 swap 1: buf A list-ptr=0x000003a1 frcnt 24 -> 25 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+  [5] u3 swap 2: buf B list-ptr=0x000003ab frcnt 41 -> 42 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+  [5] u3 swap 3: buf A list-ptr=0x000003a1 frcnt 48 -> 49 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+  [5] u3 swap 4: buf B list-ptr=0x000003ab frcnt 55 -> 56 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+  [5] u3 swap 5: buf A list-ptr=0x000003a1 frcnt 62 -> 63 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+  [5] u3 swap 6: buf B list-ptr=0x000003ab frcnt 5 -> 6 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+  [5] u3 swap 7: buf A list-ptr=0x000003a1 frcnt 12 -> 13 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+  [5] u3 swap 8: buf B list-ptr=0x000003ab frcnt 19 -> 20 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+  [l] dlswap lact-pickup ok polls=0 frcnt=24..25 want=929 lact=929
+  [l] dlswap lact-pickup ok polls=0 frcnt=41..42 want=939 lact=939
+  [l] dlswap lact-pickup ok polls=0 frcnt=48..49 want=929 lact=929
+  [l] dlswap lact-pickup ok polls=0 frcnt=55..56 want=939 lact=939
+  [l] dlswap lact-pickup ok polls=0 frcnt=62..63 want=929 lact=929
+  [l] dlswap lact-pickup ok polls=0 frcnt=5..6 want=939 lact=939
+  [l] dlswap lact-pickup ok polls=0 frcnt=12..13 want=929 lact=929
+  [l] dlswap lact-pickup ok polls=0 frcnt=19..20 want=939 lact=939
+  [l] dlswap restore-lact ok polls=0 frcnt=27..28 want=672 lact=672
+  [l] dlswap restore-lact ok polls=0 frcnt=24..25 want=672 lact=672
+  [v] dlswap vblank ok mode=vblank reads=201869 frame_reads=0 frcnt=24 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126443 step=126441 frcnt=24..25 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=76972 frame_reads=0 frcnt=41 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126438 step=126436 frcnt=41..42 yline=0..0 dt_us=16666.611 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=49419 frame_reads=0 frcnt=48 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126436 step=126434 frcnt=48..49 yline=0..0 dt_us=16666.648 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=49441 frame_reads=0 frcnt=55 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126439 step=126438 frcnt=55..56 yline=0..0 dt_us=16666.463 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=48217 frame_reads=0 frcnt=62 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126449 step=126448 frcnt=62..63 yline=0..0 dt_us=16666.408 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=49271 frame_reads=0 frcnt=5 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126438 step=126437 frcnt=5..6 yline=0..0 dt_us=16666.445 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=63592 frame_reads=0 frcnt=12 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126440 step=126438 frcnt=12..13 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+  [v] dlswap vblank ok mode=vblank reads=49912 frame_reads=0 frcnt=19 yline=0 since_us=0.037 invblank=yes
+  [v] dlswap lact-timing tight=ok reads=126400 step=126398 frcnt=19..20 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+  [v] u3 vblank 1: landed=yes why=landed frcnt 24 -> 25 steps=1 invblank=yes tight=ok pickup_reads=126443 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 2: landed=yes why=landed frcnt 41 -> 42 steps=1 invblank=yes tight=ok pickup_reads=126438 pickup_us=16666.611 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 3: landed=yes why=landed frcnt 48 -> 49 steps=1 invblank=yes tight=ok pickup_reads=126436 pickup_us=16666.648 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 4: landed=yes why=landed frcnt 55 -> 56 steps=1 invblank=yes tight=ok pickup_reads=126439 pickup_us=16666.463 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 5: landed=yes why=landed frcnt 62 -> 63 steps=1 invblank=yes tight=ok pickup_reads=126449 pickup_us=16666.408 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 6: landed=yes why=landed frcnt 5 -> 6 steps=1 invblank=yes tight=ok pickup_reads=126438 pickup_us=16666.445 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 7: landed=yes why=landed frcnt 12 -> 13 steps=1 invblank=yes tight=ok pickup_reads=126440 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [v] u3 vblank 8: landed=yes why=landed frcnt 19 -> 20 steps=1 invblank=yes tight=ok pickup_reads=126400 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+  [6] u3 named: yes LPTRS 0x000003a1 after swap 1, our list at word 929, first read 0x000003a1 poll 0, DL.LACT pickup ok (want 929 lact 929)
+  [7] u3 restore: PASS byte-equal except hw words off 4 (1 differed: 1 skip, 0 expect) list-ptr=0x000002a0 heade=672 words=257 hash=0x7fdcbefd hwskip=4:skip
+  [8] rpi5_scanout32: PASS (8 frames rendered and read back, 8 swaps alternating A/B, list at word 929, each written in the vblank and picked up within one frame step, DL.LACT picked up each and came back, FRCNT advanced, firmware list restored byte-equal except hw words off 4)
+  [9] rpi5_scanout32: feeding stopped, reset expected (the PM watchdog resets the SoC, and tryboot returns the board to Linux)
+  missing: none
+q4: yes (channel 0's list pointer swapped 8 times under the running scanout, named after the first swap, DL.LACT picked up every swap, FRCNT advanced through every swap, every swap written in the vblank and picked up within one frame step)
+display: PASS (8 swaps alternating, our list named at word 929 after the firmware list's END at word 928 (heade 672), DL.LACT picked up each swap and came back, each swap landed in vblank within one frame step, FRCNT advanced, firmware list restored byte-equal except hw words off 4 (hwskip=4:skip))
+verdicts: PASS (8 frames rendered at 1920x1080 into buffers A/B, each read back with 0 wrong px and its guard rows unchanged, orientation ok, plane fmt=XBGR8888, 8 swaps each showing its frame; display: PASS (8 swaps alternating, our list named at word 929 after the firmware list's END at word 928 (heade 672), DL.LACT picked up each swap and came back, each swap landed in vblank within one frame step, FRCNT advanced, firmware list restored byte-equal except hw words off 4 (hwskip=4:skip)))

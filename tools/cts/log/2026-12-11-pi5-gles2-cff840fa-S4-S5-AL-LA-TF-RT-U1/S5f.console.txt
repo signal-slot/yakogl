@@ -1,0 +1,644 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image S5f at cff840fa (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build cff840fa5
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.all_features.fragment.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8038 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f4000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.0'..
+  cube-bind: 0x3ab000 unit 1 kick 1 (draw)
+  cube(draw) @0x3ab000 16x16 x6: fmt 0, cpu 0x1d4aa000 - not dumped
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.0
+v3d_deqp: case #0 F 133ms k0/19 c2985/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.0
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.1'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.1
+v3d_deqp: case #1 F 39ms k0/19 c2985/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.10'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.10
+v3d_deqp: case #2 F 43ms k0/19 c2985/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.10
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.11'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.11
+v3d_deqp: case #3 F 52ms k0/19 c2985/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.11
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.12
+v3d_deqp: case #4 P 38ms k0/19 c2985/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.13'..
+  cube-bind: 0x3a5000 unit 0 kick 2 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.13
+v3d_deqp: case #5 F 54ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.13
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.14'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.14
+v3d_deqp: case #6 F 46ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.14
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.15'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.15
+v3d_deqp: case #7 F 40ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.15
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.16'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.16
+v3d_deqp: case #8 F 45ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.16
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.17'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.17
+v3d_deqp: case #9 F 36ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.17
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.18'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.18
+v3d_deqp: case #10 F 34ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.18
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.19
+v3d_deqp: case #11 P 31ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.2'..
+  cube-bind: 0x3a8000 unit 0 kick 3 (draw)
+  cube(draw) @0x3a8000 16x16 x6: fmt 0, cpu 0x1d4a7000 - not dumped
+  cube-bind: 0x3a8000 unit 1 kick 3 (draw)
+  cube(draw) @0x3a8000 16x16 x6: fmt 0, cpu 0x1d4a7000 - not dumped
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.2
+v3d_deqp: case #12 F 48ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.2
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.20'..
+  cube-bind: 0x3a8000 unit 1 kick 3 (draw)
+  cube(draw) @0x3a8000 16x16 x6: fmt 0, cpu 0x1d4a7000 - not dumped
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.20
+v3d_deqp: case #13 F 50ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.20
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.21'..
+  cube-bind: 0x3a8000 unit 0 kick 3 (draw)
+  cube(draw) @0x3a8000 16x16 x6: fmt 0, cpu 0x1d4a7000 - not dumped
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.21
+v3d_deqp: case #14 F 50ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.21
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.22
+v3d_deqp: case #15 P 57ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.23
+v3d_deqp: case #16 P 32ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.24'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.24
+v3d_deqp: case #17 F 29ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.24
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.25
+v3d_deqp: case #18 P 32ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.26'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.26
+v3d_deqp: case #19 P 28ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.27
+v3d_deqp: case #20 P 26ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.28'..
+  cube-bind: 0x3a8000 unit 0 kick 8 (draw)
+  cube(draw) @0x3a8000 16x16 x6: fmt 0, cpu 0x1d4a7000 - not dumped
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.28
+v3d_deqp: case #21 F 38ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.28
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.29
+v3d_deqp: case #22 P 47ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.3
+v3d_deqp: case #23 P 24ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.30
+v3d_deqp: case #24 P 41ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.31'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.31
+v3d_deqp: case #25 F 27ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.31
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.32'..
+  cube-bind: 0x3a6000 unit 0 kick 11 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.32
+v3d_deqp: case #26 F 52ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.32
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.33
+v3d_deqp: case #27 P 36ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.34'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.34
+v3d_deqp: case #28 F 30ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.34
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.35
+v3d_deqp: case #29 P 31ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.36
+v3d_deqp: case #30 P 26ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.37
+v3d_deqp: case #31 P 38ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.38
+v3d_deqp: case #32 P 48ms k0/27 c2986/3031 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.39'..
+  cube-bind: 0x3a6000 unit 1 kick 16 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.39
+v3d_deqp: case #33 F 46ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.39
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.4'..
+  cube-bind: 0x3a6000 unit 1 kick 16 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.4
+v3d_deqp: case #34 F 46ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.4
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.40
+v3d_deqp: case #35 P 47ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.41
+v3d_deqp: case #36 P 27ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.42'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.42
+v3d_deqp: case #37 F 24ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.42
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.43'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.43
+v3d_deqp: case #38 F 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.43
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.44'..
+  cube-bind: 0x3a6000 unit 0 kick 18 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.44
+v3d_deqp: case #39 F 46ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.44
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.45'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.45
+v3d_deqp: case #40 F 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.45
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.46
+v3d_deqp: case #41 P 52ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.47
+v3d_deqp: case #42 P 38ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.48'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.48
+v3d_deqp: case #43 F 26ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.48
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.49
+v3d_deqp: case #44 P 43ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.5'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.5
+v3d_deqp: case #45 F 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.5
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.50
+v3d_deqp: case #46 P 42ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.51
+v3d_deqp: case #47 P 25ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.52'..
+  cube-bind: 0x3a6000 unit 0 kick 23 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.52
+v3d_deqp: case #48 F 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.52
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.53'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.53
+v3d_deqp: case #49 F 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.53
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.54'..
+  cube-bind: 0x3a6000 unit 2 kick 23 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.54
+v3d_deqp: case #50 F 43ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.54
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.55
+v3d_deqp: case #51 P 38ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.56'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.56
+v3d_deqp: case #52 F 27ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.56
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.57
+v3d_deqp: case #53 P 33ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.58
+v3d_deqp: case #54 P 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.59'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.59
+v3d_deqp: case #55 F 24ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.59
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.6'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.6
+v3d_deqp: case #56 F 38ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.6
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.60'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.60
+v3d_deqp: case #57 F 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.60
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.61'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.61
+v3d_deqp: case #58 P 47ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.62
+v3d_deqp: case #59 P 37ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.63'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.63
+v3d_deqp: case #60 P 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.64'..
+  cube-bind: 0x3a6000 unit 0 kick 29 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.64
+v3d_deqp: case #61 F 41ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.64
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.65
+v3d_deqp: case #62 P 35ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.66
+v3d_deqp: case #63 P 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.67
+v3d_deqp: case #64 P 25ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.68
+v3d_deqp: case #65 P 24ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.69
+v3d_deqp: case #66 P 36ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.7'..
+  cube-bind: 0x3a6000 unit 0 kick 34 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.7
+v3d_deqp: case #67 F 42ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.7
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.70
+v3d_deqp: case #68 P 45ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.71'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.71
+v3d_deqp: case #69 F 33ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.71
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.72'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.72
+v3d_deqp: case #70 F 34ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.72
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.73'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.73
+v3d_deqp: case #71 F 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.73
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.74'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.74
+v3d_deqp: case #72 F 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.74
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.75
+v3d_deqp: case #73 P 31ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.76'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.76
+v3d_deqp: case #74 F 26ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.76
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.77
+v3d_deqp: case #75 P 40ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.78
+v3d_deqp: case #76 P 46ms k0/27 c2986/3032 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.79'..
+  cube-bind: 0x3a6000 unit 1 kick 38 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+  cube-bind: 0x3a6000 unit 2 kick 38 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.79
+v3d_deqp: case #77 F 60ms k0/27 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.79
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.8
+v3d_deqp: case #78 P 37ms k0/27 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.80
+v3d_deqp: case #79 P 37ms k0/27 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.81
+v3d_deqp: case #80 P 30ms k0/27 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.82'..
+  cube-bind: 0x3a6000 unit 0 kick 41 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.82
+v3d_deqp: case #81 F 49ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.82
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.83
+v3d_deqp: case #82 P 32ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.84'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.84
+v3d_deqp: case #83 F 25ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.84
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.85
+v3d_deqp: case #84 P 48ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.86'..
+  cube-bind: 0x3a6000 unit 0 kick 43 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.86
+v3d_deqp: case #85 F 46ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.86
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.87
+v3d_deqp: case #86 P 43ms k0/29 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.88'..
+  cube-bind: 0x3a6000 unit 1 kick 44 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.88
+v3d_deqp: case #87 F 50ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.88
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.89
+v3d_deqp: case #88 P 41ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.9
+v3d_deqp: case #89 P 38ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.90
+v3d_deqp: case #90 P 27ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.91
+v3d_deqp: case #91 P 25ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.92'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.92
+v3d_deqp: case #92 F 24ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.92
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.93
+v3d_deqp: case #93 P 49ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.94'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.94
+v3d_deqp: case #94 F 31ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.94
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.95'..
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.95
+v3d_deqp: case #95 F 34ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.95
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.96'..
+  cube-bind: 0x3a6000 unit 0 kick 49 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.96
+v3d_deqp: case #96 F 43ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.96
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.97
+v3d_deqp: case #97 P 36ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.all_features.fragment.98
+v3d_deqp: case #98 P 33ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.all_features.fragment.99'..
+  cube-bind: 0x3a6000 unit 0 kick 51 (draw)
+  cube(draw) @0x3a6000 16x16 x6: fmt 0, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.shaders.random.all_features.fragment.99
+v3d_deqp: case #99 F 36ms k0/30 c2986/3033 r0 dEQP-GLES2.functional.shaders.random.all_features.fragment.99
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611)
+
+DONE!
+
+Test run totals:
+  Passed:        50/100 (50.0%)
+  Failed:        50/100 (50.0%)
+  Not supported: 0/100 (0.0%)
+  Warnings:      0/100 (0.0%)
+  Waived:        0/100 (0.0%)
+deqp: done: 50 passed, 50 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 100 cases begun, 100 with a result, 0 without
+v3d_deqp DONE: build cff840fa5, filter 'dEQP-GLES2.functional.shaders.random.all_features.fragment.*'
+  100 cases in 3828 ms, record at 3 s after boot, reset at ~250 s
+  totals: P 50 F 50  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 50 passed, 50 failed, 0 not supported, 0 warnings, complete=1
+  summary: 100 cases begun, 100 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 30, before #0 (first not passed) 0; slowest #0 133 ms
+  carve-out (KiB, of 48636): after #0 2985, last 2986, high-water 3033
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 50 submitted, 50 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2529536 bytes used now, 3106048 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 49 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFPFFFFFFPFFFPPFPPPFPPPFFPFPPPPFFPPFFFFPPFPFPPFFFPFPPFFFPPPFPPPPPFPFFFFPFPPFPPPFPFPFPFPPPPFPFFFPPF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  fragment                                                   50 F50                    50x ~rror() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    0 F 0                                                133ms k0/19 c2985/3031          ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    1 F 1                                                39ms k0/19 c2985/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    2 F 10                                               43ms k0/19 c2985/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    3 F 11                                               52ms k0/19 c2985/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    5 F 13                                               54ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    6 F 14                                               46ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    7 F 15                                               40ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    8 F 16                                               45ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+    9 F 17                                               36ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   10 F 18                                               34ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   12 F 2                                                48ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   13 F 20                                               50ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   14 F 21                                               50ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   17 F 24                                               29ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   21 F 28                                               38ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   25 F 31                                               27ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   26 F 32                                               52ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   28 F 34                                               30ms k0/27 c2986/3031           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   33 F 39                                               46ms k0/27 c2986/3032           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   34 F 4                                                46ms k0/27 c2986/3032           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   37 F 42                                               24ms k0/27 c2986/3032           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+   38 F 43                                               31ms k0/27 c2986/3032           ~tError() returned GL_INVALID_OPERATION at glsRandomShaderCase.cpp:611
+  ... 28 more not passed (the UART has every line)
+v3d_deqp: build cff840fa5 DONE: 100 cases, P 50 F 50 R 0 N 0 other 0

@@ -399,7 +399,18 @@ check_xcc() {
 # SDK. Reported on its own so the missing package is named; check_xcc above
 # decides whether any compiler builds a probe.
 check_aarch64_gcc() {
-  local out
+  local out sdk=${ZEPHYR_SDK_INSTALL_DIR:-} g
+  if ! aarch64-linux-gnu-gcc --version >/dev/null 2>&1 && [ -n "$sdk" ]; then
+    # The Zephyr SDK's aarch64-zephyr-elf-gcc is xbuild71's first candidate
+    # (check_xcc), so the GNU gcc is not missing input then.
+    for g in "$sdk/gnu/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-gcc" \
+             "$sdk/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-gcc"; do
+      if [ -x "$g" ]; then
+        line ok aarch64-linux-gnu-gcc "not on PATH, not needed: the Zephyr SDK supplies the aarch64 compiler ($g)"
+        return
+      fi
+    done
+  fi
   out=$(aarch64-linux-gnu-gcc --version 2>&1) || {
     line warn aarch64-linux-gnu-gcc "missing: not on PATH (Debian gcc-aarch64-linux-gnu, Gentoo cross-aarch64-linux-gnu via crossdev, Fedora gcc-aarch64-linux-gnu): the xbuild71 row uses it when no Zephyr SDK or clang target compiler is there"
     return
@@ -617,7 +628,9 @@ check_deqp_gles3_dir() {
 check_pvr_fw_blob() {
   local f
   f=$(dirname "$0")/../driver/src/fw/pvr_fw_blob.h
-  if [ -f "$f" ]; then
+  if [ ! -d "$(dirname "$f")" ]; then
+    line missing driver/src/fw "$(dirname "$f") is not a directory (pvr_fw_blob.h goes there; the AM62P image rows would gap): mkdir it and copy the blob in from PVR_FW_BLOB (never committed)"
+  elif [ -f "$f" ]; then
     line ok pvr_fw_blob.h "$f"
   else
     line missing pvr_fw_blob.h "$f not found (the AM62P image rows would gap): copy it in by hand, e.g. from the path in PVR_FW_BLOB (never fetched, never committed)"
@@ -696,9 +709,15 @@ check_cc_aarch64() {
 
 # The disk a full gate run needs and CARGO_INCREMENTAL (docs/ci.md 3.7).
 check_gate_disk() {
-  local dir bad=warn min=${GATE_MIN_FREE_GB:-120} free_kb free_gb probe
+  local dir bad=warn def=120 how="" min free_kb free_gb probe
+  if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
+    def=${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50}
+    case $def in ''|*[!0-9]*) def=50 ;; esac
+    how=" with YAKOGL_CHECK_PRUNE=1"
+  fi
+  min=${GATE_MIN_FREE_GB:-$def}
   [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
-  case $min in ''|*[!0-9]*) min=120 ;; esac
+  case $min in ''|*[!0-9]*) min=$def ;; esac
   dir=$(cargo metadata --format-version 1 --no-deps 2>/dev/null |
     sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
   [ -n "$dir" ] || dir=${CARGO_TARGET_DIR:-target}
@@ -717,9 +736,9 @@ check_gate_disk() {
     *)
       free_gb=$((free_kb / 1048576))
       if [ "$free_gb" -ge "$min" ]; then
-        line ok gate-disk "$free_gb GB free, a full run needs $min GB"
+        line ok gate-disk "$free_gb GB free, a full run needs $min GB$how"
       else
-        line "$bad" gate-disk "$free_gb GB free, a full run needs $min GB (GATE_MIN_FREE_GB): use CARGO_INCREMENTAL=0, a CARGO_TARGET_DIR on a larger disk (never /tmp), or cargo clean of the old target"
+        line "$bad" gate-disk "$free_gb GB free, a full run needs $min GB$how (GATE_MIN_FREE_GB): use CARGO_INCREMENTAL=0, a CARGO_TARGET_DIR on a larger disk (never /tmp), or cargo clean of the old target"
       fi ;;
   esac
   if [ "${CARGO_INCREMENTAL-}" = 0 ]; then
@@ -889,9 +908,9 @@ run() {
 # apt: the packages tools/check.sh needs, plus (below) the packages of every
 # entry of tools/cts/deps.toml, so an entry's packages reach this script
 # without a second edit.
-apt_packages=(clang libclang-dev python3-yaml glslang-tools pkg-config libexpat1-dev zlib1g-dev)
+apt_packages=(clang libclang-dev python3-yaml glslang-tools pkg-config libexpat1-dev zlib1g-dev mtools dosfstools)
 # Gentoo-like: the same tools as portage categories.
-emerge_packages=(sys-devel/clang sys-libs/clang dev-python/pyyaml virtual/pkgconfig dev-libs/expat sys-libs/zlib media-libs/glslang)
+emerge_packages=(sys-devel/clang sys-libs/clang dev-python/pyyaml virtual/pkgconfig dev-libs/expat sys-libs/zlib media-libs/glslang sys-fs/mtools sys-fs/dosfstools)
 
 # add_dep_packages <array name> <family>: append deps.toml's packages of the
 # family to the array, each once.

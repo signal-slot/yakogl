@@ -26,6 +26,8 @@ use core::ffi::CStr;
 pub struct ChipProfile {
     /// The backend's name (`YakoglBackend::name`).
     pub name: &'static CStr,
+    /// `GL_RENDERER`, NUL-terminated: "Vivante <chip> (YakoGL)".
+    pub renderer: &'static [u8],
     /// `ChipID`, `ChipRevision`, `ProductID`: what [`lookup`] matches.
     pub model: u32,
     pub revision: u32,
@@ -115,6 +117,7 @@ pub struct ChipProfile {
 /// The i.MX8MP's GC7000UL: NXP `gc7000ULN_v123` (:18839), the ids :18841-18845.
 pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     name: c"Vivante GC7000UL (i.MX8MP)",
+    renderer: b"Vivante GC7000UL (YakoGL)\0",
     model: 0x7000,                    // :18841
     revision: 0x6204,                 // :18842
     product: 0x70003,                 // :18843
@@ -151,6 +154,7 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
 /// GCNANOULTRA31_VIP2".
 pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     name: c"Vivante GCNANOULTRA31_VIP2 (STM32MP257F)",
+    renderer: b"Vivante GCNANOULTRA31_VIP2 (YakoGL)\0",
     model: 0x8000,                     // :4722
     revision: 0x6205,                  // :4723
     product: 0x80003,                  // :4724

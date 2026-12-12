@@ -19,10 +19,10 @@
 //! addresses outside the model's LTDC and DSI blocks (RCC, SYSCFG, RIFSC: the
 //! model has none of them).
 //!
-//! Run the real comparison once `driver/docs/stm32mp257f-dk-display-dump-linux.txt`
-//! exists:
+//! The real comparison against `driver/docs/stm32mp257f-dk-display-dump-linux.txt`
+//! runs with the crate's tests:
 //!
-//!     cd driver/rust && cargo test -p yakogl-drivers --features stm32mp2 --lib -- --ignored linux_dump_matches
+//!     cd driver/rust && cargo test -p yakogl-drivers --features stm32mp2 --lib linux_dump_matches
 
 use super::{Mp25Display, DSI_BASE, DSI_LEN, LTDC_BASE, LTDC_LEN};
 use crate::env::{Env, Level};
@@ -431,12 +431,11 @@ mod tests {
         assert_eq!(our_reg(&o.disp, 0x4420_0840), None);
     }
 
-    /// The real comparison. Needs `driver/docs/stm32mp257f-dk-display-dump-linux.txt`
-    /// (`tools/probes/stm32mp257f_dk/linux_display_dump/run_dump.sh`). Run:
-    ///
-    ///     cargo test -p yakogl-drivers --features stm32mp2 --lib -- --ignored linux_dump_matches
+    /// The real comparison against `driver/docs/stm32mp257f-dk-display-dump-linux.txt`
+    /// (`tools/probes/stm32mp257f_dk/linux_display_dump/run_dump.sh`). The
+    /// registers that first differed were the model's reset and read-only
+    /// values (`Mp25Display::new`, `LTDC_RESET`, `DSI_RESET`), corrected there.
     #[test]
-    #[ignore = "needs driver/docs/stm32mp257f-dk-display-dump-linux.txt from the board"]
     fn linux_dump_matches() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/stm32mp257f-dk-display-dump-linux.txt");
         let Ok(text) = std::fs::read_to_string(path) else {

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-pi5-ref-78b1388f: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi5
+set=ref
+commit=78b1388f6a261c7bbcccde1ed27d6da188c032b6
+date=2026-12-11
+result=none
+scope=probe tools/probes/rpi_5/rpi5_gl_scanout, G4 of docs/notes/rpi5-gl-scanout.md

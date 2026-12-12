@@ -231,7 +231,9 @@ struct gl_vertex_attrib {
 /* Vertex array object (GL_OES_vertex_array_object; core in ES 3.0). Snapshots
  * the vertex-attribute arrays and the ELEMENT_ARRAY_BUFFER binding; the
  * ARRAY_BUFFER binding is NOT VAO state (captured per attribute at
- * glVertexAttribPointer time). */
+ * glVertexAttribPointer time). vaos[] holds names 0..GL_MAX_VAOS-1 only:
+ * the records of larger names are on the heap (src/gl/vao.rs), so
+ * bound_vertex_array is not always an index into vaos[]. */
 #define GL_MAX_VAOS 16
 struct gl_vao {
 	bool     used;

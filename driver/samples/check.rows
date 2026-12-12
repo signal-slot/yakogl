@@ -20,3 +20,12 @@ paths: zephyr/boot_stage2/loader/include/boot_stage2.h
 scope: samples drivers
 
 scope: samples
+
+# gl_test for the Raspberry Pi 5 (V3D 7.1), built with -DYAKOGL_WERROR=ON as
+# the other boards' gl_test images are: the 7.1 C files (driver/src/v3d/*71*)
+# and the suite compile for rpi_5 without a warning. A row of the zephyr
+# kind: check.sh runs it in its ZEPHYR_WS branch, where zephyr_werror_image
+# is defined, and without a west workspace it is in the zephyr images' gap.
+row: zephyr  rpi_5 gl_test image, -Werror on our C files
+run: zephyr_werror_image rpi_5 gl_test rpi_5-gl_test
+scope: v3d v3d71 gltest drivers samples

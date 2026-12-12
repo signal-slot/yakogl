@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image LA at cff840fa (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build cff840fa5
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.light_amount.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8040 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f4000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.light_amount.10dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.10dir
+v3d_deqp: case #0 P 92ms k0/12 c2984/2984 r0 dEQP-GLES2.functional.light_amount.10dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.10omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.10omni
+v3d_deqp: case #1 P 25ms k0/13 c2984/2984 r0 dEQP-GLES2.functional.light_amount.10omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.12dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.12dir
+v3d_deqp: case #2 P 23ms k0/13 c2984/2984 r0 dEQP-GLES2.functional.light_amount.12dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.12omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.12omni
+v3d_deqp: case #3 P 26ms k0/14 c2984/2984 r0 dEQP-GLES2.functional.light_amount.12omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.14dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.14dir
+v3d_deqp: case #4 P 25ms k0/14 c2984/2984 r0 dEQP-GLES2.functional.light_amount.14dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.14omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.14omni
+v3d_deqp: case #5 P 29ms k0/15 c2984/2984 r0 dEQP-GLES2.functional.light_amount.14omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.16dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.16dir
+v3d_deqp: case #6 P 26ms k0/15 c2984/2984 r0 dEQP-GLES2.functional.light_amount.16dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.16omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.16omni
+v3d_deqp: case #7 P 32ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.16omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.1dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.1dir
+v3d_deqp: case #8 P 19ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.1dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.1omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.1omni
+v3d_deqp: case #9 P 18ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.1omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.2dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.2dir
+v3d_deqp: case #10 P 19ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.2dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.2omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.2omni
+v3d_deqp: case #11 P 18ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.2omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.4dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.4dir
+v3d_deqp: case #12 P 19ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.4dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.4omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.4omni
+v3d_deqp: case #13 P 20ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.4omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.6dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.6dir
+v3d_deqp: case #14 P 19ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.6dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.6omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.6omni
+v3d_deqp: case #15 P 21ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.6omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.8dir'..
+deqp: Pass dEQP-GLES2.functional.light_amount.8dir
+v3d_deqp: case #16 P 20ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.8dir
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.8omni'..
+deqp: Pass dEQP-GLES2.functional.light_amount.8omni
+v3d_deqp: case #17 P 22ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.8omni
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.light_amount.none'..
+deqp: Pass dEQP-GLES2.functional.light_amount.none
+v3d_deqp: case #18 P 19ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.light_amount.none
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        19/19 (100.0%)
+  Failed:        0/19 (0.0%)
+  Not supported: 0/19 (0.0%)
+  Warnings:      0/19 (0.0%)
+  Waived:        0/19 (0.0%)
+deqp: done: 19 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 19 cases begun, 19 with a result, 0 without
+v3d_deqp DONE, all passed: build cff840fa5, filter 'dEQP-GLES2.functional.light_amount.*'
+  19 cases in 492 ms, record at 0 s after boot, reset at ~250 s
+  totals: P 19  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 19 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 19 cases begun, 19 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 16; slowest #0 92 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2984, high-water 2984
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 19 submitted, 19 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2527232 bytes used now, 3055616 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPP
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+v3d_deqp: build cff840fa5 DONE, all passed: 19 cases, P 19 F 0 R 0 N 0 other 0

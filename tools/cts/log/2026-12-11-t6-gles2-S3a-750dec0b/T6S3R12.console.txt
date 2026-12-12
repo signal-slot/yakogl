@@ -1,0 +1,2634 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# T6S3R12: console of the T6 dEQP image, capture 20261211-2052-T6S3R12-945812ee (done), redacted
+[   30.104133] sd 0:0:0:0: [sda] Synchronizing SCSI cache
+[   30.105497] r8169 0002:21:00.0 lan2: Link is Down
+[   30.221143] kvm: exiting hardware virtualization
+[   30.221745] kexec_core: Starting new kernel
+[   30.276708] psci: CPU1 killed (polled 0 ms)
+[   30.292410] psci: CPU2 killed (polled 0 ms)
+[   30.316359] psci: CPU3 killed (polled 0 ms)
+[   30.348727] psci: CPU4 killed (polled 0 ms)
+[   30.384742] psci: CPU5 killed (polled 0 ms)
+[   30.404498] psci: CPU6 killed (polled 0 ms)
+[   30.420124] psci: CPU7 killed (polled 0 ms)
+[   30.421360] Bye!
+T6:A EL2 HCR_EL2 0x000000048800003a -> 0x0000000080000002 SCTLR_EL2 0x0000000030400800 VBAR_EL2 0xffffcf5f3a010800 -> 0x00000000104ff000 CNTFRQ_EL0 24000000
+T6:A1 EL1 init done, MMU off
+T6:A2 EL1, MMU off: arming WDT0
+T6:A3 WDT0 arm rc 0 CR 0x00000009 period_ms 22369
+T6:B console up (uart2 through the ns16550 driver)
+yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 600; alive_s 60; proof 0; load 0x10000000
+t6: GICv3 CPU interface: ICC_CTLR_EL1 0x8402 had EOImode 1 (the kernel before us), now 0
+t6: GICv3 CPU interface: ICC_AP1R0_EL1 0x00000000 ICC_BPR1_EL1 0x3 as found, 1 ICC_AP1Rn_EL1 and ICC_BPR1_EL1 now 0
+t6: GIC active state: GICD_TYPER 0x007b040f GICR_TYPER 0x0000000000000021 GICR_ISACTIVER0 0x00000000 as found, 0 INTID(s) active (none), 16 word(s) written ICACTIVER, 0 still active
+t6: WDT0 armed: CR 0x00000009 -> 0x00000009 (was running), TORR 0x0000000e -> 0x0000000d, CCVR 0x1ffffff4, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x1: period 22369 ms (TOP 13), fed until 600 s of uptime, alive window 60 s
+T6:C WDT0 armed, period 22369 ms
+board: watchdog armed
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 0x00000000 -> 0x00000000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfec50000 0x00004974 -> 0x00004974 0xfec50008 0x000049f4 -> 0x000049f4; HDMI0 pins rc 0: 0xfd5f8090 0x00000055 -> 0x00000055 0xfd5fc148 0x00001550 -> 0x00001550 0xfd5f8024 0x00000550 -> 0x00000550 0xfd5f9110 0x0000c155 -> 0x0000c155 0xfd5f808c 0x00005000 -> 0x00005000 0xfd5fc144 0x0000173c -> 0x0000173c 0xfd5fc08c 0x00005666 -> 0x00005666 0xfd5fc244 0x00000080 -> 0x00000080 0xfd5fc090 0x00000061 -> 0x00000061 0xfd5fc248 0x00000001 -> 0x00000001
+*** Booting Zephyr OS build af17c0c8aa2a ***
+t6: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+t6_deqp: build 750dec0b9
+deqp: case filter 'dEQP-GLES2.functional.shaders.matrix.mul.*,dEQP-GLES2.functional.shaders.matrix.mul_assign.*,dEQP-GLES2.functional.shaders.matrix.negation.*,dEQP-GLES2.functional.shaders.matrix.post_decrement.*,dEQP-GLES2.functional.shaders.matrix.post_increment.*,dEQP-GLES2.functional.shaders.matrix.pre_decrement.*,dEQP-GLES2.functional.shaders.matrix.pre_increment.*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(mali): ready: gpu_id 0xa8670005, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 47 us
+mali: gpu_id 0xa8670005 (G610, core_features 0x0), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_float_fragment'..
+mali shaderc table 'IR values': high-water 4 of 4608
+mali shaderc table 'NIR instructions': high-water 26 of 1536
+mali shaderc table 'IR values': high-water 31 of 4608
+mali shaderc table 'locals': high-water 7 of 512
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 704 of 262144 bytes
+mali arena 'code': high-water 512 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_float_vertex'..
+mali shaderc table 'IR values': high-water 33 of 4608
+mali shaderc table 'NIR instructions': high-water 35 of 1536
+mali shaderc table 'FAU words': high-water 13 of 128
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+yakogl: program 2 has no uniform 'uv4_white'
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+mali arena 'data': high-water 274548 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_mat2_fragment'..
+mali shaderc table 'IR values': high-water 47 of 4608
+mali shaderc table 'locals': high-water 11 of 512
+yakogl: program 2 has no uniform 'ub_true'
+yakogl: program 2 has no uniform 'ub_false'
+yakogl: program 2 has no uniform 'ub4_true'
+yakogl: program 2 has no uniform 'ub4_false'
+yakogl: program 2 has no uniform 'ui_minusOne'
+yakogl: program 2 has no uniform 'ui_zero'
+yakogl: program 2 has no uniform 'ui_one'
+yakogl: program 2 has no uniform 'ui_two'
+yakogl: program 2 has no uniform 'ui_three'
+yakogl: program 2 has no uniform 'ui_four'
+yakogl: program 2 has no uniform 'ui_five'
+yakogl: program 2 has no uniform 'ui_six'
+yakogl: program 2 has no uniform 'ui_seven'
+yakogl: program 2 has no uniform 'ui_eight'
+yakogl: program 2 has no uniform 'ui_oneHundredOne'
+yakogl: program 2 has no uniform 'ui2_minusOne'
+yakogl: program 2 has no uniform 'ui2_zero'
+yakogl: program 2 has no uniform 'ui2_one'
+yakogl: program 2 has no uniform 'ui2_two'
+yakogl: program 2 has no uniform 'ui2_four'
+yakogl: program 2 has no uniform 'ui2_five'
+yakogl: program 2 has no uniform 'ui3_minusOne'
+yakogl: program 2 has no uniform 'ui3_zero'
+yakogl: program 2 has no uniform 'ui3_one'
+yakogl: program 2 has no uniform 'ui3_two'
+yakogl: program 2 has no uniform 'ui3_four'
+yakogl: program 2 has no uniform 'ui3_five'
+yakogl: program 2 has no uniform 'ui4_minusOne'
+yakogl: program 2 has no uniform 'ui4_zero'
+yakogl: program 2 has no uniform 'ui4_one'
+yakogl: program 2 has no uniform 'ui4_two'
+yakogl: program 2 has no uniform 'ui4_four'
+yakogl: program 2 has no uniform 'ui4_five'
+yakogl: program 2 has no uniform 'uf_zero'
+yakogl: program 2 has no uniform 'uf_one'
+yakogl: program 2 has no uniform 'uf_two'
+yakogl: program 2 has no uniform 'uf_three'
+yakogl: program 2 has no uniform 'uf_four'
+yakogl: program 2 has no uniform 'uf_five'
+yakogl: program 2 has no uniform 'uf_six'
+yakogl: program 2 has no uniform 'uf_seven'
+yakogl: program 2 has no uniform 'uf_eight'
+yakogl: program 2 has no uniform 'uf_half'
+yakogl: program 2 has no uniform 'uf_third'
+yakogl: program 2 has no uniform 'uf_fourth'
+yakogl: program 2 has no uniform 'uf_fifth'
+yakogl: program 2 has no uniform 'uf_sixth'
+yakogl: program 2 has no uniform 'uf_seventh'
+yakogl: program 2 has no uniform 'uf_eighth'
+yakogl: program 2 has no uniform 'uv2_minusOne'
+yakogl: program 2 has no uniform 'uv2_zero'
+yakogl: program 2 has no uniform 'uv2_half'
+yakogl: program 2 has no uniform 'uv2_one'
+yakogl: program 2 has no uniform 'uv2_two'
+yakogl: program 2 has no uniform 'uv3_minusOne'
+yakogl: program 2 has no uniform 'uv3_zero'
+yakogl: program 2 has no uniform 'uv3_half'
+yakogl: program 2 has no uniform 'uv3_one'
+yakogl: program 2 has no uniform 'uv3_two'
+yakogl: program 2 has no uniform 'uv4_minusOne'
+yakogl: program 2 has no uniform 'uv4_zero'
+yakogl: program 2 has no uniform 'uv4_half'
+yakogl: program 2 has no uniform 'uv4_one'
+yakogl: program 2 has no uniform 'uv4_two'
+yakogl: program 2 has no uniform 'uv4_black'
+yakogl: program 2 has no uniform 'uv4_gray'
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_mat2_vertex'..
+mali shaderc table 'IR values': high-water 49 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_vec2_fragment'..
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=189: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_vec2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_vec2_vertex'..
+mali shaderc table 'FAU words': high-water 14 of 128
+mali shaderc table 'fragment pair nodes': high-water 3 of 255
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+mali arena 'data': high-water 309144 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat2_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_float_fragment'..
+mali arena 'code': high-water 640 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_mat3_fragment'..
+mali shaderc table 'IR values': high-water 71 of 4608
+mali shaderc table 'locals': high-water 16 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_mat3_vertex'..
+mali shaderc table 'IR values': high-water 73 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_vec3_vertex'..
+mali arena 'data': high-water 343740 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat3_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_mat4_fragment'..
+mali shaderc table 'IR values': high-water 108 of 4608
+mali shaderc table 'locals': high-water 21 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=353: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_mat4_vertex'..
+mali shaderc table 'IR values': high-water 110 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_vec4_vertex'..
+mali arena 'data': high-water 378336 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_mat4_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec3_mat3_fragment'..
+mali arena 'desc': high-water 1200 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec3_mat3_vertex'..
+mali shaderc table 'NIR instructions': high-water 39 of 1536
+mali shaderc table 'FAU words': high-water 15 of 128
+mali shaderc table 'immediates': high-water 6 of 64
+yakogl-wdt: nanopc_t6 first feed at 1005 ms
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_fragment'..
+mali shaderc table 'immediates': high-water 9 of 64
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_vertex'..
+mali shaderc table 'NIR instructions': high-water 47 of 1536
+mali shaderc table 'BIR values': high-water 37 of 1536
+mali shaderc table 'FAU words': high-water 19 of 128
+mali shaderc table 'immediates': high-water 10 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_highp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_float_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 8 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_vec2_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 14 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_vec2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=276: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=195: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_vec3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=285: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat3_vec3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_vec4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 26 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_vec4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=342: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_mat4_vec4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec4_mat4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 34 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec4_mat4_vertex'..
+mali shaderc table 'NIR instructions': high-water 49 of 1536
+mali shaderc table 'BIR instructions': high-water 66 of 1536
+mali shaderc table 'BIR values': high-water 41 of 1536
+mali shaderc table 'immediates': high-water 11 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_lowp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_vec2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=285: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=204: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_vec3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=294: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat3_vec3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_vec4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=351: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_mat4_vec4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.const_mediump_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_float_fragment'..
+mali arena 'desc': high-water 1264 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_float_vertex'..
+mali arena 'data': high-water 412952 of 524288 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_vec2_fragment'..
+mali shaderc table 'BIR instructions': high-water 72 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_vec2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=261: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_float_fragment'..
+mali shaderc table 'BIR instructions': high-water 117 of 1536
+mali shaderc table 'BIR values': high-water 57 of 1536
+mali arena 'desc': high-water 1392 of 1048576 bytes
+mali arena 'code': high-water 896 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_float_vertex'..
+mali shaderc table 'NIR instructions': high-water 54 of 1536
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+mali arena 'data': high-water 585920 of 786432 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=164: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_mat3_vertex'..
+mali shaderc table 'NIR instructions': high-water 68 of 1536
+mali shaderc table 'BIR values': high-water 60 of 1536
+mali shaderc table 'FAU words': high-water 20 of 128
+mali shaderc table 'uniform rows': high-water 3 of 256
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_vec3_fragment'..
+mali shaderc table 'BIR instructions': high-water 139 of 1536
+mali shaderc table 'BIR values': high-water 67 of 1536
+mali arena 'code': high-water 1024 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_vec3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=245: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat3_vec3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_float_fragment'..
+mali shaderc table 'BIR instructions': high-water 195 of 1536
+mali shaderc table 'BIR values': high-water 93 of 1536
+mali shaderc table 'FAU words': high-water 24 of 128
+mali shaderc table 'immediates': high-water 16 of 64
+mali arena 'desc': high-water 1456 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_float_vertex'..
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 101568
+mali arena 'data': high-water 828084 of 1572864 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_mat4_fragment'..
+mali shaderc table 'NIR instructions': high-water 85 of 1536
+mali arena 'code': high-water 1536 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_mat4_vertex'..
+mali shaderc table 'NIR instructions': high-water 110 of 1536
+mali shaderc table 'FAU words': high-water 27 of 128
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_vec4_fragment'..
+mali shaderc table 'BIR instructions': high-water 228 of 1536
+mali shaderc table 'BIR values': high-water 108 of 1536
+mali shaderc table 'immediates': high-water 19 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_vec4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=267: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_mat4_vec4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_vertex'..
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': a chunk of 262144 bytes for a block of 138384
+mali arena 'data': high-water 931872 of 1572864 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_highp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_vec2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=258: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=161: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_vec3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=242: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat3_vec3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=191: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=184: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_vec4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=264: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_mat4_vec4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=172: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_lowp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=191: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_vec2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=267: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=170: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_vec3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_vec3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=251: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat3_vec3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=200: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=193: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_vec4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=273: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_mat4_vec4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=181: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.dynamic_mediump_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_vec2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=169: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=162: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_mat3_vertex'..
+mali shaderc table 'FAU words': high-water 29 of 128
+mali shaderc table 'uniform rows': high-water 6 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=151: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat3_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_mat4_fragment'..
+mali shaderc table 'FAU words': high-water 37 of 128
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_mat4_vertex'..
+mali shaderc table 'NIR instructions': high-water 113 of 1536
+mali shaderc table 'FAU words': high-water 43 of 128
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat4_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=151: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_vec2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=159: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=148: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat3_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=189: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=182: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_mat4_vertex'..
+mali shaderc table 'NIR instructions': high-water 125 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_mat4_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 38 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_lowp_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_vec2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_vec2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat2_vec2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_float_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=168: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_vec3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=157: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_vec3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat3_vec3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_float_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=198: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_float_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_float_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=191: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_vec4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_mat4_vec4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec2_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec2_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec2_mat2_vertex'..
+yakogl-refusal: link errno=-134 program=2: link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec2_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec3_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec3_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec3_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec3_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul.uniform_mediump_vec4_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=174: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=192: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=171: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=194: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_lowp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=201: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own 
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat3_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=180: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat3_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=203: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.mul_assign.dynamic_mediump_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_lowp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.negation.dynamic_mediump_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=261: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=304: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat4_fragment'..
+mali shaderc table 'fragment pair nodes': high-water 62 of 255
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=265: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=355: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_lowp_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=270: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=313: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=274: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=364: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_decrement.dynamic_mediump_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=261: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=304: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=265: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=355: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_lowp_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=270: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=313: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=274: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a unifo
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=364: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.post_increment.dynamic_mediump_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=261: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=351: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=304: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=355: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_lowp_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=270: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=360: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=313: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=364: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_decrement.dynamic_mediump_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat2_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat2_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat3_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_highp_mat4_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=261: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=351: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=304: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=355: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_lowp_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=270: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat2_fragment
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat2_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=360: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat2_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat3_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat3_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=313: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat3_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=364: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is
+deqp: Fail dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_vertex
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+
+DONE!
+
+Test run totals:
+  Passed:        235/324 (72.5%)
+  Failed:        89/324 (27.5%)
+  Not supported: 0/324 (0.0%)
+  Warnings:      0/324 (0.0%)
+  Waived:        0/324 (0.0%)
+deqp: done: 235 passed, 89 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 324 cases begun, 324 with a result, 0 without
+osal(mali): kicks 236, completed 236; pages 1807 (high-water 1877) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+t6: deqp done: PSCI SYSTEM_RESET at 10790 ms (10 feeds)
+DDR b8ce94f14b cym 25/09/26-15:48.05,fwver: v1.20
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+ch0 ttot16
+LPDDR4X, 2112MHz
+channel[0] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch1 ttot16
+channel[1] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch2 ttot16
+channel[2] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+ch3 ttot16
+channel[3] BW=16 Col=10 Bk=8 CS0 Row=16 CS1 Row=16 CS=2 Die BW=16 Size=2048MB
+Manufacturer ID:0x1
+DQS rds:l1,l1, 
+CH0 RX Vref:24.2%, TX Vref:20.8%,20.8%
+DQ rds:l1 l0 l0 h1 l3 l0 h5 h1 , l1 l1 h2 l0 l0 h6 l0 h1 
+
+DQS rds:h1,h1, 
+CH1 RX Vref:26.7%, TX Vref:21.8%,20.8%
+DQ rds:l1 l1 h3 h2 h2 h1 h1 l0 , h2 h1 h3 h5 h5 h1 h3 h5 
+
+DQS rds:h1,h2, 
+CH2 RX Vref:25.8%, TX Vref:19.8%,20.8%
+DQ rds:l1 h3 h5 l0 h2 h5 h1 h1 , h3 l0 h2 l0 l0 l0 h7 h6 
+
+DQS rds:h1,l0, 
+CH3 RX Vref:25.8%, TX Vref:19.8%,19.8%
+DQ rds:h2 h2 l0 h1 h4 h2 l0 h3 , l0 l0 h3 h4 h6 h1 h6 h5 
+
+stride=0x2, ddr_config=0x4
+hash ch_mask0-1 0x20 0x40, bank_mask0-3 0xa00 0x1400 0x2800 0x0, rank_mask0 0x401000
+change to F1: 528MHz
+ch0 ttot10
+ch1 ttot10
+ch2 ttot10
+ch3 ttot10
+change to F2: 1068MHz
+ch0 ttot12
+ch1 ttot12
+ch2 ttot12
+ch3 ttot12
+change to F3: 1560MHz
+ch0 ttot14
+ch1 ttot14
+ch2 ttot14
+ch3 ttot14
+change to F0: 2112MHz
+ch0 ttot18
+ch1 ttot18
+ch2 ttot16
+ch3 ttot16
+out
+
+U-Boot SPL 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+Trying to boot from MMC2
+## Checking hash(es) for config config-8 ... OK
+## Checking hash(es) for Image atf-1 ... sha256+ OK
+## Checking hash(es) for Image u-boot ... sha256+ OK
+## Checking hash(es) for Image fdt-8 ... sha256+ OK
+## Checking hash(es) for Image atf-2 ... sha256+ OK
+## Checking hash(es) for Image atf-3 ... sha256+ OK
+INFO:    Preloader serial: 2
+NOTICE:  BL31: v2.3():v2.3-868-g040d2de11:derrick.huang, fwver: v1.48
+NOTICE:  BL31: Built : 15:02:44, Dec 19 2024
+INFO:    spec: 0x1
+INFO:    code: 0x88
+INFO:    ext 32k is not valid
+INFO:    ddr: stride-en 4CH
+INFO:    GICv3 without legacy support detected.
+INFO:    ARM GICv3 driver initialized in EL3
+INFO:    valid_cpu_msk=0xff bcore0_rst = 0x0, bcore1_rst = 0x0
+INFO:    l3 cache partition cfg-0
+INFO:    system boots from cpu-hwid-0
+INFO:    disable memory repair
+INFO:    idle_st=0x21fff, pd_st=0x11fff9, repair_st=0xfff70001
+INFO:    dfs DDR fsp_params[0].freq_mhz= 2112MHz
+INFO:    dfs DDR fsp_params[1].freq_mhz= 528MHz
+INFO:    dfs DDR fsp_params[2].freq_mhz= 1068MHz
+INFO:    dfs DDR fsp_params[3].freq_mhz= 1560MHz
+INFO:    BL31: Initialising Exception Handling Framework
+INFO:    BL31: Initializing runtime services
+WARNING: No OPTEE provided by BL2 boot loader, Booting device without OPTEE initialization. SMC`s destined for OPTEE will return SMC_UNK
+ERROR:   Error initializing runtime service opteed_fast
+INFO:    BL31: Preparing for EL3 exit to normal world
+INFO:    Entry point address = 0x800000
+INFO:    SPSR = 0x3c9
+
+
+U-Boot 2026.07_armbian-2026.07-Sece3-P6f81-Hb2e1-V1e47-B56a7-R448a (Oct 11 2026 - 12:16:51 +0000)
+
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+DRAM:  8 GiB
+PMIC:  RK806 (on=0x40, off=0x00)
+Core:  844 devices, 35 uclasses, devicetree: separate
+MMC:   <userhost>: 1, <userhost>: 0
+Loading Environment from nowhere... OK
+In:    <userhost>
+Out:   <userhost>
+Err:   <userhost>
+Model: FriendlyElec NanoPC-T6
+SoC:   RK3588
+Net:   No ethernet found.
+[2KHit any key to stop autoboot: 1[2KHit any key to stop autoboot: 0
+Scanning for bootflows in all bootdevs
+Seq  Method       State   Uclass    Part  Name                      Filename
+---  -----------  ------  --------  ----  ------------------------  ----------------
+Scanning bootdev '<userhost>':
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+Card did not respond to voltage select! : -110
+pcie_dw_rockchip <userhost>: PCIe-0 Link Fail
+pcie_dw_rockchip <userhost>: PCIe-3 Link Fail
+Scanning bootdev '<userhost>':
+  0  script       ready   mmc          1  <userhost> /boot/boot.scr
+** Booting bootflow '<userhost>' with script
+Boot script loaded from mmc 0:1
+282 bytes read in 11 ms (24.4 KiB/s)
+24011640 bytes read in 151 ms (151.7 MiB/s)
+36063744 bytes read in 222 ms (154.9 MiB/s)
+192747 bytes read in 68 ms (2.7 MiB/s)
+Working FDT set to 12000000
+Trying kaslrseed command... Info: Unknown command can be safely ignored since kaslrseed does not apply to all boards.
+Unknown command 'kaslrseed' - try 'help'
+## Loading init Ramdisk from Legacy Image at 12180000 ...
+   Image Name:   uInitrd
+   Image Type:   AArch64 Linux RAMDisk Image (gzip compressed)
+   Data Size:    24011576 Bytes = 22.9 MiB
+   Load Address: 00000000
+   Entry Point:  00000000
+   Verifying Checksum ... OK
+## Flattened Device Tree blob at 12000000
+   Booting using the fdt blob at 0x12000000
+Working FDT set to 12000000
+   Loading Ramdisk to eb4de000, end ecbc4338 ... OK
+   Loading Device Tree to 00000000eb446000, end 00000000eb4ddfff ... OK
+Working FDT set to eb446000
+[image_setup_libfdt] called
+[image_setup_libfdt] calling fdt_fixup_ethernet
+[fdt_fixup_ethernet] called
+[fdt_fixup_ethernet] alias #0: name='gpio0', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #1: name='gpio1', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #2: name='gpio2', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #3: name='gpio3', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #4: name='gpio4', path='/pinctrl/<userhost>'
+[fdt_fixup_ethernet] alias #5: name='i2c0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #6: name='i2c1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #7: name='i2c2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #8: name='i2c3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #9: name='i2c4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #10: name='i2c5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #11: name='i2c6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #12: name='i2c7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #13: name='i2c8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #14: name='serial0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #15: name='serial1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #16: name='serial2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #17: name='serial3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #18: name='serial4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #19: name='serial5', path='/<userhost>'
+[fdt_fixup_ethernet] alias #20: name='serial6', path='/<userhost>'
+[fdt_fixup_ethernet] alias #21: name='serial7', path='/<userhost>'
+[fdt_fixup_ethernet] alias #22: name='serial8', path='/<userhost>'
+[fdt_fixup_ethernet] alias #23: name='serial9', path='/<userhost>'
+[fdt_fixup_ethernet] alias #24: name='spi0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #25: name='spi1', path='/<userhost>'
+[fdt_fixup_ethernet] alias #26: name='spi2', path='/<userhost>'
+[fdt_fixup_ethernet] alias #27: name='spi3', path='/<userhost>'
+[fdt_fixup_ethernet] alias #28: name='spi4', path='/<userhost>'
+[fdt_fixup_ethernet] alias #29: name='mmc0', path='/<userhost>'
+[fdt_fixup_ethernet] alias #30: name='mmc1', path='/<userhost>'
+[fdt_fixup_ethernet] SUMMARY: aliases found=31, attempted=0, skipped=0, patched=0
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]
+[    0.000000] Linux version 6.18.55-current-rockchip64 (<userhost>) (aarch64-linux-gnu-gcc (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT Sat Oct  3 10:39:03 UTC 2026
+[    0.000000] KASLR enabled
+[    0.000000] Machine model: FriendlyElec NanoPC-T6
+[    0.000000] efi: UEFI not found.
+[    0.000000] Reserved memory: created DMA memory pool at 0x00000000e1440000, size 160 MiB
+[    0.000000] OF: reserved mem: initialized node hdmi-receiver-cma, compatible id shared-dma-pool
+[    0.000000] OF: reserved mem: 0x00000000e1440000..0x00000000eb43ffff (163840 KiB) nomap non-reusable hdmi-receiver-cma
+[    0.000000] OF: reserved mem: 0x000000000010f000..0x000000000010f0ff (0 KiB) nomap non-reusable <userhost>
+[    0.000000] NUMA: Faking a node at [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x2fef4d400-0x2fef4fbbf]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000000200000-0x00000000ffffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   [mem 0x0000000100000000-0x00000002ffffffff]
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000000200000-0x00000000e143ffff]
+[    0.000000]   node   0: [mem 0x00000000e1440000-0x00000000eb43ffff]
+[    0.000000]   node   0: [mem 0x00000000eb440000-0x00000000efffffff]
+[    0.000000]   node   0: [mem 0x0000000100000000-0x00000001ffffffff]
+[    0.000000]   node   0: [mem 0x00000002f0000000-0x00000002ffffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000000200000-0x00000002ffffffff]
+[    0.000000] On node 0, zone DMA: 512 pages in unavailable ranges
+[    0.000000] cma: Reserved 256 MiB at 0x00000000d1400000
+[    0.000000] crashkernel reserved: 0x0000000010000000 - 0x0000000020000000 (256 MB)
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.2
+[    0.000000] percpu: Embedded 34 pages/cpu s100824 r8192 d30248 u139264
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GICv3 CPU interface
+[    0.000000] CPU features: detected: Virtualization Host Extensions
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: Broken broadcast TLBI completion
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: root=UUID=<uuid> rootwait rootfstype=ext4 splash=verbose console=ttyS2,1500000 console=tty1 consoleblank=0 loglevel=7 ubootpart=<uuid> usb-storage.quirks=0x2537:0x1066:u,0x2537:0x1068:u cma=256M crashkernel=<userhost> nanopi6_model=t6 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory
+[    0.000000] Unknown kernel command line parameters "splash=verbose ubootpart=<uuid> nanopi6_model=t6 cgroup_enable=memory cgroup_memory=1", will be passed to user space.
+[    0.000000] printk: log buffer data + meta data: 262144 + 917504 = 1179648 bytes
+[    0.000000] Dentry cache hash table entries: 1048576 (order: 11, 8388608 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.000000] software IO TLB: area num 8.
+[    0.000000] software IO TLB: mapped [mem 0x00000000cd400000-0x00000000d1400000] (64MB)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 2096640
+[    0.000000] Policy zone: Normal
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=8, Nodes=1
+[    0.000000] ftrace: allocating 56110 entries in 220 pages
+[    0.000000] ftrace: allocated 220 pages with 5 groups
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU event tracing is enabled.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=8.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Rude variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=8
+[    0.000000] RCU Tasks: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Rude: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] RCU Tasks Trace: Setting shift to 3 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=8.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GIC: enabling workaround for GICv3: non-coherent attribute
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 480 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] GICv3: MBI range [424:479]
+[    0.000000] GICv3: Using MBI frame 0x00000000fe610000
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: GICD_CTLR.DS=0, SCR_EL3.FIQ=1
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x00000000fe680000
+[    0.000000] ITS [mem 0xfe640000-0xfe65ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100220000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100230000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] ITS [mem 0xfe660000-0xfe67ffff]
+[    0.000000] GIC: enabling workaround for ITS: Rockchip erratum RK3588001
+[    0.000000] GIC: enabling workaround for ITS: non-coherent attribute
+[    0.000000] <userhost>: allocated 8192 Devices @100250000 (indirect, esz 8, psz 64K, shr 0)
+[    0.000000] <userhost>: allocated 32768 Interrupt Collections @100260000 (flat, esz 2, psz 64K, shr 0)
+[    0.000000] ITS: using cache flushing for cmd queue
+[    0.000000] GICv3: using LPI property table @0x0000000100270000
+[    0.000000] GIC: using cache flushing for LPI property table
+[    0.000000] GICv3: CPU0: using allocated LPI pending table @0x0000000100280000
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-0[0] { /cpus/<userhost>[0] /cpus/<userhost>[1] /cpus/<userhost>[2] /cpus/<userhost>[3] }
+[    0.000000] GICv3: GIC: PPI partition interrupt-partition-1[1] { /cpus/<userhost>[4] /cpus/<userhost>[5] /cpus/<userhost>[6] /cpus/<userhost>[7] }
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer running at 24.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.000000] sched_clock: 56 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+[    0.001202] Console: colour dummy device 80x25
+[    0.001213] printk: legacy console [tty1] enabled
+[    0.002159] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+[    0.002187] pid_max: default: 32768 minimum: 301
+[    0.002303] LSM: initializing lsm=capability,yama,apparmor
+[    0.002371] Yama: becoming mindful.
+[    0.002598] AppArmor: AppArmor initialized
+[    0.002692] Mount-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.002729] Mountpoint-cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.005418] rcu: Hierarchical SRCU implementation.
+[    0.005436] rcu: 	Max phase no-delay instances is 1000.
+[    0.005698] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.006505] EFI services will not be available.
+[    0.006892] smp: Bringing up secondary CPUs ...
+[    0.007475] Detected VIPT I-cache on CPU1
+[    0.007698] GICv3: CPU1: found redistributor 100 region 0:0x00000000fe6a0000
+[    0.007712] GICv3: CPU1: using allocated LPI pending table @0x0000000100290000
+[    0.007755] CPU1: Booted secondary processor 0x0000000100 [0x412fd050]
+[    0.008432] Detected VIPT I-cache on CPU2
+[    0.008646] GICv3: CPU2: found redistributor 200 region 0:0x00000000fe6c0000
+[    0.008658] GICv3: CPU2: using allocated LPI pending table @0x00000001002a0000
+[    0.008694] CPU2: Booted secondary processor 0x0000000200 [0x412fd050]
+[    0.009313] Detected VIPT I-cache on CPU3
+[    0.009527] GICv3: CPU3: found redistributor 300 region 0:0x00000000fe6e0000
+[    0.009539] GICv3: CPU3: using allocated LPI pending table @0x00000001002b0000
+[    0.009574] CPU3: Booted secondary processor 0x0000000300 [0x412fd050]
+[    0.010194] CPU features: detected: Spectre-v4
+[    0.010200] CPU features: detected: Spectre-BHB
+[    0.010204] CPU features: detected: SSBS not fully self-synchronizing
+[    0.010207] Detected PIPT I-cache on CPU4
+[    0.010317] GICv3: CPU4: found redistributor 400 region 0:0x00000000fe700000
+[    0.010325] GICv3: CPU4: using allocated LPI pending table @0x00000001002c0000
+[    0.010348] CPU4: Booted secondary processor 0x0000000400 [0x414fd0b0]
+[    0.010931] Detected PIPT I-cache on CPU5
+[    0.011050] GICv3: CPU5: found redistributor 500 region 0:0x00000000fe720000
+[    0.011058] GICv3: CPU5: using allocated LPI pending table @0x00000001002d0000
+[    0.011083] CPU5: Booted secondary processor 0x0000000500 [0x414fd0b0]
+[    0.011657] Detected PIPT I-cache on CPU6
+[    0.011774] GICv3: CPU6: found redistributor 600 region 0:0x00000000fe740000
+[    0.011782] GICv3: CPU6: using allocated LPI pending table @0x00000001002e0000
+[    0.011806] CPU6: Booted secondary processor 0x0000000600 [0x414fd0b0]
+[    0.012572] Detected PIPT I-cache on CPU7
+[    0.012689] GICv3: CPU7: found redistributor 700 region 0:0x00000000fe760000
+[    0.012697] GICv3: CPU7: using allocated LPI pending table @0x00000001002f0000
+[    0.012721] CPU7: Booted secondary processor 0x0000000700 [0x414fd0b0]
+[    0.012795] smp: Brought up 1 node, 8 CPUs
+[    0.013069] SMP: Total of 8 processors activated.
+[    0.013081] CPU: All CPU(s) started at EL2
+[    0.013092] CPU features: detected: 32-bit EL0 Support
+[    0.013104] CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+[    0.013121] CPU features: detected: Common not Private translations
+[    0.013134] CPU features: detected: CRC32 instructions
+[    0.013150] CPU features: detected: RCpc load-acquire (LDAPR)
+[    0.013163] CPU features: detected: LSE atomic instructions
+[    0.013176] CPU features: detected: Privileged Access Never
+[    0.013187] CPU features: detected: PMUv3
+[    0.013198] CPU features: detected: RAS Extension Support
+[    0.013214] CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+[    0.01B invalidation policy: strict mode
+[    0.073070] SCSI subsystem initialized
+[    0.073273] usbcore: registered new interface driver usbfs
+[    0.073292] usbcore: registered new interface driver hub
+[    0.073306] usbcore: registered new device driver usb
+[    0.073584] pps_core: LinuxPPS API ver. 1 registered
+[    0.073590] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <<userhost>>
+[    0.073601] PTP clock support registered
+[    0.073620unter
+[    0.137767] VFS: Disk quotas dquot_6.6.0
+[    0.137790] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.138143] AppArmor: AppArmor Filesystem Enabled
+[    0.142578] NET: Registered PF_INET protocol family
+[    0.142760] IP idents hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.176570] tcp_listen_portaddr_hash hash table entries: 4096 (order: 4, 65536 bytes, linear)
+[    0.176678] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.176728] TCP established hash table entries: 65536 (order: 7, 524288 bytes, linear2 Num_Events-16
+[    0.966989] dma-pl330 fea30000.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.967000] dma-pl330 fea30000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.967763] dma-pl330 fed10000.dma-controller: Loaded driver for PL330 DMAC-241330
+[    0.967774] dma-pl330 fed10000.dma-controller: 	DBUFF-128x8bytes Num_Chans-8 Num_Peri-32 Num_Events-16
+[    0.969392] Serial: 8250/16550 driver, 8 ports, IRQ sharing disabled
+[    0.970918] printk: legacy console [ttyS2] disabled
+[    0.971062] feb50000.serial: ttyS2 at MMIO 0xfeb50000 (irq = 41, base_baud = 1500000) is a 16550A
+[    0.971116] printk: legacy console [ttyS2] enabled
+[    1.126315] Serial: AMBA driver
+[    1.127041] arm-smmu-v3 fc900000.iommu: ias 48-bit, oas 48-bit (features 0x001c1eaf)
+[    1.128019] arm-smmu-v3 fc900000.iommu: allocated 65536 entries for cmdq
+[    1.128993] arm-smmu-v3 fc900000.iommu: allocated 32768 entries for evtq
+0
+[    1.156966] nicpf, ver 1.0
+[    1.160849] usbcore: registered new interface driver usb-storage
+[    1.161518] usbcore: registered new device driver onboard-usb-dev
+[    1.162684] ehci-platform fc880000.usb: EHCI Host Controller
+[    1.162707] ohci-platform fc8c0000.usb: Generic Platform OHCI controller
+[    1.163202] ehci-platform fc880000.usb: new USB bus registered, assigned bus number 1
+[    1.163221] ohci-platform fc8c0000.usb: new USB bus registered, assigned bus number 2
+[    1.163852] ehci-platform fc880000.usb: irq 53, io mem 0xfc880000
+[    1.164108] mousedev: PS/2 mouse device common for all mice
+[    1.164281] i2c_dev: i2c /dev entries driver
+[    1.164585] ohci-platform fc8c0000.usb: irq 54, io mem 0xfc8c0000
+[    1.165327] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    1.169128] /<userhost>/<userhost>/connector: Fixed dependency cycle(s) with /<userhost>
+[    1.169912] /<userhost>
+[    1.187199] usbcore: registered new interface driver usbhid
+[    1.187689] usbhid: USB HID core driver
+[    1.188763] rockchip-dfi fe060000.dfi: dfi initialized, dram type: 0x8, channels: 4
+[    1.191066] hw perfevents: enabled with armv8_cortex_a55 PMU driver, 7 (0,8000003f) counters available
+[    1.192557] hw perfevents: enabled with armv8_cortex_a76 PMU driver, 7 (0,8000003f) counters available
+[    1.194848] NET: Registered PF_INET6 protocol family
+[    1.196107] Segment Routing with IPv6
+[    1.196452] In-situ OAM (IOAM) with IPv6
+[    1.196829] NET: Registered PF_PACKET protocol family
+[    1.197286] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[    1.198650] Key type dns_resolver registered
+[    1.203017] registered taskstats version 1
+[    1.203624] Loading compiled-in X.509 certificates
+[    1.208844] zswap: loaded using pool zstd
+: mmc0:0001 A3A561 16.0 MiB, chardev (242:0)
+[    2.298881] rockchip-dw-pcie a40c00000.pcie: Phy link never came up
+[    2.299714] rockchip-dw-pcie a40c00000.pcie: PCI host bridge to bus 0003:30
+[    2.300330] pci_bus 0003:30: root bus resource [bus 30-3f]
+[    2.300815] pci_bus 0003:30: root bus resource [io  0x0000-0xfffff] (bus address [0xf3100000-0xf31fffff])
+[    2.301653] pci_bus 0003:30: root bus resource [mem 0xf3200000-0xf3ffffff]
+[    2.302255] pci_bus 0003:30: root bus resource [mem 0x9c0000000-0x9ffffffff]
+[    2.302906] pci 0003:30:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.303560] pci 0003:30:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.304103] pci 0003:30:00.0: PCI bridge to [bus 01-ff]
+[    2.304565] pci 0003:30:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.305101] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.305700] pci 0003:30:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.306413] pci 0003:30:00.0: supports D1 D2
+[    2.306798] pci 0003:30:00.0: PME# supported from D0 D1 D3hot
+[    2.307875] pci 0003:30:00.0: Adding to iommu group 7
+[    2.313760] pci 0003:30:00.0: Primary bus is hard wired to 0
+[    2.314262] pci 0003:30:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.315165] pci_bus 0003:31: busn_res: [bus 31-3f] end is updated to 31
+[    2.315758] pci 0003:30:00.0: ROM [mem 0xf3200000-0xf320ffff pref]: assigned
+[    2.316378] pci 0003:30:00.0: PCI bridge to [bus 31]
+[    2.316819] pci_bus 0003:30: resource 4 [io  0x0000-0xfffff]
+[    2.317317] pci_bus 0003:30: resource 5 [mem 0xf3200000-0xf3ffffff]
+[    2.317867] pci_bus 0003:30: resource 6 [mem 0x9c0000000-0x9ffffffff]
+[    2.319865] pcieport 0003:30:00.0: PME: Signaling with IRQ 74
+[    2.320725] pcieport 0003:30:00.0: AER: enabled with IRQ 75
+[    2.321578] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.322600] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.323613] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.324608] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.325600] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to enable supply: -517
+[    2.337217] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier spi2.0 for /<userhost>/power-controller/<userhost>
+[    2.370801] xhci-hcd xhci-hcd.4.auto: xHCI Host Controller
+[    2.371296] xhci-hcd xhci-hcd.4.auto: new USB bus registered, assigned bus number 3
+[    2.372046] xhci-hcd xhci-hcd.4.auto: hcc params 0x0220fe64 hci version 0x110 quirks 0x0000808002000010
+[    2.372888] xhci-hcd xhci-hcd.4.auto: irq 94, io mem 0xfc400000
+[    2.373476] xhci-hcd xhci-hcd.4.auto: xHCI Host Controller
+[    2.373961] xhci-hcd xhci-hcd.4.auto: new USB bus registered, assigned bus number 4
+[    2.374632] xhci-hcd xhci-hcd.4.auto: Host supports USB 3.0 SuperSpeed
+[    2.375286] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.376013] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.376645] usb usb3: Product: xHCI Host Controller
+[    2.377075] usb usb3: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.377699] usb usb3: SerialNumber <serial>
+[    2.378453] hub 3-0:1.0: USB hub found
+[    2.378811] hub 3-0:1.0: 1 port detected
+[    2.379296] usb usb4: We don't know the algorithms for LPM for this host, disabling LPM.
+[    2.380045] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    2.380771] usb usb4: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.381404] usb usb4: Product: xHCI Host Controller
+[    2.381833] usb usb4: Manufacturer: Linux 6.18.55-current-rockchip64 xhci-hcd
+[    2.382457] usb usb4: SerialNumber <serial>
+[    2.383156] hub 4-0:1.0: USB hub found
+[    2.383497] hub 4-0:1.0: 1 port detected
+[    2.386212] fan53555-regulator 2-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.386858] fan53555-regulator 0-0043: FAN53555 Option[10] Rev[1] Detected!
+[    2.387303] ehci-platform fc800000.usb: EHCI Host Controller
+[    2.387372] ohci-platform fc840000.usb: Generic Platform OHCI controller
+[    2.387393] ohci-platform fc840000.usb: new USB bus registered, assigned bus number 5
+[    2.387480] fan53555-regulator 0-0042: FAN53555 Option[10] Rev[1] Detected!
+[    2.387492] ohci-platform fc840000.usb: irq 97, io mem 0xfc840000
+[    2.387502] ehci-platform fc800000.usb: new USB bus registered, assigned bus number 6
+[    2.391233] ehci-platform fc800000.usb: irq 96, io mem 0xfc800000
+[    2.391455] rockchip-pm-domain fd8d8000.power-management:power-controller: Failed to create device link (0x180) with supplier 2-0042 for /<userhost>/power-controller/<userhost>
+[    2.396518] platform fdab0000.npu: Adding to iommu group 8
+[    2.397865] platform fdac0000.npu: Adding to iommu group 9
+[    2.399237] platform fdad0000.npu: Adding to iommu group 10
+[    2.401196] platform fdc38100.video-codec: Adding to iommu group 11
+[    2.402587] platform fdc40100.video-codec: Adding to iommu group 12
+[    2.406739] ehci-platform fc800000.usb: USB 2.0 started, EHCI 1.00
+[    2.407565] usb usb6: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    2.408345] usb usb6: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.409007] usb usb6: Product: EHCI Host Controller
+[    2.409448] usb usb6: Manufacturer: Linux 6.18.55-current-rockchip64 ehci_hcd
+[    2.410084] usb usb6: SerialNumber <serial>
+[    2.410186] dwmmc_rockchip fe2c0000.mmc: IDMAC supports 32-bit address mode.
+[    2.410824] rockchip-dw-pcie a41000000.pcie: host bridge /<userhost> ranges:
+[    2.411100] hub 6-0:1.0: USB hub found
+[    2.411135] hub 6-0:1.0: 1 port detected
+[    2.411187] dwmmc_rockchip fe2c0000.mmc: Using internal DMA controller.
+[    2.411197] dwmmc_rockchip fe2c0000.mmc: Version ID is 270a
+[    2.411236] dwmmc_rockchip fe2c0000.mmc: DW MMC controller at irq 103,32 bit host data width,256 deep fifo
+[    2.411789] rockchip-dw-pcie a41000000.pcie:       IO 0x00f4100000..0x00f41fffff -> 0x00f4100000
+[    2.415147] rockchip-dw-pcie a41000000.pcie:      MEM 0x00f4200000..0x00f4ffffff -> 0x00f4200000
+[    2.415928] rockchip-dw-pcie a41000000.pcie:      MEM 0x0a00000000..0x0a3fffffff -> 0x0a00000000
+[    2.416805] rockchip-dw-pcie a41000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.420550] dwmmc_rockchip fe2c0000.mmc: Got CD GPIO
+[    2.433986] mmc_host mmc1: Bus speed (slot 0) = 400000Hz (slot req 400000Hz, actual 400000HZ div = 0)
+[    2.447244] usb usb5: New USB device found, idVendor=1d6b, idProduct=0001, bcdDevice= 6.18
+[    2.448017] usb usb5: New USB device strings: Mfr=3, Product=2, SerialNumber <serial>
+[    2.448683] usb usb5: Product: Generic Platform OHCI controller
+[    2.449229] usb usb5: Manufacturer: Linux 6.18.55-current-rockchip64 ohci_hcd
+[    2.449882] usb usb5: SerialNumber <serial>
+[    2.451327] hub 5-0:1.0: USB hub found
+[    2.451683] hub 5-0:1.0: 1 port detected
+[    2.614960] rockchip-dw-pcie a41000000.pcie: PCIe Gen.2 x1 link up
+[    2.615683] rockchip-dw-pcie a41000000.pcie: PCI host bridge to bus 0004:40
+[    2.616318] pci_bus 0004:40: root bus resource [bus 40-4f]
+[    2.616817] pci_bus 0004:40: root bus resource [io  0x100000-0x1fffff] (bus address [0xf4100000-0xf41fffff])
+[    2.617692] pci_bus 0004:40: root bus resource [mem 0xf4200000-0xf4ffffff]
+[    2.618308] pci_bus 0004:40: root bus resource [mem 0xa00000000-0xa3fffffff]
+[    2.619059] pci 0004:40:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.619724] pci 0004:40:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.620275] pci 0004:40:00.0: PCI bridge to [bus 01-ff]
+[    2.620742] pci 0004:40:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.621282] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.621886] pci 0004:40:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.622615] pci 0004:40:00.0: supports D1 D2
+[    2.623008] pci 0004:40:00.0: PME# supported from D0 D1 D3hot
+[    2.624217] pci 0004:40:00.0: Adding to iommu group 13
+[    2.630054] pci 0004:40:00.0: Primary bus is hard wired to 0
+[    2.630554] pci 0004:40:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.631422] pci 0004:41:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.632248] pci 0004:41:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.632721] pci 0004:41:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.633300] pci 0004:41:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.634314] pci 0004:41:00.0: supports D1 D2
+[    2.634706] pci 0004:41:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.635970] pci 0004:41:00.0: Adding to iommu group 13
+[    2.642920] pci 0004:41:00.0: ASPM: default states L0s L1
+[    2.643419] pci_bus 0004:41: busn_res: [bus 41-4f] end is updated to 41
+[    2.644016] pci 0004:40:00.0: bridge window [mem 0xf4200000-0xf42fffff]: assigned
+[    2.644678] pci 0004:40:00.0: ROM [mem 0xf4300000-0xf430ffff pref]: assigned
+[    2.645302] pci 0004:40:00.0: bridge window [io  0x100000-0x100fff]: assigned
+[    2.645935] pci 0004:41:00.0: BAR 2 [mem 0xf4200000-0xf420ffff 64bit]: assigned
+[    2.646611] pci 0004:41:00.0: BAR 4 [mem 0xf4210000-0xf4213fff 64bit]: assigned
+[    2.647303] pci 0004:41:00.0: BAR 0 [io  0x100000-0x1000ff]: assigned
+[    2.647892] pci 0004:40:00.0: PCI bridge to [bus 41]
+[    2.648329] pci 0004:40:00.0:   bridge window [io  0x100000-0x100fff]
+[    2.648894] pci 0004:40:00.0:   bridge window [mem 0xf4200000-0xf42fffff]
+[    2.649492] pci_bus 0004:40: resource 4 [io  0x100000-0x1fffff]
+[    2.650011] pci_bus 0004:40: resource 5 [mem 0xf4200000-0xf4ffffff]
+[    2.650559] pci_bus 0004:40: resource 6 [mem 0xa00000000-0xa3fffffff]
+[    2.651144] pci_bus 0004:41: resource 0 [io  0x100000-0x100fff]
+[    2.651663] pci_bus 0004:41: resource 1 [mem 0xf4200000-0xf42fffff]
+[    2.653706] pcieport 0004:40:00.0: PME: Signaling with IRQ 115
+[    2.655170] pcieport 0004:40:00.0: AER: enabled with IRQ 116
+[    2.656404] rockchip-dw-pcie a40800000.pcie: host bridge /<userhost> ranges:
+[    2.657050] rockchip-dw-pcie a40800000.pcie:       IO 0x00f2100000..0x00f21fffff -> 0x00f2100000
+[    2.657819] rockchip-dw-pcie a40800000.pcie:      MEM 0x00f2200000..0x00f2ffffff -> 0x00f2200000
+[    2.658584] rockchip-dw-pcie a40800000.pcie:      MEM 0x0980000000..0x09bfffffff -> 0x0980000000
+[    2.659470] rockchip-dw-pcie a40800000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    2.859013] rockchip-dw-pcie a40800000.pcie: PCIe Gen.2 x1 link up
+[    2.859729] rockchip-dw-pcie a40800000.pcie: PCI host bridge to bus 0002:20
+[    2.860362] pci_bus 0002:20: root bus resource [bus 20-2f]
+[    2.860862] pci_bus 0002:20: root bus resource [io  0x200000-0x2fffff] (bus address [0xf2100000-0xf21fffff])
+[    2.861737] pci_bus 0002:20: root bus resource [mem 0xf2200000-0xf2ffffff]
+[    2.862352] pci_bus 0002:20: root bus resource [mem 0x980000000-0x9bfffffff]
+[    2.863086] pci 0002:20:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    2.863751] pci 0002:20:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    2.864301] pci 0002:20:00.0: PCI bridge to [bus 01-ff]
+[    2.864769] pci 0002:20:00.0:   bridge window [io  0x0000-0x0fff]
+[    2.865311] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    2.865916] pci 0002:20:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    2.866643] pci 0002:20:00.0: supports D1 D2
+[    2.867089] pci 0002:20:00.0: PME# supported from D0 D1 D3hot
+[    2.868184] pci 0002:20:00.0: Adding to iommu group 14
+[    2.876395] pci 0002:20:00.0: Primary bus is hard wired to 0
+[    2.876893] pci 0002:20:00.0: bridge configuration invalid ([bus 01-ff]), reconfiguring
+[    2.877705] pci 0002:21:00.0: [10ec:8125] type 00 class 0x020000 PCIe Endpoint
+[    2.878495] pci 0002:21:00.0: BAR 0 [io  0x0000-0x00ff]
+[    2.878999] pci 0002:21:00.0: BAR 2 [mem 0x00000000-0x0000ffff 64bit]
+[    2.879578] pci 0002:21:00.0: BAR 4 [mem 0x00000000-0x00003fff 64bit]
+[    2.880530] pci 0002:21:00.0: supports D1 D2
+[    2.880909] pci 0002:21:00.0: PME# supported from D0 D1 D2 D3hot D3cold
+[    2.882114] pci 0002:21:00.0: Adding to iommu group 14
+[    2.886794] pci 0002:21:00.0: ASPM: default states L0s L1
+[    2.887292] pci_bus 0002:21: busn_res: [bus 21-2f] end is updated to 21
+[    2.887877] pci 0002:20:00.0: bridge window [mem 0xf2200000-0xf22fffff]: assigned
+[    2.888530] pci 0002:20:00.0: ROM [mem 0xf2300000-0xf230ffff pref]: assigned
+[    2.889145] pci 0002:20:00.0: bridge window [io  0x200000-0x200fff]: assigned
+[    2.889768] pci 0002:21:00.0: BAR 2 [mem 0xf2200000-0xf220ffff 64bit]: assigned
+[    2.890436] pci 0002:21:00.0: BAR 4 [mem 0xf2210000-0xf2213fff 64bit]: assigned
+[    2.891141] pci 0002:21:00.0: BAR 0 [io  0x200000-0x2000ff]: assigned
+[    2.891719] pci 0002:20:00.0: PCI bridge to [bus 21]
+[    2.892154] pci 0002:20:00.0:   bridge window [io  0x200000-0x200fff]
+[    2.892722] pci 0002:20:00.0:   bridge window [mem 0xf2200000-0xf22fffff]
+[    2.893315] pci_bus 0002:20: resource 4 [io  0x200000-0x2fffff]
+[    2.893838] pci_bus 0002:20: resource 5 [mem 0xf2200000-0xf2ffffff]
+[    2.894384] pci_bus 0002:20: resource 6 [mem 0x980000000-0x9bfffffff]
+[    2.894953] pci_bus 0002:21: resource 0 [io  0x200000-0x200fff]
+[    2.895469] pci_bus 0002:21: resource 1 [mem 0xf2200000-0xf22fffff]
+[    2.897032] pcieport 0002:20:00.0: PME: Signaling with IRQ 127
+[    2.898020] pcieport 0002:20:00.0: AER: enabled with IRQ 128
+[    2.901715] of_cfs_init
+[    2.901957] of_cfs_init: OK
+[    2.912971] clk: Disabling unused clocks
+[    2.913949] PM: genpd: Disabling unused power domains
+[    2.916156] Freeing unused kernel memory: 2816K
+[    2.916622] Run /init as init process
+[    3.187805] input: adc-keys-0 as /devices/platform/adc-keys-0/input/input0
+[    3.192393] r8169 0004:41:00.0: enabling device (0000 -> 0003)
+[    3.203348] r8169 0004:41:00.0: can't read MAC address, setting random one
+[    3.206806] r8169 0004:41:00.0 eth0: RTL8125B, <mac>, XID 641, IRQ 129
+[    3.207475] r8169 0004:41:00.0 eth0: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    3.208297] r8169 0002:21:00.0: enabling device (0000 -> 0003)
+[    3.219804] r8169 0002:21:00.0: can't read MAC address, setting random one
+[    3.223738] r8169 0002:21:00.0 eth1: RTL8125B, <mac>, XID 641, IRQ 130
+[    3.224867] r8169 0002:21:00.0 eth1: jumbo features [frames: 16362 bytes, tx checksumming: ko]
+[    3.236693] spi-nor spi5.0: unrecognized JEDEC id bytes: ff ff ff ff ff ff
+[    3.254734] rockchip-drm display-subsystem: bound fdd90000.vop (ops 0xffffd61bb7239d10)
+[    3.256509] dwhdmiqp-rockchip fde80000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    3.257307] rockchip-drm display-subsystem: bound fde80000.hdmi (ops 0xffffd61bb72423e8)
+[    3.258578] dwhdmiqp-rockchip fdea0000.hdmi: registered DesignWare HDMI QP I2C bus driver
+[    3.259507] rockchip-drm display-subsystem: bound fdea0000.hdmi (ops 0xffffd61bb72423e8)
+[    3.260772] [drm] Initialized rockchip 1.0.0 for display-subsystem on minor 0
+[    3.272682] rtc-hym8563 6-0051: registered as rtc0
+[    3.274153] rtc-hym8563 6-0051: setting system clock to 2026-12-11T20:52:46 UTC (1797022366)
+[    3.321735] r8169 0004:41:00.0 lan1: renamed from eth0
+[    3.324221] r8169 0002:21:00.0 lan2: renamed from eth1
+[    3.418806] raid6: neonx8   gen()  3463 MB/s
+[    3.486818] raid6: neonx4   gen()  3392 MB/s
+[    3.508835] Console: switching to colour frame buffer device 240x67
+[    3.542032] rockchip-drm display-subsystem: [drm] fb0: rockchipdrmfb frame buffer device
+[    3.554821] raid6: neonx2   gen()  4322 MB/s
+[    3.622876] raid6: neonx1   gen()  7692 MB/s
+[    3.625451] rockchip-dw-pcie a40000000.pcie: host bridge /<userhost> ranges:
+[    3.626288] rockchip-dw-pcie a40000000.pcie:       IO 0x00f0100000..0x00f01fffff -> 0x00f0100000
+[    3.627488] rockchip-dw-pcie a40000000.pcie:      MEM 0x00f0200000..0x00f0ffffff -> 0x00f0200000
+[    3.628563] rockchip-dw-pcie a40000000.pcie:      MEM 0x0900000000..0x093fffffff -> 0x0900000000
+[    3.640683] rockchip-dw-pcie a40000000.pcie: iATU: unroll T, 8 ob, 8 ib, align 64K, limit 8G
+[    3.690893] raid6: int64x8  gen()  4959 MB/s
+[    3.758773] raid6: int64x4  gen()  5388 MB/s
+[    3.826787] raid6: int64x2  gen()  4481 MB/s
+[    3.894783] raid6: int64x1  gen()  3707 MB/s
+[    3.895174] raid6: using algorithm neonx1 gen() 7692 MB/s
+[    3.962785] raid6: .... xor() 6403 MB/s, rmw enabled
+[    3.963247] raid6: using neon recovery algorithm
+[    3.965903] xor: measuring software checksum speed
+[    3.966553]    8regs           : 15821 MB/sec
+[    3.967177]    32regs          : 15865 MB/sec
+[    3.967732]    arm64_neon      : 19700 MB/sec
+[    3.968119] xor: using function: arm64_neon (19700 MB/sec)
+[    3.992953] Btrfs loaded, zoned=yes, fsverity=yes
+[    4.124661] EXT4-fs (mmcblk0p1): mounted filesystem <uuid> ro with writeback data mode. Quota mode: none.
+[    4.395477] systemd[1]: Inserted module 'autofs4'
+[    4.450286] systemd[1]: systemd 257.13-1~deb13u1 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +IPE +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF -XKBCOMMON -UTMP +SYSVINIT +LIBARCHIVE)
+[    4.453509] systemd[1]: Detected architecture arm64.
+[    4.457860] systemd[1]: Hostname set to <nanopc-t6>.
+[    4.589265] systemd[1]: bpf-restrict-fs: BPF LSM hook not enabled in the kernel, BPF LSM not supported.
+[    4.625039] dw-apb-uart feb50000.serial: forbid DMA for kernel console
+[    4.718730] rockchip-dw-pcie a40000000.pcie: Phy link never came up
+[    4.723154] rockchip-dw-pcie a40000000.pcie: PCI host bridge to bus 0000:00
+[    4.725718] pci_bus 0000:00: root bus resource [bus 00-0f]
+[    4.727741] pci_bus 0000:00: root bus resource [io  0x300000-0x3fffff] (bus address [0xf0100000-0xf01fffff])
+[    4.730108] pci_bus 0000:00: root bus resource [mem 0xf0200000-0xf0ffffff]
+[    4.732331] pci_bus 0000:00: root bus resource [mem 0x900000000-0x93fffffff]
+[    4.734459] pci 0000:00:00.0: [1d87:3588] type 01 class 0x060400 PCIe Root Port
+[    4.736627] pci 0000:00:00.0: ROM [mem 0x00000000-0x0000ffff pref]
+[    4.738676] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.740614] pci 0000:00:00.0:   bridge window [io  0x0000-0x0fff]
+[    4.742205] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff]
+[    4.743885] pci 0000:00:00.0:   bridge window [mem 0x00000000-0x000fffff 64bit pref]
+[    4.745706] pci 0000:00:00.0: supports D1 D2
+[    4.747052] pci 0000:00:00.0: PME# supported from D0 D1 D3hot
+[    4.749470] pci 0000:00:00.0: Adding to iommu group 15
+[    4.758797] pci_bus 0000:01: busn_res: can not insert [bus 01-ff] under [bus 00-0f] (conflicts with (null) [bus 00-0f])
+[    4.761182] pci 0000:00:00.0: ROM [mem 0xf0200000-0xf020ffff pref]: assigned
+[    4.763022] pci 0000:00:00.0: PCI bridge to [bus 01-ff]
+[    4.764663] pci_bus 0000:00: resource 4 [io  0x300000-0x3fffff]
+[    4.766309] pci_bus 0000:00: resource 5 [mem 0xf0200000-0xf0ffffff]
+[    4.768020] pci_bus 0000:00: resource 6 [mem 0x900000000-0x93fffffff]
+[    4.772007] pcieport 0000:00:00.0: PME: Signaling with IRQ 147
+[    4.773909] pcieport 0000:00:00.0: AER: enabled with IRQ 148
+[    4.806232] systemd[1]: Queued start job for default target graphical.target.
+[    4.826926] systemd[1]: Created slice system-getty.slice - Slice /system/getty.
+[    4.832921] systemd[1]: Created slice system-modprobe.slice - Slice /system/modprobe.
+[    4.837491] systemd[1]: Created slice system-serial\x2dgetty.slice - Slice /system/serial-getty.
+[    4.840499] systemd[1]: Created slice user.slice - User and Session Slice.
+[    4.842920] systemd[1]: Started systemd-ask-password-console.path - Dispatch Password Requests to Console Directory Watch.
+[    4.845704] systemd[1]: Started systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+[    4.850360] systemd[1]: Set up automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+[    4.852839] systemd[1]: Expecting device dev-ttyS2.device - <uart>
+[    4.854861] systemd[1]: Reached target paths.target - Path Units.
+[    4.856821] systemd[1]: Reached target remote-fs.target - Remote File Systems.
+[    4.858893] systemd[1]: Reached target slices.target - Slice Units.
+[    4.860870] systemd[1]: Reached target swap.target - Swaps.
+[    4.863060] systemd[1]: Listening on syslog.socket - Syslog Socket.
+[    4.873569] systemd[1]: Listening on systemd-creds.socket - Credential Encryption/Decryption.
+[    4.876553] systemd[1]: Listening on systemd-initctl.socket - initctl Compatibility Named Pipe.
+[    4.879657] systemd[1]: Listening on systemd-journald-dev-log.socket - Journal Socket (/dev/log).
+[    4.883091] systemd[1]: Listening on systemd-journald.socket - Journal Sockets.
+[    4.886221] systemd[1]: Listening on systemd-networkd.socket - Network Service Netlink Socket.
+[    4.889261] systemd[1]: systemd-pcrextend.socket - TPM PCR Measurements skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.891434] systemd[1]: systemd-pcrlock.socket - Make TPM PCR Policy skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.893863] systemd[1]: Listening on systemd-udevd-control.socket - udev Control Socket.
+[    4.896689] systemd[1]: Listening on systemd-udevd-kernel.socket - udev Kernel Socket.
+[    4.902704] systemd[1]: Mounting dev-hugepages.mount - Huge Pages File System...
+[    4.906442] systemd[1]: Mounting dev-mqueue.mount - POSIX Message Queue File System...
+[    4.910154] systemd[1]: Mounting run-lock.mount - Legacy Locks Directory /run/lock...
+[    4.913778] systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+[    4.917224] systemd[1]: Mounting sys-kernel-tracing.mount - Kernel Trace File System...
+[    4.920950] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    4.926382] systemd[1]: Starting keyboard-setup.service - Set the console keyboard layout...
+[    4.929971] systemd[1]: Starting kmod-static-nodes.service - Create List of Static Device Nodes...
+[    4.933855] systemd[1]: Starting <userhost> - Load Kernel Module configfs...
+[    4.938255] systemd[1]: Starting <userhost> - Load Kernel Module drm...
+[    4.941827] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    4.945554] systemd[1]: Starting <userhost> - Load Kernel Module fuse...
+[    4.948296] systemd[1]: netplan-ovs-cleanup.service - OpenVSwitch configuration for cleanup skipped, unmet condition check ConditionFileIsExecutable=/usr/bin/ovs-vsctl
+[    4.951317] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    4.956930] systemd[1]: Starting systemd-modules-load.service - Load Kernel Modules...
+[    4.961145] systemd[1]: Starting systemd-network-generator.service - Generate Network Units from Kernel Command Line...
+[    4.964041] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.966168] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    4.967582] systemd[1]: Starting systemd-udev-load-credentials.service - Load udev Rules from Credentials...
+[    4.972519] systemd[1]: Starting systemd-udev-trigger.service - Coldplug All udev Devices...
+[    4.977013] systemd[1]: Mounted dev-hugepages.mount - Huge Pages File System.
+[    4.979531] systemd[1]: Mounted dev-mqueue.mount - POSIX Message Queue File System.
+[    4.982021] systemd[1]: Mounted run-lock.mount - Legacy Locks Directory /run/lock.
+[    4.985045] systemd[1]: Mounted sys-kernel-debug.mount - Kernel Debug File System.
+[    4.987418] systemd[1]: Mounted sys-kernel-tracing.mount - Kernel Trace File System.
+[    4.990027] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    4.991674] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    4.994433] systemd[1]: Finished kmod-static-nodes.service - Create List of Static Device Nodes.
+[    4.997074] systemd[1]: <userhost>: Deactivated successfully.
+[    4.998786] systemd[1]: Finished <userhost> - Load Kernel Module configfs.
+[    5.001316] systemd[1]: <userhost>: Deactivated successfully.
+[    5.002822] systemd[1]: Finished <userhost> - Load Kernel Module drm.
+[    5.005222] systemd[1]: <userhost>: Deactivated successfully.
+[    5.006827] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    5.009300] systemd[1]: <userhost>: Deactivated successfully.
+[    5.010764] systemd[1]: Finished <userhost> - Load Kernel Module fuse.
+[    5.013157] systemd[1]: Finished systemd-modules-load.service - Load Kernel Modules.
+[    5.015905] systemd[1]: Finished systemd-network-generator.service - Generate Network Units from Kernel Command Line.
+[    5.019732] systemd[1]: Finished systemd-udev-load-credentials.service - Load udev Rules from Credentials.
+[    5.022933] systemd[1]: Reached target network-pre.target - Preparation for Network.
+[    5.026488] systemd[1]: Mounting sys-fs-fuse-connections.mount - FUSE Control File System...
+[    5.031373] systemd[1]: Mounting sys-kernel-config.mount - Kernel Configuration File System...
+[    5.034041] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    5.037810] systemd[1]: Starting systemd-remount-fs.service - Remount Root and Kernel File Systems...
+[    5.041653] systemd[1]: Starting systemd-sysctl.service - Apply Kernel Variables...
+[    5.045949] systemd[1]: Starting systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully...
+[    5.049517] systemd[1]: Finished keyboard-setup.service - Set the console keyboard layout.
+[    5.056277] systemd[1]: Mounted sys-fs-fuse-connections.mount - FUSE Control File System.
+[    5.059374] systemd[1]: Mounted sys-kernel-config.mount - Kernel Configuration File System.
+[    5.073532] systemd[1]: Finished systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+[    5.080292] systemd[1]: Finished systemd-sysctl.service - Apply Kernel Variables.
+[    5.092298] EXT4-fs (mmcblk0p1): re-mounted <uuid> r/w.
+[    5.101188] systemd[1]: Finished systemd-remount-fs.service - Remount Root and Kernel File Systems.
+[    5.109833] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    5.114305] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    5.122375] systemd[1]: Starting systemd-random-seed.service - Load/Save OS Random Seed...
+[    5.125005] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    5.129559] systemd[1]: Starting systemd-resolved.service - Network Name Resolution...
+[    5.134823] systemd[1]: Starting systemd-timesyncd.service - Network Time Synchronization...
+[    5.138271] systemd[1]: Starting systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev...
+[    5.140795] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.153223] systemd[1]: Finished systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+[    5.155908] systemd[1]: Reached target local-fs-pre.target - Preparation for Local File Systems.
+[    5.160133] systemd[1]: Starting systemd-udevd.service - Rule-based Manager for Device Events and Files...
+[    5.173546] systemd[1]: Finished systemd-udev-trigger.service - Coldplug All udev Devices.
+[    5.192495] systemd[1]: Started systemd-timesyncd.service - Network Time Synchronization.
+[    5.195286] systemd[1]: Reached target time-set.target - System Time Set.
+[    5.256468] systemd[1]: Started systemd-udevd.service - Rule-based Manager for Device Events and Files.
+[    5.266950] systemd[1]: Starting systemd-networkd.service - Network Configuration...
+[    5.321266] systemd[1]: Found device dev-ttyS2.device - <uart>
+[    5.386450] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    5.397847] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    5.400553] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    5.444425] systemd[1]: Reached target usb-gadget.target - Hardware activated USB gadget.
+[    5.458025] panthor fb000000.gpu: [drm] clock rate = 198000000
+[    5.462076] panthor fb000000.gpu: [drm] Mali-G610 id 0xa867 major 0x0 minor 0x0 status 0x5
+[    5.463636] panthor fb000000.gpu: [drm] Features: L2:0x7120306 Tiler:0x809 Mem:0x301 MMU:0x2830 AS:0xff
+[    5.465214] panthor fb000000.gpu: [drm] shader_present=0x50005 l2_present=0x1 tiler_present=0x1
+[    5.470759] [drm] Initialized rocket 0.0.0 for rknn on minor 0
+[    5.474970] rocket fdab0000.npu: Rockchip NPU core 0 version: 1179210309
+[    5.475488] panthor fb000000.gpu: [drm] Firmware protected mode entry not be supported, ignoring
+[    5.478098] rocket fdac0000.npu: Rockchip NPU core 1 version: 1179210309
+[    5.478308] panthor fb000000.gpu: [drm] Firmware git sha: 95a25d71030715381f33105394285e1dcc860a65 
+[    5.481882] rocket fdad0000.npu: Rockchip NPU core 2 version: 1179210309
+[    5.482815] panthor fb000000.gpu: [drm] CSF FW using interface v1.5.0, Features 0x0 Instrumentation features 0x71
+[    5.489306] [drm] Initialized panthor 1.5.0 for fb000000.gpu on minor 1
+[    5.492767] mc: Linux media interface: v0.10
+[    5.501174] systemd[1]: Started systemd-networkd.service - Network Configuration.
+[    5.508556] videodev: Linux video capture interface: v2.00
+[    5.511168] systemd[1]: Starting systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd...
+[    5.534713] Realtek Internal NBASE-T PHY r8169-4-4100:00: attached PHY driver (mii_bus:phy_addr=r8169-4-4100:00, irq=MAC)
+[    5.543518] rockchip-rga fdb80000.rga: HW Version: 0x03.02
+[    5.544985] rockchip-rga fdb80000.rga: Registered rockchip-rga as /dev/video0
+[    5.547904] rkvdec fdc40100.video-codec: missing multi-core support, ignoring this instance
+[    5.569642] random: crng init done
+[    5.591955] systemd[1]: Finished systemd-random-seed.service - Load/Save OS Random Seed.
+[    5.596469] systemd[1]: first-boot-complete.target - First Boot Complete skipped, unmet condition check ConditionFirstBoot=yes
+[    5.623736] snps_hdmirx fdee0000.hdmi_receiver: assigned reserved memory node hdmi-receiver-cma
+[    5.656721] rk2-crypto fe370000.crypto: will run requests pump with realtime priority
+[    5.658252] rk2-crypto fe370000.crypto: Registers crypto algos
+[    5.658656] hantro-vpu fdb50000.video-codec: registered rockchip,rk3328-vpu-dec as /dev/video3
+[    5.659057] rk2-crypto fe370000.crypto: Register ecb(aes) as ecb-aes-rk2
+[    5.659074] rk2-crypto fe370000.crypto: Register cbc(aes) as cbc-aes-rk2
+[    5.659078] rk2-crypto fe370000.crypto: Register xts(aes) as xts-aes-rk2
+[    5.659082] rk2-crypto fe370000.crypto: Register md5 as rk2-md5 3
+[    5.659087] rk2-crypto fe370000.crypto: Register sha1 as rk2-sha1 4
+[    5.668846] rk2-crypto fe370000.crypto: Register sha256 as rk2-sha256 5
+[    5.670119] rk2-crypto fe370000.crypto: Register sha384 as rk2-sha384 6
+[    5.671363] rk2-crypto fe370000.crypto: Register sha512 as rk2-sha512 7
+[    5.672572] rk2-crypto fe370000.crypto: Register sm3 as rk2-sm3 8
+[    5.679155] hantro-vpu fdba0000.video-codec: registered rockchip,rk3588-vepu121-enc as /dev/video4
+[    5.685220] hantro-vpu fdba4000.video-codec: missing multi-core support, ignoring this instance
+[    5.685327] input: rk805 pwrkey as /devices/platform/feb20000.spi/spi_master/spi2/spi2.0/rk805-pwrkey.3.auto/input/input1
+[    5.688031] hantro-vpu fdba8000.video-codec: missing multi-core support, ignoring this instance
+[    5.694511] hantro-vpu fdbac000.video-codec: missing multi-core support, ignoring this instance
+[    5.706818] r8169 0004:41:00.0 lan1: Link is Down
+[    5.714847] systemd[1]: Started systemd-resolved.service - Network Name Resolution.
+[    5.729441] hantro-vpu fdc70000.video-codec: registered rockchip,rk3588-av1-vpu-dec as /dev/video5
+[    5.729662] systemd[1]: Finished systemd-networkd-persistent-storage.service - Enable Persistent Storage in systemd-networkd.
+[    5.735631] systemd[1]: Reached target nss-lookup.target - Host and Network Name Lookups.
+[    5.742781] Registered IR keymap rc-empty
+[    5.750724] Realtek Internal NBASE-T PHY r8169-2-2100:00: attached PHY driver (mii_bus:phy_addr=r8169-2-2100:00, irq=MAC)
+[    5.761148] rc rc0: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0
+[    5.765810] rc rc0: lirc_dev: driver gpio_ir_recv registered at minor = 0, raw IR receiver, no transmitter
+[    5.770360] input: gpio_ir_recv as /devices/platform/ir-receiver/rc/rc0/input2
+[    5.771228] input: realtek,rt5616-codec Headphones as /devices/platform/sound/sound/card2/input3
+[    5.797519] systemd[1]: Listening on systemd-rfkill.socket - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[    5.864854] systemd[1]: Starting fake-hwclock-load.service - Restore the current clock...
+[    5.926773] r8169 0002:21:00.0 lan2: Link is Down
+[    5.932797] systemd[1]: Starting <userhost> - Load Kernel Module efi_pstore...
+[    5.937685] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-<uuid>
+[    5.941176] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, unmet condition check ConditionNeedsUpdate=/etc
+[    5.943846] systemd[1]: systemd-pcrmachine.service - TPM PCR Machine ID Measurement skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.944013] systemd[1]: systemd-sysusers.service - Create System Users skipped, no trigger condition checks were met.
+[    5.948967] systemd[1]: systemd-tpm2-setup-early.service - Early TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.948997] systemd[1]: systemd-tpm2-setup.service - TPM SRK Setup skipped, unmet condition check ConditionSecurity=measured-uki
+[    5.949861] systemd[1]: fake-hwclock-load.service: Deactivated successfully.
+[    5.954968] systemd[1]: Finished fake-hwclock-load.service - Restore the current clock.
+[    5.957385] systemd[1]: systemd-fsck-root.service - File System Check on Root Device skipped, unmet condition check ConditionPathExists=!/run/initramfs/fsck-root
+[    5.969006] systemd[1]: <userhost>: Deactivated successfully.
+[    5.970951] systemd[1]: Finished <userhost> - Load Kernel Module efi_pstore.
+[    5.974075] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    5.980030] systemd[1]: Mounting tmp.mount - /tmp...
+[    6.005637] systemd[1]: Mounted tmp.mount - /tmp.
+[    6.009347] systemd[1]: Reached target local-fs.target - Local File Systems.
+[    6.017032] systemd[1]: Listening on systemd-sysext.socket - System Extension Image Management.
+[    6.023858] systemd[1]: Starting armbian-zram-config.service - Armbian ZRAM config...
+[    6.030055] systemd[1]: Starting console-setup.service - Set console font and keymap...
+[    6.037452] systemd[1]: Starting systemd-binfmt.service - Set Up Additional Binary Formats...
+[    6.041319] systemd[1]: systemd-machine-id-commit.service - Save Transient machine-id to Disk skipped, unmet condition check ConditionPathIsMountPoint=/etc/machine-id
+[    6.054458] systemd[1]: Finished console-setup.service - Set console font and keymap.
+[    6.060290] systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 457 (systemd-binfmt)
+[    6.066298] systemd[1]: Mounting proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System...
+[    6.097066] systemd[1]: Mounted proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System.
+[    6.103999] systemd[1]: Finished systemd-binfmt.service - Set Up Additional Binary Formats.
+[    6.151195] zram: Added device: zram0
+[    6.155213] zram: Added device: zram1
+[    6.157537] zram: Added device: zram2
+[    6.204287] zram0: detected capacity change from 0 to 7699224
+[    6.222897] Adding 3849608k swap on /dev/zram0.  Priority:5 extents:1 across:3849608k SS
+[    6.254312] zram1: detected capacity change from 0 to 102400
+[    6.289341] systemd[1]: Finished armbian-zram-config.service - Armbian ZRAM config.
+[    6.298063] systemd[1]: Starting armbian-ramlog.service - Armbian memory supported logging...
+[    6.358841] EXT4-fs (zram1): mounted filesystem <uuid> r/w without journal. Quota mode: none.
+[    6.609210] systemd[1]: Finished armbian-ramlog.service - Armbian memory supported logging.
+[    6.620333] systemd[1]: Starting systemd-journald.service - Journal Service...
+[    6.689812] systemd-journald[546]: Collecting audit messages is disabled.
+[    6.753358] systemd[1]: Started systemd-journald.service - Journal Service.
+[    6.810814] systemd-journald[546]: Received client request to flush runtime journal.
+[    6.820676] systemd-journald[546]: /var/log/journal/1143c17d173548ea9bcd46741d53dcc2/system.journal: Realtime clock jumped backwards relative to last journal entry, rotating.
+[    6.823106] systemd-journald[546]: Rotating system journal.
+[    7.234191] systemd-journald[546]: Received client request to relinquish /var/log/journal/1143c17d173548ea9bcd46741d53dcc2 access.
+[    7.651704] NOTICE: Automounting of tracing to debugfs is deprecated and will be removed in 2030
+[!p]104[?7h[6n[32766;32766H[6n[    7.830653] tun: Universal TUN/TAP device driver, 1.6
+[!p]104[?7h[6n[32766;32766H[6n
+nanopc-t6 login: root (automatic login)
+
+[    8.584896] r8169 0002:21:00.0 lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+[?<userhost>:~# [   10.014751] usb 3-1: new high-speed USB device number 2 using xhci-hcd
+[   10.151704] usb 3-1: New USB device found, idVendor=3346, idProduct=1009, bcdDevice= 5.10
+[   10.152481] usb 3-1: New USB device strings: Mfr=1, Product=2, SerialNumber <serial>
+[   10.153127] usb 3-1: Product: NanoKVM
+[   10.153463] usb 3-1: Manufacturer: sipeed
+[   10.153828] usb 3-1: SerialNumber <serial>
+[   10.401224] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.4.auto/usb3/3-1/3-1:1.2/0003:3346:1009.0001/input/input4
+[   10.527172] hid-generic 0003:3346:1009.0001: input,hidraw0: USB HID v1.01 Keyboard [sipeed NanoKVM] on usb-xhci-hcd.4.auto-1/input2
+[   10.529614] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.4.auto/usb3/3-1/3-1:1.3/0003:3346:1009.0002/input/input5
+[   10.531437] hid-generic 0003:3346:1009.0002: input,hidraw1: USB HID v1.01 Mouse [sipeed NanoKVM] on usb-xhci-hcd.4.auto-1/input3
+[   10.533595] input: sipeed NanoKVM as /devices/platform/fc400000.usb/xhci-hcd.4.auto/usb3/3-1/3-1:1.4/0003:3346:1009.0003/input/input6
+[   10.535094] hid-generic 0003:3346:1009.0003: input,hidraw2: USB HID v1.01 Mouse [sipeed NanoKVM] on usb-xhci-hcd.4.auto-1/input4
+[   10.536478] usb-storage 3-1:1.5: USB Mass Storage device detected
+[   10.537433] scsi host0: usb-storage 3-1:1.5
+[   10.556885] usbcore: registered new interface driver uas
+[   10.559325] usbcore: registered new interface driver cdc_ether
+[   10.565750] rndis_host 3-1:1.0 eth0: register 'rndis_host' at usb-xhci-hcd.4.auto-1, RNDIS device, <mac>
+[   10.566770] usbcore: registered new interface driver rndis_host
+[   10.710037] rndis_host 3-1:1.0 enx48da356d7961: renamed from eth0
+[   12.453763] scsi 0:0:0:0: Direct-Access     NanoKVM  USB Mass Storage 0520 PQ: 0 ANSI: 2
+[   12.455989] sd 0:0:0:0: Power-on or device reset occurred
+[   12.457992] sd 0:0:0:0: [sda] 225744896 512-byte logical blocks: (116 GB/108 GiB)
+[   12.459231] sd 0:0:0:0: [sda] Write Protect is off
+[   12.460233] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, doesn't support DPO or FUA
+[   12.463134] sd 0:0:0:0: Attached scsi generic sg0 type 0
+[   12.512089]  sda:
+[   12.512390] sd 0:0:0:0: [sda] Attached SCSI removable disk

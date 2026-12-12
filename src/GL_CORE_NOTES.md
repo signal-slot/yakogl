@@ -736,9 +736,11 @@ Deviations, each logged by name:
 ## Design invariants
 
 - **Single current context** (`gl_ctx`), static storage (the context pool lives in
-  `.bss`); no malloc for the context or object tables. The host heap (the platform's
-  `malloc`/`free`, declared in `src/core/util.rs`) is used only for `glShaderSource`'s
-  source copy and draw-time staging in `gl/draw.rs`. Object handles are 1-based
+  `.bss`); no malloc for the context or object tables, except the vertex arrays past
+  `GlContext::vaos`, whose records are heap chunks a context takes as it needs them
+  (`docs/notes/vertex-array-storage.md`). The host heap (the platform's
+  `malloc`/`free`, declared in `src/core/util.rs`) also holds `glShaderSource`'s
+  source copy, draw-time staging in `gl/draw.rs` and per-program blocks. Object handles are 1-based
   indices; handle 0 is the reserved/invalid GL name.
 - **GL error semantics:** `GlContext::set_error` (C: `gl_set_error_at`) keeps the first error; `glGetError`
   returns and clears it. Bad handles and unbound-program-on-draw →

@@ -1,0 +1,479 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of rpi5_gl_scanout at 78b1388f (G4): the probe's own output, from the watchdog line to its tail; boot loader lines left out (see README.md)
+board: watchdog armed
+board: PM watchdog resets the SoC ~130 s after boot (tryboot -> Linux)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+rpi5_gl_scanout: build 78b1388f6
+board: PM watchdog resets the SoC ~130 s after boot (tryboot -> Linux)
+rpi5_gl_scanout: G2-G3: 8 V3D 7.1 frames at 1920x1080 rendered into buffers A/B, our XBGR8888 list right after the END of the firmware's list (walked from LPTRS.HEADE over the list memory), at or after word 32, its words saved and written back, 8 swaps A/B on channel 0, then the firmware's list restored; no pixel valve, HDMI or PHY write
+rpi5_gl_scanout: S1 hvs mapped at 0x107c580000, 106496 bytes
+rpi5_gl_scanout: S1 VERSION 0x00002454 (bits 7:0 0x54): stepping D (D0)
+rpi5_gl_scanout: S1 CXM_SIZE 0x00001000
+rpi5_gl_scanout: S2 ch0 CTRL0 0x877f0437 LPTRS 0x000002a0 STATUS 0x008143cc DL 0x000002a0
+rpi5_gl_scanout: S2 ch0 enabled 1 mode 2 running 1 empty 0 FRCNT 1 YLINE 972 FWIDTH 1919 LINES 1079
+rpi5_gl_scanout: S2 ch0 list start (LPTRS.HEADE) 672, running list (DL.LACT) 672
+rpi5_gl_scanout: S2 ch0 FRCNT series 3 4 5 6 8 9 (6 reads 20 ms apart): 6 frames, advancing
+rpi5_gl_scanout: S3 list read from word 672: 4096 words; END at word 928 (list index 256)
+rpi5_gl_scanout: S3 dl[672] = 0x600cc004
+rpi5_gl_scanout: S3 dl[673] = 0x00000000
+rpi5_gl_scanout: S3 dl[674] = 0x0000fff0
+rpi5_gl_scanout: S3 dl[675] = 0x0437077f
+rpi5_gl_scanout: S3 dl[676] = 0x800002cd
+rpi5_gl_scanout: S3 dl[677] = 0x00000000
+rpi5_gl_scanout: S3 dl[678] = 0x3f800000
+rpi5_gl_scanout: S3 dl[679] = 0x00000f00
+rpi5_gl_scanout: S3 dl[680] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[681] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[682] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[683] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[684] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[685] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[686] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[687] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[688] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[689] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[690] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[691] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[692] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[693] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[694] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[695] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[696] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[697] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[698] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[699] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[700] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[701] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[702] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[703] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[704] = 0x20000000
+rpi5_gl_scanout: S3 dl[705] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[706] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[707] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[708] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[709] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[710] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[711] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[712] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[713] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[714] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[715] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[716] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[717] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[718] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[719] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[720] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[721] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[722] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[723] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[724] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[725] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[726] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[727] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[728] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[729] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[730] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[731] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[732] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[733] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[734] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[735] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[736] = 0x20000000
+rpi5_gl_scanout: S3 dl[737] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[738] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[739] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[740] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[741] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[742] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[743] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[744] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[745] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[746] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[747] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[748] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[749] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[750] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[751] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[752] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[753] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[754] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[755] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[756] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[757] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[758] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[759] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[760] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[761] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[762] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[763] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[764] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[765] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[766] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[767] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[768] = 0x20000000
+rpi5_gl_scanout: S3 dl[769] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[770] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[771] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[772] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[773] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[774] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[775] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[776] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[777] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[778] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[779] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[780] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[781] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[782] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[783] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[784] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[785] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[786] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[787] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[788] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[789] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[790] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[791] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[792] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[793] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[794] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[795] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[796] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[797] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[798] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[799] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[800] = 0x20000000
+rpi5_gl_scanout: S3 dl[801] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[802] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[803] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[804] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[805] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[806] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[807] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[808] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[809] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[810] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[811] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[812] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[813] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[814] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[815] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[816] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[817] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[818] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[819] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[820] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[821] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[822] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[823] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[824] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[825] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[826] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[827] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[828] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[829] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[830] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[831] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[832] = 0x20000000
+rpi5_gl_scanout: S3 dl[833] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[834] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[835] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[836] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[837] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[838] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[839] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[840] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[841] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[842] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[843] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[844] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[845] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[846] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[847] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[848] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[849] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[850] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[851] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[852] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[853] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[854] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[855] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[856] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[857] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[858] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[859] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[860] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[861] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[862] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[863] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[864] = 0x20000000
+rpi5_gl_scanout: S3 dl[865] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[866] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[867] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[868] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[869] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[870] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[871] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[872] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[873] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[874] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[875] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[876] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[877] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[878] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[879] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[880] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[881] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[882] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[883] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[884] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[885] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[886] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[887] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[888] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[889] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[890] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[891] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[892] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[893] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[894] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[895] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[896] = 0x20000000
+rpi5_gl_scanout: S3 dl[897] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[898] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[899] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[900] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[901] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[902] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[903] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[904] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[905] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[906] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[907] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[908] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[909] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[910] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[911] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[912] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[913] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[914] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[915] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[916] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[917] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[918] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[919] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[920] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[921] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[922] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[923] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[924] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[925] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[926] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[927] = 0xb0b0b0b0
+rpi5_gl_scanout: S3 dl[928] = 0x80000000
+rpi5_gl_scanout: S3 first plane addr 0x003f800000 pitch 3840 1920x1080 at 0,0 format 4 (RGB565) rgb32 0 next 32
+rpi5_gl_scanout: S4 pv0 mapped at 0x107c410000: PV_CONTROL 0x07174001 PV_V_CONTROL 0x00000003
+rpi5_gl_scanout: S5 hw words '4:skip': 4:skip (left out of the hash and the byte-equal compares)
+rpi5_gl_scanout: S5 dlswap snapshot ok (ok) mem_words 4096 (CXM_SIZE 0x00001000) lptrs 0x000002a0 fw_head 672 fw_len 257 entries 8, walk stopped at word 928 (0x80000000), END found
+u3 snapshot: list-ptr=0x000002a0 heade=672 words=257 hash=0x7fdcbefd hwskip=4:skip
+rpi5_gl_scanout: S6 ch0 LPTRS 0x000002a0 DL 0x000002a0
+rpi5_gl_scanout: S6 ch1 LPTRS 0x00000000 DL 0x00000000
+rpi5_gl_scanout: S6 ch2 LPTRS 0x00000000 DL 0x00000000
+rpi5_gl_scanout: S6 ch1 heade 0 lact 0 list END-walked 0..0 (0 entries, walk stopped at word 0 = 0x80000000)
+rpi5_gl_scanout: S6 ch2 heade 0 lact 0 list END-walked 0..0 (0 entries, walk stopped at word 0 = 0x80000000)
+u3 walk: heade=672 end=928 words=257 entries=8 invalid=7 mem=4096 len=20 place=929
+rpi5_gl_scanout: S6 placement check ok: words 929..948 right after the firmware's list 672..928 (8 entries, 7 with VALID clear, END at word 928), at or above word 32, inside the 4096-word list memory, clear of every channel's list and list pointer; their words are not assumed free: saved and written back at S10
+rpi5_gl_scanout: S6 saved words 929..948: 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0 0xb0b0b0b0
+rpi5_gl_scanout: S6 dlswap place ok: slot A word 929, slot B word 939, 10 words each
+u3 dlist: placed word 929 len 20 (slot A 929, slot B 939)
+rpi5_gl_scanout: G2 shaders mesa (FS 9, VS 23, CS 15 instructions), target 1920x1080 raster RGBA8888 pitch 7680, buffers 8478720 bytes each (8 guard rows above, 16 below)
+M1 mailbox: 0
+[00:00:01.313,000] <wrn> os: xlat tables low: 14 of 16 in use
+M1 power_on: 0, PM_GRAFX 0x00001040
+M1 V3D clock: rate 0 (500000000 Hz)
+[00:00:01.328,000] <inf> gpu_v3d: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+[00:00:01.339,000] <inf> gpu_v3d: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+M1 identity: V3D 7.1, 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes: 0
+rpi5_gl_scanout: G2 page table: PA 0x1319000, 8192 entries (32 MiB of GPU VA), VA 0x00100000..0x011fa000 mapped, buffer A VA 0x001ce000 PA 0x21e000, buffer B VA 0x009e4000 PA 0xa34000
+M2 mmu_init: 0
+rpi5_gl_scanout: G2 frame 1920x1080: tile 64x64, 30x17 tiles, supertile 2x2 (15x9), last tile row 56 of 64 rows (edge rows 1080..1087), tile alloc 106496 (draws 1, array 262144), tile state 130560 (array 262144)
+rpi5_gl_scanout: G2 gpu ok (0)
+rpi5_gl_scanout: frame 1 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1790 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff402010, target VA 0x001dd000)
+rpi5_gl_scanout: frame 1 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 1 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 1 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 1 pixel top-left (0,0): 10 20 40 ff
+rpi5_gl_scanout: frame 1 pixel bottom-right (1919,1079): 10 20 40 ff
+rpi5_gl_scanout: frame 1 pixel last tile row (960,1079): 10 20 40 ff
+rpi5_gl_scanout: frame 1 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+rpi5_gl_scanout: S7 buffers ok: A row 0 phys 0x000022d000 bus 0x000022d000 (bus 0), B row 0 phys 0x0000a43000 bus 0x0000a43000 (bus 0), 1920x1080 pitch 7680, frame 1 rendered and read back
+u3 plane: addr=0x000022d000 fmt=XBGR8888 pitch=7680 w=1920 h=1080 addr_b=0x0000a43000 content=v3d71-frames
+rpi5_gl_scanout: S8 swap 1 run ok (ok) at slot A word 929: swapped 1 restored 1; its snapshot equals the plan's
+dlswap snapshot ok lptrs=0x000002a0 fw_head=672 fw_len=257 entries=8 invalid=7 end=928 hwskip=4:skip
+dlswap place ok start=929 len=10 skipped=0
+dlswap write ok lptrs=0x3a1 bus=0x107c584e84 clean=0x107c584e80+0x40
+dlswap vblank ok mode=vblank reads=201869 frame_reads=0 frcnt=24 yline=0 since_us=0.037 invblank=yes
+dlswap at-write frcnt=24 mode=2 lptrs=0x000002a0 lact=672 bgenb=1 status=0x00584000
+dlswap after frcnt=25 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x00594000
+dlswap lptrs-readback ok first=0x000003a1 poll=0
+dlswap frcnt-advance ok polls=0
+dlswap lact-pickup ok polls=0 frcnt=24..25 want=929 lact=929
+dlswap lact-timing tight=ok reads=126443 step=126441 frcnt=24..25 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+dlswap settle ok polls=17
+dlswap restore-after frcnt=29 mode=2 lptrs=0x000002a0 lact=672 bgenb=1 status=0x009d4008
+dlswap restore-frcnt ok polls=17
+dlswap restore-lptrs ok want=0x000002a0 got=0x000002a0
+dlswap restore-lact ok polls=0 frcnt=27..28 want=672 lact=672
+dlswap restore-vblank in-vblank=yes found=yes reads=251705 frcnt=27..28 yline=0..0 since_us=0.037 tight=ok step=126420 dt_us=16666.611 read_us=0.065 boundary=yes
+dlswap restore-diff word 676 entry 0 off 4 was 0x800000c7 now 0x80000007 hw=skip
+dlswap restore-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip
+dlswap restore-words ok fw 672..928 byte-equal except hw words off 4 (1 differed) hwskip=4:skip
+dlswap result ok ok
+dlswap readback-diff word 933 entry 0 off 4 was 0xc0c0c0c0 now 0x80000437 hw=skip (swap 1, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 1, after)
+dlswap swap1 ok ok lptrs-readback ok frcnt-advance ok settle ok
+u3 swap 1: buf A list-ptr=0x000003a1 frcnt 24 -> 25 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+u3 vblank 1: landed=yes why=landed frcnt 24 -> 25 steps=1 invblank=yes tight=ok pickup_reads=126443 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+u3 named: yes LPTRS 0x000003a1 after swap 1, our list at word 929, first read 0x000003a1 poll 0, DL.LACT pickup ok (want 929 lact 929)
+rpi5_gl_scanout: S8 slot B place ok: words 939..948 still after the END and as saved at S6
+rpi5_gl_scanout: frame 2 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1800 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff104020, target VA 0x009f3000)
+rpi5_gl_scanout: frame 2 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 2 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 2 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 2 pixel top-left (0,0): 20 40 10 ff
+rpi5_gl_scanout: frame 2 pixel bottom-right (1919,1079): 20 40 10 ff
+rpi5_gl_scanout: frame 2 pixel last tile row (960,1079): 20 40 10 ff
+rpi5_gl_scanout: frame 2 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=41 mode=2 lptrs=0x000002a0 lact=672 bgenb=1 status=0x00694000
+dlswap after frcnt=42 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x006a4000
+dlswap vblank ok mode=vblank reads=76972 frame_reads=0 frcnt=41 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126438 step=126436 frcnt=41..42 yline=0..0 dt_us=16666.611 read_us=0.065 boundary=yes
+dlswap readback-diff word 943 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 2, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 2, after)
+dlswap swap2 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=41..42 want=939 lact=939
+u3 swap 2: buf B list-ptr=0x000003ab frcnt 41 -> 42 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+u3 vblank 2: landed=yes why=landed frcnt 41 -> 42 steps=1 invblank=yes tight=ok pickup_reads=126438 pickup_us=16666.611 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 3 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1831 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff201040, target VA 0x001dd000)
+rpi5_gl_scanout: frame 3 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 3 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 3 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 3 pixel top-left (0,0): 40 10 20 ff
+rpi5_gl_scanout: frame 3 pixel bottom-right (1919,1079): 40 10 20 ff
+rpi5_gl_scanout: frame 3 pixel last tile row (960,1079): 40 10 20 ff
+rpi5_gl_scanout: frame 3 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=48 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x00704000
+dlswap after frcnt=49 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x00714000
+dlswap vblank ok mode=vblank reads=49419 frame_reads=0 frcnt=48 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126436 step=126434 frcnt=48..49 yline=0..0 dt_us=16666.648 read_us=0.065 boundary=yes
+dlswap readback-diff word 933 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 3, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 3, after)
+dlswap swap3 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=48..49 want=929 lact=929
+u3 swap 3: buf A list-ptr=0x000003a1 frcnt 48 -> 49 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+u3 vblank 3: landed=yes why=landed frcnt 48 -> 49 steps=1 invblank=yes tight=ok pickup_reads=126436 pickup_us=16666.648 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 4 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1832 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff404040, target VA 0x009f3000)
+rpi5_gl_scanout: frame 4 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 4 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 4 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 4 pixel top-left (0,0): 40 40 40 ff
+rpi5_gl_scanout: frame 4 pixel bottom-right (1919,1079): 40 40 40 ff
+rpi5_gl_scanout: frame 4 pixel last tile row (960,1079): 40 40 40 ff
+rpi5_gl_scanout: frame 4 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=55 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x00774000
+dlswap after frcnt=56 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x00784000
+dlswap vblank ok mode=vblank reads=49441 frame_reads=0 frcnt=55 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126439 step=126438 frcnt=55..56 yline=0..0 dt_us=16666.463 read_us=0.065 boundary=yes
+dlswap readback-diff word 943 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 4, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 4, after)
+dlswap swap4 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=55..56 want=939 lact=939
+u3 swap 4: buf B list-ptr=0x000003ab frcnt 55 -> 56 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+u3 vblank 4: landed=yes why=landed frcnt 55 -> 56 steps=1 invblank=yes tight=ok pickup_reads=126439 pickup_us=16666.463 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 5 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1832 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff602030, target VA 0x001dd000)
+rpi5_gl_scanout: frame 5 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 5 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 5 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 5 pixel top-left (0,0): 30 20 60 ff
+rpi5_gl_scanout: frame 5 pixel bottom-right (1919,1079): 30 20 60 ff
+rpi5_gl_scanout: frame 5 pixel last tile row (960,1079): 30 20 60 ff
+rpi5_gl_scanout: frame 5 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=62 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x007e4000
+dlswap after frcnt=63 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x007f4000
+dlswap vblank ok mode=vblank reads=48217 frame_reads=0 frcnt=62 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126449 step=126448 frcnt=62..63 yline=0..0 dt_us=16666.408 read_us=0.065 boundary=yes
+dlswap readback-diff word 933 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 5, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 5, after)
+dlswap swap5 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=62..63 want=929 lact=929
+u3 swap 5: buf A list-ptr=0x000003a1 frcnt 62 -> 63 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+u3 vblank 5: landed=yes why=landed frcnt 62 -> 63 steps=1 invblank=yes tight=ok pickup_reads=126449 pickup_us=16666.408 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 6 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1829 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff306020, target VA 0x009f3000)
+rpi5_gl_scanout: frame 6 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 6 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 6 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 6 pixel top-left (0,0): 20 60 30 ff
+rpi5_gl_scanout: frame 6 pixel bottom-right (1919,1079): 20 60 30 ff
+rpi5_gl_scanout: frame 6 pixel last tile row (960,1079): 20 60 30 ff
+rpi5_gl_scanout: frame 6 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=5 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x00454000
+dlswap after frcnt=6 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x00464000
+dlswap vblank ok mode=vblank reads=49271 frame_reads=0 frcnt=5 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126438 step=126437 frcnt=5..6 yline=0..0 dt_us=16666.445 read_us=0.065 boundary=yes
+dlswap readback-diff word 943 entry 0 off 4 was 0xc0c0c0c0 now 0x8000039f hw=skip (swap 6, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 6, after)
+dlswap swap6 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=5..6 want=939 lact=939
+u3 swap 6: buf B list-ptr=0x000003ab frcnt 5 -> 6 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+u3 vblank 6: landed=yes why=landed frcnt 5 -> 6 steps=1 invblank=yes tight=ok pickup_reads=126438 pickup_us=16666.445 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 7 buf A job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1832 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff203060, target VA 0x001dd000)
+rpi5_gl_scanout: frame 7 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 7 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 7 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 7 pixel top-left (0,0): 60 30 20 ff
+rpi5_gl_scanout: frame 7 pixel bottom-right (1919,1079): 60 30 20 ff
+rpi5_gl_scanout: frame 7 pixel last tile row (960,1079): 60 30 20 ff
+rpi5_gl_scanout: frame 7 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=12 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x004c4000
+dlswap after frcnt=13 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x004d4000
+dlswap vblank ok mode=vblank reads=63592 frame_reads=0 frcnt=12 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126440 step=126438 frcnt=12..13 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+dlswap readback-diff word 933 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 7, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 7, after)
+dlswap swap7 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=12..13 want=929 lact=929
+u3 swap 7: buf A list-ptr=0x000003a1 frcnt 12 -> 13 judge=pointer-named-ours slot=929 plane=0x000022d000 fw=672+257 ours=10
+u3 vblank 7: landed=yes why=landed frcnt 12 -> 13 steps=1 invblank=yes tight=ok pickup_reads=126440 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: frame 8 buf B job done (bin 0, render 0, caches_clean 0, overflow blocks 0, 1830 us; BCL 126 RCL 498 indirect 187 bytes, clear 0xff505010, target VA 0x009f3000)
+rpi5_gl_scanout: frame 8 readback 2073600 px, 0 wrong (inside 579606/0 wrong, max diff 1, outside 1486794/0 wrong, edge 7200/0 wrong, tol 3, rc 0), guard 0 of 122880 bytes changed, edge rows 1080..1087 0 of 61440 bytes changed (record)
+rpi5_gl_scanout: frame 8 pixel centre (960,540): 40 40 7f ff
+rpi5_gl_scanout: frame 8 pixel near apex (960,155): 03 03 f9 ff
+rpi5_gl_scanout: frame 8 pixel top-left (0,0): 10 50 50 ff
+rpi5_gl_scanout: frame 8 pixel bottom-right (1919,1079): 10 50 50 ff
+rpi5_gl_scanout: frame 8 pixel last tile row (960,1079): 10 50 50 ff
+rpi5_gl_scanout: frame 8 orientation ok (apex at memory row 135 of 1080, the top row is memory row 0; 0 wrong as rendered, flipped check not run)
+dlswap at-write frcnt=19 mode=2 lptrs=0x000003a1 lact=929 bgenb=1 status=0x00534000
+dlswap after frcnt=20 mode=2 lptrs=0x000003ab lact=939 bgenb=1 status=0x00544000
+dlswap vblank ok mode=vblank reads=49912 frame_reads=0 frcnt=19 yline=0 since_us=0.037 invblank=yes
+dlswap lact-timing tight=ok reads=126400 step=126398 frcnt=19..20 yline=0..0 dt_us=16666.630 read_us=0.065 boundary=yes
+dlswap readback-diff word 943 entry 0 off 4 was 0xc0c0c0c0 now 0x800003bc hw=skip (swap 8, after)
+dlswap readback-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip (swap 8, after)
+dlswap swap8 ok ok lptrs-readback ok frcnt-advance ok settle ok
+dlswap lact-pickup ok polls=0 frcnt=19..20 want=939 lact=939
+u3 swap 8: buf B list-ptr=0x000003ab frcnt 19 -> 20 judge=pointer-named-ours slot=939 plane=0x0000a43000 fw=672+257 ours=10
+u3 vblank 8: landed=yes why=landed frcnt 19 -> 20 steps=1 invblank=yes tight=ok pickup_reads=126400 pickup_us=16666.630 read_us=0.065 boundary=yes since_us=0.037 yline 0 -> 0 (yline record only)
+rpi5_gl_scanout: S8 sequence ok (pass) index -1 swap pointer-named-ours, 8 of 8 swaps ok
+rpi5_gl_scanout: S8 vblank ok: every swap written in the vblank and picked up within one frame step
+rpi5_gl_scanout: S9 frames 8 rendered, 0 read back wrong
+dlswap restore-after frcnt=26 mode=2 lptrs=0x000002a0 lact=672 bgenb=1 status=0x009a4008
+dlswap restore-frcnt ok polls=17
+dlswap restore-lact ok polls=0 frcnt=24..25 want=672 lact=672
+dlswap restore-diff word 676 entry 0 off 4 was 0x800000c7 now 0x8000037c hw=skip
+dlswap restore-diffs total=1 undeclared=0 skip=1 expect=0 shown=1 hwskip=4:skip
+rpi5_gl_scanout: S10 our words 929..948 back to the words saved at S6
+rpi5_gl_scanout: S10 dlswap restore ok (ok); fw 672..+257 byte-equal index -1 want 0x00000000 got 0x00000000
+u3 restore: PASS byte-equal except hw words off 4 (1 differed: 1 skip, 0 expect) list-ptr=0x000002a0 heade=672 words=257 hash=0x7fdcbefd hwskip=4:skip
+rpi5_gl_scanout: S11 main stack size 16384 unused 12124 (ok, need 4096 unused)
+rpi5_gl_scanout: PASS (8 frames rendered and read back, 8 swaps alternating A/B, list at word 929, each written in the vblank and picked up within one frame step, DL.LACT picked up each and came back, FRCNT advanced, firmware list restored byte-equal except hw words off 4)
+rpi5_gl_scanout: feeding stopped, reset expected (the PM watchdog resets the SoC, and tryboot returns the board to Linux)

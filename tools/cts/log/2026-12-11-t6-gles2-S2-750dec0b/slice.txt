@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-11-t6-gles2-S2-750dec0b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=gles2
+commit=750dec0b911192732f52abc25f6d1a71c4591251
+date=2026-12-11
+result=cases
+scope=rows T6S2R01 T6S2R02 T6S2R03 T6S2R04 T6S2R05 T6S2R06 T6S2R07 T6S2R08 T6S2R09 T6S2R10 T6S2R11 T6S2R12 T6S2R13 T6S2R14 of the T6 gles2 tree, Zephyr images (kexec)

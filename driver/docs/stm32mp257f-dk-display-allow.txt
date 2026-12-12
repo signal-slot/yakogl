@@ -205,3 +205,12 @@
 
 # DSI ST wrapper (dw_mipi_dsi-stm.c): interrupt and PLL status flags.
 0x4800040c 0xffffffff DSI_WISR: wrapper interrupt status flags, sampled (PLL lock/unlock events)
+
+# The first comparison with the DK's dump (2026-11-22) found 20 registers
+# differing: DSI_WPCR0, LTDC_LCR, GCR, GC1R, GC2R and layer 1-3 C0R, C1R,
+# CACR, BFCR, FPF0R, FPF1R. All of them were the model's values, not
+# differences to allow: read-only abilities and the reset values of
+# registers neither Linux nor our drivers write. They are corrected in
+# driver/rust/src/model_mp25_display.rs (LCR_VALUE, GC1R_VALUE, GC2R_VALUE,
+# GCR_RO_*, LAYER_RO, LTDC_RESET, DSI_RESET, with the source of each), so no
+# row was added for them.

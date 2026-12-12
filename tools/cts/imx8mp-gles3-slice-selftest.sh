@@ -552,5 +552,49 @@ run --campaign --commit "$cfull" --rows 53-54 --date 2026-12-10 --lines "$slice/
 	--results "$cg/tally/results.tsv" --out "$cg/r/$cname" > /dev/null 2> "$tmp/e.txt"
 [ $? = 2 ] && grep -q 'needs --records' "$tmp/e.txt" && ok "campaign: no --records refused" || bad "campaign: no records: $(cat "$tmp/e.txt")"
 
+# 9. --rows as a comma list: the rows 53 and 55 (entries 52 and 54), a gap between them, one slice. The suffix is
+# rows53p55, scope= and the README name the exact rows, slices.py check and merge --check --partial accept it, and an
+# entry of the gap (e53), a list out of order or one with a repeated row is refused. The fixtures' e53 lines and
+# consoles stand in for e54; no count is pinned.
+nl=$cg/nc
+mkdir -p "$nl/runs/20261210-0100-e52-$c8" "$nl/runs/20261210-0110-e54-$c8" "$nl/log"
+sed 's/ e53/ e54/; s/^=== e53/=== e54/' "$slice/x2-lines.txt" > "$nl/lines.txt"
+filt=$(python3 -I -c 'import importlib.util as u,sys
+sp = u.spec_from_file_location("m", sys.argv[1] + "/imx8mp-gles3-merge.py"); m = u.module_from_spec(sp); sp.loader.exec_module(m)
+print(m.load_table(sys.argv[1] + "/imx8mp-gles3-tree.txt")[54])' "$here")
+awk -F'\t' -v n="$(con - count:54)" -v f="$filt" 'BEGIN { OFS = "\t" } $1 == 52 { r = $0 } $1 == 53 { for (i = 3; i <= 9; i++) $i = "-" } $1 == 54 { $0 = r; $1 = 54; $2 = f; $4 = n } { print }' \
+	"$slice/x2-results.tsv" > "$nl/results.tsv"
+con "$nl/runs/20261210-0100-e52-$c8/console.txt" 52
+con "$nl/runs/20261210-0110-e54-$c8/console.txt" 54
+nname=2026-12-10-imx8mp-gles3-x2-$c8-rows53p55
+ns=$nl/log/$nname
+nrun() { # out-dir rows: the campaign form on the list inputs
+	local out=$1 rows=$2
+	shift 2
+	run --campaign --commit "$cfull" --rows "$rows" --date 2026-12-10 --lines "$nl/lines.txt" --records "$nl/runs" \
+		--results "$nl/results.tsv" --out "$out" "$@"
+}
+nrun "$ns" 53,55 > "$tmp/n9.log" 2>&1 && ok "rows list: 53,55 written as $nname" || bad "rows list: refused: $(cat "$tmp/n9.log")"
+python3 -I "$here/slices.py" check "$ns" > "$tmp/sc9.txt" 2>&1 && ok "rows list: slices.py check passes" \
+	|| bad "rows list: slices.py check: $(cat "$tmp/sc9.txt")"
+grep -q '^scope=rows 53, 55 of tools/cts/imx8mp-gles3-tree.txt (entries 52, 54), measured on the Armadillo-X2' "$ns/slice.txt" \
+	&& ok "rows list: scope= names the exact rows and entries" || bad "rows list: scope: $(grep '^scope' "$ns/slice.txt")"
+grep -qF "\`$nname\`, rows 53, 55 of" "$ns/README.md" \
+	&& ok "rows list: the README names the rows" || bad "rows list: README"
+grep -qE '^dEQP-GLES3\.' "$ns/cases.tsv" && ! grep -q 'e53' "$ns/README.md" \
+	&& ok "rows list: the entry between the rows is not in the slice" || bad "rows list: e53 in the slice"
+python3 -I "$here/imx8mp-gles3-merge.py" --check --partial "$ns" > "$tmp/m9.txt" 2>&1 \
+	&& ok "rows list: merge --check --partial passes" || bad "rows list: merge --check: $(cat "$tmp/m9.txt")"
+rm -rf "$nl/r"
+nrun "$nl/r/$nname" 55,53 > /dev/null 2> "$tmp/e9.txt"
+[ $? = 2 ] && grep -q 'ranges must rise' "$tmp/e9.txt" && [ ! -e "$nl/r/$nname/slice.txt" ] \
+	&& ok "rows list: an order that falls refused" || bad "rows list: order: $(cat "$tmp/e9.txt")"
+nrun "$nl/r/$nname" 53,53 > /dev/null 2> "$tmp/e9.txt"
+[ $? = 2 ] && grep -q 'ranges must rise' "$tmp/e9.txt" && ok "rows list: a repeated row refused" || bad "rows list: repeat: $(cat "$tmp/e9.txt")"
+nrun "$nl/r/$nname" 53-54,55 > /dev/null 2> "$tmp/e9.txt"
+[ $? = 2 ] && grep -q 'ranges must rise' "$tmp/e9.txt" && ok "rows list: touching ranges refused" || bad "rows list: touching: $(cat "$tmp/e9.txt")"
+nrun "$nl/r/$nname" 53,,55 > /dev/null 2> "$tmp/e9.txt"
+[ $? = 2 ] && grep -q 'comma list' "$tmp/e9.txt" && ok "rows list: an empty part refused" || bad "rows list: empty: $(cat "$tmp/e9.txt")"
+
 echo "slice-selftest: $nok ok, $nfail failed"
 [ "$nfail" = 0 ]

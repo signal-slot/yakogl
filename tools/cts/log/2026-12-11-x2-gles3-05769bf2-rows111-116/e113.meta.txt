@@ -1,0 +1,26 @@
+board=x2
+board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP
+boot=kexec-dev
+name=e113
+probe=0
+image=zephyr.bin
+image_sha256=851891a6c1eb9666e3c8358a4a1ab1449a0219a6b4ff5146e43fa0fb86aca503
+image_size=16593552
+footprint=239476736
+image_build=YAKOGL_SAMPLE_TABLE=6c5b8a70 YAKOGL_SAMPLE_TREE=05769bf2c
+image_zephyr=af17c0c8aa2a
+started=2026-12-11 22:17:02
+who_sessions=0
+board_state=openrc settled uptime 31s kexec=0 containers=0 crash_window=268435456 crash_loaded=0
+rec0=00000000 53450071 00000000
+sel=113
+staged=/tmp/yakogl-kexec/zephyr.bin, read back equal
+key_keep=every live key already persisted: nothing kept
+t_reboot=1797027428
+jump=ok
+lost=9
+timeline=jump 0s, ping lost 9s, ping back 24s, ssh back 24s, route --crash
+back=1
+t_back=1797027460
+up=16.03
+ended=2026-12-11 22:17:41

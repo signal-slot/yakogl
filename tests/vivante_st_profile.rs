@@ -188,3 +188,20 @@ fn the_lane_z_knob_forces_each_placement() {
     assert_eq!(profile.literals, own.literals);
     assert_eq!(READS_LANE_Z_LITERALS, !cfg!(feature = "vivante-st"));
 }
+
+/// `GL_RENDERER` names the active row: the ST part's own chip on `vivante-st`,
+/// the i.MX8MP's string byte for byte otherwise (state.rs `glGetString`).
+#[test]
+fn the_renderer_names_the_active_chip() {
+    assert_eq!(GC7000UL_IMX8MP.renderer, b"Vivante GC7000UL (YakoGL)\0");
+    assert_eq!(GCNANOULTRA31_VIP2_ST.renderer, b"Vivante GCNANOULTRA31_VIP2 (YakoGL)\0");
+    let want: &[u8] = if cfg!(feature = "vivante-st") {
+        b"Vivante GCNANOULTRA31_VIP2 (YakoGL)\0"
+    } else {
+        b"Vivante GC7000UL (YakoGL)\0"
+    };
+    assert_eq!(profile::ACTIVE.renderer, want);
+    // SAFETY: glGetString returns a static NUL-terminated string.
+    let got = unsafe { core::ffi::CStr::from_ptr(yakogl::gl::state::glGetString(0x1F01) as *const _) };
+    assert_eq!(got.to_bytes_with_nul(), want);
+}

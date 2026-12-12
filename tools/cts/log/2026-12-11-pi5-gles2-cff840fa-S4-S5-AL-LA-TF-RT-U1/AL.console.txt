@@ -1,0 +1,332 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image AL at cff840fa (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build cff840fa5
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.attribute_location.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8039 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f4000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.float
+v3d_deqp: case #0 P 91ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat2
+v3d_deqp: case #1 P 21ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat3
+v3d_deqp: case #2 P 21ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.mat4
+v3d_deqp: case #3 P 21ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec2
+v3d_deqp: case #4 P 21ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec3
+v3d_deqp: case #5 P 21ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind.vec4
+v3d_deqp: case #6 P 22ms k0/6 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+v3d_deqp: case #7 P 23ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+v3d_deqp: case #8 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+v3d_deqp: case #9 P 27ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat2_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+v3d_deqp: case #10 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+v3d_deqp: case #11 P 27ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat3_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+v3d_deqp: case #12 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+v3d_deqp: case #13 P 27ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_mat4_offset_1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+v3d_deqp: case #14 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+v3d_deqp: case #15 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+v3d_deqp: case #16 P 25ms k0/9 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.cond_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+v3d_deqp: case #17 P 26ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+v3d_deqp: case #18 P 27ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+v3d_deqp: case #19 P 26ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+v3d_deqp: case #20 P 26ms k0/16 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+v3d_deqp: case #21 P 28ms k0/17 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+v3d_deqp: case #22 P 30ms k0/18 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+v3d_deqp: case #23 P 30ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_cond_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+v3d_deqp: case #24 P 27ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+v3d_deqp: case #25 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+v3d_deqp: case #26 P 27ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+v3d_deqp: case #27 P 27ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+v3d_deqp: case #28 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+v3d_deqp: case #29 P 29ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+v3d_deqp: case #30 P 30ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_aliasing.max_inactive_vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.float
+v3d_deqp: case #31 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+v3d_deqp: case #32 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+v3d_deqp: case #33 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+v3d_deqp: case #34 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+v3d_deqp: case #35 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+v3d_deqp: case #36 P 24ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_hole.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+v3d_deqp: case #37 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_hole.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+v3d_deqp: case #38 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+v3d_deqp: case #39 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+v3d_deqp: case #40 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+v3d_deqp: case #41 P 26ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+v3d_deqp: case #42 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+v3d_deqp: case #43 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+v3d_deqp: case #44 P 26ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_max_attributes.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.float'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+v3d_deqp: case #45 P 29ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.float
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+v3d_deqp: case #46 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+v3d_deqp: case #47 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+v3d_deqp: case #48 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.mat4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+v3d_deqp: case #49 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+v3d_deqp: case #50 P 29ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+v3d_deqp: case #51 P 28ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_relink_hole.vec4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.post_link'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.post_link
+v3d_deqp: case #52 P 24ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_time.post_link
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_attach'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+v3d_deqp: case #53 P 25ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_time.pre_attach
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.pre_link'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+v3d_deqp: case #54 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_time.pre_link
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.reattach'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.reattach
+v3d_deqp: case #55 P 24ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_time.reattach
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.attribute_location.bind_time.relink'..
+deqp: Pass dEQP-GLES2.functional.attribute_location.bind_time.relink
+v3d_deqp: case #56 P 23ms k0/19 c2984/2984 r0 dEQP-GLES2.functional.attribute_location.bind_time.relink
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        57/57 (100.0%)
+  Failed:        0/57 (0.0%)
+  Not supported: 0/57 (0.0%)
+  Warnings:      0/57 (0.0%)
+  Waived:        0/57 (0.0%)
+deqp: done: 57 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 57 cases begun, 57 with a result, 0 without
+v3d_deqp DONE, all passed: build cff840fa5, filter 'dEQP-GLES2.functional.attribute_location.*'
+  57 cases in 1519 ms, record at 1 s after boot, reset at ~250 s
+  totals: P 57  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 57 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 57 cases begun, 57 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 19; slowest #0 91 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2984, high-water 2984
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 57 submitted, 57 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2527232 bytes used now, 3055616 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+v3d_deqp: build cff840fa5 DONE, all passed: 57 cases, P 57 F 0 R 0 N 0 other 0
