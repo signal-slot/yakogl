@@ -70,6 +70,10 @@ pub struct YdImx8mpHdmiConfig {
     /// `phy-regs`: PHY_REG1..47, used when `phy_regs_set` is not 0.
     pub phy_regs: [u8; crate::ip::imx8mp_hdmi_phy::NREGS],
     pub phy_regs_set: u8,
+    /// `blk-clk-ctl0`, `blk-clk-ctl1`, `blk-reset-ctl0` (0 when absent).
+    pub blk_clk0: u32,
+    pub blk_clk1: u32,
+    pub blk_resets: u32,
 }
 
 /// `struct yd_imx8mp_hdmi_data`: per instance, mutable.
@@ -105,7 +109,7 @@ pub struct YdImx8mpHdmiData {
     pub reserved: [u8; 2],
 }
 
-const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 120);
+const _: () = assert!(size_of::<YdImx8mpHdmiConfig>() == 132);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, vback) == 32);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, flags) == 36);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, stop_after) == 60);
@@ -114,6 +118,8 @@ const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_conf0) == 68);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phyrstz) == 69);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs) == 72);
 const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, phy_regs_set) == 119);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, blk_clk0) == 120);
+const _: () = assert!(offset_of!(YdImx8mpHdmiConfig, blk_resets) == 128);
 const _: () = assert!(size_of::<YdImx8mpHdmiData>() == 120);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, ccm) == 48);
 const _: () = assert!(offset_of!(YdImx8mpHdmiData, fb) == 56);
@@ -194,6 +200,7 @@ pub fn config(c: &YdImx8mpHdmiConfig) -> Result<Config, i32> {
             TestPicture::None
         },
         phy_regs: if c.phy_regs_set != 0 { Some(c.phy_regs) } else { None },
+        blk_extra: crate::soc::imx8mp::hdmi::BlkExtra { clk0: c.blk_clk0, clk1: c.blk_clk1, resets: c.blk_resets },
     })
 }
 
@@ -491,6 +498,9 @@ mod tests {
         reserved: [0; 2],
         phy_regs: [0; 47],
         phy_regs_set: 0,
+        blk_clk0: 0,
+        blk_clk1: 0,
+        blk_resets: 0,
     };
 
     fn data(m: &HdmiModel) -> YdImx8mpHdmiData {

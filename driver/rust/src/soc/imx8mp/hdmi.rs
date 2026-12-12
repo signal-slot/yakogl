@@ -200,6 +200,27 @@ pub struct ClockSel {
     pub lcdif: Option<bool>,
 }
 
+/// Bits of the block control set beyond the driver's own [`CLK0`], [`CLK1`]
+/// and [`RESETS`]: what a running chain was measured to have on (the
+/// devicetree's `blk-clk-ctl0`, `blk-clk-ctl1`, `blk-reset-ctl0`). The X2's
+/// Linux turns on nearly every HDMIMIX clock and releases nearly every reset
+/// (kexec dump, 2026-12-12: 0x001f0fff, 0x7ffff87e, 0x00d5fcf1); the RM does
+/// not say which of them the PHY's PLL needs. The clock selects in those
+/// values are not taken from here ([`ClockSel`] writes them).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlkExtra {
+    pub clk0: u32,
+    pub clk1: u32,
+    pub resets: u32,
+}
+
+/// The select bits of `RTX_CLK_CTL1`, which [`BlkExtra::clk1`] cannot set.
+pub const CLK1_SELECTS: u32 = blk::rtx_clk_ctl1::HTX_PIPE_CLK_SEL_MASK
+    | blk::rtx_clk_ctl1::HTXPHY_CLK_SEL_MASK
+    | blk::rtx_clk_ctl1::LCDIF_CLK_SEL_MASK
+    | blk::rtx_clk_ctl1::FDCC_CLK_SEL_MASK
+    | blk::rtx_clk_ctl1::VPLL_CLK_SEL_MASK;
+
 /// Which step of [`power_on`] failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fail {
@@ -255,12 +276,19 @@ pub fn power_on(m: &impl Mmio, b: &Bases, env: &impl Env) -> Result<PowerReport,
 /// The block control: every clock this path needs, the clock selects, a
 /// reset pulse on the blocks this driver owns, the PHY out of power-down,
 /// the LCDIF NoC hurry level. Needs [`power_on`] first.
-pub fn blk_enable(m: &impl Mmio, base: usize, env: &impl Env, sel: &ClockSel, noc_hurry: u32) -> Result<(), i32> {
+pub fn blk_enable(
+    m: &impl Mmio,
+    base: usize,
+    env: &impl Env,
+    sel: &ClockSel,
+    extra: &BlkExtra,
+    noc_hurry: u32,
+) -> Result<(), i32> {
     if noc_hurry > 7 {
         return Err(-EINVAL);
     }
-    wr(m, base, blk::RTX_CLK_CTL0_SET, CLK0);
-    wr(m, base, blk::RTX_CLK_CTL1_SET, CLK1);
+    wr(m, base, blk::RTX_CLK_CTL0_SET, CLK0 | extra.clk0);
+    wr(m, base, blk::RTX_CLK_CTL1_SET, CLK1 | (extra.clk1 & !CLK1_SELECTS));
     let mut c1 = rd(m, base, blk::RTX_CLK_CTL1);
     let c1_was = c1;
     if let Some(v) = sel.htx_pipe {
@@ -277,9 +305,10 @@ pub fn blk_enable(m: &impl Mmio, base: usize, env: &impl Env, sel: &ClockSel, no
     if c1 != c1_was {
         wr(m, base, blk::RTX_CLK_CTL1, c1);
     }
-    wr(m, base, blk::RTX_RESET_CTL0_CLR, RESETS & !RESETS_BUS);
+    let resets = RESETS | extra.resets;
+    wr(m, base, blk::RTX_RESET_CTL0_CLR, resets & !RESETS_BUS);
     env.busy_wait_us(RESET_PULSE_US);
-    wr(m, base, blk::RTX_RESET_CTL0_SET, RESETS);
+    wr(m, base, blk::RTX_RESET_CTL0_SET, resets);
     wr(m, base, blk::TX_CONTROL0_CLR, blk::tx_control0::TX_PHY_PDOWN_MASK);
     let t = rd(m, base, blk::TX_CONTROL0);
     let want = (t & !blk::tx_control0::LCDIF_NOC_HURRY_MASK) | field(blk::tx_control0::LCDIF_NOC_HURRY_MASK, noc_hurry);
@@ -427,7 +456,7 @@ mod tests {
         let b = bases(&m);
         power_on(&m, &b, &e).unwrap();
         m.clear_log();
-        blk_enable(&m, b.blk, &e, &ClockSel::default(), 7).unwrap();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), &BlkExtra::default(), 7).unwrap();
         let w = m.writes();
         let pos = |off| w.iter().position(|x| x.0 == BLK && x.1 == off).unwrap();
         assert!(pos(0x44) < pos(0x28) && pos(0x54) < pos(0x28), "clocks before the reset pulse: {w:?}");
@@ -439,15 +468,42 @@ mod tests {
     }
 
     #[test]
+    fn extra_block_bits_join_the_drivers_own_but_not_the_selects() {
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        power_on(&m, &b, &e).unwrap();
+        // the X2 Linux's values (kexec dump, 2026-12-12)
+        let x = BlkExtra { clk0: 0x001f_0fff, clk1: 0x7fff_f87e, resets: 0x00d5_fcf1 };
+        m.clear_log();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), &x, 7).unwrap();
+        assert_eq!(m.peek(BLK, 0x40) & x.clk0, x.clk0);
+        assert_eq!(m.peek(BLK, 0x50) & (x.clk1 & !CLK1_SELECTS), x.clk1 & !CLK1_SELECTS);
+        assert_eq!(m.peek(BLK, 0x50) & CLK1_SELECTS, 0, "selects only through ClockSel");
+        assert_eq!(m.peek(BLK, 0x20) & x.resets, x.resets);
+        let w = m.writes();
+        let clr = w.iter().find(|w| w.0 == BLK && w.1 == 0x28).unwrap();
+        assert_eq!(clr.2, (RESETS | x.resets) & !RESETS_BUS, "the extra resets pulse with the driver's");
+        assert!(blk_is_enabled(&m, b.blk));
+    }
+
+    #[test]
     fn clock_selects_are_written_only_when_given() {
         let m = HdmiModel::new();
         let e = TestEnv::default();
         let b = bases(&m);
         power_on(&m, &b, &e).unwrap();
-        blk_enable(&m, b.blk, &e, &ClockSel { htx_pipe: Some(true), htxphy: Some(false), lcdif: Some(true) }, 0)
-            .unwrap();
+        blk_enable(
+            &m,
+            b.blk,
+            &e,
+            &ClockSel { htx_pipe: Some(true), htxphy: Some(false), lcdif: Some(true) },
+            &BlkExtra::default(),
+            0,
+        )
+        .unwrap();
         assert_eq!(m.peek(BLK, 0x50) & 0x1c00, 0x1800);
-        assert_eq!(blk_enable(&m, b.blk, &e, &ClockSel::default(), 8), Err(-EINVAL));
+        assert_eq!(blk_enable(&m, b.blk, &e, &ClockSel::default(), &BlkExtra::default(), 8), Err(-EINVAL));
     }
 
     #[test]
@@ -463,7 +519,7 @@ mod tests {
         assert_eq!(w[at(BLK, 0x24)].2, RESETS_BUS);
         assert!(at(BLK, 0x24) < w.iter().rposition(|x| x.0 == GPC && x.1 == 0xd8).unwrap());
         m.clear_log();
-        blk_enable(&m, b.blk, &e, &ClockSel::default(), 7).unwrap();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), &BlkExtra::default(), 7).unwrap();
         let w = m.writes();
         let clr = w.iter().find(|x| x.0 == BLK && x.1 == 0x28).unwrap();
         assert_eq!(clr.2 & RESETS_BUS, 0, "the NoC is not reset under a raised ADB400");
@@ -486,7 +542,7 @@ mod tests {
         let e = TestEnv::default();
         let b = bases(&m);
         power_on(&m, &b, &e).unwrap();
-        blk_enable(&m, b.blk, &e, &ClockSel::default(), 0).unwrap();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), &BlkExtra::default(), 0).unwrap();
         power_off(&m, &b, &e).unwrap();
         assert_eq!(m.powered() & (3 << 14), 0);
         let rep = power_on(&m, &b, &e).unwrap();
@@ -500,7 +556,7 @@ mod tests {
         let e = TestEnv::default();
         let b = bases(&m);
         power_on(&m, &b, &e).unwrap();
-        blk_enable(&m, b.blk, &e, &ClockSel::default(), 0).unwrap();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), &BlkExtra::default(), 0).unwrap();
         pvi_configure(&m, b.pvi, &WUXGA_60_RB);
         // reset 0x377000 with OP_VSYNC low (-vsync), mode 2, enabled
         assert_eq!(m.peek(PVI, 0), 0x0033_7005);
