@@ -204,6 +204,13 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    /* The GC7000 back end renders and samples the 10/10/10/2 class since
+     * gc-rgb10a2-held-rgba8 (tests/gc_rgb10a2_rt.rs); this file stands in
+     * for a back end that does not (the Mali's, and the class's absence in
+     * general) by taking the class out of the build's sampled set, which
+     * is the one bit `rt_format_drawable(GLES_SURF_RGB10_A2)` reads. */
+    backend::TEST_HIDDEN_SAMPLED
+        .fetch_or(backend::gles_texfmt_bit(backend::GLES_TEXFMT_RGB10A2), core::sync::atomic::Ordering::Relaxed);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -584,6 +591,7 @@ mod es3 {
     /// `rgb10a2_surface`).
     #[test]
     fn mrt_fallback_build_has_no_class() {
+        let _g = context();
         assert!(!backend::rt_format_drawable(backend::GLES_SURF_RGB10_A2));
     }
 

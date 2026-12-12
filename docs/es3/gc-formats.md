@@ -96,7 +96,7 @@ but the 128-bit ones (refused when not identity, section 3).
 | `GLES_TEXFMT_LA8` | `TEXTURE_FORMAT_A8L8` | RGBA | - | yes | yes (no gate) | yes | - | linear; none | - | `F:111`; `X:47` |
 | `GLES_TEXFMT_R11G11B10F` | `TEXTURE_FORMAT_EXT_B10G11R11F` | RGBA | - | no | yes (HALTI2: float) | yes | - | linear; none | - (R in the low 11 bits, GL's 10F_11F_11F_REV word) | `F:187`; `S:419-421`; `X:91` |
 | `GLES_TEXFMT_RGB9E5` | `TEXTURE_FORMAT_E5B9G9R9` | RGBA | - | no | yes (HALTI2: float) | yes | - | linear; none | - (a CONFIG0 format, not an extended one) | `F:186`; `S:419-421`; `X:64` |
-| `GLES_TEXFMT_RGB10A2` | `TEXTURE_FORMAT_EXT_A2B10G10R10` | RGBA | - | no | yes (HALTI0) | no | - | linear; none | - (no INT_FILTER by name, `F:330-331`) | `F:167`; `S:409-410`; `X:78` |
+| `GLES_TEXFMT_RGB10A2` | `TEXTURE_FORMAT_EXT_A2B10G10R10` | RGBA | - | no | yes (HALTI0) | yes | - | linear; none | - (no INT_FILTER by name, `F:330-331`; rendered too, section 6) | `F:167`; `S:409-410`; `X:78` |
 | `GLES_TEXFMT_RGB10A2UI` | `TEXTURE_FORMAT_EXT_A2B10G10R10UI` | RGBA | - | no | yes (HALTI2: integer) | yes | `usampler*`: the raw 10/10/10/2-bit integers | linear; none | - | `F:170`; `S:419-421`; `X:92` |
 | `GLES_TEXFMT_RGBA8_SNORM` | `TEXTURE_FORMAT_EXT_A8B8G8R8_SNORM` | RGBA | - | no | yes (HALTI1: snorm) | yes | - | linear; none | - (R8/RG8 snorm have their own EXT formats, `F:89,119`; the GL core widens them to RGBA) | `F:156`; `S:416-417`; `X:83` |
 | `GLES_TEXFMT_RGBA8UI` | `TEXTURE_FORMAT_EXT_A8B8G8R8I` | RGBA | - | no | yes (HALTI2: integer) | yes | `usampler*`: the bytes, zero-extended | linear; none | - (one format for both signs; R8/RG8 have EXT_R8I/EXT_G8R8I, `F:90-91,120-121`) | `F:159`; `D:187-189`; `X:87` |
@@ -202,8 +202,8 @@ Built (host only; nothing here has run on the GPU):
 
 **In `GC_SAMPLED_TEXFMTS`** (`src/backend.rs`): the eight classes above and
 R32UI, R32I, RG32UI, RG32I (`b5e04b14`) are in the mask, so the GL core
-stores them natively on this back end; `GLES_TEXFMT_RGB10A2` stays out for
-the reason `PVR_SAMPLED_TEXFMTS` gives. RGBA32F, RGBA32UI and RGBA32I are
+stores them natively on this back end; so is `GLES_TEXFMT_RGB10A2`, which
+the pixel engine also renders (section 6). RGBA32F, RGBA32UI and RGBA32I are
 in the mask as two planes (`8f019dae`, section 3), and so are the ten
 narrow classes, R8/RG8 snorm, R8/RG8 and R16/RG16 integer (classes 30-39,
 `gc-narrow-flip`; the words are those of `F:89-91,102-103,119-121,147-148`,
@@ -280,3 +280,42 @@ RG32I/UI and RGBA16I/UI, not traced, since `int-rt-gc.md` has those drawn;
 and 28 `random`) and GL_INVALID_ENUM at framebuffer
 setup in 26: these belong to the render-target work (`docs/es3/int-rt-gc.md`),
 not to sampling, and were not traced here.
+
+## 6. RGB10_A2 as a render target (`gc-rgb10a2-held-rgba8`)
+
+GL_RGB10_A2 is its own surface on this back end, `GLES_SURF_RGB10_A2`, the
+10/10/10/2 unorm word of the class `GLES_TEXFMT_RGB10A2` (red in the low 10
+bits, alpha in the top 2: GL's `UNSIGNED_INT_2_10_10_10_REV`). Before, the
+class was out of `GC_SAMPLED_TEXFMTS`, so `rt_format_drawable` said no and
+the GL core held the format as RGBA8: a GL_RGB10_A2 renderbuffer answered
+8/8/8/8 to GL_RENDERBUFFER_RED/GREEN/BLUE/ALPHA_SIZE where dEQP wants
+10/10/10/2 (`es3fRboStateQueryTests.cpp:223`).
+
+* **Sampling**: the table's row (section 2), `TEXTURE_FORMAT_EXT_A2B10G10R10`
+  in `TEXDESC_CONFIG1`, no INT_FILTER (`F:330`).
+* **Rendering**: Mesa gives R10G10B10A2_UNORM the PE format
+  `PE_FORMAT_A2B10G10R10` (0x16, `F:167`; `etnaviv/hw/state_3d.xml.h:102`),
+  an extended one (`>= PE_FORMAT_R16F`: `PE_COLOR_FORMAT.FORMAT_EXT` with
+  `FORMAT_MASK`, `etnaviv_state.c:281-283`; `PE_RT_CONFIG`'s format for
+  targets 1-7) and renderable from HALTI0 (`S:510-512`). The PE writes the
+  word in the texel layout, no R/B swap (the format has no `PE_FORMAT_RB_SWAP`
+  bit, `F:52-55`), so the GL core reads it back as stored.
+  `vivante::backend::pe_color_format` maps the surface to it; the fragment
+  output mode stays the unorm one (`shader.rs` `ps_color_output_mode`: only
+  integer targets take another), and blending is the PE's on the unorm word.
+* **What stays on the GL core**: glReadPixels (GL_RGBA with
+  GL_UNSIGNED_INT_2_10_10_10_REV, the implementation read pair, or
+  GL_UNSIGNED_BYTE scaled field by field), glBlitFramebuffer (decode,
+  convert, encode, `gl/blit.rs`) and glGenerateMipmap (the CPU box filter: the
+  PE mipmap path, `vivante/mipmap.rs`, takes RGBA8 only), the same code the
+  PowerVR's RGB10_A2 surface uses (`docs/es3/pvr-formats.md` 10.1).
+* **Not taken**: the resolve engine's colour fill (`rs_clear_of` takes
+  A8R8G8B8 / X8R8G8B8 targets only, so a clear is the clear quad), the tiled
+  colour shadow (`tiled_rt_spec`, the same two formats) and the 4x scratch
+  (plan #288). Mesa's RS/BLT format for the word (`BLT_FORMAT_A2R10G10B10`,
+  `etnaviv_translate.h:342-344`) is not used.
+
+`tests/gc_rgb10a2_rt.rs` holds the size queries, completeness, the
+`PE_COLOR_FORMAT` word of a draw into the surface and the descriptor word of
+a texture of the class. Board status: not yet run on the GC7000UL (the X2
+reruns of the state_query, fbo and texture-format images).
