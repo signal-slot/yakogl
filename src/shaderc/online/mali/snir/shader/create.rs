@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// SPDX-FileCopyrightText: 2014 Connor Abbott
+// SPDX-FileCopyrightText: 2014-2015 Broadcom
+// SPDX-FileCopyrightText: 2021 Google
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c
+// Upstream-Copyright: Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir.h)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom and Copyright (C) 2021 Google (nir_builder.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
+//! Creating instructions, defs, sources, blocks and variables (nir.c's
+//! `nir_*_create`), before an instruction is inserted.
+
+use super::super::*;
+
+impl<'r, 'a> Shader<'r, 'a> {
+    // ---- creation (instructions not yet inserted) ----
+
+    pub(super) fn block_create(&mut self, parent: CfId) -> Result<BlockId, MaliError> {
+        let b = BlockId(self.blocks.len() as u32);
+        let cf = CfId(self.cfs.len() as u32);
+        self.cfs
+            .push(self.arena, Cf { kind: CfKind::Block(b), parent, prev: CfId::NONE, next: CfId::NONE })
+            .map_err(oos)?;
+        self.blocks
+            .push(
+                self.arena,
+                Block {
+                    cf,
+                    first: InstrId::NONE,
+                    last: InstrId::NONE,
+                    succ: [BlockId::NONE; 2],
+                    preds_at: 0,
+                    num_preds: 0,
+                    preds_cap: 0,
+                    idom: BlockId::NONE,
+                    index: 0,
+                    divergent: false,
+                    dom_pre: u32::MAX,
+                    dom_post: 0,
+                },
+            )
+            .map_err(oos)?;
+        Ok(b)
+    }
+
+    /// `nir_block_add_pred` (nir.h:3507): append to the array, growing it
+    /// by a copy at the pool's end when full.
+    pub fn block_add_pred(&mut self, b: BlockId, pred: BlockId) -> Result<(), MaliError> {
+        let bl = self.blocks[b.ix()];
+        if bl.num_preds == bl.preds_cap {
+            let cap = (bl.preds_cap * 2).max(2);
+            let at = self.preds.len() as u32;
+            for k in 0..cap {
+                let v = if k < bl.num_preds { self.preds[(bl.preds_at + k) as usize] } else { BlockId::NONE };
+                self.preds.push(self.arena, v).map_err(oos)?;
+            }
+            let m = &mut self.blocks[b.ix()];
+            m.preds_at = at;
+            m.preds_cap = cap;
+        }
+        let m = self.blocks[b.ix()];
+        self.preds[(m.preds_at + m.num_preds) as usize] = pred;
+        self.blocks[b.ix()].num_preds += 1;
+        Ok(())
+    }
+
+    /// `nir_block_remove_pred` (nir.h:3513): `util_dynarray_delete_unordered`,
+    /// the first equal entry takes the last one's place.
+    pub fn block_remove_pred(&mut self, b: BlockId, pred: BlockId) {
+        let bl = self.blocks[b.ix()];
+        for k in 0..bl.num_preds {
+            if self.preds[(bl.preds_at + k) as usize] == pred {
+                let last = self.preds[(bl.preds_at + bl.num_preds - 1) as usize];
+                self.preds[(bl.preds_at + k) as usize] = last;
+                self.blocks[b.ix()].num_preds -= 1;
+                return;
+            }
+        }
+    }
+
+    pub(in super::super) fn def_create(&mut self, instr: InstrId, comps: u8, bits: u8) -> Result<DefId, MaliError> {
+        let d = DefId(self.defs.len() as u32);
+        /* nir_def_init on an instruction not in a block: index UINT_MAX
+         * until the insertion numbers it. Divergent is the safe default. */
+        self.defs
+            .push(
+                self.arena,
+                Def {
+                    instr,
+                    index: u32::MAX,
+                    comps,
+                    bits,
+                    divergent: true,
+                    loop_invariant: false,
+                    first_use: SrcId::NONE,
+                    last_use: SrcId::NONE,
+                },
+            )
+            .map_err(oos)?;
+        Ok(d)
+    }
+
+    pub(in super::super) fn instr_create(&mut self, kind: Kind) -> Result<InstrId, MaliError> {
+        let i = InstrId(self.instrs.len() as u32);
+        self.instrs
+            .push(
+                self.arena,
+                Instr {
+                    block: BlockId::NONE,
+                    prev: InstrId::NONE,
+                    next: InstrId::NONE,
+                    linked: false,
+                    pass_flags: 0,
+                    index: 0,
+                    kind,
+                    first_src: SrcId::NONE,
+                    last_src: SrcId::NONE,
+                    num_srcs: 0,
+                    def: DefId::NONE,
+                },
+            )
+            .map_err(oos)?;
+        Ok(i)
+    }
+
+    /// Append a source to `parent`'s source list (not to a use list).
+    pub(in super::super) fn src_append(
+        &mut self,
+        parent: InstrId,
+        def: DefId,
+        swizzle: [u8; 16],
+    ) -> Result<SrcId, MaliError> {
+        let s = SrcId(self.srcs.len() as u32);
+        self.srcs
+            .push(
+                self.arena,
+                Src {
+                    def,
+                    parent: Parent::Instr(parent),
+                    prev_use: SrcId::NONE,
+                    next_use: SrcId::NONE,
+                    linked: false,
+                    next_src: SrcId::NONE,
+                    swizzle,
+                    pred: BlockId::NONE,
+                    tex_src_type: TexSrcType::None,
+                },
+            )
+            .map_err(oos)?;
+        let p = &mut self.instrs[parent.ix()];
+        if p.last_src.is_none() {
+            p.first_src = s;
+        } else {
+            let last = p.last_src;
+            self.srcs[last.ix()].next_src = s;
+        }
+        let p = &mut self.instrs[parent.ix()];
+        p.last_src = s;
+        p.num_srcs += 1;
+        Ok(s)
+    }
+
+    /// `nir_alu_instr_create` with its sources and def. A swizzle channel
+    /// that reads past its source's components becomes the last one, as
+    /// `nir_builder_alu_instr_finish_and_insert` does with the identity
+    /// channels past them (nir_builder.c:112-120); a channel the caller
+    /// set inside the source is kept (`nir_mov_alu` and `nir_vec_scalars`
+    /// clamp nothing, so `mov %9.xyxx` of a vec2 stays `.xyxx`).
+    ///
+    /// An opcode outside [`REACHABLE`] is refused: the algebraic tables
+    /// keep only the items built of reachable opcodes, so an instruction of
+    /// another one could miss a rule Mesa applies (the note's section 3.3,
+    /// rule 2).
+    pub fn alu_create(&mut self, op: NirOp, srcs: &[AluSrc], comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        if !op.is_reachable() {
+            return Err(MaliError::Arithmetic);
+        }
+        let i = self.instr_create(Kind::Alu { op, fp_math_ctrl: 0, nsw: false, nuw: false })?;
+        for s in srcs {
+            let n = self.def(s.def).comps;
+            let mut swz = s.swizzle;
+            for c in swz.iter_mut().skip(n as usize) {
+                if *c >= n {
+                    *c = n - 1;
+                }
+            }
+            self.src_append(i, s.def, swz)?;
+        }
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_load_const_instr_create` with its values (masked to `bits`).
+    pub fn load_const_create(&mut self, bits: u8, values: &[u64]) -> Result<InstrId, MaliError> {
+        let first = self.consts.len() as u32;
+        let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
+        for &v in values {
+            self.consts.push(self.arena, v & mask).map_err(oos)?;
+        }
+        let i = self.instr_create(Kind::LoadConst { first })?;
+        let d = self.def_create(i, values.len() as u8, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_undef_instr_create`.
+    pub fn undef_create(&mut self, comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Undef)?;
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_intrinsic_instr_create` with its sources; the def is made when
+    /// the intrinsic has one (`dest`: components and bit size).
+    pub fn intrinsic_create(
+        &mut self,
+        op: NirIntrinsic,
+        num_components: u8,
+        srcs: &[DefId],
+        dest: Option<(u8, u8)>,
+    ) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Intrinsic {
+            op,
+            num_components,
+            const_index: [0; MAX_CONST_INDEX],
+            name: VarId::NONE,
+        })?;
+        for &s in srcs {
+            self.src_append(i, s, IDENTITY)?;
+        }
+        if let Some((comps, bits)) = dest {
+            let d = self.def_create(i, comps, bits)?;
+            self.instrs[i.ix()].def = d;
+        }
+        Ok(i)
+    }
+
+    /// `nir_intrinsic_set_<idx>`; false when the intrinsic has no such
+    /// index.
+    pub fn set_index(&mut self, i: InstrId, idx: NirIndex, v: i32) -> bool {
+        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+            if let Some(slot) = op.slot(idx) {
+                const_index[slot] = v;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// `intrin->name = var->name`, as `nir_lower_io` sets it.
+    pub fn set_intrinsic_name(&mut self, i: InstrId, var: VarId) {
+        if let Kind::Intrinsic { ref mut name, .. } = self.instrs[i.ix()].kind {
+            *name = var;
+        }
+    }
+
+    /// `nir_intrinsic_set_io_semantics`.
+    pub fn set_io_semantics(&mut self, i: InstrId, io: IoSemantics) -> bool {
+        if let Kind::Intrinsic { op, ref mut const_index, .. } = self.instrs[i.ix()].kind {
+            if let Some(slot) = op.slot(NirIndex::IoSemantics) {
+                const_index[slot..slot + 2].copy_from_slice(&io.pack());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The value of `idx` on an intrinsic, `None` when it has none.
+    pub fn index(&self, i: InstrId, idx: NirIndex) -> Option<i32> {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => op.slot(idx).map(|s| const_index[s]),
+            _ => None,
+        }
+    }
+
+    pub fn io_semantics(&self, i: InstrId) -> Option<IoSemantics> {
+        match self.instr(i).kind {
+            Kind::Intrinsic { op, const_index, .. } => {
+                op.slot(NirIndex::IoSemantics).map(|s| IoSemantics::unpack([const_index[s], const_index[s + 1]]))
+            }
+            _ => None,
+        }
+    }
+
+    /// `nir_phi_instr_create`: no sources yet.
+    pub fn phi_create(&mut self, comps: u8, bits: u8) -> Result<InstrId, MaliError> {
+        let i = self.instr_create(Kind::Phi)?;
+        let d = self.def_create(i, comps, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_phi_instr_add_src` (nir.c:1052): append to the phi's list. On a
+    /// phi already in a block the use is linked too, which is what Mesa's
+    /// callers do next (nir_control_flow.c:222-223).
+    pub fn phi_add_src(&mut self, phi: InstrId, pred: BlockId, def: DefId) -> Result<SrcId, MaliError> {
+        let s = self.src_append(phi, def, IDENTITY)?;
+        self.srcs[s.ix()].pred = pred;
+        if self.instr(phi).linked {
+            self.use_link(s);
+        }
+        Ok(s)
+    }
+
+    /// `nir_deref_instr_create` of a variable.
+    pub fn deref_var_create(&mut self, var: VarId) -> Result<InstrId, MaliError> {
+        let v = *self.var(var);
+        let i = self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Var, modes: v.mode, var, ty: v.ty }))?;
+        /* nir_build_deref_var: the pointer's size is the shader's (32 for
+         * function temporaries in GL), one component. */
+        let d = self.def_create(i, 1, 32)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_deref_instr_create` of an array element: the parent, then the
+    /// index (`nir_foreach_src` order). The element type is the parent's
+    /// without the array; of a matrix, its column; of a vector, its scalar
+    /// (`glsl_get_array_element`, glsl_types.c:3475-3482).
+    pub fn deref_array_create(&mut self, parent: DefId, index: DefId) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let ty = match p.ty {
+            /* a structure has no elements */
+            Type { base: BaseType::Struct(_), array: 0, unsized_array: false, .. } => {
+                return Err(MaliError::Defect(super::Defect::IrIndex))
+            }
+            Type { array: 0, unsized_array: false, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, unsized_array: false, .. } => Type::vec(p.ty.base, 1),
+            _ => p.ty.without_array(),
+        };
+        let i =
+            self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Array, modes: p.modes, var: p.var, ty }))?;
+        self.src_append(i, parent, IDENTITY)?;
+        self.src_append(i, index, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_deref_instr_create` of a structure member
+    /// (`nir_build_deref_struct`, nir_builder.h:1827-1847): the parent its
+    /// one source, the type the field's (`glsl_get_struct_field`).
+    pub fn deref_struct_create(&mut self, parent: DefId, index: u32) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let BaseType::Struct(s) = p.ty.base else { return Err(MaliError::Defect(super::Defect::IrIndex)) };
+        if !p.ty.is_struct() {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        }
+        let Some((_, ty)) = self.struct_field(s, index) else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let i = self.instr_create(Kind::Deref(Deref {
+            deref_type: DerefType::Struct(index),
+            modes: p.modes,
+            var: p.var,
+            ty,
+        }))?;
+        self.src_append(i, parent, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_deref_instr_create` of an array wildcard
+    /// (`nir_build_deref_array_wildcard`, nir_builder.h:1806-1825): the
+    /// parent its one source, the element type [`Shader::deref_array_create`]
+    /// gives.
+    pub fn deref_array_wildcard_create(&mut self, parent: DefId) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let ty = match p.ty {
+            /* a structure has no elements */
+            Type { base: BaseType::Struct(_), array: 0, unsized_array: false, .. } => {
+                return Err(MaliError::Defect(super::Defect::IrIndex))
+            }
+            Type { array: 0, unsized_array: false, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, unsized_array: false, .. } => return Err(MaliError::Defect(super::Defect::IrIndex)),
+            _ => p.ty.without_array(),
+        };
+        let i = self.instr_create(Kind::Deref(Deref {
+            deref_type: DerefType::ArrayWildcard,
+            modes: p.modes,
+            var: p.var,
+            ty,
+        }))?;
+        self.src_append(i, parent, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_jump_instr_create`; [`Shader::instr_insert`] links its block
+    /// to the target (`nir_handle_add_jump`).
+    pub fn jump_create(&mut self, kind: JumpKind) -> Result<InstrId, MaliError> {
+        self.instr_create(Kind::Jump { kind, target: BlockId::NONE, else_target: BlockId::NONE })
+    }
+
+    /// `nir_variable_create` (a shader variable, or with `FUNCTION_TEMP`
+    /// `nir_local_variable_create`): added at the end of its list.
+    pub fn var_create(&mut self, var: Var<'a>) -> Result<VarId, MaliError> {
+        let v = VarId(self.vars.len() as u32);
+        self.vars.push(self.arena, var).map_err(oos)?;
+        Ok(v)
+    }
+}
