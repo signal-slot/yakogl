@@ -105,7 +105,7 @@ run depends on, from the built `.config`:
 | `CONFIG_KERNEL_VM_SIZE` | 0x1f000000 |
 | `CONFIG_YAKOGL_VIVANTE_ST` | y |
 | `CONFIG_COMMON_LIBC_MALLOC_ARENA_SIZE` | 100663296 (96 MiB) |
-| `CONFIG_GLMARK2_SIZE` | "800x600" |
+| `CONFIG_GLMARK2_SIZE` | "1920x1080" (the mode: scanned in place) |
 
 The command (from the repository root, `-Werror` on our C files as the gate's
 Zephyr image rows build them in `tools/check.sh`, `zephyr_werror_image`):
