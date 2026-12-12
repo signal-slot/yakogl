@@ -113,9 +113,7 @@ pub fn f16_bits(h: u16) -> u32 {
     sign | (e + 127 - 15) << 23 | man << 13
 }
 
-/// The generic varyings a stage may have (the selector keeps 16 varying
-/// locations, nir.rs).
-pub const MAX_VARYINGS: usize = 16;
+pub use crate::shaderc::online::mali_codegen::MAX_VARYINGS;
 
 /// The passes a kept loop runs at most when its count cannot be read from
 /// the program (nir_fs.rs `loop_cap_limit`): the PowerVR's and the V3D's

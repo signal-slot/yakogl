@@ -85,6 +85,8 @@ pub const MAX_NODES: usize = 12;
 const NODE_BYTES: usize = 6;
 /// The bytes [`encode`] writes at most.
 pub const MAX_BYTES: usize = MAX_MOVED * (3 + MAX_NODES * NODE_BYTES);
+/* what the front end's `ProgramReads` has room for */
+const _: () = assert!(MAX_BYTES == crate::shaderc::online::mali_codegen::MAX_MOVED_BYTES);
 
 /// One node of a moved expression: a varying lane (the fragment shader's
 /// location and component, which the vertex shader's output of the same

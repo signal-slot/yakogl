@@ -465,7 +465,7 @@ impl SnirPartner {
 /// order each declares its varyings in.
 #[cfg(feature = "gpu-mali")]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct LinkConsts(super::mali::link::FsConsts);
+struct LinkConsts(super::mali_codegen::FsConsts);
 
 /// No other GPU folds a vertex shader's constants into the fragment shader:
 /// nothing, in no bytes.
@@ -475,7 +475,7 @@ struct LinkConsts;
 
 impl LinkConsts {
     #[cfg(feature = "gpu-mali")]
-    const NONE: LinkConsts = LinkConsts(super::mali::link::FsConsts::NONE);
+    const NONE: LinkConsts = LinkConsts(super::mali_codegen::FsConsts::NONE);
     #[cfg(not(feature = "gpu-mali"))]
     const NONE: LinkConsts = LinkConsts;
 
@@ -493,11 +493,11 @@ impl LinkConsts {
     /// fragment location, component and fp32 bits. None for no lanes, so every
     /// other key is the one it was.
     #[cfg(feature = "gpu-mali")]
-    fn key(&self) -> Option<[u8; 6 * super::mali::link::MAX_CONSTS]> {
+    fn key(&self) -> Option<[u8; 6 * super::mali_codegen::MAX_CONSTS]> {
         if self.is_none() {
             return None;
         }
-        let mut k = [0u8; 6 * super::mali::link::MAX_CONSTS];
+        let mut k = [0u8; 6 * super::mali_codegen::MAX_CONSTS];
         for (d, &(loc, comp, bits)) in k.as_chunks_mut::<6>().0.iter_mut().zip(self.0.as_slice()) {
             d[0] = loc;
             d[1] = comp;
@@ -535,7 +535,7 @@ const MAX_FS_READS: usize = 16;
 /* `vs_for_fragment` copies a program's reads into the vertex record's key:
  * every varying the Mali compiler keeps has a place */
 #[cfg(feature = "gpu-mali")]
-const _: () = assert!(MAX_FS_READS >= super::mali::select::MAX_VARYINGS);
+const _: () = assert!(MAX_FS_READS >= super::mali_codegen::MAX_VARYINGS);
 
 impl FsReads<'_> {
     const NONE: FsReads<'static> = FsReads { program: false, at: [(0, 0); MAX_FS_READS], n: 0, moved: &[] };
@@ -1252,7 +1252,9 @@ fn compile_and_publish_keyed(
          * ([`snir_program_stage`]); the old path does not compile it again */
         #[cfg(feature = "mali-shader-nir")]
         if facts.snir != SnirPartner::NONE {
-            return Err(CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::ProgramVariant)));
+            return Err(CompileError::BackEnd(codegen::BackEndError::Mali(
+                super::mali_codegen::MaliError::ProgramVariant,
+            )));
         }
         let compiled = match map {
             /* only the Mali builds a vertex shader for a fragment shader's
@@ -1315,7 +1317,7 @@ fn compile_and_publish_keyed(
 /// one the link's constant lanes answer.
 #[cfg(feature = "gpu-mali")]
 fn constant_lanes_refused() -> CompileError {
-    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::VaryingNotFromAttribute))
+    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::VaryingNotFromAttribute))
 }
 
 /// A vertex shader's own compile, `compiled`, on the Mali: refused for the
@@ -1338,7 +1340,8 @@ fn or_without_consts<'s>(
 ) -> Result<(ShcShader, codegen::Blocks<'s>), CompileError> {
     let link_lanes = |e: &CompileError| {
         *e == constant_lanes_refused()
-            || *e == CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::VaryingDuplicate))
+            || *e
+                == CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::VaryingDuplicate))
     };
     if stage != SHC_STAGE_VERTEX || !matches!(compiled, Err(ref e) if link_lanes(e)) {
         return compiled;
@@ -1544,10 +1547,11 @@ unsafe extern "C" fn online_link(vs: *const ShcShader, fs: *mut ShcShader, log: 
     // SAFETY: as above.
     #[cfg(feature = "gpu-vivante")]
     return unsafe { crate::shaderc::link::link_shaders_viv(vs, fs, log, log_sz, "online shaderc") };
-    /* the Mali pairs the two stages' varying layouts (shaderc::link) */
+    /* the Mali pairs the two stages' varying layouts (mali/link.rs
+     * `link_shaders_mali`) */
     // SAFETY: as above.
     #[cfg(feature = "gpu-mali")]
-    return unsafe { crate::shaderc::online::mali::link::link_shaders_mali(vs, fs, log, log_sz, "online shaderc") };
+    return unsafe { (super::mali_codegen::codegen().link)(vs, fs, log, log_sz, "online shaderc") };
 }
 
 /* ---- the link rules only the sources can answer ------------------------ */
@@ -1919,7 +1923,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
          * same program's */
         #[cfg(feature = "mali-shader-nir")]
         if vr.snir == SnirPartner(Some(fr.sha)) {
-            let src = super::mali::snir::product::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
+            let src = super::mali_codegen::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
             return match snir_program_stage(SHC_STAGE_FRAGMENT, src, vr.sha, fr.sha, log) {
                 Some(Ok(sh)) => {
                     let old = *fs;
@@ -1931,7 +1935,7 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
                 None => report(
                     log,
                     SHC_STAGE_FRAGMENT,
-                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::ProgramMixed)),
+                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali_codegen::MaliError::ProgramMixed)),
                 ),
             };
         }
@@ -2282,7 +2286,7 @@ unsafe extern "C" fn online_compile_vs_linked(
 #[inline(never)]
 fn snir_program_stage(
     stage: u32,
-    src: super::mali::snir::product::Sources<'_>,
+    src: super::mali_codegen::Sources<'_>,
     partner: [u8; 32],
     fs_object: [u8; 32],
     log: &mut CStrWriter,
@@ -2304,10 +2308,12 @@ fn snir_program_stage(
         Err(rc) => return Some(Err(rc)),
     };
     let built = store::with_scratch(|scratch| {
-        super::mali::compile_program_stage(stage, src, program, scratch, store::keep()).ok().and_then(|(sh, b)| {
-            /* copied out of the scratch while it is still lent */
-            keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept))
-        })
+        (super::mali_codegen::codegen().compile_program_stage)(stage, src, program, scratch, store::keep()).and_then(
+            |(sh, b)| {
+                /* copied out of the scratch while it is still lent */
+                keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept))
+            },
+        )
     });
     let (shader, kept) = built.flatten()?;
     match publish_as(txn, sha, stage, 0, text, map, facts, shader, kept) {
@@ -2328,13 +2334,13 @@ fn snir_program_stage(
 fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
     let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
     if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, vs_text, 0, store::KeepEnd::High, log) {
-        let waits = super::mali::MaliShader::of(&vs).and_then(|r| r.awaits_program);
+        let waits = (super::mali_codegen::codegen().awaits_program)(&vs);
         release(&vs);
         if let Some(e) = waits {
             return Some(report(log, SHC_STAGE_VERTEX, mali(e)));
         }
     }
-    let e = super::mali::MaliShader::of(fs).and_then(|r| r.awaits_program)?;
+    let e = (super::mali_codegen::codegen().awaits_program)(fs)?;
     Some(report(log, SHC_STAGE_FRAGMENT, mali(e)))
 }
 
@@ -2373,7 +2379,7 @@ fn vs_for_fragment(
      * path's refusal, and the old path builds the vertex shader below */
     #[cfg(feature = "mali-shader-nir")]
     if let Some(fr) = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT) {
-        let src = super::mali::snir::product::Sources { vs: text, fs: fr.source, map };
+        let src = super::mali_codegen::Sources { vs: text, fs: fr.source, map };
         match snir_program_stage(SHC_STAGE_VERTEX, src, fr.sha, fr.sha, log) {
             Some(Ok(sh)) => {
                 // SAFETY: out is non-null and points at the caller's shc_shader.
@@ -2407,7 +2413,7 @@ fn vs_for_fragment(
                 Err(rc) => return rc,
             };
             let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
-            let pr = super::mali::MaliShader::of(&linked).map(|r| super::mali::fragment_reads(r).map_err(mali));
+            let pr = (super::mali_codegen::codegen().fragment_reads)(&linked).map(|r| r.map_err(mali));
             release(&linked);
             pr
         }
@@ -2415,9 +2421,7 @@ fn vs_for_fragment(
          * or `fs` declares none of the varyings that hold one): its own
          * record is the program's, and the link still removes the varyings
          * `fs` does not load */
-        Some((None, fr)) => super::mali::MaliShader::of(fs).filter(|r| r.stage == SHC_STAGE_FRAGMENT).map(|r| {
-            store::with_scratch(|a| super::mali::program_reads(r, fr.source, a)).unwrap_or(Err(CompileError::Reentered))
-        }),
+        Some((None, fr)) => (super::mali_codegen::codegen().program_reads)(fs, fr.source),
         None => None,
     };
     #[cfg(feature = "gpu-mali")]
@@ -2432,8 +2436,9 @@ fn vs_for_fragment(
         /* the record's reads are at the fragment shader's varying
          * locations; the vertex shader is built at its own, paired by name
          * (`mali::reads_at_vertex_locations`, case 19) */
-        let at = base_of(fs)
-            .and_then(|fr| store::with_scratch(|a| super::mali::reads_at_vertex_locations(&pr, fr.source, text, a)));
+        let at = base_of(fs).and_then(|fr| {
+            store::with_scratch(|a| (super::mali_codegen::codegen().reads_at_vertex_locations)(&pr, fr.source, text, a))
+        });
         let pr = match at {
             Some(Ok(Some(pr))) => pr,
             /* a read the vertex shader does not write: the link refuses it */

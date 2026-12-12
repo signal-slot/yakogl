@@ -133,6 +133,10 @@ pub mod local_live;
 pub mod lodkey;
 pub mod loop_count;
 pub mod lower;
+/// The Mali's code generator as the front end names it: the table of its
+/// entry points and the values that cross it. Only in a `gpu-mali` build.
+#[cfg(feature = "gpu-mali")]
+pub mod mali_codegen;
 /// The constant fold of GLSL built-ins with Mesa 26.2.1's bits
 /// (docs/notes/mali-libm-fold.md), on `fmath`; the Mali front end's -0.0
 /// rules read it (`mali/glsl.rs`). Its NIR, fp16 and `fma` folds wait for
@@ -170,7 +174,7 @@ pub use backend::{select_once, SHC_ONLINE};
 /// ([`ir::MatOrder`]), which the front end (`lower.rs`) reads: the one GPU
 /// of the build chooses it here, where its module is chosen.
 #[cfg(feature = "gpu-mali")]
-pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = mali::MAT_TIMES_VEC_ORDER;
+pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = mali_codegen::MAT_TIMES_VEC_ORDER;
 #[cfg(feature = "gpu-v3d")]
 pub(crate) const MAT_TIMES_VEC_ORDER: ir::MatOrder = v3d::MAT_TIMES_VEC_ORDER;
 #[cfg(feature = "gpu-vivante")]
