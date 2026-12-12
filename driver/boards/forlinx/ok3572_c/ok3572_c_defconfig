@@ -22,12 +22,13 @@ CONFIG_ARMV8_A_NS=y
 CONFIG_CACHE_MANAGEMENT=y
 CONFIG_TICKLESS_KERNEL=y
 
-# U-Boot's `go` is a plain call from U-Boot proper, which on armv8 runs at
-# EL2 with the MMU and the data cache on (driver/rust/src/board/
-# nanopc_t6_go.rs gives the U-Boot sources). Entered at EL2, Zephyr's
-# z_arm64_el2_init (arch/arm64/core/reset.c) then cleans and invalidates
-# the data cache by set/way and turns it and the MMU off, before z_prep_c
-# zeroes .bss. That the RK3572's U-Boot enters at EL2 is not read yet (the
-# pre-study's B1).
+# U-Boot's `go` is a plain call from U-Boot proper, which on this board runs
+# at EL2 with the MMU, the data cache and the instruction cache on (the
+# sources: driver/zephyr/lib/board/ok3572_c/ok3572_c.c, "Order"). Entered
+# at EL2 with the data cache on, Zephyr's z_arm64_el2_init
+# (arch/arm64/core/reset.c) cleans and invalidates it by set/way, then turns
+# it and the MMU off, before z_prep_c zeroes .bss with the MMU off. The
+# board glue's link check (check_early_hooks.cmake) holds that function to
+# touching no memory between the clean and the turn-off.
 CONFIG_ARM64_DCACHE_ALL_OPS=y
 CONFIG_ARM64_BOOT_DISABLE_DCACHE=y
