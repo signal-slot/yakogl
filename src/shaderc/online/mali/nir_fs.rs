@@ -74,7 +74,41 @@ const MAX_CMP_CHAIN: usize = 64;
 /// the leaves of one (the elements of a uniform array dEQP compares one
 /// after the other).
 const MAX_SEL_CHAIN: usize = 4;
-const MAX_SEL_LEAVES: usize = 5;
+const MAX_SEL_LEAVES: usize = 9;
+/// The links of a chain of uniform array elements ([`Fs::chain_mask`]'s
+/// kinds 0 to 4): past five Mesa's tree is another, not modelled.
+const MAX_ARRAY_LEAVES: usize = 5;
+/// [`Fs::chain_leaf`]'s kinds of a struct member's link ([`Fs::narrowed_link`]).
+const LINK_FLOAT: u8 = 5;
+const LINK_VEC4: u8 = 6;
+const LINK_MAT2: u8 = 7;
+const LINK_MAT4: u8 = 8;
+const LINK_VEC2: u8 = 9;
+/// The struct-member words [`member_words`] places.
+const MAX_PACKED: usize = 64;
+/// The masks and joins [`Fs::chain_tree`]'s model makes, the dead included.
+const MAX_CHAIN_NODES: usize = 64;
+
+/// The pass of the GL front end's optimisation loop in which a struct
+/// member's link of `kind` becomes one `b2f` ([`Fs::chain_tree`]), measured
+/// with the tree (a `float`, a `vec2` and a `mat2` at once, a `vec4` on the
+/// third pass, a `mat4` on the fifth); None for another kind.
+fn link_ready(kind: u8) -> Option<u8> {
+    match kind {
+        LINK_FLOAT | LINK_VEC2 | LINK_MAT2 => Some(1),
+        LINK_VEC4 => Some(3),
+        LINK_MAT4 => Some(5),
+        _ => None,
+    }
+}
+
+/// [`Fs::chain_tree`]'s result: each node a link (`(link, u8::MAX)`) or
+/// the join of two nodes, `fmax(node[a], node[b])`, and the root's index.
+struct ChainTree {
+    node: [(u8, u8); MAX_CHAIN_NODES],
+    n: usize,
+    root: u8,
+}
 /// The leaves one product of 32-bit booleans' floats holds ([`Fs::bool_product`]).
 const MAX_BOOL_LEAVES: usize = 16;
 /// The products of mixed masks a shader may hold ([`Fs::mix_product`]) and
@@ -2030,6 +2064,12 @@ pub struct Fs<'s> {
     /// to each other (`mod.rs` `reads_member_words_apart`, its bools
     /// counted): [`word_not_order`] refuses its De Morgan pairs.
     pub bool_words_apart: bool,
+    /// The struct-member words a chain of member checks reads, Mesa's
+    /// packed dword of each and the vector it is a lane of
+    /// ([`member_words`]): (front-end dword, Mesa's, the front-end dword of
+    /// the vector's first lane).
+    pub packed: [(u16, u16, u16); MAX_PACKED],
+    pub npacked: u8,
     pub prods: u128,
     /// The texture look-ups the shader makes, in the walk's order (an
     /// unrolled loop's once per pass). Each node is 16 bits wide
@@ -3493,6 +3533,10 @@ impl<'s> Fs<'s> {
             return None;
         }
         let (Alu::Fcmp(Cmpf::Lt), [x, k @ Val::Const(_), _]) = self.alu_of(m)? else { return None };
+        /* a struct member's (F2C-3): its fp32 words narrowed */
+        if let Some(kind) = self.narrowed_link(x) {
+            return Some((x, k, kind));
+        }
         /* (a cube map's look-ups compared this way have no reference:
          * deqp_texcoord_uapi_struct_cube keeps its text) */
         let tex2d = |v: Val| {
@@ -3560,6 +3604,234 @@ impl<'s> Fs<'s> {
         Some((x, k, kind))
     }
 
+    /// The kind of link ([`Fs::chain_leaf`]) whose operand `x` is dEQP's
+    /// check of a uniform struct's member, its lanes fp32 words Mesa
+    /// narrows (`fabs(fadd(f2f16(W), -K))`, [`Fs::narrowed_uniform`]), each
+    /// word a load of its own: [`LINK_FLOAT`] one lane, [`LINK_VEC2`] and
+    /// [`LINK_VEC4`] the trees [`Fs::cmp_product`] makes of a vector's
+    /// lanes in its words' order (`fmax(x, y)`, `fmax(fmax(w, z), fmax(x,
+    /// y))`), [`LINK_MAT2`] the `fmax` of its two columns' `vec2` trees,
+    /// [`LINK_MAT4`] `fmax(fmax(c3, c2), fmax(c0, c1))` of its columns'
+    /// `vec4` trees. A `K` of 0.0 (no `fadd`) has no reference.
+    fn narrowed_link(&self, x: Val) -> Option<u8> {
+        if self.narrowed_lane(x).is_some() {
+            return Some(LINK_FLOAT);
+        }
+        if self.narrowed_vec(x, 2).is_some() {
+            return Some(LINK_VEC2);
+        }
+        if self.narrowed_vec(x, 4).is_some() {
+            return Some(LINK_VEC4);
+        }
+        let (Alu::Fmax, [p, q, _]) = self.alu_of(x)? else { return None };
+        if let (Some(c0), Some(c1)) = (self.narrowed_vec(p, 2), self.narrowed_vec(q, 2)) {
+            return (c0 < c1).then_some(LINK_MAT2);
+        }
+        let (Some((Alu::Fmax, [c3, c2, _])), Some((Alu::Fmax, [c0, c1, _]))) = (self.alu_of(p), self.alu_of(q)) else {
+            return None;
+        };
+        let col = |v: Val| self.narrowed_vec(v, 4);
+        let (d0, d1, d2, d3) = (col(c0)?, col(c1)?, col(c2)?, col(c3)?);
+        (d0 < d1 && d1 < d2 && d2 < d3).then_some(LINK_MAT4)
+    }
+
+    /// The front-end dword of the struct member's word whose narrowed lane
+    /// `v` checks: `fabs(fadd(f2f16(W), -K))`.
+    fn narrowed_lane(&self, v: Val) -> Option<u16> {
+        let (Alu::Fabs, [y, ..]) = self.alu_of(v)? else { return None };
+        let (Alu::Fadd, [w, Val::Const(_), _]) = self.alu_of(y)? else { return None };
+        match self.narrowed_uniform(w)? {
+            Val::Lane(n, _) => match self.nir.nodes[n as usize].kind {
+                Kind::Uniform { dword, comps: 1 } => Some(dword),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `v` is [`Fs::cmp_product`]'s tree of a `vec2` (`fmax(x, y)`) or a
+    /// `vec4` (`fmax(fmax(w, z), fmax(x, y))`) of narrowed lanes
+    /// ([`Fs::narrowed_lane`]) of consecutive words: Some(x's dword).
+    fn narrowed_vec(&self, v: Val, lanes: u16) -> Option<u16> {
+        let (Alu::Fmax, [p, q, _]) = self.alu_of(v)? else { return None };
+        let pair = |v: Val| -> Option<(u16, u16)> {
+            let (Alu::Fmax, [a, b, _]) = self.alu_of(v)? else { return None };
+            Some((self.narrowed_lane(a)?, self.narrowed_lane(b)?))
+        };
+        match lanes {
+            2 => {
+                let (x, y) = (self.narrowed_lane(p)?, self.narrowed_lane(q)?);
+                (y == x + 1).then_some(x)
+            }
+            4 => {
+                let ((w, z), (x, y)) = (pair(p)?, pair(q)?);
+                (y == x + 1 && z == x + 2 && w == x + 3).then_some(x)
+            }
+            _ => None,
+        }
+    }
+
+    /// The tree of a chain of struct-member links ([`Fs::narrowed_link`]):
+    /// the association `nir_opt_algebraic` leaves, measured on Mesa 26.2.1's
+    /// drm-shim (NIR_DEBUG=print_fs, the tree before `nir_opt_vectorize`) for
+    /// every chain of `float` and `vec4` members of two to six links and 24
+    /// of seven to nine, and found to be this model of the GL front end's
+    /// optimisation loop: the chain is `fmul(r, F_i)` per link; a pass of
+    /// the loop walks the instructions last first (nir_search.c:879-888)
+    /// and pushes the users of each replaced value to the tail (:603-637);
+    /// `fmul(b2f(a), b)` is `bcsel(a, fcanonicalize(b), 0.0)` (nir_opt_
+    /// algebraic.py:1695) once the link's factor is one `b2f`, which takes
+    /// [`link_ready`] passes; the `fcanonicalize` goes on the pass after
+    /// (a value nothing pushes); `bcsel(a, bcsel(b, c, d), d)` is
+    /// `bcsel(iand(a, b), c, d)` (:2486) only when the inner select is used
+    /// once and both `d`s are one value, so a select made in a pass, whose
+    /// 0.0 is a constant of its own until `nir_opt_cse`, joins on the next.
+    /// The `iand`s become the `fmax` tree in their own shape (:1159).
+    /// `kinds` in source order; None past [`MAX_SEL_LEAVES`] or the model's
+    /// bounds.
+    fn chain_tree(kinds: &[u8]) -> Option<ChainTree> {
+        const L: u8 = u8::MAX;
+        const CAP: usize = 96;
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Op {
+            Fmul,
+            Fc,
+            Bcsel,
+        }
+        #[derive(Clone, Copy)]
+        struct I {
+            op: Op,
+            src: u8,
+            link: u8,
+            cond: u8,
+            d: u16,
+            removed: bool,
+        }
+        let n = kinds.len();
+        if !(2..=MAX_SEL_LEAVES).contains(&n) {
+            return None;
+        }
+        let none = I { op: Op::Fmul, src: L, link: 0, cond: 0, d: 0, removed: true };
+        let mut ins = [none; CAP];
+        let mut order = [0u8; CAP];
+        let (mut nins, mut nord) = (0usize, 0usize);
+        let mut t = ChainTree { node: [(0, 0); MAX_CHAIN_NODES], n: 0, root: 0 };
+        let mut root = L;
+        for (i, &k) in kinds.iter().enumerate() {
+            link_ready(k)?;
+            ins[nins] = I { op: Op::Fmul, src: root, link: i as u8, cond: 0, d: 0, removed: false };
+            order[nord] = nins as u8;
+            root = nins as u8;
+            nins += 1;
+            nord += 1;
+        }
+        let users =
+            |ins: &[I; CAP], nins: usize, x: u8| ins[..nins].iter().filter(|v| !v.removed && v.src == x).count();
+        for pass in 1..=16u8 {
+            /* nir_opt_dce, nir_opt_cse: the dead go, the 0.0s are one */
+            loop {
+                let mut gone = false;
+                for j in 0..nins {
+                    if !ins[j].removed && j as u8 != root && users(&ins, nins, j as u8) == 0 {
+                        ins[j].removed = true;
+                        gone = true;
+                    }
+                }
+                if !gone {
+                    break;
+                }
+            }
+            for v in ins[..nins].iter_mut() {
+                v.d = 0;
+            }
+            let mut fresh = 1u16;
+            /* the worklist: (instruction, pushed by a replacement) */
+            let mut wl = [(0u8, false); 4 * CAP];
+            let (mut head, mut tail) = (0usize, 0usize);
+            for &j in order[..nord].iter().rev() {
+                if !ins[j as usize].removed {
+                    wl[tail] = (j, false);
+                    tail += 1;
+                }
+            }
+            while head < tail {
+                let (x, pushed) = wl[head];
+                head += 1;
+                let v = ins[x as usize];
+                if v.removed {
+                    continue;
+                }
+                let at = order[..nord].iter().position(|&o| o == x)?;
+                let mut made = [L; 2];
+                let new = match v.op {
+                    Op::Fmul if link_ready(kinds[v.link as usize])? <= pass => {
+                        if nins + 2 > CAP || t.n >= MAX_CHAIN_NODES {
+                            return None;
+                        }
+                        ins[nins] = I { op: Op::Fc, src: v.src, link: 0, cond: 0, d: 0, removed: false };
+                        t.node[t.n] = (v.link, u8::MAX);
+                        ins[nins + 1] =
+                            I { op: Op::Bcsel, src: nins as u8, link: 0, cond: t.n as u8, d: fresh, removed: false };
+                        fresh += 1;
+                        t.n += 1;
+                        made = [nins as u8, nins as u8 + 1];
+                        nins += 2;
+                        nins as u8 - 1
+                    }
+                    Op::Fc if !pushed => v.src,
+                    Op::Bcsel if v.src != L => {
+                        let y = ins[v.src as usize];
+                        if y.op != Op::Bcsel || y.removed || users(&ins, nins, v.src) != 1 || y.d != v.d {
+                            continue;
+                        }
+                        if nins + 1 > CAP || t.n >= MAX_CHAIN_NODES {
+                            return None;
+                        }
+                        t.node[t.n] = (v.cond, y.cond);
+                        ins[nins] = I { op: Op::Bcsel, src: y.src, link: 0, cond: t.n as u8, d: v.d, removed: false };
+                        t.n += 1;
+                        made = [nins as u8, L];
+                        nins += 1;
+                        nins as u8 - 1
+                    }
+                    _ => continue,
+                };
+                /* the new instructions stand before the one they replace */
+                let k = made.iter().filter(|&&m| m != L).count();
+                if nord + k > CAP {
+                    return None;
+                }
+                order.copy_within(at..nord, at + k);
+                for (o, &m) in order[at..at + k].iter_mut().zip(made.iter().filter(|&&m| m != L)) {
+                    *o = m;
+                }
+                nord += k;
+                for j in 0..nins {
+                    if !ins[j].removed && ins[j].src == x {
+                        ins[j].src = new;
+                        if ins[j].op != Op::Fc {
+                            if tail >= wl.len() {
+                                return None;
+                            }
+                            wl[tail] = (j as u8, true);
+                            tail += 1;
+                        }
+                    }
+                }
+                if root == x {
+                    root = new;
+                }
+                ins[x as usize].removed = true;
+            }
+            let r = ins[root as usize];
+            if r.op == Op::Bcsel && r.src == L {
+                t.root = r.cond;
+                return Some(t);
+            }
+        }
+        None
+    }
+
     /// The one mask of a chain of dEQP's uniform checks, `result *=
     /// compare(u_var[i], K)` element after element (`leaves`, the compares'
     /// masks in source order): `bcsel(a, bcsel(b, c, 0.0), 0.0)` is
@@ -3581,15 +3853,50 @@ impl<'s> Fs<'s> {
     fn chain_mask(&mut self, leaves: &[Val], at: usize) -> Result<Option<Val>, MaliError> {
         let u = Val::Undef;
         let mut x = [u; MAX_SEL_LEAVES];
+        let mut kinds = [0u8; MAX_SEL_LEAVES];
         let Some((_, k, kind)) = leaves.first().and_then(|&m| self.chain_leaf(m)) else { return Ok(None) };
-        for (o, &m) in x.iter_mut().zip(leaves) {
+        let member = link_ready(kind).is_some();
+        for ((o, kd), &m) in x.iter_mut().zip(kinds.iter_mut()).zip(leaves) {
             match self.chain_leaf(m) {
-                Some((e, kk, kd)) if kk == k && kd == kind => *o = e,
+                /* a struct's members, of any of their kinds, one bound */
+                Some((e, kk, d)) if kk == k && member && link_ready(d).is_some() => (*o, *kd) = (e, d),
+                Some((e, kk, d)) if kk == k && d == kind => *o = e,
                 _ => return Ok(None),
             }
         }
         let n = leaves.len();
         if n < 2 {
+            return Ok(None);
+        }
+        /* struct members: the measured model's tree ([`Fs::chain_tree`]),
+         * each join made after both its operands */
+        if member {
+            let Some(t) = Self::chain_tree(&kinds[..n]) else { return Ok(None) };
+            let mut made = [u; MAX_CHAIN_NODES];
+            let mut stack = [(t.root, false); MAX_CHAIN_NODES];
+            let mut top = 1usize;
+            while top > 0 {
+                let (i, open) = stack[top - 1];
+                let (a, b) = t.node[i as usize];
+                if b == u8::MAX {
+                    made[i as usize] = x[a as usize];
+                    top -= 1;
+                } else if open {
+                    made[i as usize] = self.node(Alu::Fmax, [made[a as usize], made[b as usize], u], at)?;
+                    top -= 1;
+                } else {
+                    if top + 2 > MAX_CHAIN_NODES {
+                        return Ok(None);
+                    }
+                    stack[top - 1].1 = true;
+                    stack[top] = (b, false);
+                    stack[top + 1] = (a, false);
+                    top += 2;
+                }
+            }
+            return Ok(Some(self.node(Alu::Fcmp(Cmpf::Lt), [made[t.root as usize], k, u], at)?));
+        }
+        if n > MAX_ARRAY_LEAVES {
             return Ok(None);
         }
         /* the element left over: the last of bare lanes, else the first */
@@ -7468,6 +7775,8 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         mix_at: [[0; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
         nmix_chain: 0,
         bool_words_apart: false,
+        packed: [(0, 0, 0); MAX_PACKED],
+        npacked: 0,
         prods: 0,
         look_ups: [TexLookup::NONE; MAX_LOOK_UPS],
         nlook: 0,
@@ -21689,6 +21998,411 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
     Ok(())
 }
 
+/// Mesa's packed dword of each struct-member word the chain of member
+/// checks of `f` reads ([`member_chain`]), into [`Fs::packed`]: the GL
+/// driver's uniform storage holds the used uniforms in declaration order,
+/// one dword a component, nothing aligned (`PackedDriverUniformStorage`,
+/// [`UboLayout`]), and a struct whole, every member of it in order, the
+/// unused too (measured: deqp_fclane3_uapi_unused_elems's `u_var.m3[1]`
+/// loaded at byte 48, after `m0`, `m1`, `m2[3]` and `m3[0]` none of which
+/// but `m0` is read; deqp_fclane3_uapi_mixed_scalar_struct's struct at
+/// byte 20, after an `ivec4` and a `bool`). [`pair_members16`] pairs the
+/// words' narrowings by it. A matrix array member is not placed.
+pub fn member_words(m: &Module<'_>, f: &mut Fs<'_>) {
+    use crate::gl::consts::{GL_FLOAT_MAT2, GL_FLOAT_MAT3, GL_FLOAT_MAT4, GL_FLOAT_VEC2, GL_FLOAT_VEC3, GL_FLOAT_VEC4};
+    f.npacked = 0;
+    let comps = |ty: u16| -> u16 {
+        match ty as u32 {
+            GL_FLOAT_VEC2 | GL_INT_VEC2 | GL_BOOL_VEC2 => 2,
+            GL_FLOAT_VEC3 | GL_INT_VEC3 | GL_BOOL_VEC3 => 3,
+            GL_FLOAT_VEC4 | GL_INT_VEC4 | GL_BOOL_VEC4 | GL_FLOAT_MAT2 => 4,
+            GL_FLOAT_MAT3 => 9,
+            GL_FLOAT_MAT4 => 16,
+            _ => 1,
+        }
+    };
+    let top = |name: &str| -> usize { name.find(['.', '[']).unwrap_or(name.len()) };
+    let read = |u: &ir::UniformDecl<'_>| {
+        f.nir.order[..f.nir.len].iter().any(|&id| match f.nir.nodes[id as usize].kind {
+            Kind::Uniform { dword, .. } => dword >= u.dword_off && dword < u.dword_off + u.dwords.max(1),
+            _ => false,
+        })
+    };
+    let rows = || m.uniforms.iter().filter(|u| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK);
+    let mut base = 0u16;
+    let mut table = [(0u16, 0u16, 0u16); MAX_PACKED];
+    let mut n = 0usize;
+    for (i, u) in rows().enumerate() {
+        let var = &u.name[..top(u.name)];
+        /* a variable's first row */
+        if rows().take(i).any(|v| &v.name[..top(v.name)] == var) {
+            continue;
+        }
+        let leaves = || rows().filter(|v| &v.name[..top(v.name)] == var);
+        if !leaves().any(read) {
+            continue;
+        }
+        let member = u.name.contains('.') && !u.name.starts_with("gl_");
+        for v in leaves() {
+            let c = comps(v.gl_type);
+            if member && nir::matrix_array(v).is_none() {
+                for id in f.nir.order[..f.nir.len].iter().copied() {
+                    let Kind::Uniform { dword: d, .. } = f.nir.nodes[id as usize].kind else { continue };
+                    if d < v.dword_off || d >= v.dword_off + v.dwords.max(1) || table[..n].iter().any(|e| e.0 == d) {
+                        continue;
+                    }
+                    let k = d - v.dword_off;
+                    /* a matrix's column, an array's element, or the member */
+                    let (at, vec) = match (nir::matrix_cols(v.gl_type), nir::array_element(v)) {
+                        (Some((_, rows, stride)), _) => (k / stride * rows + k % stride, k / stride * stride),
+                        (None, Some((stride, ec))) => (k / stride * ec + k % stride, k / stride * stride),
+                        (None, None) => (k, 0),
+                    };
+                    if n < MAX_PACKED {
+                        table[n] = (d, base + at, v.dword_off + vec);
+                        n += 1;
+                    }
+                }
+            }
+            base += c * v.array_len.max(1);
+        }
+    }
+    f.packed = table;
+    f.npacked = n as u8;
+}
+
+/// Mesa's packed dword of the struct-member word at front-end dword `d`
+/// ([`member_words`]).
+fn packed_word(f: &Fs<'_>, d: u16) -> Option<u16> {
+    f.packed[..f.npacked as usize].iter().find(|e| e.0 == d).map(|e| e.1)
+}
+
+/// The vector the struct-member word at front-end dword `d` is a lane of
+/// and the lane ([`member_words`]): (the vector's first front-end dword,
+/// the lane).
+fn member_lane(f: &Fs<'_>, d: u16) -> Option<(u16, u16)> {
+    f.packed[..f.npacked as usize].iter().find(|e| e.0 == d).map(|e| (e.2, d - e.2))
+}
+
+/// Every read of lane 0 of one-lane node `b` reads `to` instead.
+fn reread(f: &mut Fs<'_>, b: usize, to: Val) {
+    for id in 0..f.nir.n {
+        for s in f.nir.nodes[id].src.iter_mut() {
+            if *s == Val::Lane(b as u16, 0) {
+                *s = to;
+            }
+        }
+    }
+}
+
+/// [`pair_members16`]'s join of the checks `a`, at order position `*k - 1`,
+/// and `b`, after it: one `fadd` of two lanes where `a` stood, `a`'s lane
+/// the low one when `a_low`, its operand the narrowings' pair or their
+/// `vec2` right before it, then their two `fabs` one where the first
+/// stood. `*k` follows the nodes that move before it. The `vec2` made and
+/// the `fabs` of two lanes, if any.
+fn join_checks(
+    f: &mut Fs<'_>,
+    k: &mut usize,
+    a: usize,
+    b: usize,
+    a_low: bool,
+) -> Result<(Option<u16>, Option<u16>), MaliError> {
+    let mut made = (None, None);
+    let defect = MaliError::Defect(Defect::IrIndex);
+    let (lo, hi) = if a_low { (a, b) } else { (b, a) };
+    let (x, y) = (f.nir.nodes[lo], f.nir.nodes[hi]);
+    let (Val::Const(p), Val::Const(q)) = (x.src[1], y.src[1]) else { return Err(defect) };
+    let src = match (x.src[0], y.src[0]) {
+        (Val::Lane(n, c), Val::Lane(m, d)) if n == m => Val::Pair(
+            n,
+            match (c, d) {
+                (0, 1) => Swz::H01,
+                (1, 0) => Swz::H10,
+                (0, 0) => Swz::H00,
+                _ => Swz::H11,
+            },
+        ),
+        (p0, p1) => {
+            let v = NirNode { kind: Kind::Alu(Alu::Vec2), src: [p0, p1, Val::Undef], bits: 16, width: 2 };
+            let id = f.nir.insert_before(*k - 1, v)?;
+            made.0 = Some(id);
+            f.origin[id as usize] = f.origin[a];
+            *k += 1;
+            Val::Pair(id, Swz::H01)
+        }
+    };
+    let j = (*k..f.nir.len).find(|&j| f.nir.order[j] as usize == b).ok_or(defect)?;
+    f.nir.nodes[a] =
+        NirNode { kind: Kind::Alu(Alu::Fadd), src: [src, Val::Const(p | q << 16), Val::Undef], bits: 16, width: 2 };
+    /* `a` holds the pair: its own readers read its lane, `b`'s the other */
+    if a == hi {
+        reread(f, a, Val::Lane(a as u16, 1));
+    }
+    reread(f, b, Val::Lane(a as u16, u8::from(b == hi)));
+    f.nir.order.copy_within(j + 1..f.nir.len, j);
+    f.nir.len -= 1;
+    /* the two `fabs` of the pair's lanes: one of two lanes where the
+     * first stood */
+    let abs_of = |f: &Fs<'_>, c: u8| {
+        f.nir.order[..f.nir.len].iter().position(|&o| {
+            matches!(f.nir.nodes[o as usize], NirNode { kind: Kind::Alu(Alu::Fabs), bits: 16, width: 1, src: [v, ..] }
+                if v == Val::Lane(a as u16, c))
+        })
+    };
+    if let (Some(i0), Some(i1)) = (abs_of(f, 0), abs_of(f, 1)) {
+        let (first, second) = (i0.min(i1), i0.max(i1));
+        let (n0, n1) = (f.nir.order[i0] as usize, f.nir.order[i1] as usize);
+        let keep = f.nir.order[first] as usize;
+        made.1 = Some(keep as u16);
+        f.nir.nodes[keep] = NirNode {
+            kind: Kind::Alu(Alu::Fabs),
+            src: [Val::Pair(a as u16, Swz::H01), Val::Undef, Val::Undef],
+            bits: 16,
+            width: 2,
+        };
+        /* readers of lane 0's fabs read lane 0, lane 1's lane 1 */
+        let (r0, r1) = (Val::Lane(keep as u16, 0), Val::Lane(keep as u16, 1));
+        for id in 0..f.nir.n {
+            if id == keep {
+                continue;
+            }
+            for s in f.nir.nodes[id].src.iter_mut() {
+                if *s == Val::Lane(n0 as u16, 0) {
+                    *s = r0;
+                } else if *s == Val::Lane(n1 as u16, 0) {
+                    *s = r1;
+                }
+            }
+        }
+        f.nir.order.copy_within(second + 1..f.nir.len, second);
+        f.nir.len -= 1;
+        if second < *k {
+            *k -= 1;
+        }
+    }
+    Ok(made)
+}
+
+/// The narrowings and checks of a chain of dEQP's struct-member checks
+/// ([`member_chain`]) as Mesa's NIR has them when it selects
+/// (`nir_opt_vectorize` with `bi_vectorize_filter`'s width 2 at 16 bits,
+/// nir_opt_vectorize.c:650-710): the `f2f16` of two words of one load's
+/// aligned pair is one conversion of two lanes where the first stood (a
+/// struct's members are one load then, [`UboLayout::struct_word`]; a
+/// matrix member's column a load of its own), and the `fadd` and the
+/// `fabs` of a member's two lanes of one aligned pair (their constants
+/// fp16 halves by then, one word of the two) (`x, y` and `z, w`
+/// of a `vec4`, a matrix column's) one operation of two lanes, the lower
+/// lane first; its operand is the conversion's two lanes, or, when the
+/// member's pair falls in two conversions (a member at an odd word), the
+/// `vec2` of their halves right before it (measured, NIR_DEBUG of Mesa
+/// 26.2.1's drm-shim: deqp_fclane2_struct_basic_float's `f2f16 %1.xy`,
+/// `f2f16 %1.zw`, `vec2 %2.y, %6.x`, `fadd %10, (-6.01, 2.88)`, `fabs`,
+/// then `fmax %13.x, %13.y`). A member's lone lane stays one lane.
+fn pair_members16(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    let defect = MaliError::Defect(Defect::IrIndex);
+    /* the aligned pair of a one-lane narrowing's member word: the struct
+     * is loaded 16 bytes a load, so Mesa's packed dword's pair */
+    let conv = |f: &Fs<'_>, id: usize| -> Option<u16> {
+        let NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src: [Val::Lane(u, _), ..] } = f.nir.nodes[id]
+        else {
+            return None;
+        };
+        match f.nir.nodes[u as usize] {
+            NirNode { kind: Kind::Uniform { dword, comps: 1 }, bits: 32, .. } => packed_word(f, dword).map(|p| p / 2),
+            _ => None,
+        }
+    };
+    /* a member vector's narrowings (a `vec4` member's, a column's, an
+     * element's: one `f2f16` of the vector in the GL front end's NIR) stand
+     * right before the first node that reads one of them, in lane order
+     * (`nir_opt_move`; measured: deqp_fclane3_uapi_mat_struct's `f2f16
+     * %1.xy`, `f2f16 %1.zw` before the first column's `fadd`s, its `mat2`'s
+     * second column's `f2f16 %56.zw` right before that column's `fadd`) */
+    let member = |f: &Fs<'_>, id: usize| -> Option<(u16, u16)> {
+        let NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src: [Val::Lane(u, _), ..] } = f.nir.nodes[id]
+        else {
+            return None;
+        };
+        let Kind::Uniform { dword, .. } = f.nir.nodes[u as usize].kind else { return None };
+        member_lane(f, dword)
+    };
+    let mut placed = [0u16; MAX_PACKED];
+    let mut nplaced = 0;
+    let mut k = 0;
+    while k < f.nir.len {
+        let r = f.nir.order[k] as usize;
+        k += 1;
+        if member(f, r).is_some() {
+            continue;
+        }
+        let Kind::Alu(op) = f.nir.nodes[r].kind else { continue };
+        let read = f.nir.nodes[r].src[..op.arity()].iter().find_map(|&v| match v {
+            Val::Lane(n, _) => member(f, n as usize).map(|(vec, _)| vec),
+            _ => None,
+        });
+        let Some(vec) = read.filter(|v| !placed[..nplaced].contains(v)) else { continue };
+        if nplaced < placed.len() {
+            placed[nplaced] = vec;
+            nplaced += 1;
+        }
+        /* the vector's narrowings before this reader: right before it, in
+         * lane order */
+        for lane in 0..4u16 {
+            let Some(j) = (0..k - 1).find(|&j| member(f, f.nir.order[j] as usize) == Some((vec, lane))) else {
+                continue;
+            };
+            let id = f.nir.order[j];
+            f.nir.order.copy_within(j + 1..k - 1, j);
+            f.nir.order[k - 2] = id;
+        }
+    }
+    let mut open = [None::<(usize, u16)>; 16];
+    let mut k = 0;
+    while k < f.nir.len {
+        let b = f.nir.order[k] as usize;
+        k += 1;
+        let Some(key) = conv(f, b) else { continue };
+        match open.iter().position(|o| o.is_some_and(|(_, q)| q == key)) {
+            Some(i) => {
+                let (a, _) = open[i].take().ok_or(defect)?;
+                let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
+                f.nir.nodes[a] = NirNode { src: [x.src[0], y.src[0], Val::Undef], width: 2, ..x };
+                reread(f, b, Val::Lane(a as u16, 1));
+                f.nir.order.copy_within(k..f.nir.len, k - 1);
+                f.nir.len -= 1;
+                k -= 1;
+            }
+            None => {
+                let i = open.iter().position(|o| o.is_none()).ok_or(MaliError::FsUniform)?;
+                open[i] = Some((b, key));
+            }
+        }
+    }
+    /* the vector a narrowed lane is a lane of, and the lane: (the front-end
+     * dword of the vector's first lane, the lane), the vector a member's,
+     * an array member's element or a matrix member's column */
+    let lane = |f: &Fs<'_>, v: Val| -> Option<(u16, u16)> {
+        let Val::Lane(n, c) = v else { return None };
+        let nd = f.nir.nodes[n as usize];
+        if nd.kind != Kind::Alu(Alu::F2f16) || c >= nd.width {
+            return None;
+        }
+        let Val::Lane(u, _) = nd.src[c as usize] else { return None };
+        let Kind::Uniform { dword, .. } = f.nir.nodes[u as usize].kind else { return None };
+        member_lane(f, dword)
+    };
+    /* the checks' `fadd(x, -K)`, then their `fabs` */
+    let check = |f: &Fs<'_>, id: usize| -> Option<(u16, u16)> {
+        match f.nir.nodes[id] {
+            NirNode { kind: Kind::Alu(Alu::Fadd), bits: 16, width: 1, src: [x, Val::Const(_), _] } => lane(f, x),
+            _ => None,
+        }
+    };
+    /* a vector member's lanes, the two of each aligned pair (`x, y` and
+     * `z, w` of a `vec4`, a column's): one vector operation already in the
+     * GL front end's NIR */
+    let mut last = [(0u16, 0u16); MAX_PACKED];
+    let mut nlast = 0;
+    let mut k = 0;
+    while k < f.nir.len {
+        let a = f.nir.order[k] as usize;
+        k += 1;
+        let Some((r, l)) = check(f, a) else { continue };
+        let Some(j) = (k..f.nir.len)
+            .find(|&j| check(f, f.nir.order[j] as usize).is_some_and(|(q, m)| q == r && m != l && m / 2 == l / 2))
+        else {
+            continue;
+        };
+        let (vec2, abs) = join_checks(f, &mut k, a, f.nir.order[j] as usize, l % 2 == 0)?;
+        /* a vector's pairs stand together where its first does, each
+         * `fadd` and `fabs` after the last pair's (Mesa splits the
+         * vector's one `fadd` and `fabs`, `nir_lower_alu_width`:
+         * deqp_fclane3_uapi_mat_struct's `fadd %2`, `fabs`, `fadd %3`,
+         * `fabs`, then the `fmax`s) */
+        let after = last[..nlast].iter().find(|e| e.0 == r).map(|e| e.1);
+        if let (Some(after), Some(abs)) = (after, abs) {
+            for id in vec2.into_iter().chain([a as u16, abs]).rev() {
+                let from = f.nir.order[..f.nir.len].iter().position(|&o| o == id).ok_or(defect)?;
+                f.nir.order.copy_within(from + 1..f.nir.len, from);
+                let at = f.nir.order[..f.nir.len - 1].iter().position(|&o| o == after).ok_or(defect)?;
+                f.nir.order.copy_within(at + 1..f.nir.len - 1, at + 2);
+                f.nir.order[at + 1] = id;
+            }
+            k = f.nir.order[..f.nir.len].iter().position(|&o| o as usize == a).ok_or(defect)? + 1;
+        }
+        if let Some(abs) = abs {
+            match last[..nlast].iter().position(|e| e.0 == r) {
+                Some(i) => last[i].1 = abs,
+                None if nlast < last.len() => {
+                    last[nlast] = (r, abs);
+                    nlast += 1;
+                }
+                None => {}
+            }
+        }
+    }
+    /* then `nir_opt_vectorize` of the one-lane checks left: two on the
+     * lanes of one narrowing (a float array member's elements), the
+     * earlier's lane first (deqp_fclane2_struct_arrmember_float's `m2[1]`
+     * and `m2[2]`: `FADD_IMM.v2f16 r3, r3^, #0xC6334076`, then `FMAX.v2f16
+     * r3, r3^.abs.h11, r3^.abs.h00`) */
+    let one = |f: &Fs<'_>, id: usize| -> Option<u16> {
+        check(f, id)?;
+        match f.nir.nodes[id].src[0] {
+            Val::Lane(n, _) if f.nir.nodes[n as usize].width == 2 => Some(n),
+            _ => None,
+        }
+    };
+    let mut k = 0;
+    while k < f.nir.len {
+        let a = f.nir.order[k] as usize;
+        k += 1;
+        let Some(n) = one(f, a) else { continue };
+        let Some(j) = (k..f.nir.len).find(|&j| one(f, f.nir.order[j] as usize) == Some(n)) else { continue };
+        join_checks(f, &mut k, a, f.nir.order[j] as usize, true)?;
+    }
+    /* Mesa selects the tree in that order, each column's narrowings,
+     * checks and joins together: one place for every node under the
+     * chain's compare, the place of its first node, so they are emitted
+     * in this order */
+    let Some(root) = f.nir.order[..f.nir.len].iter().rev().find_map(|&id| match f.nir.nodes[id as usize] {
+        NirNode { kind: Kind::Alu(Alu::Fcmp(_)), bits: 16, src: [Val::Lane(n, _), ..], .. } => Some(n),
+        _ => None,
+    }) else {
+        return Ok(());
+    };
+    /* the nodes under it: a node's sources stand before it in the order */
+    let mut under = [0u64; MAX_NODES.div_ceil(64)];
+    under[root as usize / 64] |= 1 << (root % 64);
+    for &id in f.nir.order[..f.nir.len].iter().rev() {
+        let nd = f.nir.nodes[id as usize];
+        let Kind::Alu(op) = nd.kind else { continue };
+        if under[id as usize / 64] >> (id % 64) & 1 == 0 {
+            continue;
+        }
+        let arity = if op == Alu::F2f16 && nd.width == 2 { 2 } else { op.arity() };
+        for v in &nd.src[..arity] {
+            if let Val::Lane(n, _) | Val::Pair(n, _) = *v {
+                if matches!(f.nir.nodes[n as usize].kind, Kind::Alu(_)) {
+                    under[n as usize / 64] |= 1 << (n % 64);
+                }
+            }
+        }
+    }
+    let first = f.nir.order[..f.nir.len].iter().find(|&&id| under[id as usize / 64] >> (id % 64) & 1 != 0);
+    if let Some(&first) = first {
+        let place = f.origin[first as usize];
+        for &id in &f.nir.order[..f.nir.len] {
+            if under[id as usize / 64] >> (id % 64) & 1 != 0 {
+                f.origin[id as usize] = place;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The phis of [`Fs::uni_vec16`]'s kept passes, paired as [`vectorize16`]
 /// pairs operations: NIR's phi of a mediump `vec2` is one vector, which
 /// `nir_lower_phis_to_scalar` leaves whole and `bi_vectorize_filter` keeps
@@ -21995,6 +22709,19 @@ pub fn vectorise_int_sources(f: &mut Fs<'_>) -> Result<(), MaliError> {
     Ok(())
 }
 
+/// The colour of `f` is the `b2f` of a chain of dEQP's checks of struct
+/// members ([`Fs::narrowed_link`], [`Fs::chain_product`]).
+pub fn member_chain(f: &Fs<'_>) -> bool {
+    f.colour.is_some_and(|c| {
+        c.iter().any(|&v| {
+            f.chain_of(v).is_some_and(|i| {
+                let (_, leaves, n) = f.sel_chain[i];
+                leaves[..n as usize].iter().all(|&m| f.chain_leaf(m).is_some_and(|(_, _, k)| link_ready(k).is_some()))
+            })
+        })
+    })
+}
+
 /// The mediump shader `f` computes its colour from booleans: dEQP's
 /// shader-library result check, `vec4(RES, RES, RES, 1.0)` of an `isOk`
 /// chain, and the operator suite's `float(res)` / `vec3(bvec3)` of a
@@ -22023,8 +22750,11 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
                 f.bool32(m) && f.alu_of(l).is_none() && f.input_lane(l).is_some()
             }
             /* or the 16-bit select of the lane by a product's mixed masks
-             * ([`Fs::mix_product`]) */
-            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, .. } => f.mix_select(v),
+             * ([`Fs::mix_product`]), or by a chain of struct members'
+             * checks ([`member_chain`]) */
+            NirNode { kind: Kind::Alu(Alu::Bcsel), bits: 16, width: 1, .. } => {
+                f.mix_select(v) || (member_chain(f) && f.chain_of(v).is_some())
+            }
             /* or the walk's `b2f(inot(m))` folded into the select, a
              * `bvec == false` of De Morgan's `inot(ior(..))`
              * (deqp_audit_m1_cexpr_greaterthan_ivec2_vs: `LSHIFT_OR.i32`
@@ -22678,6 +23408,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         })
     {
         return Err(MaliError::GuardMediump);
+    }
+    if member_chain(f) {
+        pair_members16(f)?;
     }
     nir::fuse(&mut f.nir);
     nir::dot_addend(&mut f.nir)?;

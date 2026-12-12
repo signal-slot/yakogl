@@ -62,21 +62,23 @@ const LOWERED: &[&str] = &[
      * 16-bit `iand` whichever factor comes first (nir_fs.rs
      * `Fs::mix_product`). */
     "random_19",
+    /* Plan #435 fclane-uapi-lower, step F2C-3 (step A of the uniform_api
+     * lowering): a chain of checks of float struct members, the members'
+     * fp32 words narrowed in pairs of Mesa's packed words and each
+     * vector's checks one operation of two lanes (nir_fs.rs
+     * `pair_members16`), the `fmax` tree of `Fs::chain_tree`. Drawn with
+     * the members set (tests/mali_ref `STRUCT_VALUES`). */
+    "nested_float_vec4_fs",
+    "sia_float_vec4_fs",
+    "struct_float_vec4_fs",
+    "struct_mat4_mat2_fs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("nested_float_vec4_fs", TEXT_LANE),
-    ("random_47", TEXT_LANE),
-    ("random_50", TEXT_LANE),
-    ("random_89", TEXT_LANE),
-    ("sia_float_vec4_fs", TEXT_LANE),
-    ("struct_float_vec4_fs", TEXT_LANE),
-    ("struct_mat4_mat2_fs", TEXT_LANE),
-];
+const REFUSED: &[(&str, &str)] = &[("random_47", TEXT_LANE), ("random_50", TEXT_LANE), ("random_89", TEXT_LANE)];
 
 const TEXT_LANE: &str =
     "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
@@ -139,7 +141,6 @@ fn multi_basic_fs() {
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.nested_structs_arrays.float_vec4_fragment: nested structs and arrays, eight links.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn nested_float_vec4_fs() {
     mali_ref::assert_matches("deqp_fcf2c_nested_float_vec4_fs");
 }
@@ -179,21 +180,18 @@ fn random_89() {
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.struct_in_array.float_vec4_fragment: a struct array, six links.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn sia_float_vec4_fs() {
     mali_ref::assert_matches("deqp_fcf2c_sia_float_vec4_fs");
 }
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.basic_struct.float_vec4_fragment: fp32 struct member words narrowed (`V2F32_TO_V2F16`, `MKVEC.v2i16` re-pairs), then the F2C-1 fold.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn struct_float_vec4_fs() {
     mali_ref::assert_matches("deqp_fcf2c_struct_float_vec4_fs");
 }
 
 /// F2C-3: uniform_api.value.assigned.by_pointer.render.basic_struct.mat4_mat2_fragment: `mat4`/`mat2` struct members, ten pair conversions.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn struct_mat4_mat2_fs() {
     mali_ref::assert_matches("deqp_fcf2c_struct_mat4_mat2_fs");
 }
