@@ -27,8 +27,8 @@ prints first the plan's measures, in this order:
      line is counted as unknown, never guessed;
   6. the environment step's duration, and the runs where it took more than
      ENV_SLOW_MIN minutes;
-  7. pull requests merged into main per day (pulls API, state closed,
-     merged_at in the window).
+  7. pull requests merged into main per day (search API, is:pr is:merged
+     merged:A..B).
 Each measure carries the run IDs (or pull request numbers) it counted.
 --before FROM..TO --after FROM..TO prints two windows side by side.
 
@@ -41,7 +41,9 @@ not caused by the change); the durations of named rows (--row); the
 environment step's duration and whether it built entries; the runner of each job.
 
 Everything fetched is kept under --cache (raw JSON, logs), so a rerun makes no
-request. Percentiles use linear interpolation between ranks.
+request. Requests are paced by the X-RateLimit-Remaining/-Reset headers
+(--on-limit wait sleeps until the reset; stop, the default, ends cleanly and
+says how many runs are unfetched; rerun with the same --cache). Percentiles use linear interpolation between ranks.
 """
 import argparse
 import datetime as dt
@@ -49,6 +51,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -102,32 +105,107 @@ class Unavailable(NoRequest):
     """The API refused (rate limit, 403/429): what needed it is left out."""
 
 
+class RateLimited(Unavailable):
+    """The remaining request budget is used up and --on-limit stop is set."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None
 
 
 class Api:
-    """Read-only GET against the REST API, cached by request under `cache`."""
+    """Read-only GET against the REST API, cached by request under `cache`.
 
-    def __init__(self, cache, token=None, repo="signal-slot/yakogl"):
+    Paced by the rate-limit headers (X-RateLimit-Remaining / -Reset, kept per
+    X-RateLimit-Resource: core and search have separate budgets). When the
+    remaining budget is `reserve` or less, the next uncached request either
+    sleeps until the reset (on_limit "wait") or raises RateLimited (on_limit
+    "stop"); everything fetched so far is in the cache, so a rerun repeats no
+    request. `sleep` and `clock` are injectable for the self-test."""
+
+    def __init__(self, cache, token=None, repo="signal-slot/yakogl",
+                 on_limit="stop", reserve=3, sleep=time.sleep, clock=time.time):
         self.cache, self.token, self.repo = cache, token, repo
+        self.on_limit, self.reserve = on_limit, reserve
+        self.sleep, self.clock = sleep, clock
         self.requests = 0
+        self.budget = {}         # resource -> (remaining, reset timestamp)
+        self.waited = 0.0
         os.makedirs(cache, exist_ok=True)
 
     def _path(self, kind, key, ext):
         h = hashlib.sha1(key.encode()).hexdigest()[:16]
         return os.path.join(self.cache, f"{kind}-{h}.{ext}")
 
+    @staticmethod
+    def _resource(url):
+        return "search" if "/search/" in url else "core"
+
+    def _note(self, url, headers):
+        """Record the budget a response's headers state."""
+        if headers is None:
+            return
+        res = self._resource(url)
+        try:
+            rem = int(headers.get("X-RateLimit-Remaining"))
+            reset = float(headers.get("X-RateLimit-Reset"))
+        except (TypeError, ValueError):
+            rem = reset = None
+        if rem is not None:
+            self.budget[res] = (rem, reset)
+        ra = headers.get("Retry-After")        # secondary limit
+        if ra:
+            try:
+                self.budget[res] = (0, self.clock() + float(ra))
+            except ValueError:
+                pass
+
+    def _pace(self, url):
+        """Before a request: wait or stop when the budget is low."""
+        res = self._resource(url)
+        st = self.budget.get(res)
+        if not st or st[0] > self.reserve:
+            return
+        rem, reset = st
+        now = self.clock()
+        if reset <= now:                       # the window has reset already
+            self.budget.pop(res, None)
+            return
+        if self.on_limit == "wait":
+            d = reset - now + 1
+            print(f"ci_stats: {res} rate limit: {rem} request(s) left, waiting "
+                  f"{d:.0f} s for the reset", file=sys.stderr)
+            self.sleep(d)
+            self.waited += d
+            self.budget.pop(res, None)
+            return
+        raise RateLimited(f"{res} rate limit: {rem} request(s) left, resets at "
+                          f"{iso(reset)}")
+
+    def _send(self, req):
+        return urllib.request.build_opener(_NoRedirect).open(req, timeout=120)
+
     def _open(self, url, auth=True):
         """GET url; with auth and a token the token goes along, without a token
-        the request is the unauthenticated REST API (runs, jobs, steps, pulls)."""
+        the request is the unauthenticated REST API (runs, jobs, steps, pulls).
+        Only requests to the API are paced; a signed log URL is not."""
         hdr = {"Accept": "application/vnd.github+json", "User-Agent": "ci-stats"}
         if auth and self.token:
             hdr["Authorization"] = "Bearer " + self.token
+        paced = url.startswith(API)
+        if paced:
+            self._pace(url)
         self.requests += 1
-        op = urllib.request.build_opener(_NoRedirect)
-        return op.open(urllib.request.Request(url, headers=hdr), timeout=120)
+        try:
+            r = self._send(urllib.request.Request(url, headers=hdr))
+        except urllib.error.HTTPError as e:
+            if paced:
+                self._note(url, e.headers)
+            raise
+        if paced:
+            self._note(url, getattr(r, "headers", None))
+        return r
 
     def get_json(self, path, params=None):
         url = API + path
@@ -137,14 +215,22 @@ class Api:
         if os.path.exists(f):
             with open(f) as fh:
                 return json.load(fh)
-        try:
-            with self._open(url) as r:
-                data = json.load(r)
-        except urllib.error.HTTPError as e:
-            if e.code in (401, 403, 429):
-                how = "with the token" if self.token else "without a token"
-                raise Unavailable(f"{url}: HTTP {e.code} {how}")
-            raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
+        tries = 0
+        while True:
+            try:
+                with self._open(url) as r:
+                    data = json.load(r)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403, 429):
+                    tries += 1
+                    # waiting: the refusal was a spent budget, retry after the reset
+                    if (self.on_limit == "wait" and e.code != 401 and tries < 4
+                            and self.budget.get(self._resource(url), (1,))[0] <= self.reserve):
+                        continue
+                    how = "with the token" if self.token else "without a token"
+                    raise Unavailable(f"{url}: HTTP {e.code} {how}")
+                raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
         with open(f, "w") as fh:
             json.dump(data, fh)
         return data
@@ -163,6 +249,8 @@ class Api:
         try:
             with self._open(url) as r:
                 text = r.read().decode("utf-8", "replace")
+        except Unavailable:
+            return None                      # budget spent (stop): not cached
         except urllib.error.HTTPError as e:
             if e.code in (301, 302, 303, 307, 308):
                 # the log lives on a signed URL: no token goes there
@@ -201,7 +289,7 @@ def fetch_all(api, since, until, slice_h=6, gaps=None):
             gaps.append(f"jobs of {len(runs) - len(jobs)} run(s) from run {r['id']} on ({e})")
             break
     try:
-        pulls = _fetch_pulls(api, repo, since)
+        pulls = _fetch_pulls(api, repo, since, until)
     except Unavailable as e:
         gaps.append(f"merged pull requests ({e})")
         pulls = None
@@ -240,14 +328,21 @@ def _fetch_jobs(api, repo, run_id):
         page += 1
 
 
-def _fetch_pulls(api, repo, since):
+def _fetch_pulls(api, repo, since, until):
+    """Pull requests merged into main in [since, until], by the search API
+    (`is:pr is:merged merged:A..B`: a few requests, not the whole closed list).
+    Each result is {"number", "merged_at"}."""
+    q = f"repo:{repo} is:pr is:merged base:main merged:{iso(since)}..{iso(until)}"
     pulls, page = [], 1
     while True:
-        got = api.get_json(f"/repos/{repo}/pulls",
-                           {"state": "closed", "base": "main", "sort": "updated",
-                            "direction": "desc", "per_page": 100, "page": page})
-        pulls += got
-        if len(got) < 100 or parse_ts(got[-1].get("updated_at")) < since:
+        d = api.get_json("/search/issues",
+                         {"q": q, "sort": "created", "order": "asc",
+                          "per_page": 100, "page": page})
+        got = d.get("items", [])
+        for it in got:
+            pulls.append({"number": it["number"],
+                          "merged_at": (it.get("pull_request") or {}).get("merged_at")})
+        if len(got) < 100 or len(pulls) >= d.get("total_count", 0):
             break
         page += 1
     return pulls
@@ -735,6 +830,12 @@ def measure(api, since, until, a):
             why = "no GH_TOKEN/GITHUB_TOKEN (the logs endpoint needs one)" \
                 if not api.token else "the API refused"
             gaps.append(f"job logs of {no_log} run(s): {why}: " + LOG_MEASURES)
+    left = len(runs) - len(jobs)
+    if left or (no_log and api.token):
+        gaps.append(f"still unfetched: jobs of {left} run(s), logs of {no_log} run(s); "
+                    "rerun with the same --cache to fetch the rest")
+        print(f"ci_stats: still unfetched: {left} run(s) without jobs, {no_log} "
+              f"without a log (of {len(runs)}); the cache keeps the rest", file=sys.stderr)
     if pulls is None:
         gaps.append("merged pull requests per day and machine-hours per merged pull "
                     "request: unknown")
@@ -751,8 +852,8 @@ EPILOG = """measures (each with the run IDs it counted):
   (5) full scope: share of runs whose check.sh log printed 'scopes: all';
       a run without a log or scope line is counted as unknown, never guessed
   (6) environment step: its duration, and the runs where it took over 10 min
-  (7) merged per day: pull requests merged into main per day (pulls API,
-      state closed, merged_at in the window)
+  (7) merged per day: pull requests merged into main per day (search API,
+      is:pr is:merged merged:A..B)
 
 Token from GH_TOKEN or GITHUB_TOKEN. Without one the unauthenticated REST API
 is used for runs, jobs, steps and pulls; job logs need a token, and the
@@ -790,6 +891,11 @@ def main(argv=None):
     ap.add_argument("--same-main-hours", type=float, default=6.0,
                     help="a failing row is `shared` when another branch's run created within "
                          "this many hours failed it too (default 6)")
+    ap.add_argument("--on-limit", choices=("wait", "stop"), default="stop",
+                    help="when the API's remaining budget runs low: wait until the reset, or "
+                         "stop cleanly and keep the cache for a rerun (default stop)")
+    ap.add_argument("--reserve", type=int, default=3, metavar="N",
+                    help="requests left unspent in each budget before pacing (default 3)")
     ap.add_argument("--no-logs", action="store_true", help="do not read job logs")
     a = ap.parse_args(argv)
     if a.compare:
@@ -803,7 +909,7 @@ def main(argv=None):
     if not a.before and not (a.since and a.until):
         ap.error("--since and --until are required (or --before/--after, or --compare)")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    api = Api(a.cache, token, a.repo)
+    api = Api(a.cache, token, a.repo, on_limit=a.on_limit, reserve=a.reserve)
     try:
         if a.before:
             ra, rb = (measure(api, s, u, a) for s, u in (a.before, a.after))

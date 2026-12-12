@@ -46,8 +46,8 @@ class FixtureApi:
         m = re.search(r"/runs/(\d+)/jobs$", path)
         if m:
             return json.loads(load(f"jobs-{m.group(1)}.json"))
-        if path.endswith("/pulls"):
-            return json.loads(load("pulls.json"))
+        if path == "/search/issues":
+            return json.loads(load("search-merged.json"))
         raise AssertionError(path)
 
     token = "fixture"
@@ -196,10 +196,98 @@ with tempfile.TemporaryDirectory() as td:
     except cs.Unavailable:
         check("rate limit raises Unavailable", True, True)
 
+    # pacing by the rate-limit headers; the fixture is a near-empty budget
+    class Resp(io.BytesIO):
+        def __init__(self, body, headers):
+            super().__init__(body)
+            self.headers = headers
+
+    hdrs = json.loads(load("rate-limited-headers.json"))
+    for mode in ("stop", "wait"):
+        slept, now = [], [1000000.0]
+        rl = cs.Api(os.path.join(td, "rl-" + mode), token="t", on_limit=mode, reserve=3,
+                    sleep=lambda d, slept=slept, now=now: (slept.append(d),
+                                                           now.__setitem__(0, now[0] + d)),
+                    clock=lambda now=now: now[0])
+        sent = []
+
+        def send(req, sent=sent, hdrs=hdrs, now=now):
+            sent.append(req.full_url)
+            h = dict(hdrs)
+            if len(sent) > 1 and now[0] >= 1000060:
+                h["X-RateLimit-Remaining"] = "5000"
+            return Resp(b"[1]", h)
+        rl._send = send
+        check(mode + ": first request goes out", rl.get_json("/a"), [1])
+        check(mode + ": budget read from the headers", rl.budget["core"], (2, 1000060.0))
+        if mode == "stop":
+            try:
+                rl.get_json("/b")
+                check("stop: low budget raises RateLimited", False, True)
+            except cs.RateLimited as e:
+                check("stop: low budget raises RateLimited", "resets at" in str(e), True)
+            check("stop: no request made after the stop", len(sent), 1)
+            check("stop: cached request still read", rl.get_json("/a"), [1])
+            check("stop: log not fetched, None", rl.get_log(9), None)
+            check("stop: search budget is separate", rl._pace(cs.API + "/search/issues"), None)
+            # the run stops cleanly with what it has; unfetched runs are counted
+            class Low(FixtureApi):
+                def get_json(self, path, params=None):
+                    if "/jobs" in path and "1003" in path:
+                        raise cs.RateLimited(path + ": core rate limit")
+                    return super().get_json(path, params)
+            g = []
+            r3, j3, p3 = cs.fetch_all(Low(), SINCE, UNTIL, gaps=g)
+            check("stop: jobs before the limit kept", sorted(j3), [1001, 1002])
+            check("stop: unfetched runs", len(r3) - len(j3), 4)
+        else:
+            check("wait: second request waits for the reset", rl.get_json("/b"), [1])
+            check("wait: slept until the reset plus one", slept, [61.0])
+            check("wait: two requests sent", len(sent), 2)
+
+    # a 403 that spends the budget: wait retries after the reset, stop raises
+    for mode in ("stop", "wait"):
+        now, slept, calls = [1000000.0], [], []
+        r4 = cs.Api(os.path.join(td, "r4-" + mode), token="t", on_limit=mode,
+                    sleep=lambda d, now=now, slept=slept: (slept.append(d),
+                                                           now.__setitem__(0, now[0] + d)),
+                    clock=lambda now=now: now[0])
+
+        def send4(req, calls=calls, now=now):
+            calls.append(1)
+            if len(calls) == 1:
+                raise cs.urllib.error.HTTPError(
+                    req.full_url, 403, "rate limit",
+                    {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1000030"}, None)
+            return Resp(b"[7]", {"X-RateLimit-Remaining": "4999", "X-RateLimit-Reset": "1003600"})
+        r4._send = send4
+        try:
+            got = r4.get_json("/c")
+        except cs.Unavailable:
+            got = "unavailable"
+        check("403 spent budget: " + mode, (got, slept), ([7], [31.0]) if mode == "wait"
+              else ("unavailable", []))
+
+    # merged pull requests through the search API: query and result
+    qs = []
+
+    class Search(FixtureApi):
+        def get_json(self, path, params=None):
+            qs.append((path, params))
+            return super().get_json(path, params)
+    sp = cs._fetch_pulls(Search(), "x/y", SINCE, UNTIL)
+    check("search: one request", len(qs), 1)
+    check("search: path", qs[0][0], "/search/issues")
+    check("search: query",
+          qs[0][1]["q"], "repo:x/y is:pr is:merged base:main merged:"
+          "2026-12-01T00:00:00Z..2026-12-02T00:00:00Z")
+    check("search: numbers and merge times", [(p["number"], p["merged_at"]) for p in sp][1],
+          (11, "2026-12-01T03:10:00Z"))
+
     # fetch_all degrades: refused jobs and pulls are named, not fatal
     class Refusing(FixtureApi):
         def get_json(self, path, params=None):
-            if "/jobs" in path and "1003" in path or path.endswith("/pulls"):
+            if "/jobs" in path and "1003" in path or path == "/search/issues":
                 raise cs.Unavailable(path + ": HTTP 403 without a token")
             return super().get_json(path, params)
     gaps = []
@@ -217,7 +305,7 @@ with tempfile.TemporaryDirectory() as td:
         def get_log(self, job_id):
             return None
     saved = cs.Api, os.environ.pop("GH_TOKEN", None), os.environ.pop("GITHUB_TOKEN", None)
-    cs.Api = lambda cache, token, repo: NoToken()
+    cs.Api = lambda cache, token, repo, **kw: NoToken()
     out, err = io.StringIO(), io.StringIO()
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
