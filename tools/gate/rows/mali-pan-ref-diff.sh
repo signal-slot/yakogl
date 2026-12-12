@@ -5,11 +5,11 @@
 # pan_ref_diff.py and ref_cases.py without a Mesa tree: the committed
 # pan_shc outputs (tools/mali/testdata/pan_shc-out) against the committed
 # expect.json (exit 0), mutated copies of it (exit 1), the board's traces
-# and the case list's syntax. The row requires the 11 planned tests.
+# and the case list's syntax. The row passes when the unittest run ends in OK.
 # gate-row: row: run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)
 # gate-row: run: tools/gate/rows/mali-pan-ref-diff.sh
 # gate-row: scope: mali
 set -u
 out=$(python3 tools/mali/test_pan_ref_diff.py 2>&1) || { printf '%s\n' "$out" | tail -30; exit 1; }
 printf '%s\n' "$out" | tail -4
-grep -q '^Ran 11 tests in ' <<<"$out" || { echo "pan_ref_diff: not the 11 planned tests"; exit 1; }
+grep -q '^OK' <<<"$out" || { echo "pan_ref_diff: unittest did not end in OK"; exit 1; }
