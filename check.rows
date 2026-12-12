@@ -12,6 +12,61 @@ run: cargo fmt --check
 kind: none
 scope: all local
 
+# An image without the compiler: the precompiled shaders are the whole back
+# end (`precompiled-shaders` without `shaderc-online`), with the tables of
+# the gl_test_es100 app (tools/gate/rows/precompile-tier-tables.sh). Its host
+# configuration carries no compiler, so the GL suite, which compiles what it
+# likes, is not its test: it is linted with its unit tests, and run on the
+# back end's own (shaderc::precompiled in yakogl-shaderc: a source is its
+# row or a refusal by name, a variant or a program the table lacks is
+# refused by name; and gl::precompiled_tests in the library: what a GL
+# client sees). One pair of rows for each GPU that has a table.
+row: clippy  host-test,gpu-powervr,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
+run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
+  cargo clippy -p yakogl -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,precompiled-shaders,no-shader-table --lib --profile test
+scope: pvr precompile
+uses: r:tier-tables
+quick: no
+
+row: test    host-test,gpu-powervr,precompiled-shaders,no-shader-table (no compiler: shaderc::precompiled)
+run: cargo_test env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
+  -p yakogl -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-powervr,precompiled-shaders,no-shader-table --lib
+  shaderc::precompiled gl::precompiled_tests
+scope: pvr precompile
+uses: r:tier-tables
+quick: no
+
+row: clippy  host-test,gpu-vivante,precompiled-shaders,no-shader-table (no compiler; lib and its tests)
+run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-gc7000.rs
+  cargo clippy -p yakogl -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,precompiled-shaders,no-shader-table --lib --profile test
+scope: vivante precompile
+uses: r:tier-tables
+quick: no
+
+row: test    host-test,gpu-vivante,precompiled-shaders,no-shader-table (no compiler: shaderc::precompiled)
+run: cargo_test env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-gc7000.rs
+  -p yakogl -p yakogl-shaderc --no-default-features
+  --features host-test,gpu-vivante,precompiled-shaders,no-shader-table --lib
+  shaderc::precompiled gl::precompiled_tests
+scope: vivante precompile
+uses: r:tier-tables
+quick: no
+
+# The compiler-less library as an image takes it (`precompiled-shaders`
+# alone, no `host-test`, the bare-metal target), with the PowerVR table.
+# The clippy rows of the product arms, one per GPU and the gl_test
+# runner's, are in each GPU's src/<gpu>/check.rows and in
+# driver/tools/pvrlab/check.rows.
+row: check   osal-zephyr,gpu-powervr,precompiled-shaders (aarch64-unknown-none, no compiler)
+run: env YAKOGL_PRECOMPILED_TABLE=@tree/build/precompiled/check-powervr.rs
+  cargo check -p yakogl --no-default-features --features osal-zephyr,gpu-powervr,precompiled-shaders
+  --target aarch64-unknown-none
+scope: pvr precompile
+uses: r:tier-tables
+
 # The shader table is gone from the artefact, not merely absent from the
 # source. A `#[cfg]` that compiles is not evidence: the point of
 # `no-shader-table` is bytes that are not in the image, so the row reads the
@@ -27,6 +82,27 @@ run: check_table_absent
 kind: none
 scope: vivante precompile
 uses: w:release
+rowkey: key_release_archives
+
+# No Mesa reference in a product artefact. The Mesa-built tables
+# (tests/reference/, `shaderc::mesa_reference`) are host-test material; the
+# one product build that may link them is a measurement image that asks for
+# them as its table (`mesa-reference-table`: Kconfig YAKOGL_SHADERC_OFFLINE,
+# the C builds' SHADERC offline). The row builds the archive an image links
+# (yakogl-capi, release, as capi/yakogl_capi.cmake does) for the product
+# configurations and counts the reference's symbols in it
+# (check_no_mesa_reference, tools/check.sh): the modules and the two tables.
+# The control is the same command on a measurement build, which must find
+# them. Every OSAL, every GPU, the in-process compiler with and without
+# `no-shader-table`, on the image target; the host target once
+# (osal-linux). --quick builds the control and the AM62P image only. Its
+# archives are built in target directories of its own, so it shares no
+# `release` path with the two rows around it.
+row: no Mesa reference in the artefact
+run: check_no_mesa_reference
+kind: none
+scope: pvr vivante v3d precompile
+uses: r:tier-tables
 rowkey: key_release_archives
 
 # No test knob in the artefact either, read the same way, for each GPU that

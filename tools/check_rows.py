@@ -116,7 +116,16 @@ in the check.rows file of the directory of what it checks:
   its text the command's output (never a pass, and counted as a gap in
   every plan). The script itself answers it, by convention with
   `--probe`, so the condition and the gap's text sit beside the row.
-- `quick:` (a script's header only) `no`: the row is not in `--quick`.
+- `quick:` `no`: the row is not in `--quick`.
+- `for-readers:` a lane the row writes (`uses: w:NAME`). The row is made
+  for the rows that read the lane and has no scope of its own: check.sh
+  plans it once, just before the first row of its plan's order that reads
+  the lane (`uses: r:NAME`), under that row's scopes, and not at all when
+  the plan holds no reader. One row for a lane; without `scope:`, `quick:`
+  and `gap-unless:`.
+- In a command word, `@tree/` is the checkout's path and a slash (a file a
+  build script reads from its package's directory): --blocks prints the
+  word with the path.
 - `rows-from:` (a script's header only) a command, plain words as for
   `gap-unless:`, that runs the script itself. The block is then one row for
   each word the command prints: its label and its command hold `{}`, which
@@ -173,19 +182,23 @@ not a blank to the shell's `read`, so an empty field stays a field):
     US <command word> US ...
 
 <branch> is `zephyr` for a row of the zephyr kind (check.sh's ZEPHYR_WS
-branch) and `row` for any other.
+branch), `for:<lane>` for a row made for the readers of a lane, and `row`
+for any other.
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
 than those, a row without `run:`, a label that is not a kind and a text
 (without `kind: none`), a `kind:` other than `none`, a label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, a `gap-unless:`, `quick:` or `rows-from:` in a check.rows file, a
+how, a `gap-unless:` or `rows-from:` in a check.rows file, a
 `gap-unless:` or `rows-from:` whose words have a blank or whose first word
 with a `/` is not a tracked file, a `quick:` other than `no`, a
 `rows-from:` that does not run the script, or whose row has no `{}` in its
 label or in its command, or that prints no word, a label it makes that is
-declared already, a weight that is not a count, and every reason --scopes refuses the claims for. In a script's
+declared already, a weight that is not a count, a `for-readers:` that is
+not one lane the row writes, a second row for the readers of a lane, a
+`for-readers:` row with `scope:`, `quick:`, `gap-unless:` or `rows-from:`,
+and every reason --scopes refuses the claims for. In a script's
 header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
 a `scope:` that shares no scope with the script's own path (a change of
@@ -233,14 +246,15 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind")
-# the keys only a script's header row has (check.sh does not carry them in
-# a row's definition: a change of the header is a change of the script,
-# which reaches the row by the script's scopes)
-HEADER_ONLY_KEYS = ("gap-unless", "quick", "rows-from")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers")
+# the keys only a script's header row has: their command runs the script
+# itself
+HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
 # a rows-from block's word in its label and command
 EACH = "{}"
 US = "\x1f"
+# in a command word: the checkout's path and a slash
+TREE = "@tree/"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
 
@@ -525,7 +539,7 @@ def row_blocks(files, claims, bad, expand=False):
                     if words and "/" in words[0]:
                         named.add(words[0])
     paths = set(tracked(*sorted(named))) if named else set()
-    got, labels = [], {}
+    got, labels, made_for = [], {}, {}
     for path, blocks in files.items():
         for b in blocks:
             if "row" not in b:
@@ -568,10 +582,27 @@ def row_blocks(files, claims, bad, expand=False):
                 if words[0] not in paths:
                     bad.append("%s:%d: '%s' is not a tracked file" % (path, rn, words[0]))
                     continue
+            words = [w.replace(TREE, os.getcwd() + "/") for w in words]
             if path in SCRIPTS and path not in words:
                 bad.append("%s:%d: the command does not run %s: a script's header declares the rows that run it"
                            % (path, rn, path))
                 continue
+            lane = ""
+            if "for-readers" in b:
+                ln, lane = b["for-readers"]
+                other = [k for k in ("scope", "quick", "gap-unless", "rows-from") if k in b]
+                if other:
+                    bad.append("%s:%d: '%s:' in a row made for the readers of a lane: it is planned with them, "
+                               "under their scopes" % (path, b[other[0]][0], other[0]))
+                    continue
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", lane) or "w:" + lane not in b.get("uses", (0, ""))[1].split():
+                    bad.append("%s:%d: 'for-readers:' is one lane the row writes (uses: w:NAME)" % (path, ln))
+                    continue
+                if lane in made_for:
+                    bad.append("%s:%d: a second row for the readers of lane %s (first at %s)"
+                               % (path, ln, lane, made_for[lane]))
+                    continue
+                made_for[lane] = where
             if "scope" in b:
                 scopes = b["scope"][1].split()
                 if not scopes or not all(SCOPE.fullmatch(w) for w in scopes):
@@ -629,8 +660,9 @@ def row_blocks(files, claims, bad, expand=False):
                     bad.append("%s:%d: 'quick:' is 'no' (a row is in --quick unless it says so)" % (path, b["quick"][0]))
                     continue
                 quick = "no"
-            # a zephyr image row runs in check.sh's ZEPHYR_WS branch
-            branch = "zephyr" if m and m.group(1) == "zephyr" else "row"
+            # a zephyr image row runs in check.sh's ZEPHYR_WS branch, a row
+            # made for a lane's readers where the first of them is planned
+            branch = "for:" + lane if lane else "zephyr" if m and m.group(1) == "zephyr" else "row"
             fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))
