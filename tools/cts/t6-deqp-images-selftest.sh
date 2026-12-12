@@ -2,15 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Self-test of tools/cts/t6-deqp-images.sh --plan: every row of the
-# fixture table (testdata/t6-deqp-images/tree.txt, rows of mali-gles2-tree.txt) resolves, the environment is checked
-# by name (a set value must never be printed), unknown rows, missing names,
-# a bad DEQP_MODULE and a bad table are refused, the commands and the output
-# paths of the coming build are printed, and nothing is built; and of the
+# Self-test of tools/cts/t6-deqp-images.sh: --plan (every row of the fixture
+# table, testdata/t6-deqp-images/tree.txt, rows of mali-gles2-tree.txt,
+# resolves; the environment is checked by name, a set value is never printed;
+# unknown rows, missing names, a bad DEQP_MODULE, a bad table, a row with
+# cmake arguments of its own and a row longer than the slot are refused; the
+# one image's commands and each row's slot write and paths are printed;
+# nothing is built), that every row of mali-gles2-tree.txt fits the slot that
+# driver/samples/zephyr/deqp/boards/nanopc_t6.conf gives the image, and the
+# build against a fake builder (T6_DEQP_BUILDER) that makes a synthetic image
+# with a real case slot: the builder is called once per directory, for the one
+# image (label base), never per row; each row's image is that image with the
+# row's filter in the slot (read back with mp2-deqp-slot.py) and no other
+# byte changed; a row the slot refuses, an image that was not built, the
 # SHA256SUMS and COMMIT a build leaves for driver/tools/uboot-t6/preflight.sh
-# (a fake builder for the rows, preflight.sh on the result). Needs no
-# toolchain, no west workspace and no board; the labels are read from the
-# table, so a row moved or renamed here changes nothing.
+# and preflight.sh on the result. Needs no toolchain, no west workspace and
+# no board; labels and lengths are read from the tables and the conf, so a
+# row moved, renamed or grown changes nothing here.
 # tools/check_selftests.py gives this file its row in the gate.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -33,13 +41,17 @@ first=${labels%%$'\n'*}
 
 out=$("$S" --plan "$T" "$W/img" "$first" 2>"$W/err"); rc=$?
 if [ $rc = 0 ]; then ok "a known row: exit 0"; else bad "known row: rc $rc: $(cat "$W/err")"; fi
-if grep -q "^$first: filter " <<<"$out" && grep -q "cmake .*-B $W/img/$first -DBOARD=nanopc_t6 " <<<"$out" &&
-	grep -q "ninja -C $W/img/$first\$" <<<"$out" &&
+if grep -q "^$first: filter " <<<"$out" && grep -q "cmake .*-B $W/img/base -DBOARD=nanopc_t6 " <<<"$out" &&
+	grep -q "ninja -C $W/img/base\$" <<<"$out" &&
+	grep -q "slot: .*mp2-deqp-slot.py write $W/img/base/zephyr/zephyr.bin --filter .* -o $W/img/$first/zephyr/zephyr.bin\$" <<<"$out" &&
 	grep -q "$W/img/$first/zephyr/zephyr.bin" <<<"$out" &&
 	grep -q "$W/img/$first.built" <<<"$out" && grep -q "$W/img/$first.log" <<<"$out" &&
 	grep -q -- "-DCONFIG_DEQP_CASE=" <<<"$out"; then
-	ok "the cmake and ninja commands and the image, .built and log paths are printed"
+	ok "the one image's cmake and ninja commands, the row's slot write and its image, .built and log paths are printed"
 else bad "plan output: $(head -4 <<<"$out")"; fi
+if [ "$(grep -c 'cmake ' <<<"$out")" = 1 ] && ! grep -q "cmake .*-B $W/img/$first " <<<"$out"; then
+	ok "--plan: one cmake line, for the image, none for a row"
+else bad "--plan: per-row cmake lines: $(grep 'cmake ' <<<"$out" | head -3)"; fi
 if grep -q "$EWS\|$ESDK\|$EWORK" <<<"$out$(cat "$W/err")"; then
 	bad "a value of the environment was printed"
 else ok "the environment is named, never valued"; fi
@@ -53,6 +65,9 @@ for l in $labels; do
 	[ "$c" = 1 ] || { bad "row $l: $c plan lines, want 1"; rowsok=0; }
 done
 [ $rowsok = 1 ] && ok "every label of $T names exactly one plan row ($(printf '%s\n' "$labels" | grep -c .) rows)"
+if [ "$(grep -c 'cmake ' <<<"$all")" = 1 ] && [ "$(grep -c 'ninja -C ' <<<"$all")" = 1 ]; then
+	ok "--plan of every row: still one cmake and one ninja command"
+else bad "--plan of every row: $(grep -c 'cmake ' <<<"$all") cmake lines"; fi
 
 "$S" --plan "$T" "$W/img" NOSUCHROW >"$W/o" 2>"$W/err"; rc=$?
 if [ $rc != 0 ] && grep -q "unknown row NOSUCHROW" "$W/err"; then
@@ -84,15 +99,43 @@ if [ $rc != 0 ] && grep -q "DEQP_MODULE must be gles2 or gles3" "$W/err"; then
 	ok "a bad DEQP_MODULE: refused"
 else bad "bad DEQP_MODULE: rc $rc: $(cat "$W/err")"; fi
 
-# a texture-2048.conf row of one's own: the marker's argument joins that row's
-# cmake line only
+# a row with cmake arguments of its own (a texture-2048.conf marker) cannot
+# be a slot payload of the one image: refused by --plan and by the build,
+# the row named, nothing built
 printf '# image A1: x\ndEQP-GLES2.a.*\n# image B7: y (with texture-2048.conf)\ndEQP-GLES2.b.*\n' > "$W/tex.txt"
-out=$("$S" --plan "$W/tex.txt" "$W/img" 2>"$W/err"); rc=$?
-if [ $rc = 0 ] && grep -q -- "-DEXTRA_CONF_FILE=texture-2048.conf" <<<"$out" &&
-	[ "$(grep -c 'texture-2048' <<<"$out")" = 1 ] &&
-	grep -q "^A1: filter dEQP-GLES2.a.\*$" <<<"$out"; then
-	ok "a texture-2048.conf row: the argument on its own cmake line"
-else bad "texture row: rc $rc: $(head -3 <<<"$out")"; fi
+"$S" --plan "$W/tex.txt" "$W/img" >"$W/o" 2>"$W/err"; rc=$?
+if [ $rc = 2 ] && grep -q "row B7 has cmake arguments of its own" "$W/err"; then
+	ok "--plan: a row with its own cmake arguments is refused, named"
+else bad "texture row plan: rc $rc: $(cat "$W/err")"; fi
+"$S" --plan "$W/tex.txt" "$W/img" A1 >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 0 ] && ok "--plan: the other rows of such a table still plan" || bad "texture table, row A1: rc $rc: $(cat "$W/err")"
+"$S" "$W/tex.txt" "$W/imgt" >"$W/o" 2>"$W/err"; rc=$?
+if [ $rc = 2 ] && grep -q "row B7 has cmake arguments of its own" "$W/err" && [ ! -e "$W/imgt" ]; then
+	ok "build: a row with its own cmake arguments is refused before the image, nothing written"
+else bad "texture row build: rc $rc: $(cat "$W/err")"; fi
+printf '# image base: x\ndEQP-GLES2.a.*\n' > "$W/base.txt"
+"$S" --plan "$W/base.txt" "$W/img" >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 2 ] && grep -q "labelled base" "$W/err" && ok "a row labelled base (the image's own name) is refused" || bad "row base: rc $rc: $(cat "$W/err")"
+
+# the slot of the image: the board's conf turns it on and every row of the
+# repository's Mali table fits its room (the lengths and the room are read
+# here, nothing is pinned); a row one byte too long is refused, named
+CONF=$HERE/../../driver/samples/zephyr/deqp/boards/nanopc_t6.conf
+MT=$HERE/mali-gles2-tree.txt
+SIZE=$(sed -n 's/^CONFIG_DEQP_CASE_SLOT_SIZE=\([0-9][0-9]*\)$/\1/p' "$CONF" | tail -1)
+LONG=$(awk '/^# image [A-Za-z0-9]+:/ { getline f; print length(f) }' "$MT" | sort -n | tail -1)
+if grep -qx 'CONFIG_DEQP_CASE_SLOT=y' "$CONF" && [ -n "$SIZE" ] && [ -n "$LONG" ] && [ "$LONG" -lt "$SIZE" ]; then
+	ok "nanopc_t6.conf: the case slot is on and holds the longest row of mali-gles2-tree.txt ($LONG of $((SIZE - 1)) bytes)"
+else bad "nanopc_t6.conf: slot size '${SIZE:-unset}', longest row '${LONG:-none}'"; fi
+out=$("$S" --plan "$MT" "$W/img" 2>"$W/err"); rc=$?
+if [ $rc = 0 ] && grep -q "the longest selected filter is $LONG bytes" <<<"$out"; then
+	ok "--plan of mali-gles2-tree.txt: every row fits the slot, the longest named"
+else bad "--plan of mali-gles2-tree.txt: rc $rc: $(cat "$W/err")"; fi
+python3 -I -c 'import sys; print("# image A1: x\ndEQP-GLES2.a.*\n# image L9: y\n" + ",".join(["dEQP-GLES2.l.x"] * (int(sys.argv[1]) // 15 + 1)))' "$SIZE" > "$W/long.txt"
+"$S" --plan "$W/long.txt" "$W/img" >"$W/o" 2>"$W/err"; rc=$?
+if [ $rc = 2 ] && grep -q "row L9: its filter is [0-9]* bytes, the slot holds $((SIZE - 1))" "$W/err"; then
+	ok "a row longer than the slot: refused before building, named"
+else bad "long row: rc $rc: $(cat "$W/err")"; fi
 
 "$S" --plan "$W/none.txt" "$W/img" >"$W/o" 2>"$W/err"; rc=$?
 [ $rc != 0 ] && ok "a missing table: refused" || bad "missing table: rc $rc"
@@ -111,121 +154,194 @@ if [ $rc = 0 ] && [ "$(grep -c '^[A-Za-z0-9]* dEQP-GLES2' <<<"$out")" = "$(print
 	ok "--dry-run still names every row with its filter, no environment, nothing built"
 else bad "--dry-run: rc $rc: $(cat "$W/err")"; fi
 
-# SHA256SUMS and COMMIT, what driver/tools/uboot-t6/preflight.sh reads before
-# a U-Boot session. A fake builder (T6_DEQP_BUILDER) makes the row
-# directories as deqp-tree-images.sh does (the image, the <LABEL>.built
-# line); FAILROW and EMPTYROW stand for a build that failed and an image
-# that came out empty. The two files are written by the script under test.
+
+# The build, against a fake builder (T6_DEQP_BUILDER) in deqp-tree-images.sh's
+# form. Its dry run resolves a table as the real one does ("<LABEL> <filter>");
+# a build makes, per row of the table it is given, a synthetic image with one
+# case slot laid out as src/main.cpp lays it out (room FAKE_ROOM, default 4096)
+# and the builder's .built line, and logs every call's table rows to
+# $W/calls. FAKE_BUILDER_RC: refuse with that code; FAKE_BUILDER_FAIL=1: the
+# image is not built (rc=1, as a failed ninja).
 cat > "$W/fake-builder.sh" <<'EOF'
 #!/bin/bash
 # fake deqp-tree-images.sh: nanopc_t6 [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
-# as the builder: exit 1 when a row was not built (its .built says rc=1)
 shift
 dry=; [ "${1:-}" = --dry-run ] && { dry=1; shift; }
-[ "${1:-}" = --keep-going ] && { echo "--keep-going" >> "${FAKE_BUILDER_OPTS:-/dev/null}"; shift; }
+[ "${1:-}" = --keep-going ] && shift
 tab=$1 out=$2; shift 2
+rows=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); getline f; print l " " f }' "$tab")
+if [ $# -gt 0 ]; then rows=$(for l in "$@"; do grep "^$l " <<<"$rows"; done); fi
+if [ -n "$dry" ]; then printf '%s\n' "$rows"; exit 0; fi
 [ -n "${FAKE_BUILDER_RC:-}" ] && { echo "fake builder: refused (rc $FAKE_BUILDER_RC)" >&2; exit "$FAKE_BUILDER_RC"; }
-sel=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$tab")
-[ $# -gt 0 ] && sel=$(printf '%s\n' "$@")
+printf 'call:%s\n' "$(cut -d' ' -f1 <<<"$rows" | tr '\n' ' ')" >> "$FAKE_CALLS"
 brc=0
-for l in $sel; do
-	if [ -n "$dry" ]; then echo "$l dEQP-GLES2.x.*"; continue; fi
+while read -r l f; do
+	if [ -e "$out/$l" ]; then echo "$l rc=exists sha256=none build=none" > "$out/$l.built"; brc=1; continue; fi
 	mkdir -p "$out/$l/zephyr"
-	case $l in
-	FAILROW) echo "$l rc=1 sha256=none build=none" > "$out/$l.built"; brc=1; continue ;;
-	EMPTYROW) : > "$out/$l/zephyr/zephyr.bin"
-		echo "$l rc=0 sha256=none build=none" > "$out/$l.built"; continue ;;
-	esac
-	echo "image of $l" > "$out/$l/zephyr/zephyr.bin"
-	echo "$l rc=0 sha256=x build=y" > "$out/$l.built"
-done
+	printf 'build zephyr/zephyr.elf: link\n  DEFINES = -DT6_DEQP_BUILD=\\"fake-t6\\"\n' > "$out/$l/build.ninja"
+	echo "fake build of $l: $f" > "$out/$l.log"
+	if [ "${FAKE_BUILDER_FAIL:-}" = 1 ]; then echo "$l rc=1 sha256=none build=none" > "$out/$l.built"; brc=1; continue; fi
+	python3 -I -c '
+import os, struct, sys
+room = int(sys.argv[2])
+blk = struct.pack("<24sIiI", b"yakogl-deqp-case-slot/1\0", room, -1, 0) + b"\0" * room
+open(sys.argv[1], "wb").write(os.urandom(3000) + blk + os.urandom(2000))' "$out/$l/zephyr/zephyr.bin" "${FAKE_ROOM:-4096}"
+	echo "$l rc=0 sha256=$(sha256sum "$out/$l/zephyr/zephyr.bin" | cut -d' ' -f1) build=fake-t6" > "$out/$l.built"
+done <<<"$rows"
 exit $brc
 EOF
 chmod +x "$W/fake-builder.sh"
-printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y\ndEQP-GLES2.b.*\n' > "$W/fake.txt"
-export T6_DEQP_BUILDER=$W/fake-builder.sh
+export T6_DEQP_BUILDER=$W/fake-builder.sh FAKE_CALLS=$W/calls
+printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y\ndEQP-GLES2.b.*,dEQP-GLES2.c.d\n' > "$W/fake.txt"
 HEAD_SHA=$(git -C "$HERE/../.." rev-parse HEAD)
+SLOT=$HERE/mp2-deqp-slot.py
+# slotfilter IMAGE: the filter in the image's slot
+slotfilter() { python3 -I "$SLOT" show "$1" 2>/dev/null | sed -n 's/^  //p' | paste -sd, -; }
+# same_outside A B: A and B differ only inside the case slot
+same_outside() {
+	python3 -I - "$1" "$2" <<'PY'
+import sys
+a = open(sys.argv[1], "rb").read(); b = open(sys.argv[2], "rb").read()
+m = b"yakogl-deqp-case-slot/1\0"; at = a.find(m)
+size = int.from_bytes(a[at + 24:at + 28], "little"); end = at + 36 + size
+sys.exit(0 if at >= 0 and len(a) == len(b) and a[:at] == b[:at] and a[end:] == b[end:] else 1)
+PY
+}
 
 # --dry-run stays the builder's output byte for byte (images-selftest.sh 7f
 # compares it to the table): no "would write" line, nothing on disk.
 out=$("$S" --dry-run "$W/fake.txt" "$W/img3" A1 B2 2>&1); rc=$?
-if [ $rc = 0 ] && [ "$out" = "$(printf 'A1 dEQP-GLES2.x.*\nB2 dEQP-GLES2.x.*')" ] &&
-	[ ! -e "$W/img3" ]; then
-	ok "--dry-run: the builder's lines exactly, no news of SHA256SUMS, nothing written"
+if [ $rc = 0 ] && [ "$out" = "$(printf 'A1 dEQP-GLES2.a.*\nB2 dEQP-GLES2.b.*,dEQP-GLES2.c.d')" ] &&
+	[ ! -e "$W/img3" ] && [ ! -e "$W/calls" ]; then
+	ok "--dry-run: the builder's lines exactly, nothing written, nothing built"
 else bad "--dry-run with a builder seam: rc $rc: $out"; fi
 
-out=$("$S" "$W/fake.txt" "$W/img3" A1 B2 2>"$W/err"); rc=$?
-want=$(cd "$W/img3" && sha256sum A1/zephyr/zephyr.bin B2/zephyr/zephyr.bin)
-if [ $rc = 0 ] && [ "$(cat "$W/img3/SHA256SUMS")" = "$want" ] &&
+# one build of two rows: the builder is called once, for the image (base),
+# never for a row; each row's image is base's with the row's filter in the
+# slot and no other byte changed
+: > "$W/calls"
+out=$("$S" "$W/fake.txt" "$W/img3" 2>"$W/err"); rc=$?
+if [ $rc = 0 ] && [ "$(cat "$W/calls")" = "call:base " ]; then
+	ok "a build of every row: one builder call, for the one image (base), none per row"
+else bad "builder calls: rc $rc: $(cat "$W/calls") $(cat "$W/err")"; fi
+rowsok=1
+for l in A1 B2; do
+	want=$(awk -v l="$l" '$0 ~ "^# image " l ":" { getline f; print f }' "$W/fake.txt")
+	img=$W/img3/$l/zephyr/zephyr.bin
+	[ "$(slotfilter "$img")" = "$want" ] || { bad "$l: slot holds '$(slotfilter "$img")', want '$want'"; rowsok=0; }
+	same_outside "$W/img3/base/zephyr/zephyr.bin" "$img" || { bad "$l: bytes outside the slot differ from the image"; rowsok=0; }
+	grep -qx "$l rc=0 sha256=$(sha256sum "$img" | cut -d' ' -f1) build=fake-t6" "$W/img3/$l.built" ||
+		{ bad "$l.built: $(cat "$W/img3/$l.built" 2>&1)"; rowsok=0; }
+	[ "$(readlink "$W/img3/$l/build.ninja")" = ../base/build.ninja ] && [ -f "$W/img3/$l/build.ninja" ] ||
+		{ bad "$l/build.ninja is not a link to the image's"; rowsok=0; }
+done
+[ $rowsok = 1 ] && ok "each row's image: the image with the row's filter in its slot (read back), nothing else changed; its .built line in the builder's form; build.ninja the image's"
+[ -z "$(slotfilter "$W/img3/base/zephyr/zephyr.bin")" ] && ok "the image itself keeps its slot unwritten" || bad "base slot written"
+want=$(cd "$W/img3" && sha256sum base/zephyr/zephyr.bin A1/zephyr/zephyr.bin B2/zephyr/zephyr.bin)
+if [ "$(cat "$W/img3/SHA256SUMS")" = "$want" ] &&
 	[ "$(cat "$W/img3/COMMIT")" = "$HEAD_SHA" ] && grep -qxE '[0-9a-f]{40}' "$W/img3/COMMIT"; then
-	ok "a build writes SHA256SUMS (sha256sum format, both labels) and COMMIT (the full HEAD sha)"
-else bad "sums: rc $rc: $(cat "$W/img3/SHA256SUMS" 2>&1) $(cat "$W/err")"; fi
+	ok "a build writes SHA256SUMS (sha256sum format, the image and both rows) and COMMIT (the full HEAD sha)"
+else bad "sums: $(cat "$W/img3/SHA256SUMS" 2>&1)"; fi
 
-# merged, not rewritten: a selective build replaces only its own labels' lines
-printf 'deadbeef  OLD/zephyr/zephyr.bin\n0000  B2/zephyr/zephyr.bin\n' > "$W/img3/SHA256SUMS"
-out=$("$S" "$W/fake.txt" "$W/img3" B2 2>"$W/err"); rc=$?
-if [ $rc = 0 ] && [ "$(cat "$W/img3/SHA256SUMS")" = "$(printf 'deadbeef  OLD/zephyr/zephyr.bin\n%s' "$(cd "$W/img3" && sha256sum B2/zephyr/zephyr.bin)")" ] &&
-	[ "$(cat "$W/img3/COMMIT")" = "$HEAD_SHA" ]; then
-	ok "SHA256SUMS is merged: the selected label's line is replaced, the others kept"
-else bad "merge: rc $rc: $(cat "$W/img3/SHA256SUMS") $(cat "$W/err")"; fi
+out=$("$S" --plan "$W/fake.txt" "$W/img3" A1 2>&1); rc=$?
+if [ $rc = 0 ] && grep -q "^base: the image of this directory is built and is reused" <<<"$out" && ! grep -q 'cmake ' <<<"$out"; then
+	ok "--plan over a directory with its image: says it is reused, no cmake line"
+else bad "plan reuse: rc $rc: $out"; fi
 
-# two selective runs into one directory: both labels listed
-out=$("$S" "$W/fake.txt" "$W/img7" A1 2>"$W/err"); rc1=$?
-out=$("$S" "$W/fake.txt" "$W/img7" B2 2>>"$W/err"); rc2=$?
-if [ $rc1 = 0 ] && [ $rc2 = 0 ] && [ "$(cat "$W/img7/SHA256SUMS")" = "$(cd "$W/img7" && sha256sum A1/zephyr/zephyr.bin B2/zephyr/zephyr.bin)" ] &&
-	[ "$(cat "$W/img7/COMMIT")" = "$HEAD_SHA" ]; then
-	ok "two selective builds: SHA256SUMS lists both labels, one COMMIT"
-else bad "two runs: $rc1 $rc2: $(cat "$W/img7/SHA256SUMS") $(cat "$W/err")"; fi
+# a later selective call into the same directory reuses the image: no builder
+# call; SHA256SUMS is merged (the selected rows' and base's lines replaced,
+# the others kept); an existing row directory is refused, never reused
+printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y\ndEQP-GLES2.b.*,dEQP-GLES2.c.d\n# image C3: z\ndEQP-GLES2.e.*\n' > "$W/fake3.txt"
+printf 'deadbeef  OLD/zephyr/zephyr.bin\n0000  A1/zephyr/zephyr.bin\n' >> "$W/img3/SHA256SUMS"
+: > "$W/calls"
+out=$("$S" "$W/fake3.txt" "$W/img3" C3 2>"$W/err"); rc=$?
+if [ $rc = 0 ] && [ ! -s "$W/calls" ] && grep -q "reused" <<<"$out" &&
+	[ "$(slotfilter "$W/img3/C3/zephyr/zephyr.bin")" = 'dEQP-GLES2.e.*' ]; then
+	ok "a later selective call: the image of the directory is reused (no build), the new row written"
+else bad "reuse: rc $rc: calls $(cat "$W/calls"): $out $(cat "$W/err")"; fi
+if grep -qx 'deadbeef  OLD/zephyr/zephyr.bin' "$W/img3/SHA256SUMS" && grep -q '  C3/zephyr/zephyr.bin$' "$W/img3/SHA256SUMS" &&
+	[ "$(grep -c '  base/zephyr/zephyr.bin$' "$W/img3/SHA256SUMS")" = 1 ]; then
+	ok "SHA256SUMS is merged: the selected label's and the image's lines replaced, the others kept"
+else bad "merge: $(cat "$W/img3/SHA256SUMS")"; fi
+out=$("$S" "$W/fake3.txt" "$W/img3" A1 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && grep -q '^A1 rc=exists ' "$W/img3/A1.built" && grep -q "A1 rc=exists" "$W/err"; then
+	ok "an existing row directory: rc=exists, exit 1, never reused"
+else bad "existing row: rc $rc: $(cat "$W/img3/A1.built") $(cat "$W/err")"; fi
+# a recorded image whose bytes changed is not reused: the builder is asked,
+# and it refuses the existing directory
+echo x >> "$W/img3/base/zephyr/zephyr.bin"
+: > "$W/calls"
+out=$("$S" "$W/fake3.txt" "$W/img3" C3 2>"$W/err"); rc=$?
+[ $rc = 1 ] && [ "$(cat "$W/calls")" = "call:base " ] && ok "an image whose sha256 is not its base.built's is not reused" \
+	|| bad "changed base: rc $rc: $(cat "$W/calls") $(cat "$W/err")"
+
+# a row the slot refuses (its filter is longer than the image's room, or not
+# a dEQP pattern): rc=slot with the tool's message in its log; without
+# --keep-going the rows after it are rc=stopped, with it they are written
+printf '# image A1: x\ndEQP-GLES2.a.*\n# image X5: y\nnotdeqp.*\n# image C3: z\ndEQP-GLES2.e.*\n' > "$W/bad.txt"
+out=$("$S" "$W/bad.txt" "$W/img4" 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && grep -q '^X5 rc=slot ' "$W/img4/X5.built" && grep -q 'does not start with dEQP-' "$W/img4/X5.log" &&
+	grep -q '^C3 rc=stopped ' "$W/img4/C3.built" && grep -q '^A1 rc=0 ' "$W/img4/A1.built" &&
+	[ "$(cut -d' ' -f3 "$W/img4/SHA256SUMS" | tr '\n' ' ')" = "base/zephyr/zephyr.bin A1/zephyr/zephyr.bin " ] &&
+	grep -q "X5 is not listed" "$W/err"; then
+	ok "a row the slot refuses: rc=slot, its log says why, the rows after it stopped, exit 1, left out of SHA256SUMS"
+else bad "slot refusal: rc $rc: $(cat "$W/img4"/*.built) $(cat "$W/err")"; fi
+out=$(FAKE_ROOM=8 "$S" --keep-going "$W/fake.txt" "$W/img5" 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && grep -q '^A1 rc=slot ' "$W/img5/A1.built" && grep -q '^B2 rc=slot ' "$W/img5/B2.built" &&
+	grep -q 'CONFIG_DEQP_CASE_SLOT_SIZE' "$W/img5/B2.log"; then
+	ok "--keep-going: every row tried; an image whose slot is smaller than the row: rc=slot, named"
+else bad "keep-going: rc $rc: $(cat "$W/img5"/*.built) $(cat "$W/err")"; fi
+
+# the image not built: every selected row gets rc=no_base (a tree that waits
+# for its .built file goes on), exit 1; the two files are still written
+out=$(FAKE_BUILDER_FAIL=1 "$S" "$W/fake.txt" "$W/img6" 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && grep -q '^A1 rc=no_base ' "$W/img6/A1.built" && grep -q '^B2 rc=no_base ' "$W/img6/B2.built" &&
+	[ ! -s "$W/img6/SHA256SUMS" ] && [ "$(cat "$W/img6/COMMIT")" = "$HEAD_SHA" ] && grep -q "the image was not built" "$W/err"; then
+	ok "the image not built: every row rc=no_base, exit 1, nothing listed in SHA256SUMS"
+else bad "no base: rc $rc: $(cat "$W/img6"/*.built 2>&1) $(cat "$W/err")"; fi
 
 # a different commit in COMMIT: exit 2, nothing built or changed
+mkdir -p "$W/img7"
 echo 0123456789abcdef0123456789abcdef01234567 > "$W/img7/COMMIT"
-cp "$W/img7/SHA256SUMS" "$W/sums.before"
-out=$("$S" "$W/fake.txt" "$W/img7" NEWROW 2>"$W/err"); rc=$?
-if [ $rc = 2 ] && grep -q "fresh directory" "$W/err" && [ ! -e "$W/img7/NEWROW" ] &&
-	cmp -s "$W/sums.before" "$W/img7/SHA256SUMS" && [ "$(cat "$W/img7/COMMIT")" = 0123456789abcdef0123456789abcdef01234567 ]; then
+: > "$W/calls"
+out=$("$S" "$W/fake.txt" "$W/img7" A1 2>"$W/err"); rc=$?
+if [ $rc = 2 ] && grep -q "fresh directory" "$W/err" && [ ! -e "$W/img7/A1" ] && [ ! -s "$W/calls" ] &&
+	[ "$(cat "$W/img7/COMMIT")" = 0123456789abcdef0123456789abcdef01234567 ]; then
 	ok "a COMMIT of another commit: exit 2, 'use a fresh directory', nothing built or rewritten"
 else bad "commit mismatch: rc $rc: $(cat "$W/err")"; fi
 out=$("$S" --plan "$W/fake.txt" "$W/img7" A1 2>&1); rc=$?
 if [ $rc = 0 ] && grep -q "would be refused" <<<"$out"; then ok "--plan says the mismatch would be refused"
 else bad "plan mismatch: rc $rc: $out"; fi
 
-# a row whose build failed (FAILROW) or whose image is empty (EMPTYROW) is
-# left out and named; a real re-run would also find its .built rc=0 gone.
-# The builder's exit 1 (an image not built) is the script's exit status: the
-# two files are still written for the images that were built (#25311: the
-# script used to exit 0 here).
-out=$(FAKE_BUILDER_OPTS=$W/opts "$S" --keep-going "$W/fake.txt" "$W/img4" A1 FAILROW EMPTYROW 2>"$W/err"); rc=$?
-if [ $rc = 1 ] && [ "$(cat "$W/img4/SHA256SUMS")" = "$(cd "$W/img4" && sha256sum A1/zephyr/zephyr.bin)" ] &&
-	[ "$(cat "$W/img4/COMMIT")" = "$HEAD_SHA" ] &&
-	grep -q "FAILROW is not listed" "$W/err" && grep -q "EMPTYROW is not listed" "$W/err"; then
-	ok "an image not built: exit 1; the failed and the empty image are left out of SHA256SUMS and named"
-else bad "failed rows: rc $rc: $(cat "$W/img4/SHA256SUMS" 2>&1) $(cat "$W/err")"; fi
-[ "$(cat "$W/opts" 2>/dev/null)" = --keep-going ] && ok "--keep-going reaches the builder" || bad "--keep-going: $(cat "$W/opts" 2>&1)"
-
 # a builder that refuses: its exit code, nothing written
-out=$(FAKE_BUILDER_RC=3 "$S" "$W/fake.txt" "$W/img5" A1 2>"$W/err"); rc=$?
-if [ $rc = 3 ] && [ ! -e "$W/img5" ]; then
+out=$(FAKE_BUILDER_RC=3 "$S" "$W/fake.txt" "$W/img8" A1 2>"$W/err"); rc=$?
+if [ $rc = 3 ] && [ ! -e "$W/img8" ]; then
 	ok "a refused build (rc 3): the code stands, no SHA256SUMS, no COMMIT"
 else bad "refused build: rc $rc: $(cat "$W/err")"; fi
+"$S" "$W/fake.txt" "$W/img8" NOSUCHROW >"$W/o" 2>"$W/err"; rc=$?
+[ $rc = 2 ] && grep -q "unknown row NOSUCHROW" "$W/err" && [ ! -e "$W/img8" ] && ok "build: an unknown row is refused before the image" \
+	|| bad "build unknown row: rc $rc: $(cat "$W/err")"
 
 # preflight.sh reads exactly this layout: preflight-selftest.sh proves the
-# checker; this is the contract between the two scripts. The build commit
-# must be reachable from origin/main of the repository preflight runs
-# against, so a throw-away repository lends its HEAD as the COMMIT (the
-# script's own COMMIT line was checked against the real HEAD above).
+# checker; this is the contract between the two scripts (the image's own
+# directory, base/, is checked like a row). The build commit must be
+# reachable from origin/main of the repository preflight runs against, so a
+# throw-away repository lends its HEAD as the COMMIT (the script's own COMMIT
+# line was checked against the real HEAD above).
 R=$W/prepo
 git init -q "$R"
 echo 'records/*' > "$R/.gitignore"
 git -C "$R" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m one
 git -C "$R" update-ref refs/remotes/origin/main HEAD
-"$S" "$W/fake.txt" "$W/img6" A1 B2 > /dev/null 2>&1
-git -C "$R" rev-parse HEAD > "$W/img6/COMMIT"
+"$S" "$W/fake.txt" "$W/img9" > /dev/null 2>&1
+git -C "$R" rev-parse HEAD > "$W/img9/COMMIT"
 pf=$(env -i PATH="$PATH" HOME="$W" PREFLIGHT_REPO="$R" T6_UART=x T6_HAND=x \
-	bash "$HERE/../../driver/tools/uboot-t6/preflight.sh" "$W/img6" 2>&1)
+	bash "$HERE/../../driver/tools/uboot-t6/preflight.sh" "$W/img9" 2>&1)
 if grep -q "^ok   c: A1/zephyr/zephyr.bin exists, sha256 matches" <<<"$pf" &&
 	grep -q "^ok   c: B2/zephyr/zephyr.bin exists, sha256 matches" <<<"$pf" &&
+	grep -q "^ok   c: base/zephyr/zephyr.bin exists, sha256 matches" <<<"$pf" &&
 	grep -q "^ok   c: build commit" <<<"$pf" && ! grep -q '^FAIL c:' <<<"$pf"; then
-	ok "preflight.sh accepts the SHA256SUMS and (a reachable) COMMIT of a build"
+	ok "preflight.sh accepts the layout, the SHA256SUMS and (a reachable) COMMIT of a build"
 else bad "preflight: $pf"; fi
 unset T6_DEQP_BUILDER
 
