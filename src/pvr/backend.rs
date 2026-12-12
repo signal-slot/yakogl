@@ -12396,6 +12396,22 @@ mod csbgen_tests;
 mod tests {
     use super::*;
 
+    /// This table is the shape the GL core's
+    /// `a_generated_npot_chain_is_complete_with_repeat` runs as the mock: the
+    /// TPU walks the chain itself (packed, not a layered texture unit), so
+    /// the GL core lays a NPOT 2D chain out as the chain of its power-of-two
+    /// extent, Mesa pvr's layout (src/gl/texture.rs `pot_chain_layout`):
+    /// glmark2 terrain's 800x600 is ten levels in the 5,592,404 bytes of the
+    /// 1024x1024 chain, not one level of 800 * 600 * 4 bytes.
+    #[test]
+    fn the_powervr_lays_a_npot_chain_out_as_its_power_of_two_extent() {
+        let pvr = &yakogl_backend_pvr;
+        assert_eq!((pvr.mip_level_align, pvr.native_layered_textures), (0, false));
+        let (_, levels, bytes, pitch) =
+            crate::gl::texture::chain_layout_npot(800, 600, 1, 4, false, 0, true, true).unwrap();
+        assert_eq!((levels, bytes, pitch), (10, 5_592_404, 0));
+    }
+
     fn attr(vi_reg: u8, components: u8, stride: u32, per_instance: u8) -> GlesAttrib {
         GlesAttrib { vi_reg, components, stride, per_instance, ..GlesAttrib::ZERO }
     }

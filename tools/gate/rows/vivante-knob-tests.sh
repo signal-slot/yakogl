@@ -43,7 +43,7 @@ tests=(
   backend::tests::the_window_msaa_answer_is_the_gc7000_s_switch
   gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on
   gl::texture::tests::the_gc7000_narrow_la_knob_selects_the_rgba8_store
-  gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache
+  vivante::kick::diff::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache
 )
 grep -q "^# gate-row: row: .*(--lib, ${#tests[@]} knob tests by name)\$" "$0" ||
   { echo "$0: the label of its row does not give the count of its ${#tests[@]} knob tests"; exit 1; }
