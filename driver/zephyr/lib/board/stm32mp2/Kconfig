@@ -103,6 +103,21 @@ config YAKOGL_STM32MP2_BOOTSTATE
 	  a "bootstate: ..." line; bootstate_mp2.h keeps them for the probe.
 	  Off by default: no other image has the lines or the hooks.
 
+config YAKOGL_STM32MP2_BOOTSTATE_SWEEP
+	bool "STM32MP257F-DK A35: the GPU re-init entry that sets each SCMI performance level in one boot"
+	default n
+	depends on YAKOGL_STM32MP2_BOOTSTATE
+	help
+	  For the mp2_bootstate probe's sweep: gpu_vivante_gc_rust.c gets
+	  gc_reinit() (the render service idle, the interrupt masked, the core
+	  reset, a power cycle the caller supplies, then yd_gc_reset,
+	  yd_gc_hw_init, the MMU and the ring again), and the crate gets
+	  yd_mp2_gpu_levels and yd_mp2_gpu_power_off (stm32mp2_gpu.h, the
+	  feature stm32mp2-bootstate-sweep). The probe then sets every level
+	  DESCRIBE_LEVELS lists, and the level the boot found last, and reads
+	  the lane-z level at each. Off by default: no image, the probe's
+	  without it included, has the entry or the crate's two functions.
+
 config YAKOGL_BOARD_STM32MP2
 	def_bool YAKOGL_BOARD && YAKOGL_STM32MP2
 	help

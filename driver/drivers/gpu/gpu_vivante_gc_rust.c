@@ -421,3 +421,96 @@ void gc_irq_connect(struct gc_dev *g)
 	gc_board_irq_connected(DT_INST_IRQN(0));
 #endif
 }
+
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP
+/*
+ * The GPU re-initialised in place around a power cycle the caller supplies:
+ * the mp2_bootstate probe's operating-point sweep (lib/board/stm32mp2/Kconfig,
+ * tools/probes/stm32mp257f_dk/mp2_bootstate), which sets each SCMI
+ * performance level in one boot. Only with that option; no other image has it.
+ *
+ *  1. idle: the submit lock taken (no writer of the ring from here on) and
+ *     every fence handed out waited for, up to `timeout_ms` (-EBUSY when a
+ *     submit held the lock that long, -ETIMEDOUT when the work did not
+ *     retire: nothing has been touched then);
+ *  2. the GPU's interrupt masked at the GIC: the core is reset and powered
+ *     off below, and no handler may read its registers meanwhile;
+ *  3. the core reset (yd_gc_reset, every boot's): the front end's WAIT/LINK
+ *     loop stops fetching before the power goes;
+ *  4. `cycle(regs, ctx)`: the caller powers the GPU off, sets what it wants
+ *     (the SCMI level) and powers it on with the RCC reset pulsed and the
+ *     core idle (soc::stm32mp2::power power_down, power_up);
+ *  5. yd_gc_reset, the interrupt unmasked, yd_gc_hw_init, the MMU and the
+ *     ring (gc_mmu_enable, gc_ring_init), in gc_render_init_dev's order.
+ *
+ * The MMU's page tables are not built again (gc_mmu_init): they are in the
+ * carveout, DDR that the GPU's power domain does not hold, so they are as
+ * they were; rebuilding them would rewind the import window under its
+ * holders. Only the MMU hardware is set up again from them, as
+ * gc_render_recover's reset_reinit does after a core reset. The fences go on
+ * from where they were and every event is free: nothing was in flight.
+ *
+ * 0, or the first failure's negative errno; after a failure from step 3 on,
+ * the device is marked not alive and the GPU's state is unknown (the probe
+ * then ends the boot).
+ */
+int gc_reinit(const struct device *dev, uint32_t timeout_ms,
+	      int (*cycle)(mm_reg_t regs, void *ctx), void *ctx);
+int gc_reinit(const struct device *dev, uint32_t timeout_ms,
+	      int (*cycle)(mm_reg_t regs, void *ctx), void *ctx)
+{
+	struct gc_data *d = dev->data;
+	struct gc_dev *g = gc_dev_get();
+	const int64_t t0 = k_uptime_get();
+	uint32_t last;
+	int rc;
+
+	if (!d->alive || !gc_render_ready() || cycle == NULL) {
+		return -ENODEV;
+	}
+	if (k_mutex_lock(&g->submit_lock, K_MSEC(timeout_ms)) != 0) {
+		LOG_ERR("reinit: a submit held the ring for %u ms", timeout_ms);
+		return -EBUSY;
+	}
+	last = g->fence_next - 1u;
+	while ((int32_t)(g->fence_done - last) < 0) {
+		if (k_uptime_get() - t0 >= (int64_t)timeout_ms) {
+			LOG_ERR("reinit: fences through %u submitted, %u done after %u ms", last,
+				g->fence_done, timeout_ms);
+			k_mutex_unlock(&g->submit_lock);
+			return -ETIMEDOUT;
+		}
+		k_sleep(K_MSEC(1));
+	}
+
+	irq_disable(DT_INST_IRQN(0));
+	g->fe_running = false;
+	g->mmu_on = false;
+	rc = yd_gc_reset(d->regs, env(), &d->id);
+	if (rc == 0) {
+		rc = cycle(d->regs, ctx);
+	}
+	if (rc == 0) {
+		rc = yd_gc_reset(d->regs, env(), &d->id);
+	}
+	if (rc == 0) {
+		irq_enable(DT_INST_IRQN(0));
+		rc = gc_hw_init(g);
+	}
+	if (rc == 0) {
+		rc = gc_mmu_enable(g);
+	}
+	if (rc == 0) {
+		rc = gc_ring_init(g);
+	}
+	if (rc == 0) {
+		g->event_free = GC_EVENT_ALL;
+		LOG_INF("reinit: GPU power-cycled and re-initialised; fences go on from %u", last);
+	} else {
+		d->alive = false;
+		LOG_ERR("reinit: failed (%d); the GPU is left unusable", rc);
+	}
+	k_mutex_unlock(&g->submit_lock);
+	return rc;
+}
+#endif /* CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP */

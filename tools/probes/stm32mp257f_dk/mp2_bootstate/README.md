@@ -159,11 +159,59 @@ mp2_bootstate: PASS: readings complete
 mp2: mp2_bootstate done: PSCI SYSTEM_RESET at ... ms
 ```
 
+## The level sweep (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP`)
+
+Add `-DCONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP=y` to the build to test, in
+one boot, whether the lane-z level follows the GPU's operating point. After
+the boot's own `bootstate: verdict` line the probe:
+
+1. reads the levels DESCRIBE_LEVELS lists for performance domain 1
+   (`yd_mp2_gpu_levels`, read-only SCMI), up to 16, and adds the level the
+   boot's power-on set as the last one: `bootstate: sweep <n> levels, the
+   boot's <kHz> last`;
+2. for each, calls the driver's re-init entry `gc_reinit`
+   (`driver/drivers/gpu/gpu_vivante_gc_rust.c`, only with this option): the
+   render service idle (every fence retired), the GPU's interrupt masked,
+   the core reset, then the probe's power cycle (`yd_mp2_gpu_power_off`:
+   the RCC reset held and the gate off, power domain 0 off; then
+   `yd_mp2_gpu_power_on_level` at the level: the level set while the
+   supply is off, the domain on, the RCC reset pulsed, idle), then
+   `yd_gc_reset`, the interrupt unmasked, `yd_gc_hw_init`, the MMU
+   (`gc_mmu_enable`: the page tables in the carveout are kept) and the ring.
+   Every SCMI message and OP-TEE frame of the cycle is a `bootstate: sweep
+   ...` line;
+3. measures the clock again (`bootstate: gpu-clock ...`) and draws case
+   189's checks 2 and 3 and the texel pair again with the same programs,
+   uniforms and texture. Their lines are `bootstate: sweep-half cols ...`,
+   `sweep-half pixel ...` (likewise `sweep-mods`, `sweep-texel-scaled`,
+   `sweep-texel-bare`; no row lines), so `verdicts.py` does not take them for
+   the boot's draws;
+4. prints one line per level, then the end of the sweep:
+
+```
+bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a> texel scaled 0x........ bare 0x........ level=<none|low|high|other>
+...
+bootstate: sweep done <n> levels
+```
+
+A failure is `bootstate: sweep FAIL: <step> <err> (...)` instead, and a
+failed re-init leaves the GPU unusable; either way the boot's own
+`mp2_bootstate: PASS|FAIL` line and the end line follow as without the
+option. The level the boot set comes last, so a lane-z level that changes
+with the power cycle and not with the level shows as a difference between
+the last `sweep level` line and the boot's verdict. Each level costs a few
+seconds of console (the SCMI and OP-TEE lines); a list of 16 levels would
+need a `CONFIG_YAKOGL_STM32MP2_LIFETIME_S` above 100. No board has run the
+sweep yet.
+
+With the option off (the default) the probe, the driver and the crate's
+archive build as before: `gc_reinit`, the sweep code and the crate feature
+`stm32mp2-bootstate-sweep` (`yd_mp2_gpu_levels`, `yd_mp2_gpu_power_off`)
+exist only with it.
+
 ## Not here
 
-The in-boot level sweep, which powers the GPU down and up again at each
-SCMI level, needs a re-init entry in `gpu_vivante_gc_rust.c` and is a
-separate item (bootstate-sweep). This image reads one level per boot. With
-both options off (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE`,
+This image reads one boot's level, and with the sweep the levels of one
+boot. With both board options off (`CONFIG_YAKOGL_STM32MP2_BOOTSTATE`,
 `CONFIG_YAKOGL_STM32MP2_GPU_LEVEL_KHZ=0`, the defaults), every other DK image
 builds as before.

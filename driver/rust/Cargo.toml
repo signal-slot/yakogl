@@ -61,6 +61,11 @@ stm32mp2 = []
 # image's archive is what it was. The host tests run the code behind them
 # (gpu_ffi's generic functions) whatever the features.
 stm32mp2-bootstate = ["stm32mp2"]
+# The operating-point sweep of the mp2_bootstate probe (yd_mp2_gpu_levels,
+# yd_mp2_gpu_power_off; soc::stm32mp2::gpu_sweep_ffi): a Zephyr build passes
+# it with CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP only, so that every other
+# image's archive, the probe's without the option included, is what it was.
+stm32mp2-bootstate-sweep = ["stm32mp2-bootstate", "vivante"]
 # The i.MX 95 (Toradex Verdin iMX95): the GPU power-on and the display's
 # power, pixel clock and DPU scan-out over SCMI and MMIO (soc::imx95).
 imx95 = []

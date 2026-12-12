@@ -460,6 +460,231 @@ static void verdict(bool drawn, int clock_rc, uint32_t khz)
 	       level_word(drawn), found, set, clk, vgpu, pd, regs);
 }
 
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP
+/* ---- (6) the level sweep (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP) ----------- */
+
+/*
+ * After the boot's own verdict: every performance level DESCRIBE_LEVELS lists
+ * for the GPU's domain, then the level the boot's power-on set, each set
+ * through the driver's re-init entry (gc_reinit, gpu_vivante_gc_rust.c: the
+ * GPU idle, reset, powered off, the level set, powered on, reset, registers,
+ * MMU and ring again). At each level the GPU clock is measured again and
+ * case 189's checks 2 and 3 and the texel pair are drawn again, with the
+ * same programs, uniforms and texture; their lines carry the prefix "sweep-"
+ * (sweep-half, sweep-mods, sweep-texel-scaled, sweep-texel-bare: no row
+ * lines), so a reader of the boot's own lines (verdicts.py) does not take
+ * them for the boot's. One line per level sums it up:
+ *   bootstate: sweep level <kHz> found <kHz> set <kHz> clk <MHz|n/a>
+ *     texel scaled 0x........ bare 0x........ level=<none|low|high|other>
+ * and the last is "bootstate: sweep done <n> levels" or "bootstate: sweep
+ * FAIL: <step> <err>". The level the boot set comes last, so the board ends
+ * where it started and a lane-z change that only follows the power cycle,
+ * not the level, shows as a difference from the boot's own verdict.
+ */
+#include <zephyr/kernel/internal/mm.h>
+#include <zephyr/sys/device_mmio.h>
+
+#define SWEEP_MAX_LEVELS 16u
+/* The RCC (RCC_GPUCFGR at +0x83c), as gc_power_mp2.c maps it. */
+#define SWEEP_RCC_PHYS 0x44200000UL
+#define SWEEP_RCC_SIZE 0x1000UL
+
+/* gpu_vivante_gc_rust.c (CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP) */
+int gc_reinit(const struct device *dev, uint32_t timeout_ms,
+	      int (*cycle)(mm_reg_t regs, void *ctx), void *ctx);
+
+static uint8_t s_sweep_shm[YD_MP2_GPU_SHM_SIZE] __aligned(YD_MP2_GPU_SHM_ALIGN);
+static mm_reg_t s_sweep_rcc;
+
+static void sweep_log(void *ctx, const char *line, size_t len)
+{
+	ARG_UNUSED(ctx);
+	printk("bootstate: sweep %.*s\n", (int)len, line);
+}
+
+static struct yd_mp2_gpu sweep_gpu(mm_reg_t regs)
+{
+	if (s_sweep_rcc == 0) {
+		device_map(&s_sweep_rcc, SWEEP_RCC_PHYS, SWEEP_RCC_SIZE, K_MEM_CACHE_NONE);
+	}
+	return (struct yd_mp2_gpu){
+		.rcc_base = s_sweep_rcc,
+		.gpu_base = regs,
+		.shm = s_sweep_shm,
+		.shm_pa = k_mem_phys_addr(s_sweep_shm),
+		.log = sweep_log,
+		.log_ctx = NULL,
+		.idle_reads = 1000u,
+		.channel = 0,
+	};
+}
+
+struct sweep_step {
+	uint32_t khz;
+	struct yd_mp2_gpu_up up;
+};
+
+/* gc_reinit's power cycle: off, then on at s->khz. */
+static int sweep_cycle(mm_reg_t regs, void *ctx)
+{
+	struct sweep_step *s = ctx;
+	struct yd_mp2_gpu g = sweep_gpu(regs);
+	struct yd_mp2_gpu_err err = { 0 };
+	int rc;
+
+	rc = yd_mp2_gpu_power_off(&g, &err);
+	if (rc != 0) {
+		printk("bootstate: sweep power-off rc %d err kind %u step %u a 0x%x b 0x%x\n", rc,
+		       (unsigned int)err.kind, (unsigned int)err.step, (unsigned int)err.a,
+		       (unsigned int)err.b);
+		return rc;
+	}
+	rc = yd_mp2_gpu_power_on_level(&g, s->khz, &s->up);
+	if (rc != 0) {
+		printk("bootstate: sweep power-on %u rc %d err kind %u step %u a 0x%x b 0x%x\n",
+		       (unsigned int)s->khz, rc, (unsigned int)s->up.err.kind,
+		       (unsigned int)s->up.err.step, (unsigned int)s->up.err.a,
+		       (unsigned int)s->up.err.b);
+	}
+	return rc;
+}
+
+struct sweep_gl {
+	GLuint half, mods, scaled, bare, tex;
+};
+
+/* The programs and the texel pair's texture, as read_level made them. */
+static int sweep_gl_init(struct sweep_gl *p)
+{
+	static const uint8_t texels[2 * 2 * 4] = { 128, 128, 128, 128, 128, 128, 128, 128,
+						   128, 128, 128, 128, 128, 128, 128, 128 };
+
+	p->half = program(vs_src, half_fs_src);
+	p->mods = program(vs_src, mods_fs_src);
+	p->scaled = program(tex_vs_src, tex_scaled_fs_src);
+	p->bare = program(tex_vs_src, tex_bare_fs_src);
+	if (!p->half || !p->mods || !p->scaled || !p->bare) {
+		return -EINVAL;
+	}
+	glGenTextures(1, &p->tex);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, p->tex);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, texels);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glUseProgram(p->scaled);
+	glUniform1i(glGetUniformLocation(p->scaled, "s"), 0);
+	glUniform4f(glGetUniformLocation(p->scaled, "u_colorScale"), 1.0f, 1.0f, 1.0f, 1.0f);
+	glUniform4f(glGetUniformLocation(p->scaled, "u_colorBias"), 0.0f, 0.0f, 0.0f, 0.0f);
+	glUseProgram(p->bare);
+	glUniform1i(glGetUniformLocation(p->bare, "s"), 0);
+	return glGetError() == GL_NO_ERROR ? 0 : -EIO;
+}
+
+/* One level: re-init at `khz`, the clock, the four draws, the level's line.
+ * The boot's own s_seen is kept as it was. */
+static int sweep_level(const struct device *gpu, const struct sweep_gl *p, uint32_t khz,
+		       const char **step)
+{
+	static const struct level_ref half = { "sweep-half", 0xff303050u, { 0x30, 0x3f, 0x5a }, 1 };
+	static const struct level_ref mods = { "sweep-mods", 0xff402040u, { 0x40, 0x54, 0x78 }, 1 };
+	static const struct level_ref scaled = { "sweep-texel-scaled", 0x80808080u,
+						 { 128, 168, 240 }, 2 };
+	static const struct level_ref bare = { "sweep-texel-bare", 0x80808080u, { 128, 168, 240 }, 2 };
+	struct sweep_step s = { .khz = khz };
+	bool boot_seen[CLS_N];
+	uint32_t clk_khz = 0, px_scaled, px_bare;
+	char clk[12] = "n/a";
+	int rc;
+
+	printk("bootstate: sweep level %u: re-init\n", (unsigned int)khz);
+	*step = "sweep-reinit";
+	rc = gc_reinit(gpu, CONFIG_MP2_BOOTSTATE_WAIT_MS, sweep_cycle, &s);
+	if (rc) {
+		return rc;
+	}
+	/* the clock is a reading, not a step: n/a goes on */
+	if (measure_clock(&clk_khz) == 0) {
+		snprintk(clk, sizeof(clk), "%u", clk_khz / 1000u);
+	}
+	memcpy(boot_seen, s_seen, sizeof(boot_seen));
+	memset(s_seen, 0, sizeof(s_seen));
+	*step = "sweep-draw-half";
+	if (!draw_full(p->half)) {
+		rc = -EIO;
+		goto out;
+	}
+	histogram(&half, false);
+	*step = "sweep-draw-mods";
+	if (!draw_full(p->mods)) {
+		rc = -EIO;
+		goto out;
+	}
+	histogram(&mods, false);
+	glBindTexture(GL_TEXTURE_2D, p->tex);
+	*step = "sweep-draw-texel-scaled";
+	if (!draw_full(p->scaled)) {
+		rc = -EIO;
+		goto out;
+	}
+	histogram(&scaled, false);
+	px_scaled = s_px[(TH / 2u) * TW + TW / 2u];
+	*step = "sweep-draw-texel-bare";
+	if (!draw_full(p->bare)) {
+		rc = -EIO;
+		goto out;
+	}
+	histogram(&bare, false);
+	px_bare = s_px[(TH / 2u) * TW + TW / 2u];
+	printk("bootstate: sweep level %u found %u set %u clk %s texel scaled 0x%08x bare 0x%08x "
+	       "level=%s\n",
+	       (unsigned int)khz, (unsigned int)s.up.level_before, (unsigned int)s.up.level, clk,
+	       px_scaled, px_bare, level_word(true));
+out:
+	memcpy(s_seen, boot_seen, sizeof(boot_seen));
+	return rc;
+}
+
+/* The sweep, after the boot's verdict. 0 or the failure's errno; the
+ * "sweep done" or "sweep FAIL" line either way. */
+static int sweep(const struct device *gpu)
+{
+	const struct mp2_bootstate *bs = mp2_bootstate_get();
+	struct yd_mp2_gpu g = sweep_gpu(0);
+	struct yd_mp2_gpu_err err = { 0 };
+	uint32_t levels[SWEEP_MAX_LEVELS + 1u], n = 0;
+	const char *step = "sweep-levels";
+	struct sweep_gl p;
+	int rc;
+
+	rc = yd_mp2_gpu_levels(&g, levels, SWEEP_MAX_LEVELS, &n, &err);
+	if (rc == 0 && (n == 0u || !bs->powered)) {
+		rc = -ENODATA; /* no level listed, or no level the boot set */
+	}
+	if (rc == 0) {
+		levels[n++] = bs->level_set; /* back to the boot's level */
+		printk("bootstate: sweep %u levels, the boot's %u last\n", (unsigned int)n,
+		       (unsigned int)bs->level_set);
+		step = "sweep-gl";
+		rc = sweep_gl_init(&p);
+	}
+	for (uint32_t i = 0; rc == 0 && i < n; i++) {
+		rc = sweep_level(gpu, &p, levels[i], &step);
+	}
+	if (rc == 0) {
+		printk("bootstate: sweep done %u levels\n", (unsigned int)n);
+	} else {
+		printk("bootstate: sweep FAIL: %s %d (err kind %u step %u a 0x%x b 0x%x)\n", step, rc,
+		       (unsigned int)err.kind, (unsigned int)err.step, (unsigned int)err.a,
+		       (unsigned int)err.b);
+	}
+	return rc;
+}
+#endif /* CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP */
+
 static int run(void)
 {
 	const struct device *gpu = DEVICE_DT_GET_ONE(vivante_gc);
@@ -488,6 +713,12 @@ static int run(void)
 	drawn = rc == 0;
 out:
 	verdict(drawn, clock_rc, khz);
+#ifdef CONFIG_YAKOGL_STM32MP2_BOOTSTATE_SWEEP
+	if (drawn) {
+		/* its own done/FAIL line; the boot's PASS/FAIL stays the readings' */
+		(void)sweep(gpu);
+	}
+#endif
 	if (rc == 0) {
 		printk(NAME ": PASS: readings complete\n");
 	} else {
