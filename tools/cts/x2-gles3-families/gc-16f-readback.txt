@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gc-16f-readback: a GC7000UL dEQP-GLES3 cause family (tools/cts/slices.py families), seeded from the committed i.MX8MP/X2 slices.
 # Cause: RG16F/RGB16F read back through a float surface that keeps the lanes the format lacks (board; src/gl/framebuffer.rs read_pixels:2969 at 9bc82915 hands the RGBA16F surface lanes as stored, a missing channel is not 0 (alpha 1); fixed on main by 8428875e; read from the code, the record names no message) (cause id gc-16f-readback of tools/cts/imx8mp-gles3-causes.tsv; see docs/notes/x2-gc7000ul-board-differences.md).
+# Fixed: fixed by 8428875e on origin/main (glReadPixels reads RG16F as ES 3.0 says; host test es3_half_float_rt_gc, es3_wide128_fbo_gc); awaits an X2 rerun
 # issue: none yet
 # Seeded; patterns as narrow as the committed evidence allows. Narrow or split on the campaign slices.
 dEQP-GLES3.functional.fbo.color.blend.rg16f_src_over
