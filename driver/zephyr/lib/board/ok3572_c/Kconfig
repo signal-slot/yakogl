@@ -47,4 +47,28 @@ config YAKOGL_OK3572_C_GPU_PROBE
 	  yd_rk3572_gpu_ident or yd_rk3572_fw_up (ffi::rk3572) but is not a
 	  GL image: the probe ok3572_gpu (tools/probes/ok3572_c).
 
+config YAKOGL_OK3572_C_PSTORE_CONSOLE
+	bool "The console copied into the Linux ramoops console zone"
+	default y
+	help
+	  Every console byte from the UART console's init on is also written
+	  into the console zone of the factory Linux's ramoops
+	  (ok3572_c_pstore.c), which Linux, booted after the image's reset,
+	  gives as /sys/fs/pstore/console-ramoops-0: the runner reads the
+	  image's console from there over ssh (tools/board.sh ok3572-c,
+	  OK3572_IMAGE_CONSOLE=pstore) instead of from the serial console.
+
+config YAKOGL_OK3572_C_PSTORE_ADDR
+	hex "The ramoops console zone's address"
+	default 0x40140000
+	depends on YAKOGL_OK3572_C_PSTORE_CONSOLE
+	help
+	  The factory Linux's "ramoops: console 0x80000@0x40140000" (the
+	  reserved-memory node ramoops@40110000).
+
+config YAKOGL_OK3572_C_PSTORE_SIZE
+	hex "The ramoops console zone's size"
+	default 0x80000
+	depends on YAKOGL_OK3572_C_PSTORE_CONSOLE
+
 endif # YAKOGL_OK3572_C

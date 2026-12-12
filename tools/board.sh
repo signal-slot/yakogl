@@ -98,7 +98,10 @@
 # file, and the session agent stops the autoboot and types
 # <rundir>/typed-lines.txt through the server, then appends the console to
 # the file (docs/notes/ok3572-c-uboot-route.md, "When the farm's serial
-# server holds the bridge").
+# server holds the bridge"). With OK3572_IMAGE_CONSOLE=pstore the image's
+# console is read over ssh after the cycle from the board's Linux
+# (/sys/fs/pstore/console-ramoops-0, where the image copies it), and the
+# file needs only U-Boot's part up to the go (run_ok3572_typed).
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
 # tools/board-stm32mp2-uboot.sh (mp2_uboot, below), typed at ST's U-Boot
@@ -3275,21 +3278,33 @@ OK3572_BOOT_ALLOW=120
 # may take to type the three lines through the console's serial server
 OK3572_AGENT_TYPING=300
 OK3572_BACK=0
+# OK3572_IMAGE_CONSOLE=pstore (the file mode only): the image's console is
+# read from the board's Linux after the cycle, /sys/fs/pstore/
+# console-ramoops-0, where the image's copy of it is
+# (CONFIG_YAKOGL_OK3572_C_PSTORE_CONSOLE, ok3572_c_pstore.c), into
+# image-console.txt; the console file then needs only U-Boot's part up to the
+# go (docs/notes/ok3572-c-uboot-route.md, "The image's console through
+# pstore"), and the cycle is over when ssh answers from a new boot. Unset:
+# the whole console comes through the file, as before.
+OK3572_IMAGE_CONSOLE=${OK3572_IMAGE_CONSOLE:-}
 ok3572_con() { python3 -I "$OK3572_CON" "$@"; }
 
 # ok3572_scan DIR: the helper's scan of DIR's console.ts: sets bv (its
 # verdict word), scan (its line) and OK3572_BACK (1: Linux came back)
 ok3572_scan() {
-    local d=$1 er
+    local d=$1 er img=()
     er=$(mget end_re "$d")
+    # the image's console from pstore (OK3572_IMAGE_CONSOLE=pstore): read
+    # after ssh answered from a new boot, it stands for the console after go
+    [ ! -f "$d/image-console.txt" ] || img=(--image "$d/image-console.txt")
     if [ -n "$er" ]; then
-        scan=$(ok3572_con scan "$d/console.ts" --end-re "$er" 2>/dev/null)
+        scan=$(ok3572_con scan "$d/console.ts" --end-re "$er" "${img[@]}" 2>/dev/null)
     else
-        scan=$(ok3572_con scan "$d/console.ts" 2>/dev/null)
+        scan=$(ok3572_con scan "$d/console.ts" "${img[@]}" 2>/dev/null)
     fi
     bv=$(sed -n 's/^ok3572-scan: verdict=\([a-z_]*\) .*/\1/p' <<<"$scan" | head -1)
     bv=${bv:-scan_failed}
-    if ok3572_con scan "$d/console.ts" --back 2>/dev/null; then OK3572_BACK=1; else OK3572_BACK=0; fi
+    if ok3572_con scan "$d/console.ts" --back "${img[@]}" 2>/dev/null; then OK3572_BACK=1; else OK3572_BACK=0; fi
 }
 
 # ok3572_uart_free: BOARD_UART is a bridge that accepts and is not busy (a
@@ -3347,6 +3362,11 @@ run_ok3572_typed() {
     # the file mode: the session agent types the lines through the console's
     # serial server, one tool call per chunk, which takes minutes, not seconds
     if uart_is_file; then OK3572_BOOT_ALLOW=$((OK3572_BOOT_ALLOW + OK3572_AGENT_TYPING)); fi
+    case $OK3572_IMAGE_CONSOLE in
+    '') ;;
+    pstore) uart_is_file || die "OK3572_IMAGE_CONSOLE=pstore is for the file mode (BOARD_UART=file:<path>)" 2 ;;
+    *) die "OK3572_IMAGE_CONSOLE='$OK3572_IMAGE_CONSOLE': pstore, or unset" 2 ;;
+    esac
     cyc=$((RUN_BOUND + OK3572_BOOT_ALLOW))
     HOLD_MAX=${HOLD_MAX:-$((cyc + RETURN_BOUND + 300))}
     er=${BOARD_END_RE:-}
@@ -3408,6 +3428,8 @@ run_ok3572_typed() {
         kill -0 "$CAP" 2>/dev/null || { CAP=; die "tools/ok3572_uboot_console.py follow ended at once: $(tail -1 "$RD/typed.log" 2>/dev/null)"; }
         meta console_capture file
         meta console "console file (BOARD_UART=file:, the leased console's serial_read replies appended by the caller through tools/console_unescape.py; the caller typed typed-lines.txt through the console's serial server): console.raw, console.ts; console.txt derived"
+        [ "$OK3572_IMAGE_CONSOLE" != pstore ] ||
+            meta image_console "pstore: the image's console as the board's Linux kept it after the cycle (/sys/fs/pstore/console-ramoops-0), image-console.txt; the console file holds U-Boot's part to the go"
         note "file mode: the lines to type at U-Boot's prompt are in $RD/typed-lines.txt (the last one, reset, only when a line's answer is wrong)"
     else
         # python3 itself in the background (stop_cap's SIGTERM must reach the helper)
@@ -3429,7 +3451,12 @@ run_ok3572_typed() {
     T_REBOOT=$(date +%s)
     meta t_reboot "$T_REBOOT"
     if [ "$DRY" = 1 ]; then
-        echo "DRY host\$ wait until python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts --back (Linux from a new cycle): the image's run <= $RUN_BOUND s (RUN_BOUND) + $OK3572_BOOT_ALLOW s for the reboot, U-Boot and the load, <= $cyc s from the reboot; then ssh from a new boot with kernel DRY-KERNEL, <= $RETURN_BOUND s more"
+        if [ "$OK3572_IMAGE_CONSOLE" = pstore ]; then
+            echo "DRY host\$ wait for ssh from a new boot with kernel DRY-KERNEL, <= $((cyc + RETURN_BOUND)) s from the reboot (the image's console comes from pstore, not the console file)"
+            echo "DRY board\$ cat /sys/fs/pstore/console-ramoops-0   # > <rundir>/image-console.txt"
+        else
+            echo "DRY host\$ wait until python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts --back (Linux from a new cycle): the image's run <= $RUN_BOUND s (RUN_BOUND) + $OK3572_BOOT_ALLOW s for the reboot, U-Boot and the load, <= $cyc s from the reboot; then ssh from a new boot with kernel DRY-KERNEL, <= $RETURN_BOUND s more"
+        fi
         echo "DRY host\$ kill -TERM <the helper>   # the capture ends"
         [ "$PROBE" = 1 ] || b "rm -f $STAGE_DIR/$file"
         echo "DRY host\$ python3 -I tools/ok3572_uboot_console.py scan <rundir>/console.ts${er:+ --end-re '$er'}   # the boot verdict (OK3572_EXPECT=${OK3572_EXPECT:-end})"
@@ -3438,7 +3465,7 @@ run_ok3572_typed() {
     fi
 
     # 6. the cycle is over: Linux in the console from a new cycle, then ssh from a new boot
-    until ok3572_con scan "$RD/console.ts" --back 2>/dev/null; do
+    until [ "$OK3572_IMAGE_CONSOLE" = pstore ] || ok3572_con scan "$RD/console.ts" --back 2>/dev/null; do
         if [ $(($(date +%s) - T_REBOOT)) -gt "$cyc" ]; then meta cycle "no Linux in the console within $cyc s"; break; fi
         if ! kill -0 "$CAP" 2>/dev/null; then meta cycle "the helper ended before Linux was in the console"; break; fi
         sleep 2
@@ -3464,6 +3491,14 @@ run_ok3572_typed() {
         kern1=$(b 'uname -r' 2>/dev/null)
         meta kernel_after "$kern1"
         [ "$kern1" = "$kern0" ] || note "warning: the kernel after the cycle is '$kern1', before it '$kern0'" >&2
+        if [ "$OK3572_IMAGE_CONSOLE" = pstore ]; then
+            if b 'cat /sys/fs/pstore/console-ramoops-0' > "$RD/image-console.txt"; then
+                meta image_console_bytes "$(wc -c < "$RD/image-console.txt" | tr -d ' ')"
+            else
+                rm -f "$RD/image-console.txt"
+                meta image_console_bytes "none: /sys/fs/pstore/console-ramoops-0 not read"
+            fi
+        fi
     fi
     stop_cap
 
