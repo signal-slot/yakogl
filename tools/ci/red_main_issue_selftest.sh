@@ -15,6 +15,9 @@
 #               last green run (a pull request in the issue list is no issue)
 #   open-issue  an open one: a comment on it, no new issue (no second notice)
 #   green       a run that did not fail: no call at all
+#   main-watch  the run is main-watch's ("workflow" in the case): the last green
+#               run is looked up in main-watch.yml, and the commit range starts
+#               at main-watch's newer green run, not at the gate's
 #   two-rows    two failed rows (one with warnings) both named; the FAIL lines
 #               of a check.sh run inside a row's output are not rows
 # No case may mention anyone: every `@` in a body or title is defused.
@@ -58,7 +61,7 @@ for name in sorted(os.listdir(data)):
     with open(log, "w") as f:
         f.write("\n".join(spec_["log"]))
     stub = Stub(spec_["api"])
-    said = m.run(stub, env, spec_["job_status"], log)
+    said = m.run(stub, dict(env, workflow=spec_.get("workflow", "")), spec_["job_status"], log)
     got = [f"{c[0]} {c[1]}" for c in stub.calls]
     want = spec_["calls"]
     check(case, got == want, f"calls\n  got  {got}\n  want {want}")
@@ -112,6 +115,17 @@ if issue:
         check("two-rows", row in b["body"], f"body lacks {row!r}")
     check("two-rows", "inner-row-of-a-selftest" not in b["body"] + b["title"], "a FAIL line of an inner check.sh named as a row")
 
+# main-watch: the range starts at main-watch's green run (850, dddd...), not gate's
+issue = posted("main-watch", "/issues")
+check("main-watch", len(issue) == 1, f"{len(issue)} issues opened, not 1")
+if issue:
+    b = issue[0]["body"]
+    check("main-watch", "actions/runs/850" in b and "dddddddddddd" in b, "body lacks main-watch's green run")
+    check("main-watch", "actions/runs/800" not in b and "bbbbbbbbbbbb" not in b, "the range reaches back to the gate's green run")
+    check("main-watch", "cccccccccccc tests: bump" in b, "body lacks the commit since main-watch's green run")
+check("workflow", m.workflow_of("signal-slot/yakogl/.github/workflows/main-watch.yml@refs/heads/main") == "main-watch.yml", "ref")
+check("workflow", m.workflow_of("") == "gate.yml" and m.workflow_of("x/y/.github/workflows/gate.yml@r") == "gate.yml", "default")
+
 # the parser on the pieces the cases leave out
 f, g, s = m.failed_rows("")
 check("parse", (f, g, s) == ([], [], None), f"empty log: {(f, g, s)}")
@@ -131,7 +145,7 @@ check("parse", t == "main red: step check: the project environment", f"title {t!
 
 import shutil
 shutil.rmtree(tmp)
-check("cases", sorted(results) == ["green", "no-issue", "open-issue", "two-rows"], f"cases {sorted(results)}")
+check("cases", sorted(results) == ["green", "main-watch", "no-issue", "open-issue", "two-rows"], f"cases {sorted(results)}")
 print(f"red_main_issue_selftest: {checks} checks, {fails} failed")
 sys.exit(1 if fails else 0)
 EOF
