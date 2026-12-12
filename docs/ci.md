@@ -748,7 +748,11 @@ least seven runs on 2026-11-22 ended with "No space left on device", some as
 a dead runner without a log.
 
 `gate.yml` now removes the unused units before the gate and prints the
-disk's free space before the gate and after it. A unit is in use when cargo
+disk's free space before the gate and after it. The rule lives in
+`tools/env/build-cache-units.sh` (`gate.yml`'s step calls it; its self-test
+is `tools/env/build_cache_units_selftest.sh`), and it covers both of cargo's
+build-dir layouts, the old `<profile>/.fingerprint` and `<profile>/deps`
+one and the new `<profile>/build/<package>/<hash>` one. A unit is in use when cargo
 read or wrote its record (`.fingerprint/<package>-<hash>/`) in the two days
 before the cache's last write; cargo reads that record in every build that
 has the unit, also when the unit is fresh. On that image the step takes 5 s
