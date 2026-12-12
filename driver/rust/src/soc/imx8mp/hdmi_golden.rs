@@ -79,7 +79,7 @@ fn allow() -> Vec<(u64, u32, String)> {
 const X2: Config = Config {
     mode: WUXGA_60_RB,
     max_ppm: 5000,
-    clock_sel: ClockSel { htx_pipe: None, htxphy: None },
+    clock_sel: ClockSel { htx_pipe: None, htxphy: None, lcdif: None },
     phy_if: PhyIf { conf0: None, phyrstz: None },
     lcdif_pxck_rising: false,
     desc3_extra: 0,
