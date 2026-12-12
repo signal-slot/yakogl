@@ -7,3 +7,8 @@ scope: mali
 # audit, on canned test outputs (no cargo).
 row: tools   mali deqp-defect-audit classifier self-test
 run: tools/mali/deqp-defect-audit-selftest.sh
+
+# tools/mali/host-rank.py --self-test: one refusal text counted once across its
+# spellings (fixture tools/mali/testdata/host_rank/merge). Host only.
+row: tools   host-rank.py --self-test (spellings of one refusal text merge into one row)
+run: python3 -I tools/mali/host-rank.py --self-test

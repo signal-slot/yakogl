@@ -15,7 +15,11 @@ summary.md must be beside it (its first line is checked, so a wrong
 directory is an error). A row with a non-empty stage is a case with a host
 refusal; host_refusal is already that first refusal, as the Mali(Valhall: ..)
 reason cut at 'is not lowered' (link refusals without the case's own varying),
-so it is the text. Rows without a refusal (Pass, NotRun, crash, ...) are
+so it is the text.
+Spellings of one refusal are merged into one row (canon(): the 'Mali(' and
+'Valhall: ' wrappers, the 'is not lowered yet' tail and the case's own varying
+left out; a cut text that is the prefix of one longer text counts with it).
+Rows without a refusal (Pass, NotRun, crash, ...) are
 counted apart. Only cases in --mustpass (default tools/cts/gles2-mustpass.txt)
 count; others are reported as a count.
 
@@ -25,6 +29,7 @@ cases blocked, share) and a total line. Exit 1 if any text blocks THRESHOLD
 HOST-ONLY: compile and link outcomes of the host library, no render.
 """
 import os
+import re
 import sys
 import tempfile
 
@@ -74,16 +79,49 @@ def read_measure(d):
     return rows
 
 
+def canon(text):
+    """One spelling of a refusal text: the 'Mali(' wrapper, the 'Valhall: '
+    word (MaliError::message), the ' is not lowered yet' tail, a trailing
+    ')' and the case's own varying ("('name')") left out."""
+    t = (text or "").strip()
+    if t.startswith("Mali("):
+        t = t[5:]
+    for pre in ("Valhall back end defect: ", "Valhall: "):
+        if t.startswith(pre):
+            t = t[len(pre):]
+    t = re.sub(r" \('[^']*'\)\s*$", "", t)
+    t = t.split(" is not lowered")[0].rstrip(")").strip()
+    return t or "-"
+
+
+MIN_PREFIX = 12
+
+
+def merge_texts(texts):
+    """{spelling: canonical}: canon() equal, or a canon of at least MIN_PREFIX
+    characters that is the cut prefix (the info log dEQP reads ends cut) of
+    exactly one longest other canon maps to that one."""
+    cs = {canon(t) for t in texts}
+    out = {}
+    for c in cs:
+        longer = [o for o in cs if len(o) > len(c) and o.startswith(c)]
+        tops = [o for o in longer if not any(x != o and x.startswith(o) for x in longer)]
+        out[c] = tops[0] if len(c) >= MIN_PREFIX and len(tops) == 1 else c
+    return {t: out[canon(t)] for t in texts}
+
+
 def rank(d, mustpass):
     """(rows, total, outside, norefusal): rows = [(text, stage, n)]."""
     cnt, stages, outside, none = {}, {}, 0, 0
-    for case, _status, stage, text in read_measure(d):
+    meas = read_measure(d)
+    mp = merge_texts({t or "-" for c, _s, st, t in meas if c in mustpass and st})
+    for case, _status, stage, text in meas:
         if case not in mustpass:
             outside += 1
         elif not stage:
             none += 1
         else:
-            text = text or "-"
+            text = mp[text or "-"]
             cnt[text] = cnt.get(text, 0) + 1
             stages.setdefault(text, set()).add(stage)
     rows = [(w, next(iter(stages[w])) if len(stages[w]) == 1 else "both", n)
@@ -159,6 +197,14 @@ def self_test():
     chk("markdown table has rank, share and total line",
         md.startswith("| rank |") and "| 1 | an integer" in md and "**5**" in md
         and "60.0%" in md)
+    d2 = os.path.join(fx, "merge")
+    mrows, mtotal, _o, _n = rank(d2, load_mustpass(os.path.join(d2, "mustpass.txt")))
+    chk("two spellings of one text print one row with the summed count",
+        [(w, n) for w, _s, n in mrows if w.startswith("a gl_FragColor lane")]
+        == [("a gl_FragColor lane other than the varying's own lane or a constant", 4)]
+        and mtotal == 5 and len(mrows) == 2)
+    chk("unrelated text with a shared short start stays apart",
+        any(w == "a gl" for w, _s, _n in mrows))
     a = [d, "--mustpass", mp]
     chk("--threshold 4 passes", main(a + ["--threshold", "4"], True) == 0)
     chk("--threshold 3 fails (a text blocks exactly 3)",

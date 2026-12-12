@@ -1,0 +1,6 @@
+case	board_status	board_family	host_status	stage	host_family	shape	host_refusal	next_family
+dEQP-GLES2.m.a	Fail	x	Fail	fs	x	x	Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)	
+dEQP-GLES2.m.b	Fail	x	Fail	fs	x	x	a gl_FragColor lane other than the varying's own lane or a constant	
+dEQP-GLES2.m.c	Fail	x	Fail	vs	x	x	Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet ('v')	
+dEQP-GLES2.m.d	Fail	x	Fail	fs	x	x	a gl_FragColor lane other than the varying's own	
+dEQP-GLES2.m.e	Fail	x	Fail	fs	x	x	a gl	
