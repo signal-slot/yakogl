@@ -3643,30 +3643,6 @@ every_declared_test() {
   printf '%s\n' "$out" | grep -E '^test result'
   printf '%s\n' "$out" | tests_as_declared "tests/$1.rs"
 }
-# The rows the test files declare in their headers, one line per feature set
-# (`//! gate: test <features> [every-declared] [also <scope>...]`,
-# tools/check_rows.py, issue #25328): each runs its file in that feature set,
-# under the scopes of the set (config_scopes) and any `also` scopes, and
-# reached by a change of the target. So a row is added, changed or removed in
-# its test file alone. When the collector refuses the tree, it runs as a row
-# of its own: red, with its reasons.
-if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
-  while IFS=$'\t' read -r kind features target form also; do
-    [ "$kind" = test ] || continue
-    config_scopes "$features"
-    scope "$CONFIG_SCOPES${also:+ $also}"
-    if [ "$form" = every-declared ]; then
-      tests_row "$target"
-      step "test    $features (tests/$target.rs, every declared test)" every_declared_test "$target" "$features"
-    else
-      step "test    $features (tests/$target.rs)" \
-        cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
-    fi
-  done <<< "$declared_rows"
-else
-  scope all
-  step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
-fi
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
 # (src/core/osal/mali.rs; on the host, a mock of it), and its shader back end
@@ -4183,7 +4159,12 @@ mali_csffw_check() {
 # <command>` comes here as the rows check_rows.py made of the command's words
 # (the cts-selftest.sh checks). A row made for the readers of a lane
 # (`for:<lane>`) is planned by its first reader (FOR_READERS), not here.
-if [ "$ROWS_REFUSED" -eq 0 ]; then
+#
+# A scope of `@path` is the scopes of the declaring path by this script's
+# map of paths (scopes_of), `tools` where the path reaches every row: the
+# self-tests' rows (the caller has loaded the paths' claims).
+# declared_rows <lines of --blocks>: plan them.
+declared_rows() {
   while IFS=$'\x1f' read -r -a block; do
     [ "${block[0]-}" = row ] || continue
     [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
@@ -4192,7 +4173,14 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
       read -r -a plan_if <<< "${block[12]}"
       "${plan_if[@]}" >/dev/null 2>&1 || continue
     fi
-    scope "${block[3]}"
+    if [ "${block[3]}" = @path ]; then
+      scopes_of "${block[1]}"
+      [ "$SCOPES_OF" != all ] || SCOPES_OF=tools
+      # shellcheck disable=SC2086  # a path may have two scopes, one word each
+      scope $SCOPES_OF
+    else
+      scope "${block[3]}"
+    fi
     # the root test targets the row runs (`tests:`): a change confined to
     # tests/ that reaches one reaches the row, or its gap
     # shellcheck disable=SC2086  # the targets are words
@@ -4223,34 +4211,41 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
       block[block_w]=$ROW_PATHS_OUT
     done
     step "${block[2]}" "${block[@]:13}"
-  done <<< "$block_rows"
+  done <<< "$1"
+}
+# The rows the test files declare in their headers, one line per feature set
+# (`//! gate: test <features> [every-declared] [also <scope>...]`,
+# tools/check_rows.py --test-blocks): each runs its file in that feature
+# set, under the scopes of the set and any `also` scopes, and reached by a
+# change of the target. So a row is added, changed or removed in its test
+# file alone. When the collector refuses the tree, it runs as a row of its
+# own: red, with its reasons.
+if test_rows=$(python3 -I tools/check_rows.py --test-blocks 2>/dev/null); then
+  declared_rows "$test_rows"
+else
+  scope all
+  step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
+fi
+# The rows of the check.rows files and the scripts' headers.
+if [ "$ROWS_REFUSED" -eq 0 ]; then
+  declared_rows "$block_rows"
 else
   scope all
   step "tools   tools/check_rows.py --blocks: the rows the check.rows files declare" python3 -I tools/check_rows.py --blocks
 fi
-
+# Every self-test no row names: tools/check_selftests.py --blocks prints a
+# row for each, labelled with its path and under the scope of its path (the
+# tools scope where the path reaches every row), with no argument and a
+# TMPDIR of its own (selftest_row). So a self-test is in the gate from the
+# commit that adds it, and adding, moving or removing one edits nothing
+# here. One that needs an argument, a lane or a host input has a row of its
+# own, which names it.
 if command -v python3 >/dev/null 2>&1; then
   scope tools
-  # Every self-test no row names (issue #6907: 53 of 94 once ran nowhere):
-  # tools/check_selftests.py prints them and each gets a row here, labelled
-  # with its path and under the scope of its path (the tools scope where the
-  # path reaches every row), with no argument and a TMPDIR of its own
-  # (selftest_row). So a self-test is in the gate from the commit that adds
-  # it, and adding, moving or removing one edits nothing here (issue #25328,
-  # step 6). One that needs an argument, a lane or a host input has a row of
-  # its own above, which names it.
-  if selftests=$(python3 -I tools/check_selftests.py); then
-    # shellcheck disable=SC2086  # the paths are words
-    owned_scopes_load $selftests
-    while IFS= read -r selftest; do
-      [ -n "$selftest" ] || continue
-      scopes_of "$selftest"
-      selftest_scopes=$SCOPES_OF
-      [ "$selftest_scopes" = all ] && selftest_scopes=tools
-      # shellcheck disable=SC2086  # a path may have two scopes, one word each
-      scope $selftest_scopes
-      step "tools   $selftest" selftest_row "$selftest"
-    done <<< "$selftests"
+  if selftest_rows=$(python3 -I tools/check_selftests.py --blocks); then
+    # shellcheck disable=SC2046  # the paths are words
+    owned_scopes_load $(cut -d$'\x1f' -f2 <<< "$selftest_rows")
+    declared_rows "$selftest_rows"
   else
     gap "tools/check_selftests.py did not list the self-tests no row names: none of them run"
   fi

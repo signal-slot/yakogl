@@ -73,6 +73,27 @@ else
   cat "$tmp/err"
 fi
 
+# --test-blocks: the same rows as --blocks prints a declared row: the label,
+# the feature set's scopes (config_scopes of check.sh: by the features'
+# names) and those of also, the target in `tests:` and check.sh's function
+# for an every-declared row, cargo_test with --test for a plain one
+us=$'\x1f'
+tb() { printf 'row%stests/%s.rs%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s' "$us" "$1" "$us" "$2" "$us" "$3" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$us" "$4" "$us" "$us"; }
+tbc() { printf 'cargo_test%s--no-fail-fast%s--no-default-features%s--features%s%s%s--test%s%s' "$us" "$us" "$us" "$us" "$1" "$us" "$us" "$2"; }
+want="$(tb a_one 'test    host-test,gpu-powervr,report-es2 (tests/a_one.rs)' pvr '')$(tbc host-test,gpu-powervr,report-es2 a_one)
+$(tb b_two 'test    host-test,gpu-vivante,report-es2 (tests/b_two.rs)' vivante '')$(tbc host-test,gpu-vivante,report-es2 b_two)
+$(tb b_two 'test    host-test,gpu-powervr (tests/b_two.rs)' 'pvr v3d71 local' '')$(tbc host-test,gpu-powervr b_two)
+$(tb b_two 'test    host-test,vivante-other (tests/b_two.rs, every declared test)' '' b_two)every_declared_test${us}b_two${us}host-test,vivante-other
+$(tb b_two 'test    host-test,gpu-vivante (tests/b_two.rs, every declared test)' 'vivante local' b_two)every_declared_test${us}b_two${us}host-test,gpu-vivante"
+got=$(cd "$tree" && python3 -I "$tool" --test-blocks 2> "$tmp/err")
+if [ "$got" = "$want" ]; then
+  ok "--test-blocks: the test files' rows as declared rows"
+else
+  bad "--test-blocks"
+  diff <(tr "$us" '|' <<<"$want") <(tr "$us" '|' <<<"$got")
+  cat "$tmp/err"
+fi
+
 if (cd "$tree" && python3 -I "$tool" extra > "$tmp/out" 2> "$tmp/err"); then
   bad "an argument is accepted"
 elif grep -q '^usage: ' "$tmp/err" && [ ! -s "$tmp/out" ]; then
