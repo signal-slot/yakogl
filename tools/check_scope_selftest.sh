@@ -274,7 +274,7 @@ rows_case refused "$claim_file" 's + "\nscope: Refused\n"'
 # (a row of a check.rows file: a script's header rows are edited with the
 # script, which reaches them by its own scopes)
 IFS=$'\x1f' read -r -a first_block < <(python3 -I tools/check_rows.py --blocks |
-  awk -F'\x1f' '$2 ~ /(^|\/)check\.rows$/ { print; exit }')
+  awk -F'\x1f' '$1 == "row" && $2 ~ /(^|\/)check\.rows$/ { print; exit }')
 ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
 # a row the base did not have (its block, from its `row:` line on)

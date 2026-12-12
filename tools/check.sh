@@ -196,29 +196,6 @@ unset deps_lines deps_line deps_name
 # name it in `needs:` and build from inside it.
 if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 
-CONFIGS=(
-  "host-test,gpu-powervr"
-  "host-test,gpu-powervr,report-es2"
-  "host-test,gpu-vivante"
-  "host-test,gpu-powervr,shaderc-online"
-  "host-test,gpu-vivante,shaderc-online"
-  # The pair every dEQP-GLES2 online image is built from: it refuses GLSL ES
-  # 3.00, so tests that compile ES 3.00 are cfg'd out of it, and it was never
-  # tested until 2026-09-24, when 80 tests failed in it.
-  "host-test,gpu-powervr,shaderc-online,report-es2"
-  # The i.MX8MP's dEQP-GLES2 image: the GC7000 with the in-process compiler,
-  # reporting ES 2.0. Its GC7000 harness pins are per build.
-  "host-test,gpu-vivante,shaderc-online,report-es2"
-  # The precompiled tier in front of the compiler (`precompiled-shaders`),
-  # with the table of the gl_test_es100 app that the step below generates
-  # into build/precompiled/ for each GPU: the whole suite with the tier on
-  # (every look-up of a source the table holds a hit), and its own tests --
-  # a hit runs no compile and is what the compiler makes, the table's
-  # programs replayed run no compiler at all.
-  "host-test,gpu-powervr,shaderc-online,precompiled-shaders"
-  "host-test,gpu-vivante,shaderc-online,precompiled-shaders"
-)
-
 # The parts of the tree a changed path can break. `all` is every row; the
 # others name the rows below that carry them in a `scope` line. The claims
 # are conservative on purpose: a shared layer, a generated file's generator,
@@ -317,7 +294,7 @@ while :; do
   esac
 done
 QUICK=0
-[ "${1-}" = "--quick" ] && { CONFIGS=("host-test,gpu-powervr"); QUICK=1; }
+[ "${1-}" = "--quick" ] && QUICK=1
 # --scope-of <path>...: print each path's scope and exit (tools/check_scope_selftest.sh).
 if [ "${1-}" = "--scope-of" ]; then
   shift
@@ -333,11 +310,6 @@ if [ "${1-}" = "--changed" ]; then
   git rev-parse --verify "$CHANGED_BASE^{commit}" >/dev/null 2>&1 ||
     { echo "check.sh: --changed $CHANGED_BASE is not a commit"; exit 2; }
 fi
-# YAKOGL_CHECK_CONFIGS="host-test,gpu-powervr host-test,gpu-vivante" (space-separated feature
-# sets) tests only those, for a change whose reach is known (user, 2026-09-26);
-# the image builds, the aarch64 checks and the tool tests still run. Default: all.
-if [ -n "${YAKOGL_CHECK_CONFIGS-}" ]; then read -r -a CONFIGS <<< "$YAKOGL_CHECK_CONFIGS"; fi
-
 # Preflight: the gate's own tools. A host without rustfmt or clippy used to
 # print "FAIL cargo fmt --check" and one FAIL per clippy row with rustup's
 # message buried in the tail; stop at once and say what to install instead
@@ -3459,14 +3431,31 @@ fi
 # (tools/check_rows.py --blocks), read once, here: the rows below that read
 # a lane need the row that makes it for its readers (FOR_READERS). The rows
 # themselves are planned further down.
+SUITES=()
+declare -A SUITE_ALSO=()
 if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
   while IFS=$'\x1f' read -r -a block; do
-    case "${block[0]-}" in for:?*) FOR_READERS[${block[0]#for:}]=$(printf '%q ' "${block[@]}") ;; esac
+    case "${block[0]-}" in
+    for:?*) FOR_READERS[${block[0]#for:}]=$(printf '%q ' "${block[@]}") ;;
+    suite)
+      SUITES+=("${block[2]}")
+      SUITE_ALSO[${block[2]}]=${block[3]-}
+      ;;
+    esac
   done <<< "$block_rows"
 else
   ROWS_REFUSED=1
   unset block_rows
 fi
+# The feature sets the whole suite runs in (CONFIGS) are the `suite:` blocks
+# of the check.rows files, in their order (the top check.rows holds them);
+# --quick is the first alone. YAKOGL_CHECK_CONFIGS="host-test,gpu-powervr
+# host-test,gpu-vivante" (feature sets, separated by blanks) runs those
+# only, for a change whose reach is known; the image builds, the aarch64
+# checks and the tool tests still run.
+CONFIGS=("${SUITES[@]}")
+[ "$QUICK" -eq 0 ] || CONFIGS=("${SUITES[@]:0:1}")
+if [ -n "${YAKOGL_CHECK_CONFIGS-}" ]; then read -r -a CONFIGS <<< "$YAKOGL_CHECK_CONFIGS"; fi
 # tests/es3_shaderc_corpus.rs `corpus` compiles dEQP's GLSL ES 3.00 corpus at
 # DEQP_GLES3_TEST_DIR (the deps.toml entry: VK-GL-CTS data/gles3/shaders at
 # 93bca01) in the shaderc-online test rows below. Without the corpus the
@@ -3518,8 +3507,7 @@ SAME_RAN=
 for f in "${CONFIGS[@]}"; do
   tier=()
   config_scopes "$f"
-  scope "$CONFIG_SCOPES tests"
-  case "$f" in host-test,gpu-powervr,shaderc-online | host-test,gpu-vivante,shaderc-online) scope "$ROW_SCOPES local" ;; esac
+  scope "$CONFIG_SCOPES tests${SUITE_ALSO[$f]:+ ${SUITE_ALSO[$f]}}"
   case "$f" in
   *precompiled-shaders*gpu-vivante* | *gpu-vivante*precompiled-shaders*)
     tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-gc7000.rs") ;;

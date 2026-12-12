@@ -12,6 +12,42 @@ run: cargo fmt --check
 kind: none
 scope: all local
 
+# The feature sets the whole suite runs in: for each, tools/check.sh makes
+# the rows `clippy  <features>` (every target) and `test    <features>`
+# (every test target, or those a change of tests/ reaches), in this order,
+# with the scopes of the set's GPU and `tests`, and `local` where `also:`
+# says so. The first is the set of --quick.
+suite: host-test,gpu-powervr
+
+suite: host-test,gpu-powervr,report-es2
+
+suite: host-test,gpu-vivante
+
+suite: host-test,gpu-powervr,shaderc-online
+also: local
+
+suite: host-test,gpu-vivante,shaderc-online
+also: local
+
+# The pair every dEQP-GLES2 online image is built from: it refuses GLSL ES
+# 3.00, so tests that compile ES 3.00 are cfg'd out of it.
+suite: host-test,gpu-powervr,shaderc-online,report-es2
+
+# The i.MX8MP's dEQP-GLES2 image: the GC7000 with the in-process compiler,
+# reporting ES 2.0. Its GC7000 harness pins are per build.
+suite: host-test,gpu-vivante,shaderc-online,report-es2
+
+# The precompiled tier in front of the compiler (`precompiled-shaders`),
+# with the table of the gl_test_es100 app
+# (tools/gate/rows/precompile-tier-tables.sh) for each GPU: the whole suite
+# with the tier on (every look-up of a source the table holds a hit), and
+# its own tests: a hit runs no compile and is what the compiler makes, the
+# table's programs replayed run no compiler at all. In these sets
+# yakogl-shaderc's unit tests have rows of their own.
+suite: host-test,gpu-powervr,shaderc-online,precompiled-shaders
+
+suite: host-test,gpu-vivante,shaderc-online,precompiled-shaders
+
 # An image without the compiler: the precompiled shaders are the whole back
 # end (`precompiled-shaders` without `shaderc-online`), with the tables of
 # the gl_test_es100 app (tools/gate/rows/precompile-tier-tables.sh). Its host

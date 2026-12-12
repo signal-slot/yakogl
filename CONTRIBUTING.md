@@ -93,6 +93,9 @@ pull request (step 1 above).
   file required to run and pass; `also <scope>...` adds scopes (`local`,
   `v3d71`). So a new test row edits only the test file. The rows not moved
   yet are still written in `tools/check.sh` (issue #25328).
+- A feature set the whole suite runs in is a block `suite: <features>` of
+  the top `check.rows` (`also: <scope>...` adds scopes); the gate makes
+  its `clippy` and `test` rows.
 - Any other row that runs one tracked script (`*.sh`, `*.py`) is declared in
   that script's header: consecutive `# gate-row: <key>: <value>` lines with
   the keys of a `check.rows` block (`row`, `run`, `scope`, `uses`,

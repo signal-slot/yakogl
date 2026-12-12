@@ -11,8 +11,8 @@ three boards.
 ## Cargo integration tests
 
 Every `*.rs` file here is a cargo integration test of the `yakogl` crate. The
-gate (`tools/check.sh`) runs them with `cargo test` for each feature set in
-its `CONFIGS` array; a test file that needs one GPU or the online compiler
+gate (`tools/check.sh`) runs them with `cargo test` for each feature set
+the top `check.rows` declares (`suite:`); a test file that needs one GPU or the online compiler
 says so in its `#![cfg(...)]` line. To run one:
 
 ```sh

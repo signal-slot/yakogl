@@ -375,6 +375,15 @@ word the command prints when the rows are listed, the word in place of
 `quick: no` (the row is not in `--quick`) is a key of any row; the
 definitions of the two scripts are listed in the same mode.
 
+The feature sets the whole suite runs in are declared too: a block
+`suite: <features>` in a `check.rows` file (the top one holds them), with
+`also: <scope>...` for scopes beside the set's GPU and `tests`.
+`tools/check.sh` makes each set's `clippy` and `test` rows itself, in the
+order of the blocks, because what they build depends on the run (the
+targets a change of `tests/` reaches, the targets an earlier row of the
+run already ran); the first block is the set of `--quick`. They are the
+`CONFIGS` of the sections below.
+
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
 before the first row of the plan's order that reads the lane (`uses:
