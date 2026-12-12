@@ -1,0 +1,17 @@
+uboot-s3b (plan #357), NanoPC-T6, lease console route (driver/tools/uboot-t6/lease-route.md), images built at origin/main 69fdd88c59b040f6ebbb709d27cd5fbc5010e5ae.
+T6_CONSOLE=lease, T6_HAND=none (the farm's power-cycle resource leased, not used), new console lease granted 2026-12-12 09:56 UTC.
+Step 0: Armbian answered over ssh (up since 09:42 UTC); /boot/yakogl absent before staging. preflight.sh exit 0.
+Step 1: stage.sh stage t6_cold.bin exit 0 (fingerprint written first, 422 entries); prompt-go.sh dry run exit 0, the image ends by 143 s after go at the latest.
+Lease console before the check: serial_status connected, rfc2217 at 1500000 8N1 (set by the adapter), current_offset 0, bytes_buffered 0: no byte had arrived on this connection since the lease started.
+Step 2.0 stream check (with the s3a-stall-analysis O1 reads of /proc/tty/driver/serial over ssh, read-only):
+  before the token:  ttyS2 (16550A) tx:147 rx:0
+  token line written to <uart> over ssh (#### lease-check <16 hex>, 39 bytes)
+  after the token:   ttyS2 tx:186 rx:0   (the board's UART sent all 39 bytes)
+  serial_expect for the token, since 0, 10 s: not matched, next_offset 0, output empty.
+  serial_status: connected, current_offset 0.
+Diagnostic (not a run, written to Armbian's idle root shell on ttyS2, before any reboot): one CR through serial_write (written 1).
+  serial_read since 0, 5 s: 0 bytes (no new shell prompt came back).
+  after the CR:      ttyS2 tx:186 rx:0   (the CR never reached the board's UART)
+Result: the lease's console connection carried no byte in either direction from its start: the board transmitted (tx +39) and received nothing (rx 0 since boot), while the lease reported the adapter connected. Cause: lease side (the serial-over-tailnet adapter or the lease's connection to it), issue #11874; not the board, which stayed in Armbian and needs no person.
+Stop before the reboot (lease-route.md step 2.0). No reboot, no U-Boot command, no power cycle. t6_cold, t6_gpu, t6_fw, t6_submit, gl_test and triangle not run.
+Step 7: stage.sh undo exit 0, /boot/yakogl removed, every stock /boot file matches the fingerprint.
