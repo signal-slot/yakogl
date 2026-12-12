@@ -551,7 +551,7 @@ What the host cannot show is whether the TPU returns the depth. That is
 ### (a) The board measurement that confirms it
 
 Item x2-gm-after, from `gc-slow-shadow-refract.md` "Confirms the real
-fix": PERF page 4 v3 drops from about 15,000 KiB to 0 a frame and v2 drops by
+fix": PERF page 4 v3 (KiB of depth resolve a frame, a run counter, read from the before X2 slice under `tools/cts/log/`) drops to 0 and v2 drops by
 1. Page 0 v0 rises to about 250 to 500 frames per 10 s scene (20 to 40 ms a
 frame). Page 0 v2 drops well under 65,535.
 

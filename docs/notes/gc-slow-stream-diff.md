@@ -173,14 +173,18 @@ bounds what a TS clear can gain for refract below the 7.5 ms model.
 
 ## Findings, ranked
 
-The ms are board estimates from the model of `imx8mp-frame-floor.md`
-(candidate 2), with the calibrations that `gc-slow-terrain.md` and
-`gc-tiled-targets.md` ("Per-scene passes and the pixel model") use:
+The ms are model estimates, not board readings, from the model of
+`imx8mp-frame-floor.md` (candidate 2), with the calibrations that
+`gc-slow-terrain.md` and `gc-tiled-targets.md` ("Per-scene passes and the
+pixel model") use. The rates below are model constants taken from those
+notes; the run that calibrated them is a record under `records/imx8mp/` and
+this note repeats none of its values:
 
-- 3.9 ns a pixel for a quad;
-- the glmark2 `clear` scene, one 800x600 colour and depth quad: 1,981 us of
-  GPU busy a frame (`imx8mp-frame-floor.md` "Step 3 result"). That is 4.1 ns
-  a pixel and 1.9 GB/s written;
+- 3.9 ns a pixel for a quad (model constant);
+- 4.1 ns a pixel and 1.9 GB/s written for the glmark2 `clear` scene's one
+  800x600 colour and depth quad (model constants derived from the
+  `imx8mp-frame-floor.md` "Step 3 result" records; the run's GPU-busy time
+  is in those records, not here);
 - 0.03 to 0.08 ms of GPU a kick for the kick's own overhead
   (`gc-slow-terrain.md` "The board timeline model").
 
@@ -246,7 +250,7 @@ programs for its own layout.
 
 - No board numbers. The RS fill rate behind finding 1 is unmeasured. The
   range of 2 to 8 GB/s is an assumption: at the low end the RS is no faster
-  per byte than the quad's 1.9 GB/s, at the high end it is half the LPDDR4
+  per byte than the quad's modelled 1.9 GB/s, at the high end it is half the LPDDR4
   peak. If the X2's `clear` A/B shows page 1 v3 unchanged, finding 1 is
   worth only the depth-only clears' half-rate penalty (shadow 3.6 ms) or
   nothing.
