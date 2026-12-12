@@ -187,7 +187,7 @@ row_def() {
 }
 # row_defs_end: the machinery, one line per part: `setup` (the set-up's
 # statements outside its functions), `shell` (the statements below the
-# rows line that change the shell itself) and `fn:<name>` for each function
+# rows line, a part's there included, that change the shell itself) and `fn:<name>` for each function
 # no row's closure holds. The commit the rows are listed at (YAKOGL_CHECK_ROWS_AT) is not
 # part of a row's environment: the two scripts compared differ in it.
 row_defs_end() {
@@ -197,7 +197,7 @@ row_defs_end() {
   # the set-up: this script above the rows line, its parts in their places
   st=$(set -o pipefail; gate_script_text "$line" | setup_statements) || exit 1
   printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$st" | sha256sum | cut -c1-64)"
-  printf 'machinery\tshell\t%s\n' "$(tail -n +"$line" "$src" | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
+  printf 'machinery\tshell\t%s\n' "$(gate_script_text | sed -n '/^# ==== the rows ====$/,$p' | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
   for f in $(compgen -A function | sort); do
     [ -n "${ROW_DEF_FNS[$f]-}" ] && continue
     printf '\036machinery\t%s\t%s\n' "${JS_DIR-/nonexistent-js}" "$f"
