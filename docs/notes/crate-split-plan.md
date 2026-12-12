@@ -710,7 +710,8 @@ unit-test CPU and peak before and after, by the study's method.
 
 - Each crate root carries the no_std attribute (1.5); the bare-metal rows
   (`cargo clippy -p yakogl --target aarch64-unknown-none`, the five
-  `TARGET_CONFIGS`) check every crate a product build takes.
+  `(aarch64-unknown-none, no host-test)` rows of the `src/<gpu>/check.rows`
+  files) check every crate a product build takes.
 - `yakogl-capi` depends on the facade only. The C symbols are
   `#[no_mangle]` items wherever they live; a staticlib exports those of
   every crate it links. Each stage compares the global symbol list of a

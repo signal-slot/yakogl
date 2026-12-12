@@ -131,16 +131,17 @@ library that no image links. The draft also said the rpi_5 image has
 below). The runner part already has its own aarch64 row (`:3936-3939`), and
 N5a covers the GPU part. No `yakogl-capi` step is proposed.
 
-**N5a, the 7.1 library on the images' target.** One entry in `TARGET_CONFIGS`
-(`:3915-3920`), after the `gpu-v3d` entry at `:3918`:
+**N5a, the 7.1 library on the images' target.** One row beside the `gpu-v3d` one in
+`src/v3d/check.rows` (`clippy  osal-zephyr,gpu-v3d,... (aarch64-unknown-none,
+no host-test)`), with this feature set:
 
 ```sh
   "osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table"
 ```
 
-The loop at `:3929-3934` then prints the row
+The row is
 `clippy  osal-zephyr,gpu-v3d71,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)`,
-scope `v3d` (`config_scopes`, `:488`). No new `step` line. The runner part of
+scope `v3d`, as the `gpu-v3d` block's. The runner part of
 the gl_test archive (`gl-test-runner`) is GPU-independent and already has its
 row, `clippy  yakogl-gltest-runner (aarch64-unknown-none)` (`:3936-3939`).
 Unmeasured: clippy of a product `gpu-v3d71` build on `aarch64-unknown-none` at
@@ -366,7 +367,7 @@ is added.
 | R2 `zephyr  rpi5 glmark2 image, -Werror on our C files` | `zephyr_werror_image rpi_5 glmark2 rpi5-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC"`, with the `needs GLMARK2_SRC/src/default-benchmarks.h` guard the imx95 glmark2 row uses (6280-6282). `glm71b` proved the image builds `-Werror` | `scope v3d drivers samples` (no `gltest`: the glmark2 sample is not `pvrlab`) | 1 to 3 min | **Yes**, and a second gap without `GLMARK2_SRC` (the glmark2 tree wins, as at 6276) |
 | R3 (N6b) `zephyr  rpi5 deqp image (dEQP-GLES2), -Werror on our C files` | one image of `pi5-full-tree.txt` (the smallest block, e.g. SMALL), through `zephyr_werror_image rpi_5 deqp rpi5-deqp -DDEQP_SRC=... -DDEQP_BUILD=...` | `scope v3d drivers samples` | 2 to 4 min (dEQP's code compiles beside the library) | **Yes**, and a gap without the rpi_5 stage-1 tree (`DEQP_WORK`, about 1.9 GB). **Decide before adding**: the runner's layout carries no such tree, so R3 turns the nightly red until it does. Leave it out and let the board-stage path build the 31 images (the Pi 4's deqp image is not in the gate either) unless the planner adds the tree to the runner |
 | R4 (N1, N2) `clippy` and `--lib` of `$V3D71_CONFIG` | one `V3D71_CONFIG` entry in the clippy and `--lib` rows near 1895-1897 (cargo only) | `v3d` (via `config_scopes`, `*gpu-v3d*`); clippy is nightly-only on pull requests | clippy estimate 1 to 2 min, nightly only; `--lib` 1 to 2 min | No |
-| R5 (N5a) clippy of `osal-zephyr,gpu-v3d71,...` on `aarch64-unknown-none` | one `TARGET_CONFIGS` entry (3915-3920), no new `step` | `v3d`; nightly only | under 1 min, nightly only | No (red only if the aarch64 target is missing, as for every row of that block) |
+| R5 (N5a) clippy of `osal-zephyr,gpu-v3d71,...` on `aarch64-unknown-none` | one row block beside the `gpu-v3d` one in `src/v3d/check.rows` | `v3d`; nightly only | under 1 min, nightly only | No (red only if the aarch64 target is missing, as for every row of that block) |
 | R6 (N5b) knob list `v3d71` | one `knob_sets v3d71` line in `check_knobs_absent` (about 4676-4680), inside the existing `no test knob in the artefact` row | `pvr vivante v3d` (that row's own scope; no new reach) | adds two release builds of the 7.1 archive to a row that already takes minutes: estimate 2 to 4 min | No |
 | R7 host check lines | `setup-gate-host.sh --check` names the aarch64 C compiler, `dtc`, and (optional) `V3D_SHC` as Pi 5 inputs | `tools` (`tools/setup-gate-host.sh`) | seconds | No |
 | R8 runner environment | an aarch64 C compiler on the runner closes E1's one measured gap (`xbuild71`); not a repository change | none | none | n/a |
@@ -406,6 +407,7 @@ only places them; it adds no row.
 |---|---|---|
 | R1, R2 (the gl_test and glmark2 image rows) | **Not a `check.rows` row yet.** They belong beside the Pi 4 rows in the `ZEPHYR_WS` block of `tools/check.sh` (the `zephyr_werror_image` calls beside `zephyr_rpi5_probe_images`), with `scope v3d gltest drivers samples` (R1) and `scope v3d drivers samples` (R2) | A block row runs its command at the point where `check.sh` reads the block rows, and `zephyr_werror_image` is a function defined further down the script, so the row would not find it. The block rows also cannot name a directory input: `needs:` is a file, and without `ZEPHYR_WS` the row would fail where the Zephyr block says gap. `selftest_row` drops `ZEPHYR_*`, so a script run through it cannot build either. The missing mechanism is a gap for a missing `ZEPHYR_WS` that a block row can declare; moving it is a change of `tools/check.sh`, plan #384's holder, and is not made here |
 | R3 | none | Left out on purpose: it needs the rpi_5 dEQP stage-1 tree (`DEQP_WORK`) on the runner, which the runner's layout does not carry. Adding the tree to the runner (`tools/env/yakogl-gate.yaml`) or leaving the dEQP images to the board-stage path is a planner decision |
-| R4, R5, R6 | `tools/check.sh` (`V3D71_CONFIG` and the clippy and `--lib` rows, `TARGET_CONFIGS`, `check_knobs_absent`) | Each is one entry in a table the script owns, not a row of its own; there is no block to declare |
+| R4, R6 | `tools/check.sh` (`V3D71_CONFIG` and the clippy and `--lib` rows, `check_knobs_absent`) | Each is one entry in a table the script owns, not a row of its own; there is no block to declare |
+| R5 | `src/v3d/check.rows` | The rows of the library on the images' target are declared, one block per GPU |
 | R7 | `tools/setup-gate-host.sh` (reached as `tools` by `tools/check.rows`) | Not a gate row: a host check line |
 | R8 | the runner's environment | Not a repository change |
