@@ -100,6 +100,9 @@ pub mod f {
     pub const AFC_DONE: u32 = 0x10;
 }
 
+/// `PHY_REG1..47`: the registers a measured set ([`program_regs`]) holds.
+pub const NREGS: usize = 47;
+
 /// The reset values of `PHY_REG1..47` (13.10.3.1.1 memory map), index n - 1.
 pub const RESET: [u8; 47] = [
     0xd1, 0x3e, 0x15, 0xc0, 0x90, 0x88, 0x42, 0x47, 0x30, 0x33, // 1-10
@@ -245,6 +248,50 @@ pub fn program(m: &impl Mmio, base: usize, env: &impl Env, pll: &Pll) -> Result<
     // 8 bits per component: the pixel clock is the TMDS clock
     modify(m, base, 21, f::PCLK_SEL, 0);
     modify(m, base, 33, f::MODE_SET_DONE | f::REG33_BIT1, f::MODE_SET_DONE | f::REG33_BIT1);
+    wait_lock(m, base, env)
+}
+
+/// What a measured register set (`PHY_REG1..47`, index n - 1) programs, for
+/// the logs and the report: its P/M/S and FLD fields, and `pixel_hz` as the
+/// rate (the set is taken to be made for the mode; its fractional part, if
+/// any, is not decoded). `None` when P/M/S are out of range.
+pub fn pll_of_regs(r: &[u8; NREGS], pixel_hz: u32) -> Option<Pll> {
+    let p = get(f::PMS_P, u32::from(r[0])).max(1);
+    let m = u32::from(r[1]);
+    let sc = get(f::PMS_S, u32::from(r[2]));
+    let s = if sc == 0 { 1 } else { sc + 1 };
+    if p > 11 || m == 0 || !S_VALUES.contains(&s) {
+        return None;
+    }
+    Some(Pll {
+        p,
+        m,
+        s,
+        tmds_hz: pixel_hz,
+        err_ppm: 0,
+        fld_div: get(f::FLD_CK_DIV, u32::from(r[11])),
+        fld_code: u32::from(r[12]) | (u32::from(r[13]) & f::FLD_TG_CODE_HI) << 8,
+    })
+}
+
+/// Write a measured register set and wait for lock: the forced global reset
+/// held (`PHY_REG33` as given without `MODE_SET_DONE`), `PHY_REG1..32` and
+/// `35..47` as given (`PHY_REG34` is read only), then `PHY_REG33` as given,
+/// which must release the reset. The order is [`program`]'s.
+pub fn program_regs(m: &impl Mmio, base: usize, env: &impl Env, r: &[u8; NREGS]) -> Result<(), i32> {
+    let r33 = u32::from(r[32]);
+    if r33 & f::MODE_SET_DONE == 0 {
+        return Err(-EINVAL);
+    }
+    wr(m, base, 33, r33 & !f::MODE_SET_DONE);
+    for n in (1..=NREGS as u32).filter(|n| *n != 33 && *n != 34) {
+        wr(m, base, n, u32::from(r[n as usize - 1]));
+    }
+    wr(m, base, 33, r33);
+    wait_lock(m, base, env)
+}
+
+fn wait_lock(m: &impl Mmio, base: usize, env: &impl Env) -> Result<(), i32> {
     let mut waited = 0;
     loop {
         if is_locked(m, base) {
@@ -267,7 +314,7 @@ pub fn read_pms(m: &impl Mmio, base: usize) -> (u32, u32, u32) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::TestEnv;
     use crate::model_hdmi::{HdmiFaults, HdmiModel, PHY};
@@ -347,6 +394,45 @@ mod tests {
         assert_eq!(m.peek(PHY, reg(13)), 159);
         assert_eq!(m.peek(PHY, reg(33)), 0x82, "MODE_SET_DONE and bit 1, as the running Linux has it");
         assert!(is_locked(&m, b));
+    }
+
+    /// PHY_REG1..47 of the X2's running Linux at 1024x768, 65 MHz
+    /// (driver/docs/x2-hdmi-dump-kexec-xga.txt).
+    pub(crate) const X2_LINUX_XGA: [u8; NREGS] = [
+        0xd1, 0x69, 0x74, 0x89, 0x08, 0x80, 0x40, 0x4f, 0x30, 0x33, // 1-10
+        0x65, 0x10, 0xbe, 0x24, 0x80, 0x6c, 0xf2, 0x67, 0x00, 0x10, // 11-20
+        0x81, 0x30, 0x32, 0x60, 0x8f, 0x00, 0x00, 0x08, 0x00, 0x00, // 21-30
+        0x00, 0x00, 0x82, 0x4a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 31-40
+        0xe0, 0x83, 0x0f, 0x3e, 0xf8, 0x00, 0x00, // 41-47
+    ];
+
+    #[test]
+    fn a_measured_set_is_written_inside_the_global_reset() {
+        let m = HdmiModel::phy_only();
+        let e = TestEnv::default();
+        let b = m.base(PHY);
+        let pll = pll_of_regs(&X2_LINUX_XGA, 65_000_000).unwrap();
+        // P 1 M 105 S 8 (fractional on top, not decoded); FLD /2, code 190
+        assert_eq!((pll.p, pll.m, pll.s, pll.tmds_hz), (1, 105, 8, 65_000_000));
+        assert_eq!((pll.fld_div, pll.fld_code), (1, 190));
+        program_regs(&m, b, &e, &X2_LINUX_XGA).unwrap();
+        let w = m.writes();
+        let r33: Vec<_> = w.iter().enumerate().filter(|(_, x)| x.1 == reg(33)).collect();
+        assert_eq!(r33.len(), 2);
+        assert_eq!(r33[0].1 .2, 0x02, "held, bit 1 kept");
+        assert_eq!(r33[1].1 .2, 0x82, "released last");
+        assert_eq!(r33[1].0, w.len() - 1);
+        assert!(!w.iter().any(|x| x.1 == reg(34)), "PHY_REG34 is read only");
+        for n in [1u32, 2, 3, 4, 7, 13, 21, 45] {
+            assert_eq!(m.peek(PHY, reg(n)), u32::from(X2_LINUX_XGA[n as usize - 1]), "PHY_REG{n}");
+        }
+        assert!(is_locked(&m, b));
+        // a set that does not release the reset is refused unwritten
+        let mut bad = X2_LINUX_XGA;
+        bad[32] = 0x02;
+        let m = HdmiModel::phy_only();
+        assert_eq!(program_regs(&m, m.base(PHY), &e, &bad), Err(-EINVAL));
+        assert!(m.writes().is_empty());
     }
 
     #[test]

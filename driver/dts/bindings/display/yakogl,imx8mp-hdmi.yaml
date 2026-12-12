@@ -130,6 +130,14 @@ properties:
     description: |
       RTX_CLK_CTL1[HTX_PIPE_CLK_SEL], 0 or 1 (board dump: the RM does not say
       which value selects the PHY's pixel clock). Absent: reset value.
+  phy-regs:
+    type: uint8-array
+    description: |
+      PHY_REG1..47 (47 bytes) as read from a chain that ran this mode (board
+      dump): written as they are, inside the PHY's forced global reset,
+      instead of the integer PLL planned from clock-frequency. PHY_REG34 is
+      read only and skipped; PHY_REG33 must have MODE_SET_DONE (0x80).
+      Absent: the planned integer PLL.
   lcdif-clk-sel:
     type: int
     description: |
