@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# depth-scale: a Raspberry Pi 5 dEQP-GLES2 cause family (tools/cts/slices.py families).
+#
+# Fail, GL_INVALID_OPERATION. Cause DepthScaleTooSmall: the 7.1 table refuses a
+# depth range whose Z scale is under 0.01 (src/v3d, "draw refused: a depth range
+# whose Z scale is under 0.01"; tools/cts/pi5-family-refusals.txt depth-scale).
+# Not yet taken by the table (P10 wiring, plan #384).
+dEQP-GLES2.functional.depth_range.*
