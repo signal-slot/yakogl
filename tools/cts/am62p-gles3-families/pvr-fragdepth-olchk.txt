@@ -11,17 +11,18 @@
 #    d2e86661 only (ab961f4e, 5b557b96) are this second cause.
 # Tests: tests/es3_pvr_depthf_p0.rs, tests/es3_pvr_fragdepth.rs.
 #
-# 5b091df8e is an ancestor of ff166d68, the pinned board commit, so these cases
-# (shaders.fragdepth.* and the fbo.depth lines) are expected to pass in the
-# ff166d68 rows. Those rows decide whether the family is retired; if they pass,
-# retire it, if any still fail, the cause is a third one. Read
-# shaders.fragdepth.write.fragcoord_z together with write.const, write.uniform
-# and write.dynamic (they share the write path).
-
+# 5b091df8e is an ancestor of ff166d68, the pinned board commit, so these
+# shaders.fragdepth.* cases are expected to pass in the ff166d68 rows; those
+# rows decide whether the family is retired. If any still fails, the cause is
+# a third one. Read shaders.fragdepth.write.fragcoord_z together with
+# write.const, write.uniform and write.dynamic (they share the write path).
+# The 10 fbo.depth.depth_{test,write}_clamp cases pass in the slice
+# 2026-12-12-am62p-gles3-2e1e9409-budget-msaa and left this family there.
 # The fbo.depth.depth_{test,write}_clamp.* cases that this file also held
 # pass at bcd80684 (fix-depthf-p0; the rows 0-5 slice
 # tools/cts/log/2026-12-11-am62p-gles3-bcd80684-rows00-05/), so their rules
 # are gone.
+
 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic
 dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write
 dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z

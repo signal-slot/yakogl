@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-am62p-gles3-2e1e9409-budget-msaa: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=am62p
+set=gles3
+commit=2e1e94098736a58037ba2c715e310a4a0ba26f68
+date=2026-12-12
+result=cases
+listed=all
+scope=tree rows 1, 2 and 4 of tools/cts/am62p-gles3-tree.txt (TREE_ROWS 1,2,4, counted from 0; images img2, img3, img5): the rows that hold fragment_out.random, fbo.msaa and fbo.invalidate.*.unbind_blit_msaa_* (rerun of fix-output-budget and fix-msaa-ds-layout)
