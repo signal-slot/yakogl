@@ -73,6 +73,34 @@ foreach(l ${elines})
   endif()
 endforeach()
 
+# The runner types `go <load address>` (tools/board.sh, YAKO_ADDR), while the
+# ELF's entry is __start, further in. So the image's first word, the AArch64
+# Image header's (arch/arm64/core/header.S, _image_header), must lie at the
+# load address and be the branch to __start.
+if(NOT syms MATCHES "(^|\n)([0-9a-f]+) A __rom_region_start\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF} has no __rom_region_start (the load address)")
+endif()
+set(load "${CMAKE_MATCH_2}")
+if(NOT syms MATCHES "(^|\n)${load} [tT] _image_header\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF}: no _image_header at the load address 0x${load}: "
+    "`go` would not enter at the header's branch (CONFIG_ARM64_IMAGE_HEADER)")
+endif()
+if(NOT syms MATCHES "(^|\n)([0-9a-f]+) T __start\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF} has no __start")
+endif()
+string(REGEX REPLACE "^0+" "" start "${CMAKE_MATCH_2}")
+math(EXPR load_end "0x${load} + 4" OUTPUT_FORMAT HEXADECIMAL)
+execute_process(COMMAND "${OBJDUMP}" -d --no-show-raw-insn "--start-address=0x${load}"
+                "--stop-address=${load_end}" "${ELF}"
+                OUTPUT_VARIABLE h RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "ok3572_c: ${OBJDUMP} of the first word of ${ELF} failed (${rc})")
+endif()
+if(NOT h MATCHES "\n +[0-9a-f]+:\tb\t${start} <[^>]+>\n")
+  message(FATAL_ERROR "ok3572_c: ${ELF}: the word at the load address 0x${load} is not "
+    "`b ${start}` (__start): `go 0x${load}` would not start the image:\n${h}")
+endif()
+
 # The marker the glue prints at boot (ok3572_c.c, s_marker): a runner reads
 # it from the image before it starts one, and from the console after.
 file(STRINGS "${ELF}" marker REGEX "^yakogl-wdt: ok3572_c WDT0 armed at boot; top [0-9]+; ")
