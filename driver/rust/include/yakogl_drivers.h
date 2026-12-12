@@ -1188,6 +1188,183 @@ int yd_imx95_fw_up(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, si
 		   struct yd_imx95_gpu_power *power, struct yd_t6_fw_up *out,
 		   struct yd_imx95_fw_csg0 *csg0);
 
+/* yd_rk3572_osal_up: the same OSAL brought up on the RK3572 (Forlinx
+ * OK3572-C, Mali-G310; board::ok3572_c_gpu, ffi::rk3572; features rk3572
+ * rk3588 mali): the GPU powered and clocked (soc::rk3572: PMU domain 1, the
+ * CRU gates of CLKGATE_CON(84), SCMI clock 462 over SMC at 300 MHz and its
+ * rate read), then GPU_ID, the soft reset and the L2, then the CSF firmware
+ * and the group as yd_t6_osal_up does. The ops after it are the yd_t6_osal_*
+ * entries above.
+ *
+ * b says where the image mapped the SoC's blocks (Device memory), smc is
+ * its SMC conduit (x0 = fid, x1..x7 = 0; returns x0), on_step is called
+ * before each step of the power-on (YD_RK3572_GPU_STEP_*) with the record so
+ * far, so the console says which step a hang is in. gpu maps the GPU's block
+ * for gpu_len bytes, at least YD_RK3572_GPU_MAP_MIN. blob, timer_hz, mem,
+ * clean, delay_us, out are yd_t6_osal_up's; on_handover sees z1 once the GPU
+ * is powered, before its first register is read. z1 gets the GPU's part and
+ * the stop: YD_RK3572_GPU_STOP_POWER for the power-on, YD_T6_GPU_STOP_* for
+ * the GPU's own steps; the RK3588's words stay 0. power gets what the
+ * power-on read and did. 0, -EIO, -EINVAL as yd_t6_osal_up.
+ *
+ * The addresses, the interrupts and the clock id are Rockchip's (kernel
+ * develop-6.12, arch/arm64/boot/dts/rockchip/rk3572.dtsi; soc::rk3572 and
+ * board::ok3572_c_gpu cite the lines); ffi::rk3572 pins every number here
+ * against the Rust side. The OSAL polls: the interrupts are named, not
+ * taken. */
+#define YD_RK3572_CRU_PHYS 0x26090000
+#define YD_RK3572_PMU_PHYS 0x26550000
+#define YD_RK3572_SYS_GRF_PHYS 0x26010000
+#define YD_RK3572_QOS_GPU_PHYS 0x27805000
+#define YD_RK3572_SHAPING_GPU_PHYS 0x27805088
+#define YD_RK3572_SCMI_SHMEM_PHYS 0x4010f000
+#define YD_RK3572_SCMI_SHMEM_SIZE 0x100
+#define YD_RK3572_SCMI_SMC_ID 0x82000010
+#define YD_RK3572_SCMI_CLK_GPU 462
+#define YD_RK3572_GPU_DEFAULT_RATE_HZ 300000000
+#define YD_RK3572_GPU_PHYS 0x2d000000
+#define YD_RK3572_GPU_SIZE 0x200000
+#define YD_RK3572_GPU_MAP_MIN 0xa0000 /* board::ok3572_c_gpu::GPU_MAP_MIN */
+#define YD_RK3572_GPU_IRQ_GPU 334 /* GIC SPI numbers */
+#define YD_RK3572_GPU_IRQ_MMU 332
+#define YD_RK3572_GPU_IRQ_JOB 333
+#define YD_RK3572_GPU_STOP_POWER 16 /* the SoC's power-on stopped: refusal and detail as power's */
+#define YD_RK3572_GPU_REFUSAL_RATE 34 /* power's refusal: the rate read back is refused */
+#define YD_RK3572_GPU_STEP_DOMAIN 1 /* PD_GPU's switch: PMU and SYS_GRF words */
+#define YD_RK3572_GPU_STEP_GATES 2 /* the CRU gates */
+#define YD_RK3572_GPU_STEP_CLOCK 3 /* the SCMI clock: three SMCs */
+
+struct yd_rk3572_bases {
+	uintptr_t cru;
+	uintptr_t pmu;
+	uintptr_t grf;     /* SYS_GRF */
+	uintptr_t qos;     /* the QoS block itself (YD_RK3572_QOS_GPU_PHYS) */
+	uintptr_t shaping; /* the shaping word itself (YD_RK3572_SHAPING_GPU_PHYS) */
+	uintptr_t shmem;   /* the SCMI channel (YD_RK3572_SCMI_SHMEM_PHYS) */
+};
+
+/* What the power-on read and did; a 64-bit value is two words, lo first.
+ * refusal: 0; 2..10 PD_GPU (2 power, 3 idle acknowledge, 4 idle state, 5
+ * memory chain, 6 memory off, 7 memory on, 10 firmware shift; detail: the
+ * word polled, read last); 20 a CRU gate stayed gated (detail hi: its bit,
+ * lo: CLKGATE_CON(84)); 30 the SMC channel refused (detail hi: the SCMI
+ * clock message, lo: -1 the channel read busy, -2 the request is too long,
+ * -3 the SMC returned a non-zero x0, -4 the channel was not freed, -5 the
+ * channel's error bit, -6 the reply's length); 31 the firmware answered a
+ * non-zero SCMI status (status); 32 a malformed reply; 33 a request too
+ * long; 34 the rate read back is refused (detail: the rate, Hz). */
+struct yd_rk3572_gpu_power {
+	uint32_t on;             /* 1: every step ran */
+	uint32_t pd_before[9];   /* PWR, MEM_STATUS, CHAIN_STATUS, REQ, ACK, IDLE (each +4),
+				  * REPAIR_STATUS, CLK_UNGATE+4, SYS_GRF 0x140, as found */
+	uint32_t cru_before[3];  /* CLKSEL_CON(202), CLKSEL_CON(203), CLKGATE_CON(84), as found */
+	uint32_t pd_done;        /* 1: PD_GPU read on */
+	uint32_t pd_was_there;   /* it already was: nothing written */
+	uint32_t pd_mem_reset;   /* the memory reset ran */
+	uint32_t pd_waited_us[4]; /* power, idle acknowledge, idle state, firmware shift */
+	uint32_t gates_done;     /* 1: every gate read open */
+	uint32_t opened;         /* the CLKGATE_CON(84) bits opened */
+	uint32_t clock_done;     /* 1: the SCMI clock answered an accepted rate */
+	uint32_t asked_hz[2];
+	uint32_t rate_hz[2];     /* CLOCK_RATE_GET after the enable */
+	uint32_t measured;       /* 1: soc::rk3572::MEASURED_RATE_HZ holds measured_hz and any
+				  * other rate is refused; 0: not measured yet, rate_hz is
+				  * the value to put there */
+	uint32_t measured_hz[2];
+	uint32_t cru_after[3];   /* the three CRU words after the clock was on */
+	uint32_t smc_x0[2];      /* x0 of the last SMC */
+	uint32_t refusal;
+	uint32_t message;        /* the SCMI clock message of a clock refusal, else 0 */
+	int32_t status;          /* the SCMI status of refusal 31, else 0 */
+	uint32_t detail[2];
+};
+_Static_assert(sizeof(struct yd_rk3572_bases) == 48, "ffi::rk3572 YdRk3572Bases");
+_Static_assert(sizeof(struct yd_rk3572_gpu_power) == 160, "ffi::rk3572 YdRk3572GpuPower");
+_Static_assert(offsetof(struct yd_rk3572_gpu_power, pd_done) == 52, "ffi::rk3572 YdRk3572GpuPower");
+_Static_assert(offsetof(struct yd_rk3572_gpu_power, clock_done) == 88, "ffi::rk3572 YdRk3572GpuPower");
+_Static_assert(offsetof(struct yd_rk3572_gpu_power, cru_after) == 120, "ffi::rk3572 YdRk3572GpuPower");
+_Static_assert(offsetof(struct yd_rk3572_gpu_power, refusal) == 140, "ffi::rk3572 YdRk3572GpuPower");
+_Static_assert(offsetof(struct yd_rk3572_gpu_power, detail) == 152, "ffi::rk3572 YdRk3572GpuPower");
+
+int yd_rk3572_osal_up(const struct yd_rk3572_bases *b, uint64_t (*smc)(uint32_t fid),
+		      void (*on_step)(uint32_t step, const struct yd_rk3572_gpu_power *so_far),
+		      uintptr_t gpu, size_t gpu_len, const void *blob, size_t blob_len,
+		      uint32_t timer_hz, const struct yd_t6_osal_mem *mem,
+		      int (*clean)(uintptr_t addr, size_t len), void (*delay_us)(uint32_t us),
+		      void (*on_handover)(const struct yd_t6_gpu_up *h), struct yd_t6_gpu_up *z1,
+		      struct yd_rk3572_gpu_power *power, struct yd_t6_submit_up *out);
+
+/* The same steps one at a time, for the board's GPU probe
+ * (tools/probes/ok3572_c/ok3572_gpu; features rk3572 rk3588 mali):
+ *   yd_rk3572_gpu_clock_rate  CLOCK_RATE_GET of SCMI clock 462, nothing set
+ *                             or switched: the rate the BL31 holds, into
+ *                             hz (lo, hi). 0; -EIO (out's refusal, message,
+ *                             status, detail, smc_x0 say why); -EINVAL.
+ *   yd_rk3572_gpu_power_on    the power-on alone (yd_rk3572_osal_up's first
+ *                             part); no GPU register is touched. 0 (out->on
+ *                             1); -EIO (out says where it stopped; what was
+ *                             switched on stays on); -EINVAL.
+ *   yd_rk3572_gpu_ident       the identity registers of the GPU mapped at
+ *                             gpu, reads only, after a power-on that
+ *                             returned 0 (a read with PD_GPU off is an
+ *                             external abort), and what gpu::mali makes of
+ *                             them. 0, -EINVAL.
+ *   yd_rk3572_fw_up           the power-on, GPU_ID, the soft reset, the L2,
+ *                             AS0 over the firmware's sections, the load,
+ *                             the MCU's boot, the global configuration and
+ *                             one PING (yd_t6_fw_up's steps after this SoC's
+ *                             power-on); nothing started after. The
+ *                             arguments are yd_t6_fw_up's with b, smc and
+ *                             on_step for the RK3588's bases; z1 and power as
+ *                             yd_rk3572_osal_up writes them. 0, -EIO
+ *                             (out->step), -EINVAL. */
+#define YD_RK3572_GPU_MODEL_NONE 0 /* gpu::mali::identify does not take this GPU_ID */
+#define YD_RK3572_GPU_MODEL_G710 1
+#define YD_RK3572_GPU_MODEL_G510 2
+#define YD_RK3572_GPU_MODEL_G310 3
+#define YD_RK3572_GPU_MODEL_G610 4
+
+struct yd_rk3572_gpu_ident {
+	uint32_t gpu_id;
+	uint32_t l2_features;
+	uint32_t core_features;
+	uint32_t tiler_features;
+	uint32_t mem_features;
+	uint32_t mmu_features;
+	uint32_t as_present;
+	uint32_t csf_id;
+	uint32_t shader_present[2];
+	uint32_t tiler_present[2];
+	uint32_t l2_present[2];
+	uint32_t coherency_features;
+	uint32_t gpu_status;
+	uint32_t mcu_status;
+	uint32_t model;      /* YD_RK3572_GPU_MODEL_* */
+	uint32_t variant;    /* CORE_FEATURES & 0xff: the back end's model row (src/mali/model.rs) */
+	uint32_t fw_arch[2]; /* arm/mali/arch<major>.<minor>, panthor's firmware directory */
+	uint32_t mmu_served; /* 1: gpu::mali::pgtable serves MMU_FEATURES */
+};
+_Static_assert(sizeof(struct yd_rk3572_gpu_ident) == 88, "ffi::rk3572 YdRk3572GpuIdent");
+_Static_assert(offsetof(struct yd_rk3572_gpu_ident, core_features) == 8, "ffi::rk3572 YdRk3572GpuIdent");
+_Static_assert(offsetof(struct yd_rk3572_gpu_ident, model) == 68, "ffi::rk3572 YdRk3572GpuIdent");
+_Static_assert(offsetof(struct yd_rk3572_gpu_ident, mmu_served) == 84, "ffi::rk3572 YdRk3572GpuIdent");
+
+int yd_rk3572_gpu_clock_rate(const struct yd_rk3572_bases *b, uint64_t (*smc)(uint32_t fid),
+			     uint32_t hz[2], struct yd_rk3572_gpu_power *out);
+int yd_rk3572_gpu_power_on(const struct yd_rk3572_bases *b, uint64_t (*smc)(uint32_t fid),
+			   void (*delay_us)(uint32_t us),
+			   void (*on_step)(uint32_t step, const struct yd_rk3572_gpu_power *so_far),
+			   struct yd_rk3572_gpu_power *out);
+int yd_rk3572_gpu_ident(uintptr_t gpu, struct yd_rk3572_gpu_ident *out);
+int yd_rk3572_fw_up(const struct yd_rk3572_bases *b, uint64_t (*smc)(uint32_t fid),
+		    void (*on_step)(uint32_t step, const struct yd_rk3572_gpu_power *so_far),
+		    uintptr_t gpu, size_t gpu_len, const void *blob, size_t blob_len,
+		    const struct yd_t6_fw_backing *backings, uint32_t n_backings, void *pool,
+		    uint32_t pool_pages, uint64_t tables_pa, uint32_t timer_hz,
+		    int (*clean)(uintptr_t addr, size_t len), void (*delay_us)(uint32_t us),
+		    void (*on_handover)(const struct yd_t6_gpu_up *h), struct yd_t6_gpu_up *z1,
+		    struct yd_rk3572_gpu_power *power, struct yd_t6_fw_up *out);
+
 /* yd_imx95_scmi_survey: the read-only SCMI survey of the probe imx95_scmi
  * (soc::imx95::survey; feature imx95): the base protocol's discovery, every
  * listed protocol's version and attributes, then the GPU's and the

@@ -64,6 +64,89 @@ if(CONFIG_YAKOGL_NANOPC_T6)
   endif()
 endif()
 
+# The Forlinx OK3572-C glue (ok3572_c/ok3572_c.c: WDT0 armed at boot, the
+# PSCI end): every image for the board (ok3572_c/Kconfig). An image with the
+# GPU has the RK3572's blocks, the SMC conduit and the power-on's lines
+# (ok3572_c/ok3572_c_gpu.c over the yakogl-drivers crate's ffi::rk3572), and
+# a GL image the Mali OSAL's board half (ok3572_c/ok3572_c_mali.c) with the
+# CSF firmware embedded.
+#
+# The firmware header, fw/mali_csffw_blob.h, is a product of the image's own
+# build directory: made there by driver/tools/mkmalifw.sh from the file
+# MALI_CSFFW names (-DMALI_CSFFW=<file>, or the environment's), else from the
+# dependency layout's pinned linux-firmware file (`tools/cts/deps-env.sh
+# --layout`, mali-csffw/mali_csffw.bin: the file tools/check.sh's Mali rows
+# take), or, without either, copied from driver/src/fw/mali_csffw_blob.h when
+# a person made that by hand. So an image row for this board is a plain build
+# (driver/samples/check.rows, tools/probes/check.rows): nothing has to write
+# the header into the checkout first. The firmware is never committed.
+if(CONFIG_YAKOGL_OK3572_C)
+  zephyr_library_named(yakogl_board_ok3572_c)
+  zephyr_library_sources(ok3572_c/ok3572_c.c)
+  zephyr_include_directories(ok3572_c)
+  if(CONFIG_YAKOGL_GPU_MALI OR CONFIG_YAKOGL_OK3572_C_GPU_PROBE)
+    zephyr_library_sources(ok3572_c/ok3572_c_gpu.c)
+    add_dependencies(yakogl_board_ok3572_c yakogl_drivers_rust)
+    get_filename_component(_ok3572_drv "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+    set(MALI_CSFFW "$ENV{MALI_CSFFW}" CACHE FILEPATH
+      "The Mali CSF firmware file the OK3572-C's images embed (tools/cts/deps.toml, MALI_CSFFW)")
+    if(NOT MALI_CSFFW)
+      execute_process(COMMAND "${_ok3572_drv}/../tools/cts/deps-env.sh" --layout
+        OUTPUT_VARIABLE _ok3572_layout OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+        RESULT_VARIABLE _ok3572_layout_rc)
+      if(_ok3572_layout_rc EQUAL 0 AND EXISTS "${_ok3572_layout}/mali-csffw/mali_csffw.bin")
+        set(MALI_CSFFW "${_ok3572_layout}/mali-csffw/mali_csffw.bin")
+      endif()
+    endif()
+    set(_ok3572_fw_dir "${CMAKE_BINARY_DIR}/yakogl-mali-fw")
+    set(_ok3572_fw_h "${_ok3572_fw_dir}/fw/mali_csffw_blob.h")
+    if(MALI_CSFFW AND EXISTS "${MALI_CSFFW}")
+      execute_process(
+        COMMAND bash "${_ok3572_drv}/tools/mkmalifw.sh" "${MALI_CSFFW}" "${_ok3572_fw_h}"
+        RESULT_VARIABLE _ok3572_fw_rc OUTPUT_VARIABLE _ok3572_fw_out ERROR_VARIABLE _ok3572_fw_out)
+      if(NOT _ok3572_fw_rc EQUAL 0)
+        message(FATAL_ERROR "ok3572_c: mkmalifw.sh refused ${MALI_CSFFW}:\n${_ok3572_fw_out}")
+      endif()
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${MALI_CSFFW}")
+      message(STATUS "ok3572_c: CSF firmware header made from ${MALI_CSFFW}")
+    elseif(EXISTS "${_ok3572_drv}/src/fw/mali_csffw_blob.h")
+      configure_file("${_ok3572_drv}/src/fw/mali_csffw_blob.h" "${_ok3572_fw_h}" COPYONLY)
+      message(STATUS "ok3572_c: CSF firmware header copied from driver/src/fw/mali_csffw_blob.h")
+    else()
+      message(FATAL_ERROR
+        "ok3572_c: no Mali CSF firmware: name the file in MALI_CSFFW "
+        "(`tools/cts/deps-env.sh --build MALI_CSFFW` fetches the pinned one and "
+        "`tools/cts/deps-env.sh` prints its path), or make driver/src/fw/mali_csffw_blob.h "
+        "with driver/tools/mkmalifw.sh")
+    endif()
+    zephyr_include_directories("${_ok3572_fw_dir}")
+    # The GPU's bring-up runs on the main thread and its Rust frames are
+    # large: the stack must hold the image's deepest direct call path
+    # (common/check_main_stack.py, its own cases first), as on the NanoPC-T6.
+    set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
+      COMMAND ${PYTHON_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/common/check_main_stack.py --selftest
+      COMMAND ${PYTHON_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/common/check_main_stack.py
+              ${CMAKE_NM} ${CMAKE_OBJDUMP}
+              ${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME})
+  endif()
+  if(CONFIG_YAKOGL_GPU_MALI)
+    get_filename_component(_ok3572_repo "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+    zephyr_library_sources(ok3572_c/ok3572_c_mali.c)
+    zephyr_library_include_directories("${_ok3572_repo}/src/osal")
+  endif()
+  # WDT0's arming must be ours in the linked image and call nothing with the
+  # MMU off (ok3572_c/check_early_hooks.cmake).
+  set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DOBJDUMP=${CMAKE_OBJDUMP}
+            -DELF=${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/ok3572_c/check_early_hooks.cmake)
+  if(YAKOGL_WERROR)
+    zephyr_library_compile_options(-Werror)
+  endif()
+endif()
+
 # The STM32MP257F-DK's A35 board layer core (stm32mp2/stm32mp2.c): every image
 # for the board (stm32mp2/Kconfig).
 add_subdirectory_ifdef(CONFIG_YAKOGL_STM32MP2 stm32mp2)

@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+CONFIG_XIP=n
+
+# The console: uart0 (ok3572_c.dts), polled output. Word access to the DW
+# APB UART is the SoC's default (soc/rockchip/rk3572/Kconfig.defconfig).
+CONFIG_SERIAL=y
+CONFIG_CONSOLE=y
+CONFIG_UART_CONSOLE=y
+
+# The kernel's virtual space starts at the image (KERNEL_VM_BASE is
+# zephyr,sram's 0x60000000) and must hold the whole 256 MiB window and, above
+# it, the device mappings: k_mem_map's free virtual range runs from the
+# image's end to KERNEL_VM_BASE + KERNEL_VM_SIZE (kernel/mmu.c
+# virt_region_init), so with Zephyr's 8 MiB default a larger image would get
+# device mappings inside itself. 512 MiB, as on the NanoPC-T6. ok3572_c.c
+# asserts it covers zephyr,sram.
+CONFIG_KERNEL_VM_SIZE=0x20000000
+
+# Non-secure EL1 under Rockchip's TF-A.
+CONFIG_ARMV8_A_NS=y
+CONFIG_CACHE_MANAGEMENT=y
+CONFIG_TICKLESS_KERNEL=y
+
+# U-Boot's `go` is a plain call from U-Boot proper, which on armv8 runs at
+# EL2 with the MMU and the data cache on (driver/rust/src/board/
+# nanopc_t6_go.rs gives the U-Boot sources). Entered at EL2, Zephyr's
+# z_arm64_el2_init (arch/arm64/core/reset.c) then cleans and invalidates
+# the data cache by set/way and turns it and the MMU off, before z_prep_c
+# zeroes .bss. That the RK3572's U-Boot enters at EL2 is not read yet (the
+# pre-study's B1).
+CONFIG_ARM64_DCACHE_ALL_OPS=y
+CONFIG_ARM64_BOOT_DISABLE_DCACHE=y

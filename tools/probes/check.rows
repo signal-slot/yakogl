@@ -2,3 +2,14 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: samples
+
+# The Forlinx OK3572-C's first GPU image (ok3572_c/ok3572_gpu: the Mali-G310
+# powered, its identity, the CSF firmware's boot), built with
+# -DYAKOGL_WERROR=ON. Its link checks the main stack against the bring-up's
+# deepest call path. The image's build makes the CSF firmware header from the
+# pinned file, as the board's gl_test row (driver/samples/check.rows). Built,
+# not run on the board.
+row: zephyr  ok3572_c ok3572_gpu image (the GPU's power-on, identity and firmware boot), built not run
+run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_gpu ok3572_c-ok3572_gpu
+scope: mali drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

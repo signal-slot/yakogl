@@ -171,22 +171,28 @@ elseif(CONFIG_YAKOGL_GPU_VIVANTE AND CONFIG_YAKOGL_STM32MP2)
     "${YAKOGL_DIR}/src/vivante"
     "${PVR_REPO}/src/vivante")
 elseif(CONFIG_YAKOGL_GPU_MALI)
-  # ---- NanoPC-T6, Mali-G610; Verdin iMX95, Mali-G310 -----------------------
+  # ---- NanoPC-T6, Mali-G610; Verdin iMX95 and Forlinx OK3572-C, Mali-G310 --
   # Through YakoGL's GL core, its in-process compiler and its Mali backend on
   # the OSAL src/osal/zephyr_mali.c (our own kernel side, board::nanopc_t6_osal).
   # The board glue (the T6: WDT0, the early banner, the PSCI reset back into
   # Armbian, driver/zephyr/lib/board/nanopc_t6; the Verdin iMX95: WDOG3, the
   # GPU's SCMI power-on and the board layer's end, driver/zephyr/lib/board/
-  # verdin_imx95) is in every image of its board. src/main_mali.c is the one
-  # main of both; the build string's define is the board's (T6_GL_TEST_BUILD,
-  # VI95_GL_TEST_BUILD: tools/board.sh reads it by that name).
+  # verdin_imx95; the OK3572-C: WDT0, the GPU's power-on over the PMU, the CRU
+  # and the SCMI clock, the PSCI reset, driver/zephyr/lib/board/ok3572_c) is
+  # in every image of its board. src/main_mali.c is the one main of the
+  # three; the build string's define is the board's (T6_GL_TEST_BUILD,
+  # VI95_GL_TEST_BUILD, OK3572_GL_TEST_BUILD: tools/board.sh reads it by that
+  # name).
   if(CONFIG_YAKOGL_NANOPC_T6)
     set(_mali_build T6_GL_TEST_BUILD)
   elseif(CONFIG_YAKOGL_BOARD_VERDIN_IMX95)
     set(_mali_build VI95_GL_TEST_BUILD)
+  elseif(CONFIG_YAKOGL_OK3572_C)
+    set(_mali_build OK3572_GL_TEST_BUILD)
   else()
-    message(FATAL_ERROR "gl_test: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6) "
-                        "or the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)")
+    message(FATAL_ERROR "gl_test: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6), "
+                        "the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95) "
+                        "or the ok3572_c board (CONFIG_YAKOGL_OK3572_C)")
   endif()
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
                   OUTPUT_VARIABLE ${_mali_build} OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -200,7 +206,8 @@ elseif(CONFIG_YAKOGL_GPU_MALI)
   # The CSF firmware, driver/src/fw/mali_csffw_blob.h (driver/tools/mkmalifw.sh;
   # gitignored, never committed), is embedded by the board glue
   # (nanopc_t6_mali.c, verdin_imx95_mali.c): the build stops at its include
-  # without it.
+  # without it. The OK3572-C's glue (ok3572_c_mali.c) takes the header its
+  # own build makes from the file MALI_CSFFW names.
   target_sources(app PRIVATE src/main_mali.c)
 
   # The GL ES 1.00 shader set, always: the in-process compiler is the Mali's

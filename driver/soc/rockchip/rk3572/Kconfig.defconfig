@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+if SOC_RK3572
+
+# The highest SPI any RK3572 device tree names is 340 (Rockchip kernel
+# develop-6.12, arch/arm64/boot/dts/rockchip/rk3572-linux.dtsi:19, the FIQ
+# debugger; rk3572.dtsi's own highest is SPI 337): INTID 372, so 384 INTIDs,
+# the next multiple of 32 (a GIC-400 counts its lines in 32s).
+config NUM_IRQS
+	default 384
+
+# The arch timer counts at 24 MHz (the board's dmesg, "arch_timer: cp15
+# timer(s) running at 24.00MHz"; docs/notes/pre-study-ok3572-c.md, section
+# 1.1).
+config SYS_CLOCK_HW_CYCLES_PER_SEC
+	default 24000000
+
+config FLASH_SIZE
+	default 0
+
+config FLASH_BASE_ADDRESS
+	default 0
+
+# The DW APB UART's registers are 32 bits wide (rk3572.dtsi:5176,
+# reg-io-width = <4>).
+configdefault UART_NS16550_ACCESS_WORD_ONLY
+	default y
+
+configdefault CACHE_MANAGEMENT
+	default y
+
+endif

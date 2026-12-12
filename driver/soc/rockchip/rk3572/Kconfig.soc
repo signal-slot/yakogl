@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Rockchip RK3572: six Cortex-A53 (CPUs 0-5) and two Cortex-A73 (CPUs 6-7),
+# a GIC-400 (GICv2). Zephyr runs on CPU 0, a Cortex-A53
+# (docs/notes/pre-study-ok3572-c.md, section 1.1).
+
+config SOC_SERIES_RK3572
+	bool
+	select SOC_FAMILY_ROCKCHIP
+
+config SOC_RK3572
+	bool
+	select SOC_SERIES_RK3572
+
+config SOC_SERIES
+	default "rk3572" if SOC_SERIES_RK3572
+
+config SOC
+	default "rk3572" if SOC_RK3572

@@ -28,7 +28,7 @@
 #             has (an empty directory or a venv without west is "missing").
 #             "." is the layout directory itself.
 #   board     the entry belongs to a board's set only: a board name
-#             (am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95), or "*"
+#             (am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95 | ok3572_c), or "*"
 #             for every named board.
 #             Without it the entry is in every set.
 #   create    deps-env.sh (printing) makes the directory when it is absent.
@@ -508,7 +508,8 @@ case "$BOARD_NAME" in
   rpi_5) zboard=rpi_5 ;;
   nanopc_t6) zboard=nanopc_t6 ;;
   verdin_imx95) zboard=verdin_imx95/mimx9596/a55 ;;
-  *) echo "DEQP_WORK: name a board (--board am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95)" >&2; exit 2 ;;
+  ok3572_c) zboard=ok3572_c ;;
+  *) echo "DEQP_WORK: name a board (--board am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95 | ok3572_c)" >&2; exit 2 ;;
 esac
 repo=$PWD
 if [ ! -d "$DEPS/VK-GL-CTS/.git" ]; then

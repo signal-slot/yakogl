@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# The Forlinx OK3572-C board glue (ok3572_c.c): every image built for the
+# board has it, so no image can run without its bounded watchdog.
+
+config YAKOGL_OK3572_C
+	def_bool BOARD_OK3572_C
+	help
+	  WDT0 (the DesignWare APB watchdog at 0x2c0c0000) armed at the end
+	  of Zephyr's EL1 init, before every init hook, with a raw line on
+	  uart0 before and after; fed from a timer for a bounded time; and
+	  ok3572_c_reset() (ok3572_c.h), the end of a run: PSCI SYSTEM_RESET,
+	  with WDT0 behind it. With YAKOGL_GPU_MALI, ok3572_c_mali.c is the
+	  Mali OSAL's board half: the CSF firmware and the Mali-G310's
+	  bring-up (yd_rk3572_osal_up of the yakogl-drivers crate, features
+	  rk3572 rk3588 mali) over the RK3572's blocks mapped by
+	  ok3572_c_gpu.c.
+
+if YAKOGL_OK3572_C
+
+config YAKOGL_OK3572_C_WDT_TOP
+	int "WDT0 period: TOP (period = 2^(16 + TOP) / 24 MHz)"
+	default 13
+	range 11 15
+	help
+	  11: 5.6 s, 12: 11.2 s, 13: 22.4 s, 14: 44.7 s, 15: 89.5 s. The
+	  board resets at most one period after the feeding stops. Below 11
+	  a missed tick of the 1 s feeder would already reset the board.
+
+config YAKOGL_OK3572_C_LIFETIME_S
+	int "Seconds of uptime the watchdog is fed at most"
+	default 60
+	range 10 3600
+	help
+	  After this nothing feeds WDT0 and the board resets within one
+	  period, also when the image hangs or faults. The run must end
+	  before it (ok3572_c_reset()).
+
+config YAKOGL_OK3572_C_GPU_PROBE
+	bool "The GPU's probe entries without the Mali OSAL"
+	select YAKOGL_DRV_DISPLAY_RUST
+	select CACHE_MANAGEMENT
+	help
+	  The drivers crate with the features rk3572, rk3588 and mali, and
+	  ok3572_c_gpu.c (the blocks mapped, the SMC conduit, the power-on's
+	  console lines), for an image that calls yd_rk3572_gpu_power_on,
+	  yd_rk3572_gpu_ident or yd_rk3572_fw_up (ffi::rk3572) but is not a
+	  GL image: the probe ok3572_gpu (tools/probes/ok3572_c).
+
+endif # YAKOGL_OK3572_C
