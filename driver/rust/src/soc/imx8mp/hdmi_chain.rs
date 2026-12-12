@@ -374,6 +374,29 @@ mod tests {
     }
 
     #[test]
+    fn cold_bring_up_at_the_x2_devicetree_1080p_mode() {
+        // armadillo_x2_mimx8ml8_a53.dts since 2026-12-12: CEA 1920x1080 at
+        // 60 Hz for the NanoKVM on CON8.
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        let cfg = Config { mode: crate::video::FHD1080_60, ..CFG };
+        let r = bring_up(&m, &b, &e, &cfg, &LAYER).unwrap();
+        assert_eq!((r.pll.p, r.pll.m, r.pll.s), (1, 62, 2));
+        assert_eq!(r.pll.tmds_hz, 148_800_000);
+        assert_eq!(r.pitch, 7680);
+        assert_eq!(r.refresh_mhz, 60_121, "148.8 MHz / (2200 x 1125)");
+        let s = scanout(&m, &b).unwrap();
+        assert_eq!((s.width, s.height, s.phys), (1920, 1080, 0x9000_0000));
+        let h = health(&m, &b);
+        assert_eq!(
+            h & (LCDIF_RUNNING | PHY_PLL_LOCK | PHY_READY | PVI_ON),
+            LCDIF_RUNNING | PHY_PLL_LOCK | PHY_READY | PVI_ON
+        );
+        assert_eq!(h & PVI_FIFO_ERROR, 0);
+    }
+
+    #[test]
     fn stop_after_each_stage_leaves_later_blocks_untouched() {
         for (stage, untouched) in [
             (stage::START, GPC),

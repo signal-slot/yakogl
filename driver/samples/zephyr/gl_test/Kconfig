@@ -311,6 +311,24 @@ config GC_GL_TEST_DEADLINE_SECONDS
 	  UNFINISHED record and resets the SoC, so a hung suite is a reading
 	  rather than two silent minutes.
 
+config GC_GL_TEST_SHOW_SECONDS
+	int "i.MX8MP: show the GPU's triangle on the display after the suite, for this many seconds"
+	default 0
+	range 0 120
+	depends on YAKOGL_DRV_DISPLAY_IMX8MP
+	help
+	  0: nothing is shown (the suite only reads pixels back), as before.
+	  N: after the suite, before the record ends the run, the GPU clears a
+	  buffer of the display's size (gc_render_alloc) to dark blue and draws
+	  gc_triangle's red, green and blue triangle into it (gc_draw), and
+	  imx8mp_display_on() scans it out: on the Armadillo-X2 started by
+	  U-Boot that is the cold HDMI bring-up (driver/docs/x2-hdmi-cold.md),
+	  under kexec the adopted LCDIF3. The picture is held N seconds for a
+	  capture of the display, then the run ends as usual. The console says
+	  "gc_gl_test: show: ..." with the display's answer and health bits.
+	  The hold comes after the suite is done, so the suite's deadline does
+	  not count it; the runner's bound (RUN_BOUND, tools/board.sh) does.
+
 config GC_GL_TEST_REPORT_CHECK
 	bool "A single case reports the check inside it that failed first"
 	help
