@@ -6,4 +6,9 @@
 paths: stm32mp257f_dk/mp2_wdt/src/mp2_wdtr.h
 scope: samples tools
 
+# dk_verdict's logs, which tools/board_stm32mp2_selftest.sh feeds the runner's
+# judge (a log dk_verdict fails must never pass there)
+paths: stm32mp257f_dk/verdict/testdata/*
+scope: samples tools
+
 scope: samples

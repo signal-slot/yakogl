@@ -9,4 +9,10 @@
 paths: testdata/*
 scope: mali v3d
 
+# The board profile tools/cts/mali-glmark2-preflight-selftest.sh links into
+# its fake tree and the preflight under test sources: a change of it reaches
+# that self-test's row
+paths: panthor/board-profile.sh
+scope: mali tools
+
 scope: mali
