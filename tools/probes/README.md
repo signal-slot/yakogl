@@ -70,6 +70,14 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
   (`docs/notes/pre-study-ok3572-c.md`, items H3 and B2): the build line and
   the WDT0 arming on uart0, ten seconds on the system timer, then PSCI
   reset. Built, not run on the board.
+- `ok3572_c/ok3572_gpu`: the board's first GPU image (items B3 and B4): the
+  Mali-G310 powered (PMU domain 1, the CRU gates, the SCMI clock over SMC),
+  its identity registers and what `gpu::mali` makes of them (model,
+  variant), then the pinned CSF firmware's boot printed as `t6_fw`'s Z3
+  record; a line before and after every step, WDT0 armed first, the PSCI
+  reset at the end (`tools/probes/ok3572_c/ok3572_gpu/README.md`: the lines
+  of a good run and what a different line means). Built, not run on the
+  board.
 - `verdin_imx95/*`: the Verdin iMX95's first-session probes (`imx95_wdog`,
   `imx95_scmi`, `imx95_ident`, `imx95_fw`, `imx95_dsi_ids`) and the Linux
   day-one reading (`linux_day_one/`), `tools/probes/verdin_imx95/README.md`.
