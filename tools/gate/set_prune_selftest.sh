@@ -149,7 +149,7 @@ for bad in "/ --free-below 1" "$top --free-below 1" "$T --free-below x" "$T" "$t
 done
 
 # check.sh's prune_sets and lane_writer_sets, as check.sh defines them
-fn() { sed -n "/^$1() {/,/^}/p" tools/check.sh; }
+fn() { sed -n "/^$1() {/,/^}/p" tools/check.sh tools/gate/*.sh; }
 defs=$(fn prune_sets; fn lane_writer_sets)
 has "check.sh defines prune_sets and lane_writer_sets" '^lane_writer_sets\(\) \{' "$defs"
 eval "$defs"

@@ -138,6 +138,54 @@ SELF=$(realpath -- "$0")
 cd -P "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
 # One locale on every host: a locale the host does not have makes tools fail.
 export LC_ALL=C
+# The parts of this script: the files under tools/gate/ that hold the gate's
+# machinery by concern, loaded where the lines `gate_file=<part>; eval
+# "$GATE_PART"` stand, in that order, as if their text stood there (the
+# statements run in this shell, at its top level). GATE_PARTS is their
+# list, read from those lines. A part is this script to every rule about
+# it: a change of one reaches the rows whose definition it changes, or
+# every row when it changes the machinery (rows_changed_by_script,
+# row_defs_end), and its claim in tools/gate/check.rows reaches every row.
+# The merge base's script, listing its row definitions
+# (YAKOGL_CHECK_ROWS_AT, script_rows_changed), loads the merge base's
+# parts (gate_text), so both scripts are compared whole: gate_script_text
+# is the script with each part's text in the place of its line, and a text
+# that moves between the script and a part changes no definition. A part
+# is loaded by `eval` at the top level, not from a function: a `declare`
+# in a function would make its variable local to it.
+GATE_PART_LINE='^gate_file=(tools/gate/[a-z_]+\.sh); eval "\$GATE_PART"$'
+mapfile -t GATE_PARTS < <(sed -nE "s,$GATE_PART_LINE,\\1,p" "$SELF")
+[ "${#GATE_PARTS[@]}" -eq "$(grep -c 'eval "\$GATE_PART"$' "$SELF")" ] ||
+  { echo "check.sh: a line that loads a part is not in the form of GATE_PART_LINE"; exit 2; }
+# gate_text <file>: the text of a file this script loads, of the commit
+# whose rows are listed or of the work tree.
+gate_text() {
+  if [ -n "${YAKOGL_CHECK_ROWS_AT-}" ]; then
+    git show "$YAKOGL_CHECK_ROWS_AT:$1"
+  else
+    cat "$1"
+  fi
+}
+# gate_script_text [<lines>]: this script (its first <lines> lines when
+# given) with the text of each part in the place of the line that loads it.
+gate_script_text() {
+  local line
+  if [ -n "${1-}" ]; then head -n "$1" "$SELF"; else cat "$SELF"; fi | while IFS= read -r line; do
+    if [[ $line =~ $GATE_PART_LINE ]]; then
+      gate_text "${BASH_REMATCH[1]}" || exit 1
+    else
+      printf '%s\n' "$line"
+    fi
+  done
+}
+# shellcheck disable=SC2016  # evaluated where a part is loaded
+GATE_PART='if [ -n "${YAKOGL_CHECK_ROWS_AT-}" ]; then
+  gate_part_text=$(gate_text "$gate_file") || exit 2
+  eval "$gate_part_text"
+  unset gate_part_text
+else
+  . "$gate_file" || exit 2
+fi'
 
 # YAKOGL_CHECK_READS_RECORD=<dir>: a recording run (the nightly on main,
 # issue #25328). Every process of the run, this script's own shells
@@ -196,76 +244,7 @@ unset deps_lines deps_line deps_name
 # name it in `needs:` and build from inside it.
 if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
 
-# The parts of the tree a changed path can break. `all` is every row; the
-# others name the rows below that carry them in a `scope` line. The claims
-# are conservative on purpose: a shared layer, a generated file's generator,
-# or a path no check.rows claims selects everything, and a wrong `skip` here is
-# what the full run in CI exists to catch. A path the tree key scan reads
-# reaches its row as well (scope treekey, tree_key_scope below).
-# scopes_of <path> leaves the answer in SCOPES_OF, with no command
-# substitution: the selftest rows ask it once for each self-test, and each
-# process started there is paid at every start of this script.
-scopes_of() {
-  path_scopes "$1"
-  SCOPES_OF=$PATH_SCOPES
-  [ "$SCOPES_OF" != all ] && tree_key_scope "$1" && SCOPES_OF="$SCOPES_OF treekey"
-  return 0
-}
-scope_of_path() {
-  scopes_of "$1"
-  echo "$SCOPES_OF"
-}
-# The Rust sources the tree key scan reads (tools/check_tree_key_scan.py, the
-# row "tree key: every path a test names is under TEST_TREE_PATHS"). The row
-# passes this list to the scan, and tree_key_scope reads it, so the files
-# scanned and the paths that reach the row are one list. A `*` is a shell
-# pattern here and one path component for the scan.
-TREE_KEY_SCAN_DIRS=(src tests tools/yakogl-tools/src tools/precompile/src driver/rust/src
-  'driver/samples/zephyr/*/check/src')
-# 0 when a change of <path> can make the scan fail: a .rs file it reads, or
-# the scan itself. TEST_TREE_PATHS is in this script, which reaches every row.
-tree_key_scope() {
-  local d
-  [ "$1" = tools/check_tree_key_scan.py ] && return 0
-  for d in "${TREE_KEY_SCAN_DIRS[@]}"; do
-    # shellcheck disable=SC2254  # $d is a pattern on purpose
-    case "$1" in $d/*.rs) return 0 ;; esac
-  done
-  return 1
-}
-# OWNED[<path>]: the scopes the check.rows files give the path
-# (tools/check_rows.py --scopes; the directory that claims it, or `all`).
-# Loaded for many paths in one run (owned_scopes_load) before path_scopes
-# reads it, as it may run in a subshell ($(scope_of_path)); a path not loaded, or a
-# collector that refuses the tree, is `all`.
-declare -A OWNED=()
-owned_scopes_load() {
-  local line
-  [ $# -gt 0 ] || return 0
-  while IFS= read -r line; do
-    OWNED[${line%% *}]=${line#* }
-  done < <(python3 -I tools/check_rows.py --scopes "$@" 2>/dev/null)
-}
-# The scopes of <path>, before the tree key scan's, in PATH_SCOPES.
-path_scopes() {
-  case "$1" in
-  # A document reaches the tools rows as well as the docs rows. The tools rows
-  # are the documents' checks: the scripts under tools/ read README.md,
-  # ROADMAP.md, the notes and the tables under docs/, website/ and the .md
-  # fixtures, and which row reads which document is not written down
-  # anywhere. A list kept by hand here was three documents long and missed
-  # the rest: #24827 changed tools/cts/RESULTS.md (removed since, #25294)
-  # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
-  # for 30 hours (issue #25243). So a change of any document runs every
-  # tools row.
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) PATH_SCOPES="docs tools" ;;
-  # A claim decides what every path under it reaches, as an edit of this
-  # script does.
-  check.rows | */check.rows) PATH_SCOPES=all ;;
-  # Any other path: the check.rows file of the directory that claims it.
-  *) PATH_SCOPES=${OWNED[$1]:-all} ;;
-  esac
-}
+gate_file=tools/gate/scope.sh; eval "$GATE_PART"
 # --jobs N, before the other arguments: up to N rows at once (the pool,
 # below; YAKOGL_CHECK_JOBS=N does the same). --no-clippy, likewise before the
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
@@ -385,14 +364,7 @@ PRUNE_FREE_BELOW=${YAKOGL_CHECK_PRUNE_FREE_BELOW:-16}
 # script_rows_changed), sources the merge base's: so a change of one of them
 # changes the definitions or the machinery it changes when the same code is
 # in this script, and not only the scopes, which a reads record overrides.
-for gate_file in tools/gate/lib.sh tools/gate/cargo.sh; do
-  if [ -n "${YAKOGL_CHECK_ROWS_AT-}" ]; then
-    gate_text=$(git show "$YAKOGL_CHECK_ROWS_AT:$gate_file") || exit 2
-    eval "$gate_text"
-  else
-    . "$gate_file" || exit 2
-  fi
-done
+for gate_file in tools/gate/lib.sh tools/gate/cargo.sh; do eval "$GATE_PART"; done
 # row_prune <n>: remove what row <n> listed (run_row, after it passed).
 row_prune() {
   local n=$1 p
@@ -638,9 +610,13 @@ rows_changed_by_script() {
 # with the work tree's (new rows included) in <out file>; 1 and the reason
 # (`every row: ...`) when it cannot tell or the machinery differs.
 script_rows_changed() {
-  local d base_sh=$1 out=$2 rows_at=${3-} base_defs head_defs quick=() why
+  local d base_sh=$1 out=$2 rows_at=${3-} base_defs head_defs quick=() why part
   d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
-  if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$base_sh"; then
+  # the merge base's script is its file and the parts the file loads
+  if ! { cat "$base_sh"
+    sed -nE "s,$GATE_PART_LINE,\\1,p" "$base_sh" | while IFS= read -r part; do
+      YAKOGL_CHECK_ROWS_AT=$rows_at gate_text "$part"
+    done; } 2>/dev/null | grep -q 'YAKOGL_CHECK_ROW_DEFS'; then
     rm -rf "$d"
     echo "      every row: tools/check.sh (the merge base's script cannot list its row definitions)"
     return 1
@@ -813,7 +789,7 @@ if [ -n "$CHANGED_BASE" ]; then
     changed_paths=$( { git diff --no-renames --name-only "$CHANGED_BASE" HEAD
       git status --porcelain --no-renames | cut -c4-; } | sort -u | grep . )
   fi
-  # A change of this script or of a check.rows file runs the rows whose
+  # A change of this script, of one of its parts or of a check.rows file runs the rows whose
   # definition it changed, not every row (rows_changed_by_script below); when
   # it cannot tell, or the change is outside the row definitions (a claim
   # of a check.rows file among them), every row.
@@ -821,6 +797,8 @@ if [ -n "$CHANGED_BASE" ]; then
   owned_scopes_load $changed_paths
   scope_paths=$changed_paths
   defs_re='tools/check\.sh|(.*/)?check\.rows'
+  # a part of this script is this script (GATE_PARTS)
+  for gate_file in ${GATE_PARTS[@]+"${GATE_PARTS[@]}"}; do defs_re="$defs_re|${gate_file//./\\.}"; done
   if grep -qxE "$defs_re" <<<"$changed_paths" && rows_changed_by_script; then
     scope_paths=$(printf '%s\n' "$changed_paths" | grep -vxE "$defs_re")
     grep -qxE '(.*/)?check\.rows' <<<"$changed_paths" && claim_changes
@@ -1985,12 +1963,12 @@ fi
 # every word of every body for every row.
 declare -A FN_CALLS=() FN_VARS=() SCRIPT_FNS=()
 # script_fns: SCRIPT_FNS, the names of the functions defined now (those
-# from the environment included) and of those this script defines (some
+# from the environment included) and of those this script and its parts define (some
 # only further down); made once
 script_fns() {
   [ "${#SCRIPT_FNS[@]}" -eq 0 ] || return 0
   local w
-  for w in $(compgen -A function; grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)' "${BASH_SOURCE[0]}" | tr -d ' \t()'); do
+  for w in $(compgen -A function; gate_script_text | grep -oE '^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\(\)' | tr -d ' \t()'); do
     SCRIPT_FNS[$w]=1
   done
 }
@@ -2055,7 +2033,7 @@ closure_vars() {
 # which order_runs reads), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SELF SLOTS budget avail YAKOGL_CHECK_MEM_BUDGET_MB per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n only_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW ROW_WEIGHT POOL_W LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_SKIPPED_ONLY LANE_PULL FOR_READERS ONLY_PULLER_LEFT ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2093,10 +2071,11 @@ row_def() {
 # no row's closure holds. The commit the rows are listed at (YAKOGL_CHECK_ROWS_AT) is not
 # part of a row's environment: the two scripts compared differ in it.
 row_defs_end() {
-  local f src=${BASH_SOURCE[0]} line st
+  local f src=$SELF line st
   line=$(grep -n '^# ==== the rows ====$' "$src" | cut -d: -f1)
   [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || { echo "row_defs_end: no single rows line in $src" >&2; exit 1; }
-  st=$(head -n "$line" "$src" | setup_statements) || exit 1
+  # the set-up: this script above the rows line, its parts in their places
+  st=$(set -o pipefail; gate_script_text "$line" | setup_statements) || exit 1
   printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$st" | sha256sum | cut -c1-64)"
   printf 'machinery\tshell\t%s\n' "$(tail -n +"$line" "$src" | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
   for f in $(compgen -A function | sort); do

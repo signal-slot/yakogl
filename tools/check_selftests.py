@@ -34,6 +34,8 @@ from collections import Counter
 from pathlib import Path
 
 GATE = "tools/check.sh"
+# a line of the gate that loads one of its parts (GATE_PARTS there)
+GATE_PART = re.compile(r'^gate_file=(tools/gate/[a-z_]+\.sh); eval "\$GATE_PART"$', re.M)
 RUNNERS = (
     GATE,
     "tools/cts/cts-selftest.sh",
@@ -99,6 +101,8 @@ def code(path):
     """What the runner at `path` can run: its lines that are not comments."""
     text = Path(path).read_text(errors="replace")
     if path == GATE:
+        # the gate is its script and the parts the script loads
+        text += "".join(Path(part).read_text(errors="replace") for part in GATE_PART.findall(text))
         text, maps = SCOPE_MAP.subn("", text)
         if maps != 1:
             sys.exit(f"check_selftests.py: {GATE} has {maps} path_scopes() functions, not 1")
