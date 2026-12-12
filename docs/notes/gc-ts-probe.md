@@ -16,6 +16,12 @@ w128tex and mrt4), behind the sample option `CONFIG_GL_TEST_GC_TS_PROBE`
 (default n). The page tags are this note's. Case 247 runs modes 1 and 3 only.
 The design below still says 243 and 244.
 
+**Answered since** (item x2-ts-probe-c, measured on the Armadillo-X2, which
+stands in for the Verdin iMX8MP): case 246 arm 0 gives `YES`, so the TS works
+in this back end's GPU address set-up, and W7 and W8 are open. The set-up is
+MMUv2 on with the carve-out identity-mapped, not "the MMU off" as the
+paragraph below says. See "Result (item x2-ts-probe-c)" at the end.
+
 Why it is needed. W1 to W5 of `gc-tiled-wire.md` program no tile status (TS),
 so session A cannot say whether the TS works on this board. W7 to W9 (TS
 buffers, the colour and depth fast clears, the TS-sourced resolve) are gated on
@@ -798,3 +804,75 @@ it. `gc-tiled-wire.md` W7, W8, W9 and W12 are marked "stop" on this record
 (not "stays off": the probe gave no outcome, so the table above is not
 entered). The same image and the same commands run unchanged once the board
 has no container at a session.
+
+Superseded for arm 0 by "Result (item x2-ts-probe-c)" below: W7 and W8 are
+open now.
+
+## Result (item x2-ts-probe-c): TS works in the back end's set-up; W7 and W8 open
+
+Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
+Verdin iMX8MP, by one `tools/board.sh x2 run` (kexec-dev) of the probe image
+built from an `origin/main` commit as "Session commands" says, with selector
+`0x10d0` (case 246 alone, arm 0) and `X2_STOP_APPS=1` (no container was
+running). The console (`target:x2-console`) was only read. The commit, the
+record words, the console's page lines and the runner's verdict line are in
+the commit message that added this section. The raw record is under
+`records/x2/` (gitignored).
+
+**The premise was wrong: the GPU runs with its MMU on.** The note and
+`gc-tiled-wire.md` asked about "TS with the MMU off", from `hw.rs`'s reset
+sequence, which ends with the MMU off. The render service then switches the
+MMU on before it starts the ring (`driver/src/vivante/gc_render.c`,
+`gc_mmu_init` and `gc_mmu_enable`; `driver/rust/src/gpu/vivante/mmu.rs`). It
+runs MMUv2 with the carve-out identity-mapped, so a GPU address is the
+physical address, and the console prints `mmu: on` before the case. The
+probe therefore answers for the set-up every image runs. Mesa still never
+runs it: its kernel driver gives the GPU its own address space, not an
+identity map. The question "TS with the MMU truly off" does not matter for
+any W item, because no image turns the MMU off.
+
+**What arm 0 shows (outcome `YES`):**
+- The K0 control matched: the RS reads a TILED A8R8G8B8 source with no TS
+  and writes it linear, bit for bit. This also settles the open point of
+  `gc-tiled-wire.md` "What is not proven": the RS reads a TILED (not
+  super-tiled) source on this board.
+- The K1 fill landed whole at the TS buffer: every TS dword read back as the
+  fill value, with no first difference.
+- The K2 resolve with the TS bound (`TS_MEM_CONFIG` `COLOR_FAST_CLEAR`, 128B
+  mode, no compression) returned the clear value in every dword of the
+  destination, with no stray dword. The surface itself was unchanged.
+- K3's pattern map is the one predicted ("What K3 expects"): low nibble
+  first, one 4-bit entry per 128-byte granule of two 4x4 tiles, so half the
+  destination is the clear value and half the surface. That confirms
+  `ts.rs`'s TS layout for a TILED surface in 128B mode.
+- No guard dword changed, no fence timed out, and the C twin's
+  classification agreed with the hook's. The image ended its run and reset
+  the SoC itself. U-Boot reported the watchdog reset, and Linux booted to its
+  login prompt.
+
+**The gate answers** (the table in "What each outcome means for W7 to W9 and
+W12", row `YES`):
+
+| item | answer | what remains |
+|---|---|---|
+| W7 (TS buffers for shadow colour) | **go**, 128B mode, TILED surface, no compression | nothing from the probe |
+| W8 (colour fast clear, TS-sourced resolve) | **go** for the TS fill and the TS-sourced resolve as `rs_clear::ts_resolve` writes them (the source's TS mode in `RS_SOURCE_STRIDE` bit 29) | no `AUTO_DISABLE` bits or count until arm 1 runs; the PE updating the TS on a draw is W8's own board check |
+| W9 (depth TS, depth fast clear) | **open**, after W8 | the probe has no depth arm: W9's own depth-TS board check stays |
+| W12b (TS-aware CPU depth read) | **possible** | waits for W9's depth TS |
+| W12a (tiled depth textures) | **unanswered** | case 247 (part (ii)) did not run |
+
+**What did not run, and why.** Arms 1 to 3 and case 247 did not run. A lent
+task machine gets one jump per lease: the board's `/root` is an overlay on a
+tmpfs, so the lease's ssh key is gone after the reset that ends a kexec-dev
+run. `tools/board.sh` then sees "Permission denied" until its limit and ends
+`not_back`, although the board is back (its console shows the login prompt).
+Persisting the key (`X2_KEEP_KEY=1`) would break the session's "persist
+nothing" rule, so it was not used. Arm 0 came first, as "Session commands"
+orders, because it alone is the gate of W7 to W9. Each remaining selector
+(`0x10d1`..`0x10d3` and their pages, then `0x10c3`, `0x10c7`, `0x10cb`,
+`0x10c1`, `0x10c5`, `0x10c9`) needs its own lease with the same image and
+commands. The arms do not depend on each other's boots.
+
+**This answers neither** the sampler-side TS (W10 and later) nor the TS
+compression: those are separate checks, as "The risk" says.
+

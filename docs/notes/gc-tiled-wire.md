@@ -70,7 +70,8 @@ host count, not a board measurement):
   no RS job, kick or wait. Refract's distance pass has a colour target, so
   nothing changes there; its gain has to come from depth-sample-gc
   (`gc-depth-sample.md`). The texture unit reading a PE-written super-tiled
-  D24S8 surface with the MMU off is W12's open board question.
+  D24S8 surface is W12's open board question (the TS half is answered,
+  "W12" below; the texture unit's read is not).
 
 Where the code differs from the design below:
 
@@ -172,7 +173,10 @@ are not decided here.
     model (`gc-slow-host-counts.md`), at a rate nobody has measured.
 - **Tile status (TS) and fast clear come after that (W7 to W9), behind the
   board probe.** The probe is item gt-tiled-probe (`gc-tiled-targets.md`
-  step 0 (iii)): it shows whether TS works with the MMU off.
+  step 0 (iii)): it shows whether TS works in the back end's GPU address
+  set-up. **Answered on the Armadillo-X2: yes** (`gc-ts-probe.md`, "Result
+  (item x2-ts-probe-c)"). The set-up is MMUv2 on with the carve-out
+  identity-mapped, not "MMU off" as this note first said.
   - W8 fast-clears the colour of shadow targets.
   - W9 fast-clears the depth of PE-private depth surfaces. No CPU code reads
     those, so W9 needs no TS-aware CPU reader.
@@ -671,15 +675,24 @@ agree with `layout.rs`. It does not show what the hardware does.
 ### W7. TS buffers for shadow colour surfaces, programmed but never valid (about 1.5 h; after the probe)
 
 - **Gate**: gt-tiled-probe (iii) shows a TS clear and resolve landing at the
-  back end's addresses with the MMU off. Mesa never runs that configuration
-  (`gc-tiled-targets.md`, "Risks").
-- **Gate answer (2026-11-25): stop, unanswered.** The probe session at
-  `bd687f62` (item x2-ts-probe-session; `gc-ts-probe.md`, "Result") made no
-  jump: `tools/board.sh x2 run` refused arm 0 (`SEL=0x10d0`) at its readiness
-  check, `rc=3`, "something is running (containers 1)", no `verdict=` line, no
-  record words. Arm 0 gave no outcome, so neither "go" (`YES`) nor "stays
-  off" (`IGNORED`, `NO_WRITE`, `FILL_MISS`, `HANG`) applies. W7 is not wired
-  until a session gives arm 0's page.
+  back end's addresses. The gate was first written as "with the MMU off";
+  the GPU in fact runs MMUv2 with the carve-out identity-mapped (GPU address
+  = physical address; `gc_render.c` enables it before the ring starts). Mesa
+  never runs this back end's set-up (`gc-tiled-targets.md`, "Risks").
+- **Gate answer (item x2-ts-probe-c, measured on the Armadillo-X2): go, 128B
+  TS mode, TILED surface.** Probe arm 0 gave `YES`: the RS fill of the TS
+  landed whole at the TS buffer, the resolve with the TS bound returned the
+  clear value for every tile marked cleared, the surface was left as it was,
+  no guard dword changed, and no fence timed out. The K0 control
+  (the RS reading a TILED source with no TS) matched as well. The K3 pattern
+  gave the predicted map: one 4-bit TS entry per 128-byte granule (two 4x4
+  tiles), low nibble first. That confirms `ts.rs`'s TS layout for a TILED
+  surface. The run's words are in the commit message that added this answer
+  (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)").
+  Still open, because only arm 0 ran (one jump a lease): arm 1
+  (`AUTO_DISABLE`), arm 2 (256B mode and the compression bits) and arm 3
+  (SUPER_TILED). W7 is written for the 128B mode without compression, so none
+  of them blocks it.
 - **What**: every W4 shadow gets a TS buffer of `ts::ts_bytes(w * h * 4)`,
   aligned to `0x100` inside the shadow's allocation, after the pixels. The
   shadow's draws then program:
@@ -710,10 +723,15 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W8. Fast colour clear of shadow targets, and the TS-sourced resolve (about 2 h)
 
-- **Gate answer (2026-11-25): stop, unanswered**, as W7 (`gc-ts-probe.md`,
-  "Result": arm 0 refused at readiness, `rc=3`, no record). W8 needs arm 0
-  `YES` (the TS fill lands and the TS-sourced resolve honours the clear code)
-  and, for its `AUTO_DISABLE` words, arm 1; neither ran.
+- **Gate answer (item x2-ts-probe-c, the Armadillo-X2): go for the fill and
+  the TS-sourced resolve, without `AUTO_DISABLE`.** Arm 0 `YES` is the half
+  W8 needed from the probe: the TS fill lands and the TS-sourced resolve
+  honours the clear code (with the source's TS mode in `RS_SOURCE_STRIDE`
+  bit 29, as `ts_resolve` writes it). Arm 1 did not run, so W8 programs no
+  `AUTO_DISABLE` bits or count until a session runs it (`gc-ts-probe.md`,
+  "What each outcome means"). The probe does not cover the PE updating the
+  TS on a draw into a cleared tile. That stays W8's own board check, after
+  W7.
 - **What it saves: bytes, not RS jobs.** At the tip a clear is already an RS
   fill (`rs_clear.rs`, plan #328), not a quad. `tests/gc_scene_kicks_tiled.rs`
   pins "RS other" (fills and linear copies) at **9, 3 and 4** a frame for
@@ -809,10 +827,11 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W9. Depth TS and fast depth clear for PE-private surfaces (about 2 h)
 
-- **Gate answer (2026-11-25): stop, unanswered.** W9 comes after W8, whose
-  gate (probe arm 0) has no outcome (`gc-ts-probe.md`, "Result": refused at
-  readiness, `rc=3`). Even an arm 0 `YES` would not cover depth: the probe has
-  no depth-TS arm, so W9's own board check stays. As with W8, it saves bytes,
+- **Gate answer (item x2-ts-probe-c, the Armadillo-X2): open, after W8.**
+  W8's probe gate is now `YES`. That does not cover depth: the probe has no
+  depth-TS arm, so W9's own board check stays. `TS_DEPTH_*` use the same RS
+  and the same register pattern as the colour TS that worked, so a depth TS
+  is likely to work, but that is not proven. As with W8, it saves bytes,
   not RS jobs: terrain's pass's depth fill, 1.92 MB, becomes a 7 680-byte TS
   fill in the same job (0.24 to 0.96 ms). Shadow and refract get 0 without W12.
 - **Host-priced (commit 4a03e8bc, same run as W8's figures).** Depth fills
@@ -1034,17 +1053,19 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Gate**: gt-tiled-probe (ii) dumps the D24S8 surface under SINGLE_BUFFER(2)
   with and without `SUPER_TILED`. depth-sample-design and the X2 depth-TPU
   session decide whether the CPU resolve stays at all.
-- **Gate answer (2026-11-25): stop, unanswered**, on both halves
-  (`gc-ts-probe.md`, "Result"; commit `bd687f62`, `tools/board.sh x2 run`
-  refused at readiness, `rc=3`, "something is running (containers 1)", no
-  `verdict=` line, no record words).
-  - **Does TS work with the MMU off?** Not known. Case 246 arm 0 did not run.
+- **Gate answer (item x2-ts-probe-c, the Armadillo-X2): the TS half is
+  answered, the layout half is not.**
+  - **Does TS work in the back end's set-up (MMUv2, carve-out
+    identity-mapped)?** Yes, for a TILED colour surface in 128B mode (case
+    246 arm 0 `YES`; `gc-ts-probe.md`, "Result (item x2-ts-probe-c)"). So
+    W12b (the TS-aware CPU resolve) is possible. It still waits for W9's
+    depth TS and its board check.
   - **Which granule and order?** Arm 2 (256B granules, Mesa's `0x382`) and
-    arm 3 (super-tiled, `Drm` or `Interleaved`) did not run. Case 247 (the D24S8
-    layout under SINGLE_BUFFER(2)) is built on `origin/main`, but modes 1 and 3
-    did not run, and modes 0 and 2 are not built (the hook refuses them).
-  - So `layout::SUPER_ORDER` stays the host's assumption, W12a gets no layout
-    answer and W12b no TS answer. The CPU depth resolve stays as it is.
+    arm 3 (super-tiled, `Drm` or `Interleaved`) did not run. Case 247 (the
+    D24S8 layout under SINGLE_BUFFER(2)) did not run either: one jump a
+    lease, and arm 0 came first.
+  - So `layout::SUPER_ORDER` stays the host's assumption, and W12a gets no
+    layout answer. The CPU depth resolve stays as it is.
 - **W12a**: a depth texture's surface (not private) may be `SuperTiled` when
   its draws are shadow draws (refract's colour pass with W11), or when it has
   no colour target (shadow's depth pass, under SINGLE_BUFFER(2) with Mesa's
@@ -1088,12 +1109,12 @@ window goes through `gpu_idle_for_cpu`'s `finish`.
 | W4 | W2, W3 | session A (knob) | none by itself; costs three 800x600 RS copies in the host model (`gc-slow-host-counts.md`) |
 | W5 | W4, gc-early-z | session A | terrain 0.75 to 1.6 ms (`gc-terrain-overdraw.md`) |
 | W6 | session A | none | as W5 |
-| W7 | W4, gc-ts-words | gt-tiled-probe (iii): **stop, unanswered** (2026-11-25, `bd687f62`: arm 0 refused at readiness, `rc=3`; `gc-ts-probe.md` "Result") | none |
-| W8 | W7 | probe arm 0 `YES`, then an X2 run: **stop, unanswered** (as W7) | RS-fill bytes, not jobs ("RS other" 9, 3, 4 a frame unchanged, `gc_scene_kicks_tiled`): terrain's 1.92 MB colour fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, plus 0 to 0.96 ms of resolve read, 0.24 to 1.9 ms as wired; -1.3 to +3.4 ms with W10 to W12; shadow, refract 0 as wired, refract -1.9 to +7.7 ms with W10 to W12 (`gc-slow-host-counts.md`) |
-| W9 | W3, W8 | W8's gate, then an X2 run with a depth-TS check: **stop, unanswered** (as W7) | RS-fill bytes, not jobs: terrain's 1.92 MB depth fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
+| W7 | W4, gc-ts-words | gt-tiled-probe (iii): **go** (arm 0 `YES` on the Armadillo-X2, 128B TILED; `gc-ts-probe.md` "Result (item x2-ts-probe-c)") | none |
+| W8 | W7 | probe arm 0 `YES` (**met**), then an X2 run; no `AUTO_DISABLE` until arm 1 runs | RS-fill bytes, not jobs ("RS other" 9, 3, 4 a frame unchanged, `gc_scene_kicks_tiled`): terrain's 1.92 MB colour fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, plus 0 to 0.96 ms of resolve read, 0.24 to 1.9 ms as wired; -1.3 to +3.4 ms with W10 to W12; shadow, refract 0 as wired, refract -1.9 to +7.7 ms with W10 to W12 (`gc-slow-host-counts.md`) |
+| W9 | W3, W8 | W8's gate (probe half met), then an X2 run with a depth-TS check: **open** | RS-fill bytes, not jobs: terrain's 1.92 MB depth fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
 | W10 | W4, tiled-copy-rs | an X2 run | terrain 4 to 6 ms (the part tiled-copy-rs has not already taken) |
 | W11a, W11b | W10, mip-one-kick | an X2 run | the chains' resolves, and texture-cache locality (unmodelled) |
-| W12a, W12b | gt-tiled-probe (ii), depth-sample-design | gt-tiled-probe (ii) and (iii), then an X2 run: **stop, unanswered** (2026-11-25, as W7; case 247 not run) | shadow and refract 30 to 150 ms, if the CPU resolve stays |
+| W12a, W12b | gt-tiled-probe (ii), depth-sample-design | gt-tiled-probe (ii) and (iii), then an X2 run: (iii) **met** for W12b (after W9); (ii) **unanswered** for W12a (case 247 not run) | shadow and refract 30 to 150 ms, if the CPU resolve stays |
 | W13 | W8 | an X2 run, every scene | terrain about 2 ms |
 
 Why W1 to W5 is the least risk for terrain's early depth:
@@ -1107,13 +1128,13 @@ Why W1 to W5 is the least risk for terrain's early depth:
   transfer and flush path).
 - **The PE's TILED write is proven** on this board for 64-bit pixels (gl_test
   44, `wide_target.rs:25-32`).
-- **What is not proven** is the RS reading a TILED (not super-tiled) source on
-  the board: #8's 4x scratch was super-tiled and came back empty. So is the
-  RA's early depth against a super-tiled depth surface under SINGLE_BUFFER(2).
-  Session A answers both with the knob. Turning the knob off restores today's
+- **The RS reads a TILED (not super-tiled) source on the board**: the TS
+  probe's K0 control matched on the Armadillo-X2 (`gc-ts-probe.md`, "Result
+  (item x2-ts-probe-c)"); #8's 4x scratch was super-tiled and came back empty.
+  **What is not proven** is the RA's early depth against a super-tiled depth
+  surface under SINGLE_BUFFER(2). Session A answers it with the knob. Turning the knob off restores today's
   streams byte for byte.
-- **No TS is needed**, so the open question of TS with the MMU off does not
-  block it.
+- **No TS is needed**, so it never depended on the TS probe.
 
 ## Plan #310: what it shares with this work
 
@@ -1162,8 +1183,8 @@ this note (owner's rule of 2026-12-06): a board result is its slice directory
 `tools/cts/log/<date>-x2-glmark2-<sha8>/`. The run was **not green** by the
 rule below. The lent machine's key does not survive the reset, so there was no
 `verdict=done`. There was no same-commit off arm and no gl_test cases 3, 44 or
-169. W6 stays undecided, and W7 to W9 stay closed: TS with the MMU off is not
-answered.
+169. W6 stays undecided. W7 to W9 were closed then; the TS probe has since
+opened them (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)").
 
 **Session A (2026-11-25): stopped, not run.** The podman container
 `slint-launcher` runs with autostart on, and `tools/board.sh x2 run` refuses a
@@ -1178,9 +1199,9 @@ session A stopped.** The rule for when a session runs (noise threshold
   Hold if a picture or a case differs or the delta is above +3 ms (narrow the
   W4 rule first). Drop if the knob costs more than +3 ms on terrain and no
   narrowing recovers it.
-- W7: go only if probe (iii) shows a TS clear and resolve landing with the MMU
-  off (arm 0 `YES`); hold while that is unanswered (case 243 and an X2 run);
-  drop if it answers no.
+- W7: go only if probe (iii) shows a TS clear and resolve landing at the back
+  end's addresses (arm 0 `YES`); hold while that is unanswered; drop if it
+  answers no. **Answered: go** (item x2-ts-probe-c, the Armadillo-X2).
 - W8: go only after W7 is go and an X2 run confirms the colour TS; otherwise
   hold; drop with W7.
 - W9: go only after W8 and a depth-TS check on an X2 run; otherwise hold; drop
@@ -1385,7 +1406,8 @@ An arm is console-green when all four of these hold:
 Console-green may support W6 only as the input to a later W6 decision item. It
 changes no default by itself, it does not make session A green (session A is
 green only when every run ends `verdict=done`), and it does not answer W7 to
-W9: TS with the MMU off is the probe's answer, not the console's.
+W9: whether the TS works is the probe's answer (W7's gate answer), not the
+console's.
 
 The stop rules are unchanged. A lease that gets one jump yields one
 console-green grade per image and no further jump ("The stop rules" below); a
@@ -1465,10 +1487,11 @@ kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
 - Whether the RA's early depth agrees with a super-tiled depth surface when
   the colour is TILED under SINGLE_BUFFER(2). Mesa emits that combination only
   for 128-bit targets. Session A answers it.
-- TS with the MMU off (gt-tiled-probe (iii)), and the compression bits Mesa's
-  shim row writes (W8, "Compression, an open point"). The probe session of
-  2026-11-25 (`bd687f62`) made no jump: refused at readiness, a podman
-  container running on the X2 (`gc-ts-probe.md`, "Result").
+- The TS beyond probe arm 0: `AUTO_DISABLE` (arm 1), the 256B mode and the
+  compression bits Mesa's shim row writes (arm 2; W8, "Compression, an open
+  point"), a SUPER_TILED surface (arm 3), the PE updating the TS on a draw,
+  and the depth TS. Arm 0 (128B, TILED, no compression) works on the
+  Armadillo-X2 (`gc-ts-probe.md`, "Result (item x2-ts-probe-c)").
 - The depth layout under SINGLE_BUFFER(2) for depth textures (gt-tiled-probe
   (ii), case 247: not run in the same session), and whether the CPU resolve survives depth-sample-design.
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
