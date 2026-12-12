@@ -1,0 +1,1694 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image FB2 at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.fbo.render.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8040 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+GL error 0x500 in glGetIntegerv
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra
+v3d_deqp: case #0 F 210ms k0/6 c2984/3072 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra_depth_component16'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra_depth_component16
+v3d_deqp: case #1 F 89ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565
+v3d_deqp: case #2 F 89ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565_depth_component16'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565_depth_component16
+v3d_deqp: case #3 F 90ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1
+v3d_deqp: case #4 F 88ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1_depth_component16'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #5 F 90ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4
+v3d_deqp: case #6 F 89ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4_depth_component16'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4_depth_component16
+v3d_deqp: case #7 F 89ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra
+v3d_deqp: case #8 F 98ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra_depth_component16
+v3d_deqp: case #9 F 99ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb
+v3d_deqp: case #10 F 96ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb_depth_component16
+v3d_deqp: case #11 F 98ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba
+v3d_deqp: case #12 F 96ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba_depth_component16
+v3d_deqp: case #13 F 98ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_npot_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra
+v3d_deqp: case #14 F 94ms k0/6 c2984/3140 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra_depth_component16
+v3d_deqp: case #15 F 95ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565
+v3d_deqp: case #16 F 94ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565_depth_component16
+v3d_deqp: case #17 F 95ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1
+v3d_deqp: case #18 F 94ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #19 F 96ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4
+v3d_deqp: case #20 F 94ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4_depth_component16
+v3d_deqp: case #21 F 95ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra
+v3d_deqp: case #22 F 97ms k0/6 c2984/3151 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra_depth_component16
+v3d_deqp: case #23 F 98ms k0/6 c2984/3172 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb
+v3d_deqp: case #24 F 96ms k0/6 c2984/3172 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb_depth_component16
+v3d_deqp: case #25 F 97ms k0/6 c2984/3172 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba
+v3d_deqp: case #26 F 96ms k0/6 c2984/3172 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba_depth_component16
+v3d_deqp: case #27 F 97ms k0/6 c2984/3172 r0 dEQP-GLES2.functional.fbo.render.color.blend_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra'..
+yakogl/v3d71: clear program built: 336 bytes of code
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra
+v3d_deqp: case #28 F 102ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra_depth_component16
+v3d_deqp: case #29 F 102ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb
+v3d_deqp: case #30 F 99ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb_depth_component16
+v3d_deqp: case #31 F 100ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba
+v3d_deqp: case #32 F 98ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16
+v3d_deqp: case #33 F 100ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_npot_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra
+v3d_deqp: case #34 F 100ms k2/17 c2985/3172 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra_depth_component16
+v3d_deqp: case #35 F 102ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb
+v3d_deqp: case #36 F 98ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb_depth_component16
+v3d_deqp: case #37 F 99ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba
+v3d_deqp: case #38 F 98ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba_depth_component16
+v3d_deqp: case #39 F 100ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color.mix_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra
+v3d_deqp: case #40 P 26ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16
+v3d_deqp: case #41 P 26ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #42 P 31ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_depth_component16_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_stencil_index8
+v3d_deqp: case #43 P 28ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_bgra_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565
+v3d_deqp: case #44 P 25ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16
+v3d_deqp: case #45 P 27ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #46 P 31ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_depth_component16_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_stencil_index8
+v3d_deqp: case #47 P 29ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb565_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1
+v3d_deqp: case #48 P 25ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16
+v3d_deqp: case #49 P 28ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #50 P 33ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_depth_component16_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #51 P 30ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgb5_a1_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4
+v3d_deqp: case #52 P 26ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16
+v3d_deqp: case #53 P 28ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #54 P 33ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_depth_component16_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_stencil_index8'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_stencil_index8
+v3d_deqp: case #55 P 30ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.rbo_rgba4_stencil_index8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra
+v3d_deqp: case #56 F 92ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16
+v3d_deqp: case #57 F 94ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #58 F 99ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_stencil_index8
+v3d_deqp: case #59 F 97ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb
+v3d_deqp: case #60 F 93ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16
+v3d_deqp: case #61 F 94ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #62 F 98ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_stencil_index8
+v3d_deqp: case #63 F 96ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba
+v3d_deqp: case #64 F 92ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16
+v3d_deqp: case #65 F 94ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #66 F 99ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_stencil_index8
+v3d_deqp: case #67 F 97ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.color_clear.tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_rbo_bgra_depth_component16
+v3d_deqp: case #68 F 81ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb565_depth_component16
+v3d_deqp: case #69 F 81ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #70 F 82ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgba4_depth_component16
+v3d_deqp: case #71 F 82ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_bgra_depth_component16
+v3d_deqp: case #72 F 101ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgb_depth_component16
+v3d_deqp: case #73 F 102ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgba_depth_component16
+v3d_deqp: case #74 F 101ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.npot_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.rbo_bgra_depth_component16
+v3d_deqp: case #75 F 100ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.rbo_rgb565_depth_component16
+v3d_deqp: case #76 F 100ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.rbo_rgb5_a1_depth_component16
+v3d_deqp: case #77 F 100ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.rbo_rgba4_depth_component16
+v3d_deqp: case #78 F 100ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.tex2d_bgra_depth_component16
+v3d_deqp: case #79 F 102ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.tex2d_rgb_depth_component16
+v3d_deqp: case #80 F 102ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.depth.tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.depth.tex2d_rgba_depth_component16
+v3d_deqp: case #81 F 102ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.depth.tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra
+v3d_deqp: case #82 F 99ms k2/17 c2985/3227 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16
+v3d_deqp: case #83 F 105ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #84 F 109ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_stencil_index8
+v3d_deqp: case #85 F 106ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565
+v3d_deqp: case #86 F 101ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16
+v3d_deqp: case #87 F 105ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #88 F 110ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_stencil_index8
+v3d_deqp: case #89 F 106ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1
+v3d_deqp: case #90 F 102ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #91 F 105ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #92 F 110ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #93 F 107ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4
+v3d_deqp: case #94 F 101ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16
+v3d_deqp: case #95 F 105ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #96 F 110ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_stencil_index8
+v3d_deqp: case #97 F 106ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra
+v3d_deqp: case #98 F 101ms k2/17 c2985/3237 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16
+v3d_deqp: case #99 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #100 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_stencil_index8
+v3d_deqp: case #101 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb
+v3d_deqp: case #102 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16
+v3d_deqp: case #103 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #104 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_stencil_index8
+v3d_deqp: case #105 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba
+v3d_deqp: case #106 F 100ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16
+v3d_deqp: case #107 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #108 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_stencil_index8
+v3d_deqp: case #109 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.no_rebind_tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra
+v3d_deqp: case #110 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16
+v3d_deqp: case #111 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #112 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_stencil_index8
+v3d_deqp: case #113 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565
+v3d_deqp: case #114 F 100ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16
+v3d_deqp: case #115 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #116 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_stencil_index8
+v3d_deqp: case #117 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1
+v3d_deqp: case #118 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #119 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #120 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #121 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4
+v3d_deqp: case #122 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16
+v3d_deqp: case #123 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #124 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_stencil_index8
+v3d_deqp: case #125 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra
+v3d_deqp: case #126 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16
+v3d_deqp: case #127 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #128 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_stencil_index8
+v3d_deqp: case #129 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb
+v3d_deqp: case #130 F 100ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16
+v3d_deqp: case #131 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #132 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_stencil_index8
+v3d_deqp: case #133 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba
+v3d_deqp: case #134 F 99ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16
+v3d_deqp: case #135 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #136 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_stencil_index8
+v3d_deqp: case #137 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_colorbuffer.rebind_tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16
+v3d_deqp: case #138 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #139 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16
+v3d_deqp: case #140 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #141 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #142 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #143 F 111ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16
+v3d_deqp: case #144 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #145 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16
+v3d_deqp: case #146 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #147 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16
+v3d_deqp: case #148 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #149 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16
+v3d_deqp: case #150 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #151 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16
+v3d_deqp: case #152 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #153 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16
+v3d_deqp: case #154 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #155 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16
+v3d_deqp: case #156 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #157 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16
+v3d_deqp: case #158 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #159 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16
+v3d_deqp: case #160 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #161 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16
+v3d_deqp: case #162 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #163 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16
+v3d_deqp: case #164 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #165 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_depthbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #166 F 111ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_stencil_index8
+v3d_deqp: case #167 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #168 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_stencil_index8
+v3d_deqp: case #169 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #170 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #171 F 108ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #172 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_stencil_index8
+v3d_deqp: case #173 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #174 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_stencil_index8
+v3d_deqp: case #175 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #176 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_stencil_index8
+v3d_deqp: case #177 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #178 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_stencil_index8
+v3d_deqp: case #179 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.no_rebind_tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #180 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_stencil_index8
+v3d_deqp: case #181 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #182 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_stencil_index8
+v3d_deqp: case #183 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #184 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #185 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #186 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_stencil_index8
+v3d_deqp: case #187 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #188 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_stencil_index8
+v3d_deqp: case #189 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #190 F 110ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_stencil_index8
+v3d_deqp: case #191 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #192 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_stencil_index8
+v3d_deqp: case #193 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.recreate_stencilbuffer.rebind_tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgb
+v3d_deqp: case #194 F 43ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgba
+v3d_deqp: case #195 F 41ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.repeated_clear.tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_bgra
+v3d_deqp: case #196 F 34ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16
+v3d_deqp: case #197 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #198 F 41ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_stencil_index8
+v3d_deqp: case #199 F 40ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565
+v3d_deqp: case #200 F 35ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16
+v3d_deqp: case #201 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #202 F 42ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_stencil_index8
+v3d_deqp: case #203 F 40ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1
+v3d_deqp: case #204 F 35ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16
+v3d_deqp: case #205 F 38ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #206 F 42ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #207 F 40ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4
+v3d_deqp: case #208 F 35ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16
+v3d_deqp: case #209 F 38ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #210 F 41ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_stencil_index8
+v3d_deqp: case #211 F 40ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra
+v3d_deqp: case #212 F 97ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16
+v3d_deqp: case #213 F 98ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #214 F 104ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_stencil_index8
+v3d_deqp: case #215 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb
+v3d_deqp: case #216 F 96ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16
+v3d_deqp: case #217 F 98ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #218 F 102ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_stencil_index8
+v3d_deqp: case #219 F 101ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba
+v3d_deqp: case #220 F 95ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16
+v3d_deqp: case #221 F 98ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #222 F 103ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_stencil_index8
+v3d_deqp: case #223 F 100ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.resize.tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra
+v3d_deqp: case #224 F 98ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16
+v3d_deqp: case #225 F 102ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #226 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_stencil_index8
+v3d_deqp: case #227 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_bgra_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565
+v3d_deqp: case #228 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16
+v3d_deqp: case #229 F 103ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #230 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_stencil_index8
+v3d_deqp: case #231 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb565_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1
+v3d_deqp: case #232 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16
+v3d_deqp: case #233 F 102ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #234 F 34ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #235 F 38ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgb5_a1_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4
+v3d_deqp: case #236 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16
+v3d_deqp: case #237 F 102ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #238 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_stencil_index8
+v3d_deqp: case #239 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.rbo_rgba4_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra
+v3d_deqp: case #240 F 109ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16
+v3d_deqp: case #241 F 106ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #242 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_stencil_index8
+v3d_deqp: case #243 F 38ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_bgra_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb
+v3d_deqp: case #244 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16
+v3d_deqp: case #245 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #246 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_stencil_index8
+v3d_deqp: case #247 F 37ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgb_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba
+v3d_deqp: case #248 F 107ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16
+v3d_deqp: case #249 F 105ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #250 F 33ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_depth_component16_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_stencil_index8
+v3d_deqp: case #251 F 38ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer.tex2d_rgba_stencil_index8
+  Fail (glCreateProgram(): glGetError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_bgra'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_bgra
+v3d_deqp: case #252 P 34ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_bgra
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb565'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb565
+v3d_deqp: case #253 P 27ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb565
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb5_a1'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb5_a1
+v3d_deqp: case #254 P 26ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgb5_a1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba4'..
+deqp: Pass dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba4
+v3d_deqp: case #255 P 27ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_bgra'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_bgra
+v3d_deqp: case #256 F 84ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_bgra
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb
+v3d_deqp: case #257 F 85ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba
+v3d_deqp: case #258 F 85ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16
+v3d_deqp: case #259 F 73ms k2/17 c2985/3280 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #260 F 77ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16
+v3d_deqp: case #261 F 75ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #262 F 77ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16
+v3d_deqp: case #263 F 75ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #264 F 78ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16
+v3d_deqp: case #265 F 75ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #266 F 77ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16
+v3d_deqp: case #267 F 108ms k2/17 c2985/3317 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #268 F 112ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16
+v3d_deqp: case #269 F 108ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #270 F 110ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16
+v3d_deqp: case #271 F 108ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #272 F 111ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.shared_depthbuffer.tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #273 F 65ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_stencil_index8
+v3d_deqp: case #274 F 71ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #275 F 64ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_stencil_index8
+v3d_deqp: case #276 F 72ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #277 F 63ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #278 F 73ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #279 F 63ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_stencil_index8
+v3d_deqp: case #280 F 72ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #281 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_stencil_index8
+v3d_deqp: case #282 F 104ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #283 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_stencil_index8
+v3d_deqp: case #284 F 103ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #285 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_stencil_index8
+v3d_deqp: case #286 F 103ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.npot_tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #287 F 79ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_stencil_index8
+v3d_deqp: case #288 F 91ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #289 F 78ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_stencil_index8
+v3d_deqp: case #290 F 92ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #291 F 79ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #292 F 92ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #293 F 79ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_stencil_index8
+v3d_deqp: case #294 F 91ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #295 F 109ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_stencil_index8
+v3d_deqp: case #296 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #297 F 108ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_stencil_index8
+v3d_deqp: case #298 F 105ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #299 F 108ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_stencil_index8
+v3d_deqp: case #300 F 104ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil.tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_depth_component16_stencil_index8
+v3d_deqp: case #301 F 75ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_stencil_index8
+v3d_deqp: case #302 F 74ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_depth_component16_stencil_index8
+v3d_deqp: case #303 F 75ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_stencil_index8
+v3d_deqp: case #304 F 74ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb565_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_depth_component16_stencil_index8
+v3d_deqp: case #305 F 77ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_stencil_index8
+v3d_deqp: case #306 F 75ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgb5_a1_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_depth_component16_stencil_index8
+v3d_deqp: case #307 F 76ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_stencil_index8
+v3d_deqp: case #308 F 74ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.rbo_rgba4_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_depth_component16_stencil_index8
+v3d_deqp: case #309 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_stencil_index8
+v3d_deqp: case #310 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_bgra_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_depth_component16_stencil_index8
+v3d_deqp: case #311 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_stencil_index8
+v3d_deqp: case #312 F 104ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgb_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_depth_component16_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_depth_component16_stencil_index8
+v3d_deqp: case #313 F 106ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_depth_component16_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_stencil_index8'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_stencil_index8
+v3d_deqp: case #314 F 105ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.stencil_clear.tex2d_rgba_stencil_index8
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgb
+v3d_deqp: case #315 F 97ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgba
+v3d_deqp: case #316 F 97ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.texsubimage.after_render_tex2d_rgba
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgb'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgb
+v3d_deqp: case #317 F 101ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgb
+  Fail (Got unexpected error)
+
+Test case 'dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgba'..
+deqp: Fail dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgba
+v3d_deqp: case #318 F 102ms k2/17 c2985/3360 r0 dEQP-GLES2.functional.fbo.render.texsubimage.between_render_tex2d_rgba
+  Fail (Got unexpected error)
+
+DONE!
+
+Test run totals:
+  Passed:        20/319 (6.3%)
+  Failed:        299/319 (93.7%)
+  Not supported: 0/319 (0.0%)
+  Warnings:      0/319 (0.0%)
+  Waived:        0/319 (0.0%)
+deqp: done: 20 passed, 299 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 319 cases begun, 319 with a result, 0 without
+v3d_deqp DONE: build 686abdc82, filter 'dEQP-GLES2.functional.fbo.render.*'
+  319 cases in 28440 ms, record at 28 s after boot, reset at ~250 s
+  totals: P 20 F 299  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 20 passed, 299 failed, 0 not supported, 0 warnings, complete=1
+  summary: 319 cases begun, 319 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 2 at #28, last 2, high-water 17, before #0 (first not passed) 0; slowest #0 210 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2985, high-water 3360
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 568 submitted, 568 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528512 bytes used now, 3441408 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 718 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFPPPPPPPPPPPPPPPPFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+  128 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFPPPP
+  256 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+driver: ... 1 more lines (UART)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  color                                                      40 F40                    40x Got unexpected error
+  color_clear                                                12 F12                    12x Got unexpected error
+  depth                                                      14 F14                    14x Got unexpected error
+  recreate_colorbuffer                                       56 F56                    56x Got unexpected error
+  recreate_depthbuffer                                       28 F28                    28x Got unexpected error
+  recreate_stencilbuffer                                     28 F28                    28x Got unexpected error
+  repeated_clear                                              2 F2                      2x Got unexpected error
+  resize                                                     28 F28                    28x Got unexpected error
+  shared_colorbuffer                                         28 F28                    14x Got unexpected error
+                                                                                       14x ~etError() returned GL_INVALID_OPERATION at gluShaderProgram.cpp:239
+  shared_colorbuffer_clear                                    3 F3                      3x Got unexpected error
+  shared_depthbuffer                                         14 F14                    14x Got unexpected error
+  stencil                                                    28 F28                    28x Got unexpected error
+  stencil_clear                                              14 F14                    14x Got unexpected error
+  texsubimage                                                 4 F4                      4x Got unexpected error
+    0 F color.blend_npot_rbo_bgra                        210ms k0/6 c2984/3072           Got unexpected error
+    1 F color.blend_npot_rbo_bgra_depth_component16      89ms k0/6 c2984/3140            Got unexpected error
+    2 F color.blend_npot_rbo_rgb565                      89ms k0/6 c2984/3140            Got unexpected error
+    3 F color.blend_npot_rbo_rgb565_depth_component16    90ms k0/6 c2984/3140            Got unexpected error
+    4 F color.blend_npot_rbo_rgb5_a1                     88ms k0/6 c2984/3140            Got unexpected error
+  ... 294 more not passed (the UART has every line)
+v3d_deqp: build 686abdc82 DONE: 319 cases, P 20 F 299 R 0 N 0 other 0
