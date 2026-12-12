@@ -359,7 +359,8 @@ one shared file. A row whose check is more than one command is such a
 script of its own, under `tools/gate/rows/`. A change of the script, its
 header included, reaches the
 scopes of the script's path, and the collector refuses a header row whose
-scope shares none of them, so a changed header row always runs. That is
+scope shares none of them and is not `all` (which every change reaches), so
+a changed header row always runs. That is
 why the keys only a header has are not part of a row's definition:
 `gap-unless: <command>` (the row is a gap, with the command's output as its
 text, unless the command exits 0 when the row is planned), `quick: no`

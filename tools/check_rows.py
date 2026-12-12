@@ -185,7 +185,8 @@ header, also: a block without `row:` (a header declares no claim), a
 command that does not run the script (a word of it is the script's path),
 a `scope:` that shares no scope with the script's own path (a change of
 the script, its header included, would not reach the row; unless the path
-reaches `all`), and a `# gate-row:` line below the header.
+reaches `all`, or the row's scope has `all`, which every change reaches),
+and a `# gate-row:` line below the header.
 
 --claims: the claims, one line per block in the order --scopes reads them
 (`<directory> TAB <globs, or *> TAB <scopes>`).
@@ -563,7 +564,7 @@ def row_blocks(files, claims, bad, expand=False):
                     bad.append("%s:%d: a scope is one or more lower-case words" % (path, b["scope"][0]))
                     continue
                 own = scopes_of(path, claims)
-                if path in SCRIPTS and "all" not in own and not set(own) & set(scopes):
+                if path in SCRIPTS and "all" not in own and "all" not in scopes and not set(own) & set(scopes):
                     bad.append("%s:%d: a change of %s (scopes: %s) would not reach the row: its scope "
                                "needs one of them" % (path, b["scope"][0], path, " ".join(own)))
                     continue

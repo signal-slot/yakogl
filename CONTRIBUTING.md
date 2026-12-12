@@ -109,7 +109,7 @@ pull request (step 1 above).
   more than one command (a pipeline, a loop, a check of the output) is a
   script of its own under `tools/gate/rows/`, with that header; its name
   starts with the scope `tools/gate/rows/check.rows` gives it (`mali-`,
-  `pvr-`, ...), which its row has. A row whose command is not a script (a
+  `pvr-`, ...), which its row has (or the row's scope is `all`). A row whose command is not a script (a
   `cargo` or `cc` command) is a block of the `check.rows` file of the
   directory of what it checks. So a new tool's row edits only the tool's
   own files.
