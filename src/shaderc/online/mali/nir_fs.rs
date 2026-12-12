@@ -74,7 +74,39 @@ const MAX_CMP_CHAIN: usize = 64;
 /// the leaves of one (the elements of a uniform array dEQP compares one
 /// after the other).
 const MAX_SEL_CHAIN: usize = 4;
-const MAX_SEL_LEAVES: usize = 5;
+const MAX_SEL_LEAVES: usize = 9;
+/// The links of a chain of uniform array elements ([`Fs::chain_mask`]'s
+/// kinds 0 to 4): past five Mesa's tree is another, not modelled.
+const MAX_ARRAY_LEAVES: usize = 5;
+/// [`Fs::chain_leaf`]'s kinds of a struct member's link ([`Fs::narrowed_link`]).
+const LINK_FLOAT: u8 = 5;
+const LINK_VEC4: u8 = 6;
+const LINK_MAT2: u8 = 7;
+const LINK_MAT4: u8 = 8;
+const LINK_VEC2: u8 = 9;
+/// The masks and joins [`Fs::chain_tree`]'s model makes, the dead included.
+const MAX_CHAIN_NODES: usize = 64;
+
+/// The pass of the GL front end's optimisation loop in which a struct
+/// member's link of `kind` becomes one `b2f` ([`Fs::chain_tree`]), measured
+/// with the tree (a `float`, a `vec2` and a `mat2` at once, a `vec4` on the
+/// third pass, a `mat4` on the fifth); None for another kind.
+fn link_ready(kind: u8) -> Option<u8> {
+    match kind {
+        LINK_FLOAT | LINK_VEC2 | LINK_MAT2 => Some(1),
+        LINK_VEC4 => Some(3),
+        LINK_MAT4 => Some(5),
+        _ => None,
+    }
+}
+
+/// [`Fs::chain_tree`]'s result: each node a link (`(link, u8::MAX)`) or
+/// the join of two nodes, `fmax(node[a], node[b])`, and the root's index.
+struct ChainTree {
+    node: [(u8, u8); MAX_CHAIN_NODES],
+    n: usize,
+    root: u8,
+}
 /// The leaves one product of 32-bit booleans' floats holds ([`Fs::bool_product`]).
 const MAX_BOOL_LEAVES: usize = 16;
 /// The products of mixed masks a shader may hold ([`Fs::mix_product`]) and
@@ -3493,6 +3525,10 @@ impl<'s> Fs<'s> {
             return None;
         }
         let (Alu::Fcmp(Cmpf::Lt), [x, k @ Val::Const(_), _]) = self.alu_of(m)? else { return None };
+        /* a struct member's (F2C-3): its fp32 words narrowed */
+        if let Some(kind) = self.narrowed_link(x) {
+            return Some((x, k, kind));
+        }
         /* (a cube map's look-ups compared this way have no reference:
          * deqp_texcoord_uapi_struct_cube keeps its text) */
         let tex2d = |v: Val| {
@@ -3560,6 +3596,234 @@ impl<'s> Fs<'s> {
         Some((x, k, kind))
     }
 
+    /// The kind of link ([`Fs::chain_leaf`]) whose operand `x` is dEQP's
+    /// check of a uniform struct's member, its lanes fp32 words Mesa
+    /// narrows (`fabs(fadd(f2f16(W), -K))`, [`Fs::narrowed_uniform`]), each
+    /// word a load of its own: [`LINK_FLOAT`] one lane, [`LINK_VEC2`] and
+    /// [`LINK_VEC4`] the trees [`Fs::cmp_product`] makes of a vector's
+    /// lanes in its words' order (`fmax(x, y)`, `fmax(fmax(w, z), fmax(x,
+    /// y))`), [`LINK_MAT2`] the `fmax` of its two columns' `vec2` trees,
+    /// [`LINK_MAT4`] `fmax(fmax(c3, c2), fmax(c0, c1))` of its columns'
+    /// `vec4` trees. A `K` of 0.0 (no `fadd`) has no reference.
+    fn narrowed_link(&self, x: Val) -> Option<u8> {
+        if self.narrowed_lane(x).is_some() {
+            return Some(LINK_FLOAT);
+        }
+        if self.narrowed_vec(x, 2).is_some() {
+            return Some(LINK_VEC2);
+        }
+        if self.narrowed_vec(x, 4).is_some() {
+            return Some(LINK_VEC4);
+        }
+        let (Alu::Fmax, [p, q, _]) = self.alu_of(x)? else { return None };
+        if let (Some(c0), Some(c1)) = (self.narrowed_vec(p, 2), self.narrowed_vec(q, 2)) {
+            return (c0 < c1).then_some(LINK_MAT2);
+        }
+        let (Some((Alu::Fmax, [c3, c2, _])), Some((Alu::Fmax, [c0, c1, _]))) = (self.alu_of(p), self.alu_of(q)) else {
+            return None;
+        };
+        let col = |v: Val| self.narrowed_vec(v, 4);
+        let (d0, d1, d2, d3) = (col(c0)?, col(c1)?, col(c2)?, col(c3)?);
+        (d0 < d1 && d1 < d2 && d2 < d3).then_some(LINK_MAT4)
+    }
+
+    /// The front-end dword of the struct member's word whose narrowed lane
+    /// `v` checks: `fabs(fadd(f2f16(W), -K))`.
+    fn narrowed_lane(&self, v: Val) -> Option<u16> {
+        let (Alu::Fabs, [y, ..]) = self.alu_of(v)? else { return None };
+        let (Alu::Fadd, [w, Val::Const(_), _]) = self.alu_of(y)? else { return None };
+        match self.narrowed_uniform(w)? {
+            Val::Lane(n, _) => match self.nir.nodes[n as usize].kind {
+                Kind::Uniform { dword, comps: 1 } => Some(dword),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `v` is [`Fs::cmp_product`]'s tree of a `vec2` (`fmax(x, y)`) or a
+    /// `vec4` (`fmax(fmax(w, z), fmax(x, y))`) of narrowed lanes
+    /// ([`Fs::narrowed_lane`]) of consecutive words: Some(x's dword).
+    fn narrowed_vec(&self, v: Val, lanes: u16) -> Option<u16> {
+        let (Alu::Fmax, [p, q, _]) = self.alu_of(v)? else { return None };
+        let pair = |v: Val| -> Option<(u16, u16)> {
+            let (Alu::Fmax, [a, b, _]) = self.alu_of(v)? else { return None };
+            Some((self.narrowed_lane(a)?, self.narrowed_lane(b)?))
+        };
+        match lanes {
+            2 => {
+                let (x, y) = (self.narrowed_lane(p)?, self.narrowed_lane(q)?);
+                (y == x + 1).then_some(x)
+            }
+            4 => {
+                let ((w, z), (x, y)) = (pair(p)?, pair(q)?);
+                (y == x + 1 && z == x + 2 && w == x + 3).then_some(x)
+            }
+            _ => None,
+        }
+    }
+
+    /// The tree of a chain of struct-member links ([`Fs::narrowed_link`]):
+    /// the association `nir_opt_algebraic` leaves, measured on Mesa 26.2.1's
+    /// drm-shim (NIR_DEBUG=print_fs, the tree before `nir_opt_vectorize`) for
+    /// every chain of `float` and `vec4` members of two to six links and 24
+    /// of seven to nine, and found to be this model of the GL front end's
+    /// optimisation loop: the chain is `fmul(r, F_i)` per link; a pass of
+    /// the loop walks the instructions last first (nir_search.c:879-888)
+    /// and pushes the users of each replaced value to the tail (:603-637);
+    /// `fmul(b2f(a), b)` is `bcsel(a, fcanonicalize(b), 0.0)` (nir_opt_
+    /// algebraic.py:1695) once the link's factor is one `b2f`, which takes
+    /// [`link_ready`] passes; the `fcanonicalize` goes on the pass after
+    /// (a value nothing pushes); `bcsel(a, bcsel(b, c, d), d)` is
+    /// `bcsel(iand(a, b), c, d)` (:2486) only when the inner select is used
+    /// once and both `d`s are one value, so a select made in a pass, whose
+    /// 0.0 is a constant of its own until `nir_opt_cse`, joins on the next.
+    /// The `iand`s become the `fmax` tree in their own shape (:1159).
+    /// `kinds` in source order; None past [`MAX_SEL_LEAVES`] or the model's
+    /// bounds.
+    fn chain_tree(kinds: &[u8]) -> Option<ChainTree> {
+        const L: u8 = u8::MAX;
+        const CAP: usize = 96;
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Op {
+            Fmul,
+            Fc,
+            Bcsel,
+        }
+        #[derive(Clone, Copy)]
+        struct I {
+            op: Op,
+            src: u8,
+            link: u8,
+            cond: u8,
+            d: u16,
+            removed: bool,
+        }
+        let n = kinds.len();
+        if !(2..=MAX_SEL_LEAVES).contains(&n) {
+            return None;
+        }
+        let none = I { op: Op::Fmul, src: L, link: 0, cond: 0, d: 0, removed: true };
+        let mut ins = [none; CAP];
+        let mut order = [0u8; CAP];
+        let (mut nins, mut nord) = (0usize, 0usize);
+        let mut t = ChainTree { node: [(0, 0); MAX_CHAIN_NODES], n: 0, root: 0 };
+        let mut root = L;
+        for (i, &k) in kinds.iter().enumerate() {
+            link_ready(k)?;
+            ins[nins] = I { op: Op::Fmul, src: root, link: i as u8, cond: 0, d: 0, removed: false };
+            order[nord] = nins as u8;
+            root = nins as u8;
+            nins += 1;
+            nord += 1;
+        }
+        let users =
+            |ins: &[I; CAP], nins: usize, x: u8| ins[..nins].iter().filter(|v| !v.removed && v.src == x).count();
+        for pass in 1..=16u8 {
+            /* nir_opt_dce, nir_opt_cse: the dead go, the 0.0s are one */
+            loop {
+                let mut gone = false;
+                for j in 0..nins {
+                    if !ins[j].removed && j as u8 != root && users(&ins, nins, j as u8) == 0 {
+                        ins[j].removed = true;
+                        gone = true;
+                    }
+                }
+                if !gone {
+                    break;
+                }
+            }
+            for v in ins[..nins].iter_mut() {
+                v.d = 0;
+            }
+            let mut fresh = 1u16;
+            /* the worklist: (instruction, pushed by a replacement) */
+            let mut wl = [(0u8, false); 4 * CAP];
+            let (mut head, mut tail) = (0usize, 0usize);
+            for &j in order[..nord].iter().rev() {
+                if !ins[j as usize].removed {
+                    wl[tail] = (j, false);
+                    tail += 1;
+                }
+            }
+            while head < tail {
+                let (x, pushed) = wl[head];
+                head += 1;
+                let v = ins[x as usize];
+                if v.removed {
+                    continue;
+                }
+                let at = order[..nord].iter().position(|&o| o == x)?;
+                let mut made = [L; 2];
+                let new = match v.op {
+                    Op::Fmul if link_ready(kinds[v.link as usize])? <= pass => {
+                        if nins + 2 > CAP || t.n >= MAX_CHAIN_NODES {
+                            return None;
+                        }
+                        ins[nins] = I { op: Op::Fc, src: v.src, link: 0, cond: 0, d: 0, removed: false };
+                        t.node[t.n] = (v.link, u8::MAX);
+                        ins[nins + 1] =
+                            I { op: Op::Bcsel, src: nins as u8, link: 0, cond: t.n as u8, d: fresh, removed: false };
+                        fresh += 1;
+                        t.n += 1;
+                        made = [nins as u8, nins as u8 + 1];
+                        nins += 2;
+                        nins as u8 - 1
+                    }
+                    Op::Fc if !pushed => v.src,
+                    Op::Bcsel if v.src != L => {
+                        let y = ins[v.src as usize];
+                        if y.op != Op::Bcsel || y.removed || users(&ins, nins, v.src) != 1 || y.d != v.d {
+                            continue;
+                        }
+                        if nins + 1 > CAP || t.n >= MAX_CHAIN_NODES {
+                            return None;
+                        }
+                        t.node[t.n] = (v.cond, y.cond);
+                        ins[nins] = I { op: Op::Bcsel, src: y.src, link: 0, cond: t.n as u8, d: v.d, removed: false };
+                        t.n += 1;
+                        made = [nins as u8, L];
+                        nins += 1;
+                        nins as u8 - 1
+                    }
+                    _ => continue,
+                };
+                /* the new instructions stand before the one they replace */
+                let k = made.iter().filter(|&&m| m != L).count();
+                if nord + k > CAP {
+                    return None;
+                }
+                order.copy_within(at..nord, at + k);
+                for (o, &m) in order[at..at + k].iter_mut().zip(made.iter().filter(|&&m| m != L)) {
+                    *o = m;
+                }
+                nord += k;
+                for j in 0..nins {
+                    if !ins[j].removed && ins[j].src == x {
+                        ins[j].src = new;
+                        if ins[j].op != Op::Fc {
+                            if tail >= wl.len() {
+                                return None;
+                            }
+                            wl[tail] = (j as u8, true);
+                            tail += 1;
+                        }
+                    }
+                }
+                if root == x {
+                    root = new;
+                }
+                ins[x as usize].removed = true;
+            }
+            let r = ins[root as usize];
+            if r.op == Op::Bcsel && r.src == L {
+                t.root = r.cond;
+                return Some(t);
+            }
+        }
+        None
+    }
+
     /// The one mask of a chain of dEQP's uniform checks, `result *=
     /// compare(u_var[i], K)` element after element (`leaves`, the compares'
     /// masks in source order): `bcsel(a, bcsel(b, c, 0.0), 0.0)` is
@@ -3581,15 +3845,50 @@ impl<'s> Fs<'s> {
     fn chain_mask(&mut self, leaves: &[Val], at: usize) -> Result<Option<Val>, MaliError> {
         let u = Val::Undef;
         let mut x = [u; MAX_SEL_LEAVES];
+        let mut kinds = [0u8; MAX_SEL_LEAVES];
         let Some((_, k, kind)) = leaves.first().and_then(|&m| self.chain_leaf(m)) else { return Ok(None) };
-        for (o, &m) in x.iter_mut().zip(leaves) {
+        let member = link_ready(kind).is_some();
+        for ((o, kd), &m) in x.iter_mut().zip(kinds.iter_mut()).zip(leaves) {
             match self.chain_leaf(m) {
-                Some((e, kk, kd)) if kk == k && kd == kind => *o = e,
+                /* a struct's members, of any of their kinds, one bound */
+                Some((e, kk, d)) if kk == k && member && link_ready(d).is_some() => (*o, *kd) = (e, d),
+                Some((e, kk, d)) if kk == k && d == kind => *o = e,
                 _ => return Ok(None),
             }
         }
         let n = leaves.len();
         if n < 2 {
+            return Ok(None);
+        }
+        /* struct members: the measured model's tree ([`Fs::chain_tree`]),
+         * each join made after both its operands */
+        if member {
+            let Some(t) = Self::chain_tree(&kinds[..n]) else { return Ok(None) };
+            let mut made = [u; MAX_CHAIN_NODES];
+            let mut stack = [(t.root, false); MAX_CHAIN_NODES];
+            let mut top = 1usize;
+            while top > 0 {
+                let (i, open) = stack[top - 1];
+                let (a, b) = t.node[i as usize];
+                if b == u8::MAX {
+                    made[i as usize] = x[a as usize];
+                    top -= 1;
+                } else if open {
+                    made[i as usize] = self.node(Alu::Fmax, [made[a as usize], made[b as usize], u], at)?;
+                    top -= 1;
+                } else {
+                    if top + 2 > MAX_CHAIN_NODES {
+                        return Ok(None);
+                    }
+                    stack[top - 1].1 = true;
+                    stack[top] = (b, false);
+                    stack[top + 1] = (a, false);
+                    top += 2;
+                }
+            }
+            return Ok(Some(self.node(Alu::Fcmp(Cmpf::Lt), [made[t.root as usize], k, u], at)?));
+        }
+        if n > MAX_ARRAY_LEAVES {
             return Ok(None);
         }
         /* the element left over: the last of bare lanes, else the first */
@@ -22009,6 +22308,19 @@ pub fn vectorise_int_sources(f: &mut Fs<'_>) -> Result<(), MaliError> {
 /// integer rows, the masks' `LSHIFT_*.v2i16`, the colour's `MUX.v2i16` at
 /// the store), the varying lanes its fp16 operations read converted first
 /// ([`convert_inputs16`]) and the fp16 lanes paired ([`vectorize16`]).
+/// The colour of `f` is the `b2f` of a chain of dEQP's checks of struct
+/// members ([`Fs::narrowed_link`], [`Fs::chain_product`]).
+pub fn member_chain(f: &Fs<'_>) -> bool {
+    f.colour.is_some_and(|c| {
+        c.iter().any(|&v| {
+            f.chain_of(v).is_some_and(|i| {
+                let (_, leaves, n) = f.sel_chain[i];
+                leaves[..n as usize].iter().all(|&m| f.chain_leaf(m).is_some_and(|(_, _, k)| link_ready(k).is_some()))
+            })
+        })
+    })
+}
+
 pub fn bool_colour(f: &Fs<'_>) -> bool {
     if f.prec.highp {
         return false;
