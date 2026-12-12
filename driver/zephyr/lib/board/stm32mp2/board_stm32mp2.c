@@ -80,6 +80,8 @@ static const struct device *ltdc_dev(void)
 
 /* The layer was pointed at a window or the driver's buffer at least once. */
 static bool s_shown;
+/* The in-place path's line was printed (once). */
+static bool s_in_place_noted;
 /* The window board_window() made: a show scans in place only rows inside it. */
 static uintptr_t s_win_phys;
 static size_t s_win_bytes;
@@ -205,6 +207,10 @@ int board_show(const struct board_window *win)
 		 * this layer's window from the part's first row on: scanned in
 		 * place (the flip keeps the chain's pitch and height) */
 		scan = win->phys;
+		if (!s_in_place_noted) {
+			s_in_place_noted = true;
+			printk("board: the window is scanned in place (no copy)\n");
+		}
 	} else {
 		/* the fallback: the window copied into the driver's buffer
 		 * (Normal non-cacheable, so the barrier in set_fb is all the
