@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-pi5-gltest-ef5b3ba5: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.102.maskclear	Pass	-	
+gl_test.5.scissor	Pass	-	
+gl_test.58.clearscis	Pass	-	
+gl_test.59.clearmask	Pass	-	
+gl_test.66.clearvp	Pass	-	
+gl_test.67.fbods	Pass	-	
