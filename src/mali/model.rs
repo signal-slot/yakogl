@@ -133,8 +133,9 @@ mod tests {
         assert_eq!(model(0xa867_0005, 0), Some(&G610));
         assert_eq!(model(0xa867_0000, 0x1200), Some(&G610), "only the low byte is the variant");
         assert_eq!(model(0xa867_0005, 1), None, "Mesa has no G610 variant 1");
-        /* the Forlinx OK3572-C's G310 (GPU_ID and CORE_FEATURES read under the
-         * factory Linux, 2026-12-13): arch revision 11, r1p0,
+        /* the Forlinx OK3572-C's G310 (kbase's RAW_GPU_ID and RAW_CORE_FEATURES
+         * under the factory Linux, 2026-12-12; GPU_ID and CORE_FEATURES read
+         * again through /dev/mem on 2026-12-13): arch revision 11, r1p0,
          * status 0, where the i.MX 95's is revision 7, r0p0, status 1. The
          * same product id and variant, so the same row */
         assert_eq!(prod_id_of(0xacb4_1000), prod_id(10, 12, 4));
