@@ -32,7 +32,7 @@
 //! What the program's link does to a stage (`nir_opt_varyings`, row L5 of
 //! the note's section 5) is no condition: the class is a condition on the
 //! stage before the link, and the pipeline links the two translated stages
-//! itself (pipeline.rs `link_stages`), so the link's motion and constants
+//! itself (pipeline/link.rs `link_stages`), so the link's motion and constants
 //! are its own, not facts taken from the old path.
 //!
 //! A varying or an attribute declared mediump or lowp is in the class (M3a):

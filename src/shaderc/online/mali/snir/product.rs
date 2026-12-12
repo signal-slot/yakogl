@@ -7,8 +7,8 @@
 //!
 //! The unit is the program, not the stage. A stage gives no words without
 //! the other: the link's `nir_link_varying_precision` and
-//! `nir_opt_varyings` read both shaders (pipeline.rs `vertex`,
-//! `fragment`), the varyings' places come from both modules
+//! `nir_opt_varyings` read both shaders (pipeline/vs.rs `vertex`,
+//! fs.rs `fragment`), the varyings' places come from both modules
 //! (`link_varyings::Placement`), and the fragment shader loads from the
 //! vertex shader's varying layout. So the product asks for a program at
 //! glLinkProgram, where both sources and the attribute map are known
