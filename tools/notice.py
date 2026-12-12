@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""NOTICE's per-file provenance part, made from the files' own headers.
+"""NOTICE's per-file provenance, made from the files' own headers.
 
-usage: tools/notice.py [--root DIR] [--no-git] [--write]
+usage: tools/notice.py [--root DIR] [--no-git] [--list | --release | --released]
 
 A file that carries upstream text says where the text comes from in its
 header comment, one fact per line:
@@ -32,12 +32,27 @@ after the comment marker:
     // Upstream: Mesa 26.2.1 src/compiler/nir/nir_loop_analyze.h
     //    (contains_other_jump, nir_is_trivial_loop_if)
 
-NOTICE holds one entry per such file, sorted by path, between the line BEGIN
-and the line END below. This tool writes that part (--write) and, without
---write, checks it. The rest of NOTICE is written by hand. Two changes that
-add two files add two separate entries: no shared paragraph is re-wrapped.
+NOTICE's per-file part, between the line BEGIN and the line END below, holds
+one entry per such file, sorted by path, made from those lines. The
+repository's NOTICE does not write the entries out: between BEGIN and END it
+holds the fixed POINTER text, which says that the provenance is in each
+file's header and how to list it, so a change that adds or changes such a
+header touches that file only. A released tree's NOTICE holds the entries:
+the release tooling (tools/release/make-snapshot.py) writes them with
+--release and proves them with --released.
 
-The check refuses (exit 1, every reason on stderr):
+Modes:
+
+    (none)      the check below; NOTICE's part may be the pointer (the
+                repository) or the entries as the headers make them (a
+                released tree)
+    --list      print the per-file part with its entries (exit 1 and the
+                reasons on stderr when the check refuses the headers)
+    --release   write the entries into NOTICE in place of the pointer (a
+                released tree); writes nothing when the check refuses
+    --released  the check, and NOTICE's part must be the entries
+
+The check refuses (exit 1, every reason on stderr, each naming its file):
 
 - a file under one of DOMAINS whose SPDX line names MIT and whose header has
   no Upstream: line, unless it is generated (its header says GENERATED or
@@ -50,8 +65,10 @@ The check refuses (exit 1, every reason on stderr):
 - a file with Upstream: lines that the hand-written part of NOTICE names too
   (its provenance is stated twice);
 - NOTICE without exactly one BEGIN and one END line;
-- an entry in NOTICE whose file is gone or has no Upstream: lines, a file
-  NOTICE has no entry for, and any other difference from what --write writes.
+- a per-file part that is neither the pointer nor the entries the headers
+  make (an entry whose file is gone or has no Upstream: lines, a file with
+  no entry, any other difference); with --released, one that is not the
+  entries.
 """
 import argparse
 import difflib
@@ -73,11 +90,27 @@ HAND_WRITTEN = {
 NOTICE = "NOTICE"
 BEGIN = "==== Per-file provenance (tools/notice.py makes this part; do not edit) ===="
 END = "==== End of the per-file provenance ===="
+# The repository's per-file part: it names no file, so no change to a
+# header changes it.
+POINTER = """\
+Files that carry upstream text say so in their own header: the upstream
+files (Upstream:), their copyright lines (Upstream-Copyright:), the licence
+of the upstream part (Upstream-License:) and any note NOTICE must carry
+(Upstream-Note:). This part of NOTICE is made from those headers, one entry
+per file; in this repository it is not written out. To list it, run
+
+    python3 -I tools/notice.py --list
+
+A released tree's NOTICE holds the entries here (tools/release/
+make-snapshot.py writes them with python3 -I tools/notice.py --release).
+The upstream part of each file stays under its licence; our changes are
+Apache-2.0."""
+# The head of the released per-file part, before its entries.
 INTRO = """\
 Each file below carries upstream text. Its header names the upstream files
 (Upstream:), their copyright lines (Upstream-Copyright:) and the licence of
 the upstream part (Upstream-License:); each entry is made from those lines.
-To change an entry, change the file's header and run tools/notice.py --write.
+To change an entry, change the file's header.
 The upstream part stays under its licence; our changes are Apache-2.0."""
 
 COMMENT = {".rs": "//", ".c": "//", ".h": "//", ".py": "#", ".sh": "#"}
@@ -209,10 +242,16 @@ def names(text, rel):
 
 
 def generated_part(blocks):
+    """The per-file part with its entries (a released tree's)."""
     out = [BEGIN, ""] + INTRO.splitlines()
     for rel in sorted(blocks):
         out += [""] + entry(rel, blocks[rel])
     return out + ["", END]
+
+
+def pointer_part():
+    """The per-file part of the repository's NOTICE."""
+    return [BEGIN, ""] + POINTER.splitlines() + ["", END]
 
 
 def split_notice(text):
@@ -232,7 +271,8 @@ def listed(part):
     return [m.group(1) for m in (re.match(r"^   (\S+) \(", ln) for ln in part) if m]
 
 
-def run(root, use_git, write):
+def run(root, use_git, mode=None):
+    """mode: None (the check), "list", "release" or "released"."""
     bad = []
     blocks = {}
     files = tracked(root, use_git)
@@ -279,34 +319,48 @@ def run(root, use_git, write):
             bad.append("%s: has Upstream: lines and NOTICE's hand-written part names it too; take it out of the "
                        "hand-written part (its entry is made from the header)" % rel)
     want = generated_part(blocks)
-    if write:
+    if mode in ("list", "release"):
         if bad:
             print("\n".join("notice: " + b for b in bad), file=sys.stderr)
-            print("notice: NOTICE not written", file=sys.stderr)
+            print("notice: %s" % ("nothing listed" if mode == "list" else "NOTICE not written"), file=sys.stderr)
             return 1
+        if mode == "list":
+            print("\n".join(want))
+            return 0
         new = "\n".join(before + want + after) + "\n"
         if new != text:
             with open(os.path.join(root, NOTICE), "w", encoding="utf-8") as f:
                 f.write(new)
-        print("notice: %d entries written" % len(blocks))
+        print("notice: %d entries written into %s" % (len(blocks), NOTICE))
         return 0
-    if part != want:
+    if part == pointer_part() and mode != "released":
+        pass
+    elif part != want:
         have = listed(part)
-        for rel in have:
-            if rel not in blocks:
-                bad.append("%s lists %s, which %s" % (
-                    NOTICE, rel, "is not a tracked file" if rel not in fileset else "has no valid Upstream: lines"))
-        for rel in sorted(blocks):
-            if rel not in have:
-                bad.append("%s has no entry for %s" % (NOTICE, rel))
-        diff = list(difflib.unified_diff(part, want, "NOTICE (now)", "NOTICE (tools/notice.py --write)",
-                                         lineterm="", n=1))
-        bad.append("%s's per-file part is not what the headers make; run tools/notice.py --write:\n%s"
-                   % (NOTICE, "\n".join(diff)))
+        if part == pointer_part():
+            bad.append("%s holds the pointer, not the entries (a released tree's NOTICE holds them: "
+                       "tools/notice.py --release)" % NOTICE)
+        else:
+            for rel in have:
+                if rel not in blocks:
+                    bad.append("%s lists %s, which %s" % (
+                        NOTICE, rel, "is not a tracked file" if rel not in fileset else "has no valid Upstream: lines"))
+            for rel in sorted(blocks):
+                if rel not in have:
+                    bad.append("%s has no entry for %s" % (NOTICE, rel))
+            diff = list(difflib.unified_diff(part, pointer_part(), "NOTICE (now)", "NOTICE (the pointer)",
+                                             lineterm="", n=1))
+            bad.append("%s's per-file part is neither the pointer nor the entries the headers make; the "
+                       "repository's NOTICE holds the pointer (POINTER in tools/notice.py):\n%s"
+                       % (NOTICE, "\n".join(diff)))
     if bad:
         print("\n".join("notice: " + b for b in bad), file=sys.stderr)
         return 1
-    print("notice: %s is what the headers make (%d entries)" % (NOTICE, len(blocks)))
+    if part == want:
+        print("notice: %s holds the entries the headers make (%d entries)" % (NOTICE, len(blocks)))
+    else:
+        print("notice: %s holds the pointer; the headers make %d entries (tools/notice.py --list)"
+              % (NOTICE, len(blocks)))
     return 0
 
 
@@ -315,9 +369,15 @@ def main():
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     help="the repository (default: the one this tool is in)")
     ap.add_argument("--no-git", action="store_true", help="walk the directory instead of git ls-files")
-    ap.add_argument("--write", action="store_true", help="write NOTICE's per-file part")
+    how = ap.add_mutually_exclusive_group()
+    how.add_argument("--list", dest="mode", action="store_const", const="list",
+                     help="print the per-file part with its entries")
+    how.add_argument("--release", dest="mode", action="store_const", const="release",
+                     help="write the entries into NOTICE (a released tree)")
+    how.add_argument("--released", dest="mode", action="store_const", const="released",
+                     help="the check, and NOTICE must hold the entries")
     a = ap.parse_args()
-    sys.exit(run(a.root, not a.no_git, a.write))
+    sys.exit(run(a.root, not a.no_git, a.mode))
 
 
 if __name__ == "__main__":
