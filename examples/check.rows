@@ -29,3 +29,37 @@ run: cargo clippy -p yakogl-femtovg-check --all-targets
 
 row: test    yakogl-femtovg-check
 run: cargo_test -p yakogl-femtovg-check
+
+# The examples (README.md) as Zephyr images, each built with
+# -DYAKOGL_WERROR=ON for three boards (the NanoPC-T6's triangle is with its
+# Mali images in tools/check.sh), its board files the board layer's app.conf
+# and app.overlay. The AM62P images embed the PowerVR firmware,
+# driver/src/fw/pvr_fw_blob.h, which the checkout does not carry.
+row: zephyr  am62p examples/triangle image, -Werror on our C files
+run: zephyr_werror_image verdin_am62p/am62p54/a53 examples/triangle am62p-triangle
+scope: pvr drivers samples
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp examples/triangle image, -Werror on our C files
+run: zephyr_werror_image verdin_imx8mp/mimx8ml8/a53 examples/triangle imx8mp-triangle
+scope: vivante drivers samples
+
+row: zephyr  rpi4 examples/triangle image, -Werror on our C files
+run: zephyr_werror_image rpi_4b examples/triangle rpi4-triangle
+scope: v3d drivers samples
+
+# examples/triangle-rust: it builds, and its main() is the Rust one (the
+# kernel's weak main() also links, so an image whose link lost the Rust main
+# would build and boot an empty main).
+row: zephyr  am62p examples/triangle-rust image, -Werror on our C files, the Rust main
+run: zephyr_triangle_rust_image verdin_am62p/am62p54/a53 am62p-triangle-rust
+scope: pvr drivers samples
+needs: driver/src/fw/pvr_fw_blob.h make it with driver/tools/mkfwblob.sh
+
+row: zephyr  imx8mp examples/triangle-rust image, -Werror on our C files, the Rust main
+run: zephyr_triangle_rust_image verdin_imx8mp/mimx8ml8/a53 imx8mp-triangle-rust
+scope: vivante drivers samples
+
+row: zephyr  rpi4 examples/triangle-rust image, -Werror on our C files, the Rust main
+run: zephyr_triangle_rust_image rpi_4b rpi4-triangle-rust
+scope: v3d drivers samples

@@ -19,3 +19,20 @@ run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35
   tools/probes/stm32mp257f_dk/mp2_bootstate stm32mp257f_dk-mp2_bootstate
 scope: vivante drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The DK's board-session images: the return trial (mp2_hello, built with the
+# board layer's OP-TEE watchdog on, with the watchdog marker once) and the
+# identity and GPU power probes.
+row: zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files
+run: zephyr_stm32mp2_hello_image
+scope: vivante gltest drivers samples
+
+row: zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files
+run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify
+  stm32mp257f_dk-mp2_identify
+scope: vivante gltest drivers samples
+
+row: zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files
+run: zephyr_werror_image stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu
+  stm32mp257f_dk-mp2_gpu
+scope: vivante gltest drivers samples

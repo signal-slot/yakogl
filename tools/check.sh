@@ -5125,86 +5125,12 @@ if [ "$QUICK" -eq 0 ]; then
   # 2026-10-18).
   if [ -n "${ZEPHYR_WS-}" ]; then ZEPHYR_WS=$(readlink -f "$ZEPHYR_WS"); fi
   if [ -n "${ZEPHYR_WS-}" ] && [ -d "${ZEPHYR_WS-}/zephyr" ]; then
-    # The AM62P images embed the PowerVR firmware, driver/src/fw/pvr_fw_blob.h
-    # (gitignored, never committed).
-    needs_pvr_fw_blob() { needs driver/src/fw/pvr_fw_blob.h "make it with driver/tools/mkfwblob.sh"; }
-    scope pvr gltest drivers samples precompile
-    needs_pvr_fw_blob
-    step "zephyr  am62p gl_test image, -Werror on our C files" zephyr_werror_image \
-      verdin_am62p/am62p54/a53 gl_test am62p \
-      -DCONFIG_YAKOGL_AM62P_RTI_SELF_ARM=y -DCONFIG_SOC_AM62PX_A53_FEED_INHERITED_WDT=n
-    needs_pvr_fw_blob
-    step "zephyr  am62p gl_test image without a compiler (precompiled shaders only), -Werror" \
-      zephyr_precompiled_only_image
-    scope vivante gltest drivers samples
-    step "zephyr  imx8mp gl_test image, -Werror on our C files" zephyr_werror_image \
-      verdin_imx8mp/mimx8ml8/a53 gl_test imx8mp -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y
-    # gc_triangle (the three-apex read-back check) for the i.MX8MP and the
-    # STM32MP257F-DK, and the DK's gl_test image (its first case runs there).
-    step "zephyr  imx8mp gc_triangle image, -Werror on our C files" zephyr_triangle_image \
-      verdin_imx8mp/mimx8ml8/a53 gc_triangle imx8mp-gc_triangle
-    step "zephyr  stm32mp257f-dk gc_triangle image, -Werror on our C files" zephyr_triangle_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 gc_triangle stm32mp257f-dk-gc_triangle
-    step "zephyr  stm32mp257f-dk gl_test image, -Werror on our C files" zephyr_werror_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 gl_test stm32mp257f-dk-gl_test -DCONFIG_GL_TEST_MP2_SET_HEAD=y
-    # The DK's board-session images (issues #7, #1281): the return trial
-    # (mp2_hello, with the watchdog marker), the identity and the GPU power
-    # probes, and the fence and clear samples (no GL call, as gc_triangle:
-    # no present hook to check).
-    step "zephyr  stm32mp257f_dk mp2_hello image (the return trial, the watchdog marker), -Werror on our C files" \
-      zephyr_stm32mp2_hello_image
-    step "zephyr  stm32mp257f_dk mp2_identify image, -Werror on our C files" zephyr_werror_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_identify stm32mp257f_dk-mp2_identify
-    step "zephyr  stm32mp257f_dk mp2_gpu image (GPU power and identity), -Werror on our C files" zephyr_werror_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 tools/probes/stm32mp257f_dk/mp2_gpu stm32mp257f_dk-mp2_gpu
-    step "zephyr  stm32mp257f_dk gc_fence image, -Werror on our C files" zephyr_triangle_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 gc_fence stm32mp257f_dk-gc_fence
-    step "zephyr  stm32mp257f_dk gc_clear image, -Werror on our C files" zephyr_triangle_image \
-      stm32mp257f_dk/stm32mp257fxx/a35 gc_clear stm32mp257f_dk-gc_clear
-    scope v3d gltest drivers samples
-    step "zephyr  rpi4 gl_test image, -Werror on our C files" zephyr_werror_image rpi_4b gl_test rpi4
-    # The examples (examples/README.md): each one built for the three boards
-    # (the NanoPC-T6's triangle is with its Mali images below), its board
-    # files the board layer's app.conf and app.overlay.
-    scope pvr drivers samples
-    needs_pvr_fw_blob
-    step "zephyr  am62p examples/triangle image, -Werror on our C files" zephyr_werror_image \
-      verdin_am62p/am62p54/a53 examples/triangle am62p-triangle
-    scope vivante drivers samples
-    step "zephyr  imx8mp examples/triangle image, -Werror on our C files" zephyr_werror_image \
-      verdin_imx8mp/mimx8ml8/a53 examples/triangle imx8mp-triangle
-    scope v3d drivers samples
-    step "zephyr  rpi4 examples/triangle image, -Werror on our C files" zephyr_werror_image \
-      rpi_4b examples/triangle rpi4-triangle
-    scope pvr drivers samples
-    needs_pvr_fw_blob
-    step "zephyr  am62p examples/triangle-rust image, -Werror on our C files, the Rust main" \
-      zephyr_triangle_rust_image verdin_am62p/am62p54/a53 am62p-triangle-rust
-    scope vivante drivers samples
-    step "zephyr  imx8mp examples/triangle-rust image, -Werror on our C files, the Rust main" \
-      zephyr_triangle_rust_image verdin_imx8mp/mimx8ml8/a53 imx8mp-triangle-rust
-    scope v3d drivers samples
-    step "zephyr  rpi4 examples/triangle-rust image, -Werror on our C files, the Rust main" \
-      zephyr_triangle_rust_image rpi_4b rpi4-triangle-rust
-    scope pvr vivante drivers samples tools
-    needs_pvr_fw_blob
-    step "zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both and for verdin_imx95, -Werror" \
-      zephyr_direct_images
+    # The image rows that need nothing of check.sh but the helpers above are
+    # declared in the check.rows files (driver/samples, examples,
+    # tools/probes, driver/boards) and run at the end of this branch. The
+    # rows here embed the Mali's CSF firmware: the file they need is decided
+    # by what the host has (needs_mali_csffw).
     scope drivers samples
-    step "zephyr  nanopc_t6 t6_hello image (Z1, the watchdog glue), -Werror on our C files" \
-      zephyr_nanopc_t6_image
-    # The GPU power-on sample (Z1's second half) is C the gate must compile.
-    step "zephyr  nanopc_t6 t6_gpu image (Z1, GPU power-on), -Werror on our C files" \
-      zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_gpu nanopc_t6_gpu
-    # Z2's probe (AS0's page tables, the cache flush round trip) likewise.
-    step "zephyr  nanopc_t6 t6_mmu image (Z2, AS0 and a cache flush), -Werror on our C files" \
-      zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_mmu nanopc_t6_mmu
-    # D2's probe (the display adopt after a crash kexec) likewise.
-    step "zephyr  nanopc_t6 t6_display image (D2, the display adopt), -Werror on our C files" \
-      zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_display nanopc_t6_display
-    # D8's probe (the cold display bring-up after a normal kexec) likewise.
-    step "zephyr  nanopc_t6 t6_cold image (D8, the cold display bring-up), -Werror on our C files" \
-      zephyr_werror_image nanopc_t6 tools/probes/nanopc_t6/t6_cold nanopc_t6_cold
     # Z3's probe (the firmware boot): without the board's mali_csffw.bin and
     # without a header made from it the row is a gap naming the file.
     needs_mali_csffw() {
@@ -5261,15 +5187,6 @@ if [ "$QUICK" -eq 0 ]; then
     fi
     step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
       zephyr_verdin_imx95_glmark2_image "$mali_csffw"
-    scope drivers samples
-    step "zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files" \
-      zephyr_rpi5_probe_images
-    # The Raspberry Pi Zero 2 W: Zephyr's hello_world for rpi_zero_2w with the
-    # pin, the board and SoC from driver/ (carried from upstream Zephyr,
-    # driver/UPSTREAM.zephyr-rpi_zero_2w). Built, not run on a board: the row
-    # says the carried files build against the pin's arch code and drivers.
-    step "zephyr  rpi_zero_2w hello_world image (board and SoC carried from upstream), built not run" \
-      zephyr_werror_image rpi_zero_2w ws:zephyr/samples/hello_world rpi_zero_2w
     # The rows of the zephyr kind the check.rows files and the scripts'
     # headers declare (`row: zephyr ...`, tools/check_rows.py --blocks,
     # issue #25328), each with the scope, lanes, input key and needed file of
