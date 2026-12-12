@@ -19,6 +19,7 @@
 //! cargo test --release --test gc_unorm24_exhaustive -- --nocapture --test-threads 1
 //! ```
 
+#![cfg(feature = "gpu-vivante")]
 use std::hint::black_box;
 use std::time::Instant;
 use yakogl::ds_retention::unorm24_depth;

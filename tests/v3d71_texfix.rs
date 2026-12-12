@@ -28,6 +28,7 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/format71.rs"]
 #[allow(dead_code)]
 mod format71;
@@ -151,9 +152,9 @@ fn fix2_packed_depth_stencil_samples_as_x8z24() {
     }
 }
 
-/// The six words of a README record row (`| \`<shape>\` <job> | \`w0 .. w5\``).
+/// The six words of a README record row (its copy, tests/fixtures/v3d71_pi5_records.txt) (`| \`<shape>\` <job> | \`w0 .. w5\``).
 fn readme_words(shape_job: &str) -> [u32; 6] {
-    let md = read("tools/v3d/pi5/README.md");
+    let md = read("tests/fixtures/v3d71_pi5_records.txt");
     let key = format!("| `{shape_job}");
     let line = md.lines().find(|l| l.starts_with(&key)).unwrap_or_else(|| panic!("{shape_job}"));
     let cell = line.split('|').nth(2).unwrap().trim().trim_matches('`');

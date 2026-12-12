@@ -12,6 +12,7 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_osal_hubid`
 
+#![cfg(feature = "gpu-v3d")]
 const MOD_RS: &str = include_str!("../src/osal/mod.rs");
 const INTERNAL_H: &str = include_str!("../src/osal/osal_internal.h");
 const V3D71_C: &str = include_str!("../src/osal/zephyr_v3d71.c");

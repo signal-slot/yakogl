@@ -10,6 +10,7 @@
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_ident`
 
+#![cfg(feature = "gpu-v3d")]
 #![allow(dead_code)]
 
 #[path = "../src/v3d/ident71.rs"]
@@ -32,10 +33,6 @@ fn field_positions_match_driver_text() {
     assert!(regs.contains("V3D_HUB_CTL_IDENT1_REV_GET(v)    (((v) >> 4) & 0xf)"));
     let hw = read("driver/src/v3d/v3d_hw.c");
     assert!(hw.contains("V3D_HUB_CTL_IDENT1_TVER_GET(h1) * 10 + V3D_HUB_CTL_IDENT1_REV_GET(h1)"));
-    let facts = read("driver/docs/rpi5-v3d71-facts.md");
-    assert!(facts.contains("`TVER` 3:0, `REV` 7:4"));
-    assert!(facts.contains("`IPREV` 15:8"));
-    assert!(facts.contains("23:16 as `compat_rev`"));
 }
 
 #[test]

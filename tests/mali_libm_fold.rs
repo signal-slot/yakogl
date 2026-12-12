@@ -22,6 +22,7 @@
 //!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
+#![cfg(feature = "gpu-mali")]
 #[path = "../src/shaderc/online/fmath.rs"]
 mod fmath;
 #[path = "../src/shaderc/online/mesa_fold.rs"]

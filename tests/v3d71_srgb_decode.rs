@@ -58,9 +58,10 @@ fn hex(s: &str) -> u32 {
     u32::from_str_radix(s, 16).unwrap_or_else(|_| panic!("not a hex word: {s}"))
 }
 
-/// The texture record words of `shape` job `job` in the README's record table.
+/// The texture record words of `shape` job `job` in the README's record table
+/// (tools/v3d/pi5/README.md; its copy, tests/fixtures/v3d71_pi5_records.txt).
 fn readme_texture(shape: &str, job: u32) -> [u32; 6] {
-    let text = std::fs::read_to_string(format!("{ROOT}/tools/v3d/pi5/README.md")).unwrap();
+    let text = std::fs::read_to_string(format!("{ROOT}/tests/fixtures/v3d71_pi5_records.txt")).unwrap();
     let head = format!("| `{shape}` {job} |");
     let row = text.lines().find(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no README row {head}"));
     let cells: Vec<&str> = row.split('|').map(str::trim).collect();

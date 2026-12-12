@@ -4,6 +4,11 @@
 # The glmark2 host harness's rows (tools/check_rows.py --blocks); their
 # scope is the claim of tools/hostharness (tools).
 
+# The Mali harness's CMakeLists.txt names the crate features it builds with:
+# tests/capi_feature_forward.rs (a GC7000 test row) reads them.
+paths: mali/CMakeLists.txt
+scope: tools vivante
+
 # tools/hostharness/glmark2/compare.py on its fixture run directories: the
 # before/after ms-per-frame table of two GM2_PROFILE runs. Host only.
 row: tools   glmark2 compare-selftest.sh (before/after profile table)

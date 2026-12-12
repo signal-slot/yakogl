@@ -31,6 +31,7 @@
 //! one shader back end; without them the library does not compile. Any
 //! feature set of tools/check.sh's test rows does.)
 
+#![cfg(feature = "gpu-vivante")]
 use std::collections::{BTreeMap, BTreeSet};
 
 // The files, held in the test binary (include_str!): a change to one of them

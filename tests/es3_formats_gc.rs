@@ -3,13 +3,14 @@
 //! GC7000UL (i.MX8MP): the texture descriptor of every ES 3.0 storage class
 //! and integer samplers (item formats-gc, docs/es3/gc-formats.md).
 //!
-//! - The table of docs/es3/gc-formats.md section 2, read out of the file:
+//! - The table of docs/es3/gc-formats.md section 2, read out of its copy
+//!   tests/fixtures/gc_formats_table.txt (the document itself is not read):
 //!   one row per `GLES_TEXFMT_*` class of src/backend.rs, each with a Mesa
 //!   citation, and each row's TE format, swizzle, CONFIG2 sign bit,
 //!   INT_FILTER and mask column equal to what the back end writes
 //!   (`vivante::texture::{gc_texfmt, format_words}`) and to the rnndb
 //!   header's values, read by name (driver/src/vivante/hw/common_3d.xml.h),
-//!   so a wrong constant in src/vivante/regs.rs, or a stale doc row, fails.
+//!   so a wrong constant in src/vivante/regs.rs, or a stale row, fails.
 //! - The binding-dependent bits of the same words (no alpha, depth as
 //!   luminance, a PE-order texture, a 2D array).
 //! - The online compiler: an `isampler*` / `usampler*` look-up is the float
@@ -33,7 +34,7 @@ use yakogl::vivante::texture::{format_words, gc_texfmt, is_wide128, wide128_plan
 
 /* Compiled in, so the test binary (and the check's test cache, keyed on it)
  * changes with each of them. */
-const DOC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/es3/gc-formats.md"));
+const DOC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/gc_formats_table.txt"));
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 const BACKEND_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/backend.rs"));
 
@@ -91,7 +92,7 @@ const CLASSES: [(&str, u8); 40] = [
     ("GLES_TEXFMT_RG16I", GLES_TEXFMT_RG16I),
 ];
 
-/// One row of the doc's table.
+/// One row of the doc's table (its copy, tests/fixtures/gc_formats_table.txt).
 struct Row {
     class: String,
     te: String,
@@ -163,7 +164,7 @@ fn every_storage_class_has_one_row_with_a_mesa_citation() {
     let rows = rows();
     for (name, _) in CLASSES {
         let n = rows.iter().filter(|r| r.class == name).count();
-        assert_eq!(n, 1, "{name}: one row in docs/es3/gc-formats.md");
+        assert_eq!(n, 1, "{name}: one row in tests/fixtures/gc_formats_table.txt");
     }
     assert_eq!(rows.len(), CLASSES.len(), "no row for anything else");
     for r in &rows {

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+[package]
+name = "miniature"
+version = "0.0.0"
+
+[features]
+default = []
+lib = []
+other = []

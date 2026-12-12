@@ -535,7 +535,9 @@ out=$(plan driver/tools/pvrlab/gl_test.c)
 expect "gl_test: the three images" '^plan  zephyr  imx8mp ' "$out"
 expect "gl_test: its cc arms" '^plan  cc      gl_test.c ' "$out"
 expect "gl_test: the shader header" '^plan  gen     gl_test_shaders' "$out"
-expect "gl_test: no host suite" '^skip  test    host-test,gpu-powervr$' "$out"
+# host tests read gl_test.c (what a case links: tests/usc_limits.rs, gc_const_map.rs,
+# v3d71_gltest_*), so its claim in driver/tools/pvrlab/check.rows sends it to them
+expect "gl_test: the host suites that read it" '^plan  test    host-test,gpu-powervr,shaderc-online$' "$out"
 out=$(plan "src/gl/draw.rs docs/x.md")
 expect "a shared layer: every row" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*, 0 skipped \(--changed HEAD, scopes: all\)' "$out"
 expect "a shared layer: the path is named" '^      every row: src/gl/draw.rs$' "$out"

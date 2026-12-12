@@ -23,6 +23,7 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+#![cfg(feature = "gpu-v3d")]
 #[path = "../src/v3d/frame71.rs"]
 mod frame71;
 
@@ -193,8 +194,6 @@ fn limits_and_numbers_are_anchored() {
     // Mesa's supertile limit and the framebuffer limit
     let lim = read("third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h");
     assert!(lim.contains(&format!("#define V3D_MAX_SUPERTILES {MAX_SUPERTILES}")));
-    let readme = read("tools/v3d/pi5/README.md");
-    assert!(readme.contains(&format!("framebuffer {MAX_SIZE}")), "README: framebuffer 7680");
     // Clear Render Targets replaces Clear Tile Buffers (max_ver 42): no
     // fields, 7.1 only
     assert!(xml.contains("name=\"Clear Render Targets\" cl=\"R\" min_ver=\"71\"/>"));

@@ -11,7 +11,8 @@
 #     MKIMAGE=/path) "mkimage -l" must read it too and mkimage's build must
 #     equal uboot_script.py's; without it that is counted as skipped, and
 #     MP2_REQUIRE_MKIMAGE=1 fails it;
-#   - the lint of docs/notes/stm32mp257f-dk-standalone.md section 7: allowed
+#   - the lint of docs/notes/stm32mp257f-dk-standalone.md section 7 (on its
+#     copy, testdata/console-lines-note.txt): allowed
 #     commands only; setenv of mp2s_* and boot_prefixes only; boot_prefixes
 #     set only from ${mp2s_prefixes}; saveenv exactly twice, after the
 #     decrement and in the used-up branch; the forbidden tokens; and the order
@@ -43,7 +44,6 @@ expect_ok() { local what=$1; shift; if "$@" > "$T/out" 2>&1; then ok "$what"; el
 expect_fail() { local what=$1; shift; if "$@" > "$T/out" 2>&1; then bad "$what (accepted)"; else ok "$what: $(head -n 1 "$T/out")"; fi; }
 
 CMD="$here/mp2-standalone.cmd"
-NOTE="$root/docs/notes/stm32mp257f-dk-standalone.md"
 MMC="$here/../uboot-mp2/mp2-mmc.cmd"
 
 cat > "$T/uimage.py" <<'PY'
@@ -283,8 +283,8 @@ sys.exit(1 if problems else 0)
 PY
 
 PY3="python3 -I"
-lint() { $PY3 "$T/lint.py" "$1" "$NOTE" "$MMC"; }
-# the negative cases lint against a copy of the note's console-line block
+# the lint reads a copy of the note's console-line block (testdata/): the note
+# (docs/notes/stm32mp257f-dk-standalone.md) is a document, which no check reads
 lint_fx() { $PY3 "$T/lint.py" "$1" "$here/testdata/console-lines-note.txt" "$MMC"; }
 
 # ---- 1. build.sh: the image and its sha256
@@ -340,9 +340,7 @@ fi
 # ---- 3. the lint, on the script as built
 $PY3 "$root/tools/uboot_script.py" extract "$T/py/boot.scr.uimg" -o "$T/ext.cmd"
 expect_ok "extracted script equals the source" cmp "$CMD" "$T/ext.cmd"
-# The one read of the live note: the script prints exactly the console lines the note lists (needs a checker row).
-expect_ok "lint: section 7 (commands, variables, saveenv x2, tokens, order, console lines)" lint "$T/ext.cmd"
-expect_ok "lint on the fixture note: the same script passes" lint_fx "$T/ext.cmd"
+expect_ok "lint: section 7 (commands, variables, saveenv x2, tokens, order, console lines)" lint_fx "$T/ext.cmd"
 
 # ---- 4. negative cases: each mutation must be refused
 mut() { # name, sed expression

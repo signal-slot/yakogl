@@ -1,0 +1,11 @@
+# The texture and sampler record table of tools/v3d/pi5/README.md (Mesa's 7.1 records of the
+# gl_tex2d, gl_texfmt, gl_mipgen and gl_cube board dumps), copied as the reference of
+# tests/v3d71_gl_tex.rs, v3d71_texfix.rs, v3d71_table_tex.rs and v3d71_srgb_decode.rs: the README
+# is a document and no test reads it. One row per shape and job, the README's columns.
+| `gl_tex2d` 1 | `0x0000f000 0x00000200 0x00404001 0x00b1a840 0x000f0340 0x00003c00` | type 4 RGBA8, 64x64, depth 1, base/max level 0/0, swizzle R G B A, array stride 256 (x 64 bytes), level 0 strictly UIF, XOR off, UB_PAD 0, R/B swap 0, reverse 0, transfer func 0 (none), Cb = Cr = base >> 6 (960), chroma offsets 1, 1 | `0x00100007 0 0 0 0 0` | mag, min, mip filter nearest; min LOD 0, max LOD 1/256; wrap S, T, R 0 (REPEAT); bias 0; compare NEVER; border 0 |
+| `gl_tex2d` 2 | the same record | | `0x00100004 0 0 0 0 0` | mag and min LINEAR, mip nearest; the rest as job 1 |
+| `gl_texfmt` 1 | `0x0000f004 0x00000200 0x00404001 0x00b1a840 0x000f0340 0x00003c00` | as `gl_tex2d`, with **transfer func 1 (sRGB)** in bits 2..4 of word 0 | `0x00100007 0 0 0 0 0` | as `gl_tex2d` 1 |
+| `gl_texfmt` 2 | `0x0001b000 0x00000100 0x00404001 0x0031a860 0x001b0340 0x00006c00` | **type 6 RGB565**, swizzle R G B **1**, array stride 128, R/B swap 0, transfer func 0 | `0x00100007 0 0 0 0 0` | as `gl_tex2d` 1 |
+| `gl_mipgen` 1 | `0x00011000 0x00000300 0x00404001 0x06b1a840 0x00110340 0x00004400` | type 4 RGBA8, 64x64, **max level 6**, array stride 384 (the 7-level chain, 24576 bytes), level 0 strictly UIF, transfer func 0 | `0xf0000000 0 0 0 0 0` | mag, min and mip filter LINEAR; min LOD 0, **max LOD 15**; wrap REPEAT |
+| `gl_cube` odd jobs (NEAREST) | `0x0000d000 0x10000002 0x01800400 0x00b1a040 0x000d0300 0x00003400` | type 4 RGBA8, **4x4, depth 6** (the six faces as layers), array stride 1 (64 bytes, one 4x4 face), base/max level 0/0, level 0 not strictly UIF (a 4x4 image is not UIF-tiled), R/B swap 0, transfer func 0, no cube or seamless field | `0x00100007 0x00490000 0 0 0 0` | mag, min, mip filter nearest; **wrap S, T and R 1 (CLAMP)**; max LOD 1/256 |
+| `gl_cube` even jobs (LINEAR) | the same record | | `0x00100004 0x00490000 0 0 0 0` | mag and min LINEAR, mip nearest; wrap S, T, R CLAMP |
