@@ -780,4 +780,4 @@ pub fn gpu_down<T: Transport>(
 
 #[cfg(test)]
 #[path = "rk3572/tests.rs"]
-mod tests;
+pub(crate) mod tests;

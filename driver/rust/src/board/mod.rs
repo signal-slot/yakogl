@@ -19,6 +19,8 @@
 //! ([`nanopc_t6_display_cold`]); the pins and the supply its start sets
 //! up itself on every route, HDMI0's pin functions and the USB Type-A ports'
 //! 5 V ([`nanopc_t6_pins`]).
+//! The Forlinx OK3572-C's GPU power-on ahead of the same Mali bring-up
+//! ([`ok3572_c_gpu`]).
 //! The record screen, the console's last lines drawn over the picture when a
 //! run ends, is any board's ([`record_screen`]); the glmark2 sample's
 //! one line per scene at a run's end is worded by [`glmark2_list`].
@@ -57,6 +59,8 @@ pub mod nanopc_t6_pins;
 pub mod nanopc_t6_sections;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
 pub mod nanopc_t6_submit;
+#[cfg(any(all(feature = "rk3572", feature = "rk3588", feature = "mali"), test))]
+pub mod ok3572_c_gpu;
 pub mod record;
 pub mod record_screen;
 pub mod rpi4;
