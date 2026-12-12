@@ -11,9 +11,10 @@ and its NotSupported reason, which is what the counting not-pass list holds
 (render Fails are left out of it).
 
 This is the HOST-ONLY GC7000UL (vivante) column of plan #372 (item hgc29) at
-the Armadillo-X2 campaign commit of plan #316, the commit the X2 runs the
-whole 133-entry dEQP-GLES3 tree from (`docs/es3/board-recipe-imx8mp.md`,
-"Armadillo-X2 campaign"). The board-vs-host compare of that campaign should
+the Armadillo-X2 campaign commit of plan #316, the commit that plan ran the
+whole 133-entry dEQP-GLES3 tree from (a campaign since superseded by the
+`9bc82915` one; the X2 procedure is in `docs/es3/board-recipe-imx8mp.md`,
+"Running a GLES3 slice on the Armadillo-X2"). The board-vs-host compare of that campaign should
 take this directory's `host-gc-gles3-notpass.tsv` as its host list. It
 replaces neither `docs/es3/host-gc-gles3-5454be1b/` nor
 `docs/es3/host-gc-gles3-05769bf2/`, which are left as they are.
