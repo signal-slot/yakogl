@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! The pipeline (pipeline.rs) against Mesa's own NIR.
+//! The pipeline (pipeline/) against Mesa's own NIR.
 //!
 //! A reference is Mesa 26.2.1's print of a stage at the `ssa` point (the
 //! last dump of the stage before its first `nir_opt_find_array_copies`,

@@ -1200,7 +1200,118 @@ The upstream part stays under its licence; our changes are Apache-2.0.
       Copyright (C) 2026 Collabora, Ltd.
       Licence of the upstream part: MIT
 
-   src/shaderc/online/mali/snir/pipeline.rs (Apache-2.0 AND MIT)
+   src/shaderc/online/mali/snir/pipeline/blend_shader.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
+      Mesa 26.2.1 src/panfrost/compiler/pan_compiler.c (the pass order)
+      Mesa 26.2.1 src/gallium/drivers/panfrost/pan_blend_cso.c (the blend
+        shader's pass order)
+      Copyright (C) 2018 Alyssa Rosenzweig (pan_blend_cso.c)
+      Copyright (C) 2019-2026 Collabora, Ltd. (bifrost_nir.c, pan_compiler.c,
+        pan_blend_cso.c)
+      Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+        (bifrost_nir.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/dead_cf_tests.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir_opt_dead_cf.c (passes and guards)
+      Copyright (C) 2014 Connor Abbott (nir_opt_dead_cf.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/fs.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c (the pass order)
+      Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the pass order)
+      Mesa 26.2.1 src/mesa/state_tracker/st_glsl_to_nir.cpp (the pass order)
+      Mesa 26.2.1 src/gallium/drivers/panfrost/pan_shader.c (the pass order)
+      Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
+      Mesa 26.2.1 src/panfrost/compiler/pan_compiler.c (the pass order)
+      Copyright (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
+        gl_nir_linker.c)
+      Copyright (C) 2015, 2019 Red Hat (st_glsl_to_nir.cpp, pan_shader.c)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_shader.c, bifrost_nir.c,
+        pan_compiler.c)
+      Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c)
+      Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+        (bifrost_nir.c, pan_shader.c)
+      Copyright (C) 2022, 2026 Amazon.com, Inc. or its affiliates
+        (pan_shader.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/fuse_io_cvt.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_fuse_io_cvt.c (passes and
+        guards)
+      Copyright (C) 2022, 2026 Amazon.com, Inc. or its affiliates
+        (pan_nir_fuse_io_cvt.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/guards_io.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_noperspective.c (passes
+        and guards)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_nir_lower_noperspective.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/inline_sysval.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir_inline_sysval.c (passes and guards)
+      Copyright (C) 2021, 2025 Valve Corporation (nir_inline_sysval.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/link.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c (the pass order)
+      Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the pass order)
+      Copyright (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
+        gl_nir_linker.c)
+      Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/loops.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c (the pass order)
+      Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
+      Copyright (C) 2012, 2018 Intel Corporation (gl_nir_linker.c)
+      Copyright (C) 2019-2026 Collabora, Ltd. (bifrost_nir.c)
+      Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+        (bifrost_nir.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/lower_bool_to_bitsize.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_bool_to_bitsize.c
+        (passes and guards)
+      Copyright (C) 2012, 2018 Intel Corporation
+        (pan_nir_lower_bool_to_bitsize.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/lower_noperspective.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_noperspective.c (passes
+        and guards)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_nir_lower_noperspective.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/lower_res_indices.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/gallium/drivers/panfrost/pan_nir_lower_res_indices.c
+        (passes and guards)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_nir_lower_res_indices.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/postprocess.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (the pass order)
+      Copyright (C) 2019-2026 Collabora, Ltd. (bifrost_nir.c)
+      Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
+        (bifrost_nir.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/resize_varying_io.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_resize_varying_io.c (passes
+        and guards)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_nir_resize_varying_io.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/varying_layout.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/panfrost/compiler/pan_nir_collect_varyings.c (passes and
+        guards)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_nir_collect_varyings.c)
+      Copyright (C) 2022, 2026 Amazon.com, Inc. or its affiliates
+        (pan_nir_collect_varyings.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/pipeline/vs.rs (Apache-2.0 AND MIT)
       Mesa 26.2.1 src/compiler/glsl/gl_nir_linker.c (the pass order)
       Mesa 26.2.1 src/compiler/glsl/gl_nir_link_varyings.c (the pass order)
       Mesa 26.2.1 src/mesa/state_tracker/st_glsl_to_nir.cpp (the pass order)
@@ -1209,37 +1320,16 @@ The upstream part stays under its licence; our changes are Apache-2.0.
       Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (the pass
         order)
       Mesa 26.2.1 src/panfrost/compiler/pan_compiler.c (the pass order)
-      Mesa 26.2.1 src/gallium/drivers/panfrost/pan_blend_cso.c (the blend
-        shader's pass order)
-      Mesa 26.2.1 src/gallium/drivers/panfrost/pan_nir_lower_res_indices.c
-        (passes and guards)
-      Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_noperspective.c (passes
-        and guards)
-      Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_bool_to_bitsize.c
-        (passes and guards)
-      Mesa 26.2.1 src/panfrost/compiler/pan_nir_collect_varyings.c (passes and
-        guards)
-      Mesa 26.2.1 src/panfrost/compiler/pan_nir_resize_varying_io.c (passes
-        and guards)
-      Mesa 26.2.1 src/panfrost/compiler/pan_nir_fuse_io_cvt.c (passes and
-        guards)
-      Mesa 26.2.1 src/compiler/nir/nir_inline_sysval.c (passes and guards)
-      Mesa 26.2.1 src/compiler/nir/nir_opt_dead_cf.c (passes and guards)
-      Copyright (C) 2018 Alyssa Rosenzweig (pan_blend_cso.c)
       Copyright (C) 2012, 2018 Intel Corporation (gl_nir_link_varyings.c,
-        gl_nir_linker.c, pan_nir_lower_bool_to_bitsize.c)
-      Copyright (C) 2014 Connor Abbott (nir_opt_dead_cf.c)
+        gl_nir_linker.c)
       Copyright (C) 2015, 2019 Red Hat (st_glsl_to_nir.cpp, pan_shader.c)
-      Copyright (C) 2019-2026 Collabora, Ltd. (pan_shader.c,
-        pan_nir_lower_res_indices.c, pan_nir_lower_noperspective.c,
-        pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c,
-        bifrost_nir.c, bifrost_compile.c, pan_compiler.c, pan_blend_cso.c)
-      Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c,
-        nir_inline_sysval.c)
+      Copyright (C) 2019-2026 Collabora, Ltd. (pan_shader.c, bifrost_nir.c,
+        bifrost_compile.c, pan_compiler.c)
+      Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c)
       Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025 Arm Ltd.
         (bifrost_nir.c, bifrost_compile.c, pan_shader.c)
       Copyright (C) 2022, 2026 Amazon.com, Inc. or its affiliates
-        (pan_shader.c, pan_nir_collect_varyings.c, pan_nir_fuse_io_cvt.c)
+        (pan_shader.c)
       Licence of the upstream part: MIT
 
    src/shaderc/online/mali/snir/print.rs (Apache-2.0 AND MIT)
