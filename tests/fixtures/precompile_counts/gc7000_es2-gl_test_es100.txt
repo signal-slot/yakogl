@@ -26,14 +26,14 @@ es100/ifoutput.frag: rows=1 code_bytes=80
 es100/ifoutput2.frag: rows=1 code_bytes=64
 es100/immneg.frag: rows=1 code_bytes=80
 es100/immneg.vert: rows=1 code_bytes=48
-es100/intlit.frag: rows=1 code_bytes=256
+es100/intlit.frag: rows=1 code_bytes=192
 es100/ioswap.vert: rows=1 code_bytes=48
 es100/loopcarry.frag: rows=1 code_bytes=384
 es100/matattr.frag: rows=1 code_bytes=16
 es100/matattr2.vert: rows=1 code_bytes=128
 es100/matattr3.vert: rows=1 code_bytes=192
 es100/matattr4.vert: rows=1 code_bytes=192
-es100/matdyn.frag: rows=1 code_bytes=976
+es100/matdyn.frag: rows=1 code_bytes=928
 es100/matvary.frag: rows=1 code_bytes=64
 es100/matvary.vert: rows=1 code_bytes=80
 es100/pointcoord.frag: rows=1 code_bytes=64
@@ -43,7 +43,7 @@ es100/textured.frag: rows=1 code_bytes=48
 es100/textured.vert: rows=1 code_bytes=80
 es100/transc.frag: rows=1 code_bytes=224
 es100/unibranch.frag: rows=1 code_bytes=448
-es100/uniidx_a.frag: rows=1 code_bytes=560
+es100/uniidx_a.frag: rows=1 code_bytes=528
 es100/uniidx_b.frag: rows=1 code_bytes=144
 es100/uniidx_c.frag: rows=1 code_bytes=144
 es100/uniidx_d.frag: rows=1 code_bytes=96
@@ -53,7 +53,7 @@ es100/uniidx_g.frag: rows=1 code_bytes=160
 es100/uniidx_h.frag: rows=1 code_bytes=160
 es100/uniidx_i.frag: rows=1 code_bytes=208
 es100/uniidx_j.frag: rows=1 code_bytes=112
-es100/varyings15.frag: rows=1 code_bytes=2272
+es100/varyings15.frag: rows=1 code_bytes=2256
 es100/varyings15.vert: rows=1 code_bytes=240
 es100/vtransc.frag: rows=1 code_bytes=240
 femtovg/fill_color.frag: rows=1 code_bytes=736
