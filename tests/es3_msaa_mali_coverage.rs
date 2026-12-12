@@ -18,6 +18,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali_coverage
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",
