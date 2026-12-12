@@ -95,6 +95,8 @@ Not decided here: whether SCMI clock 5 (U-Boot's view) agrees with the CRU.
 The U-Boot build on the board has no `clk` command, so only the CRU words were
 read (section 4 (c)). The QoS words are section 7.
 
+Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). `gpu_clock_set` keep, move or refuse did not run from U-Boot; `CLKSEL_CON(158)` and the CPLL were not read again, because the lease console stalled (s3a) or was dead from the start (s3b).
+
 ## 2. The GPU power-on from U-Boot's state
 
 Code (under driver/rust/src): `gpu_up` (driver/rust/src/board/nanopc_t6_gpu.rs:240) and
@@ -175,6 +177,8 @@ its first run from U-Boot). Also not measured: how fast DCDC1 actually ramps.
 The `pd_gpu_on` test
 `a_powered_domain_with_its_idle_request_set_is_released_from_idle` covers a
 state U-Boot did not show.
+
+Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The PMU words of `PD_GPU` read as on 2026-11-12 in s3a (`PWR_GATE` 0x0000fff9: PD_GPU off). The supply read (`POWER_EN0`) and `gpu_up` did not run from U-Boot.
 
 ## 3. The U-Boot prompt read procedure
 
@@ -338,7 +342,7 @@ logs only.
 
 The block is made by `tools/cts/t6-uboot-handover-summary.py` from a
 session's `prompt-reads.sh --go` record (or `prompt-reads.py record` on the
-lease route) and its `t6_cold` and `t6_gpu` go records. The next session
+lease route) and its `t6_cold` and `t6_gpu` go records. The first session
 that gets past the reads replaces the "not read" and "not run" cells with
 its output, and names its log slice under "Records (t6-uboot-go)" below.
 Before it, the reads have to get past `dm tree`: either the adapter keeps
@@ -447,6 +451,65 @@ try 2, the marker fix is host-tested); the `md.l`-first reads order and
 total byte budget have still not run on the board, since s2e ran gl_test
 only. Issue A stays open until a reads run passes `dm tree`'s position on
 the board.
+
+Session 3 (uboot-s3a 2026-12-08 and uboot-s3b 2026-12-12, measured on the
+NanoPC-T6 through the lease console route; log slices
+`tools/cts/log/2026-12-08-t6-uboot-s3a-d4d14d32/` and
+`tools/cts/log/2026-12-12-t6-uboot-s3b-69fdd88c/`). Neither session made a
+`t6-uboot-go` record: no image was started from U-Boot, so there is no go
+record path to cite for session 3 (the records that exist are listed under
+"Records (t6-uboot-go)" above). What each measured:
+
+- s3a (images at main d4d14d32, reads record
+  `20261208-053457-t6-uboot-reads/`): stream check passed (token seen),
+  autoboot stopped on the first round, and `version` and the five PMU
+  `md.l` words answered with the 2026-11-12 values: `PWR_GATE` 0x0000fff9,
+  `BUS_IDLE_REQ` 0, `BUS_IDLE_ACK` 0x00021fff, `BUS_IDLE_ST` 0x00021fff,
+  `REPAIR_STATUS` 0xfff70001. So PD_GPU is off at U-Boot's hand-over
+  again (bit 0 of the gate word set), as in section 4 (c). The next word,
+  `md.l 0xfd7c0578 1` (`CLKSEL_CON(158)`), stalled while its echo was being
+  checked, before its CR: no byte came back for about 80 s with the lease
+  reporting the line connected (issue #11874). The lease has no reattach,
+  so the run ended with code 5 and one power cycle freed the board; Linux
+  came back. After the cycle the stream carried the new boot up to
+  `Starting kernel ...` and stopped again.
+- s3b (images at main 69fdd88c, record
+  `20261212-100500-t6-uboot-streamcheck/`): the stream check before the
+  first reboot failed. The lease connection had carried no byte in either
+  direction since it began (the board's UART2 transmit counter rose across
+  the token, its receive counter stayed 0 over ssh), while the lease showed
+  the adapter connected. The session stopped before any reboot: no U-Boot
+  command was typed, nothing started, no power cycle.
+
+Not measured from U-Boot, with the cause for each. `CLKGATE_CON(15)`
+(0xfd7c083c, `PCLK_WDT0` bit 0 and `TCLK_WDT0` bit 1), `GLB_RST_CON`
+(0xfd7c0c10), `GLB_RST_ST` (0xfd7c0c04), the WDT0 block words and the UART2
+words: not read; s3a stopped at the sixth `md.l` before them and s3b never
+reached the prompt. `CLKSEL_CON(158)` and the CPLL: not read again.
+`gpu_clock_set` keep, move or refuse, the supply read (`POWER_EN0`),
+PD_GPU before `gpu_up`, the WDT0 arm line and its first feed, `CNTFRQ_EL0` at
+entry: not run, because t6_cold, t6_gpu, t6_fw and t6_submit were staged
+(s3a) or built (s3b) but never started. How an image returns to Armbian
+(PSCI `SYSTEM_RESET` or WDT0, or prompt-go exit 13 UNREAD): not seen, since
+no image ran in session 3; the last view of a return is s2e's, above, and it
+did not say which route. gl_test, triangle and the dEQP-GLES2 rows did not
+run (s3b). The cause of every gap is the lease console, not a finding about
+the board or the hand-over code: s3a's stall came after about 900 stream
+bytes, below the 3000-byte answer budget of f85f45512, so the budget does
+not prevent it. s3b showed the same lease dead from its first byte, with no
+prior reboot and no large output, so earlier sessions' reading that a burst
+stops the stream is not the whole cause (issue #11874). The `md.l`-first
+reads order and the answer budget have now run on the board as far as the
+sixth `md.l`; the stall came after that.
+
+Two route facts from s3a. lease-route.md step 4a defines a stall after a CR;
+this stall came during the echo check of a typed command, before its CR, and
+is treated as the same stall (board at the prompt, code 5, freed by one
+power cycle). A line written to Armbian's console is a diagnostic, not a run.
+The next session needs a lease whose connection works in both directions:
+the stream check (a token written over ssh, seen on the lease, and the
+`/proc/tty/driver/serial` counters) proves it in under a minute, before any
+reboot.
 
 ## 5. The proposed ext4load route
 
@@ -583,7 +646,7 @@ it has not been run on the board. Measured by s1e: only `version` and
 not run), so clock keep/move/refuse, the supply read, PD_GPU and the WDT0
 gates stay unmeasured. The board was left at U-Boot's prompt with
 `/boot/yakogl` staged and needed a person's power cycle; staging is undone
-with `stage.sh undo` once Armbian is back. uboot-s2e repeats the session.
+with `stage.sh undo` once Armbian is back. uboot-s2e did not repeat the reads; session 3 (below section 4 (d)) tried them again.
 
 Board state after s1e (read over ssh only, nothing written to the board or its
 console; from commit 901d277b7, whose message and `record.txt` in the s1e log
@@ -599,7 +662,7 @@ fingerprint to work from on that host, and the staging had to be cleared by a
 person (undo where the fingerprint is, or removing `/boot/yakogl` by hand).
 Also seen: `/boot/armbianEnv.txt` rewritten 2026-12-02 02:00 UTC, not by
 `stage.sh`, still with `verbosity=7`. No later check is recorded; this is the
-last known state, and uboot-s2e's first step checks it again.
+last known state; uboot-s2e's first step found `/boot/yakogl` already absent, and s3a and s3b each found it absent too.
 
 Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
 for the first time and behaved as documented: exit 6 (slot busy), the board
@@ -694,6 +757,8 @@ carry them, so they are not written here.
 This note cites U-Boot v2026.07 (`ece349ad`). The v2026.10 comparison is not
 recorded in this note: check it before relying on a newer U-Boot.
 
+Session 3 (s3a, s3b) ran this route's stream check and reads as far as the sixth `md.l` and never reached `stage.sh`'s load, `ext4load` or `go`; see "Session 3" at the end of section 4 (d). The load route is therefore measured only by s2e (gl_test).
+
 ## 6. What the Z images assume Linux left, against U-Boot
 
 Source: the entry-audit item, done on mainline U-Boot source, not the board
@@ -760,6 +825,8 @@ different fact (WDT0 is clocked) and does not prove the reset either.
 
 None of the changes the audit found was made by this plan.
 
+Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The WDT0 gate reads (`CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST`, the WDT0 words) are still unread from U-Boot: s3a's stream stalled at the sixth `md.l`, before them, and s3b never reached the prompt. The WDT0 reset proof stays open, and no image's return route (PSCI `SYSTEM_RESET` or WDT0) was seen in session 3.
+
 ## 7. QoS
 
 Code (under driver/rust/src):
@@ -787,3 +854,5 @@ Code (under driver/rust/src):
 - Which policy a real frame needs is open (nanopc-t6-mali.md "Open", "The QoS
   words' effect"): the first Z4 frame runs once with each (`Reset` by changing
   the constant).
+
+Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The QoS words were not read or written from U-Boot; no image ran in session 3.
