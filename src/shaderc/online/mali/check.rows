@@ -2,3 +2,22 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: mali
+
+# yakogl-shaderc-mali, the code generator, is a package of its own
+# (lib.rs), above yakogl-shaderc: these rows lint it with every target, in
+# the two feature sets the library is linted in on the Mali. Its test binary
+# holds the code generator's tests and the front end's that compile shaders
+# (../backend_tests.rs, ../triangle_sample_tests.rs); the rows that run it
+# judge it with the library's and yakogl-shaderc's binaries (the declared
+# sources of tools/mali/gate.env, the failures of
+# tools/mali/known-failures.txt): tools/check.sh and src/mali/check.rows,
+# where the bare-metal lint names it too.
+row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table
+run: cargo clippy -p yakogl-shaderc-mali --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
+scope: mali local
+
+row: clippy  yakogl-shaderc-mali host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+run: cargo clippy -p yakogl-shaderc-mali --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir --all-targets
+scope: mali

@@ -46,7 +46,8 @@ use super::fmath;
 
 /// A built-in Mesa folds with the host libm (section 1).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Libm {
+#[doc(hidden)]
+pub enum Libm {
     Sin,
     Cos,
     Tan,
@@ -73,7 +74,8 @@ pub(crate) const LN2_F32: f32 = (1.0 / core::f64::consts::LOG2_E) as f32;
 /// of `Atan2` (`atan2(x, y)`: `x` is GLSL's `y`, the numerator) and `Pow`,
 /// ignored otherwise. Never `None`: a domain error gives NaN or an infinity,
 /// as Mesa stores it.
-pub(crate) fn fold_glsl(f: Libm, x: f32, y: f32) -> f32 {
+#[doc(hidden)]
+pub fn fold_glsl(f: Libm, x: f32, y: f32) -> f32 {
     match f {
         Libm::Sin => fmath::sin(x),
         Libm::Cos => fmath::cos(x),
@@ -155,7 +157,8 @@ pub(crate) fn fold_nir_f16(f: Libm, x: u16, y: u16) -> u16 {
 /// The product of two f32 is exact in an f64; the sum is the f64 sum rounded
 /// to odd (TwoSum's error as the sticky bit), whose rounding to f32 is the
 /// correctly rounded value of the exact sum (53 >= 24 + 2).
-pub(crate) fn fma32(a: f32, b: f32, c: f32) -> f32 {
+#[doc(hidden)]
+pub fn fma32(a: f32, b: f32, c: f32) -> f32 {
     let p = f64::from(a) * f64::from(b);
     let cd = f64::from(c);
     let s = p + cd;
@@ -179,7 +182,8 @@ pub(crate) fn fma32(a: f32, b: f32, c: f32) -> f32 {
 }
 
 /// An f16 bit pattern widened to f32 (exact).
-pub(crate) fn f16_to_f32(h: u16) -> f32 {
+#[doc(hidden)]
+pub fn f16_to_f32(h: u16) -> f32 {
     let sign = u32::from(h & 0x8000) << 16;
     let e = u32::from((h >> 10) & 0x1f);
     let m = u32::from(h & 0x3ff);
@@ -200,7 +204,8 @@ pub(crate) fn f16_to_f32(h: u16) -> f32 {
 /// `_mesa_float_to_float16_rtne`: round to nearest even (x86-64's F16C
 /// `vcvtps2ph $0`, the path of the host that drew the references); a NaN
 /// keeps its top payload bits and is quieted.
-pub(crate) fn f32_to_f16(v: f32) -> u16 {
+#[doc(hidden)]
+pub fn f32_to_f16(v: f32) -> u16 {
     let bits = v.to_bits();
     let sign = ((bits >> 16) & 0x8000) as u16;
     let e = ((bits >> 23) & 0xff) as i32;

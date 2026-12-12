@@ -7,9 +7,12 @@
 //! reads the IR, the arena and the reflection, and the front end reaches it
 //! only here. [`MaliCodegen`] is a table of function pointers, one entry
 //! per call the front end makes (`codegen`'s compiles, `backend`'s link and
-//! its questions about a record), and [`codegen`] is the build's table. The
-//! entries are pointers, not a generic parameter: a generic entry would be
-//! compiled where it is instantiated, which is not here.
+//! its questions about a record), and [`codegen`] is the build's table:
+//! this crate declares the symbol and the code generator's crate
+//! (`yakogl-shaderc-mali`) defines it, as `g_backend` is declared in
+//! `yakogl-core` and defined where the GPU's table is. The entries are
+//! pointers, not a generic parameter: a generic entry would be compiled
+//! where it is instantiated, which is not here.
 //!
 //! What crosses the table is defined here, so that the front end's
 //! signatures, record keys and refusals name it without naming the code
@@ -905,58 +908,87 @@ pub struct FoldLibm {
     pub atan2f: fn(f32, f32) -> f32,
 }
 
+/// [`MaliCodegen::compile_linked_blocks`]: the stage, its source, the
+/// blend key, the names to zero, the scratch and the keep region.
+pub type CompileLinkedBlocks =
+    for<'s> fn(u32, &[u8], u32, &[&str], &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>;
+/// [`MaliCodegen::compile_vs_for_reads`]: the vertex source, the fragment
+/// shader's reads, its moved expressions, the scratch and the keep region.
+pub type CompileVsForReads =
+    for<'s> fn(&[u8], &[(u8, u8)], &[u8], &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>;
+/// [`MaliCodegen::fs_constants`]: the two sources and the scratch.
+pub type FsConstants = fn(&[u8], &[u8], &Arena<'_>) -> Result<Option<FsConsts>, CompileError>;
+/// [`MaliCodegen::compile_fs_for_vs`]: the fragment source, the vertex
+/// shader's constant lanes at its varying locations, the scratch and the
+/// keep region.
+pub type CompileFsForVs = for<'s> fn(&[u8], FsConsts, &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>;
+/// [`MaliCodegen::compile_vs_mapped_blocks`]: the vertex source, the
+/// attribute map, the fragment shader's reads if the link has them, its
+/// moved expressions, the scratch and the keep region.
+pub type CompileVsMappedBlocks = for<'s> fn(
+    &[u8],
+    &ShcAttribMap,
+    Option<&[(u8, u8)]>,
+    &[u8],
+    &'s Arena<'s>,
+    &'static Arena<'static>,
+) -> StageResult<'s>;
+/// [`MaliCodegen::fragment_reads`]: the fragment shader.
+pub type FragmentReads = fn(&ShcShader) -> Option<Result<ProgramReads, MaliError>>;
+/// [`MaliCodegen::program_reads`]: the fragment shader and its source.
+pub type ProgramReadsOf = fn(&ShcShader, &[u8]) -> Option<Result<ProgramReads, CompileError>>;
+/// [`MaliCodegen::reads_at_vertex_locations`]: the reads, the two sources
+/// and the scratch.
+pub type ReadsAtVertexLocations =
+    fn(&ProgramReads, &[u8], &[u8], &Arena<'_>) -> Result<Option<ProgramReads>, CompileError>;
+/// [`MaliCodegen::compile_program_stage`]: the stage, the program's
+/// sources, the program's mark on the record, the scratch and the keep
+/// region.
+#[cfg(feature = "mali-shader-nir")]
+pub type CompileProgramStage =
+    for<'s> fn(u32, Sources<'_>, u64, &'s Arena<'s>, &'static Arena<'static>) -> Option<(ShcShader, Blocks<'s>)>;
+
 /// The Valhall code generator's entry points, as the front end calls them.
 /// Each entry is the function of that name in `mali` unless it says
-/// otherwise; `mali::CODEGEN` is the table.
+/// otherwise (mali/entry.rs).
 pub struct MaliCodegen {
     /// One stage (`codegen::compile_linked_blocks`).
-    pub compile_linked_blocks:
-        for<'s> fn(u32, &[u8], u32, &[&str], &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>,
+    pub compile_linked_blocks: CompileLinkedBlocks,
     /// A program's vertex shader for its fragment shader's reads and moved
     /// expressions (`codegen::compile_vs_for_reads`).
-    pub compile_vs_for_reads:
-        for<'s> fn(&[u8], &[(u8, u8)], &[u8], &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>,
+    pub compile_vs_for_reads: CompileVsForReads,
     /// The varying lanes a vertex shader stores as constants
     /// (`codegen::vs_constants`).
     pub vs_constants: fn(&[u8], &Arena<'_>) -> Result<VaryingConsts, CompileError>,
     /// Those lanes at the varying locations of the program's fragment
     /// shader (`codegen::fs_constants`).
-    pub fs_constants: fn(&[u8], &[u8], &Arena<'_>) -> Result<Option<FsConsts>, CompileError>,
+    pub fs_constants: FsConstants,
     /// A program's fragment shader with those lanes folded into its reads
     /// (`codegen::compile_fs_for_vs`).
-    pub compile_fs_for_vs: for<'s> fn(&[u8], FsConsts, &Arena<'s>, &'static Arena<'static>) -> StageResult<'s>,
+    pub compile_fs_for_vs: CompileFsForVs,
     /// A vertex shader at the attribute locations the link decided
     /// (`codegen::compile_vs_mapped_blocks`).
-    pub compile_vs_mapped_blocks: for<'s> fn(
-        &[u8],
-        &ShcAttribMap,
-        Option<&[(u8, u8)]>,
-        &[u8],
-        &'s Arena<'s>,
-        &'static Arena<'static>,
-    ) -> StageResult<'s>,
+    pub compile_vs_mapped_blocks: CompileVsMappedBlocks,
     /// The link of two records (`mali::link::link_shaders_mali`, with its
     /// contract: `backend`'s link entry).
     pub link: unsafe fn(*const ShcShader, *mut ShcShader, *mut c_char, usize, &str) -> i32,
     /// `mali::fragment_reads` of the shader's record: what a program's
     /// vertex shader is built for. None when the shader is no record of the
     /// code generator.
-    pub fragment_reads: fn(&ShcShader) -> Option<Result<ProgramReads, MaliError>>,
+    pub fragment_reads: FragmentReads,
     /// `mali::program_reads` of a fragment shader's record and its source,
     /// in the compiler's scratch (`CompileError::Reentered` when another
     /// compile holds it). None when the shader is no fragment record of
     /// the code generator.
-    pub program_reads: fn(&ShcShader, &[u8]) -> Option<Result<ProgramReads, CompileError>>,
+    pub program_reads: ProgramReadsOf,
     /// Those reads at the vertex shader's varying locations
     /// (`mali::reads_at_vertex_locations`).
-    pub reads_at_vertex_locations:
-        fn(&ProgramReads, &[u8], &[u8], &Arena<'_>) -> Result<Option<ProgramReads>, CompileError>,
+    pub reads_at_vertex_locations: ReadsAtVertexLocations,
     /// One stage of a program through the shader NIR path
     /// (`mali::compile_program_stage`); None when the path does not take
     /// the program.
     #[cfg(feature = "mali-shader-nir")]
-    pub compile_program_stage:
-        for<'s> fn(u32, Sources<'_>, u64, &'s Arena<'s>, &'static Arena<'static>) -> Option<(ShcShader, Blocks<'s>)>,
+    pub compile_program_stage: CompileProgramStage,
     /// The refusal a record waits for its program with
     /// (`mali::MaliShader::awaits_program`); None for every other shader.
     #[cfg(feature = "mali-shader-nir")]
@@ -966,7 +998,29 @@ pub struct MaliCodegen {
     pub libm: FoldLibm,
 }
 
+#[cfg(not(test))]
+extern "Rust" {
+    /// The table of the build's code generator. `yakogl-shaderc-mali`
+    /// defines it (mali/entry.rs), a crate above this one that every
+    /// `gpu-mali` build of the library links; this crate reads it.
+    static yakogl_shaderc_mali_codegen: MaliCodegen;
+}
+
 /// The build's code generator.
+#[cfg(not(test))]
 pub fn codegen() -> &'static MaliCodegen {
-    &super::mali::CODEGEN
+    // SAFETY: an immutable static of this type, defined once in the link
+    // (mali/entry.rs).
+    unsafe { &yakogl_shaderc_mali_codegen }
+}
+
+/// This crate's own unit tests have no code generator in their binary: the
+/// tests that compile or link a shader on the Mali are declared in the code
+/// generator's crate (mali/lib.rs), and one that reaches the table here
+/// stops with that sentence.
+#[cfg(test)]
+pub fn codegen() -> &'static MaliCodegen {
+    panic!(
+        "yakogl-shaderc's unit tests hold no Mali code generator: a test that compiles or links a shader belongs to yakogl-shaderc-mali (src/shaderc/online/mali/lib.rs)"
+    )
 }

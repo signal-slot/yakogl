@@ -10,6 +10,39 @@ use std::vec::Vec;
 
 use super::store::test_lock;
 
+/// shc_online_compiler_runs counts a compile the cache could not answer,
+/// and not one it answered.
+#[test]
+fn the_compiler_run_count_counts_compiles_not_cache_hits() {
+    let _serial = test_lock();
+    let f = SHC_ONLINE.compile.unwrap();
+    /* Text no other test compiles, so the first compile is a miss. */
+    let src = b"precision mediump float; void main(){ gl_FragColor = vec4(0.5); } // compile count\n\0";
+    let compile = || {
+        let mut sh = crate::shaderc::ShcShader::ZERO;
+        // SAFETY: a NUL-terminated source and a real output; no log.
+        let rc = unsafe {
+            f(
+                crate::shaderc::SHC_STAGE_FRAGMENT,
+                src.as_ptr() as *const core::ffi::c_char,
+                &mut sh,
+                core::ptr::null_mut(),
+                0,
+            )
+        };
+        assert_eq!(rc, 0);
+        sh
+    };
+    let runs = store::shc_online_compiler_runs;
+    let n0 = runs();
+    let a = compile();
+    assert_eq!(runs(), n0.wrapping_add(1), "a miss is one run");
+    let b = compile();
+    assert_eq!(runs(), n0.wrapping_add(1), "a cache hit is not a run");
+    crate::shaderc::release_shader(&b);
+    crate::shaderc::release_shader(&a);
+}
+
 /// The known positive for the compiler-run counter on the GC7000, every
 /// path a draw can take to the compiler: a stage compile, the link's
 /// source check, the sampler-state question and a front-face variant each
@@ -974,51 +1007,6 @@ fn every_copy_is_a_holder_and_only_the_last_release_frees() {
     release(&foreign);
     retain(&foreign);
     assert_eq!(store::keep_in_use(), before);
-}
-
-#[test]
-fn the_cache_reports_its_overflow_instead_of_evicting_silently() {
-    let _serial = test_lock();
-    let _keep = store::begin_keep().expect("no compile is open"); /* the fake record's memory */
-    /* The cache is a bounded array; when it is full the compile still
-     * works, and the count says how often that happened -- so "slow" can
-     * be told from "too small". */
-    cache_clear();
-    // SAFETY: single-threaded by contract.
-    let c = unsafe { CACHE.get() };
-    c.used = CACHE_SLOTS;
-    let rec = store::keep()
-        .alloc_filled(
-            1,
-            Compiled {
-                magic: MAGIC,
-                refs: 1,
-                extent: store::KeepExtent::EMPTY,
-                sha: [0; 32],
-                stage: SHC_STAGE_VERTEX,
-                blend_key: 0,
-                switches: 0,
-                source: b"",
-                w_constant: false,
-                lod_key: LodKey::NONE,
-                if_lowering: IfLowering::Default,
-                shader: ShcShader::ZERO,
-                blocks: crate::shaderc::ShcBlocks::EMPTY,
-                names: &[],
-                attrib_map: None,
-                fs_reads: FsReads::NONE,
-                consts: LinkConsts::NONE,
-                snir: SnirPartner::NONE,
-                backend_priv: core::ptr::null(),
-            },
-        )
-        .expect("the keep arena has room for one record");
-    let ptr = rec.as_ptr();
-    // SAFETY: an ambient keep arena's allocations are kept for the process.
-    cache_put(unsafe { &*ptr });
-    let (used, overflowed, _, _) = stats();
-    assert_eq!((used, overflowed), (CACHE_SLOTS, 1));
-    cache_clear();
 }
 
 /* ---- section 4.3.5 and the uniform rules at link ---- */

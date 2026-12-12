@@ -269,7 +269,8 @@ pub const V3D_VPM_BYTES: u32 = 65536;
 /// copied into the arena, lowered, the zero list applied, and the front
 /// end's garbage given back (`lower::relocate`).
 #[cfg(any(feature = "gpu-v3d", feature = "gpu-mali"))]
-pub(super) fn lower_source<'a>(
+#[doc(hidden)]
+pub fn lower_source<'a>(
     stage: u32,
     glsl: &[u8],
     zero: &[&str],
@@ -279,10 +280,12 @@ pub(super) fn lower_source<'a>(
 }
 
 /// [`lower_source`] with the origin table the Mali shader NIR reads
-/// (`ir::Module::origin`): its tests, and the product's program compile
-/// with `mali-shader-nir` (mali/snir/product.rs).
-#[cfg(all(feature = "gpu-mali", any(test, feature = "mali-shader-nir")))]
-pub(super) fn lower_source_nir<'a>(
+/// (`ir::Module::origin`): its tests (`host-test`: they are the code
+/// generator's crate's), and the product's program compile with
+/// `mali-shader-nir` (mali/snir/product.rs).
+#[cfg(all(feature = "gpu-mali", any(feature = "host-test", feature = "mali-shader-nir")))]
+#[doc(hidden)]
+pub fn lower_source_nir<'a>(
     stage: u32,
     glsl: &[u8],
     zero: &[&str],
@@ -1200,7 +1203,8 @@ fn deferred_vertex(
 /// (`layout_at_link`, [`deferred_vertex`]): no code, and every declared
 /// attribute of `attribs` with no location, `active` saying which ones the
 /// shader reads.
-pub(super) fn deferred_record(
+#[doc(hidden)]
+pub fn deferred_record(
     attribs: &[super::reflect::AttribRow<'_>],
     active: impl Fn(&super::reflect::AttribRow<'_>) -> bool,
     keep: &'static Arena<'static>,

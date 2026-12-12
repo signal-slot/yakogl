@@ -14,11 +14,14 @@
 # the extension list, each GPU's facts the GL core and the compiler read),
 # and the shader back ends `yakogl-shaderc` (src/shaderc: the on-device
 # compiler, the offline table, the precompiled table), both taken by every
-# build, and the Mali's instruction set `yakogl-mali-isa`
-# (src/shaderc/online/mali/isa, the compiler's) and descriptor packers
-# `yakogl-mali-genxml` (src/mali/genxml), both taken by `gpu-mali`. Their
+# build, and the Mali's code generator `yakogl-shaderc-mali`
+# (src/shaderc/online/mali, a layer above `yakogl-shaderc`, which calls it
+# through a table), its instruction set `yakogl-mali-isa`
+# (src/shaderc/online/mali/isa) and the descriptor packers
+# `yakogl-mali-genxml` (src/mali/genxml), all taken by `gpu-mali`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
-# src/shaderc/check.rows; tools/check.sh, the tier and Mali rows). Host tools
+# src/shaderc/check.rows, src/shaderc/online/mali/check.rows; tools/check.sh,
+# the tier and Mali rows). Host tools
 # join as further members:
 # adding one is one line in `members`. `default-members` is the library only,
 # so a plain `cargo build` / `cargo test` / `cargo check` here never builds the
@@ -44,6 +47,7 @@ members = [
     "src/mali/genxml",
     "src/core",
     "src/shaderc",
+    "src/shaderc/online/mali",
 ]
 default-members = ["."]
 resolver = "2"
@@ -98,7 +102,7 @@ osal-baremetal = ["yakogl-core/osal-baremetal"]
 # (src/core/gl_extensions.rs). Off by default here; the C builds turn it on by default
 # (CMake YAKOGL_REPORT_ES2, Kconfig YAKOGL_REPORT_ES2, make REPORT_ES2) and a
 # build that needs an ES 3.0 context (Qt's RHI, dEQP-GLES3) turns it off.
-report-es2 = ["yakogl-core/report-es2", "yakogl-shaderc/report-es2"]
+report-es2 = ["yakogl-core/report-es2", "yakogl-shaderc/report-es2", "yakogl-shaderc-mali?/report-es2"]
 # The GPU whose backend and offline shader table are compiled in. Exactly one
 # of `gpu-powervr`, `gpu-vivante`, `gpu-v3d` and `gpu-mali` is in a build
 # (src/core/lib.rs refuses none and two). `default` names none: a default GPU would
@@ -136,9 +140,16 @@ gpu-v3d71 = ["gpu-v3d", "yakogl-shaderc/gpu-v3d71"]
 # is the in-process compiler: it needs `shaderc-online` and takes no table
 # (`no-shader-table` in the host tests; src/shaderc/lib.rs refuses a `gpu-mali`
 # build without the compiler or with a table). The descriptor packers are a
-# crate of their own (`dep:`: it reads no feature), and so is the
-# instruction set, which `yakogl-shaderc` takes.
-gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-mali-genxml"]
+# crate of their own (`dep:`: it reads no feature), and so is the code
+# generator, which takes the instruction set (`dep:` too: `gpu-mali` is what
+# takes it, and its own features are forwarded where it is taken,
+# `yakogl-shaderc-mali?/`).
+gpu-mali = [
+    "yakogl-core/gpu-mali",
+    "yakogl-shaderc/gpu-mali",
+    "dep:yakogl-mali-genxml",
+    "dep:yakogl-shaderc-mali",
+]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
 # snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
 # passes and selection, transcribed. With it the link compiles a program
@@ -147,7 +158,7 @@ gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-mali-
 # by the old walks as before. Without it the path is in the host tests only.
 # It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
 # (default n) turns it on in a Zephyr image.
-mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir"]
+mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.
@@ -215,7 +226,7 @@ pvr-instance-divisor = []
 # null `g_backend` (the tests install mocks). Never enable it in a product:
 # it is a compile error on bare-metal targets and in the C archive.
 #   cargo test --no-default-features --features host-test,gpu-powervr
-host-test = ["yakogl-core/host-test", "yakogl-shaderc/host-test"]
+host-test = ["yakogl-core/host-test", "yakogl-shaderc/host-test", "yakogl-shaderc-mali?/host-test"]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
 # code generator of the build's GPU (powervr/, vivante/, v3d/, mali/ there)
@@ -285,6 +296,8 @@ yakogl-core = { path = "src/core" }
 yakogl-shaderc = { path = "src/shaderc" }
 # The Mali's descriptor packers (`gpu-mali`).
 yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
+# The Mali's code generator (`gpu-mali`): `yakogl::shaderc::online::mali`.
+yakogl-shaderc-mali = { path = "src/shaderc/online/mali", optional = true }
 
 # build.rs compiles the PowerVR backend's csbgen packer wrappers
 # (driver/src/pvr/generated/csbgen_wrap.c) for a `gpu-powervr` build; the

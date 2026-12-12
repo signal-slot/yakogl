@@ -166,15 +166,3 @@ pub mod pvr_internal;
 #[path = "../../tests/reference/pvr_internal.rs"]
 #[doc(hidden)]
 pub mod pvr_mesa_internal;
-
-/// What the Valhall code generator's tests read of the Mali back end, under
-/// the paths they have in the library: the two conversions the frame
-/// builder applies to a pushed word.
-#[cfg(all(test, feature = "gpu-mali"))]
-#[doc(hidden)]
-pub mod mali {
-    /// `yakogl::mali::frame`.
-    pub mod frame {
-        pub use yakogl_core::gpu::mali::{f32_to_f16, fb_wpos_y_transform};
-    }
-}

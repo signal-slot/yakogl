@@ -30,10 +30,11 @@ The reading can only err towards building a target:
   set, closed over Cargo.toml's [features] (a feature that names others
   turns them on; a `dep:` entry turns on a dependency, no feature; an
   `x/y` entry on a dependency that is not optional turns on a feature of
-  that dependency, none of this package).
+  that dependency, none of this package; an `x?/y` entry turns on a feature
+  of a dependency when the build has it, and never the dependency).
   Anything else (`target_os`, `unix`, `debug_assertions`, a `cfg_attr`, a
-  name this tool has never seen, an `x/y` entry on an optional dependency
-  or on a name [dependencies] does not have, an `x?/y` entry) is unknown,
+  name this tool has never seen, an `x/y` entry on an optional dependency,
+  an `x/y` or `x?/y` entry on a name [dependencies] does not have) is unknown,
   and a target is left out only when its predicate is false whatever the
   unknowns are.
 - A file that cannot be read or parsed is built.
@@ -83,25 +84,25 @@ TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[A-Za-z_][A-Za-z0-9_]*|[(),=]|\S')
 
 
 def manifest_tables(root):
-    """Cargo.toml's [features] (name -> the features it turns on) and the
-    names of its [dependencies] that are not optional; (None, None) when the
-    manifest cannot be read."""
+    """Cargo.toml's [features] (name -> the features it turns on), the
+    names of its [dependencies] that are not optional and the names of all
+    of them; (None, None, None) when the manifest cannot be read."""
     try:
         import tomllib
         with open(os.path.join(root, "Cargo.toml"), "rb") as f:
             manifest = tomllib.load(f)
     except (ImportError, OSError, ValueError):
-        return None, None
+        return None, None, None
     table = manifest.get("features", {})
     deps = manifest.get("dependencies", {})
     if not isinstance(table, dict) or not isinstance(deps, dict):
-        return None, None
+        return None, None, None
     always = set()
     for name, spec in deps.items():
         # a renamed dependency (`package = ...`) keeps the name of its key
         if isinstance(spec, str) or (isinstance(spec, dict) and spec.get("optional", False) is False):
             always.add(name)
-    return {k: [x for x in v if isinstance(x, str)] for k, v in table.items()}, always
+    return {k: [x for x in v if isinstance(x, str)] for k, v in table.items()}, always, set(deps)
 
 
 def features_table(root):
@@ -109,9 +110,9 @@ def features_table(root):
     return manifest_tables(root)[0]
 
 
-def closure(names, table, always=frozenset()):
+def closure(names, table, always=frozenset(), deps=frozenset()):
     """The feature set cargo builds for `names`; None when it cannot be told.
-    `always` are the dependencies that are not optional."""
+    `always` are the dependencies that are not optional, `deps` all of them."""
     out, todo = set(), list(names)
     while todo:
         n = todo.pop()
@@ -127,9 +128,13 @@ def closure(names, table, always=frozenset()):
         # its name (cargo's rule), and y is a feature of another crate
         if "/" in n and "?" not in n and n.split("/", 1)[0] in always:
             continue
+        # `x?/y` turns on y in x when something else has turned x on, and
+        # never x itself (cargo's rule), so no feature of this package,
+        # whether x is optional or not
+        if "?/" in n and n.split("?/", 1)[0] in deps:
+            continue
         # `x/y` on an optional dependency turns x on, and with it x's implicit
-        # feature if it has one; `x?/y` and a name [dependencies] lacks:
-        # cannot be told
+        # feature if it has one; a name [dependencies] lacks: cannot be told
         if "/" in n:
             return None
         if n not in table:
@@ -306,11 +311,11 @@ def other_targets(root):
 def split(root, features, default):
     """(live, empty) target names for one feature list."""
     names = targets(root)
-    table, always = manifest_tables(root)
+    table, always, deps = manifest_tables(root)
     asked = [f for f in re.split(r"[,\s]+", features) if f]
     if default:
         asked.append("default")
-    feats = None if table is None else closure(asked, table if "default" in table else dict(table, default=[]), always)
+    feats = None if table is None else closure(asked, table if "default" in table else dict(table, default=[]), always, deps)
     if feats is None or other_targets(root):
         return names, []
     gone = {t for t in names if dead(os.path.join(root, "tests", t + ".rs"), feats)}

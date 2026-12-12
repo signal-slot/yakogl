@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     # cannot tell: every target is built
     check("a feature Cargo.toml lacks", empty_of(root, "a,nosuch"), [])
     check("a dependency's feature, no [dependencies]", empty_of(tree(tmp, MANIFEST + 'dep = ["x/y"]\n'), "dep"), [])
-    check("an optional dependency's", empty_of(tree(tmp, MANIFEST + 'dep = ["x?/y"]\n'), "dep"), [])
+    check("`x?/y`, no [dependencies]", empty_of(tree(tmp, MANIFEST + 'dep = ["x?/y"]\n'), "dep"), [])
     # `x/y` on a dependency every build has turns on no feature here: `dep`
     # is `a` and nothing else, whichever way the dependency is written
     for spec in ('x = "1"', 'x = { path = "x" }', 'x = { path = "x", optional = false }'):
@@ -128,8 +128,13 @@ with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR") or None) as tmp:
     check("a feature of an optional dependency",
           empty_of(tree(tmp, MANIFEST + 'dep = ["a", "x/y"]\n[dependencies]\nx = { path = "x", optional = true }\n'),
                    "dep"), [])
-    check("`x?/y` on a dependency that is not optional",
-          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "x?/y"]\n[dependencies]\nx = "1"\n'), "dep"), [])
+    # `x?/y` turns on y in x if the build has x, and never x: `dep` is `a`
+    # and nothing else, whether x is optional or not
+    for spec in ('x = "1"', 'x = { path = "x", optional = true }'):
+        root_dep = tree(tmp, MANIFEST + 'dep = ["a", "x?/y"]\n[dependencies]\n' + spec + '\n')
+        check("`x?/y` on a dependency (%s)" % spec, sorted(empty_of(root_dep, "dep")), sorted(empty_of(root, "a")))
+    check("`x?/y` on a dependency [dependencies] lacks",
+          empty_of(tree(tmp, MANIFEST + 'dep = ["a", "z?/y"]\n[dependencies]\nx = "1"\n'), "dep"), [])
     check("a feature of a dependency [dependencies] lacks",
           empty_of(tree(tmp, MANIFEST + 'dep = ["a", "z/y"]\n[dependencies]\nx = "1"\n'), "dep"), [])
     # the dependency's feature is not this package's feature of that name:
