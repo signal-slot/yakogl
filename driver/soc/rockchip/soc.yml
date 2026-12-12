@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Rockchip series this module adds to Zephyr's rockchip family (Zephyr's own
+# soc/rockchip/soc.yml has rk3399, rk35 and rv1106, no rk3572).
+family:
+- name: rockchip
+  series:
+  - name: rk3572
+    socs:
+    - name: rk3572
