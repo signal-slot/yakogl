@@ -446,6 +446,21 @@ config YAKOGL_X2_DISPLAY_SWITCH
 	  The boot-time switch is built: the adopt driver's functions are
 	  compiled as imx8mp_adopt_* and the HDMI driver dispatches to them.
 
+config YAKOGL_X2_HDMI_DUMP
+	bool "Armadillo-X2: print the HDMI path's registers when the image adopts a running chain"
+	depends on YAKOGL_X2_DISPLAY_SWITCH
+	help
+	  A measurement for the cold path (driver/docs/x2-hdmi-cold.md, board
+	  plan (a)): when the boot decision is adopt (LCDIF3 scans a frame
+	  buffer, so HDMIMIX, its clocks and the PHY are as the previous
+	  kernel left them), print the documented registers of the CCM roots,
+	  the HDMI block control, the PVI, LCDIF3, the HDMI PHY, the controller
+	  (8 bit) and the GPC as "hdmi-dump: ADDRESS WIDTH VALUE" lines, the
+	  format of driver/docs/x2-hdmi-dump-linux.txt. Reads only, and only
+	  in the adopt case; a cold start prints nothing. Linux on the X2
+	  refuses these blocks through /dev/mem (IO_STRICT_DEVMEM) and has no
+	  debugfs, so a kexec-dev image is where they can be read.
+
 config YAKOGL_DRV_DISPLAY_IMX8MP_ADOPT
 	def_bool DT_HAS_YAKOGL_IMX8MP_LCDIF_ADOPT_ENABLED && !DT_HAS_YAKOGL_IMX8MP_DISPLAY_ENABLED && \
 		 !YAKOGL_DRV_DISPLAY_IMX8MP_HDMI && !YAKOGL_DRV_DISPLAY_IMX8MP_LCDIF_RUST
