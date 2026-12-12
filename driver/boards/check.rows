@@ -6,3 +6,15 @@
 # test runs in every GPU's test rows. Other boards keep the drivers scope.
 paths: toradex/verdin_am62p/* toradex/verdin_imx8mp/Kconfig.verdin_imx8mp
 scope: drivers pvr vivante v3d
+
+# The Forlinx OK3572-C (forlinx/ok3572_c) with its board glue
+# (driver/zephyr/lib/board/ok3572_c: WDT0 armed at boot, the PSCI end): the
+# first image for the board, tools/probes/ok3572_c/ok3572_hello. Its link
+# fails unless WDT0's arming is the glue's, calls nothing with the MMU off,
+# and the image carries the marker once (ok3572_c/check_early_hooks.cmake).
+# Built, not run on a board. Without ZEPHYR_WS (the west workspace) it is a
+# gap.
+row: zephyr  ok3572_c ok3572_hello image (WDT0 armed at boot, the marker), built not run
+run: zephyr_werror_image ok3572_c tools/probes/ok3572_c/ok3572_hello ok3572_c-ok3572_hello
+scope: drivers samples
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS

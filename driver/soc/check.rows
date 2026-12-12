@@ -5,3 +5,13 @@
 # runs in every GPU's test rows.
 paths: ti/k3/am62px/Kconfig.soc
 scope: drivers pvr vivante v3d
+
+# The RK3572 SoC (rockchip/rk3572, driver/dts/arm64/rockchip/rk3572.dtsi:
+# GICv2, Cortex-A53, the arch timer, uart0): Zephyr's hello_world for the one
+# board on it, the Forlinx OK3572-C. Built, not run on a board: the row says
+# the SoC builds against the pin's arch code and drivers. Without ZEPHYR_WS
+# (the west workspace) it is a gap.
+row: zephyr  ok3572_c hello_world image (the rk3572 SoC, GICv2), built not run
+run: zephyr_werror_image ok3572_c ws:zephyr/samples/hello_world ok3572_c-hello_world
+scope: drivers
+needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
