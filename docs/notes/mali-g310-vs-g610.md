@@ -32,6 +32,37 @@ the 12 consoles of `tools/cts/log/2026-11-24-imx95-gles2-S1a-e63ab28e/` print
 `mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features
 0x809`). The frame difference below therefore applies to the board.
 
+**The OK3572-C's G310 is the same row.** The Forlinx OK3572-C's (RK3572)
+GPU, read on 2026-12-12 under its factory Linux (kbase g29p1) with the GPU
+held on, through `/dev/mem` and through kbase's `GET_GPUPROPS` and
+`CS_GET_GLB_IFACE`; no image of ours has read it yet:
+
+| Word | OK3572-C | Verdin iMX95 |
+| --- | --- | --- |
+| `GPU_ID` | `0xacb41000`: arch 10.12 revision 11, product 4, r1p0, status 0 | `0xac740001`: arch 10.12 revision 7, product 4, r0p0, status 1 |
+| `CORE_FEATURES` | `0x00000001` | `0x1` |
+| `SHADER_PRESENT`, `TILER_PRESENT`, `L2_PRESENT` | `0x1`, `0x1`, `0x1` | `SHADER_PRESENT 0x1` |
+| `L2_FEATURES` | `0x07110306` | `0x07110306` |
+| `TILER_FEATURES` | `0x00000809` | `0x00000809` |
+| `MEM_FEATURES` | `0x00000001` | not recorded |
+| `MMU_FEATURES` | `0x00002830` | `0x00002830` |
+| `AS_PRESENT` | `0x000000ff` | `0xff` |
+| `COHERENCY_FEATURES` | `0x00000001` (kbase selects 31, none) | `0x0` |
+| `TEXTURE_FEATURES_0` | `0xc1ffff9e` (1 to 3 read 0) | `0xc3ffff9e` |
+| `THREAD_FEATURES`, `THREAD_MAX_THREADS` | `0x04008000`, `0x400` | `0x04008000` |
+| `CSF_ID` | `0x040a0412` | not recorded |
+| GLB version, groups, streams | 1.5.0 (`0x01050000`), 8, 64, instr features `0x71`: the vendor kernel's built-in firmware, git `365922c1f829` | 1.5.0, 8 groups: the pinned linux-firmware file, git `95a25d710307` |
+
+`model(0xacb41000, 0x1)` is the row `G310v2` (the product id leaves the
+arch revision out), so the 16 KiB tile buffer and every frame rule of the
+iMX95 apply. What differs: the arch revision and the hardware revision
+(nothing in Mesa or in our code reads either), `COHERENCY_FEATURES` bit 0
+(ACE-Lite offered; `gpu::mali` writes 31, none, as kbase does on this
+board) and bit 25 of `TEXTURE_FEATURES_0` (not read by the backend). The
+firmware directory is `arch10.12` for both. Whether the pinned firmware
+file boots on revision 11 is not known: the vendor kernel runs another
+build of version 1.5.0.
+
 Mesa citations are `file:line` in Mesa 26.2.1
 (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). `P/` is `src/panfrost/` and
 `G/` is `src/gallium/drivers/panfrost/`.
