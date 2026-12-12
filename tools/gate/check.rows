@@ -13,7 +13,7 @@
 paths: lib.sh cargo.sh
 scope: all
 
-paths: scope.sh run_dirs.sh
+paths: scope.sh run_dirs.sh log.sh
 scope: all
 
 # the build-directory pruning of a full run on a small disk
