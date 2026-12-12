@@ -70,3 +70,10 @@ run: no_board_env bash tools/cts/t6-tree-slice-selftest.sh
 # Host only.
 row: tools   t6-gles2-families-selftest.sh (t6-gles2-families.txt parses and classifies its message fixture)
 run: no_board_env bash tools/cts/t6-gles2-families-selftest.sh
+
+# tools/cts/mp2-bootstate-table.py: one row per boot from mp2_bootstate
+# console logs (reset reason, power-on level, real clock, lane-z level, alpha
+# excess, differing register words); its self-test runs synthetic logs. Host only.
+row: tools   mp2-bootstate-table.py self-test (synthetic mp2_bootstate console logs)
+run: python3 -I tools/cts/mp2-bootstate-table.py --self-test
+rowkey: key_python_row tools/cts/mp2-bootstate-table.py
