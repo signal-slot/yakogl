@@ -861,6 +861,13 @@ milestones (Zephyr booted by U-Boot), as on every board.
   reset line was captured (the lease's adapter stream stopped after `go`,
   issues #11874, #11686), so gl_test's result and the PSCI-or-WDT0 return
   are open; triangle and the dEQP-GLES2 rows did not run.
+  Session 3 (uboot-s3a 2026-12-08, `tools/cts/log/2026-12-08-t6-uboot-s3a-d4d14d32/`,
+  and uboot-s3b 2026-12-12, `tools/cts/log/2026-12-12-t6-uboot-s3b-69fdd88c/`)
+  added nothing from U-Boot beyond five PMU words that match 2026-11-12 (PD_GPU
+  off); no image started and no `t6-uboot-go` record was made (the lease
+  console stalled at the sixth `md.l` in s3a and was dead from its first byte
+  in s3b, issue #11874). Detail: docs/notes/nanopc-t6-uboot-handover.md,
+  "Session 3".
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -2966,6 +2973,17 @@ What is left needs a run from U-Boot or a job from Zephyr:
   PD_GPU stay unmeasured from U-Boot; the prompt-reads order fix (f85f45512)
   has not run on the board. Next session needs a console stream that holds
   through `go` (lease reattach or expect-and-write), then t6_cold first.
+- **Session 3 (uboot-s3a 2026-12-08, `tools/cts/log/2026-12-08-t6-uboot-s3a-d4d14d32/`;
+  uboot-s3b 2026-12-12, `tools/cts/log/2026-12-12-t6-uboot-s3b-69fdd88c/`).**
+  s3a read `version` and the five PMU words (the 2026-11-12 values), then the
+  stream stalled during the echo check of the next `md.l`, below the answer-byte
+  budget; one power cycle freed the board. s3b's stream check failed before any
+  reboot (the lease carried no byte either way from its start). Still open from
+  U-Boot: the WDT0 gates (`CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST`),
+  keep/move/refuse, the supply read, PD_GPU before `gpu_up`, `CNTFRQ_EL0`, and
+  every image's return route (PSCI or WDT0); no image of session 3 ran and no
+  `t6-uboot-go` record exists. Cause: the lease console (issue #11874), not the
+  board. The next session needs a lease that passes the stream check.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
