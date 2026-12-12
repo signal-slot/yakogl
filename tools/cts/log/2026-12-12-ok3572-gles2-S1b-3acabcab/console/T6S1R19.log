@@ -1,0 +1,1640 @@
+## Starting application at 0x60000000 ...
+OK3572:A1 EL1, MMU off: arming WDT0
+OK3572:A2 WDT0 refusal 00000000 CR 00000009
+OK3572:B console up (uart0 through the ns16550 driver)
+yakogl-wdt: ok3572_c WDT0 armed at boot; top 13; lifetime_s 600; load 0x60000000
+ok3572_c: entered at EL2 with SCTLR_EL2 0x0000000030c51835 (MMU on, D-cache on, I-cache on)
+ok3572_c: WDT0 armed: CLKGATE_CON(17) 0x00000000 as found, CR 0x00000008 -> 0x00000009 (was stopped), TORR 0x00000000 -> 0x0000000d, CCVR 0x1fffffef, PARAM_1 0x10000ac0, version 0x3131302a, flags 0x0: period 22369 ms (TOP 13), fed until 600 s of uptime
+board: watchdog armed
+ok3572_c: console copied to the ramoops console zone 0x80000@0x40140000 (Linux's /sys/fs/pstore/console-ramoops-0 after the reset)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+ok3572_c: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+ok3572_deqp: build 3acabcabd
+deqp: case filter 'dEQP-GLES2.functional.uniform_api.info_query.*,dEQP-GLES2.functional.uniform_api.random.*,dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.*,dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+ok3572_c: gpu: PD_GPU as found: PWR 0x00000006 MEM_STATUS 0x00000006 CHAIN_STATUS 0x00000006 REQ 0x00000000 ACK 0x0002000c IDLE 0x0000000c REPAIR_STATUS 0x00003fff CLK_UNGATE 0x00000000 GRF_FW 0x77e001f3
+ok3572_c: gpu: CRU as found: CLKSEL_CON(202) 0x00000040 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000
+ok3572_c: gpu: step 1 next: PD_GPU on (PMU domain 1)
+ok3572_c: gpu: PD_GPU on: switched, memory reset not needed, waited 5/0/0/9 us (power, idle ack, idle, fw shift)
+ok3572_c: gpu: step 2 next: the CRU gates of CLKGATE_CON(84)
+ok3572_c: gpu: gates open: opened 0x0000
+ok3572_c: gpu: step 3 next: SCMI clock 462 over SMC 0x82000010: RATE_SET 300000000 Hz, enable, RATE_GET
+ok3572_c: gpu: SCMI clock 462: asked 300000000 Hz, CLOCK_RATE_GET 300000000 Hz
+ok3572_c: gpu: CRU after: CLKSEL_CON(202) 0x00000003 CLKSEL_CON(203) 0x00000000 CLKGATE_CON(84) 0x00000000 (before: 0x00000040 0x00000000 0x00000000)
+ok3572_c: gpu: rate as measured (soc::rk3572::MEASURED_RATE_HZ = 300000000)
+ok3572_c: gpu: power on: PASS
+osal(mali): ready: gpu_id 0xacb41000, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 65536 KiB at 0x4000000000 (0 KiB of it the board window), csg ack 50 us
+mali: gpu_id 0xacb41000 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_both'..
+mali shaderc table 'IR values': high-water 107 of 4608
+mali shaderc table 'locals': high-water 5 of 512
+mali shaderc table 'NIR instructions': high-water 102 of 1536
+mali shaderc table 'BIR values': high-water 35 of 1536
+mali shaderc table 'FAU words': high-water 31 of 128
+mali shaderc table 'uniform rows': high-water 4 of 256
+mali shaderc table 'IR values': high-water 113 of 4608
+mali shaderc table 'locals': high-water 6 of 512
+mali shaderc table 'BIR values': high-water 37 of 1536
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_fragment'..
+mali shaderc table 'BIR values': high-water 38 of 1536
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_both'..
+mali shaderc table 'IR values': high-water 202 of 4608
+mali shaderc table 'locals': high-water 9 of 512
+mali shaderc table 'NIR instructions': high-water 297 of 1536
+mali shaderc table 'BIR instructions': high-water 70 of 1536
+mali shaderc table 'BIR values': high-water 70 of 1536
+mali shaderc table 'FAU words': high-water 34 of 128
+mali shaderc table 'IR values': high-water 208 of 4608
+mali shaderc table 'locals': high-water 10 of 512
+yakogl-refusal: form=1
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_both'..
+mali shaderc table 'immediates': high-water 7 of 64
+mali shaderc table 'immediates': high-water 8 of 64
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_vertex'..
+mali shaderc table 'FAU words': high-water 38 of 128
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_both'..
+mali shaderc table 'IR values': high-water 1015 of 4608
+mali shaderc table 'locals': high-water 121 of 512
+mali shaderc table 'NIR instructions': high-water 1135 of 1536
+mali shaderc table 'BIR instructions': high-water 247 of 1536
+mali shaderc table 'BIR values': high-water 247 of 1536
+mali shaderc table 'FAU words': high-water 93 of 128
+mali shaderc table 'uniform rows': high-water 20 of 256
+mali shaderc table 'IR values': high-water 1021 of 4608
+mali shaderc table 'locals': high-water 122 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1863: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1860: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_vertex'..
+mali shaderc table 'NIR instructions': high-water 1139 of 1536
+yakogl-wdt: ok3572_c first feed at 1000 ms
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.array_in_struct.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.float_both'..
+mali shaderc table 'fragment pair nodes': high-water 11 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_both'..
+mali shaderc table 'fragment pair nodes': high-water 24 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_both'..
+mali shaderc table 'fragment pair nodes': high-water 48 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_both'..
+mali shaderc table 'fragment pair nodes': high-water 78 of 255
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.mat4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec3_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1075: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1076: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.mat4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_array.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=627: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=626: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1167: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1161: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=704: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.basic_struct.sampler2D_samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_basic_array.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3326: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowe
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3280: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3279: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.vertex'..
+mali shaderc table 'immediates': high-water 10 of 64
+mali shaderc table 'uniform rows': high-water 24 of 256
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.multiple_nested_structs_arrays.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1243: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1244: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_both'..
+mali shaderc table 'IR values': high-water 1209 of 4608
+mali shaderc table 'locals': high-water 141 of 512
+mali shaderc table 'NIR instructions': high-water 1361 of 1536
+mali shaderc table 'BIR instructions': high-water 295 of 1536
+mali shaderc table 'BIR values': high-water 295 of 1536
+mali shaderc table 'FAU words': high-water 109 of 128
+mali shaderc table 'IR values': high-water 1215 of 4608
+mali shaderc table 'locals': high-water 142 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2195: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2195: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_vertex'..
+mali shaderc table 'NIR instructions': high-water 1365 of 1536
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1590: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1600: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=864: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=865: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1612: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1607: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1077: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1081: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.struct_in_array.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=812: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=813: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1354: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1349: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=902: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=902: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.0'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=831: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.0
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.1'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.1
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.10'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.10
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.11'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.11
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.12'..
+mali arena 'desc': high-water 1072 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.12
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.13'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=4643: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.13
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.14'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.14
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.15'..
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'code': high-water 896 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.15
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.16'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.16
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.17'..
+mali arena 'desc': high-water 1200 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.17
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.18'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.18
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.19'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.19
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.2'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=4575: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.2
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.20'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2650: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.20
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.21'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3144: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3104: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.21
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.22'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.22
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.23'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=10937: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its ow
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.23
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.24'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=4196: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=4166: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.24
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.25'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2949: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2909: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.25
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.26'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.26
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.27'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2946: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.27
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.28'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.28
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.29'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=7032: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=6982: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.29
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.3'..
+mali shaderc table 'IR values': high-water 4344 of 4608
+mali shaderc table 'locals': high-water 286 of 512
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=13840: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.3
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.30'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.30
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.31'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1393: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.31
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.32'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.32
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.33'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1068: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.33
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.34'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1561: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.34
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.35'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.35
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.36'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.36
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.37'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1289: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1281: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.37
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.38'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.38
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.39'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.39
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.4'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1801: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.4
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.40'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.40
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.41'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1911: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1909: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.41
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.42'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.42
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.43'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.43
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.44'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.44
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.45'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.45
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.46'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.46
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.47'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1486: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.47
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.48'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1211: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.48
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.49'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.49
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.5'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=734: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.5
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.50'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1525: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.50
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.51'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1132: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1128: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.51
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.52'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.52
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.53'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.53
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.54'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2757: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.54
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.55'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1088: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.55
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.56'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.56
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.57'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.57
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.58'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.58
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.59'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.59
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.6'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2528: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.6
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.60'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=3938: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.60
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.61'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.61
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.62'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1612: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.62
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.63'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.63
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.64'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.64
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.65'..
+mali arena 'code': high-water 1152 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.65
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.66'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.66
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.67'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.67
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.68'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.68
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.69'..
+yakogl: program 2 has no uniform 'u_var1'
+yakogl: program 2 has no uniform 'u_var3'
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.69
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.7'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.7
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.70'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1053: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.70
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.71'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1425: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.71
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.72'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2644: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2636: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.72
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.73'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.73
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.74'..
+mali shaderc table 'uniform rows': high-water 33 of 256
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2002: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.74
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.75'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1747: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.75
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.76'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.76
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.77'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.77
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.78'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1169: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.78
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.79'..
+mali shaderc table 'locals': high-water 391 of 512
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=7898: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+mali shaderc table 'locals': high-water 392 of 512
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=7768: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a shader of more than 2048 IR values (or 1536 instructions before selection) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.79
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.8'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3011: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2993: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.8
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.80'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1571: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.80
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.81'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2396: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.81
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.82'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1454: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1452: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.82
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.83'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=3403: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.83
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.84'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.84
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.85'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.85
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.86'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.86
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.87'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.87
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.88'..
+  cube-bind: 0x40003f2000 unit 0 kick 248 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x63806000 - not dumped
+  cube-bind: 0x40003fe000 unit 1 kick 248 (draw)
+  cube(draw) @0x40003fe000 32x32 x6: fmt 0, cpu 0x63812000 - not dumped
+  cube-bind: 0x400040a000 unit 2 kick 248 (draw)
+  cube(draw) @0x400040a000 32x32 x6: fmt 0, cpu 0x6381e000 - not dumped
+  cube-bind: 0x4000416000 unit 3 kick 248 (draw)
+  cube(draw) @0x4000416000 32x32 x6: fmt 0, cpu 0x6382a000 - not dumped
+  cube-bind: 0x4000422000 unit 4 kick 248 (draw)
+  cube(draw) @0x4000422000 32x32 x6: fmt 0, cpu 0x63836000 - not dumped
+  cube-bind: 0x40003f2000 unit 0 kick 248 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x63806000 - not dumped
+  cube-bind: 0x40003fe000 unit 1 kick 248 (draw)
+  cube(draw) @0x40003fe000 32x32 x6: fmt 0, cpu 0x63812000 - not dumped
+  cube-bind: 0x400040a000 unit 2 kick 248 (draw)
+  cube(draw) @0x400040a000 32x32 x6: fmt 0, cpu 0x6381e000 - not dumped
+  cube-bind: 0x4000416000 unit 3 kick 248 (draw)
+  cube(draw) @0x4000416000 32x32 x6: fmt 0, cpu 0x6382a000 - not dumped
+  cube-bind: 0x4000422000 unit 4 kick 248 (draw)
+  cube(draw) @0x4000422000 32x32 x6: fmt 0, cpu 0x63836000 - not dumped
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.88
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.89'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1890: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.89
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.9'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2489: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.9
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.90'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.90
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.91'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.91
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.92'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.92
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.93'..
+yakogl: program 2 has no uniform 'u_var2'
+  cube-bind: 0x40003f2000 unit 1 kick 254 (draw)
+  cube(draw) @0x40003f2000 32x32 x6: fmt 0, cpu 0x63806000 - not dumped
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.93
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.94'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=2068: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=2068: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.94
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.95'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.95
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.96'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1160: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.96
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.97'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1043: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.random.97
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.98'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.98
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.random.99'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.random.99
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1863: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1860: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1075: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1076: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.multiple_basic_array.vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.bool_bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1013: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.float_vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.int_ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1863: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1860: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.mat4_mat2_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_both'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1304: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_vertex'..
+yakogl-refusal: compile errno=-134 shader=3 stage=vertex bytes=1312: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.array_in_struct.sampler2D_samplerCube_vertex
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bool_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.bvec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.float_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.int_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.ivec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_both'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1075: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_both
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_fragment'..
+yakogl-refusal: compile errno=-134 shader=5 stage=fragment bytes=1076: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_fragment
+  Fail (Compile failed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.mat4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.sampler2D_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.basic_array.vec4_vertex
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.both'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.both
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.fragment'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.fragment
+  Pass (Passed)
+
+Test case 'dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.vertex'..
+deqp: Pass dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_partial.multiple_basic_array.vertex
+  Pass (Passed)
+
+DONE!
+
+Test run totals:
+  Passed:        244/343 (71.1%)
+  Failed:        99/343 (28.9%)
+  Not supported: 0/343 (0.0%)
+  Warnings:      0/343 (0.0%)
+  Waived:        0/343 (0.0%)
+deqp: done: 244 passed, 99 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 343 cases begun, 343 with a result, 0 without
+osal(mali): kicks 344, completed 344; pages 940 (high-water 1070) of 16384; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+ok3572_c: deqp done: PSCI SYSTEM_RESET at 17170 ms (17 feeds)
