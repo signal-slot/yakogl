@@ -2,3 +2,13 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: toolscrate
+
+# The rows of the library's feature sets never build the workspace's other
+# crates. `yakogl-tools` links the library and calls into it, so a change of
+# a public signature breaks it while every library row passes; and clippy
+# alone does not run its tests.
+row: clippy  yakogl-tools
+run: cargo clippy -p yakogl-tools --all-targets
+
+row: test    yakogl-tools
+run: cargo_test -p yakogl-tools

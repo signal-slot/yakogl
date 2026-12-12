@@ -9,3 +9,21 @@ scope: drivers pvr vivante v3d
 # tools/mp2s_wdt_facts_check_selftest.sh copies and mutates the real files.
 paths: src/soc/stm32mp2/smc_wdt.rs src/soc/stm32mp2/smc_wdt_refresh.rs
 scope: drivers tools
+
+# The display/SoC drivers (the yakogl-drivers crate): its own lint and its
+# host tests against the register model (src/model.rs), with every feature,
+# since no library row names the package. Each feature set an image builds
+# is linted alone by a row of tools/check.sh.
+row: clippy  yakogl-drivers
+run: cargo clippy -p yakogl-drivers --all-features --all-targets
+scope: drivers pvr vivante
+
+row: test    yakogl-drivers (register model)
+run: cargo_test --no-fail-fast -p yakogl-drivers --all-features
+scope: drivers pvr vivante
+
+# The C view of the crate's structs, with the layout pins the Rust side
+# asserts too (include/yakogl_drivers.h).
+row: cc      yakogl_drivers.h layout pins
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/rust/include/yakogl_drivers.h
+scope: drivers pvr vivante

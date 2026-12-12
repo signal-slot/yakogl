@@ -203,7 +203,7 @@ script_case wrapper 's.replace("""  printf \x27%s\\n\x27 "$out" | tests_as_decla
 # a function a function of the rows calls (nextest_verdict, through cargo_test)
 script_case called 's.replace("""    echo "no tests selected in $2"\n""", """    echo "no test selected in $2"\n""")'
 # a row the base did not have
-script_case new_row 're.sub(r"\nstep \"clippy  yakogl-tools\" [^\n]*\n", "\n", s, count=1)'
+script_case new_row 're.sub(r"\nstep \"no Mesa reference in the artefact\" [^\n]*\n", "\n", s, count=1)'
 # a variable only a function of the row reads
 script_case variable 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick ", "KNOB_VIVANTE_SYMBOLS=\"gc_debug_x gc_debug_chain_open_kick ", 1)'
 # the machinery, three parts in one base (the reason names each part): a
@@ -215,7 +215,7 @@ script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJ
 # a merge base from before the rule
 script_case old_base '"#!/bin/bash\necho an old gate\n"'
 # a row's command, with another path
-script_case command 's.replace("""step "test    yakogl-boot-stage2" cargo test --no-fail-fast""", """step "test    yakogl-boot-stage2" cargo test -q --no-fail-fast""")' "tools/check.sh src/mali/x.rs"
+script_case command 's.replace("""step "no table in the artefact" check_table_absent""", """step "no table in the artefact" check_table_absent x""")' "tools/check.sh src/mali/x.rs"
 # A planned reader of a lane whose writer the plan leaves out: --only keeps
 # the api coverage row alone, and it reads the archive of the yakogl-capi
 # build, which --only leaves out
@@ -781,7 +781,7 @@ expect "script, called by a wrapper: a row of cargo_test runs" "$heavy" "$out"
 expect "script, called by a wrapper: a row outside cargo_test does not" '^skip  tools   check-common-unchanged-selftest.sh ' "$out"
 # a row the base did not have
 out=$(cat "$pl/script.new_row")
-expect "script, new row: it runs" '^plan  clippy  yakogl-tools$' "$out"
+expect "script, new row: it runs" '^plan  no Mesa reference in the artefact$' "$out"
 expect "script, new row: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a variable only a function of the row reads
 out=$(cat "$pl/script.variable")
@@ -800,7 +800,7 @@ expect "script, old base: the test row runs" "$heavy" "$out"
 # a row's command, with another path: the changed row, its scope's rows
 out=$(cat "$pl/script.command")
 expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
-expect "script, command: the row runs" '^plan  test    yakogl-boot-stage2$' "$out"
+expect "script, command: the row runs" '^plan  no table in the artefact$' "$out"
 expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a planned reader of a lane plans the lane's skipped writer before it

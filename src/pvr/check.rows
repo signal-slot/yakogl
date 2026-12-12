@@ -2,3 +2,36 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: pvr
+
+# The image configuration with the host's test support (the in-process
+# compiler and no offline table), built and linted, not tested: see the
+# GC7000's row in src/vivante/check.rows.
+row: clippy  host-test,gpu-powervr,shaderc-online,no-shader-table (no tests: see BUILD_ONLY_CONFIGS)
+run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,no-shader-table --lib
+scope: pvr
+
+# The PowerVR build with the test knobs in (`test-knobs`), linted; the
+# library's tests of that build, the knob-driven ones by name, are a row of
+# tools/check.sh.
+row: clippy  host-test,gpu-powervr,shaderc-online,test-knobs
+run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --all-targets
+scope: pvr
+
+# The `pvr-instance-divisor` feature: PowerVR hardware instance divisors up
+# to 0xffff (the back end's max_instance_divisor). Linted with every target,
+# and the back end's tests run with it on.
+row: clippy  host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
+run: cargo clippy --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor --all-targets
+scope: pvr
+
+row: test    host-test,gpu-powervr,shaderc-online,pvr-instance-divisor (--lib pvr::backend::)
+run: cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
+  --lib pvr::backend::
+scope: pvr
+
+# The library as an image takes it (no `host-test`, the bare-metal target):
+# see the GC7000's row in src/vivante/check.rows.
+row: clippy  osal-zephyr,gpu-powervr,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-powervr,shaderc-online,no-shader-table
+  --target aarch64-unknown-none --lib
+scope: pvr
