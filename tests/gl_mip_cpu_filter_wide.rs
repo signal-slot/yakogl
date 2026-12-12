@@ -6,7 +6,9 @@
 //! copy of that filter (`reference_chain`, the per-channel `(sum + n / 2) / n`
 //! loop of origin/main d254d172) and compares the whole storage of the
 //! texture, every level and every pad byte, with the real call's, over odd
-//! and 1-wide sizes, each format the filter takes, on two level layouts.
+//! and 1-wide sizes, each format the filter takes, on two level layouts. A
+//! step with an odd side is no box since plan #435 item mipmap-levels-fix:
+//! there the reference is the bilinear sample (`bilinear_step`).
 //! It also checks that `gl_mip_cpu_counters` advances by the source bytes of
 //! the levels and one call.
 //!
@@ -168,6 +170,12 @@ fn reference_chain(texels: &mut [u8], t: &context::GlTexture, bpp: usize) {
         let (dw, dfh) = (if w > 1 { w / 2 } else { 1 }, if fh > 1 { fh / 2 } else { 1 });
         let (sx, sy) = (if w > 1 { 2usize } else { 1 }, if fh > 1 { 2usize } else { 1 });
         let (sp, dp) = (t.level_pitch_at(l as u32 - 1) as usize, t.level_pitch_at(l as u32) as usize);
+        if !(w == 2 * dw || w == 1) || !(fh == 2 * dfh || fh == 1) {
+            bilinear_step(texels, (src, sp, w, fh), (dst, dp, dw, dfh), layers, bpp);
+            w = dw;
+            fh = dfh;
+            continue;
+        }
         for y in 0..dfh * layers {
             let sy0 = (y / dfh) * fh + (y % dfh) * sy;
             for x in 0..dw {
@@ -187,6 +195,42 @@ fn reference_chain(texels: &mut [u8], t: &context::GlTexture, bpp: usize) {
         }
         w = dw;
         fh = dfh;
+    }
+}
+
+/// A step with an odd side (plan #435 item mipmap-levels-fix): not the box
+/// above but the bilinear CLAMP_TO_EDGE sample at each destination texel's
+/// centre, integer weights over 4 dw dh, rounded half up
+/// (tests/gl_mipmap_levels.rs states the rule).
+fn bilinear_step(
+    texels: &mut [u8],
+    (src, sp, w, fh): (usize, usize, usize, usize),
+    (dst, dp, dw, dfh): (usize, usize, usize, usize),
+    layers: usize,
+    bpp: usize,
+) {
+    let tap = |x: usize, n: usize, dn: usize| {
+        let num = (2 * x + 1) * n - dn;
+        let lo = num / (2 * dn);
+        (lo, (lo + 1).min(n - 1), (num % (2 * dn)) as u64)
+    };
+    let (dx, dy) = (2 * dw as u64, 2 * dfh as u64);
+    let d = dx * dy;
+    for layer in 0..layers {
+        for y in 0..dfh {
+            let (y0, y1, fy) = tap(y, fh, dfh);
+            for x in 0..dw {
+                let (x0, x1, fx) = tap(x, w, dw);
+                for ch in 0..bpp {
+                    let at = |yy: usize, xx: usize| u64::from(texels[src + ((layer * fh + yy) * sp + xx) * bpp + ch]);
+                    let s = (dx - fx) * (dy - fy) * at(y0, x0)
+                        + fx * (dy - fy) * at(y0, x1)
+                        + (dx - fx) * fy * at(y1, x0)
+                        + fx * fy * at(y1, x1);
+                    texels[dst + ((layer * dfh + y) * dp + x) * bpp + ch] = ((s + d / 2) / d) as u8;
+                }
+            }
+        }
     }
 }
 
