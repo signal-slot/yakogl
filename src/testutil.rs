@@ -1662,10 +1662,7 @@ unsafe fn reset_library_statics() {
         set_thread_ids(true); /* the owner itself is in context::reset_for_tests */
         /* the narrow luminance/alpha store: always, and a test that selects
          * the RGBA8 arm of its GPU's test knob gets the default back here */
-        #[cfg(all(feature = "gpu-powervr", feature = "test-knobs"))]
-        crate::pvr::backend::pvr_debug_set_narrow_la(1);
-        #[cfg(all(feature = "gpu-vivante", feature = "test-knobs"))]
-        crate::vivante::backend::gc_debug_set_narrow_la(1);
+        crate::backend::rig_reset();
         /* With no table there is nothing to fall back to and the online
          * back end is already the initialiser, so this is a no-op there. */
         #[cfg(not(feature = "no-shader-table"))]

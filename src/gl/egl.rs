@@ -436,26 +436,17 @@ const ALL_CONFIGS: [EGLConfig; 3] = [CONFIG_1X, CONFIG_4X, CONFIG_565];
 /// The largest list; what a caller's array is sized against.
 const NUM_CONFIGS: EGLint = ALL_CONFIGS.len() as EGLint;
 
-/// The configs this build offers now. On the GC7000 the 4x config is listed
-/// only while its backend multisamples (`vivante::backend::msaa_on`: off
-/// until the board has measured the resolve, `gc_debug_set_msaa`, a test
-/// knob, turns it on for that measurement).
+/// The configs this build offers now. On the GC7000 and the V3D the 4x
+/// config is listed only while the backend multisamples
+/// (`backend::window_msaa`: off until the board has measured the resolve;
+/// `gc_debug_set_msaa`, a test knob, and `v3d_debug_set_msaa` turn it on for
+/// that measurement): a config that says EGL_SAMPLES 4 over a single-sampled
+/// draw tells an application something the draw does not do.
 fn offered_configs() -> &'static [EGLConfig] {
-    /* The V3D build offers the 4x config only while its backend's MSAA
-     * switch is on (`v3d::backend::msaa_on`, off until the board has measured
-     * it): a config that says EGL_SAMPLES 4 over a single-sampled draw is the
-     * defect 8d0f4b9 removed on the GC7000. */
-    #[cfg(feature = "gpu-v3d")]
+    #[cfg(any(feature = "gpu-v3d", feature = "gpu-vivante"))]
     {
         const WITHOUT_4X: [EGLConfig; 2] = [CONFIG_1X, CONFIG_565];
-        if !crate::v3d::backend::msaa_on() {
-            return &WITHOUT_4X;
-        }
-    }
-    #[cfg(feature = "gpu-vivante")]
-    {
-        const WITHOUT_4X: [EGLConfig; 2] = [CONFIG_1X, CONFIG_565];
-        if !crate::vivante::backend::msaa_on() {
+        if !crate::backend::window_msaa() {
             return &WITHOUT_4X;
         }
     }

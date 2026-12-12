@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! What the GL core asks the build's back end that is not an entry of its
+//! table ([`crate::backend::YakoglBackend`]): [`BackendHooks`], a table of
+//! functions the GL core declares and reads here and the library defines
+//! where the back ends are visible (src/backend.rs,
+//! `yakogl_gl_backend_hooks`), the pattern of `g_backend`.
+//!
+//! The difference from the back end's table is who answers. `g_backend` is
+//! whatever table is installed, a mock in the host tests; these are answered
+//! by the GPU's back end of the build whatever table is installed, each from
+//! its own state alone, so under a mock table an uninitialised back end
+//! answers (no rendered depth, no deferred storage, nothing to write back)
+//! and the narrow luminance/alpha store is the GPU's.
+
+use crate::backend::GlesTextureBind;
+
+/// The answers of the build's back end; see the functions of this module,
+/// one per entry, for what each is asked.
+pub struct BackendHooks {
+    /// [`narrow_la_texels`].
+    pub narrow_la_texels: fn() -> bool,
+    /// [`samples_rendered_depth`].
+    pub samples_rendered_depth: fn(id: u32, w: u32, h: u32) -> bool,
+    /// [`defers_depth_storage`].
+    pub defers_depth_storage: fn() -> bool,
+    /// [`storage_current`].
+    pub storage_current: fn(b: &GlesTextureBind),
+    /// [`window_msaa`].
+    pub window_msaa: fn() -> bool,
+    /// [`renderer`].
+    #[cfg(feature = "gpu-mali")]
+    pub renderer: fn() -> &'static [u8],
+    /// [`rig_reset`].
+    #[cfg(feature = "host-test")]
+    pub rig_reset: fn(),
+}
+
+extern "Rust" {
+    /// The build's answers. The library defines it (src/backend.rs), the
+    /// crate every build links that sees the back ends; this module reads it.
+    static yakogl_gl_backend_hooks: BackendHooks;
+}
+
+/// The build's answers.
+fn hooks() -> &'static BackendHooks {
+    // SAFETY: an immutable static of this type, defined once in the link
+    // (src/backend.rs).
+    unsafe { &yakogl_gl_backend_hooks }
+}
+
+/// Does this build's backend sample GL_LUMINANCE, GL_ALPHA and
+/// GL_LUMINANCE_ALPHA textures stored narrow
+/// ([`crate::backend::GLES_TEXFMT_L8`] and the others)? The PowerVR and the
+/// GC7000 do unless a `test-knobs` build has selected their RGBA8 arm
+/// (`pvr_debug_set_narrow_la(0)`, `gc_debug_set_narrow_la(0)`, gl_test 132);
+/// the V3D always, as the TMU's R8 and RG8 with a swizzle (Mesa's L8_UNORM,
+/// A8_UNORM and L8A8_UNORM rows; the V3D's `texture::tmu_format`); the Mali
+/// samples nothing yet (`mali::backend::SAMPLED_TEXFMTS`) and says no.
+pub fn narrow_la_texels() -> bool {
+    (hooks().narrow_la_texels)()
+}
+
+/// Will this build's backend sample the depth its jobs rendered for GL
+/// object `id` (a depth texture's [`crate::backend::GlesDraw::depth_id`]
+/// form, `w` x `h` at its level 0) from its own depth buffer at the next
+/// draw, instead of the texels? Asked by the GL core right before a draw
+/// that samples a depth texture whose rendered depth is newer than its
+/// texels (`gl::texture::depth_for_draw`). True: the GL core does not
+/// resolve the depth into the texels (no CPU detile of the buffer, and no
+/// copy of the texels for the texture unit) and gives the draw's binding
+/// [`GlesTextureBind::depth_id`] `id`; the texels stay stale until a CPU
+/// read or write of them resolves them, as before. False: the GL core
+/// resolves as before ([`crate::backend::depth_resolve`]).
+///
+/// The caller has submitted the kick that rendered the depth
+/// ([`crate::backend::flush`]) so that the backend's record of what that job
+/// stored is complete; the answer is a reading of that record, never a
+/// submit or a wait of its own.
+///
+/// The V3D's answer (`v3d_depth_sampled`): yes when the buffer owned by
+/// `id` holds stored depth of that size, single-sampled. The PowerVR's
+/// (`pvr_depth_sampled`): yes when the buffer owned by `id` holds depth a
+/// submitted kick stored, single-sampled, at that size; the TPU reads the
+/// ISP's packed D24S8 as X8U24 (docs/notes/pvr-depth-sample.md). The
+/// Mali's (`mali_depth_sampled`): yes when the attachment pair's linear
+/// D24S8 buffer holds the depth a submitted frame stored, at that size, on
+/// a row stride its texture unit reads; the draw's texture reads it as
+/// Z24X8 UNORM, as panfrost samples a depth resource and as the Mali's own
+/// depth preload reads the same buffer. The GC7000 answers yes for a Live,
+/// row-linear depth plane that covers the texture
+/// (`vivante::depth_sample::gc_depth_sampled`): its product default, dtpu
+/// mode 4, samples the surface in place as D24X8 behind a texture-cache
+/// flush (gl_test `dtpu` verdict code 3 with check 7 failing, measured on the
+/// Armadillo-X2; docs/notes/gc-depth-sample-wire.md). Its test knob also
+/// selects mode 0 (the CPU resolve), modes 1 and 2 (in place, no flush) and
+/// mode 3 (an RS copy the backend records before the draw, outcome (b).1).
+///
+/// Each back end answers only while it is initialised, which it is only
+/// under its own table: the GL suite runs with a mock table on every GPU
+/// build, and the answer there is no, so the host tests' mock tables
+/// (`testutil`) keep the resolve. (The functions read their backend's state
+/// alone, so a test binary on the mock table links without the C job
+/// builders.)
+pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
+    (hooks().samples_rendered_depth)(id, w, h)
+}
+
+/// May the GL core leave a depth texture laid out with no pixels without its
+/// R32F storage until something reads or writes its texels
+/// (`gl::texture::ensure_storage`, docs/notes/v3d-depth-storage.md)? Only
+/// where a draw samples rendered depth from the backend's own buffer
+/// ([`samples_rendered_depth`]): the V3D and the PowerVR, while
+/// initialised (`v3d_defers_depth_storage`, `pvr_defers_depth_storage`).
+/// Everywhere else a draw samples the texels, resolved into them on the
+/// CPU, and the storage is allocated at once as before.
+pub fn defers_depth_storage() -> bool {
+    (hooks().defers_depth_storage)()
+}
+
+/// The GL core is about to read or write the texels of the 2D texture `b`
+/// describes on the CPU: a backend that left level 0 of a render target in
+/// its own image writes it into the storage first. The V3D's lazy raster
+/// store (`v3d_storage_current`, docs/notes/v3d-lazy-raster.md): its jobs
+/// store a sampled render target's render image alone. The GC's lazy TILED
+/// shadow (`vivante::storage`, W10; nothing makes one yet) is written back
+/// by its resolve engine. Each does nothing unless it is initialised and
+/// holds such an image (the mock tables of the host tests never initialise
+/// one).
+pub fn storage_current(b: &GlesTextureBind) {
+    (hooks().storage_current)(b)
+}
+
+/// Does the backend multisample a 4x window surface now? EGL offers its 4x
+/// config only while it does (`gl::egl`): a config that says EGL_SAMPLES 4
+/// over a single-sampled draw tells every application that asks for 4x
+/// something the draw does not do. The GC7000 and the V3D answer with their
+/// MSAA switch (`vivante::backend::msaa_on`, `v3d::backend::msaa_on`: off
+/// until the board has measured it; `gc_debug_set_msaa`,
+/// `v3d_debug_set_msaa` turn it on for that measurement), the PowerVR and
+/// the Mali always yes.
+pub fn window_msaa() -> bool {
+    (hooks().window_msaa)()
+}
+
+/// `GL_RENDERER` on the Mali, NUL-terminated: the string of the model the
+/// backend found at `init` (`mali::backend::renderer`), one that names no
+/// model before that.
+#[cfg(feature = "gpu-mali")]
+pub fn renderer() -> &'static [u8] {
+    (hooks().renderer)()
+}
+
+/// A host test's rig starts (`testutil`): the back end's test knobs the GL
+/// core's answers follow go back to their defaults (the narrow
+/// luminance/alpha store of the PowerVR and the GC7000), so a test that
+/// selected another arm does not leave it to the next.
+#[cfg(feature = "host-test")]
+pub fn rig_reset() {
+    (hooks().rig_reset)()
+}
