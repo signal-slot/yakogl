@@ -1322,6 +1322,88 @@ The upstream part stays under its licence; our changes are Apache-2.0.
       Copyright (C) 2014 Connor Abbott (nir_instr_set.c)
       Licence of the upstream part: MIT
 
+   src/shaderc/online/mali/snir/shader/access.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/builder.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir_builder.c
+      Copyright (C) 2014-2015 Broadcom and Copyright (C) 2021 Google
+        (nir_builder.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/cf_edit.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_control_flow.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_control_flow.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/cf_move.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir_control_flow.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir_control_flow.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/create.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_builder.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Copyright (C) 2014-2015 Broadcom and Copyright (C) 2021 Google
+        (nir_builder.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/dominance.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_dominance.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_dominance.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/index.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_clone.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2015, 2018 Red Hat (nir_clone.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/insert.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_control_flow.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_control_flow.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/query.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/tex.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/uses.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Licence of the upstream part: MIT
+
+   src/shaderc/online/mali/snir/shader/walk.rs (Apache-2.0 AND MIT)
+      Mesa 26.2.1 src/compiler/nir/nir.h
+      Mesa 26.2.1 src/compiler/nir/nir.c
+      Mesa 26.2.1 src/compiler/nir/nir_inline_helpers.h
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c)
+      Copyright (C) 2014 Connor Abbott (nir.h)
+      Licence of the upstream part: MIT
+
    src/shaderc/online/mali/snir/split_vars.rs (Apache-2.0 AND MIT)
       Mesa 26.2.1 src/compiler/nir/nir_split_vars.c
       Copyright (C) 2018 Intel Corporation (nir_split_vars.c)

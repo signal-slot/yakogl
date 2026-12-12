@@ -146,7 +146,11 @@ The use-list rules, which every pass that walks uses inherits:
 the use-count conditions (`is_used_once`). This is why the order must be
 Mesa's.
 
-### 2.2 Ours: `snir/mod.rs`
+### 2.2 Ours: `snir/mod.rs` and `snir/shader/`
+
+The types are in `snir/mod.rs`; the methods of `Shader` and `Builder` are in
+`snir/shader/`, one file per topic (creation, use lists, insertion,
+control-flow editing, dominance, ...).
 
 Rules from the crate (`src/shaderc/online/arena.rs:3-17`, `ir.rs:30-34`): no
 heap, everything in the scratch arena (4 MiB, `store.rs:87`), indices not
