@@ -55,7 +55,7 @@ mkdir -p "$R/tools/cts" "$R/driver/src/fw" "$R/driver/samples/zephyr/deqp" \
     "$R/driver/samples/zephyr/gl_test" "$T/bin" "$T/ws/zephyr" \
     "$T/ws/modules/fs/fatfs" "$T/work/cts" "$T/work/build/modules/gles2" "$T/venv/bin"
 cp "$HERE/am62p-deqp-images.sh" "$HERE/imx8mp-gltest-build.sh" "$HERE/imx8mp-deqp-build.sh" "$HERE/imx8mp-env.sh" \
-    "$HERE/zephyr-modules.sh" "$HERE/pi4-deqp-images.sh" "$HERE/pi5-deqp-images.sh" "$HERE/t6-deqp-images.sh" "$HERE/imx95-deqp-images.sh" "$HERE/deqp-tree-images.sh" "$R/tools/cts/"
+    "$HERE/zephyr-modules.sh" "$HERE/pi4-deqp-images.sh" "$HERE/pi5-deqp-images.sh" "$HERE/t6-deqp-images.sh" "$HERE/imx95-deqp-images.sh" "$HERE/ok3572-deqp-images.sh" "$HERE/deqp-tree-images.sh" "$R/tools/cts/"
 # the fake conformance check passes, and appends its arguments to $CHECK_LOG
 # when that is set (section 7 reads which flags the Pi 4 builder gave it)
 printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") as f:\n    f.write(" ".join(sys.argv[1:]) + "\\n")\nsys.exit(0)\n' \
@@ -290,7 +290,7 @@ echo
 echo "== 7. pi4-deqp-images.sh, t6-deqp-images.sh and imx95-deqp-images.sh: the gles2 path as it was, the gles3 path's arguments, the stage 1 check, the T6 and Verdin iMX95 arms"
 # The Pi 4 builder runs cmake -GNinja and ninja itself (no west build). The
 # fake cmake records its arguments in <B>/cmake.args and writes a build.ninja
-# carrying V3D_BUILD, T6_DEQP_BUILD and VI95_DEQP_BUILD (the .built line's build= field reads
+# carrying V3D_BUILD, T6_DEQP_BUILD, VI95_DEQP_BUILD and OK3572_DEQP_BUILD (the .built line's build= field reads
 # the board's own one); the fake ninja writes zephyr/zephyr.bin and
 # zephyr/.config. The fake west (section 6 removed it) serves
 # zephyr-modules.sh's `west list`.
@@ -302,7 +302,7 @@ cat > "$T/bin/cmake" <<'EOF'
 while [ $# -gt 0 ]; do [ "$1" = -B ] && { d=$2; break; }; shift; done
 mkdir -p "$d"
 printf '%s\n' "$@" > "$d/cmake.args"
-printf 'build zephyr/zephyr.elf: link\n  DEFINES = -DV3D_BUILD=\\"fake-1\\" -DT6_DEQP_BUILD=\\"fake-t6\\" -DVI95_DEQP_BUILD=\\"fake-vi95\\"\n' > "$d/build.ninja"
+printf 'build zephyr/zephyr.elf: link\n  DEFINES = -DV3D_BUILD=\\"fake-1\\" -DT6_DEQP_BUILD=\\"fake-t6\\" -DVI95_DEQP_BUILD=\\"fake-vi95\\" -DOK3572_DEQP_BUILD=\\"fake-ok3572\\"\n' > "$d/build.ninja"
 case "$*" in *FAILME*) echo "fake cmake: failing" >&2; exit 1 ;; esac
 EOF
 cat > "$T/bin/ninja" <<'EOF'
@@ -479,6 +479,23 @@ check "verdin_imx95 cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
 check "verdin_imx95: the conformance check ran on the resolved .config" "--config $T/v2/A1/zephyr/.config" "$(cat "$T/checkv.log" 2>&1)"
 check "nanopc_t6: A1.built's build= is still T6_DEQP_BUILD's" "build=fake-t6" "$(cat "$T/t2/A1.built" 2>&1)"
 rm -f "$R/driver/src/fw/mali_csffw_blob.h"
+# 7g2. ok3572-deqp-images.sh: the same builder with the board ok3572_c: the
+# T6's table and dry run, -Werror, its own build string; and no firmware
+# header asked of the checkout (the image's own build makes it)
+PO=$R/tools/cts/ok3572-deqp-images.sh
+out=$(env -u ZEPHYR_WS -u DEQP_WORK "$PO" --dry-run "$MT" "$T/o0" 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$want" ] && ok "ok3572_c dry run of mali-gles2-tree.txt: the T6's lines exactly" \
+    || bad "ok3572_c dry run: rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$out") | head -4 | paste -sd';' -)"
+[ ! -e "$R/driver/src/fw/mali_csffw_blob.h" ] || bad "the ok3572_c build case starts with a firmware header in the checkout"
+out=$(CHECK_LOG=$T/checko.log "$PO" "$T/pi4-es2.txt" "$T/o2" A1 2>/dev/null); rc=$?
+[ "$rc" = 0 ] && ok "ok3572_c build without mali_csffw_blob.h in the checkout: rc 0" || bad "ok3572_c build: rc=$rc: $out"
+check "ok3572_c build: the header line names its builder" "ok3572-deqp-images: build from " "$out"
+check "ok3572_c: A1.built says rc 0" "A1 rc=0 sha256=" "$(cat "$T/o2/A1.built" 2>&1)"
+check "ok3572_c: A1.built's build= is OK3572_DEQP_BUILD's" "build=fake-ok3572" "$(cat "$T/o2/A1.built" 2>&1)"
+a=$(cat "$T/o2/A1/cmake.args" 2>&1)
+check "ok3572_c cmake: -DBOARD=ok3572_c" "-DBOARD=ok3572_c" "$a"
+check "ok3572_c cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
+check "ok3572_c: the conformance check ran on the resolved .config" "--config $T/o2/A1/zephyr/.config" "$(cat "$T/checko.log" 2>&1)"
 # the Pi 4 arm does not get the T6's arguments
 absent "rpi_4b cmake: no -DYAKOGL_WERROR" "YAKOGL_WERROR" "$(cat "$T/p2/A1/cmake.args" 2>&1)"
 out=$("$R/tools/cts/deqp-tree-images.sh" rpi_3 --dry-run "$T/pi4-es2.txt" "$T/t3" 2>&1); rc=$?
@@ -822,7 +839,7 @@ unlisted_deps() {
     done
     printf '%s' "$hits"
 }
-builders="cts-common.sh common-images.sh zephyr-modules.sh am62p-deqp-images.sh deqp-tree-images.sh pi4-deqp-images.sh t6-deqp-images.sh imx95-deqp-images.sh cts-build-zephyr.sh imx8mp-deqp-build.sh imx8mp-deqp-stage1.sh imx8mp-env.sh imx8mp-gltest-build.sh imx8mp-gles3-board.sh imx8mp-gles3-artefacts.sh"
+builders="cts-common.sh common-images.sh zephyr-modules.sh am62p-deqp-images.sh deqp-tree-images.sh pi4-deqp-images.sh t6-deqp-images.sh imx95-deqp-images.sh ok3572-deqp-images.sh cts-build-zephyr.sh imx8mp-deqp-build.sh imx8mp-deqp-stage1.sh imx8mp-env.sh imx8mp-gltest-build.sh imx8mp-gles3-board.sh imx8mp-gles3-artefacts.sh"
 out=$(unlisted_deps "$HERE" $builders)
 [ -z "$out" ] && ok "every deps.toml entry a builder reads is in a needed_deps row" \
     || bad "read by a builder, in no needed_deps row: $(paste -sd';' <<< "$out")"
