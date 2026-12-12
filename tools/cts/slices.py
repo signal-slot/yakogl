@@ -5,7 +5,7 @@
 print the views.
 
     tools/cts/slices.py check DIR...
-    tools/cts/slices.py cases DIR [--stdout]
+    tools/cts/slices.py cases DIR [--stdout] [--mustpass FILE]
     tools/cts/slices.py state [--log DIR] [--board B[,B...]] [--set S]
                               [--variant V] [--mustpass FILE] [--cases [STATUS,...]]
     tools/cts/slices.py families --rules FILE|DIR --board B[,B...] --set S
@@ -32,7 +32,14 @@ cases     Writes DIR/cases.tsv from the slice's own run files, the one reader
           run/scenes.tsv, a Zephyr glmark2 console (glmark2-ms.py's
           parser), and the i.MX8MP tree's count table (results.tsv:
           index, filter, counts, failing names; imx8mp-gles3-merge.py's
-          reader). --stdout prints instead of writing.
+          reader). A dEQP console's result line whose name does not belong
+          to the case its last Test case line opened was garbled by the
+          capture (a line spliced into it, its end cut, the lines between
+          two cases lost): it is not read, and a note on stderr names it
+          (its case has no result in the slice: rerun it). --mustpass
+          leaves out the cases outside the list (a row whose filter
+          selected more than the list's names ran them), and the title
+          names the option. --stdout prints instead of writing.
 state     The current result per board, set and variant: every case takes its
           status from the newest slice that has it. Newest is the later
           commit (its commit time in git), then the later date, then the
@@ -310,21 +317,100 @@ def deqp_messages(text, stamp):
     return out
 
 
-def from_deqp_consoles(paths):
-    """dEQP consoles of one slice: each case's last status in its console;
+TEST_CASE_END = "'.."
+
+
+def opened_name(line):
+    """the case a `Test case '<name>'..` line opens, or None for another
+    line. The line is known by its end: a capture that lost bytes from its
+    start or middle still ends it with '..; the name is then the text after
+    the last quote, or the whole line when the quote went too."""
+    line = line.rstrip()
+    if not line.endswith(TEST_CASE_END) or line == "..":
+        return None
+    return line[:-len(TEST_CASE_END)].rsplit("'", 1)[-1] or None
+
+
+def same_case(opened, name):
+    """does the result line's name `name` belong to the opened case? Equal,
+    or the Test case line lost one run of bytes: `opened` is `name` with
+    one run deleted, its own tail kept (a lost start or middle; its end is
+    intact, as opened_name knows it by the end). A result line that lost
+    bytes is shorter than the opened name, and one spliced with another
+    writer's text ends in that text: neither belongs."""
+    if opened == name:
+        return True
+    if len(opened) >= len(name):
+        return False
+    i = 0
+    while i < len(opened) and opened[i] == name[i]:
+        i += 1
+    tail = opened[i:]
+    return bool(tail) and name.endswith(tail)
+
+
+def deqp_results(text, stamp, line_re):
+    """-> ({case: last status}, {case: message}, [names not read]) of one dEQP
+    console, from its `deqp: <Status> <case>` lines (line_re).
+
+    dEQP prints `Test case '<case>'..`, the image prints `deqp: <Status>
+    <case>`, dEQP prints `  <Status> (<message>)`, in that order. A capture
+    that drops bytes (a UART overrun, a reconnect) or splices another
+    writer's line into one garbles them: a result line's name cut short
+    (`...functional.texture`), run into the next writer's text
+    (`...const_mediumpyakogl-wdt:`), or the lines between two cases lost so
+    the result line follows another case's Test case line. So in a console
+    that has Test case lines, a result line is read only when its name
+    belongs to the case the last Test case line opened (same_case); the
+    others are not read (their case has no result here: it is rerun). A
+    message is the status line right after a read result line of the same
+    status. A console without Test case lines is read line by line."""
+    got, msgs, dropped = {}, {}, []
+    cur, last, seen_tc = None, None, False
+    for line in text.splitlines():
+        line = stamp.sub("", line, count=1)
+        o = opened_name(line)
+        if o is not None:
+            cur, last, seen_tc = o, None, True
+            continue
+        m = line_re.match(line)
+        if m:
+            st, name = m.group(1), m.group(2)
+            if seen_tc and (cur is None or not same_case(cur, name)):
+                dropped.append(name)
+                last = None
+            else:
+                got[name] = st
+                last = (name, st)
+            cur = None
+            continue
+        m = STAT_LINE.match(line)
+        if m and last:
+            if m.group(1) == last[1]:
+                msgs[last[0]] = m.group(2) or ""
+            last = None
+    return got, msgs, dropped
+
+
+def from_deqp_consoles(paths, notes=None):
+    """dEQP consoles of one slice: each case's last status in its console
+    (deqp_results: garbled result lines are not read, named in notes);
     a case two consoles give different statuses is a problem"""
     tally = load_module("deqp-uart-tally.py", "deqp_uart_tally")
     out, probs = {}, []
     for p in paths:
         text = open(p, encoding="utf-8", errors="replace").read()
         r = tally.scan(text)
-        msgs = deqp_messages(text.replace("\r", ""), tally.STAMP)
+        got, msgs, dropped = deqp_results(text.replace("\0", "").replace("\r", ""), tally.STAMP, tally.LINE)
         damaged = set(r["damaged"])
-        for case, st in r["got"].items():
-            if case in damaged:
+        if notes is not None:
+            for name in dropped:
+                notes.append("%s: a result line naming %s belongs to no Test case line before it: not read"
+                             % (os.path.basename(p), name))
+        for case, st in got.items():
+            if case in damaged or case not in r["got"]:
                 continue
-            m = msgs.get(case)
-            det = one_line(m[1]) if m and m[0] == st else ""
+            det = one_line(msgs.get(case, ""))
             if det == st:
                 det = ""
             if case in out and out[case][0] != st:
@@ -471,9 +557,10 @@ def run_files(d):
     return sorted(out)
 
 
-def build_cases(d):
+def build_cases(d, notes=None):
     """-> (cases, value unit or None or "notpass" for a listed=notpass
-    reader, reader, problems): the first reader whose files the slice has"""
+    reader, reader, problems): the first reader whose files the slice has;
+    notes gets what a reader left out of a record that is not malformed"""
     res = os.path.join(d, "results.tsv")
     head = open(res, encoding="utf-8").readline() if os.path.exists(res) else ""
     if head.startswith("case\tstatus"):
@@ -494,7 +581,7 @@ def build_cases(d):
     word = re.compile(r"^(?:\S+ )?deqp: (%s) " % "|".join(STATUSES[:-1]), re.M)
     deqp = [p for p in logs if word.search(text[p])]
     if deqp:
-        c, probs = from_deqp_consoles(deqp)
+        c, probs = from_deqp_consoles(deqp, notes)
         return c, None, "dEQP consoles (%d)" % len(deqp), probs
     gl = from_gltest_consoles(logs)
     if gl:
@@ -514,10 +601,23 @@ def cases_text(title, cases):
     return "\n".join(out) + "\n"
 
 
-def cmd_cases(d, stdout):
-    cases, unit, reader, probs = build_cases(d)
+def cmd_cases(d, stdout, mustpass=None):
+    notes = []
+    cases, unit, reader, probs = build_cases(d, notes)
+    if mustpass:
+        # a row's filter that selects more than its list's names (a Zephyr
+        # dEQP image's CONFIG_DEQP_CASE glob) ran cases outside the list:
+        # the slice's scope is the list, so they are left out, and the
+        # title says so
+        keep = read_mustpass(mustpass)
+        out = sorted(c for c in cases if c not in keep)
+        if out:
+            notes.append("%d case(s) outside %s left out, from %s to %s" % (len(out), mustpass, out[0], out[-1]))
+        cases = {c: v for c, v in cases.items() if c in keep}
     for p in probs:
         print("%s: %s" % (d, p), file=sys.stderr)
+    for n in notes:
+        print("%s: note: %s" % (d, n), file=sys.stderr)
     # a count table with no failing name is a result (every case it counts
     # passed): an empty cases.tsv of a listed=notpass slice
     if not cases and unit != "notpass":
@@ -525,7 +625,8 @@ def cmd_cases(d, stdout):
               file=sys.stderr)
         return 1
     name = os.path.basename(os.path.normpath(d))
-    text = cases_text("%s: one line per case, read from %s by tools/cts/slices.py cases" % (name, reader), cases)
+    how = "tools/cts/slices.py cases" + (" --mustpass %s" % mustpass if mustpass else "")
+    text = cases_text("%s: one line per case, read from %s by %s" % (name, reader, how), cases)
     if stdout:
         sys.stdout.write(text)
     else:
@@ -851,6 +952,7 @@ def main():
     p = sub.add_parser("cases")
     p.add_argument("dir")
     p.add_argument("--stdout", action="store_true")
+    p.add_argument("--mustpass")
     for name in ("state", "families"):
         p = sub.add_parser(name)
         p.add_argument("--log", default=LOG)
@@ -869,7 +971,7 @@ def main():
     if a.cmd == "check":
         return cmd_check(a.dirs)
     if a.cmd == "cases":
-        return cmd_cases(a.dir, a.stdout)
+        return cmd_cases(a.dir, a.stdout, a.mustpass)
     if a.cmd == "state":
         return cmd_state(a)
     return cmd_families(a)
