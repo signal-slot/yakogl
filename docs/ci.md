@@ -774,11 +774,24 @@ reached 180 GB, 80 GB of it `debug/incremental`, on a 193 GB disk. The last 15
 Zephyr image rows and the summary line failed with "No space left on device".
 
 For a full run: `export CARGO_INCREMENTAL=0` (no incremental files), a
-`CARGO_TARGET_DIR` on a disk with at least 120 GB free (never under /tmp), and
-`cargo clean` of an old target first. `setup-gate-host.sh --check` prints the
+`CARGO_TARGET_DIR` on a disk with at least 40 GB free (never under /tmp; the
+figure is below), and `cargo clean` of an old target first. `setup-gate-host.sh --check` prints the
 target directory (from `cargo metadata`, as check.sh reads it), the free space
 and CARGO_INCREMENTAL as `gate-target-dir`, `gate-disk` and
-`gate-cargo-incremental`. The minimum is `GATE_MIN_FREE_GB` (default 120).
+`gate-cargo-incremental`. The minimum is `YAKOGL_GATE_MIN_FREE_GB` (`GATE_MIN_FREE_GB` is an alias);
+the default is the one figure of the next paragraph.
+
+The one disk need of a full run is **40 GB** free (`GATE_DEFAULT_MIN_FREE_GB`
+in `setup-gate-host.sh`, used by `gate-disk`, `disk` and `disk-build`), for a
+run under the disk redesign (PR #26899: `YAKOGL_CHECK_PRUNE=1` frees target
+space between build-configuration groups, with `CARGO_INCREMENTAL=0`). Basis:
+the largest group peak, Mali+PVR 18.8 GiB (disk-peak-mali-pvr-2; V3D+Vivante
+about 12.2 GiB, disk-peak-v3d-gc-2 at `c88a8892`; neither ran out of disk), plus
+what persists across groups, at most about 10 GB for the Zephyr/driver rows
+(gate-walk-zephyr-driver on `03b1d7ae2`, unpruned) and about 0.5 GB for the
+host/GL-core builds (gate-walk-tests-rest), about 29.3 GB, plus a 10 GB margin.
+No whole run under the redesign was measured yet (gate-final-9 does); a run
+without `YAKOGL_CHECK_PRUNE=1` keeps every group and needs more.
 
 Those lines are `warn` (never counted, exit status unchanged) by default: the
 CI gate job's `--check` step runs on a warm cache and does not set
@@ -872,17 +885,11 @@ gap, never a pass:
 
 `setup-gate-host.sh --check` also prints `disk` (the filesystem of
 `CARGO_TARGET_DIR`, default `~/.cache/yakogl/ci-target`) and `disk-build` (the
-repository's `build/`): `ok disk <GB> free`, or a line naming the need. A full
-gate needs about 220 GB free without pruning (walk-fit, disk-map);
-`YAKOGL_GATE_MIN_FREE_GB` overrides that. A shortfall is `warn`, and `missing`
-(exit status 1) when `YAKOGL_GATE_MIN_FREE_GB` is set or `GATE_FULL_RUN=1`.
-
-With `YAKOGL_CHECK_PRUNE=1` the default is `YAKOGL_GATE_MIN_FREE_GB_PRUNED`
-(default 50 GB). A pruned full walk peaked at about 37 GB of disk use,
-measured by walk-final on `84841e6d` (629 ok, 0 failed, 0 gap(s), with
-`CARGO_INCREMENTAL=0`); the 50 GB default adds a 13 GB margin. An explicit
-`YAKOGL_GATE_MIN_FREE_GB` overrides both defaults, and picking the pruned
-default is not an explicit setting, so its shortfall stays `warn`.
+repository's `build/`): `ok disk <GB> free`, or a line naming the need. Both
+use the same single figure as `gate-disk` (3.7, 40 GB by default; the basis is
+there). `YAKOGL_GATE_MIN_FREE_GB` overrides it. A shortfall is `warn`, and
+`missing` (exit status 1) when `YAKOGL_GATE_MIN_FREE_GB` is set or
+`GATE_FULL_RUN=1`. `YAKOGL_GATE_MIN_FREE_GB_PRUNED` no longer exists.
 
 `runner-fs` finds a CI runner work tree (`$HOME/actions-runner*/_work`, or the
 `_work` above `RUNNER_WORKSPACE`) and compares its filesystem (`stat -c %d`)
