@@ -159,6 +159,15 @@ pub const RESETS: u32 = blk::rtx_reset_ctl0::NOC_RESET_N_MASK
     | blk::rtx_reset_ctl0::IRQ_RESETN_MASK
     | blk::rtx_reset_ctl0::VID_LINK_SLV_RESETN_MASK;
 
+/// The part of [`RESETS`] the ADB400 acknowledge needs released with
+/// [`CLK0_BUS`]: the HDMI NoC. Released by [`power_on`] before the
+/// acknowledge wait, as the MEDIAMIX sequence releases its bus reset
+/// (`media.rs` step 4), and left out of [`blk_enable`]'s pulse: the NoC is
+/// not reset under a raised ADB400. On the Armadillo-X2 started by U-Boot
+/// (2026-12-12) the acknowledge did not come with the bus clocks alone
+/// (stage 2, -ETIMEDOUT).
+pub const RESETS_BUS: u32 = blk::rtx_reset_ctl0::NOC_RESET_N_MASK;
+
 /// Assert-to-release time of a reset pulse (ours; see the module text).
 pub const RESET_PULSE_US: u32 = 10;
 
@@ -229,6 +238,7 @@ pub fn power_on(m: &impl Mmio, b: &Bases, env: &impl Env) -> Result<PowerReport,
     rep.gate_opened = ccm::gate_on(m, b.ccm, GATE_HDMI).map_err(Fail::Gate)?;
     rep.hdmimix_was_down = gpc::power_up(m, b.gpc, env, &HDMIMIX).map_err(|f| Fail::Gpc(HDMIMIX.name, f))?.was_down;
     wr(m, b.blk, blk::RTX_CLK_CTL0_SET, CLK0_BUS);
+    wr(m, b.blk, blk::RTX_RESET_CTL0_SET, RESETS_BUS);
     gpc::adb_wait_up(m, b.gpc, env, &HDMIMIX).map_err(|f| Fail::Gpc(HDMIMIX.name, f))?;
     rep.phy_was_down = gpc::power_up(m, b.gpc, env, &HDMI_PHY).map_err(|f| Fail::Gpc(HDMI_PHY.name, f))?.was_down;
     Ok(rep)
@@ -256,7 +266,7 @@ pub fn blk_enable(m: &impl Mmio, base: usize, env: &impl Env, sel: &ClockSel, no
     if c1 != c1_was {
         wr(m, base, blk::RTX_CLK_CTL1, c1);
     }
-    wr(m, base, blk::RTX_RESET_CTL0_CLR, RESETS);
+    wr(m, base, blk::RTX_RESET_CTL0_CLR, RESETS & !RESETS_BUS);
     env.busy_wait_us(RESET_PULSE_US);
     wr(m, base, blk::RTX_RESET_CTL0_SET, RESETS);
     wr(m, base, blk::TX_CONTROL0_CLR, blk::tx_control0::TX_PHY_PDOWN_MASK);
@@ -273,7 +283,7 @@ pub fn blk_enable(m: &impl Mmio, base: usize, env: &impl Env, sel: &ClockSel, no
 /// down (HDMIMIX through its ADB400).
 pub fn power_off(m: &impl Mmio, b: &Bases, env: &impl Env) -> Result<(), Fail> {
     wr(m, b.blk, blk::TX_CONTROL0_SET, blk::tx_control0::TX_PHY_PDOWN_MASK);
-    wr(m, b.blk, blk::RTX_RESET_CTL0_CLR, RESETS);
+    wr(m, b.blk, blk::RTX_RESET_CTL0_CLR, RESETS & !RESETS_BUS);
     wr(m, b.blk, blk::RTX_CLK_CTL1_CLR, CLK1);
     wr(m, b.blk, blk::RTX_CLK_CTL0_CLR, CLK0 & !CLK0_BUS);
     gpc::power_down(m, b.gpc, env, &HDMI_PHY).map_err(|f| Fail::Gpc(HDMI_PHY.name, f))?;
@@ -426,6 +436,26 @@ mod tests {
         blk_enable(&m, b.blk, &e, &ClockSel { htx_pipe: Some(true), htxphy: Some(false) }, 0).unwrap();
         assert_eq!(m.peek(BLK, 0x50) & 0x1400, 0x1000);
         assert_eq!(blk_enable(&m, b.blk, &e, &ClockSel::default(), 8), Err(-EINVAL));
+    }
+
+    #[test]
+    fn the_noc_leaves_reset_with_its_clock_before_the_adb_wait_and_is_not_pulsed() {
+        let m = HdmiModel::new();
+        let e = TestEnv::default();
+        let b = bases(&m);
+        power_on(&m, &b, &e).unwrap();
+        let w = m.writes();
+        let at = |blkname, off| w.iter().position(|x| x.0 == blkname && x.1 == off).unwrap();
+        // bus clocks, then the NoC reset released, then the PHY domain (after the ack)
+        assert!(at(BLK, 0x44) < at(BLK, 0x24));
+        assert_eq!(w[at(BLK, 0x24)].2, RESETS_BUS);
+        assert!(at(BLK, 0x24) < w.iter().rposition(|x| x.0 == GPC && x.1 == 0xd8).unwrap());
+        m.clear_log();
+        blk_enable(&m, b.blk, &e, &ClockSel::default(), 7).unwrap();
+        let w = m.writes();
+        let clr = w.iter().find(|x| x.0 == BLK && x.1 == 0x28).unwrap();
+        assert_eq!(clr.2 & RESETS_BUS, 0, "the NoC is not reset under a raised ADB400");
+        assert!(hdmimix_is_up(&m, b.gpc));
     }
 
     #[test]
