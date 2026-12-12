@@ -2,3 +2,30 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: samples
+
+# The Slint sample's frame check (examples/slint/check): the AM62P reference
+# table, the tolerance and the record words, on synthetic frames. The Zephyr
+# images themselves are not built by these rows.
+row: clippy  yakogl-slint-check
+run: cargo clippy -p yakogl-slint-check --all-targets
+
+row: test    yakogl-slint-check
+run: cargo_test -p yakogl-slint-check
+
+# The triangle sample's scene and check (examples/triangle/check): the
+# whole-window classification, the tolerance, the PICTURE packing and the
+# shader texts against both offline tables, on synthetic frames.
+row: clippy  yakogl-triangle-check
+run: cargo clippy -p yakogl-triangle-check --all-targets
+
+row: test    yakogl-triangle-check
+run: cargo_test -p yakogl-triangle-check
+
+# The femtovg example's scene and check (examples/femtovg/check): the
+# whole-window classification (its class counts are v3d_gl_femtovg's C
+# classifier's), the tolerances and the record words, on synthetic frames.
+row: clippy  yakogl-femtovg-check
+run: cargo clippy -p yakogl-femtovg-check --all-targets
+
+row: test    yakogl-femtovg-check
+run: cargo_test -p yakogl-femtovg-check

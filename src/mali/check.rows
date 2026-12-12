@@ -19,3 +19,46 @@ run: tools/mali/known-failures-selftest.sh
 row: clippy  yakogl-mali-isa yakogl-mali-genxml
 run: cargo clippy -p yakogl-mali-isa -p yakogl-mali-genxml --all-targets
 scope: mali local
+
+# The NanoPC-T6's Mali-G610 (`gpu-mali`), linted with every target of its
+# host feature set. The library's `mali::` tests are a row of tools/check.sh
+# (every test that tools/mali/gate.env declares).
+row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table
+run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --all-targets
+scope: mali local
+
+# The rest of the library in the Mali feature set: the GL core's tests on
+# the Mali back end and the shader compiler's. The `mali::` tests and the
+# triangle sample's Mali test are left to their own row, so none runs twice
+# (libtest's --skip is the same substring match as that row's filters).
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)
+run: mali_known_failures lib --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
+  --lib -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
+scope: mali local
+
+# The Mali's shader NIR compile path in the product (the crate feature
+# mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
+# that feature set. Its test rows, the hook's rules and the path's stack
+# bound (tests/mali_shader_nir.rs) and the stack bound of a whole compile and
+# link with the path in it (tests/mali_locals.rs), are declared in those
+# files. The library's mali:: tests stay the feature-off row's: they pin the
+# old path's verdicts on a stage alone, which a stage in the path's class no
+# longer gives at its compile.
+row: clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+run: cargo clippy --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+  --all-targets
+scope: mali local
+
+# The library as an image takes it (no `host-test`, the bare-metal target),
+# without and with the shader NIR path: see the GC7000's row in
+# src/vivante/check.rows.
+row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table
+  --target aarch64-unknown-none --lib
+scope: mali
+
+row: clippy  osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl --no-default-features
+  --features osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
+  --target aarch64-unknown-none --lib
+scope: mali

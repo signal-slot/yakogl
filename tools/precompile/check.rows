@@ -11,3 +11,37 @@ scope: precompile
 row: tools   precompiled.list gl_test pairs == what gl_test.c links
 run: python3 tools/precompile/gl_test_pairs.py --check
 scope: gltest precompile
+
+# yakogl-precompile, the build-time precompiler of the source list: it links
+# the library as an image does (the in-process compiler, no table, no
+# `host-test`), so no library row builds that configuration with std around
+# it. Linted for every build it makes a table for, and its tests run for
+# both GPUs (the GC7000 one has the link-time attribute layout).
+row: clippy  yakogl-precompile gpu-powervr
+run: cargo clippy -p yakogl-precompile --features gpu-powervr --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-vivante
+run: cargo clippy -p yakogl-precompile --features gpu-vivante --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-powervr,report-es2
+run: cargo clippy -p yakogl-precompile --features gpu-powervr,report-es2 --all-targets
+scope: precompile pvr vivante
+
+row: clippy  yakogl-precompile gpu-vivante,report-es2
+run: cargo clippy -p yakogl-precompile --features gpu-vivante,report-es2 --all-targets
+scope: precompile pvr vivante
+
+# Its tests write fixed paths under build/test-tmp/ (precompile-refusal,
+# ...): run at once, the two builds' tests break each other's files, so
+# both write the precompile-test-tmp lane.
+row: test    yakogl-precompile gpu-powervr
+run: cargo_test -p yakogl-precompile --features gpu-powervr
+scope: precompile pvr vivante
+uses: w:precompile-bin w:precompile-test-tmp
+
+row: test    yakogl-precompile gpu-vivante
+run: cargo_test -p yakogl-precompile --features gpu-vivante
+scope: precompile pvr vivante
+uses: w:precompile-bin w:precompile-test-tmp

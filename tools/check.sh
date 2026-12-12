@@ -219,23 +219,6 @@ CONFIGS=(
   "host-test,gpu-vivante,shaderc-online,precompiled-shaders"
 )
 
-# The image configuration: the in-process compiler and no offline table at all.
-# It is the one a product ships, and the only one where `pub mod offline` and
-# the generated tables are absent, so nothing else catches a new use of them.
-#
-# BUILT AND LINTED, NOT TESTED, and the reason is worth stating rather than
-# leaving as an odd exception: most of the GL suite compiles its shaders
-# through the table, and this configuration has none. The online compiler
-# serves 98 of the 142 ES 1.00 sources today, so running those tests here
-# would fail 297 of them for a reason that is the milestone rather than a
-# regression -- a red row nobody could act on. These rows move into CONFIGS
-# above when the compiler covers what the suite asks for; until then they
-# prove the thing they can prove, which is that the library builds, links and
-# lints with no table in it.
-BUILD_ONLY_CONFIGS=(
-  "host-test,gpu-vivante,shaderc-online,no-shader-table"
-  "host-test,gpu-powervr,shaderc-online,no-shader-table"
-)
 # The parts of the tree a changed path can break. `all` is every row; the
 # others name the rows below that carry them in a `scope` line. The claims
 # are conservative on purpose: a shared layer, a generated file's generator,
@@ -3595,21 +3578,16 @@ if [ "$QUICK" -eq 0 ]; then
   done
 fi
 
-for f in "${BUILD_ONLY_CONFIGS[@]}"; do
-  config_scopes "$f"
-  scope "$CONFIG_SCOPES"
-  step "clippy  $f (no tests: see BUILD_ONLY_CONFIGS)" \
-    cargo clippy --no-default-features --features "$f" --lib
-done
 
 # The test knobs (`test-knobs`, Cargo.toml): the C entry points and backend
 # options the gl_test (i.MX8MP, AM62P) and deqp images set, and the switches
-# behind them. No row above has the feature, so they test each knob's
-# default, which is what a product runs; these lint each GPU that has knobs
-# with them in and run the library's tests, the knob-driven ones among them.
-# Those are named here, and each must have run and passed: a knob test that
-# stops being compiled would otherwise leave the row green with one test
-# fewer.
+# behind them. No other row has the feature, so they test each knob's
+# default, which is what a product runs; these run the library's tests of
+# each GPU that has knobs with them in, the knob-driven ones among them
+# (the clippy rows of the feature sets are in src/vivante/check.rows and
+# src/pvr/check.rows). Those are named here, and each must have run and
+# passed: a knob test that stops being compiled would otherwise leave the
+# row green with one test fewer.
 KNOBS_CONFIG="host-test,gpu-vivante,shaderc-online,test-knobs"
 KNOBS_POWERVR_CONFIG="host-test,gpu-powervr,shaderc-online,test-knobs"
 KNOBS_POWERVR_TESTS=(
@@ -3660,31 +3638,11 @@ knobs_lib_tests() {
   done
 }
 scope vivante
-step "clippy  $KNOBS_CONFIG" cargo clippy --no-default-features --features "$KNOBS_CONFIG" --all-targets
 step "test    $KNOBS_CONFIG (--lib, ${#KNOBS_TESTS[@]} knob tests by name)" knobs_lib_tests "$KNOBS_CONFIG" "${KNOBS_TESTS[@]}"
-# glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
-# (tests/gc_scene_kicks_tiled_rt.rs, plan #355): the scene harness needs
-# report-es2, so no other clippy row lints the file (its test row is in its
-# header).
-KNOBS_ES2_CONFIG="$KNOBS_CONFIG,report-es2"
-step "clippy  $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs)" \
-  cargo clippy --no-default-features --features "$KNOBS_ES2_CONFIG" --test gc_scene_kicks_tiled_rt
 scope pvr
-step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
   knobs_lib_tests "$KNOBS_POWERVR_CONFIG" "${KNOBS_POWERVR_TESTS[@]}"
 
-# The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
-# with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
-# above has the feature, so they test the i.MX8MP's build; these lint it and
-# run the library's tests with it (the GL core's line-width range and the
-# back end's clamped wide-line width among them). The two profile files
-# (ACTIVE is the ST row, the range is 1..16) declare their rows.
-VIVANTE_ST_CONFIG="host-test,vivante-st,shaderc-online"
-scope vivante
-step "clippy  $VIVANTE_ST_CONFIG" cargo clippy --no-default-features --features "$VIVANTE_ST_CONFIG" --all-targets
-step "test    $VIVANTE_ST_CONFIG (--lib)" \
-  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --lib
 
 # gl_FragDepth on the GC7000UL (plan #340, docs/notes/gl-fragdepth.md): the
 # depth written, clamped, to r0.z with `viv.ps_depth_out_reg` 0 and
@@ -3699,7 +3657,7 @@ scope vivante
 # The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
 # in-process compiler and it has no offline table, so its one host
 # configuration is the image's feature set plus `host-test` (lib.rs refuses
-# every other). Linted with every target. Tested --lib, the GL suite
+# every other). Linted with every target (src/v3d/check.rows). Tested --lib, the GL suite
 # (`gl::`, `testutil::`) included: TestGl::shader hands each named shader's
 # GLSL ES 1.00 text (testutil::shader_source) to glShaderSource and
 # glCompileShader, so the online compiler compiles it as it would an
@@ -3750,7 +3708,6 @@ v3d_lib_tests() {
   fi
 }
 scope v3d local
-step "clippy  $V3D_CONFIG" cargo clippy --no-default-features --features "$V3D_CONFIG" --all-targets
 step "test    $V3D_CONFIG (--lib, GL suite on the online compiler)" v3d_lib_tests
 # Its every-tests/-target row is declared in tests/check.rows.
 # The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
@@ -3793,8 +3750,8 @@ color_buffer_float_builds() {
 step "check   color-buffer-float on the four GPUs' host configurations" color_buffer_float_builds
 # The `pvr-instance-divisor` feature: PowerVR hardware instance divisors up to
 # 0xffff (the back end's max_instance_divisor); inert on the other GPUs. It
-# builds with each GPU's host configuration here; the PowerVR rows below
-# clippy it and run its tests.
+# builds with each GPU's host configuration here; the PowerVR rows of
+# src/pvr/check.rows clippy it and run its tests.
 pvr_instance_divisor_builds() {
   local c
   for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
@@ -3803,15 +3760,6 @@ pvr_instance_divisor_builds() {
   done
 }
 step "check   pvr-instance-divisor on the four GPUs' host configurations" pvr_instance_divisor_builds
-PVR_DIVISOR_CONFIG="host-test,gpu-powervr,shaderc-online,pvr-instance-divisor"
-scope pvr
-step "clippy  $PVR_DIVISOR_CONFIG" cargo clippy --no-default-features --features "$PVR_DIVISOR_CONFIG" --all-targets
-step "test    $PVR_DIVISOR_CONFIG (--lib pvr::backend::)" \
-  cargo_test --no-fail-fast --no-default-features --features "$PVR_DIVISOR_CONFIG" --lib pvr::backend::
-scope v3d
-V3D_ES2_CONFIG="$V3D_CONFIG,report-es2"
-step "clippy  $V3D_ES2_CONFIG" cargo clippy --no-default-features --features "$V3D_ES2_CONFIG" --all-targets
-# Its --lib row is declared in src/v3d/check.rows.
 # Plan #360's ES 2.0 answers of the float colour targets (cbf-es2-test): the
 # extensions and the storage refusals a report-es2 build must keep. Two of
 # its tests are #[ignore]d with their reason: GL_EXT_color_buffer_half_float
@@ -3941,28 +3889,7 @@ mali_known_failures() {
   cargo_test --libtest "$@" 2>&1 | tools/mali/known-failures.sh "$set"
 }
 scope mali local
-step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
-# The rest of the library in the Mali feature set: the GL core's tests on the
-# Mali back end and the shader compiler's. The `mali::` tests and the triangle
-# sample's Mali test are left to the row above, so none runs twice (libtest's
-# --skip is the same substring match as that row's filters).
-step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)" \
-  mali_known_failures lib --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
-    -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
-# Its two every-tests/-target rows (the feature set and its report-es2 twin)
-# are declared in tests/check.rows.
-scope mali local
-# The Mali's shader NIR compile path in the product (the crate feature
-# mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
-# that feature set. Its test rows, the hook's rules and the path's stack
-# bound (tests/mali_shader_nir.rs) and the stack bound of a whole compile and
-# link with the path in it (tests/mali_locals.rs), are declared in those
-# files. The library's mali:: tests stay the feature-off row's: they pin the
-# old path's verdicts on a stage alone, which a stage in the path's class no
-# longer gives at its compile.
-step "clippy  $MALI_CONFIG,mali-shader-nir" \
-  cargo clippy --no-default-features --features "$MALI_CONFIG,mali-shader-nir" --all-targets
 
 # The V3D job builder's and textures' byte-for-byte checks against Mesa
 # (tools/v3d/cl_golden.c, job_check.c, tex_check) run below against the Mesa
@@ -4148,61 +4075,19 @@ else
   rc=1
 fi
 
-# The gl_test runner (driver/tools/pvrlab/runner): gl_test.c's walk in Rust,
-# which every build of gl_test.c links (the images below, panthor-gltest).
-# Its host tests pin the lines tools/board.sh parses, byte for byte, and the
-# count a board's record carries: a by-name skip is skipped, not failed, and
-# the first two failures are named (what tests/gltest_set_tally.c checked of
-# the C walker until it moved here, where the skip of case 16 once read as
-# the set's first failure).
-scope gltest local
-step "clippy  yakogl-gltest-runner" cargo clippy -p yakogl-gltest-runner --all-targets
-step "test    yakogl-gltest-runner (gl_test's lines and count)" cargo_test -p yakogl-gltest-runner
 
-# The arms that only a PRODUCT build compiles.
-#
-# Every configuration above carries `host-test`, and that feature is not just
-# extra tests: the crate switches implementations on it, so each
-# `#[cfg(not(feature = "host-test"))]` block -- the code that actually ships --
-# is invisible to all of them. On 2026-09-22 that let a call to a method that
-# does not exist (`Global::get_mut`; `Global::get` already returns `&mut T`)
-# sit on main in src/shaderc/online/select.rs, with a green gate, until a
-# Zephyr image was built from it and the cargo step failed. The gate said
-# "clean" about code it had never compiled.
-#
-# So these build the library as an image takes it: no `host-test`, and for the
-# bare-metal target, which is also the only configuration where a std-only
-# dependency creeping into no_std code shows up. They run
-# clippy with zero warnings (`--lib`): `c_char` is `u8` there and `i8` on x86_64, so a
-# cast that is needed on the host is "unnecessary" on the product target
-# (issue #1130); both GPUs, because the backends have their own cfg arms.
-TARGET_CONFIGS=(
-  "osal-zephyr,gpu-vivante,shaderc-online,no-shader-table"
-  "osal-zephyr,gpu-powervr,shaderc-online,no-shader-table"
-  "osal-zephyr,gpu-v3d,shaderc-online,no-shader-table"
-  "osal-zephyr,gpu-mali,shaderc-online,no-shader-table"
-  "osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir"
-)
-# The compiler-less image (`precompiled-shaders` alone), with the PowerVR
-# gl_test_es100 table the tier rows use.
+# The compiler-less image as an image takes it (`precompiled-shaders` alone,
+# no `host-test`, the bare-metal target), with the PowerVR gl_test_es100
+# table the tier rows use. The clippy rows of the product arms, one per GPU
+# and the gl_test runner's, are in each GPU's src/<gpu>/check.rows and in
+# driver/tools/pvrlab/check.rows; without the target they fail, and the
+# lines below say why.
 target_precompiled() {
   env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-powervr.rs" \
     cargo check -p yakogl --no-default-features --features osal-zephyr,gpu-powervr,precompiled-shaders \
     --target aarch64-unknown-none
 }
 if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none; then
-  for f in "${TARGET_CONFIGS[@]}"; do
-    config_scopes "$f"
-    scope "$CONFIG_SCOPES"
-    step "clippy  $f (aarch64-unknown-none, no host-test)" \
-      cargo clippy -p yakogl --no-default-features --features "$f" \
-        --target aarch64-unknown-none --lib
-  done
-  # The gl_test runner as the images take it (an rlib of libyakogl.a behind
-  # `gl-test-runner`): no_std, and c_char is u8 here.
-  scope gltest
-  step "clippy  yakogl-gltest-runner (aarch64-unknown-none)" \
-    cargo clippy -p yakogl-gltest-runner --target aarch64-unknown-none --lib
   scope pvr precompile
   uses_tier_tables
   step "check   osal-zephyr,gpu-powervr,precompiled-shaders (aarch64-unknown-none, no compiler)" target_precompiled
@@ -4674,27 +4559,9 @@ uses w:release
 rowkey key_release_archives
 step "no test knob in the artefact" check_knobs_absent
 
-# The rows above name THIS package's features, so they never build the
-# workspace's other crates. `yakogl-tools` links the library and calls into it,
-# so a change to a public signature breaks it and every row still passes:
-# `sema::check` gained a return value and `online-check` went on compiling
-# `Ok(())` until someone ran the binary by hand. One row closes that.
-scope toolscrate
-step "clippy  yakogl-tools" cargo clippy -p yakogl-tools --all-targets
-# Clippy alone does not run its tests: the cube helper's level-aware clamp
-# (6874c8ee) changed the GLSL prelude and three glsl::tests stayed red on main
-# under a clean gate.
-step "test    yakogl-tools" cargo_test -p yakogl-tools
-# yakogl-mali-panthor (tools/mali/panthor), the development OSAL of the Mali
-# port over panthor's uAPI: a std crate for the NanoPC-T6 under Linux that no
-# image links, so no row above builds it. Its tests pin the uAPI layout and
-# ioctl numbers against the C compiler's and the CS encoders against words
-# the board ran; the binaries run on the board only
-# (tools/mali/panthor/run-on-board.sh). `gltest` too: panthor-gltest
-# compiles gl_test.c (its build.rs) and links the gl_test runner.
+# yakogl-mali-panthor (tools/mali/panthor; its host clippy and test rows are
+# in tools/mali/check.rows) for the board's target.
 scope mali gltest
-step "clippy  yakogl-mali-panthor" cargo clippy -p yakogl-mali-panthor --all-targets
-step "test    yakogl-mali-panthor" cargo_test -p yakogl-mali-panthor
 # The crate is built for the board (aarch64 Linux; tools/mali/panthor/
 # run-on-board.sh links it static), and the host rows above do not compile its
 # aarch64 cfg arms or link it. The gate links it dynamically: a static glibc
@@ -4722,23 +4589,6 @@ if rustup target list --installed 2>/dev/null | grep -qx "$mali_target"; then
 else
   gap "clippy  yakogl-mali-panthor ($mali_target): needs rustup target $mali_target"
 fi
-# yakogl-precompile (tools/precompile), the build-time precompiler of the
-# source list: it links the library as an image does -- the in-process
-# compiler, no table, no `host-test` -- so no row above builds that
-# configuration with std around it. Lint it for every build it makes a table
-# for, and run its tests for both GPUs (the GC7000 one has the link-time
-# attribute layout; about 15 s and 1 s).
-scope precompile pvr vivante
-for f in gpu-powervr gpu-vivante gpu-powervr,report-es2 gpu-vivante,report-es2; do
-  step "clippy  yakogl-precompile $f" cargo clippy -p yakogl-precompile --features "$f" --all-targets
-done
-# Its tests write fixed paths under build/test-tmp/ (precompile-refusal,
-# ...): run at once, the two builds' tests break each other's files (seen,
-# 2026-10-12: "l.list.none: No such file or directory").
-uses w:precompile-bin w:precompile-test-tmp
-step "test    yakogl-precompile gpu-powervr" cargo_test -p yakogl-precompile --features gpu-powervr
-uses w:precompile-bin w:precompile-test-tmp
-step "test    yakogl-precompile gpu-vivante" cargo_test -p yakogl-precompile --features gpu-vivante
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
@@ -4749,28 +4599,9 @@ step "test    yakogl-precompile gpu-vivante" cargo_test -p yakogl-precompile --f
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
 
-# The display/SoC drivers (driver/rust, the yakogl-drivers crate): its own
-# lint and its host tests against the register model (src/model.rs), with both
-# SoC features, since no row above names the package. `cargo fmt --check` at the
-# top already covers it (a workspace member).
-# The one Slint sample's frame check (examples/slint/check): the
-# AM62P reference table, the tolerance and the record words, on synthetic
-# frames. The Zephyr images themselves are not built here.
-scope samples
-step "clippy  yakogl-slint-check" cargo clippy -p yakogl-slint-check --all-targets
-step "test    yakogl-slint-check" cargo_test -p yakogl-slint-check
-# The one triangle sample's scene and check (examples/triangle/check):
-# the whole-window classification, the tolerance, the PICTURE packing and the
-# shader texts against both offline tables, on synthetic frames.
-step "clippy  yakogl-triangle-check" cargo clippy -p yakogl-triangle-check --all-targets
-step "test    yakogl-triangle-check" cargo_test -p yakogl-triangle-check
-# The femtovg example's scene and check (examples/femtovg/check): the
-# whole-window classification (its class counts are v3d_gl_femtovg's C
-# classifier's), the tolerances and the record words, on synthetic frames.
-step "clippy  yakogl-femtovg-check" cargo clippy -p yakogl-femtovg-check --all-targets
-step "test    yakogl-femtovg-check" cargo_test -p yakogl-femtovg-check
+# The display/SoC drivers (driver/rust, the yakogl-drivers crate; its
+# all-features clippy and test rows are in driver/rust/check.rows).
 scope drivers pvr vivante
-step "clippy  yakogl-drivers" cargo clippy -p yakogl-drivers --all-features --all-targets
 # --all-features is not every arm that ships: a cfg arm can lint clean with all
 # features on and fail with one of them off (78c4c208's fence-wait loop was
 # the literal empty range 1..1 without pvr-fine-wait, which clippy refuses,
@@ -4794,7 +4625,6 @@ drivers_clippy_arms() {
   done
 }
 step "clippy  yakogl-drivers, each shipped feature arm (-D warnings)" drivers_clippy_arms
-step "test    yakogl-drivers (register model)" cargo_test --no-fail-fast -p yakogl-drivers --all-features
 # The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
 # firmware (Z3)"), which is never committed: the board's mali_csffw.bin at
 # MALI_CSFFW (tools/cts/deps.toml; when unset, deps-env.sh's place for it).
@@ -4857,12 +4687,10 @@ if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-so
 else
   gap "yakogl-drivers for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
 fi
-# The AM62P second-stage loader's logic (driver/samples/zephyr/boot_stage2/loader,
-# the yakogl-boot-stage2 crate): lint, host tests (header, CRC-32, inflate) and
-# the target it ships for, aarch64-unknown-none-softfloat (the jump is inline
-# assembly there). The cross-check with am62p-mkboot.py is the tools row above.
-step "clippy  yakogl-boot-stage2" cargo clippy -p yakogl-boot-stage2 --all-targets
-step "test    yakogl-boot-stage2" cargo test --no-fail-fast -p yakogl-boot-stage2
+# The AM62P second-stage loader (driver/samples/zephyr/boot_stage2/loader,
+# the yakogl-boot-stage2 crate; its host rows are in driver/samples/check.rows)
+# for the target it ships for, aarch64-unknown-none-softfloat (the jump is
+# inline assembly there).
 stage2_softfloat_check() {
   local t=aarch64-unknown-none-softfloat
   if rustup target list --installed 2>/dev/null | grep -qx "$t"; then
@@ -4877,16 +4705,6 @@ if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-so
   step "clippy  yakogl-boot-stage2 (aarch64-unknown-none-softfloat)" stage2_softfloat_check
 else
   gap "yakogl-boot-stage2 for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
-fi
-if command -v cc >/dev/null 2>&1; then
-  step "cc      boot_stage2.h layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
-fi
-if command -v cc >/dev/null 2>&1; then
-  # The C view of the crate's structs, with the layout pins the Rust side
-  # asserts too (driver/rust/include/yakogl_drivers.h).
-  step "cc      yakogl_drivers.h layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    -x c driver/rust/include/yakogl_drivers.h
 fi
 # One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
 # gl_test suite, the samples' main.c, the OSAL and the layout pins) compile

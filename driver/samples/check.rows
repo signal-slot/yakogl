@@ -42,3 +42,20 @@ row: zephyr  ok3572_c gl_test image (Mali), -Werror on our C files
 run: zephyr_werror_image ok3572_c gl_test ok3572_c-gl_test
 scope: mali gltest drivers samples
 needs: $ZEPHYR_WS/zephyr/VERSION set ZEPHYR_WS
+
+# The AM62P second-stage loader's logic (zephyr/boot_stage2/loader, the
+# yakogl-boot-stage2 crate): lint and host tests (header, CRC-32, inflate),
+# and the layout pins of its C header. The target it ships for is a row of
+# tools/check.sh; the cross-check with am62p-mkboot.py is
+# tools/gate/rows/tools-am62p-stage2.sh.
+row: clippy  yakogl-boot-stage2
+run: cargo clippy -p yakogl-boot-stage2 --all-targets
+scope: drivers pvr vivante
+
+row: test    yakogl-boot-stage2
+run: cargo test --no-fail-fast -p yakogl-boot-stage2
+scope: drivers pvr vivante
+
+row: cc      boot_stage2.h layout pins
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -x c driver/samples/zephyr/boot_stage2/loader/include/boot_stage2.h
+scope: drivers pvr vivante

@@ -7,3 +7,58 @@ paths: regs.rs layout.rs depth_format.rs pe_zs.rs pe_overwrite.rs rs_clear.rs
 scope: vivante pvr v3d
 
 scope: vivante
+
+# The image configuration with the host's test support: the in-process
+# compiler and no offline table. It is the only host configuration where
+# `pub mod offline` and the generated tables are absent, so a new use of
+# them fails here. Built and linted, not tested: most of the GL suite
+# compiles its shaders through the table, which this configuration does not
+# have, so its tests would fail for what the compiler does not cover yet
+# (BUILD_ONLY_CONFIGS in the label is this row and the PowerVR's, in
+# src/pvr/check.rows).
+row: clippy  host-test,gpu-vivante,shaderc-online,no-shader-table (no tests: see BUILD_ONLY_CONFIGS)
+run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,no-shader-table --lib
+scope: vivante
+
+# The test knobs (`test-knobs`, Cargo.toml): the C entry points and backend
+# options the gl_test and deqp images set, and the switches behind them. The
+# other rows test each knob's default, which is what a product runs; this
+# lints the GC7000 build with the knobs in. The library's tests of that
+# build, the knob-driven ones by name, are a row of tools/check.sh.
+row: clippy  host-test,gpu-vivante,shaderc-online,test-knobs
+run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --all-targets
+scope: vivante
+
+# glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
+# (tests/gc_scene_kicks_tiled_rt.rs): the scene harness needs report-es2, so
+# no other clippy row lints the file (its test row is in its header).
+row: clippy  host-test,gpu-vivante,shaderc-online,test-knobs,report-es2 (tests/gc_scene_kicks_tiled_rt.rs)
+run: cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs,report-es2
+  --test gc_scene_kicks_tiled_rt
+scope: vivante
+
+# The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
+# with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. The other
+# rows test the i.MX8MP's build; these lint this one and run the library's
+# tests with it (the GL core's line-width range and the back end's clamped
+# wide-line width among them). The two profile files declare their rows.
+row: clippy  host-test,vivante-st,shaderc-online
+run: cargo clippy --no-default-features --features host-test,vivante-st,shaderc-online --all-targets
+scope: vivante
+
+row: test    host-test,vivante-st,shaderc-online (--lib)
+run: cargo_test --no-fail-fast --no-default-features --features host-test,vivante-st,shaderc-online --lib
+scope: vivante
+
+# The library as an image takes it: no `host-test`, for the bare-metal
+# target. Every host configuration carries `host-test`, and the crate
+# switches implementations on it, so the `#[cfg(not(feature = "host-test"))]`
+# blocks, the code that ships, are compiled by none of them; this is also
+# the only configuration where a std-only dependency in no_std code shows.
+# Clippy with zero warnings: `c_char` is `u8` there and `i8` on x86_64, so a
+# cast the host needs is "unnecessary" on the product target. One row per
+# GPU (the back ends have their own cfg arms), each in its GPU's check.rows.
+row: clippy  osal-zephyr,gpu-vivante,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table
+  --target aarch64-unknown-none --lib
+scope: vivante

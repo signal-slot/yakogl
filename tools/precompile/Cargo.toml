@@ -38,7 +38,8 @@ gpu-vivante = ["yakogl/gpu-vivante"]
 report-es2 = ["yakogl/report-es2"]
 
 [dependencies]
-# The image configuration of the library (tools/check.sh, TARGET_CONFIGS):
+# The image configuration of the library (the product-arm clippy rows of
+# src/pvr/check.rows and src/vivante/check.rows):
 # the in-process compiler and no Mesa table. No OSAL: the generator lends the
 # compiler its two regions itself, as an OSAL does.
 yakogl = { path = "../..", default-features = false, features = ["shaderc-online", "no-shader-table"] }

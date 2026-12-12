@@ -42,3 +42,25 @@ run: cargo_test --no-fail-fast --no-default-features
 row: test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 (--lib)
 run: cargo_test --no-fail-fast --no-default-features
   --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --lib
+
+# The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
+# in-process compiler and it has no offline table, so its one host
+# configuration is the image's feature set plus `host-test` (lib.rs refuses
+# every other). Linted with every target; the library's tests of the set are
+# a row of tools/check.sh, its every-tests/-target row is in tests/check.rows.
+row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table
+run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --all-targets
+scope: v3d local
+
+# The same with `report-es2`, linted; its --lib row is below.
+row: clippy  host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+run: cargo clippy --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
+  --all-targets
+scope: v3d
+
+# The library as an image takes it (no `host-test`, the bare-metal target):
+# see the GC7000's row in src/vivante/check.rows.
+row: clippy  osal-zephyr,gpu-v3d,shaderc-online,no-shader-table (aarch64-unknown-none, no host-test)
+run: cargo clippy -p yakogl --no-default-features --features osal-zephyr,gpu-v3d,shaderc-online,no-shader-table
+  --target aarch64-unknown-none --lib
+scope: v3d
