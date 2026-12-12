@@ -41,6 +41,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test egl_swap_vblank_am62p
 //! ```
+//!
+//! gate: test host-test,gpu-powervr
 #![cfg(all(feature = "host-test", any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d")))]
 
 use core::ffi::c_void;
