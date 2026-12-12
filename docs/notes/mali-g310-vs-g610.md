@@ -37,7 +37,9 @@ GPU, read on 2026-12-12 under its factory Linux (kbase g29p1) with the GPU
 held on, through `/dev/mem` and through kbase's `GET_GPUPROPS` and
 `CS_GET_GLB_IFACE`, and again on 2026-12-13 (`gpuinfo`
 `Mali-G310 1 cores r1p0 0x0A0C0B04`, `power_policy` `always_on`) through
-`/dev/mem`; no image of ours has read it yet:
+`/dev/mem`. The probe `tools/probes/ok3572_c/ok3572_gpu` read the
+same words from Zephyr on 2026-12-12, with the pinned firmware
+(`docs/notes/rk3572-gpu-power.md`, "What the board read"):
 
 | Word | OK3572-C | Verdin iMX95 |
 | --- | --- | --- |
