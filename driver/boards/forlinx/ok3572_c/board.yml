@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Forlinx OK3572-C (FET3572-C module, Rockchip RK3572), CPU 0 (a Cortex-A53)
+# only: an image started by U-Boot's `go` (docs/notes/pre-study-ok3572-c.md,
+# section 2.4). The vendor prefix is the Linux device tree's
+# ("forlinx,OK3572-C").
+board:
+  name: ok3572_c
+  full_name: OK3572-C
+  vendor: forlinx
+  socs:
+  - name: rk3572

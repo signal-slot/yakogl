@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * Forlinx OK3572-C (RK3572), CPU 0 only, as an image started by U-Boot's
+ * `go` (docs/notes/pre-study-ok3572-c.md, section 2.4). The SoC is
+ * rk3572.dtsi (driver/dts/arm64/rockchip). This file adds:
+ *
+ * - zephyr,sram: 256 MiB at 0x60000000 (0x60000000-0x6fffffff), where the
+ *   image is linked and loaded. On the board's Linux the range lies inside
+ *   the second DRAM bank, 0x49400000 + 0xb6c00000 (the board's /memory as
+ *   U-Boot passed it), and Linux lists no reserved range between
+ *   0x49400000 and 0xf9f00000 (the board's /proc/iomem; the pre-study,
+ *   sections 1.1 and 2.1): clear of OP-TEE's 16 MiB below 0x49400000, of
+ *   the SCMI shared memory and ramoops under 0x40200000, and of every load
+ *   address U-Boot's environment names, the highest of which is
+ *   ramdisk_addr_r 0x4a200000 (Rockchip U-Boot v5 at 18e35f2e75dd,
+ *   include/configs/rk3572_common.h:54-62; the board's fw_printenv agrees).
+ *   That U-Boot's own relocation (bdinfo) is outside it is read at the
+ *   prompt (the pre-study's B1), not known yet. 2 MiB aligned and below
+ *   4 GiB. The defconfig's
+ *   KERNEL_VM_SIZE must reach past this size (ok3572_c.c asserts it).
+ * - uart0 at 24 MHz and 1500000 baud: the console U-Boot and Linux use
+ *   (Rockchip U-Boot v5 configs/rk3572_defconfig:26-27, the debug UART at
+ *   0x2c130000 on a 24 MHz clock, and :151, 1500000 baud; the board:
+ *   sclk_uart0 24 MHz in clk_summary, the FIQ debugger on serial-id 0 at
+ *   1500000; the pre-study, sections 1.1 and 2.1). The image takes the
+ *   UART as U-Boot left it: no clock or pin is set here.
+ * - WDT0, the DesignWare APB watchdog: the board layer
+ *   (driver/zephyr/lib/board/ok3572_c) arms it at boot; Zephyr's own wdt_dw
+ *   driver must stay off (CONFIG_WDT_DW), which the layer asserts.
+ */
+/dts-v1/;
+
+#include <arm64/rockchip/rk3572.dtsi>
+#include <mem.h>
+
+/ {
+	model = "Forlinx OK3572-C";
+	compatible = "forlinx,ok3572-c", "rockchip,rk3572";
+
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+		zephyr,sram = &zephyr_ram;
+	};
+
+	zephyr_ram: memory@60000000 {
+		compatible = "mmio-sram";
+		device_type = "memory";
+		reg = <0x60000000 DT_SIZE_M(256)>;
+	};
+};
+
+&uart0 {
+	status = "okay";
+	clock-frequency = <24000000>;
+	current-speed = <1500000>;
+};
+
+&wdt0 {
+	status = "okay";
+};

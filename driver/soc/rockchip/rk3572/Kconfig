@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+# CPU 0 is a Cortex-A53 (Rockchip kernel develop-6.12,
+# arch/arm64/boot/dts/rockchip/rk3572.dtsi:426-428, cpu@0 "arm,cortex-a53").
+# The GICv2 driver comes from the device tree (rk3572.dtsi's arm,gic-v2
+# node turns on GIC_V2).
+config SOC_RK3572
+	select ARM64
+	select CPU_CORTEX_A53
+	select ARM_ARCH_TIMER if SYS_CLOCK_EXISTS
+
+config SOC_PART_NUMBER
+	default "RK3572" if SOC_RK3572
