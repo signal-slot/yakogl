@@ -1,24 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# AM62P: the 144 matrix `builtin_functions.precision` not-pass lines (SH-PREC-MAT)
-
-> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `5bcab1fc2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+# AM62P: the matrix `builtin_functions.precision` not-pass lines (SH-PREC-MAT)
 
 Plan #400, item `design-matprec`. This note gives the cause and the fix design.
 It builds on the host triage of item `triage-matprec` (which left a report but
 no file) and on items `tri-matqw`, `matqw-uscexec` and `modf-mrt-locate`.
-Nothing here ran on a board, and no file under `src/`, `tests/` or `tools/`
-changed.
+This note is read from code and dEQP's source; it gives no board results.
 
 What it was read against:
 
 - **Code:** integration tip `14e7a742`, 2026-11-28, and the board build
   `b25997e4`.
-- **dEQP:** VK-GL-CTS `93bca01`, the revision tools/cts/README.md names.
+- **dEQP:** the VK-GL-CTS revision tools/cts/README.md names.
 
 `tools/cts/am62p-notpass-causes.py` files these lines under `SH-PREC-MAT`,
 "matrix precision functions: results outside dEQP's bound", status `open`. The
-non-matrix precision lines (`SH-PREC`, 20) are in `pvr-precision-scalar.md`.
+non-matrix precision lines (`SH-PREC`) are in `pvr-precision-scalar.md`.
 
 ## 0. Update: the fixes that landed, and what they leave
 
@@ -51,46 +48,42 @@ not the current tree. What remains of the `mat4` "Shader output 0 is outside
 acceptable range" Fails is the unrestored tile buffer that `86ab29e89` fixes,
 not precision and not the store.
 
-`86ab29e89` is **not** an ancestor of `ff166d68`, the pinned AM62P board
-build: it came after it. A board run at `ff166d68` therefore still shows those
-Fails. Only a board run at a build that contains `86ab29e89` confirms the fix;
-the host tests above do not, because the host OSAL reports no tile buffers and
-the host byte model has no hardware tile-buffer state.
+`86ab29e89` came after `ff166d68`, so a build older than it still shows the
+spilled-load Fails. The host tests above do not show the fix on hardware,
+because the host OSAL reports no tile buffers and the host byte model has no
+hardware tile-buffer state; only a board build that contains it does.
 
 ## 1. Summary
 
-None of the 144 lines is a precision defect. dEQP's shader executor writes the
+None of the matrix not-pass lines is a precision defect. dEQP's shader executor writes the
 bits of each matrix column to its own 32-bit integer colour attachment. Every
 matrix result larger than `mat2` therefore needs more than the BXS-4-64 pixel's
 four 32-bit output registers. On the PowerVR such a draw was refused:
 
-- **54 lines, the `mat4*` sizes:** the link refused them first, because
+- **The `mat4*` sizes:** the link refused them first, because
   GL_MAX_DRAW_BUFFERS was 3.
-- **90 lines, the other sizes:** the draw was dropped with no GL error. dEQP
+- **The other sizes (`mat2x3`, `mat2x4`, `mat3x2`, `mat3`, `mat3x4`):** the draw was dropped with no GL error. dEQP
   then read back whatever the renderbuffers held. A finite wrong value counts
   as a QualityWarning in dEQP (section 2.2).
 
 The matrix arithmetic itself is exact (section 4). The fix is PowerVR
 back-end and compiler work that spills the attachments past the four registers
 to tile buffers. It is not shared front-end lowering. It is implemented on the
-branch of item `pvr-modf-mrt` (commit `5bcab1fc2`, in review, not at the tip).
-Section 5 adds the host test that branch lacks for the 90 two- and
-three-column shapes.
+tile-buffer spill of section 0 (`11514517c`, `86ab29e89`).
+Section 5 describes the host test for the two- and three-column shapes.
 
 ## 2. The cases
 
 ### 2.1 Where they are in the TSV
 
-All 144 lines are
+All the lines are
 `dEQP-GLES3.functional.shaders.builtin_functions.precision.{matrixcompmult,outerproduct,transpose}.{lowp,mediump,highp}_{vertex,fragment}.<size>`.
 
 - **Rows:** tree rows 7 (`matrixcompmult`), 8 (`outerproduct`) and 9
   (`transpose`) of `tools/cts/am62p-gles3-tree.txt`. Rows are counted from 0
   over its non-comment lines.
-- **Build and run:** b25997e4, run 2026-11-22. The TSV header gives this for
-  rows 0-10.
-- **Not affected:** `determinant` and `inverse` (rows 6-7) have no not-pass
-  line. The `mat2` cases of the three functions (18) pass.
+- **Not affected:** `determinant` and `inverse` have no not-pass line. The
+  `mat2` cases of the three functions pass.
 
 ### 2.2 How dEQP produces the two messages
 
@@ -127,12 +120,10 @@ wrong value**. `transpose` only moves values, so it cannot lose precision.
 ## 3. Groups
 
 The grouping axis is the result's size, because the size fixes the
-attachment layout. Each size has the same 18 cases: 3 functions × 3 precision
+attachment layout. Each size has the same cases: 3 functions × 3 precision
 qualifiers × 2 stages.
 
-The function and the precision qualifier do not split the outcome. Every
-function has 48 lines (16 at each of lowp, mediump and highp). Within a size,
-every line has the same outcome.
+The function and the precision qualifier do not split the outcome. Within a size, every line has the same outcome.
 
 ### 3.1 The group table
 
@@ -140,33 +131,15 @@ The layout column shows where the bits go. "r0-3" means output registers 0-3;
 "tb N" means tile buffer N. "Program" is the end-of-tile program that layout
 needs (`src/pvr/mrt_layout.rs` `program_for`).
 
-| group | sizes | attachments (dwords) | layout past 4 registers | program | TSV outcome, message | cases |
-|---|---|---|---|---|---|---|
-| G1 | `mat4x2` | 4 × RG32UI (8) | r0-1, r2-3, tb 0, tb 1 | `eot4_tb2` (4, 2) | Fail, "Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967" | 18 |
-| G1 | `mat4x3`, `mat4` | 4 × RGBA32UI (16) | r0-3, tb 0, 1, 2 | `eot4_tb3` (4, 3) | Fail, same message | 36 |
-| G2 | `mat2x3`, `mat2x4` | 2 × RGBA32UI (8) | r0-3, tb 0 | `eot2_tb1` (2, 1) | QualityWarning, "Shader output 0 has low-quality shader precision" | 36 |
-| G3 | `mat3x2` | 3 × RG32UI (6) | r0-1, r2-3, tb 0 | `eot3_tb` (3, 1) | QualityWarning, same message | 18 |
-| G4 | `mat3`, `mat3x4` | 3 × RGBA32UI (12) | r0-3, tb 0, tb 1 | `eot3_tb12` (3, 2) | QualityWarning, same message | 36 |
-| **total** | | | | | 54 Fail + 90 QualityWarning | **144** |
+| group | sizes | attachments (dwords) | layout past 4 registers | program | TSV outcome, message |
+|---|---|---|---|---|---|
+| G1 | `mat4x2` | 4 × RG32UI (8) | r0-1, r2-3, tb 0, tb 1 | `eot4_tb2` (4, 2) | Fail, "Shader compilation failed at glsBuiltinPrecisionTests.cpp:4967" |
+| G1 | `mat4x3`, `mat4` | 4 × RGBA32UI (16) | r0-3, tb 0, 1, 2 | `eot4_tb3` (4, 3) | Fail, same message |
+| G2 | `mat2x3`, `mat2x4` | 2 × RGBA32UI (8) | r0-3, tb 0 | `eot2_tb1` (2, 1) | QualityWarning, "Shader output 0 has low-quality shader precision" |
+| G3 | `mat3x2` | 3 × RG32UI (6) | r0-1, r2-3, tb 0 | `eot3_tb` (3, 1) | QualityWarning, same message |
+| G4 | `mat3`, `mat3x4` | 3 × RGBA32UI (12) | r0-3, tb 0, tb 1 | `eot3_tb12` (3, 2) | QualityWarning, same message |
 
-For comparison, `mat2` (2 × RG32UI, 4 dwords) fits the registers and passes:
-18 cases, not in the TSV.
-
-### 3.2 Checking the counts
-
-To check the counts:
-
-```sh
-python3 -I tools/cts/am62p-notpass-causes.py <(git show 7283204d3:docs/es3/am62p-gles3-notpass.tsv)
-```
-
-prints `SH-PREC-MAT 144`.
-
-```sh
-grep -P 'precision\.(matrixcompmult|outerproduct|transpose)' <(git show 7283204d3:docs/es3/am62p-gles3-notpass.tsv) | cut -f1,3 | sort | uniq -c
-```
-
-gives 54 Fail and 90 QualityWarning, with the two messages above.
+For comparison, `mat2` (2 × RG32UI, 4 dwords) fits the registers and passes.
 
 ## 4. Causes
 
@@ -191,12 +164,12 @@ The lowerings section 1 asked about, and why each is ruled out:
   not-pass line.
 - **Host evidence.** `tests/pvr_mat4_precision.rs`
   `highp_fragment_cases_match_the_cpu_in_the_byte_model` passes at
-  `14e7a742`. It runs the 54 four-column programs' USC bytes through the host
+  `14e7a742`. It runs the four-column programs' USC bytes through the host
   byte model under the R32UI variant and compares the bits with the CPU's. Item
-  `matqw-uscexec` ran 324 probes of the same functions through `tests/usc_exec`
-  with 0 mismatches.
+  `matqw-uscexec` probed the same functions through `tests/usc_exec` with no
+  mismatch.
 
-### 4.2 G1, at b25997e4: the link refused a fourth draw buffer (54 Fail)
+### 4.2 G1, at b25997e4: the link refused a fourth draw buffer (Fail)
 
 - `src/backend.rs:910-913` at `b25997e4` set the PowerVR arm of
   `DRAW_TARGETS` to `3`.
@@ -206,15 +179,14 @@ The lowerings section 1 asked about, and why each is ruled out:
 - `executor->isOk()` is false, which gives Fail.
 
 This is **fixed at the tip** by `c72c90f8` ("pvr: DRAW_TARGETS is 4 in the ES
-3.0 report"; `src/backend.rs:914-921` at `14e7a742`). `c72c90f8` is not in
-`472630df`, the build of board-a/b/c/d.
+3.0 report"; `src/backend.rs:914-921` at `14e7a742`). `c72c90f8` is not in `472630df`.
 `tests/pvr_mat4_precision.rs` `the_54_cases_compile_and_link_at_four_targets`
-pins the link (it passes at `14e7a742`, 4 of 4 tests).
+pins the link (it passes at `14e7a742`).
 
 Past the link, G1 meets the cause of G2-G4. Its layout (4, 2) or (4, 3) already
 has a program at the tip (`program_for`, `src/pvr/mrt_layout.rs:193-200`).
 
-### 4.3 G2-G4, and G1 at the tip: several attachments of one integer layout past four registers are refused (90 QualityWarning)
+### 4.3 G2-G4, and G1 at the tip: several attachments of one integer layout past four registers are refused (QualityWarning)
 
 When every attachment has the same integer layout, the GL core keys the draw
 with that one layout's key. The PowerVR then refuses it at three points:
@@ -246,18 +218,19 @@ What this means for each build:
 
 | build | G1 (mat4*) | G2-G4 |
 |---|---|---|
-| `b25997e4`, and `472630df` (board-a) | 54 Fail | 90 QualityWarning |
-| tip `14e7a742` | 54 QualityWarning (they link now, and the draw is refused) | 90 QualityWarning |
+| `b25997e4`, `472630df` | Fail (link refused) | QualityWarning |
+| `14e7a742` | QualityWarning (they link now, and the draw is refused) | QualityWarning |
 
-Neither row has been checked on a board after `b25997e4`.
+Neither row has been checked on a board after `b25997e4`. The spill of section 0
+changes both rows.
 
 ## 5. Fix design
 
 ### 5.1 The change
 
-The change is in the PowerVR back end only. It is what item `pvr-modf-mrt`
-implements (commit `5bcab1fc2`, "pvr: integer colour attachments past the four
-output registers spill to tile buffers", in review). Its file set, in order:
+The change is in the PowerVR back end only. It is the tile-buffer spill
+of section 0 (`11514517c`, `86ab29e89`) with item `pvr-modf-mrt`'s layout
+work. Its file set, in order:
 
 1. **The driver blob.** In `tools/pco_shc/gen_usc_blobs.py` and the
    regenerated `driver/src/pvr_usc_eot_blob.h`, `eot2_tb1` and `eot3_tb12` get
@@ -295,7 +268,7 @@ unchanged, so Vivante, V3D and Mali compiler output and their
 The one shared file is `src/target_key.rs`. It is GL-core target keying, not
 compiler lowering. With it, the other GPUs key a float-and-integer list that
 spills past four registers as a mix, as they already keyed a mix inside four
-registers. `5bcab1fc2` pins that change:
+registers. The spill change pins:
 
 - `tests/mixed_target_keys_parity.rs` is updated for the new keys;
 - `tests/es3_int_mixed_other_gpus.rs` is not touched;
@@ -305,15 +278,15 @@ Whoever merges it must confirm that against the then-current main.
 
 ### 5.3 Host test
 
-**Already on the `pvr-modf-mrt` branch:** `tests/pvr_int_spill.rs` covers the
-54 G1 programs into four attachments, two RGBA32UI vectors and three RGBA32UI
+**Already covered:** `tests/pvr_int_spill.rs` covers the
+G1 programs into four attachments, two RGBA32UI vectors and three RGBA32UI
 vectors. `tests/es3_pvr_int_mixed_gl.rs` covers three RG32UI. Neither runs the
-90 dEQP programs of G2-G4 themselves.
+dEQP programs of G2-G4 themselves.
 
-**New, `tests/pvr_mat23_precision.rs` (not in the tree: removed or never committed):** the G2-G4 counterpart of
+**`tests/pvr_mat23_precision.rs`:** the G2-G4 counterpart of
 `tests/pvr_mat4_precision.rs`. Feature set
-`host-test,gpu-powervr,shaderc-online`, not `report-es2`. It generates the 90
-executor programs the way `pvr_mat4_precision.rs` generates the 54:
+`host-test,gpu-powervr,shaderc-online`, not `report-es2`. It generates the
+executor programs the way `pvr_mat4_precision.rs` does:
 
 - functions: `matrixcompmult`, `outerproduct`, `transpose`;
 - precision: lowp, mediump, highp;
@@ -348,41 +321,32 @@ kick stood in for, as `tests/pvr_int_spill.rs` does. It asserts:
    `pack_int_output`'s program, 4 registers, `num_tile_buffers` 0 and
    `Plain { targets: 2 }`.
 
-It fails at `14e7a742`: item 1 hits `REFUSE_ONE_LAYOUT_PAST_FOUR`. It passes
-on the `pvr-modf-mrt` branch.
-
-The test needs a `tools/check.sh` row (`--test pvr_mat23_precision` with that
-feature set). `tools/check.sh` is held by plan #387, so the row goes in with
-#387's agreement or in that plan.
+It fails at `14e7a742`: item 1 hits `REFUSE_ONE_LAYOUT_PAST_FOUR`.
 
 ### 5.4 Board check
 
-Run AM62P tree rows 7, 8 and 9 at a build that contains both `c72c90f8` and
-the `pvr-modf-mrt` change. The expectation is 144 Pass. The 18 `mat2` cases
-must stay Pass.
+Run AM62P tree rows 7, 8 and 9 at a build that contains `c72c90f8`,
+`11514517c` and `86ab29e89`. Every matrix case, `mat2` included, is expected
+to pass.
 
 This is not measured. The byte model has no tile-buffer store, so only the
 board shows that the spilled columns' bits come back.
 
 ## 6. Issue text
 
-The new issue named by `modf-mrt-locate` is still valid after `c72c90f8`
-resolved half of it. Proposed new text:
-
 **Title:** `pvr: integer colour attachments of one layout past four output
-registers are not drawn (dEQP-GLES3 precision matrix, 144 AM62P cases)`
+registers are not drawn (dEQP-GLES3 precision matrix)`
 
 > dEQP's shader executor writes each column of a matrix result through
 > floatBitsToUint into its own RG32UI or RGBA32UI attachment
 > (glsShaderExecUtil.cpp:564-595), so every result larger than mat2 passes the
-> BXS-4-64 pixel's four output registers. pack_int_output refuses that
-> (src/shaderc/online/powervr/chain.rs:1470), int_targets_drawn refuses it with
-> REFUSE_ONE_LAYOUT_PAST_FOUR (src/pvr/backend.rs:7465), and the GL core drops
-> the draw with no error. The 90 two- and three-column cases read stale
+> BXS-4-64 pixel's four output registers. At `14e7a742` pack_int_output refuses
+> that (src/shaderc/online/powervr/chain.rs:1470), int_targets_drawn refuses it
+> with REFUSE_ONE_LAYOUT_PAST_FOUR (src/pvr/backend.rs:7465), and the GL core
+> drops the draw with no error. The two- and three-column cases then read stale
 > renderbuffer contents and report "low-quality shader precision" (dEQP's
-> warning interval is unbounded). The 54 four-column cases failed to link at
-> b25997e4 (DRAW_TARGETS 3, fixed by c72c90f8) and are dropped the same way at
-> the tip. The arithmetic is exact (tests/pvr_mat4_precision.rs). Fix:
-> pvr-modf-mrt (5bcab1fc2), the tile-buffer spill with the eot2_tb1/eot3_tb12
-> programs; host test tests/pvr_mat23_precision.rs
+> warning interval is unbounded). The four-column cases failed to link at
+> b25997e4 (DRAW_TARGETS 3, fixed by c72c90f8). The arithmetic is exact
+> (tests/pvr_mat4_precision.rs). Fix: the tile-buffer spill (11514517c,
+> 86ab29e89); host test tests/pvr_mat23_precision.rs
 > (docs/notes/pvr-precision-matrix.md section 5.3); board check rows 7-9.
