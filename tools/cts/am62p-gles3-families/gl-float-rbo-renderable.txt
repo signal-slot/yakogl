@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gl-float-rbo-renderable: an AM62P dEQP-GLES3 cause family (tools/cts/slices.py families).
+#
+# Fail. Shared: src/gl/framebuffer.rs, the GL front end's colour-renderability
+# decision (is_color_format and r32f_color_renderable, with the texture
+# attachment's completeness check that reads them), not the PowerVR. The
+# renderbuffer variants of the same cases pass; the texture variants answer
+# "complete" for a float colour format that ES 3.0 table 3.13 makes
+# renderable only with GL_EXT_color_buffer_float, which the AM62P does not
+# list. The fix belongs to the src/gl owner (plan #397); this family stays
+# until it lands and a board slice shows these cases passing.
+# state_query.rbo.renderbuffer_component_size_color is not part of it.
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.red_float	^Framebuffer checked as complete, expected incomplete
+dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rg_float	^Framebuffer checked as complete, expected incomplete
