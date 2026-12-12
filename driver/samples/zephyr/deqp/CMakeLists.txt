@@ -14,7 +14,10 @@
 # adds the same file over its board glue and board layer
 # (driver/zephyr/lib/board/verdin_imx95: WDOG3, the CSF firmware, the GPU's
 # SCMI power-on, board_finish), with the board layer's app.conf and
-# app.overlay and this sample's verdin_imx95.conf after them (below).
+# app.overlay and this sample's verdin_imx95.conf after them (below). The
+# Forlinx OK3572-C (Mali-G310) adds the same file over its board glue
+# (driver/zephyr/lib/board/ok3572_c: WDT0, the CSF firmware, the GPU's
+# power-on, the PSCI reset), with boards/ok3572_c.conf.
 #   -DDEQP_SRC=<CTS copy with cts-yakogl-zephyr.patch applied>
 #   -DDEQP_BUILD=<its stage-1 build (static libraries)>
 # tools/cts/cts-build-zephyr.sh makes both.
@@ -216,19 +219,24 @@ if(CONFIG_YAKOGL_GPU_V3D)
 endif()
 
 # NanoPC-T6 (Mali-G610): driver/docs/nanopc-t6-mali.md; Verdin iMX95
-# (Mali-G310): docs/notes/pre-study-imx95.md. Through YakoGL's GL core, its
+# (Mali-G310): docs/notes/pre-study-imx95.md; Forlinx OK3572-C (Mali-G310):
+# docs/notes/pre-study-ok3572-c.md. Through YakoGL's GL core, its
 # in-process compiler and its Mali backend on the OSAL src/osal/zephyr_mali.c
 # (our own kernel side, board::nanopc_t6_osal). The build string's define is
-# the board's (T6_DEQP_BUILD, VI95_DEQP_BUILD): tools/board.sh and
-# tools/cts/deqp-tree-images.sh read it from build.ninja by that name.
+# the board's (T6_DEQP_BUILD, VI95_DEQP_BUILD, OK3572_DEQP_BUILD):
+# tools/board.sh and tools/cts/deqp-tree-images.sh read it from build.ninja
+# by that name.
 if(CONFIG_YAKOGL_GPU_MALI)
   if(CONFIG_YAKOGL_NANOPC_T6)
     set(_mali_build T6_DEQP_BUILD)
   elseif(CONFIG_YAKOGL_BOARD_VERDIN_IMX95)
     set(_mali_build VI95_DEQP_BUILD)
+  elseif(CONFIG_YAKOGL_OK3572_C)
+    set(_mali_build OK3572_DEQP_BUILD)
   else()
-    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6) "
-                        "or the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)")
+    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6), "
+                        "the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95) "
+                        "or the ok3572_c board (CONFIG_YAKOGL_OK3572_C)")
   endif()
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
                   OUTPUT_VARIABLE ${_mali_build} OUTPUT_STRIP_TRAILING_WHITESPACE

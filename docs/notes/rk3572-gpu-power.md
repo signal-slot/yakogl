@@ -86,20 +86,104 @@ set; repair bit 15 clear; ungate cleared. The CRU gates stay open.
 | Clock | the CRU: `CLKSEL_CON(158)` mux, divider and a PVTPLL select bit, set by our code | the BL31 over SCMI (clock 462); the CRU mux has no PVTPLL input and is not written |
 | Supply | RK806 on SPI, `vdd_gpu_s0` enabled by our code when off | RK806 on I2C, `vdd_gpu_s0` always on (pre-study 1.2); not touched |
 
-## Unknowns the board reads
+## The board half
 
-Nothing of this has run on the board. The first board run (pre-study B3)
-reads, under Linux read-only first and then under our image:
+`board::ok3572_c_gpu` (`driver/rust/src/board/ok3572_c_gpu.rs`) runs the
+sequence as the Mali bring-up's power step (`Rk3572Power`, the
+`nanopc_t6_fw::Power` the NanoPC-T6 and the Verdin iMX95 have theirs of):
+`power_up` calls `pd_gpu_on`, `gpu_gates_open` and `gpu_clock_on` in
+`gpu_up`'s order and keeps the record step by step, so a refusal still says
+what was found before it; a hook is called before each step. The C side is
+`driver/zephyr/lib/board/ok3572_c/`: `ok3572_c_gpu.c` maps the blocks (the
+CRU, the PMU, SYS_GRF, the QoS page, the SCMI channel's page, the GPU's
+2 MiB), is the SMC conduit and prints the lines; `ok3572_c_mali.c` is the
+Mali OSAL's board half (`yd_rk3572_osal_up`). The GPU's interrupts (SPI 334
+"GPU", 332 "MMU", 333 "JOB", RK `rk3572.dtsi:5450-5453`) are named in
+`yakogl_drivers.h` and not connected: the OSAL polls.
 
-- The rate CLOCK_RATE_GET returns for 300 MHz. It goes into
-  `MEASURED_RATE_HZ`; until then any rate above 0 and not above 1050 MHz
-  is accepted and recorded.
-- What the BL31 does for clock 462: whether it moves the GPU onto its
-  PVTPLL (`gpu_pvtpll` and GPU_GRF words), whether its enable is the CRU
-  gate `CLKGATE_CON(84)` bit 3, and what it writes in `CLKSEL_CON(202)` and
-  `(203)` (`GpuUp::cru_before`, `cru_after`).
-- Whether the GPU's registers need `pclk_gpu_root` (`CLKGATE_CON(84)` bit 7
-  under Linux with the GPU active).
-- PD_GPU's words at the U-Boot hand-over (`GpuUp::pd_before`): whether the
-  memory reset path runs there.
-- Whether the BL31 frees the channel within the SMC, as the code requires.
+## The words under the factory Linux
+
+Read on the board on 2026-12-12 over ssh under Forlinx's Linux 6.12.58
+(`devmem`, debugfs `clk_summary` and `pm_genpd`; no image of ours ran).
+"Off" is the GPU runtime-suspended (kbase's `coarse_demand`), "on" is the
+same boot with kbase's `power_policy` held at `always_on`, devfreq at its
+300 MHz floor.
+
+| Word | Off | On | Says |
+| --- | --- | --- | --- |
+| PMU `PWR`+4 (`0x214`) | `0x00000006` | `0x00000002` | bit 2 is PD_GPU's switch, 1 = off |
+| PMU `MEM_STATUS`+4 (`0x264`) | `0x00000006` | `0x00000002` | bit 2, 1 = off |
+| PMU `CHAIN_STATUS`+4 (`0x254`) | `0x00000006` | `0x00000002` | bit 2, 1 = off |
+| PMU `STATUS`+4 (`0x234`) | `0x00070006` | `0x00070002` | |
+| PMU `REQ`+4 (`0x114`) | `0x0000000c` | `0x00000004` | bit 3 is the idle request |
+| PMU `ACK`+4 (`0x124`) | `0x0002000c` | `0x00020004` | bit 3 |
+| PMU `IDLE`+4 (`0x134`) | `0x0000000c` | `0x00000004` | bit 3 |
+| PMU `REPAIR_STATUS` (`0x570`) | `0x00003c2f` | `0x0000bc2f` | bit 15, 1 = on |
+| PMU `CLK_UNGATE`+4 (`0x154`) | `0x00000000` | `0x00000000` | set only around the switch |
+| SYS_GRF `0x140` | `0x77e001d3` | `0x77e001d3` | bit 29 reads 1 with the domain off too: the wait of step 7 cannot fail on it, and proves nothing by passing |
+| CRU `CLKGATE_CON(84)` | `0x000000ea` | `0x00000080` | bits 1, 3, 5, 6 are opened; bit 7 (`pclk_gpu_root`) stays gated while the GPU's registers answer |
+| CRU `CLKSEL_CON(202)` | `0x00000005` | `0x00000003` | the divider moves: `clk_gpu_src` 166666667 Hz off, 250000000 Hz on |
+| CRU `CLKSEL_CON(203)` | `0x00000080` | `0x00000080` | |
+| `scmi_clk_gpu` (clock 462) | 200000000 Hz | 300000000 Hz | Linux's rate for the BL31's clock |
+
+So the register map and the polarities above are the board's, and the
+GPU's registers do not need `pclk_gpu_root`'s gate open: with bit 7 gated,
+`GPU_ID` and the other identity words were read through `/dev/mem`
+(`docs/notes/mali-g310-vs-g610.md`, "The OK3572-C's G310"). `gpu_gates_open`
+opens bit 7 as well, which Linux does not; nothing says that it hurts.
+Linux's 300000000 Hz is its clock framework's value for the SCMI clock, not
+our CLOCK_RATE_GET: `MEASURED_RATE_HZ` stays unset until the probe prints
+it.
+
+## What the board read
+
+The probe `tools/probes/ok3572_c/ok3572_gpu` ran on the board on 2026-12-12
+(twice: with `MEASURED_RATE_HZ` unset, then set), entered from U-Boot's
+prompt (`docs/notes/ok3572-c-uboot-route.md`), and `gl_test` after it. Both
+probe runs printed the same words:
+
+| What | At the U-Boot hand-over | After `gpu_up` |
+| --- | --- | --- |
+| SCMI clock 462, CLOCK_RATE_GET | 786431952 Hz | 300000000 Hz |
+| PMU `PWR`+4 | `0x00000006` | `0x00000002` |
+| PMU `MEM_STATUS`+4, `CHAIN_STATUS`+4 | `0x00000006`, `0x00000006` | `0x00000002`, `0x00000002` |
+| PMU `REQ`+4, `ACK`+4, `IDLE`+4 | `0x00000000`, `0x0002000c`, `0x0000000c` | `0x00000000`, `0x00020004`, `0x00000004` |
+| PMU `REPAIR_STATUS` | `0x00003fff` | `0x0000bfff` |
+| PMU `CLK_UNGATE`+4 | `0x00000000` | `0x00000000` |
+| SYS_GRF `0x140` | `0x77e001f3` | `0x77e001f3` |
+| CRU `CLKSEL_CON(202)` | `0x00000040` | `0x00000003` |
+| CRU `CLKSEL_CON(203)` | `0x00000000` | `0x00000000` |
+| CRU `CLKGATE_CON(84)` | `0x00000000` | `0x00000000` |
+
+- The BL31 answers CLOCK_RATE_SET of 300 MHz with exactly 300000000 Hz:
+  `MEASURED_RATE_HZ = Some(300_000_000)`, and every other answer is refused.
+  At the hand-over it holds 786431952 Hz for the clock (U-Boot prints
+  `aupll 786431 KHz`), with the domain off; `gpu_clock_on` sets the rate
+  before the enable, so the GPU never runs at that rate.
+- The BL31 serves SMC `0x82000010` from EL1 after Zephyr's drop from EL2 and
+  frees the channel within the call (three messages, no refusal).
+- PD_GPU is off at the hand-over, as under Linux with the GPU suspended
+  (bit 2 of `PWR`, `MEM_STATUS` and `CHAIN_STATUS`; the idle bit 3 of `ACK`
+  and `IDLE`, while `REQ` reads 0 where Linux reads `0xc`). The switch took
+  5 us, the idle release under 1 us, the firmware-shift wait 9 us; the
+  memory reset path did not run (`MEM_STATUS` followed the switch).
+- All gates of `CLKGATE_CON(84)` are open at the hand-over (Linux gates
+  bits 1, 3, 5, 6 and 7 with the GPU off), so `gpu_gates_open` opened
+  nothing and whether the SCMI enable is the gate of bit 3 was not seen.
+- `CLKSEL_CON(202)` moves from `0x40` to `0x3` with the RATE_SET, Linux's
+  word with the GPU on; `CLKSEL_CON(203)` stays 0 where Linux reads `0x80`.
+  What bit 7 of `(203)` selects, and so whether the GPU runs from its
+  PVTPLL under Linux and not here, was not read.
+- The GPU's first register read after the power-on answered: `GPU_ID
+  0xacb41000`, `CORE_FEATURES 0x1`, `L2_FEATURES 0x07110306`,
+  `TILER_FEATURES 0x809`, `MMU_FEATURES 0x2830`, `MEM_FEATURES 0x1`,
+  `AS_PRESENT 0xff`, `CSF_ID 0x040a0412`, `COHERENCY_FEATURES 0x1`, the
+  three `*_PRESENT` words 1: the words read under Linux.
+- The pinned linux-firmware file boots on it: image version `0x01050000`,
+  MCU up in 41 us, GLB 1.5.0, 8 groups of 8 streams, CS features
+  `0x0007085f`, instr features `0x71`: the vendor firmware's GLB version.
+- `gl_test` (the T6's back end on the board's power-on) ended
+  `gl_test: OK (rc=0)` 5.6 s after the go, no restart and no tiler OOM.
+
+Not read: the GPU_GRF and `gpu_pvtpll` words, and the GPU at any rate other
+than 300 MHz.

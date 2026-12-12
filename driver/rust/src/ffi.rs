@@ -95,6 +95,12 @@ mod mp25_display;
 /// src/ffi/mp25_i2c.rs, include/yakogl_mp25_i2c.h.
 #[cfg(any(feature = "stm32mp2", test))]
 mod mp25_i2c;
+/// The Forlinx OK3572-C's Mali bring-up, `yd_rk3572_osal_up`, and its probe
+/// entries (board::ok3572_c_gpu: PD_GPU, the CRU gates and the SCMI clock
+/// over SMC, then the Mali OSAL whose ops are ffi::rk3588's `yd_t6_osal_*`):
+/// src/ffi/rk3572.rs.
+#[cfg(any(all(feature = "rk3572", feature = "rk3588", feature = "mali"), test))]
+mod rk3572;
 /// The NanoPC-T6 board glue (ip::dw_wdt, soc::rk3588, aarch64; the shim is
 /// driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c): src/ffi/rk3588.rs.
 #[cfg(any(feature = "rk3588", test))]
