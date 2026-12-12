@@ -1,0 +1,5 @@
+dEQP-GLES2.m.a
+dEQP-GLES2.m.b
+dEQP-GLES2.m.c
+dEQP-GLES2.m.d
+dEQP-GLES2.m.e
