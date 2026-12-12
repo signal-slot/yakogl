@@ -89,6 +89,7 @@ const X2: Config = Config {
     stop_after: 0,
     test: TestPicture::None,
     phy_regs: None,
+    blk_extra: super::hdmi::BlkExtra { clk0: 0, clk1: 0, resets: 0 },
 };
 
 #[test]

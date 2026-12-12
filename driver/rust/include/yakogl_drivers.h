@@ -2415,6 +2415,9 @@ struct yd_imx8mp_hdmi_config {
 	uint8_t reserved[2];
 	uint8_t phy_regs[47];  /* PHY_REG1..47 as measured (phy-regs), with phy_regs_set */
 	uint8_t phy_regs_set;  /* not 0: write phy_regs instead of the planned PLL */
+	uint32_t blk_clk0;     /* RTX_CLK_CTL0 bits beyond the driver's (blk-clk-ctl0) */
+	uint32_t blk_clk1;     /* RTX_CLK_CTL1 enables beyond the driver's (blk-clk-ctl1) */
+	uint32_t blk_resets;   /* RTX_RESET_CTL0 releases beyond the driver's (blk-reset-ctl0) */
 };
 
 struct yd_imx8mp_hdmi_data {
@@ -2801,7 +2804,7 @@ bool yd_gc_irq_handle(struct yd_gc_core *core, uint64_t now_ns, uint32_t *freed)
 
 /* ---- layout pins (the Rust side asserts the same numbers) --------------- */
 #if defined(__LP64__)
-_Static_assert(sizeof(struct yd_imx8mp_hdmi_config) == 120, "struct yd_imx8mp_hdmi_config");
+_Static_assert(sizeof(struct yd_imx8mp_hdmi_config) == 132, "struct yd_imx8mp_hdmi_config");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, vback) == 32, "yd_imx8mp_hdmi_config.vback");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, flags) == 36, "yd_imx8mp_hdmi_config.flags");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, stop_after) == 60, "yd_imx8mp_hdmi_config.stop_after");
@@ -2810,6 +2813,8 @@ _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_conf0) == 68, "yd_imx8
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phyrstz) == 69, "yd_imx8mp_hdmi_config.phyrstz");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_regs) == 72, "yd_imx8mp_hdmi_config.phy_regs");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_config, phy_regs_set) == 119, "yd_imx8mp_hdmi_config.phy_regs_set");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_config, blk_clk0) == 120, "yd_imx8mp_hdmi_config.blk_clk0");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_config, blk_resets) == 128, "yd_imx8mp_hdmi_config.blk_resets");
 _Static_assert(sizeof(struct yd_imx8mp_hdmi_data) == 120, "struct yd_imx8mp_hdmi_data");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, ccm) == 48, "yd_imx8mp_hdmi_data.ccm");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, fb) == 56, "yd_imx8mp_hdmi_data.fb");

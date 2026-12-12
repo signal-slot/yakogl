@@ -453,6 +453,9 @@ static const struct hdmi_cfg hdmi_cfg0 = {
 		.phyrstz = DT_PROP_OR(NODE, dw_phy_rstz, 0),
 		.phy_regs = COND_CODE_1(DT_NODE_HAS_PROP(NODE, phy_regs), (DT_PROP(NODE, phy_regs)), ({0})),
 		.phy_regs_set = DT_NODE_HAS_PROP(NODE, phy_regs),
+		.blk_clk0 = DT_PROP_OR(NODE, blk_clk_ctl0, 0),
+		.blk_clk1 = DT_PROP_OR(NODE, blk_clk_ctl1, 0),
+		.blk_resets = DT_PROP_OR(NODE, blk_reset_ctl0, 0),
 	},
 };
 
