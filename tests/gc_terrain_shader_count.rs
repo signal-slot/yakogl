@@ -17,7 +17,9 @@
 //! `fuse_tap_offsets`, rank 5'; plan #421 item cc-tapmad) and a `step`'s
 //! `cmp`/`not`/`and` as `cmp`/`add` (`peephole.rs` `fold_step_masks`, plan
 //! #370 item gc-noise-fix-1) and `x - a*b` as one `mad` through the negating
-//! copy between (`select.rs` `fuse_mul_add`, item gc-noise-fix-2).
+//! copy between (`select.rs` `fuse_mul_add`, item gc-noise-fix-2) and
+//! `alloc.rs` `sink_definitions` stopping before a value live across its stop
+//! point (item gc-temps-fix).
 //!
 //! One entry per shader, so two compiler changes touch the same line only
 //! when they move the same shader. A change that moves one writes the
@@ -90,12 +92,12 @@ fn blur(file: &str, radius: i32, sigma: f64, horizontal: bool, step: f64, tilt: 
 /// (name, stage, ours: instructions and temps); etna_shc's in the comment
 const GLMARK2: [(&str, u32, u32, u32); 10] = [
     ("terrain.vert", SHC_STAGE_VERTEX, 40, 9),     // etna 39, 9
-    ("terrain.frag", SHC_STAGE_FRAGMENT, 75, 12),  // etna 72, 11
-    ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 10),   // etna 46, 5
-    ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 10),   // etna 46, 5
-    ("bloom_h.frag", SHC_STAGE_FRAGMENT, 16, 6),   // etna 24, 5
-    ("bloom_v.frag", SHC_STAGE_FRAGMENT, 16, 6),   // etna 24, 5
-    ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 6), // etna 21, 4
+    ("terrain.frag", SHC_STAGE_FRAGMENT, 75, 11),  // etna 72, 11
+    ("tilt_h.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
+    ("tilt_v.frag", SHC_STAGE_FRAGMENT, 29, 5),    // etna 46, 5
+    ("bloom_h.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
+    ("bloom_v.frag", SHC_STAGE_FRAGMENT, 16, 5),   // etna 24, 5
+    ("normalmap.frag", SHC_STAGE_FRAGMENT, 17, 5), // etna 21, 4
     ("overlay.frag", SHC_STAGE_FRAGMENT, 2, 2),    // etna 2, 2
     ("quad.vert", SHC_STAGE_VERTEX, 4, 3),         // etna 4, 2
     ("luminance.frag", SHC_STAGE_FRAGMENT, 6, 4),  // etna 3, 3
@@ -103,8 +105,8 @@ const GLMARK2: [(&str, u32, u32, u32); 10] = [
 
 /// The noise height map, `terrain-noise.frag` (4 calls of `snoise`; glmark2's
 /// hash `terrain-1637be2eef2e8a5e`), as `ShaderSource` hands it over: instructions
-/// and temporaries. etna_shc 414.
-const NOISE: (u32, u32) = (455, 14);
+/// and temporaries. etna_shc 414, 12.
+const NOISE: (u32, u32) = (455, 13);
 /// The ten texts from a glmark2 checkout, in [`GLMARK2`]'s order.
 fn glmark2_texts(root: &Path) -> Vec<String> {
     let rd = |n: &str| {
