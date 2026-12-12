@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
+/*
+ * Raspberry Pi 4: keep Linux off the 4 MiB the deqp images use as their
+ * console RAM ring (driver/zephyr/lib/board/common/ramlog.c), so the ring a
+ * bare-metal session wrote survives the next Linux boot and can be read
+ * through /dev/mem. 0x30000000 lies above the deqp image window
+ * (0x200000..0x10200000), the kernel, the initramfs the firmware loads below
+ * it and the CMA pool, and below the firmware's memory at the top of the
+ * first GiB (README.md). A plain no-map node, not ramoops: pstore would
+ * write its own header over the ring.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			/* #address-cells = <2>, #size-cells = <1> (bcm2711-rpi.dtsi) */
+			yakogl_ramlog: yakogl-ramlog@30000000 {
+				reg = <0x0 0x30000000 0x400000>;
+				no-map;
+			};
+		};
+	};
+};
