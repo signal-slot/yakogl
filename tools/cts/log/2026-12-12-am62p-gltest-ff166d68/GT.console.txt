@@ -1,0 +1,436 @@
+01:23:24 [  769.175390] IOCTL failed: 00000000100625a8 id=0x10000, sub_id=0x10003 action=1, status_code=0x80000007
+01:23:25 [  770.596061] watchdog: watchdog0: watchdog did not stop!
+01:23:26 [  770.838905] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+01:23:26 [  770.848555] watchdog: watchdog0: watchdog did not stop!
+01:23:26 [  770.929182] failed to disconnect on suspend
+01:23:26 [  770.935440] reboot: Restarting system
+01:23:26 �
+01:23:26 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:26 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+01:23:26 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+01:23:26 SPL initial stack usage: 17088 bytes
+01:23:26 Trying to boot from MMC1
+01:23:26 Authentication passed
+01:23:26 Authentication passed
+01:23:26 Authentication passed
+01:23:28 Loading Environment from nowhere... OK
+01:23:28 init_env from device 9 not supported!
+01:23:28 Authentication passed
+01:23:28 Authentication passed
+01:23:28 Starting ATF on ARM64 core...
+01:23:28 
+01:23:28 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+01:23:28 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+01:23:28 
+01:23:28 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:28 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+01:23:28 SPL initial stack usage: 1920 bytes
+01:23:28 HW CFG: 0x00
+01:23:28 Trying to boot from MMC1
+01:23:28 Authentication passed
+01:23:28 Authentication passed
+01:23:28 
+01:23:28 
+01:23:28 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:28 
+01:23:28 SoC:   AM62PX SR1.0 HS-FS
+01:23:28 DRAM:  2 GiB
+01:23:28 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+01:23:28 Core:  161 devices, 34 uclasses, devicetree: separate
+01:23:28 MMC:   <userhost>: 0, <userhost>: 1
+01:23:28 Loading Environment from MMC... OK
+01:23:28 In:    serial@2800000
+01:23:28 Out:   serial@2800000
+01:23:28 Err:   serial@2800000
+01:23:28 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+01:23:28 Serial#: <serial>
+01:23:28 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+01:23:28 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+01:23:28 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+01:23:28 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+01:23:28 
+01:23:28 Hit any key to stop autoboot:  0 
+01:23:28 yakogl-netboot: once=GT-09b17a7166565595-1797038575
+01:23:28 Saving Environment to MMC... Writing to MMC(0)... OK
+01:23:28 yakogl-netboot: cleared
+01:23:29 3538344 bytes read in 41 ms (82.3 MiB/s)
+01:23:29 yakogl-netboot: go 0x82000000
+01:23:29 ## Starting application at 0x82000000 ...
+01:23:29 Hrsample: build tree=ff166d684 table=6c5b8a70
+01:23:29 I: rti_arm: armed preload 0xef rate 32768 Hz: expiry 60000 ms, fed for 150 s
+01:23:29 board: watchdog armed
+01:23:29 I: Cadence DSI id 0xcadd5131, IP_CONF 0x948490d0
+01:23:29 I: D-PHY: WIZ at +0xf00 (MOD_VER 0x69924881)
+01:23:29 I: VP clock source 51200000 Hz (pixel clock 51200000 Hz)
+01:23:29 I: DSS rev 0x64040901
+01:23:29 I: DSS ready: VP2 1024x600 @ 51200000 Hz, safety layer ARGB8888 at 0x84e45240
+01:23:29 I: TISCI: power domain 237 on
+01:23:29 I: TISCI: power domain 242 on
+01:23:29 I: TISCI: GPU clock 237/3 = 800000000 Hz
+01:23:29 I: TISCI: GPU clock 237/3 runs at 800000000 Hz
+01:23:29 I: GPU regs 0xfd80000 (512 KiB) mapped at 0xfd80000
+01:23:29 I: CORE_ID = 0x002400350068031c -> BVNC 192.0.2.1
+01:23:29 I: PowerVR BXS-4-64 MC1 alive (BVNC 192.0.2.1)
+01:23:29 I: GPU bring-up milestone 1 complete (power + BVNC readback)
+01:23:29 I: GPU core clock measured: 800 MHz (CR_TIMER 31252 ticks in 10 ms)
+01:23:29 I: GPU carveout phys 0x97800000 (64 MiB) mapped at 0x8e000000
+01:23:29 I: DDK FW: code@0x0 (196608 B), data@0x80000 (135168 B), objs from 0xc0000
+01:23:29 I: DDK FW: 229376-byte image for DDK 25.2 loaded (code 0x0, data 0x80000, rodata 0xa0000)
+01:23:29 I: runtime cfg: ActivePMLatency 5 ms
+01:23:29 I: FWIF structs built (KCCB/FWCCB/sysinit/osinit); heap used to 0xd8d28
+01:23:29 I: MMU: FW heap mapped (4096 KiB main + 192 KiB config of the 32 MiB window), PC root phys=0x97c30000
+01:23:29 I: M3 complete (MMU + FW load + FWIF structs). Booting FW core...
+01:23:29 I: FW boot: firmware_started=0x1 after ~1 ms
+01:23:29 I: GPU bring-up milestone 4 complete (firmware booted)
+01:23:29 I: DDK FW: skipping open-FW healthcheck; render KICK drives the FW
+01:23:29 I: render: scaffolding built; awaiting final cmd_transfer regs (pvr_render_regs.h) before first GPU draw
+01:23:29 I: D-PHY: 307812500 bit/s per lane, band 5
+01:23:29 I: DSI link up: 4 lanes, sync events, line 4047 B, 307812500 bit/s per lane
+01:23:29 I: sn65dsi8x: ID "58ISD" rev 0x01 (attempt 1)
+01:23:29 I: sn65dsi8x: up, DSI 153600 kHz (range 0x1e), LVDS 51200 kHz = /3 (range 1), fmt 0x68
+01:23:29 I: sn65dsi8x: link clean (IRQ_STAT 0x00)
+01:23:29 W: bridge up, video on, IRQ_STAT 0x00, at 276 ms
+01:23:29 W: backlight on at 280 ms
+01:23:29 I: SN65DSI8x up: lvds range 1, dsi range 30, div 2, fmt 0x68, IRQ_STAT 0x00
+01:23:29 *** Booting Zephyr OS build af17c0c8aa2a ***
+01:23:29 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+01:23:29 Secondary CPU core 1 (MPID:0x1) is up
+01:23:29 Secondary CPU core 2 (MPID:0x2) is up
+01:23:29 Secondary CPU core 3 (MPID:0x3) is up
+01:23:29 gl_test: PVR_BACKEND_OPT_FS_TEMPS_MIN=0
+01:23:29 gl_test: the list 196,197,198,199,200,201,202,203,204,205 (10 cases) on one context
+01:23:29 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+01:23:29 I: render: parameter buffer: carveout 64 MiB -> 448 pages listed, 4096 max, grow 256, pool 0 pages
+01:23:29 I: freelist id=1 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00000000 pages_phys=0x98058000 cur_dev=0xfa00003800 pfn[3584]=0x00098058 pfn[4095]=0x00098257
+01:23:29 I: freelist id=2 np=512 max=4096 backing=1536 fpm=0 ebase=3584 arr.gpu=0xfa00004000 pages_phys=0x9865c000 cur_dev=0xfa00007800 pfn[3584]=0x0009865c pfn[4095]=0x0009885b
+01:23:29 I: freelist id=3 np=26 max=32 backing=26 fpm=0 ebase=4 arr.gpu=0xfa00008000 pages_phys=0x98c60000 cur_dev=0xfa00008010 pfn[4]=0x00098c60 pfn[31]=0x00000000
+01:23:29 I: render: pds0: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000 f4000002 | @0x80: f00a0101 f00b0201  usc0: 0580a044 ff000000 00000000 00000000
+01:23:29 I: render: init ok (PB@0x8000000000 border@0x8000200000 eot_usc_off=0x1000 gen_b=0xe34000 pds_b=0x1000 usc_b=0xb000)
+01:23:29 I: render: end-of-tile PDS program moves 4 PBE states (pvr_render_eot_four_rt), info 0x00000204
+01:23:29 I: osal(zephyr): ready (regs=0xfd80000)
+01:23:29 I: pvr_backend: init ok (pds arena off 0x1000, gen arena 0x8043f00000, vdm 0x8000e34000, clear_fs off 0xd000)
+01:23:29 I: render: hc dwords: 00000000 003f003f 00000088 00000000 00000088 00000000 00000000 00000080 00003003 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+01:23:29 I: render: hrt[0]: 0000c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[16]: 00000000 400e9d00 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:29 I: render: hrt[24]: 00000000 00000000 00e95000 00000080 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00e91000 00000080 00ea7000 00000080
+01:23:29 I: render: hrt[40]: 00e97000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: HWRT 64x64 x1 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+01:23:29 I: render: hc dwords: 00000000 003f003f 00000088 00000000 00000088 00000000 00000000 00000080 00003003 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+01:23:29 I: render: hrt[0]: 00010000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[16]: 00000000 400e9e80 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:29 I: render: hrt[24]: 00000000 00000000 00eac000 00000080 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00ea8000 00000080 00ebe000 00000080
+01:23:29 I: render: hrt[40]: 00eae000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:29 I: render: HWRT 64x64 x1 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+01:23:29 gl_test: occl: q0 ANY hidden: available 1 result 0 (want 1 0)
+01:23:29 gl_test: occl: q1 ANY visible: available 1 result 1 (want 1 1)
+01:23:29 gl_test: occl: q2 CONSERVATIVE empty: available 1 result 0 (want 1 0)
+01:23:29 gl_test: occl: q3 ANY two kicks: available 1 result 1 (want 1 1)
+01:23:29 gl_test: occl: q4 ANY then covered: available 1 result 1 (want 1 1)
+01:23:29 gl_test:   occl: the white quad on top  (32,32) = 0xffffffff  want 0xffffffff  ok  [check 1]
+01:23:29 gl_test:   occl: the occluder in the corner ( 2, 2) = 0xff0000ff  want 0xff0000ff  ok  [check 2]
+01:23:29 gl_test: case 196 occl: PASS
+01:23:31 gl_test: vtxgrid lod 0 (level 0, 16x16): 0 of 1024 pixels wrong
+01:23:31 gl_test: vtxgrid lod 1 (level 1, 8x8): 0 of 1024 pixels wrong
+01:23:31 gl_test: vtxgrid lod 2 (level 2, 4x4): 0 of 1024 pixels wrong
+01:23:31 gl_test: vtxgrid lod 3 (level 3, 2x2): 0 of 1024 pixels wrong
+01:23:31 gl_test: case 197 vtxgrid: PASS
+01:23:31 I: osal(zephyr): ready (regs=0xfd80000)
+01:23:31 I: render: hc dwords: 00000000 003f003f eaa26e26 00000000 2a62aee6 00000000 00000000 00000200 00003003 00000004 00000009 00080000 00080000 00000000 00000000 00000000
+01:23:31 I: render: hrt[0]: 00014000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[16]: 00000000 400ea000 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:31 I: render: hrt[24]: 00000000 00000000 00f18000 00000080 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f14000 00000080 00f2a000 00000080
+01:23:31 I: render: hrt[40]: 00f1a000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: HWRT 64x64 x4 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=64 tpc=512 teaa=9
+01:23:31 I: render: hc dwords: 00000000 003f003f eaa26e26 00000000 2a62aee6 00000000 00000000 00000200 00003003 00000004 00000009 00080000 00080000 00000000 00000000 00000000
+01:23:31 I: render: hrt[0]: 00018000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[16]: 00000000 400ea180 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:31 I: render: hrt[24]: 00000000 00000000 00f33000 00000080 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f2f000 00000080 00f45000 00000080
+01:23:31 I: render: hrt[40]: 00f35000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: HWRT 64x64 x4 te_screen=0x00003003 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=64 tpc=512 teaa=9
+01:23:31 gl_test: a2cconst picture 1: 0 of 4096 pixels hold green
+01:23:31 gl_test: a2cconst picture 2: 0 of 4096 pixels hold green
+01:23:31 gl_test: a2cconst: 0 of 4096 pixels differ between the two pictures
+01:23:31 gl_test:   a2cconst alpha 1 cell        (62, 1) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+01:23:31 gl_test:   a2cconst alpha 0 cell        ( 2,62) = 0xff000000  want 0xff000000  ok  [check 7]
+01:23:31 gl_test: case 198 a2cconst: PASS
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test: px BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+01:23:31 gl_test:   trunc and shifts, fragment   (32,16) = 0xc7b34080  want 0xc7b34080  ok  [check 1]
+01:23:31 gl_test:   trunc and shifts, vertex     (32,48) = 0xc7b34080  want 0xc7b34080  ok  [check 2]
+01:23:31 gl_test: case 199 es3trunc: PASS
+01:23:31 I: render: hc dwords: 00000000 00070007 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+01:23:31 I: render: hrt[0]: 0001c000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[16]: 00000000 400ea300 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:31 I: render: hrt[24]: 00000000 00000000 00f4a000 00000080 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f46000 00000080 00f5c000 00000080
+01:23:31 I: render: hrt[40]: 00f4c000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:31 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: HWRT 8x8 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+01:23:32 gl_test:   rgba8ui cleared              (1,1) = 7 8 9 10  want 7 8 9 10  ok  [check 1]
+01:23:32 gl_test:   rgba8ui cleared              (7,6) = 7 8 9 10  want 7 8 9 10  ok  [check 2]
+01:23:32 I: render: hc dwords: 00000000 00070007 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+01:23:32 I: render: hrt[0]: 00020000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[16]: 00000000 400ea480 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:32 I: render: hrt[24]: 00000000 00000000 00f61000 00000080 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f5d000 00000080 00f73000 00000080
+01:23:32 I: render: hrt[40]: 00f63000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: HWRT 8x8 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+01:23:32 gl_test:   rgba8ui drawn                (0,3) = 200 17 3 0  want 200 17 3 0  ok  [check 3]
+01:23:32 gl_test:   rgba8ui drawn                (5,3) = 200 17 3 5  want 200 17 3 5  ok  [check 4]
+01:23:32 gl_test:   rgba8ui left drawn           (2,4) = 200 17 3 2  want 200 17 3 2  ok  [check 5]
+01:23:32 gl_test:   rgba8ui right kept clear     (6,4) = 7 8 9 10  want 7 8 9 10  ok  [check 6]
+01:23:32 gl_test:   rgba8ui loaded, left redrawn (1,5) = 3 200 17 1  want 3 200 17 1  ok  [check 7]
+01:23:32 gl_test:   rgba8ui loaded, right kept   (5,5) = 7 8 9 10  want 7 8 9 10  ok  [check 8]
+01:23:32 gl_test:   rgba32ui cleared             (1,1) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 9]
+01:23:32 gl_test:   rgba32ui cleared             (7,6) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 10]
+01:23:32 gl_test:   rgba32ui drawn               (0,3) = 2147483649 70000 5 0  want 2147483649 70000 5 0  ok  [check 11]
+01:23:32 gl_test:   rgba32ui drawn               (5,3) = 2147483649 70000 5 5  want 2147483649 70000 5 5  ok  [check 12]
+01:23:32 gl_test:   rgba32ui left drawn          (2,4) = 2147483649 70000 5 2  want 2147483649 70000 5 2  ok  [check 13]
+01:23:32 gl_test:   rgba32ui right kept clear    (6,4) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 14]
+01:23:32 gl_test:   rgba32ui loaded, left redrawn (1,5) = 5 2147483649 70000 1  want 5 2147483649 70000 1  ok  [check 15]
+01:23:32 gl_test:   rgba32ui loaded, right kept  (5,5) = 305419896 2596069104 1 4294967295  want 305419896 2596069104 1 4294967295  ok  [check 16]
+01:23:32 gl_test: case 200 intrt: PASS
+01:23:32 gl_test:   usampler2D bottom-left       (16,48) = 0xff0000c8  want 0xff0000c8  ok  [check 1]
+01:23:32 gl_test:   usampler2D bottom-right      (48,48) = 0xff006400  want 0xff006400  ok  [check 2]
+01:23:32 gl_test:   usampler2D top-left          (16,16) = 0xff320000  want 0xff320000  ok  [check 3]
+01:23:32 gl_test:   usampler2D top-right         (48,16) = 0xff0180fa  want 0xff0180fa  ok  [check 4]
+01:23:32 gl_test:   isampler2D bottom-left       (16,48) = 0xff7fb21c  want 0xff7fb21c  ok  [check 5]
+01:23:32 gl_test:   isampler2D bottom-right      (48,48) = 0x40c00080  want 0x40c00080  ok  [check 6]
+01:23:32 gl_test:   isampler2D top-left          (16,16) = 0xa862948a  want 0xa862948a  ok  [check 7]
+01:23:32 gl_test:   isampler2D top-right         (48,16) = 0x90708878  want 0x90708878  ok  [check 8]
+01:23:32 gl_test: case 201 usamp: PASS
+01:23:32 gl_test:   565 top-left from bottom-left ( 2,13) = 0xff0000ff  want 0xff0000ff  ok  [check 1]
+01:23:32 gl_test:   565 top-right from bottom-right (13,13) = 0xff00ff00  want 0xff00ff00  ok  [check 2]
+01:23:32 gl_test:   565 bottom-left from top-left ( 2, 2) = 0xffff0000  want 0xffff0000  ok  [check 3]
+01:23:32 gl_test:   565 bottom-right from top-right (13, 2) = 0xff9c6531  want 0xff9c6531  ok  [check 4]
+01:23:32 gl_test:   565 corner (0,0)             ( 0, 0) = 0xffff0000  want 0xffff0000  ok  [check 5]
+01:23:32 gl_test:   rgba16f (0,3) = 1000 0 0 1000 /1000  want 1000 0 0 1000  ok  [check 6]
+01:23:32 gl_test:   rgba16f (3,3) = 0 1000 0 1000 /1000  want 0 1000 0 1000  ok  [check 7]
+01:23:32 gl_test:   rgba16f (0,0) = 0 0 1000 1000 /1000  want 0 0 1000 1000  ok  [check 8]
+01:23:32 gl_test:   rgba16f (3,0) = 199 399 599 799 /1000  want 200 400 600 800  ok  [check 9]
+01:23:32 I: render: hc dwords: 00000000 000f000f 00000088 00000000 00000088 00000000 00000000 00000080 00001001 00000004 00000000 00080000 00080000 00000000 00000000 00000000
+01:23:32 I: render: hrt[0]: 00024000 000000fa 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[8]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[16]: 00000000 400ea600 00000000 00000000 400d8da8 400d8d28 400d8d68 00000000
+01:23:32 I: render: hrt[24]: 00000000 00000000 00f78000 00000080 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[32]: 00000000 00000000 00000000 00000000 00f74000 00000080 00f8a000 00000080
+01:23:32 I: render: hrt[40]: 00f7a000 00000080 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[48]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: hrt[56]: 00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000
+01:23:32 I: render: HWRT 16x16 x1 te_screen=0x00001001 mtile1=0x00080000 mtile2=0x00080000 isp_mtile=0x00020002 stride=4 rgn=16 tpc=128 teaa=0
+01:23:32 gl_test:   565 corner cleared           ( 1, 1) = 0xff000000  want 0xff000000  ok  [check 10]
+01:23:32 gl_test:   565 blit kept beside it      ( 2, 2) = 0xffff0000  want 0xffff0000  ok  [check 11]
+01:23:32 gl_test:   565 blit kept far away       (13,13) = 0xff00ff00  want 0xff00ff00  ok  [check 12]
+01:23:32 gl_test: case 202 blitconv: PASS
+01:23:32 gl_test:   A primitives written         = 2  want 2  ok  [check 1]
+01:23:32 gl_test:   tfcap A records              48 floats  ok  [check 2]
+01:23:32 gl_test:   A guard untouched            = 1  want 1  ok  [check 3]
+01:23:32 gl_test:   A the triangles are drawn    (16,16) = 0xff00ff00  want 0xff00ff00  ok  [check 4]
+01:23:32 gl_test:   B primitives written         = 2  want 2  ok  [check 5]
+01:23:32 gl_test:   tfcap B positions            24 floats  ok  [check 6]
+01:23:32 gl_test:   tfcap B colours              24 floats  ok  [check 7]
+01:23:32 gl_test:   tfcap C positions            12 floats  ok  [check 8]
+01:23:32 gl_test:   C discard draws nothing      (32,32) = 0xff0000ff  want 0xff0000ff  ok  [check 9]
+01:23:32 gl_test: case 203 tfcap: PASS
+01:23:32 gl_test:   srgb cleared                 (1,1) = 0xff7c7c7c  want 0xff7c7c7c  ok  [check 1]
+01:23:32 gl_test:   srgb cleared                 (6,6) = 0xff7c7c7c  want 0xff7c7c7c  ok  [check 2]
+01:23:32 gl_test:   srgb one,one (0.4 linear)    (1,3) = 0xffaaaaaa  want 0xffaaaaaa  ok  [check 3]
+01:23:32 gl_test:   srgb over (0.6,0.1,0.35,0.75) (6,3) = 0xbfa059cc  want 0xbfa059cb  ok  [check 4]
+01:23:32 gl_test:   srgb loaded + 0.1 (0.502)    (2,5) = 0xffbcbcbc  want 0xffbcbcbc  ok  [check 5]
+01:23:32 gl_test:   srgb right half kept         (5,5) = 0xbfa059cc  want 0xbfa059cb  ok  [check 6]
+01:23:32 gl_test:   srgb texel decoded           (32,32) = 0x80003380  want 0x80003380  ok  [check 7]
+01:23:32 gl_test:   srgb linear filter at 0.516  (32,32) = 0xff838383  want 0xff838383  ok  [check 8]
+01:23:32 gl_test: case 204 srgb: PASS
+01:23:32 I: GL error 0x502 in glDrawArrays
+01:23:32 gl_test:   mappbo: a draw from the mapped VBO = 1282  want 1282  ok  [check 1]
+01:23:32 gl_test:   mappbo: glUnmapBuffer        = 1  want 1  ok  [check 2]
+01:23:32 gl_test:   mappbo: written through the map (32,40) = 0xff595452  want 0xff595452  ok  [check 3]
+01:23:32 gl_test:   mappbo: glUnmapBuffer 2      = 1  want 1  ok  [check 4]
+01:23:32 gl_test:   mappbo: collapsed by the flushed ranges (32,40) = 0xff000000  want 0xff000000  ok  [check 5]
+01:23:32 gl_test:   mappbo: texel (0,0)          ( 8,48) = 0xff0000ff  want 0xff0000ff  ok  [check 6]
+01:23:32 gl_test:   mappbo: texel (1,0)          (24,48) = 0xff00ff00  want 0xff00ff00  ok  [check 7]
+01:23:32 gl_test:   mappbo: texel (2,0)          (40,48) = 0xffff0000  want 0xffff0000  ok  [check 8]
+01:23:32 gl_test:   mappbo: texel (3,0)          (56,48) = 0xffffffff  want 0xffffffff  ok  [check 9]
+01:23:32 gl_test:   mappbo: texel (0,1)          ( 8,16) = 0xff00ffff  want 0xff00ffff  ok  [check 10]
+01:23:32 gl_test:   mappbo: texel (1,1)          (24,16) = 0xffffff00  want 0xffffff00  ok  [check 11]
+01:23:32 gl_test:   mappbo: texel (2,1)          (40,16) = 0xffff00ff  want 0xffff00ff  ok  [check 12]
+01:23:32 gl_test:   mappbo: texel (3,1)          (56,16) = 0xff204080  want 0xff204080  ok  [check 13]
+01:23:32 gl_test:   mappbo: rows the pack buffer holds unlike glReadPixels' = 0  want 0  ok  [check 14]
+01:23:32 gl_test:   mappbo: glUnmapBuffer 3      = 1  want 1  ok  [check 15]
+01:23:32 gl_test: case 205 mappbo: PASS
+01:23:32 gl_test: all: 0 of 10 cases failed (10 passed; 0 timed out; first failure case -1 at index -1; second failure case -1; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 67
+01:23:32 gl_test: done
+01:23:33 osal(zephyr): pending frees: high-water 1/128, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+01:23:33 osal(zephyr): at close: pending frees now 0 (0 KiB), oldest fence none, last submitted 41; reclaim on: 0 refusals, 0 served without a wait, 0 after a wait, 0 refused
+01:23:33 I: render pool summary: 59200 KiB, bump 19416 KiB now, 19416 KiB high-water; top 5112 KiB now, 5112 KiB high-water
+01:23:33 I: render pool general: free 76 KiB in 3 ranges, largest 48 KiB; 36 reused, 36 bumped, 0 refused; 34 frees (380 KiB)
+01:23:33 I: render pool pds: free 0 KiB in 0 ranges, largest none; 0 reused, 8 bumped, 0 refused; 0 frees (0 KiB)
+01:23:33 I: render pool usc: free 16 KiB in 3 ranges, largest 8 KiB; 29 reused, 48 bumped, 0 refused; 33 frees (132 KiB)
+01:23:33 I: render pool losses: dropped 0 KiB, 0 double frees, 0 bad chain headers, rolled back 0 KiB
+01:23:33 I: render freelists: 0 grow requests, 0 served, 0 unserved, 0 KiB taken on demand; GPU recoveries 0 (HWR counter 0)
+01:23:33 I: render freelists: reserve refills refused 0 (0 KiB); firmware UPDATE_STATS: partial renders 0, out of memory 0, TA stores 0, 3D stores 0, CDM stores 0, TDM stores 0, other 0
+01:23:33 osal(zephyr): ds slots peak 2/32, ds bytes peak 81920, ds given up 0, ds refused 0 (slots full 0, no buffer 0), depth sampled from the buffer 0 (refused 0)
+01:23:33 osal(zephyr): log: 0 causes logged once, 0 repeats not printed
+01:23:33 gl_test: OK (rc=0)
+01:23:33 I: dss stats before hold t=3910 ms: vsyncs 214 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+01:23:53 I: dss stats after hold t=23922 ms: vsyncs 1392 app_frames 0 underflows 0 sync_lost 0 go_timeouts 0 go_waits 0 safety_flips 0 app 0
+01:23:53 I: sample done (0): resetting the SoC
+01:23:53 �
+01:23:53 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:53 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+01:23:53 Changed A53 CPU frequency to 1250000000Hz (U grade) in DT
+01:23:53 SPL initial stack usage: 17088 bytes
+01:23:53 Trying to boot from MMC1
+01:23:53 Authentication passed
+01:23:53 Authentication passed
+01:23:53 Authentication passed
+01:23:53 Loading Environment from nowhere... OK
+01:23:53 init_env from device 9 not supported!
+01:23:53 Authentication passed
+01:23:53 Authentication passed
+01:23:53 Starting ATF on ARM64 core...
+01:23:53 
+01:23:53 NOTICE:  BL31: v2.13.0(release):v2.13.0-259-ge0c4d3903b-dirty
+01:23:53 NOTICE:  BL31: Built : 00:00:00, Jan  1 1970
+01:23:53 
+01:23:53 U-Boot SPL 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:53 SYSFW ABI: 4.0 (firmware rev 0x000b '11.2.5--v11.02.05 (Fancy Rat)')
+01:23:53 SPL initial stack usage: 1920 bytes
+01:23:53 HW CFG: 0x00
+01:23:53 Trying to boot from MMC1
+01:23:53 Authentication passed
+01:23:53 Authentication passed
+01:23:55 
+01:23:55 
+01:23:55 U-Boot 2024.04-ti-g11cb0162a795 (Jan 01 1970 - 00:00:00 +0000)
+01:23:55 
+01:23:55 SoC:   AM62PX SR1.0 HS-FS
+01:23:55 DRAM:  2 GiB
+01:23:55 optee optee: OP-TEE: revision 4.7 (a9690ae39995af36)
+01:23:55 Core:  161 devices, 34 uclasses, devicetree: separate
+01:23:55 MMC:   <userhost>: 0, <userhost>: 1
+01:23:55 Loading Environment from MMC... OK
+01:23:55 In:    serial@2800000
+01:23:55 Out:   serial@2800000
+01:23:55 Err:   serial@2800000
+01:23:55 Model: Toradex 0099 Verdin AM62P Quad 2GB WB IT V1.0B
+01:23:55 Serial#: <serial>
+01:23:55 Carrier: Toradex Dahlia V1.1C, Serial# 11080240
+01:23:55 am65_cpsw_nuss ethernet@8000000: K3 CPSW: nuss_ver: 0x6BA01903 cpsw_ver: 0x6BA81903 ale_ver: 0x00290105 Ports:2
+01:23:55 Net:   eth0: ethernet@8000000port@1 [PRIME]Could not get PHY for <userhost>: addr 7
+01:23:55 am65_cpsw_nuss_port ethernet@8000000port@2: phy_connect() failed
+01:23:55 
+01:23:55 Hit any key to stop autoboot:  0 
+01:23:55 6188160 bytes read in 55 ms (107.3 MiB/s)
+01:23:55 288 bytes read in 20 ms (13.7 KiB/s)
+01:23:55 Failed to load '/safeui/zephyr_a53.bin'
+01:23:55 SafeUI images not found, booting Linux
+01:23:56 7[r[999;999H[6n8MMC: no card present
+01:23:56 No EFI system partition
+01:23:56 No EFI system partition
+01:23:56 Failed to persist EFI variables
+01:23:56 No EFI system partition
+01:23:56 Failed to persist EFI variables
+01:23:56 No EFI system partition
+01:23:56 Failed to persist EFI variables
+01:23:56 ** Booting bootflow '<NULL>' with efi_mgr
+01:23:56 Loading Boot0000 'mmc 0' failed
+01:23:56 EFI boot manager: Cannot load any image
+01:23:56 Boot failed (err=-14)
+01:23:56 MMC: no card present
+01:23:56 MMC: no card present
+01:23:56 MMC: no card present
+01:23:56 MMC: no card present
+01:23:56 ** Booting bootflow 'mmc@fa10000.bootdev.part_1' with script
+01:23:56 6956 bytes read in 21 ms (323.2 KiB/s)
+01:23:56 75135 bytes read in 22 ms (3.3 MiB/s)
+01:23:56 65 bytes read in 21 ms (2.9 KiB/s)
+01:23:56 Working FDT set to 90200000
+01:23:56 Applying Overlay: verdin-am62p_panel-cap-touch-7inch-dsi_overlay.dtbo
+01:23:56 4693 bytes read in 22 ms (208 KiB/s)
+01:23:56 11272338 bytes read in 83 ms (129.5 MiB/s)
+01:23:56 13381763 bytes read in 94 ms (135.8 MiB/s)
+01:23:56    Uncompressing Kernel Image to 0
+01:23:56 ## Flattened Device Tree blob at 90200000
+01:23:56    Booting using the fdt blob at 0x90200000
+01:23:56 Working FDT set to 90200000
+01:23:56    Loading Ramdisk to fc1d3000, end fce96083 ... OK
+01:23:56    Loading Device Tree to 00000000fc19d000, end 00000000fc1d2fff ... OK
+01:23:56 Working FDT set to fc19d000
+01:23:56 
+01:23:56 Starting kernel ...
+01:23:56 
+01:23:58 [    1.060140] tps65219 0-0030: Error IRQ trap residual voltage for LDO4
+01:23:58 [    1.084524] debugfs: File ':<userhost>:bus@48000000:interrupt-controller@48000000' in directory 'domains' already present!
+01:23:58 [    1.084860] debugfs: File ':<userhost>:bus@4e000000:interrupt-controller@4e400000' in directory 'domains' already present!
+01:23:58 [    1.645601] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+01:23:58 [    1.706904] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+01:23:58 [    1.716865] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@1
+01:23:58 [    1.726198] cdns-dsi 30500000.dsi: [drm] *ERROR* modalias failure on /<userhost>/dsi@30500000/port@0
+01:23:58 [    1.738510] OF: graph: no port node found in /<userhost>/dss@30220000/oldi-txes/oldi@1/ports
+01:23:58 Starting systemd-udevd version 255.21^
+01:23:59 sysroot.readonly configuration value: 0 (fs writable: 1)
+01:23:59 Using legacy ostree bind mount for /
+01:24:05 [    8.106022] omap-mailbox 29000000.mailbox: no available mbox devices found
+01:24:05 [    8.115193] omap-mailbox 29020000.mailbox: no available mbox devices found
+01:24:05 [    8.155145] omap-mailbox 29030000.mailbox: no available mbox devices found
+01:24:05 [    8.221668] vdec 30210000.video-codec: OPP table not found in device tree
+01:24:05 [    8.661454] remoteproc remoteproc0: request_firmware failed: -2
+01:24:05 [    8.679446] platform 78000000.r5f: mbox_request_channel: can't parse "mboxes" property
+01:24:05 [    8.704558] platform 78000000.r5f: error -ENOENT: mbox_request_channel failed
+01:24:05 [    8.766208] k3_r5_rproc <userhost>:<userhost>:r5fss@78000000: k3_r5_cluster_rproc_init failed, ret = -2
+01:24:36 
+01:24:36 Torizon OS 7.6.1+build.38 <board-host> ttyS2
+01:24:36 
+01:24:45 <board-host> login: 
