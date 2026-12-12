@@ -3724,42 +3724,9 @@ V3D71_CONFIG="host-test,gpu-v3d71,shaderc-online,no-shader-table"
 # state, the RGBA16F-beside-another-draw-buffer path, and the PowerVR's 16F
 # and R32F target words. The GC7000UL's RG16F row is #[ignore]d with its
 # reason (the GC arm). Compiles to nothing under report-es2.
-scope v3d
-# The `msaa-fbo` feature (no effect yet) builds with each GPU's host
-# configuration, so a later item that reads it starts from a tree that
-# compiles.
-msaa_fbo_builds() {
-  local c
-  for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-mali,shaderc-online,no-shader-table; do
-    cargo check --no-default-features --features "$c,msaa-fbo" --lib || return 1
-  done
-}
-step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
-# The `color-buffer-float` feature builds with each GPU's host
-# configuration. Its test rows are the `color-buffer-float` rows above
-# (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
-# with the feature on): the claim lands on the V3D alone.
-color_buffer_float_builds() {
-  local c
-  for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-mali,shaderc-online,no-shader-table; do
-    cargo check --no-default-features --features "$c,color-buffer-float" --lib || return 1
-  done
-}
-step "check   color-buffer-float on the four GPUs' host configurations" color_buffer_float_builds
-# The `pvr-instance-divisor` feature: PowerVR hardware instance divisors up to
-# 0xffff (the back end's max_instance_divisor); inert on the other GPUs. It
-# builds with each GPU's host configuration here; the PowerVR rows of
-# src/pvr/check.rows clippy it and run its tests.
-pvr_instance_divisor_builds() {
-  local c
-  for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-mali,shaderc-online,no-shader-table; do
-    cargo check --no-default-features --features "$c,pvr-instance-divisor" --lib || return 1
-  done
-}
-step "check   pvr-instance-divisor on the four GPUs' host configurations" pvr_instance_divisor_builds
+# The rows that build `msaa-fbo`, `color-buffer-float` and
+# `pvr-instance-divisor` with each GPU's host configuration are in
+# tools/gate/rows/v3d-feature-builds.sh.
 # Plan #360's ES 2.0 answers of the float colour targets (cbf-es2-test): the
 # extensions and the storage refusals a report-es2 build must keep. Two of
 # its tests are #[ignore]d with their reason: GL_EXT_color_buffer_half_float
@@ -3904,46 +3871,10 @@ step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA v
 v3d_inc=(-Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
   -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include)
 if command -v cc >/dev/null 2>&1; then
-  # Every vendored file is the upstream file (third_party/*/UPSTREAM).
-  upstream_files_unmodified() {
-    local u
-    for u in third_party/*/UPSTREAM; do
-      (cd "${u%/UPSTREAM}" && awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $1 "  " $2}' UPSTREAM | sha256sum --quiet -c -) || return 1
-    done
-  }
-  scope all
-  step "sha256  third_party files are the upstream files (UPSTREAM)" upstream_files_unmodified
-  # The Zephyr files driver/ carries for the Raspberry Pi Zero 2 W (the board,
-  # the BCM2710 SoC, its interrupt controllers; driver/UPSTREAM.zephyr-rpi_zero_2w)
-  # are the upstream files plus the recorded patches and nothing else: on a
-  # copy, the patches reversed (last first, exact context) give every listed
-  # hash, and the patches directory holds exactly the patches the record
-  # lists. git apply, outside any repository (the copy's parent is a ceiling),
-  # reverses them: git is on every gate host, patch(1) need not be.
-  carried_zephyr_files_upstream() {
-    local u="$PWD/driver/UPSTREAM.zephyr-rpi_zero_2w" t f p listed present
-    listed=$(grep -oE 'patches/zephyr-rpi_zero_2w/[0-9]{4}-[^ ]+\.patch' "$u" | sort -u)
-    present=$(cd driver && ls patches/zephyr-rpi_zero_2w/*.patch | sort)
-    [ "$listed" = "$present" ] || {
-      echo "driver/patches/zephyr-rpi_zero_2w/ and the patches: of $u differ:"
-      diff <(echo "$listed") <(echo "$present")
-      return 1
-    }
-    t=$(mktemp -d "$PWD/build/check/carried-zephyr.XXXXXX") || return 1
-    for f in $(awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $2}' "$u"); do
-      mkdir -p "$t/${f%/*}" && cp "driver/$f" "$t/$f" || { rm -rf "$t"; return 1; }
-    done
-    for p in $(sort -r <<<"$listed"); do
-      GIT_CEILING_DIRECTORIES="${t%/*}" git -C "$t" apply -R -p1 "$PWD/driver/$p" ||
-        { echo "driver/$p does not reverse on the carried files"; rm -rf "$t"; return 1; }
-    done
-    (cd "$t" && awk 'NF==2 && $1 ~ /^[0-9a-f]{64}$/ {print $1 "  " $2}' "$u" | sha256sum --quiet -c -) ||
-      { rm -rf "$t"; return 1; }
-    rm -rf "$t"
-  }
-  scope drivers
-  step "sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches" \
-    carried_zephyr_files_upstream
+  # That every vendored file is the upstream file is the row of
+  # tools/gate/rows/tools-upstream-files.sh, and the Zephyr files driver/
+  # carries, that of tools/gate/rows/drivers-zephyr-carried-upstream.sh:
+  # neither needs the C compiler.
   # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
   # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
   # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
@@ -4071,7 +4002,7 @@ if command -v cc >/dev/null 2>&1; then
   scope pvr drivers
   step "test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)" pvr_pool_tests
 else
-  queue_line "$(red "check.sh: no C compiler: the upstream-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
+  queue_line "$(red "check.sh: no C compiler: the Mesa and pool rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
 
@@ -4559,36 +4490,6 @@ uses w:release
 rowkey key_release_archives
 step "no test knob in the artefact" check_knobs_absent
 
-# yakogl-mali-panthor (tools/mali/panthor; its host clippy and test rows are
-# in tools/mali/check.rows) for the board's target.
-scope mali gltest
-# The crate is built for the board (aarch64 Linux; tools/mali/panthor/
-# run-on-board.sh links it static), and the host rows above do not compile its
-# aarch64 cfg arms or link it. The gate links it dynamically: a static glibc
-# link makes ld warn that std's lookup_host needs the shared libraries at run
-# time (std carries it whether or not the crate resolves a name), and a row
-# with a warning is red. Without the rustup target or the cross compiler these
-# rows are gaps: not run, not a pass.
-mali_target=aarch64-unknown-linux-gnu
-if rustup target list --installed 2>/dev/null | grep -qx "$mali_target"; then
-  # clippy does not link: the rustup target is all it needs
-  # This row is NARROWED (issue #1130 is the reason; drop `--no-deps` when it
-  # is fixed). `--no-deps`: the crate links the library (the frame builder,
-  # panthor-frame), and the library has never been linted for an aarch64
-  # target, where c_char is u8 and eleven `as *const u8` / `as u8` casts are
-  # unnecessary (src/core/util.rs, src/gl/{draw,shader,tf}.rs, ...). The library's
-  # aarch64 builds are `cargo check`ed (TARGET_CONFIGS); this row lints this
-  # crate's own code.
-  # The gate compiles and lints the crate for the board's target; the board
-  # binary itself is linked by run-on-board.sh (aarch64-linux-gnu-gcc, static)
-  # and prints its build line in the board output, so no link row exists here:
-  # the runners carry no cross gcc, and a row that cannot run is a gap, never
-  # a pass.
-  step "clippy  yakogl-mali-panthor ($mali_target)" \
-    cargo clippy -p yakogl-mali-panthor --all-targets --no-deps --target "$mali_target"
-else
-  gap "clippy  yakogl-mali-panthor ($mali_target): needs rustup target $mali_target"
-fi
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
@@ -4599,32 +4500,12 @@ fi
 scope treekey local
 step "$TREE_KEY_ROW" tree_key_scan
 
-# The display/SoC drivers (driver/rust, the yakogl-drivers crate; its
-# all-features clippy and test rows are in driver/rust/check.rows).
-scope drivers pvr vivante
-# --all-features is not every arm that ships: a cfg arm can lint clean with all
-# features on and fail with one of them off (78c4c208's fence-wait loop was
-# the literal empty range 1..1 without pvr-fine-wait, which clippy refuses,
-# and this row did not see it). So clippy each feature set an image or a
-# knob builds, alone, with -D warnings: none, each SoC, the PowerVR rgxlayer
-# alone and as the AM62P builds it, with each opt-in knob and both, the
-# i.MX 8M Plus GC7000 side, the NanoPC-T6's (rk3588, mali: the watchdog
-# glue, the GPU power-on, the Z3 firmware), the i.MX 95's GPU power-on
-# over SCMI (imx95), and the Verdin iMX95's Mali image (imx95, rk3588,
-# mali: yd_imx95_osal_up over the T6's OSAL). The V3D has no feature in this
-# crate (its driver is C, driver/src/v3d). A new feature or knob joins this
-# list.
-drivers_clippy_arms() {
-  local f
-  for f in "" imx8mp am62p pvr am62p,pvr am62p,pvr,pvr-fine-wait am62p,pvr,pvr-kick-times \
-    am62p,pvr,pvr-fine-wait,pvr-kick-times am62p,pvr,pvr-grow-scene imx8mp,vivante rk3588,mali imx95 \
-    imx95,rk3588,mali; do
-    echo "== yakogl-drivers features [$f]"
-    cargo clippy -p yakogl-drivers --no-default-features --features "$f" --all-targets -- -D warnings ||
-      { echo "clippy refused yakogl-drivers features [$f]"; return 1; }
-  done
-}
-step "clippy  yakogl-drivers, each shipped feature arm (-D warnings)" drivers_clippy_arms
+# The display/SoC drivers (driver/rust, the yakogl-drivers crate): its
+# all-features clippy and test rows are in driver/rust/check.rows, the
+# clippy of each feature arm that ships in
+# tools/gate/rows/drivers-clippy-arms.sh, its and the second-stage loader's
+# builds for aarch64-unknown-none-softfloat in drivers-softfloat.sh and
+# drivers-boot-stage2-softfloat.sh there.
 # The Mali-G610's CSF firmware (Z3, driver/docs/nanopc-t6-mali.md, "The
 # firmware (Z3)"), which is never committed: the board's mali_csffw.bin at
 # MALI_CSFFW (tools/cts/deps.toml; when unset, deps-env.sh's place for it).
@@ -4659,53 +4540,6 @@ scope drivers
 needs "$mali_csffw" "tools/cts/deps-env.sh --build MALI_CSFFW fetches it, or name the board's file in MALI_CSFFW"
 step "test    yakogl-drivers gpu::mali on the board's mali_csffw.bin (MALI_CSFFW, ${#MALI_CSFFW_TESTS[@]} tests by name)" \
   mali_csffw_check "$mali_csffw"
-scope drivers pvr vivante
-# The target it ships for: aarch64-unknown-none-softfloat (no FP/SIMD registers:
-# the code runs at PRE_KERNEL_1 and in ISRs). With the target installed for the
-# default toolchain that is a plain check; otherwise a nightly with rust-src
-# builds core for it; with neither the row is a gap. The feature sets an image
-# builds: all SoC drivers; the AM62P's (the GPU's rgxlayer and the display
-# path); the i.MX 8M Plus GC7000 kernel side (gpu::vivante); the NanoPC-T6's
-# (rk3588, mali, as driver/zephyr/CMakeLists.txt builds it); the i.MX 95's
-# GPU power-on over SCMI (imx95, soc::imx95) and the Verdin iMX95's Mali
-# image (imx95, rk3588, mali); and
-# none (only the SoC-independent I2C driver, ip::sn65dsi8x).
-drivers_softfloat_check() {
-  local t=aarch64-unknown-none-softfloat f
-  for f in imx8mp,am62p,pvr,vivante am62p,pvr imx8mp,vivante rk3588,mali imx95 imx95,rk3588,mali ""; do
-    if rustup target list --installed 2>/dev/null | grep -qx "$t"; then
-      cargo check -p yakogl-drivers --no-default-features --features "$f" --target "$t" || return 1
-    else
-      CARGO_FUTURE_INCOMPAT_REPORT_FREQUENCY=never cargo +nightly check -p yakogl-drivers \
-        --no-default-features --features "$f" --target "$t" -Z build-std=core || return 1
-    fi
-  done
-}
-if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-softfloat ||
-  [ -d "$(rustc +nightly --print sysroot 2>/dev/null)/lib/rustlib/src/rust/library/core" ]; then
-  step "check   yakogl-drivers (aarch64-unknown-none-softfloat)" drivers_softfloat_check
-else
-  gap "yakogl-drivers for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
-fi
-# The AM62P second-stage loader (driver/samples/zephyr/boot_stage2/loader,
-# the yakogl-boot-stage2 crate; its host rows are in driver/samples/check.rows)
-# for the target it ships for, aarch64-unknown-none-softfloat (the jump is
-# inline assembly there).
-stage2_softfloat_check() {
-  local t=aarch64-unknown-none-softfloat
-  if rustup target list --installed 2>/dev/null | grep -qx "$t"; then
-    cargo clippy -p yakogl-boot-stage2 --target "$t"
-  else
-    CARGO_FUTURE_INCOMPAT_REPORT_FREQUENCY=never cargo +nightly clippy -p yakogl-boot-stage2 \
-      --target "$t" -Z build-std=core
-  fi
-}
-if rustup target list --installed 2>/dev/null | grep -qx aarch64-unknown-none-softfloat ||
-  [ -d "$(rustc +nightly --print sysroot 2>/dev/null)/lib/rustlib/src/rust/library/core" ]; then
-  step "clippy  yakogl-boot-stage2 (aarch64-unknown-none-softfloat)" stage2_softfloat_check
-else
-  gap "yakogl-boot-stage2 for aarch64-unknown-none-softfloat: neither the target (rustup target add) nor a nightly with rust-src"
-fi
 # One Zephyr image per GPU, built with -DYAKOGL_WERROR=ON: our C files (the
 # gl_test suite, the samples' main.c, the OSAL and the layout pins) compile
 # without a warning. The cargo rows never compile them, so the i.MX8MP and
@@ -4774,18 +4608,6 @@ zephyr_rpi5_probe_images() {
     n=$((n + 1))
   done
   [ "$n" -gt 0 ] || { echo "no rpi_5 probe image under tools/probes/rpi_5/"; return 1; }
-}
-# The FDT walker's host test. Without dtc it prints a SKIPPED line and passes
-# on 10 checks only, so the row is ok only with dtc and "fdt_walk: N checks,
-# 0 failed" without a SKIPPED line. If it fails, test/test_fdt.c lines 211 to
-# 231 hard-code dtc's layout of pi5_cut.dts (a different dtc may lay it out
-# differently).
-fdt_walk_test() {
-  local out
-  out=$(sh tools/probes/rpi_5/common/fdt/test/run.sh 2>&1) || { tail -20 <<<"$out"; return 1; }
-  tail -5 <<<"$out"
-  if grep -q SKIPPED <<<"$out"; then echo "the test skipped its dtc-built tree: not a pass"; return 1; fi
-  grep -qE '^fdt_walk: [0-9]+ checks, 0 failed$' <<<"$out" || { echo "no 'fdt_walk: N checks, 0 failed' line (see test/test_fdt.c lines 211 to 231)"; return 1; }
 }
 # examples/triangle-rust for one board: it builds, and its main() is the
 # Rust one. The kernel's weak main() (kernel/main_weak.c) also links, so an
@@ -5208,14 +5030,6 @@ if [ "$QUICK" -eq 0 ]; then
   fi
 fi
 
-# The FDT walker of the rpi_5 probes (host cc with ASan/UBSan, no Zephyr); its
-# full run needs dtc, so without it the row is a gap, not the 10-check pass.
-scope drivers samples
-if command -v dtc >/dev/null 2>&1; then
-  step "test    rpi_5 fdt_walk host test (ASan/UBSan, dtc-built tree)" fdt_walk_test
-else
-  gap "rpi_5 fdt_walk host test: dtc is not on PATH (install device-tree-compiler): the dtc-built tree was NOT tested"
-fi
 
 # glmark2's shaders through the online compiler of each back end
 # (tests/glmark2_corpus.rs). The corpus is GPL-3.0 text and never committed:

@@ -432,6 +432,15 @@ header_refused "a header: a command that does not run the script" 'GR: row: tool
   't/r.sh:2: the command does not run t/r.sh'
 header_refused "a header: a scope its script's change would not reach" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: scope: two\n' \
   't/r.sh:3: a change of t/r.sh (scopes: one) would not reach the row'
+# a row of the scope `all` is reached by every change, its script's too
+hdr_all=$tmp/hdrall
+rm -rf "$hdr_all" && mkdir -p "$hdr_all" && cp -a "$hdr/t" "$hdr_all/" || exit 1
+hdr_write "$hdr_all/t/r.sh" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: scope: all\n'
+git -C "$hdr_all" init -q && git -C "$hdr_all" add t || exit 1
+got=$(cd "$hdr_all" && python3 -I "$tool" --blocks 2> "$tmp/err")
+grep -qF "row${us}t/r.sh${us}tools   r${us}all${us}" <<<"$got" &&
+  ok "a header: the scope all on a script whose path has another scope" ||
+  { bad "a header: a row of the scope all is refused on a script of another scope"; cat "$tmp/err"; }
 header_refused "a header: quick other than no" 'GR: row: tools   r\nGR: run: t/r.sh\nGR: quick: yes\n' \
   "t/r.sh:3: 'quick:' is 'no'"
 header_refused "a header: a gap-unless word with a blank" "GR: row: tools   r\nGR: run: t/r.sh\nGR: gap-unless: t/r.sh 'a b'\n" \
