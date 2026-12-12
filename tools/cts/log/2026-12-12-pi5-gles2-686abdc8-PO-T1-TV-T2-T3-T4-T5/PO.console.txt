@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image PO at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.polygon_offset.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8040 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_displacement_with_units'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+v3d_deqp: case #0 P 98ms k0/6 c2984/2997 r0 dEQP-GLES2.functional.polygon_offset.default_displacement_with_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_enable'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_enable
+v3d_deqp: case #1 P 23ms k0/6 c2984/2997 r0 dEQP-GLES2.functional.polygon_offset.default_enable
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_0_slope'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+v3d_deqp: case #2 P 23ms k0/6 c2984/2997 r0 dEQP-GLES2.functional.polygon_offset.default_factor_0_slope
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_factor_1_slope'..
+yakogl/v3d71: clear program built: 336 bytes of code
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_factor_1_slope
+v3d_deqp: case #3 P 28ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.polygon_offset.default_factor_1_slope
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_factor'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+v3d_deqp: case #4 P 24ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.polygon_offset.default_render_with_factor
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_render_with_units'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_render_with_units
+v3d_deqp: case #5 P 26ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.polygon_offset.default_render_with_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp
+v3d_deqp: case #6 P 24ms k2/12 c2985/2997 r0 dEQP-GLES2.functional.polygon_offset.default_result_depth_clamp
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+v3d_deqp: case #7 P 29ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_displacement_with_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_enable'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_enable
+v3d_deqp: case #8 P 24ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_enable
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+v3d_deqp: case #9 P 23ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_factor_0_slope
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope
+v3d_deqp: case #10 P 23ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_factor_1_slope
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+v3d_deqp: case #11 P 24ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_factor
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+v3d_deqp: case #12 P 26ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_render_with_units
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp'..
+deqp: Pass dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp
+v3d_deqp: case #13 P 25ms k2/12 c2985/3333 r0 dEQP-GLES2.functional.polygon_offset.fixed16_result_depth_clamp
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        14/14 (100.0%)
+  Failed:        0/14 (0.0%)
+  Not supported: 0/14 (0.0%)
+  Warnings:      0/14 (0.0%)
+  Waived:        0/14 (0.0%)
+deqp: done: 14 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 14 cases begun, 14 with a result, 0 without
+v3d_deqp DONE, all passed: build 686abdc82, filter 'dEQP-GLES2.functional.polygon_offset.*'
+  14 cases in 420 ms, record at 0 s after boot, reset at ~250 s
+  totals: P 14  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 14 passed, 0 failed, 0 not supported, 0 warnings, complete=1
+  summary: 14 cases begun, 14 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 2 at #3, last 2, high-water 12; slowest #0 98 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2985, high-water 3333
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 21 submitted, 21 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528256 bytes used now, 3412992 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 0 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 PPPPPPPPPPPPPP
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: clear program built: 336 bytes of code
+v3d_deqp: build 686abdc82 DONE, all passed: 14 cases, P 14 F 0 R 0 N 0 other 0

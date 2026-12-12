@@ -1,0 +1,531 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image T4 at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888,dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_l8,dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888,dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888,dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_l8,dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888,dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444,dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888,dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap,dEQP-GLES2.functional.texture.size.2d.65x63_l8,dEQP-GLES2.functional.texture.size.2d.65x63_rgb888,dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888,dEQP-GLES2.functional.texture.size.cube.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (7923 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f6000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+v3d_deqp: case #0 F 257ms k0/7 c2984/4363 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+v3d_deqp: case #1 F 64ms k0/7 c2984/4363 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+v3d_deqp: case #2 F 54ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+v3d_deqp: case #3 F 62ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgb888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+v3d_deqp: case #4 F 88ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba4444_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+v3d_deqp: case #5 F 58ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+v3d_deqp: case #6 F 67ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.1024x1024_rgba8888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_l8
+v3d_deqp: case #7 F 37ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+v3d_deqp: case #8 F 32ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_l8_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+v3d_deqp: case #9 F 30ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+v3d_deqp: case #10 F 33ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgb888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+v3d_deqp: case #11 F 40ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba4444_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+v3d_deqp: case #12 F 32ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+v3d_deqp: case #13 F 34ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.512x512_rgba8888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_l8
+v3d_deqp: case #14 F 26ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+v3d_deqp: case #15 F 26ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_l8_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+v3d_deqp: case #16 F 23ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+v3d_deqp: case #17 F 25ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgb888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+v3d_deqp: case #18 F 24ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+v3d_deqp: case #19 F 25ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba4444_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+v3d_deqp: case #20 F 24ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+v3d_deqp: case #21 F 24ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.64x64_rgba8888_mipmap
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.65x63_l8
+v3d_deqp: case #22 F 23ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.65x63_l8
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+v3d_deqp: case #23 F 23ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgb888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+v3d_deqp: case #24 F 23ms k0/7 c2984/8459 r0 dEQP-GLES2.functional.texture.size.2d.65x63_rgba8888
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 128x128 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_l8
+v3d_deqp: case #25 F 37ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 128x128 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+v3d_deqp: case #26 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_l8_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+v3d_deqp: case #27 F 44ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+v3d_deqp: case #28 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgb888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+v3d_deqp: case #29 F 47ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+v3d_deqp: case #30 F 46ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba4444_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+v3d_deqp: case #31 F 45ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 128x128 x6: fmt 0, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+v3d_deqp: case #32 F 44ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.128x128_rgba8888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_l8'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 15x15 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.15x15_l8
+v3d_deqp: case #33 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.15x15_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgb888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 15x15 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+v3d_deqp: case #34 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 15x15 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+v3d_deqp: case #35 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 15x15 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+v3d_deqp: case #36 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.15x15_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_l8
+v3d_deqp: case #37 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+v3d_deqp: case #38 F 39ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_l8_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+v3d_deqp: case #39 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+v3d_deqp: case #40 F 40ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgb888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+v3d_deqp: case #41 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+v3d_deqp: case #42 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba4444_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+v3d_deqp: case #43 F 42ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 16x16 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+v3d_deqp: case #44 F 41ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.16x16_rgba8888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 256x256 x6: fmt 8, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_l8
+v3d_deqp: case #45 F 52ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap'..
+  cube-bind: 0x3c6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3c6000 256x256 x6: fmt 8, cpu 0x1d4c5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+v3d_deqp: case #46 F 50ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_l8_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+v3d_deqp: case #47 F 51ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+v3d_deqp: case #48 F 50ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgb888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+v3d_deqp: case #49 F 61ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+v3d_deqp: case #50 F 62ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba4444_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+v3d_deqp: case #51 F 53ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 256x256 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+v3d_deqp: case #52 F 53ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.256x256_rgba8888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 8, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_l8
+v3d_deqp: case #53 F 78ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 8, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+v3d_deqp: case #54 F 87ms k0/14 c2984/8459 r0 dEQP-GLES2.functional.texture.size.cube.512x512_l8_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+v3d_deqp: case #55 F 75ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+v3d_deqp: case #56 F 82ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgb888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+v3d_deqp: case #57 F 106ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+v3d_deqp: case #58 F 124ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba4444_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+v3d_deqp: case #59 F 82ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap'..
+  cube-bind: 0x5c5000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c5000 512x512 x6: fmt 0, cpu 0x1d6c4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+v3d_deqp: case #60 F 90ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.512x512_rgba8888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_l8
+v3d_deqp: case #61 F 42ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 8, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+v3d_deqp: case #62 F 40ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_l8_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+v3d_deqp: case #63 F 42ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+v3d_deqp: case #64 F 40ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgb888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+v3d_deqp: case #65 F 44ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+v3d_deqp: case #66 F 41ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba4444_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+v3d_deqp: case #67 F 43ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+Test case 'dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap'..
+  cube-bind: 0x3a5000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a5000 64x64 x6: fmt 0, cpu 0x1d4a4000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+v3d_deqp: case #68 F 41ms k0/14 c2984/11191 r0 dEQP-GLES2.functional.texture.size.cube.64x64_rgba8888_mipmap
+  Fail (Set texturing state: glGetError() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313)
+
+DONE!
+
+Test run totals:
+  Passed:        0/69 (0.0%)
+  Failed:        69/69 (100.0%)
+  Not supported: 0/69 (0.0%)
+  Warnings:      0/69 (0.0%)
+  Waived:        0/69 (0.0%)
+deqp: done: 0 passed, 69 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 69 cases begun, 69 with a result, 0 without
+v3d_deqp DONE: build 686abdc82, filter 'dEQP-GLES2.functional.texture.size.2d.1024x1024_l8,dEQP-GLES2.functional.texture.size.2d.1024x1024_l8_mipmap,dEQP-GL...
+  69 cases in 3483 ms, record at 3 s after boot, reset at ~250 s
+  totals: F 69  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 0 passed, 69 failed, 0 not supported, 0 warnings, complete=1
+  summary: 69 cases begun, 69 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 14, before #0 (first not passed) 0; slowest #0 257 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2984, high-water 11191
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 1 submitted, 1 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528000 bytes used now, 11460096 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 68 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  2d                                                         25 F25                    25x Image comparison failed
+  cube                                                       44 F44                    44x ~ror() returned GL_INVALID_OPERATION at es2fTextureSizeTests.cpp:313
+    0 F 2d.1024x1024_l8                                  257ms k0/7 c2984/4363           Image comparison failed
+    1 F 2d.1024x1024_l8_mipmap                           64ms k0/7 c2984/4363            Image comparison failed
+    2 F 2d.1024x1024_rgb888                              54ms k0/7 c2984/8459            Image comparison failed
+    3 F 2d.1024x1024_rgb888_mipmap                       62ms k0/7 c2984/8459            Image comparison failed
+    4 F 2d.1024x1024_rgba4444_mipmap                     88ms k0/7 c2984/8459            Image comparison failed
+    5 F 2d.1024x1024_rgba8888                            58ms k0/7 c2984/8459            Image comparison failed
+    6 F 2d.1024x1024_rgba8888_mipmap                     67ms k0/7 c2984/8459            Image comparison failed
+    7 F 2d.512x512_l8                                    37ms k0/7 c2984/8459            Image comparison failed
+    8 F 2d.512x512_l8_mipmap                             32ms k0/7 c2984/8459            Image comparison failed
+    9 F 2d.512x512_rgb888                                30ms k0/7 c2984/8459            Image comparison failed
+   10 F 2d.512x512_rgb888_mipmap                         33ms k0/7 c2984/8459            Image comparison failed
+   11 F 2d.512x512_rgba4444_mipmap                       40ms k0/7 c2984/8459            Image comparison failed
+   12 F 2d.512x512_rgba8888                              32ms k0/7 c2984/8459            Image comparison failed
+   13 F 2d.512x512_rgba8888_mipmap                       34ms k0/7 c2984/8459            Image comparison failed
+   14 F 2d.64x64_l8                                      26ms k0/7 c2984/8459            Image comparison failed
+   15 F 2d.64x64_l8_mipmap                               26ms k0/7 c2984/8459            Image comparison failed
+   16 F 2d.64x64_rgb888                                  23ms k0/7 c2984/8459            Image comparison failed
+   17 F 2d.64x64_rgb888_mipmap                           25ms k0/7 c2984/8459            Image comparison failed
+   18 F 2d.64x64_rgba4444                                24ms k0/7 c2984/8459            Image comparison failed
+   19 F 2d.64x64_rgba4444_mipmap                         25ms k0/7 c2984/8459            Image comparison failed
+   20 F 2d.64x64_rgba8888                                24ms k0/7 c2984/8459            Image comparison failed
+  ... 48 more not passed (the UART has every line)
+v3d_deqp: build 686abdc82 DONE: 69 cases, P 0 F 69 R 0 N 0 other 0

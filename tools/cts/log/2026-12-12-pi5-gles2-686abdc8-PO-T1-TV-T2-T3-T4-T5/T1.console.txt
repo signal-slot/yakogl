@@ -1,0 +1,843 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image T1 at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.texture.completeness.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wrap.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8033 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.empty_object'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.empty_object
+v3d_deqp: case #0 F 118ms k0/7 c2984/2997 r0 dEQP-GLES2.functional.texture.completeness.2d.empty_object
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.extra_level'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.extra_level
+v3d_deqp: case #1 F 35ms k0/7 c2984/3019 r0 dEQP-GLES2.functional.texture.completeness.2d.extra_level
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance'..
+a texture on unit 0 is incomplete and samples (0,0,0,1): a mipmap min filter, but a level of the chain has another size or format (target 0xde1, 128x128, levels 8 of 8, min filter 0x2700, wrap 0x2901/0x2901)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance
+v3d_deqp: case #2 F 57ms k0/7 c2984/3040 r0 dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_alpha_luminance
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha
+v3d_deqp: case #3 F 42ms k0/7 c2984/3040 r0 dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_luminance_luminance_alpha
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba
+v3d_deqp: case #4 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgb_rgba
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb
+v3d_deqp: case #5 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.format_mismatch_rgba_rgb
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.last_level_missing'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.last_level_missing
+v3d_deqp: case #6 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.last_level_missing
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.missing_level_1'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.missing_level_1
+v3d_deqp: case #7 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.missing_level_1
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.missing_level_3'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.missing_level_3
+v3d_deqp: case #8 F 28ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.missing_level_3
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0
+v3d_deqp: case #9 F 30ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.not_positive_level_0
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat
+v3d_deqp: case #10 F 29ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_all_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat
+v3d_deqp: case #11 F 29ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_mirrored_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat
+v3d_deqp: case #12 F 29ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_s_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_size
+v3d_deqp: case #13 F 28ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_size
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0
+v3d_deqp: case #14 F 28ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_0
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1
+v3d_deqp: case #15 F 29ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_size_level_1
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat'..
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat
+v3d_deqp: case #16 F 26ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.npot_t_repeat
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot
+v3d_deqp: case #17 F 26ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.repeat_height_npot
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot
+v3d_deqp: case #18 F 26ms k0/7 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.2d.repeat_width_npot
+  Fail (Image comparison failed)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.empty_object'..
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.empty_object
+v3d_deqp: case #19 F 28ms k0/14 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.empty_object
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.extra_level'..
+  cube-bind: 0x470000 unit 0 kick 1 (draw)
+  cube(draw) @0x470000 64x64 x6: fmt 0, cpu 0x1d56f000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.extra_level
+v3d_deqp: case #20 F 43ms k0/14 c2984/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.extra_level
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0'..
+  cube-bind: 0x470000 unit 0 kick 1 (draw)
+  cube(draw) @0x470000 64x64 x6: fmt 8, cpu 0x1d56f000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0
+v3d_deqp: case #21 F 48ms k0/14 c3016/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_alpha_luminance_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0'..
+  cube-bind: 0x478000 unit 0 kick 1 (draw)
+  cube(draw) @0x478000 64x64 x6: fmt 10, cpu 0x1d577000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0
+v3d_deqp: case #22 F 51ms k0/14 c3080/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_luminance_luminance_alpha_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0'..
+  cube-bind: 0x488000 unit 0 kick 1 (draw)
+  cube(draw) @0x488000 64x64 x6: fmt 0, cpu 0x1d587000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0
+v3d_deqp: case #23 F 49ms k0/14 c3208/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z'..
+  cube-bind: 0x4a8000 unit 0 kick 1 (draw)
+  cube(draw) @0x4a8000 64x64 x6: fmt 0, cpu 0x1d5a7000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z
+v3d_deqp: case #24 F 48ms k0/14 c3336/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgb_rgba_level_0_pos_z
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0'..
+  cube-bind: 0x4c8000 unit 0 kick 1 (draw)
+  cube(draw) @0x4c8000 64x64 x6: fmt 0, cpu 0x1d5c7000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0
+v3d_deqp: case #25 F 47ms k0/14 c3464/3579 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z'..
+  cube-bind: 0x4e8000 unit 0 kick 1 (draw)
+  cube(draw) @0x4e8000 64x64 x6: fmt 0, cpu 0x1d5e7000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z
+v3d_deqp: case #26 F 48ms k0/14 c3592/3605 r0 dEQP-GLES2.functional.texture.completeness.cube.format_mismatch_rgba_rgb_level_0_neg_z
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_1'..
+  cube-bind: 0x508000 unit 0 kick 1 (draw)
+  cube(draw) @0x508000 64x64 x6: fmt 0, cpu 0x1d607000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.missing_level_1
+v3d_deqp: case #27 F 45ms k0/14 c3720/3733 r0 dEQP-GLES2.functional.texture.completeness.cube.missing_level_1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y'..
+  cube-bind: 0x528000 unit 0 kick 1 (draw)
+  cube(draw) @0x528000 64x64 x6: fmt 0, cpu 0x1d627000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y
+v3d_deqp: case #28 F 43ms k0/14 c3848/3861 r0 dEQP-GLES2.functional.texture.completeness.cube.missing_level_1_pos_y
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_3'..
+  cube-bind: 0x548000 unit 0 kick 1 (draw)
+  cube(draw) @0x548000 64x64 x6: fmt 0, cpu 0x1d647000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.missing_level_3
+v3d_deqp: case #29 F 43ms k0/14 c3976/3989 r0 dEQP-GLES2.functional.texture.completeness.cube.missing_level_3
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y'..
+  cube-bind: 0x568000 unit 0 kick 1 (draw)
+  cube(draw) @0x568000 64x64 x6: fmt 0, cpu 0x1d667000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y
+v3d_deqp: case #30 F 44ms k0/14 c4104/4117 r0 dEQP-GLES2.functional.texture.completeness.cube.missing_level_3_neg_y
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0'..
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0
+v3d_deqp: case #31 F 34ms k0/14 c4104/4117 r0 dEQP-GLES2.functional.texture.completeness.cube.not_positive_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat'..
+  cube-bind: 0x588000 unit 0 kick 1 (draw)
+  cube(draw) @0x588000 127x127 x6: fmt 0, cpu 0x1d687000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat
+v3d_deqp: case #32 F 43ms k0/14 c4104/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_all_repeat
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat'..
+  cube-bind: 0x588000 unit 0 kick 1 (draw)
+  cube(draw) @0x588000 127x127 x6: fmt 0, cpu 0x1d687000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat
+v3d_deqp: case #33 F 43ms k0/14 c4104/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_mirrored_repeat
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat'..
+  cube-bind: 0x588000 unit 0 kick 1 (draw)
+  cube(draw) @0x588000 127x127 x6: fmt 0, cpu 0x1d687000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat
+v3d_deqp: case #34 F 43ms k0/14 c4104/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_s_repeat
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0'..
+  cube-bind: 0x588000 unit 0 kick 1 (draw)
+  cube(draw) @0x588000 63x63 x6: fmt 0, cpu 0x1d687000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0
+v3d_deqp: case #35 F 43ms k0/14 c4199/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x'..
+  cube-bind: 0x5a0000 unit 0 kick 1 (draw)
+  cube(draw) @0x5a0000 64x64 x6: fmt 0, cpu 0x1d69f000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x
+v3d_deqp: case #36 F 44ms k0/14 c4327/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_0_pos_x
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1'..
+  cube-bind: 0x5c0000 unit 0 kick 1 (draw)
+  cube(draw) @0x5c0000 64x64 x6: fmt 0, cpu 0x1d6bf000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1
+v3d_deqp: case #37 F 43ms k0/14 c4455/4498 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x'..
+  cube-bind: 0x5e0000 unit 0 kick 1 (draw)
+  cube(draw) @0x5e0000 64x64 x6: fmt 0, cpu 0x1d6df000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x
+v3d_deqp: case #38 F 44ms k0/14 c4583/4596 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_size_level_1_neg_x
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 127x127 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat
+v3d_deqp: case #39 F 44ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.completeness.cube.npot_t_repeat
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.format.a8_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.a8_2d_npot
+v3d_deqp: case #40 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.a8_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.a8_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.a8_2d_pot
+v3d_deqp: case #41 F 28ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.a8_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.a8_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 9, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.a8_cube_npot
+v3d_deqp: case #42 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.a8_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.a8_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 9, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.a8_cube_pot
+v3d_deqp: case #43 F 38ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.a8_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.etc1_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.etc1_2d_npot
+v3d_deqp: case #44 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.etc1_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:508)
+
+Test case 'dEQP-GLES2.functional.texture.format.etc1_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.etc1_2d_pot
+v3d_deqp: case #45 F 28ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.etc1_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:508)
+
+Test case 'dEQP-GLES2.functional.texture.format.etc1_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 61x61 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.etc1_cube_npot
+v3d_deqp: case #46 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.etc1_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:631)
+
+Test case 'dEQP-GLES2.functional.texture.format.etc1_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.etc1_cube_pot
+v3d_deqp: case #47 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.etc1_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:631)
+
+Test case 'dEQP-GLES2.functional.texture.format.l8_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.l8_2d_npot
+v3d_deqp: case #48 F 28ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.l8_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.l8_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.l8_2d_pot
+v3d_deqp: case #49 F 28ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.l8_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.l8_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 8, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.l8_cube_npot
+v3d_deqp: case #50 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.l8_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.l8_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 8, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.l8_cube_pot
+v3d_deqp: case #51 F 38ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.l8_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.la88_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.la88_2d_npot
+v3d_deqp: case #52 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.la88_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.la88_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.la88_2d_pot
+v3d_deqp: case #53 F 28ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.la88_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.la88_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 10, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.la88_cube_npot
+v3d_deqp: case #54 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.la88_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.la88_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 10, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.la88_cube_pot
+v3d_deqp: case #55 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.la88_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb565_2d_npot
+v3d_deqp: case #56 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb565_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb565_2d_pot
+v3d_deqp: case #57 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb565_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb565_cube_npot
+v3d_deqp: case #58 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb565_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb565_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb565_cube_pot
+v3d_deqp: case #59 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb565_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb888_2d_npot
+v3d_deqp: case #60 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb888_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb888_2d_pot
+v3d_deqp: case #61 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb888_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb888_cube_npot
+v3d_deqp: case #62 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb888_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgb888_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgb888_cube_pot
+v3d_deqp: case #63 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgb888_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba4444_2d_npot
+v3d_deqp: case #64 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba4444_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba4444_2d_pot
+v3d_deqp: case #65 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba4444_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba4444_cube_npot
+v3d_deqp: case #66 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba4444_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba4444_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba4444_cube_pot
+v3d_deqp: case #67 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba4444_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba5551_2d_npot
+v3d_deqp: case #68 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba5551_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba5551_2d_pot
+v3d_deqp: case #69 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba5551_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba5551_cube_npot
+v3d_deqp: case #70 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba5551_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba5551_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba5551_cube_pot
+v3d_deqp: case #71 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba5551_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_2d_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba8888_2d_npot
+v3d_deqp: case #72 F 30ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba8888_2d_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_2d_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba8888_2d_pot
+v3d_deqp: case #73 F 29ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba8888_2d_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_cube_npot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 57x57 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba8888_cube_npot
+v3d_deqp: case #74 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba8888_cube_npot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.format.rgba8888_cube_pot'..
+  cube-bind: 0x600000 unit 0 kick 1 (draw)
+  cube(draw) @0x600000 64x64 x6: fmt 0, cpu 0x1d6ff000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.format.rgba8888_cube_pot
+v3d_deqp: case #75 F 40ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.format.rgba8888_cube_pot
+  Fail (glReadPixels(): glGetError() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_etc1
+v3d_deqp: case #76 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8
+v3d_deqp: case #77 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888
+v3d_deqp: case #78 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444
+v3d_deqp: case #79 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888
+v3d_deqp: case #80 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_npot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1
+v3d_deqp: case #81 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8
+v3d_deqp: case #82 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888
+v3d_deqp: case #83 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444
+v3d_deqp: case #84 F 38ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888
+v3d_deqp: case #85 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1
+v3d_deqp: case #86 F 33ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8
+v3d_deqp: case #87 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888
+v3d_deqp: case #88 F 33ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444
+v3d_deqp: case #89 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888
+v3d_deqp: case #90 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_npot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1
+v3d_deqp: case #91 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8
+v3d_deqp: case #92 F 33ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888
+v3d_deqp: case #93 F 33ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444
+v3d_deqp: case #94 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888
+v3d_deqp: case #95 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_clamp_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1
+v3d_deqp: case #96 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888
+v3d_deqp: case #97 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_mirror_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1
+v3d_deqp: case #98 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888
+v3d_deqp: case #99 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_mirror_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1
+v3d_deqp: case #100 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888
+v3d_deqp: case #101 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_repeat_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1
+v3d_deqp: case #102 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888
+v3d_deqp: case #103 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.clamp_repeat_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1
+v3d_deqp: case #104 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888
+v3d_deqp: case #105 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_clamp_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1
+v3d_deqp: case #106 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888
+v3d_deqp: case #107 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_clamp_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1
+v3d_deqp: case #108 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888
+v3d_deqp: case #109 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_mirror_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1
+v3d_deqp: case #110 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888
+v3d_deqp: case #111 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_mirror_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1
+v3d_deqp: case #112 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888
+v3d_deqp: case #113 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_repeat_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1
+v3d_deqp: case #114 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888
+v3d_deqp: case #115 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.mirror_repeat_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1
+v3d_deqp: case #116 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888
+v3d_deqp: case #117 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_clamp_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1
+v3d_deqp: case #118 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888
+v3d_deqp: case #119 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_clamp_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1
+v3d_deqp: case #120 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8
+v3d_deqp: case #121 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888
+v3d_deqp: case #122 F 36ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444
+v3d_deqp: case #123 F 39ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888
+v3d_deqp: case #124 F 38ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1
+v3d_deqp: case #125 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8
+v3d_deqp: case #126 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888
+v3d_deqp: case #127 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444
+v3d_deqp: case #128 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888
+v3d_deqp: case #129 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_mirror_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1
+v3d_deqp: case #130 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888
+v3d_deqp: case #131 F 37ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_repeat_linear_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1
+v3d_deqp: case #132 F 34ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888
+v3d_deqp: case #133 F 35ms k0/14 c4583/4977 r0 dEQP-GLES2.functional.texture.wrap.repeat_repeat_nearest_pot_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+DONE!
+
+Test run totals:
+  Passed:        0/134 (0.0%)
+  Failed:        134/134 (100.0%)
+  Not supported: 0/134 (0.0%)
+  Warnings:      0/134 (0.0%)
+  Waived:        0/134 (0.0%)
+deqp: done: 0 passed, 134 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 134 cases begun, 134 with a result, 0 without
+v3d_deqp DONE: build 686abdc82, filter 'dEQP-GLES2.functional.texture.completeness.*,dEQP-GLES2.functional.texture.format.*,dEQP-GLES2.functional.texture.wr...
+  134 cases in 4912 ms, record at 5 s after boot, reset at ~250 s
+  totals: F 134  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 0 passed, 134 failed, 0 not supported, 0 warnings, complete=1
+  summary: 134 cases begun, 134 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 14, before #0 (first not passed) 0; slowest #0 118 ms
+  carve-out (KiB, of 48636): after #0 2984, last 4583, high-water 4977
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 0 submitted, 0 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528000 bytes used now, 5096704 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 133 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+  128 FFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  completeness.2d                                            19 F19                    19x Image comparison failed
+  completeness.cube                                          21 F21                    21x ~Error() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+  format                                                     36 F36                    16x ~r() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:192
+                                                                                       16x ~r() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:382
+                                                                                        2x ~r() returned GL_INVALID_OPERATION at es2fTextureFormatTests.cpp:508
+                                                                                        2 more: other reasons, or none printed
+  wrap                                                       58 F58                    58x ~Error() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    0 F completeness.2d.empty_object                     118ms k0/7 c2984/2997           Image comparison failed
+    1 F completeness.2d.extra_level                      35ms k0/7 c2984/3019            Image comparison failed
+    2 F ~ss.2d.format_mismatch_luminance_alpha_luminance 57ms k0/7 c2984/3040            Image comparison failed
+    3 F ~ss.2d.format_mismatch_luminance_luminance_alpha 42ms k0/7 c2984/3040            Image comparison failed
+    4 F completeness.2d.format_mismatch_rgb_rgba         39ms k0/7 c2984/3083            Image comparison failed
+    5 F completeness.2d.format_mismatch_rgba_rgb         37ms k0/7 c2984/3083            Image comparison failed
+    6 F completeness.2d.last_level_missing               36ms k0/7 c2984/3083            Image comparison failed
+    7 F completeness.2d.missing_level_1                  36ms k0/7 c2984/3083            Image comparison failed
+    8 F completeness.2d.missing_level_3                  28ms k0/7 c2984/3083            Image comparison failed
+    9 F completeness.2d.not_positive_level_0             30ms k0/7 c2984/3083            Image comparison failed
+   10 F completeness.2d.npot_all_repeat                  29ms k0/7 c2984/3083            Image comparison failed
+   11 F completeness.2d.npot_mirrored_repeat             29ms k0/7 c2984/3083            Image comparison failed
+   12 F completeness.2d.npot_s_repeat                    29ms k0/7 c2984/3083            Image comparison failed
+   13 F completeness.2d.npot_size                        28ms k0/7 c2984/3579            Image comparison failed
+   14 F completeness.2d.npot_size_level_0                28ms k0/7 c2984/3579            Image comparison failed
+  ... 119 more not passed (the UART has every line)
+v3d_deqp: build 686abdc82 DONE: 134 cases, P 0 F 134 R 0 N 0 other 0

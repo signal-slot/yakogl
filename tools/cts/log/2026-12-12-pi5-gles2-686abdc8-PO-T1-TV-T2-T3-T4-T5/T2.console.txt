@@ -1,0 +1,1562 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of image T2 at 686abdc8 (V3D 7.1, dEQP-GLES2): the whole Zephyr console of the row, relayed from the leased console, see README.md
+*** Booting Zephyr OS build af17c0c8aa2a ***
+I: shader compiler scratch: 8388608 bytes, keep: 1048576 bytes
+v3d_deqp: build 686abdc82
+board: PM watchdog resets the SoC ~250 s after boot (tryboot -> Linux)
+v3d_deqp: the record at 210 s after boot at the latest
+deqp: case filter 'dEQP-GLES2.functional.texture.filtering.*'
+Writing test log into deqp.qpa
+dEQP Core vulkan-cts-192.0.2.1-555-g93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+osal(v3d71): PM watchdog armed (8039 ms left of its period)
+I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+osal(v3d71): ready: carve-out 48 MiB at phys 0x30f5000, GPU VA 0x181000..0x3100000
+yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1'..
+yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1
+v3d_deqp: case #0 F 114ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot
+v3d_deqp: case #1 F 45ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot
+v3d_deqp: case #2 F 45ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot
+v3d_deqp: case #3 F 45ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot
+v3d_deqp: case #4 F 46ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot
+v3d_deqp: case #5 F 46ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot
+v3d_deqp: case #6 F 47ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot'..
+yakogl: glDrawElements was not recorded (-134); the frame is missing it
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot
+v3d_deqp: case #7 F 46ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot
+v3d_deqp: case #8 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_clamp_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1
+v3d_deqp: case #9 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot
+v3d_deqp: case #10 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot
+v3d_deqp: case #11 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot
+v3d_deqp: case #12 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot
+v3d_deqp: case #13 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_mirror_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1
+v3d_deqp: case #14 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot'..
+GL error 0x502 in glDrawElements
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot
+v3d_deqp: case #15 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot
+v3d_deqp: case #16 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot
+v3d_deqp: case #17 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot
+v3d_deqp: case #18 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_linear_repeat_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #19 F 42ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #20 F 42ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1
+v3d_deqp: case #21 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #22 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1
+v3d_deqp: case #23 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #24 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_linear_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #25 F 42ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #26 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1
+v3d_deqp: case #27 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #28 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1
+v3d_deqp: case #29 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #30 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #31 F 43ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #32 F 44ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #33 F 44ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_linear_nearest_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #34 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #35 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1
+v3d_deqp: case #36 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #37 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1
+v3d_deqp: case #38 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #39 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_linear_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #40 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #41 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1
+v3d_deqp: case #42 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #43 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1
+v3d_deqp: case #44 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #45 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #46 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #47 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #48 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_mipmap_nearest_nearest_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1
+v3d_deqp: case #49 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot
+v3d_deqp: case #50 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot
+v3d_deqp: case #51 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot
+v3d_deqp: case #52 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot
+v3d_deqp: case #53 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot
+v3d_deqp: case #54 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot
+v3d_deqp: case #55 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot
+v3d_deqp: case #56 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot
+v3d_deqp: case #57 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_clamp_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1
+v3d_deqp: case #58 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot
+v3d_deqp: case #59 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot
+v3d_deqp: case #60 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot
+v3d_deqp: case #61 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot
+v3d_deqp: case #62 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_mirror_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1
+v3d_deqp: case #63 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot
+v3d_deqp: case #64 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot
+v3d_deqp: case #65 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot
+v3d_deqp: case #66 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot
+v3d_deqp: case #67 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.linear_nearest_repeat_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1
+v3d_deqp: case #68 F 35ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot
+v3d_deqp: case #69 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot
+v3d_deqp: case #70 F 35ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot
+v3d_deqp: case #71 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot
+v3d_deqp: case #72 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot
+v3d_deqp: case #73 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot
+v3d_deqp: case #74 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot
+v3d_deqp: case #75 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot
+v3d_deqp: case #76 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_clamp_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1
+v3d_deqp: case #77 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot
+v3d_deqp: case #78 F 35ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot
+v3d_deqp: case #79 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot
+v3d_deqp: case #80 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot
+v3d_deqp: case #81 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_mirror_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1
+v3d_deqp: case #82 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot
+v3d_deqp: case #83 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot
+v3d_deqp: case #84 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot
+v3d_deqp: case #85 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot
+v3d_deqp: case #86 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_linear_repeat_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #87 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #88 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1
+v3d_deqp: case #89 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #90 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1
+v3d_deqp: case #91 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #92 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_linear_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #93 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #94 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1
+v3d_deqp: case #95 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #96 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1
+v3d_deqp: case #97 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #98 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #99 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #100 F 42ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #101 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_linear_nearest_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #102 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #103 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1
+v3d_deqp: case #104 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #105 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1
+v3d_deqp: case #106 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #107 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_linear_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #108 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #109 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_clamp_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1
+v3d_deqp: case #110 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #111 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_mirror_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1
+v3d_deqp: case #112 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #113 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_l8
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #114 F 39ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgb888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #115 F 41ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba4444
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #116 F 40ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_mipmap_nearest_nearest_repeat_rgba8888
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1
+v3d_deqp: case #117 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot
+v3d_deqp: case #118 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot
+v3d_deqp: case #119 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot
+v3d_deqp: case #120 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot
+v3d_deqp: case #121 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot
+v3d_deqp: case #122 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot
+v3d_deqp: case #123 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot
+v3d_deqp: case #124 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_npot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot
+v3d_deqp: case #125 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_clamp_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1
+v3d_deqp: case #126 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot
+v3d_deqp: case #127 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot
+v3d_deqp: case #128 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot
+v3d_deqp: case #129 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot
+v3d_deqp: case #130 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_mirror_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1
+v3d_deqp: case #131 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_etc1
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot
+v3d_deqp: case #132 F 36ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_l8_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot
+v3d_deqp: case #133 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgb888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot
+v3d_deqp: case #134 F 37ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba4444_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot'..
+deqp: Fail dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot
+v3d_deqp: case #135 F 38ms k0/7 c2984/3083 r0 dEQP-GLES2.functional.texture.filtering.2d.nearest_nearest_repeat_rgba8888_pot
+  Fail (Set vertex attributes: glGetError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1
+v3d_deqp: case #136 F 47ms k0/14 c2984/3127 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 63x63 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot
+v3d_deqp: case #137 F 46ms k0/14 c2984/3127 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot
+v3d_deqp: case #138 F 46ms k0/14 c2984/3127 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot
+v3d_deqp: case #139 F 47ms k0/14 c2984/3188 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot
+v3d_deqp: case #140 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot
+v3d_deqp: case #141 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot
+v3d_deqp: case #142 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot
+v3d_deqp: case #143 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot
+v3d_deqp: case #144 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_clamp_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot
+v3d_deqp: case #145 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot
+v3d_deqp: case #146 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot
+v3d_deqp: case #147 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot
+v3d_deqp: case #148 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_mirror_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot
+v3d_deqp: case #149 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot
+v3d_deqp: case #150 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot
+v3d_deqp: case #151 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot
+v3d_deqp: case #152 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_linear_repeat_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #153 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #154 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #155 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #156 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_linear_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #157 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #158 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #159 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #160 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_l8
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #161 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgb888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #162 F 52ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba4444
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #163 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_linear_nearest_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #164 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #165 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #166 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #167 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_linear_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #168 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #169 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #170 F 52ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #171 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_l8
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #172 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgb888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #173 F 52ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba4444
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #174 F 52ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_mipmap_nearest_nearest_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1
+v3d_deqp: case #175 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 63x63 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot
+v3d_deqp: case #176 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot
+v3d_deqp: case #177 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot
+v3d_deqp: case #178 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot
+v3d_deqp: case #179 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot
+v3d_deqp: case #180 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot
+v3d_deqp: case #181 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot
+v3d_deqp: case #182 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot
+v3d_deqp: case #183 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_clamp_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot
+v3d_deqp: case #184 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot
+v3d_deqp: case #185 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot
+v3d_deqp: case #186 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot
+v3d_deqp: case #187 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_mirror_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot
+v3d_deqp: case #188 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot
+v3d_deqp: case #189 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot
+v3d_deqp: case #190 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot
+v3d_deqp: case #191 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.linear_nearest_repeat_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1
+v3d_deqp: case #192 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 63x63 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot
+v3d_deqp: case #193 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot
+v3d_deqp: case #194 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot
+v3d_deqp: case #195 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot
+v3d_deqp: case #196 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot
+v3d_deqp: case #197 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot
+v3d_deqp: case #198 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot
+v3d_deqp: case #199 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot
+v3d_deqp: case #200 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_clamp_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot
+v3d_deqp: case #201 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot
+v3d_deqp: case #202 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot
+v3d_deqp: case #203 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot
+v3d_deqp: case #204 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_mirror_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot
+v3d_deqp: case #205 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot
+v3d_deqp: case #206 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot
+v3d_deqp: case #207 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot
+v3d_deqp: case #208 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_linear_repeat_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1
+v3d_deqp: case #209 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888
+v3d_deqp: case #210 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888
+v3d_deqp: case #211 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888
+v3d_deqp: case #212 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_linear_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1
+v3d_deqp: case #213 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888
+v3d_deqp: case #214 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888
+v3d_deqp: case #215 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8
+v3d_deqp: case #216 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_l8
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888
+v3d_deqp: case #217 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgb888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444
+v3d_deqp: case #218 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba4444
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888
+v3d_deqp: case #219 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_linear_nearest_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1
+v3d_deqp: case #220 F 50ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888
+v3d_deqp: case #221 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888
+v3d_deqp: case #222 F 51ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888
+v3d_deqp: case #223 F 52ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_linear_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1
+v3d_deqp: case #224 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888
+v3d_deqp: case #225 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_clamp_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888
+v3d_deqp: case #226 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_mirror_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8
+v3d_deqp: case #227 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_l8
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888
+v3d_deqp: case #228 F 48ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgb888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444
+v3d_deqp: case #229 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba4444
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888
+v3d_deqp: case #230 F 49ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_mipmap_nearest_nearest_repeat_rgba8888
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1
+v3d_deqp: case #231 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_etc1
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 63x63 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot
+v3d_deqp: case #232 F 44ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot
+v3d_deqp: case #233 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot
+v3d_deqp: case #234 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot
+v3d_deqp: case #235 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot
+v3d_deqp: case #236 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot
+v3d_deqp: case #237 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 63x63 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot
+v3d_deqp: case #238 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_npot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot
+v3d_deqp: case #239 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_clamp_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot
+v3d_deqp: case #240 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot
+v3d_deqp: case #241 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot
+v3d_deqp: case #242 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot
+v3d_deqp: case #243 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_mirror_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot'..
+  cube-bind: 0x3a6000 unit 0 kick 1 (draw)
+  cube(draw) @0x3a6000 64x64 x6: fmt 8, cpu 0x1d4a5000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot
+v3d_deqp: case #244 F 45ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_l8_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot
+v3d_deqp: case #245 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgb888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot
+v3d_deqp: case #246 F 47ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba4444_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+Test case 'dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot'..
+  cube-bind: 0x485000 unit 0 kick 1 (draw)
+  cube(draw) @0x485000 64x64 x6: fmt 0, cpu 0x1d584000 - not dumped
+deqp: Fail dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot
+v3d_deqp: case #247 F 46ms k0/14 c2984/3255 r0 dEQP-GLES2.functional.texture.filtering.cube.nearest_nearest_repeat_rgba8888_pot
+  Fail (Draw: glGetError() returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616)
+
+DONE!
+
+Test run totals:
+  Passed:        0/248 (0.0%)
+  Failed:        248/248 (100.0%)
+  Not supported: 0/248 (0.0%)
+  Warnings:      0/248 (0.0%)
+  Waived:        0/248 (0.0%)
+deqp: done: 0 passed, 248 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 248 cases begun, 248 with a result, 0 without
+v3d_deqp DONE: build 686abdc82, filter 'dEQP-GLES2.functional.texture.filtering.*'
+  248 cases in 10847 ms, record at 10 s after boot, reset at ~250 s
+  totals: F 248  (R: not passed, a draw was refused in it; passed with one refused: 0)
+  done: 0 passed, 248 failed, 0 not supported, 0 warnings, complete=1
+  summary: 248 cases begun, 248 with a result, 0 without
+  keep region (KiB, of 1024): after #0 0, most 0 at #0, last 0, high-water 14, before #0 (first not passed) 0; slowest #0 114 ms
+  carve-out (KiB, of 48636): after #0 2984, last 2984, high-water 3255
+  jobs: slow in 0 cases; no job hung or timed out
+osal(v3d71): jobs 0 submitted, 0 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+osal(v3d71): carve-out 2528000 bytes used now, 3333632 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+log: 0 causes logged once, 247 repeats not printed
+case order: P pass F fail R refused N not supported Q quality C compat E resource I internal X crash T timeout
+    0 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+  128 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+driver: yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+driver: yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+driver: yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+not passed, by group (count, letters; reasons by count, F/R before N):
+  2d                                                        136 F136                  136x ~Error() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+  cube                                                      112 F112                  112x ~ returned GL_INVALID_OPERATION at es2fTextureFilteringTests.cpp:616
+    0 F 2d.linear_linear_clamp_etc1                      114ms k0/7 c2984/3083           ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    1 F 2d.linear_linear_clamp_l8_npot                   45ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    2 F 2d.linear_linear_clamp_l8_pot                    45ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    3 F 2d.linear_linear_clamp_rgb888_npot               45ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    4 F 2d.linear_linear_clamp_rgb888_pot                46ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    5 F 2d.linear_linear_clamp_rgba4444_npot             46ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    6 F 2d.linear_linear_clamp_rgba4444_pot              47ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    7 F 2d.linear_linear_clamp_rgba8888_npot             46ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    8 F 2d.linear_linear_clamp_rgba8888_pot              39ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+    9 F 2d.linear_linear_mirror_etc1                     39ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   10 F 2d.linear_linear_mirror_l8_pot                   38ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   11 F 2d.linear_linear_mirror_rgb888_pot               39ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   12 F 2d.linear_linear_mirror_rgba4444_pot             41ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   13 F 2d.linear_linear_mirror_rgba8888_pot             39ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   14 F 2d.linear_linear_repeat_etc1                     39ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   15 F 2d.linear_linear_repeat_l8_pot                   38ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   16 F 2d.linear_linear_repeat_rgb888_pot               38ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   17 F 2d.linear_linear_repeat_rgba4444_pot             38ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   18 F 2d.linear_linear_repeat_rgba8888_pot             38ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+   19 F 2d.linear_mipmap_linear_linear_clamp_etc1        42ms k0/7 c2984/3083            ~etError() returned GL_INVALID_OPERATION at glsTextureTestUtil.cpp:656
+  ... 228 more not passed (the UART has every line)
+v3d_deqp: build 686abdc82 DONE: 248 cases, P 0 F 248 R 0 N 0 other 0
