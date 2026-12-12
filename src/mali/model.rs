@@ -133,6 +133,13 @@ mod tests {
         assert_eq!(model(0xa867_0005, 0), Some(&G610));
         assert_eq!(model(0xa867_0000, 0x1200), Some(&G610), "only the low byte is the variant");
         assert_eq!(model(0xa867_0005, 1), None, "Mesa has no G610 variant 1");
+        /* the Forlinx OK3572-C's G310 (kbase's RAW_GPU_ID and RAW_CORE_FEATURES
+         * under the factory Linux, 2026-12-12): arch revision 11, r1p0,
+         * status 0, where the i.MX 95's is revision 7, r0p0, status 1. The
+         * same product id and variant, so the same row */
+        assert_eq!(prod_id_of(0xacb4_1000), prod_id(10, 12, 4));
+        assert_eq!(model(0xacb4_1000, 0x1).map(|m| m.name), Some("G310v2"));
+        assert_eq!(model(0xacb4_1000, 0x1), model(0xac74_0001, 0x1));
         let budgets: Vec<_> = (0..6).map(|v| model(0xac74_0001, v).map(|m| (m.name, m.tile_budget()))).collect();
         let (small, large) = (TileBudget { colour: 8192, z: 4096 }, TileBudget { colour: 16384, z: 8192 });
         assert_eq!(
