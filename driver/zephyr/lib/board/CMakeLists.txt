@@ -64,6 +64,23 @@ if(CONFIG_YAKOGL_NANOPC_T6)
   endif()
 endif()
 
+# The Forlinx OK3572-C glue (ok3572_c/ok3572_c.c: WDT0 armed at boot, the
+# PSCI end): every image for the board (ok3572_c/Kconfig).
+if(CONFIG_YAKOGL_OK3572_C)
+  zephyr_library_named(yakogl_board_ok3572_c)
+  zephyr_library_sources(ok3572_c/ok3572_c.c)
+  zephyr_include_directories(ok3572_c)
+  # WDT0's arming must be ours in the linked image and call nothing with the
+  # MMU off (ok3572_c/check_early_hooks.cmake).
+  set_property(GLOBAL APPEND PROPERTY extra_post_build_commands
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DOBJDUMP=${CMAKE_OBJDUMP}
+            -DELF=${ZEPHYR_BINARY_DIR}/${KERNEL_ELF_NAME}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/ok3572_c/check_early_hooks.cmake)
+  if(YAKOGL_WERROR)
+    zephyr_library_compile_options(-Werror)
+  endif()
+endif()
+
 # The STM32MP257F-DK's A35 board layer core (stm32mp2/stm32mp2.c): every image
 # for the board (stm32mp2/Kconfig).
 add_subdirectory_ifdef(CONFIG_YAKOGL_STM32MP2 stm32mp2)

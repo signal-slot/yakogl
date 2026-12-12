@@ -66,6 +66,10 @@ bring-up samples `gc_fence` and `gc_clear`; `triangle` and `slint` are under
 - `stm32mp257f_dk/mp2_identify`: the STM32MP257F-DK's return-trial image, the
   hand-over record and OP-TEE's watchdog armed at boot, then PSCI reset.
 - `rpi_5/*`: the Raspberry Pi 5 probes (`tools/probes/rpi_5/README.md`).
+- `ok3572_c/ok3572_hello`: the first image on the Forlinx OK3572-C
+  (`docs/notes/pre-study-ok3572-c.md`, items H3 and B2): the build line and
+  the WDT0 arming on uart0, ten seconds on the system timer, then PSCI
+  reset. Built, not run on the board.
 - `verdin_imx95/*`: the Verdin iMX95's first-session probes (`imx95_wdog`,
   `imx95_scmi`, `imx95_ident`, `imx95_fw`, `imx95_dsi_ids`) and the Linux
   day-one reading (`linux_day_one/`), `tools/probes/verdin_imx95/README.md`.
@@ -77,6 +81,12 @@ Gate rows (`tools/check.sh`, reached by a change under `tools/probes/` or
 - `zephyr  rpi_5 probe images`: every directory of `rpi_5/` with a
   `CMakeLists.txt` and a `prj.conf`, `west build -b rpi_5` with
   `-DYAKOGL_WERROR=ON`. Without `ZEPHYR_WS` it is the one gap naming it.
+- `zephyr  ok3572_c ok3572_hello image ...`: `ok3572_c/ok3572_hello`,
+  `west build -b ok3572_c` with `-DYAKOGL_WERROR=ON` (declared in
+  `driver/boards/check.rows`). Every ok3572_c image's link checks that WDT0
+  is armed by the board glue with the MMU off and that the image carries
+  its marker once (`driver/zephyr/lib/board/ok3572_c/check_early_hooks.cmake`).
+  Without `ZEPHYR_WS` it is a gap naming it.
 - `zephyr  nanopc_t6 t6_fw image (Z3, the firmware boot), -Werror on our C
   files`: builds `nanopc_t6/t6_fw`. It is a gap without `ZEPHYR_WS` or the
   CSF firmware header (made from the board's file first when one is given).
