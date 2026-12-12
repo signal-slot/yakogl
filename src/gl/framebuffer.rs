@@ -447,7 +447,11 @@ fn storage_holds_at(mem: &OsalGpuMem, offset: u32, w: u32, h: u32, bpp: u32, pit
 /// drawn as the wide surface of its store ([`fb_target_format_n`]) with the
 /// channels the format lacks out of the write mask ([`fb_target_channel_mask_n`])
 /// and read back as 0, 0, 1 ([`read_pixels`]); elsewhere it stays incomplete.
-/// The texture-only RGB integer formats have no surface and stay incomplete too.
+/// Where the back end stores the R and RG classes packed (the GC7000's
+/// narrow classes 30-39 and the 32-bit R/RG ones), the store is the narrow
+/// surface itself and the texture is drawn in place
+/// (tests/gc_rg_int_attachment.rs). The texture-only RGB integer formats have
+/// no surface and stay incomplete too.
 fn integer_texture_internalformat(t: &context::GlTexture) -> Option<GLenum> {
     let e = super::es3_formats::by_index(t.es3_fmt)?;
     let surf = integer_texture_surface(t.texfmt)?;
