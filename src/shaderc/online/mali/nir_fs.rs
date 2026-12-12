@@ -11254,9 +11254,12 @@ fn walk_instr(
          * `lower_fsqrt`'s `frcp(frsq(a))`: `FRSQ.f16`, then `FRCP.f16`,
          * on the lane's low half (fsvec_normalize_mediump's `FRSQ.f16
          * r2, r2^.h00`, fsvec_length_mediump's `FRSQ.f16 r0, r0^.h00`
-         * then `FRCP.f16 r0, r0^.h00`). Of a constant or of a lane the
-         * walk did not compute (a varying's, a uniform's) there is no
-         * reference; nor of `frcp` alone (`1.0 / x`) */
+         * then `FRCP.f16 r0, r0^.h00`). `inversesqrt` of an fp16 uniform's
+         * half reads it in place (fsarith_77_vtransc: `FRSQ.f16 r2,
+         * u2.w1.h11` of `u_v.w`), and of a constant lane is NIR's fold
+         * (`inversesqrt(vec2(1.0, u_v.w))`'s first lane). Of another lane
+         * the walk did not compute (a varying's) there is no reference;
+         * nor of `frcp` alone (`1.0 / x`) */
         ir::Op::Alu(a @ (AluOp::Frsq | AluOp::Fsqrt), s) => {
             let w = width_of(m, ir::ValueId(id.0));
             for (i, o) in out.iter_mut().enumerate().take(w) {
@@ -11264,7 +11267,16 @@ fn walk_instr(
                 if x == Val::Undef {
                     return Err(MaliError::ColourForm);
                 }
-                if f.alu_of(x).is_none() && f.input_lane(x).is_none() {
+                if let (AluOp::Frsq, Val::Const(b)) = (a, x) {
+                    *o = Val::Const(
+                        crate::shaderc::online::fold::fold_float(AluOp::Frsq, b, 0, 0).ok_or(MaliError::Arithmetic)?,
+                    );
+                    continue;
+                }
+                if f.alu_of(x).is_none()
+                    && f.input_lane(x).is_none()
+                    && (a != AluOp::Frsq || f.uniform_dword(x).is_none())
+                {
                     return Err(MaliError::Arithmetic);
                 }
                 *o = f.node(Alu::Frsq, [x, Val::Undef, Val::Undef], at)?;
@@ -14291,6 +14303,12 @@ struct Pairs {
     /// Per pair node, the `vec2` of an fp16 uniform's half and a varying's
     /// or a computed lane made as an operation's operand, in either order.
     half_lane: [bool; MAX_PAIRS],
+    /// Per pair node, `sin`, `cos` or `log2` of two fp16 uniforms' halves,
+    /// two lanes of one vector operation (`P::Op(op, [x, y, 0])`, the
+    /// second source the high lane's; [`vectorise`]'s arm of
+    /// fsarith_77_vtransc): each half widened, each expanded at fp32, then
+    /// one narrowing of the two ([`op`]).
+    transc_pair: [bool; MAX_PAIRS],
 }
 
 /// The pair graph's nodes ([`MAX_PAIR_NODES`]).
@@ -15044,6 +15062,42 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * (deqp_intval3_opfs_step_vec3_highp's `color.xy`: `MKVEC.v2i16 r0,
          * r0^.h0, r1^.h0`) */
         _ if a != b && varying_cmp_b2f(f, a) && varying_cmp_b2f(f, b) => {
+            pr.hint = None;
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
+        /* two lanes of one vector `sin`, `cos` or `log2` of fp16 uniforms'
+         * halves: `bi_lower_bit_size` evaluates each at fp32 and
+         * `bi_vectorize_filter` keeps `f2f16` two lanes wide on v10
+         * (bifrost_nir.c:35-49, 152-160), so both halves widened, both
+         * expansions, then one `V2F32_TO_V2F16` (fsarith_77_vtransc's `sin(
+         * u_v.xyz)`: `F16_TO_F32 r0, u2.w0.h0`, `F16_TO_F32 r1, u2.w0.h1`,
+         * .., `V2F32_TO_V2F16 r0, r0^, r1^`; [`Pairs::transc_pair`]) */
+        (Some((op @ (Alu::Fsin | Alu::Fcos | Alu::Flog2), [x, ..])), Some((o2, [y, ..])))
+            if o2 == op
+                && f.uniform_dword(x).is_some()
+                && f.uniform_dword(y).is_some()
+                && matches!((a, b), (Val::Lane(m, 0), Val::Lane(n, 0))
+                    if m != n && f.origin[m as usize] == f.origin[n as usize]) =>
+        {
+            pr.hint = None;
+            let lx = lane_tree(f, pr, x, pair, ubo)?;
+            let ly = lane_tree(f, pr, y, pair, ubo)?;
+            let v = pr.push(P::Op(op, [lx, ly, 0]), place)?;
+            pr.transc_pair[v as usize] = true;
+            return Ok(v);
+        }
+        /* `sin`, `cos` or `log2` of an fp16 uniform's half beside
+         * `inversesqrt`: each narrowed alone (`FRSQ.f16` is one lane,
+         * bifrost_nir.c:144-151), the word packed (fsarith_77_vtransc's
+         * `vec4(s, r.y)` second word: `FADD.f32 r1.h0, r1^, 0x0.neg`,
+         * `FRSQ.f16 r2, u2.w1.h11`, then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`).
+         * The other order, or another operation beside the narrowing, has
+         * no reference */
+        (Some((Alu::Fsin | Alu::Fcos | Alu::Flog2, [x, ..])), Some((Alu::Frsq, _)))
+            if a != b && f.uniform_dword(x).is_some() =>
+        {
             pr.hint = None;
             let x = lane_tree(f, pr, a, pair, ubo)?;
             let y = lane_tree(f, pr, b, pair, ubo)?;
@@ -18301,6 +18355,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         org: [0; MAX_PAIRS],
         half_const: [false; MAX_PAIRS],
         half_lane: [false; MAX_PAIRS],
+        transc_pair: [false; MAX_PAIRS],
     };
     mates(f, &mut pr.mate);
     let two_loads = vector_mates(f, &mut pr.mate, &mut pr.apart);
@@ -24498,6 +24553,19 @@ fn op(
             let w = word(c).ok_or(MaliError::Defect(Defect::IrIndex))?;
             *d = Src::ssa(exp2_rows(p, Src::ssa(w), Src::of(Idx::Const(F32_ONE)))?);
         }
+        val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
+        return Ok(());
+    }
+    /* `sin`, `cos`, `log2` of two fp16 uniforms' halves
+     * ([`Pairs::transc_pair`]): both widened first, each lane's expansion,
+     * then one narrowing of the two (fsarith_77_vtransc words 0-20) */
+    if pr.transc_pair[x as usize] {
+        let s = [operand(pr, srcs[0], lv, val)?, operand(pr, srcs[1], lv, val)?];
+        let w = [
+            Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &s[..1])?),
+            Src::ssa(row(p, rows, Row { op: Alu::F2f32, bits: 32, width: 1 }, &s[1..])?),
+        ];
+        let e = [transc32(p, a, w[0], Src::NULL, true)?, transc32(p, a, w[1], Src::NULL, true)?];
         val[x as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &e)?));
         return Ok(());
     }

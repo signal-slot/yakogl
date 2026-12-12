@@ -129,7 +129,7 @@ tools/shaders/es100/varyings15.vert: ok
 tools/shaders/es100/vrcp.vert: ok
 tools/shaders/es100/vtex_struct_sampler.vert: ok
 tools/shaders/es100/vtex_struct_sampler_array.vert: ok
-tools/shaders/es100/vtransc.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
+tools/shaders/es100/vtransc.frag: ok
 tools/shaders/es100/xlink.frag: ok
 tools/shaders/es100/xlink.vert: ok
 tools/shaders/es300/array.frag: ok

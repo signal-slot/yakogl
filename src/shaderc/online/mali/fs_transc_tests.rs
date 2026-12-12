@@ -22,6 +22,7 @@ macro_rules! td {
 const TRANSC_FS: &str = td!("fsarith_77_transc.frag");
 const TRANSC_JSON: &str = td!("fsarith_77_transc.expect.json");
 const VTRANSC_FS: &str = td!("fsarith_77_vtransc.frag");
+const VTRANSC_JSON: &str = td!("fsarith_77_vtransc.expect.json");
 
 /// Case 77's colour with `cos(u_a.w)` for `exp2(u_a.w)`.
 const TRANSC_COS_W: &str = "precision mediump float; uniform vec4 u_a; void main() \
@@ -102,14 +103,28 @@ fn a_cos_in_the_fourth_lane_is_the_cos_rows_and_the_epilogue() {
 
 /// Case 77's first program whole, its `exp2(u_a.w)` lane included
 /// (`FMA_RSCALE.f32`, `F32_TO_S32` with no rounding mode, `FEXP.f32`,
-/// words 30-35), byte for byte; vtransc's `inversesqrt` of a constant and
-/// of a uniform's lane stays refused (the mediump `FRSQ.f16` arm takes a
-/// computed or a varying's lane).
+/// words 30-35), byte for byte.
 #[test]
 fn case_77_with_its_exp2_lane_is_byte_equal_to_mesa_26_2_1() {
     let r = region(TRANSC_JSON, "fs.fragment").expect("fs.fragment");
     assert_words(&fs_words(TRANSC_FS), &r.words);
-    assert_eq!(verdict(VTRANSC_FS), Some(MaliError::Arithmetic));
+}
+
+/// Case 77's second program whole, byte for byte: `sin(u_v.xyz)` with the
+/// x and y lanes widened first (words 0-1), each expanded, then narrowed
+/// together (`V2F32_TO_V2F16`, word 20, Mesa's `bi_vectorize_filter` keeps
+/// `f2f16` two lanes wide); the z lane narrowed alone; `inversesqrt(vec2(
+/// 1.0, u_v.w))`'s first lane folded and its second `FRSQ.f16` of the
+/// uniform's half (word 32); the colour's second word `MKVEC.v2i16` of the
+/// two.
+#[test]
+fn case_77_vtransc_is_byte_equal_to_mesa_26_2_1() {
+    let r = region(VTRANSC_JSON, "fs.fragment").expect("fs.fragment");
+    let ours = fs_words(VTRANSC_FS);
+    let m = mnemonics(&ours);
+    assert_eq!(m.get(20).map(String::as_str), Some("V2F32_TO_V2F16"));
+    assert_eq!(m.get(32).map(String::as_str), Some("FRSQ.f16"));
+    assert_words(&ours, &r.words);
 }
 
 /// The corpus lines of case 77 are the references' own sources.
@@ -119,6 +134,8 @@ fn the_corpus_transcendental_sources_are_the_references() {
     assert_eq!(include_str!("../../../../tools/shaders/es100/vtransc.frag"), VTRANSC_FS);
     assert_eq!(td!("alu_transc.frag"), TRANSC_FS);
     assert_eq!(td!("alu_transc.expect.json"), TRANSC_JSON);
+    assert_eq!(td!("alu_vtransc.frag"), VTRANSC_FS);
+    assert_eq!(td!("alu_vtransc.expect.json"), VTRANSC_JSON);
 }
 
 /// `log2(z)` is narrowed and its product stays fp16 (words 27-29: `FMA.f32`,
