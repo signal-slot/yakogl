@@ -21,8 +21,10 @@
 //!   `CTRL` aliases (13.3.3.1.2.1).
 //! - GPC PU14/PU15: triggers self-clear, power-up needs the A53 mapping,
 //!   power-down needs PCR and sets PSR (write 1 clears); the HDMIMIX ADB400
-//!   acknowledge follows its request while HDMIMIX is powered and the HDMI
-//!   NoC clock is enabled (the RM states the power-down direction only).
+//!   acknowledge follows its request while HDMIMIX is powered, the HDMI
+//!   NoC clock is enabled and its reset released (the RM states the
+//!   power-down direction only; the X2 board did not acknowledge with the
+//!   clock alone, 2026-12-12).
 //!   Powering a domain down returns its blocks to their reset values.
 //! - PHY: `PHY_REG34` reads locked a few reads after `MODE_SET_DONE` is
 //!   released with the PHY out of power-down (`TX_CONTROL0[TX_PHY_PDOWN]`).
@@ -298,7 +300,8 @@ impl HdmiModel {
             (BLK, o) => raw(o & !0xf),
             (LCDIF, o) if o < 0x10 => raw(L_CTRL),
             (GPC, GPC_PWRHSK) => {
-                let noc = s.ungated || HdmiModel::raw(s, BLK, B_CLK0) & (1 << 10) != 0;
+                let noc = s.ungated
+                    || (HdmiModel::raw(s, BLK, B_CLK0) & (1 << 10) != 0 && HdmiModel::raw(s, BLK, B_RESET) & 1 != 0);
                 let ack = raw(off) & ADB_REQ != 0 && s.powered & PU_HDMIMIX != 0 && noc && !s.faults.adb_no_ack;
                 (raw(off) & !ADB_ACK) | if ack { ADB_ACK } else { 0 }
             }

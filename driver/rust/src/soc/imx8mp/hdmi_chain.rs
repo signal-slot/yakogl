@@ -244,7 +244,20 @@ pub fn bring_up(m: &impl Mmio, b: &Bases, env: &impl Env, cfg: &Config, layer: &
     done(cfg, START)?;
 
     // 2: power
-    let power = hdmi::power_on(m, &b.soc(), env).map_err(|f| at(POWER)(f.errno()))?;
+    let power = hdmi::power_on(m, &b.soc(), env).map_err(|f| {
+        // which wait, and what the GPC says (the GPC is always readable;
+        // nothing behind HDMIMIX is read here)
+        ylog!(
+            env,
+            Err,
+            "hdmi: power: {:?}; PU_PWRHSK {:#010x}, hdmimix {:?}, hdmi-phy {:?}",
+            f,
+            m.read32(b.gpc + super::regs::gpc::PU_PWRHSK as usize),
+            super::gpc::state(m, b.gpc, &hdmi::HDMIMIX),
+            super::gpc::state(m, b.gpc, &hdmi::HDMI_PHY)
+        );
+        at(POWER)(f.errno())
+    })?;
     done(cfg, POWER)?;
 
     // 3: block control
