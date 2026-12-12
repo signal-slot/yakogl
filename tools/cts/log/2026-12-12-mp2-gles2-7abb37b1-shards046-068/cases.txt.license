@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+The mustpass cases this STM32MP257F-DK dEQP-GLES2 slice ran: shards 46..68
+of the 7abb37b1 plan, one case a line, in shard order (README.md).
