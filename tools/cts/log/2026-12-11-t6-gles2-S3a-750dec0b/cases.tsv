@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# 2026-12-11-t6-gles2-S3a-750dec0b: one line per case, read from dEQP consoles (15) by tools/cts/slices.py cases
+# 2026-12-11-t6-gles2-S3a-750dec0b: one line per case, read from dEQP consoles (15) by tools/cts/slices.py cases --mustpass tools/cts/gles2-mustpass.txt
 case	status	value	detail
 dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_vertex	NotSupported	-	Shader is not supported
@@ -260,7 +260,6 @@ dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_static_write_static_read_f
 dEQP-GLES2.functional.shaders.indexing.tmp_array.vec4_static_write_static_read_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.uniform_array.float_dynamic_loop_read_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.uniform_array.float_dynamic_loop_read_vertex	Pass	-	
-dEQP-GLES2.functional.shaders.indexing.uniform_array.float_dynamic_read_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.uniform_array.float_static_loop_read_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.uniform_array.float_static_loop_read_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.indexing.uniform_array.float_static_read_fragment	Pass	-	
@@ -319,12 +318,10 @@ dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_stat
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_loop_write_static_read	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_dynamic_loop_read	NotSupported	-	Shader is not supported
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec2_static_write_static_read	Pass	-	
-dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_loop_read	NotSupported	-	Shader is not supported
-dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_read	NotSupported	-	
+dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_dynamic_loop_read	NotSupported	-	
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_loop_write_static_loop_read	NotSupported	-	Shader is not supported
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_loop_read	NotSupported	-	Shader is not supported
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_dynamic_write_dynamic_read	NotSupported	-	Shader is not supported
-dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_loop_write_static_read	Fail	-	
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_loop_read	NotSupported	-	Shader is not supported
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_dynamic_read	NotSupported	-	Shader is not supported
 dEQP-GLES2.functional.shaders.indexing.varying_array.vec3_static_write_static_loop_read	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
@@ -1505,8 +1502,6 @@ dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_fragment
 dEQP-GLES2.functional.shaders.matrix.pre_increment.dynamic_mediump_mat4_vertex	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
 dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat2_float_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat2_float_vertex	Pass	-	
-dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat3_mat3_vertex	Fail	-	
-dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat4_float_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat4_mat4_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat4_mat4_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_lowp_mat2_float_fragment	Fail	-	Failed to compile shader program at glsShaderRenderCase.cpp:447
@@ -1532,7 +1527,6 @@ dEQP-GLES2.functional.shaders.matrix.sub.const_mediump_mat4_float_fragment	Fail	
 dEQP-GLES2.functional.shaders.matrix.sub.const_mediump_mat4_float_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_mediump_mat4_mat4_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.const_mediump_mat4_mat4_vertex	Pass	-	
-dEQP-GLES2.functional.shaders.matrix.sub.const_mediumpyakogl-wdt:	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.dynamic_highp_mat2_float_fragment	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.dynamic_highp_mat2_float_vertex	Pass	-	
 dEQP-GLES2.functional.shaders.matrix.sub.dynamic_highp_mat2_mat2_fragment	Pass	-	
@@ -1619,7 +1613,6 @@ dEQP-GLES2.functional.shaders.random.all_features.fragment.12	Fail	-	Failed to c
 dEQP-GLES2.functional.shaders.random.all_features.fragment.13	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.14	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.15	Fail	-	Failed to compile shader
-dEQP-GLES2.functional.shaders.random.all_features.fragment.16	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.17	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.18	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.19	Fail	-	Failed to compile shader
@@ -1663,7 +1656,6 @@ dEQP-GLES2.functional.shaders.random.all_features.fragment.52	Fail	-	Failed to c
 dEQP-GLES2.functional.shaders.random.all_features.fragment.53	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.54	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.55	Fail	-	Failed to compile shader
-dEQP-GLES2.functional.shaders.random.all_features.fragment.56	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.57	Pass	-	
 dEQP-GLES2.functional.shaders.random.all_features.fragment.58	Fail	-	Failed to compile shader
 dEQP-GLES2.functional.shaders.random.all_features.fragment.59	Fail	-	Failed to compile shader
