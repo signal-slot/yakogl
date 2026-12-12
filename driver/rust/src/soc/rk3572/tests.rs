@@ -405,9 +405,17 @@ fn a_denied_enable_stops_the_clock_after_the_rate() {
 }
 
 #[test]
-fn a_rate_of_zero_or_above_the_table_is_refused_until_measured() {
-    assert_eq!(MEASURED_RATE_HZ, None, "a measured rate changes these cases");
-    for (got, ok) in [(0, false), (1, true), (250_000_000, true), (1_050_000_000, true), (1_050_000_001, false)] {
+fn only_the_measured_rate_is_accepted() {
+    assert_eq!(MEASURED_RATE_HZ, Some(DEFAULT_RATE_HZ), "the board's answer to the rate asked for");
+    // 786431952 Hz is what the BL31 held at hand-over on the board
+    for (got, ok) in [
+        (0, false),
+        (1, false),
+        (250_000_000, false),
+        (300_000_000, true),
+        (786_431_952, false),
+        (1_050_000_001, false),
+    ] {
         assert_eq!(rate_accepted(got), ok, "{got}");
         let s = Soc { rate_reply: Some(got), ..Soc::cold() };
         let r = gpu_clock_on(&mut client(&s), DEFAULT_RATE_HZ);
