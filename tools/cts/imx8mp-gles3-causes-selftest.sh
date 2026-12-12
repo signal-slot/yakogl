@@ -73,27 +73,25 @@ if python3 -I "$tool" "$tmp/slice" --causes "$tmp/bad.tsv" --table "$tmp/t.txt" 
   fail "malformed map accepted"; fi
 if python3 -I "$tool" >/dev/null 2>&1; then fail "no argument accepted"; fi
 
-# The committed map and table: the WDOG1 e58 line gets a gc-wdog1-* id, the Hang e13 and e57 lines their hang ids.
-printf -- '- WDOG1 e58: the entry ended on a WDOG1 reset (x)\n- Hang: e13: the entry hung (x)\n- Hang: e57: the entry hung (x)\n' > "$tmp/r.md"
+# The committed map holds no hang, wdog1 or abort id: no board session recorded such an event, so a
+# Hang or WDOG1 line of a slice README gets 'unclassified' until a recorded event earns an id.
+printf -- '- WDOG1 e58: the entry ended on a WDOG1 reset (x)\n- Hang: e13: the entry hung (x)\n' > "$tmp/r.md"
 out=$(python3 -I "$tool" "$tmp/r.md") || fail "committed map"
-echo "$out" | sed -n 1p | grep -q "^WDOG1${T}e58${T}gc-wdog1-[^,${T}]*${T}" || fail "committed e58: $out"
-echo "$out" | sed -n 2p | grep -q "^Hang${T}e13${T}gc-gpu-hang-fbo-srgb-blend${T}" || fail "committed e13: $out"
-echo "$out" | sed -n 3p | grep -q "^Hang${T}e57${T}gc-gpu-hang-filtering-2d-array${T}" || fail "committed e57: $out"
+echo "$out" | sed -n 1p | grep -q "^WDOG1${T}e58${T}unclassified${T}" || fail "committed e58: $out"
+echo "$out" | sed -n 2p | grep -q "^Hang${T}e13${T}unclassified${T}" || fail "committed e13: $out"
+if awk -F'\t' '!/^#/ && NF>=3 {print $1}' "$here/imx8mp-gles3-causes.tsv" | grep -qE '(^|-)(hang|wdog1|abort)(-|$)'; then
+  fail "committed map: an event id without a recorded event"; fi
 
 # The committed map holds no rc7-srgb line: an earlier gc-srgb-target line carries each of its two globs
-# identically and the first match wins, so no case can reach it (imx8mp-gles3-compare.py --causes over the
-# not-pass list assigned no case to it; the same must hold as the campaign runs). And every
-# gc-gpu-hang-fbo-srgb-blend line reads as the X2 run of entries 13-15
-# (tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16: done, resets absent, no hang), not a predicted
-# hang; the id keeps its hang word, so a slice of these entries that still ends without a result
-# attributes to it (the Hang e13 line above).
+# identically and the first match wins, so no case can reach it. The blend.fbo_srgb cause of entries
+# 13-15 is gc-srgb-blend-fbo (a Fail by image compare on the X2, not a hang) and reads as measured.
 awk -F'\t' '
   $1 == "rc7-srgb" { back++ }
   $1 == "gc-srgb-target" && $2 == "dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.*" { blend_shadow++ }
   $1 == "gc-srgb-target" && $2 == "dEQP-GLES3.functional.fbo.*srgb8_alpha8*" { fbo_shadow++ }
-  $1 == "gc-gpu-hang-fbo-srgb-blend" { lines++; if ($3 ~ /predicted|not measured/) bad++ }
+  $1 == "gc-srgb-blend-fbo" { lines++; if ($3 ~ /predicted|not measured/) bad++ }
   END { exit !(back == 0 && blend_shadow && fbo_shadow && lines && bad == 0) }' \
   "$here/imx8mp-gles3-causes.tsv" ||
-  fail "committed map: an rc7-srgb line is back, a gc-srgb-target shadow is gone, or an srgb blend line still predicts a hang"
+  fail "committed map: an rc7-srgb line is back, a gc-srgb-target shadow is gone, or gc-srgb-blend-fbo is missing or predicts"
 
 echo "imx8mp-gles3-causes-selftest: ok"
