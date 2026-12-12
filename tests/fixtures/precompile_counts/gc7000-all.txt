@@ -160,6 +160,7 @@ es300/mrt2.vert: rows=1 code_bytes=32
 es300/mrt3.frag: rows=1 code_bytes=48
 es300/mrt3.vert: rows=1 code_bytes=16
 es300/texfetch.frag: rows=1 code_bytes=144
+es300/texoffset.frag: rows=1 code_bytes=1120
 es300/texsize.frag: rows=1 code_bytes=128
 es300/tmpidx.frag: rows=1 code_bytes=112
 es300/uniidx.frag: rows=1 code_bytes=1088
