@@ -250,10 +250,14 @@ pinned in `tools/cts/deps.toml`. Without it the firmware row is a gap.
   (for example `Apache-2.0 AND MIT`). Add the origin to `NOTICE`.
 - A file of `src/shaderc/online/mali/` with upstream text states it in its
   header as `Upstream:`, `Upstream-Copyright:` and `Upstream-License:`
-  lines (`tools/notice.py` says how), and `NOTICE`'s per-file part is made
-  from them: run `tools/notice.py --write` and commit `NOTICE` with the
-  file. Do not edit that part by hand. `tools/notice_selftest.py` (a gate
-  row every change reaches) fails when a header and `NOTICE` disagree.
+  lines (`tools/notice.py` says how). Those lines are its entry in
+  `NOTICE`'s per-file provenance; the change touches that file only, not
+  `NOTICE`. In this repository `NOTICE` holds a fixed pointer where the
+  entries go; `python3 -I tools/notice.py --list` prints them, and the
+  release tooling writes them into the released `NOTICE`
+  (`tools/release/make-snapshot.py`). `tools/notice_selftest.py` (a gate
+  row every change reaches) fails, naming the file, when a header's lines
+  are malformed or incomplete.
 - Each licence used has its text in `LICENSES/`. Add a text when you add a
   new licence.
 - Do not copy from GPL-only drivers (see `docs/source-form.md`). By
