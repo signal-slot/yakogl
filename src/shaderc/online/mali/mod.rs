@@ -1955,6 +1955,11 @@ fn compile_stage<'s>(
             }
         }
         nir_fs::layout(&mut f, m, order)?;
+        /* a chain of struct members' checks: its words placed in Mesa's
+         * packed block ([`nir_fs::member_words`]) */
+        if nir_fs::member_chain(&f) {
+            nir_fs::member_words(m, &mut f);
+        }
         let mut p = prog(scratch)?;
         let sel = if fs.highp {
             /* the fp32 uniform block; a uniform declared at the other
@@ -1989,7 +1994,10 @@ fn compile_stage<'s>(
              * (`FsPrecision::fp32_uniforms`), not fp16 halves the code would
              * read as fp32 words (linkage.uniform_struct) */
             let highp = |name: &str| fp32(name);
-            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
+            /* a chain of struct members' checks reads its words as Mesa's
+             * selection does ([`nir_fs::member_chain`]) */
+            let apart = reads_member_words_apart(m, &f, false) && !nir_fs::member_chain(&f);
+            let member = if apart { Err(MaliError::FsUniform) } else { Ok(()) };
             f.bool_words_apart = reads_member_words_apart(m, &f, true);
             member
                 .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))

@@ -42,19 +42,18 @@ const MATCHED: &[&str] = &["multi_basic_array"];
 /// arrays stand since plan #377 spike-uniform-rest3 laid their rows.
 const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
 
-/// Where the matrix-array shapes stand once their rows are laid (plan #387
-/// item mali-train-3a, unifmp U1, select.rs `UboLayout::fs16`): the compare
-/// chain of every element is more than the pair graph holds.
-const TOO_LARGE: &str = "a fragment colour of more than 255 vectorised operations and operands";
-
 /// Where `multi_nested` stands once its product is built: its struct
 /// members' fp32 words read apart.
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane";
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
-    ("struct_mat_array", TOO_LARGE),
-    ("struct_mat_nested", TOO_LARGE),
+    /* the chain of struct-member checks takes the pair graph's place since
+     * plan #435 fclane-uapi-lower (nir_fs.rs `pair_members16`): the shader
+     * object compiles, the program's chain of matrix arrays' members has
+     * no measured `fmax` tree (`Fs::chain_tree`) */
+    ("struct_mat_array", COLOUR_LANE),
+    ("struct_mat_nested", COLOUR_LANE),
     /* past the colour's lanes since F2C-5 (its product of mixed masks is
      * built); its struct members' words are the next refusal (fsunires
      * FR5-FR7) */

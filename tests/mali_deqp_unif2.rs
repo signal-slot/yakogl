@@ -11,10 +11,10 @@
 //! struct shapes (`arr_struct_array`, `fs_struct_uniform`,
 //! `vs_mediump_struct`, `vs_struct_uniform`) were first drawn when `gl_ref.py`
 //! could not set struct members (every uniform 0) and were redrawn with member
-//! values (note, section 4a: only FAU data moved); `arr_struct_array` and
-//! `fs_struct_uniform` compile and are compared with those values,
-//! `vs_struct_uniform` compiles with other words than Mesa's,
-//! `vs_mediump_struct` is refused.
+//! values (note, section 4a: only FAU data moved); `arr_struct_array`,
+//! `fs_struct_uniform` and `vs_mediump_struct` compile and are compared
+//! with those values, `vs_struct_uniform` compiles with other words than
+//! Mesa's.
 //!
 //! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
 //! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest
@@ -33,13 +33,6 @@ mod mali_ref;
 /// `fs_other`'s fragment shader alone (glCompileShader, before the link
 /// folds `b` and `c`): `d * b` of a uniform and a varying lane in one pair.
 const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
-/// The fragment colour `vec4(result, result, result, 1.0)` of a computed
-/// `result` (the fclane broadcast, tests/mali_deqp_fclane.rs
-/// `bcast_compare_*`): where the int and bool shapes stand once their
-/// uniforms load, every vertex program of them byte-equal (plan #377
-/// spike-uniform-rest3: nir.rs `array_element` of int and bool arrays,
-/// `vs_b2f_and`, `vs_reduce`'s bvec2 arm; select.rs `UboLayout::fs16`).
-const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
 /// `vs_mediump_array` since plan #387 mali-train-5d, step F2C-1 (the select
@@ -48,9 +41,12 @@ const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own la
 /// lower-fsunif5 (the 32-bit masks' chain times the kept varying paired
 /// as `Fs::mix_product`'s, the narrowed lane's `MUX.v2i16`).
 /// `fs_struct_uniform` since plan #402 lower-fsunif6 (`Fs::bool_product`'s
-/// De Morgan pairs of member words).
+/// De Morgan pairs of member words). `vs_mediump_struct` since plan #435
+/// fclane-uapi-lower (the members' checks paired, nir_fs.rs
+/// `pair_members16`).
 const LOWERED: &[&str] = &[
     "fs_struct_uniform",
+    "vs_mediump_struct",
     "arr_bool_array",
     "arr_int_array",
     "arr_mat_array",
@@ -79,7 +75,7 @@ const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
 const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("fs_other", FS_OTHER), ("vs_mediump_struct", LANE)];
+const REFUSED: &[(&str, &str)] = &[("fs_other", FS_OTHER)];
 
 #[test]
 fn refusals_pinned() {
@@ -170,6 +166,20 @@ fn fs_struct_uniform() {
     assert!(d.is_empty(), "deqp_unif2_fs_struct_uniform: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// `struct { float m0; vec4 m1; }` compared member after member times the
+/// kept varying: the members' fp32 words narrowed in pairs of Mesa's packed
+/// words (`m0` with `m1.x`, `MKVEC.v2i16` of the misaligned `vec4`'s
+/// halves), each vector's checks one `.v2f16` operation, the varying's
+/// lane selected by the chain's mask (plan #435 fclane-uapi-lower,
+/// nir_fs.rs `pair_members16`). Compared with gl_ref.py's member values.
+#[test]
+fn vs_mediump_struct() {
+    let r = mali_ref::Reference::load("deqp_unif2_vs_mediump_struct");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "deqp_unif2_vs_mediump_struct: differs from its reference:\n{}", d.join("\n"));
+}
+
 /// `uniform bool u_var[3]`, `result *= compare_bool(u_var[i], true)` of
 /// each element times the varying: the three 32-bit words' compares one
 /// `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
@@ -235,4 +245,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(fs_other, vs_mediump_struct);
+refused!(fs_other);
