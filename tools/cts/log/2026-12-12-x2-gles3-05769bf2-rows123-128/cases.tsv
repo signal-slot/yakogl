@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-x2-gles3-05769bf2-rows123-128: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
