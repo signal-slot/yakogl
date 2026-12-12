@@ -1323,7 +1323,8 @@ for_readers_row() {
   [ -z "${b[5]}" ] || rowkey "${b[5]}"
   [ -z "${b[6]}" ] || needs "${b[6]}" "${b[7]}"
   [ -z "${b[10]}" ] || weight "${b[10]}"
-  step "${b[2]}" "${b[@]:11}"
+  [ -z "${b[11]}" ] || tests_row ${b[11]}
+  step "${b[2]}" "${b[@]:12}"
   ROW_KEY=$key ROW_NEEDS=$needs ROW_NEEDS_HOW=$how ROW_WEIGHT=$w ROW_TESTS=$tests
 }
 # rowkey <function> [args]: the row after it has an input key (below).
@@ -3478,15 +3479,17 @@ if ! ls "${DEQP_GLES3_TEST_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
   fi
   unset DEQP_GLES3_TEST_DIR
 fi
-# The dEQP-GLES2 corpora of the V3D 7.1 corpus rows near the end
-# (shaderc71_es2_corpus, shaderc71_deqp_programs; the deps.toml entries
-# DEQP_GLES2_TEST_DIR and DEQP_ES2_PROGRAMS). Each of those rows is the only
-# one that compiles its corpus: the value is kept for it and the variable
-# unset here, so the tests/ rows of the V3D feature set, which build the same
-# test files, skip the corpus (as without it) instead of compiling it a
-# second time, or failing in the row's place on a value naming no corpus.
-CORPUS71_ES2_DIR=${DEQP_GLES2_TEST_DIR-}
-CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
+# The dEQP-GLES2 corpora of the V3D 7.1 corpus rows
+# (tools/gate/rows/v3d71-corpus.sh: shaderc71_es2_corpus,
+# shaderc71_deqp_programs; the deps.toml entries DEQP_GLES2_TEST_DIR and
+# DEQP_ES2_PROGRAMS). Each of those rows is the only one that compiles its
+# corpus: the value is kept for it (exported: the script reads it) and the
+# variable unset here, so the tests/ rows of the V3D feature set, which
+# build the same test files, skip the corpus (as without it) instead of
+# compiling it a second time, or failing in the row's place on a value
+# naming no corpus.
+export CORPUS71_ES2_DIR=${DEQP_GLES2_TEST_DIR-}
+export CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
 unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
 # The targets of tests/ whose code is the same in every feature set: they
 # name neither the library nor a dependency, and no feature or environment
@@ -4225,10 +4228,15 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
     [ "${block[0]-}" = row ] || continue
     [ "$QUICK" -eq 0 ] || [ "${block[9]}" != no ] || continue
     scope "${block[3]}"
+    # the root test targets the row runs (`tests:`): a change confined to
+    # tests/ that reaches one reaches the row, or its gap
+    # shellcheck disable=SC2086  # the targets are words
+    [ -z "${block[11]}" ] || tests_row ${block[11]}
     if [ -n "${block[8]}" ]; then
       read -r -a gap_unless <<< "${block[8]}"
       if ! gap_text=$("${gap_unless[@]}" 2>/dev/null); then
         gap "${gap_text:-${block[2]}: '${block[8]}' failed and printed no reason}"
+        tests_row
         continue
       fi
     fi
@@ -4243,9 +4251,9 @@ if [ "$ROWS_REFUSED" -eq 0 ]; then
     # row's word here, not read by cargo_test, so only these rows' definitions
     # hold it. Empty in the prove mode (the run on main): nothing is left out.
     for block_w in "${!block[@]}"; do
-      [ "$block_w" -lt 11 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
+      [ "$block_w" -lt 12 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
     done
-    step "${block[2]}" "${block[@]:11}"
+    step "${block[2]}" "${block[@]:12}"
   done <<< "$block_rows"
 else
   scope all
@@ -4808,147 +4816,14 @@ if [ "$QUICK" -eq 0 ]; then
       [ -z "${block[5]}" ] || rowkey "${block[5]}"
       [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
       [ -z "${block[10]}" ] || weight "${block[10]}"
-      step "${block[2]}" "${block[@]:11}"
+      # shellcheck disable=SC2086  # the targets are words
+      [ -z "${block[11]}" ] || tests_row ${block[11]}
+      step "${block[2]}" "${block[@]:12}"
     done <<< "${block_rows-}"
   else
     gap "zephyr images: no west workspace at ZEPHYR_WS='${ZEPHYR_WS-}' (set ZEPHYR_WS): our C files were NOT compiled with -Werror"
   fi
 fi
 
-
-# glmark2's shaders through the online compiler of each back end
-# (tests/glmark2_corpus.rs). The corpus is GPL-3.0 text and never committed:
-# tools/hostharness/glmark2/run.sh generates it from GLMARK2_SRC (glmark2 at
-# the pinned commit) into build/glmark2-host/shaders. Without GLMARK2_SRC the
-# row is a gap. The same run's logs must hold no depth texture sampled stale
-# (shadow and refract on the PowerVR, pvr-depth-resolve: "the backend did not
-# resolve its depth"), and no GL error: the GC7000's run has the i.MX8MP
-# glmark2 image's GPU memory (run.sh, YAKOGL_GC_CARVEOUT_BYTES), where a
-# 64 MiB carve-out raised GL errors in terrain, shadow and refract (#814).
-glmark2_corpus_tests() {
-  local c stale glerr
-  GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-host powervr vivante \
-    >build/glmark2-host.log 2>&1 || { tail -20 build/glmark2-host.log; return 1; }
-  stale=$(grep -l 'did not resolve its depth' build/glmark2-host/logs/*/*.log || true)
-  [ -z "$stale" ] || { echo "a depth texture sampled stale in: $stale"; return 1; }
-  glerr=$(grep -l -E 'GL error 0x[0-9a-f]+ in ' build/glmark2-host/logs/*/*.log || true)
-  [ -z "$glerr" ] || {
-    echo "GL errors in: $glerr"
-    grep -h -E 'GL error 0x|GC carve-out' build/glmark2-host/logs/*/*.log | sort | uniq -c | head -20
-    return 1
-  }
-  # and headroom: each entry's GC memory peak (the sum of its heaps' "at
-  # most", an upper bound) within 3/4 of the modelled carve-out. The host
-  # returns a free at once and runs one entry per process; the board holds a
-  # free until its kick completes and runs every entry in one fragmenting
-  # pool. At 64 MiB terrain peaked at 83% here with no error, and the board
-  # raised GL errors in every common set (#814).
-  local budget tight f
-  budget=$(sed -n 's/^YAKOGL_GC_CARVEOUT_BYTES=\([0-9]*\).*/\1/p' build/glmark2-host/gc-settings.txt)
-  [ -n "$budget" ] || { echo "no YAKOGL_GC_CARVEOUT_BYTES in build/glmark2-host/gc-settings.txt"; return 1; }
-  tight=$(for f in build/glmark2-host/logs/vivante/*.log; do
-    awk -v b="$budget" -v f="${f##*/}" '/osal\(linux\): heap 0x/ {
-        for (i = 2; i < NF; i++) if ($i == "at" && $(i + 1) == "most,") s += $(i - 1)
-      } END { if (s * 4 > b * 3) printf "entry %s: %d of %d bytes\n", f, s, b }' "$f"
-  done)
-  [ -z "$tight" ] || { echo "GC7000 peak above 3/4 of the i.MX8MP glmark2 carve-out:"; echo "$tight"; return 1; }
-  # Plain `cargo test`, not cargo_test: the corpus is generated under
-  # build/, outside git, so no key of cargo_test covers it.
-  for c in host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
-    host-test,gpu-v3d,shaderc-online,no-shader-table; do
-    GLMARK2_CORPUS="$PWD/build/glmark2-host/shaders" cargo test --no-default-features --features "$c" \
-      --test glmark2_corpus -- --nocapture 2>&1 | grep -E '^(SKIP|test result|(powervr|gc7000|v3d):)' || return 1
-  done
-}
-if [ "$QUICK" -eq 0 ]; then
-  # tools: the row runs tools/hostharness/glmark2/run.sh, so a change there
-  # reaches it (the scope map sends tools/hostharness/* to `tools`).
-  scope pvr vivante v3d tools
-  if [ -n "${GLMARK2_SRC-}" ] && [ -d "${GLMARK2_SRC-}/src" ]; then
-    mkdir -p build
-    # It regenerates build/glmark2-host/shaders, which tests/glmark2_corpus.rs
-    # in every test row reads, so it runs alone (w:tree).
-    uses w:tree
-    tests_row glmark2_corpus
-    step "test    glmark2 corpus generated from GLMARK2_SRC compiles and links (tests/glmark2_corpus.rs)" glmark2_corpus_tests
-  else
-    gap "glmark2 corpus: no glmark2 tree at GLMARK2_SRC='${GLMARK2_SRC-}' (set GLMARK2_SRC): the glmark2 shaders were NOT compiled"
-  fi
-fi
-
-# The V3D 7.1 (Raspberry Pi 5) online back end over the shader sets P13 meets
-# on the board (plan #386): glmark2-es2's corpus, the dEQP-GLES2 shader
-# library and the dEQP-GLES2 programs a host run harvests. Each test compiles
-# every program through chain71 and checks each word with codec71 and
-# verify71 against its pins. A missing corpus is a gap naming its knob, never
-# a pass: the row sets the test's variable, and a test whose variable names
-# no corpus fails instead of skipping; a run that printed the test's skip
-# line anyway fails the row too. Plain `cargo test`, not cargo_test: the
-# corpora are outside git, so no key of cargo_test covers them.
-# corpus71_test <test> <skip line> <VAR=value>: the row's cargo test, its
-# summary on the log and its whole output in build/check/<test>.log.
-corpus71_test() {
-  local t=$1 skipped=$2 kv=$3 log="build/check/$1.log" status
-  mkdir -p build/check || return 1
-  env "$kv" cargo test --no-default-features --features "$V3D_CONFIG" --test "$t" -- --nocapture >"$log" 2>&1
-  status=$?
-  grep -E '^(test result|shaderc71 [a-z0-9 ]+: [0-9]|refused|mismatched|  7\.1-only)|panicked|FAILED' "$log" | head -40
-  [ "$status" -eq 0 ] || { echo "cargo test --test $t exited $status (the whole output: $log)"; return 1; }
-  if grep -qF "$skipped" "$log"; then
-    echo "$t skipped its corpus although ${kv%%=*} was set: the corpus was NOT compiled (the whole output: $log)"
-    return 1
-  fi
-}
-# glmark2: GLMARK2_CORPUS is build/glmark2-host/shaders when the glmark2
-# corpus row above is in this run (it writes the tree, w:tree, so this row,
-# r:tree like every row, runs after it). Otherwise this row generates the
-# corpus from GLMARK2_SRC itself, with that row's run.sh line, into a
-# directory of its own, so that it never reads a corpus an earlier run left.
-shaderc71_gm2_reuse=0
-if [ "$QUICK" -eq 0 ] && [ -n "${GLMARK2_SRC-}" ] && [ -d "${GLMARK2_SRC-}/src" ]; then
-  scope pvr vivante v3d tools
-  tests_row glmark2_corpus
-  wanted && shaderc71_gm2_reuse=1
-  tests_row
-fi
-shaderc71_glmark2_tests() {
-  local corpus=build/glmark2-host/shaders
-  if [ "$shaderc71_gm2_reuse" -eq 0 ]; then
-    corpus=build/glmark2-host71/shaders
-    GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-host71 powervr vivante \
-      >build/glmark2-host71.log 2>&1 || { tail -20 build/glmark2-host71.log; return 1; }
-  fi
-  [ -f "$corpus/index.txt" ] || { echo "no $corpus/index.txt: the glmark2 corpus was not generated"; return 1; }
-  corpus71_test shaderc71_glmark2_corpus "SKIP shaderc71_glmark2_corpus" "GLMARK2_CORPUS=$PWD/$corpus"
-}
-if [ "$QUICK" -eq 0 ]; then
-  scope v3d v3d71 precompile tools
-  tests_row shaderc71_glmark2_corpus
-  if [ -n "${GLMARK2_SRC-}" ] && [ -d "${GLMARK2_SRC-}/src" ]; then
-    mkdir -p build
-    step "test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs)" shaderc71_glmark2_tests
-  else
-    gap "shaderc71_glmark2_corpus: no glmark2 tree at GLMARK2_SRC='${GLMARK2_SRC-}' to generate GLMARK2_CORPUS from (tools/cts/deps-env.sh --build GLMARK2_SRC): the glmark2 shaders were NOT compiled at 7.1"
-    tests_row
-  fi
-  scope v3d v3d71 precompile tools
-  tests_row shaderc71_es2_corpus
-  if ls "${CORPUS71_ES2_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
-    step "test    dEQP-GLES2 shader library at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_es2_corpus.rs)" \
-      corpus71_test shaderc71_es2_corpus "DEQP_GLES2_TEST_DIR is not set" "DEQP_GLES2_TEST_DIR=$CORPUS71_ES2_DIR"
-  else
-    gap "shaderc71_es2_corpus: no dEQP GLES2 shader library at DEQP_GLES2_TEST_DIR='$CORPUS71_ES2_DIR' (tools/cts/deps-env.sh --build DEQP_GLES2_TEST_DIR): the library was NOT compiled at 7.1"
-    tests_row
-  fi
-  scope v3d v3d71 precompile tools
-  tests_row shaderc71_deqp_programs
-  if [ -f "${CORPUS71_PROGRAMS:-/nonexistent}/index.tsv" ]; then
-    step "test    harvested dEQP-GLES2 programs at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_deqp_programs.rs)" \
-      corpus71_test shaderc71_deqp_programs "DEQP_ES2_PROGRAMS is not set" "DEQP_ES2_PROGRAMS=$CORPUS71_PROGRAMS"
-  else
-    gap "shaderc71_deqp_programs: no harvest at DEQP_ES2_PROGRAMS='$CORPUS71_PROGRAMS' (tools/cts/deps-env.sh --build DEQP_ES2_PROGRAMS): the dEQP-GLES2 programs were NOT compiled at 7.1"
-    tests_row
-  fi
-fi
 
 summary

@@ -117,6 +117,10 @@ in the check.rows file of the directory of what it checks:
   every plan). The script itself answers it, by convention with
   `--probe`, so the condition and the gap's text sit beside the row.
 - `quick:` `no`: the row is not in `--quick`.
+- `tests:` the root test targets (tests/<name>.rs, by name) the row runs
+  from a script or a function, where check.sh cannot see a `--test` in
+  the command: a change confined to tests/ that reaches one of them
+  reaches the row (or its gap).
 - `for-readers:` a lane the row writes (`uses: w:NAME`). The row is made
   for the rows that read the lane and has no scope of its own: check.sh
   plans it once, just before the first row of its plan's order that reads
@@ -189,7 +193,7 @@ not a blank to the shell's `read`, so an empty field stays a field):
 
     <branch> US <declaring path> US <label> US <scopes> US <uses> US
     <rowkey> US <needs file> US <needs how> US <gap-unless words> US <quick> US <weight>
-    US <command word> US ...
+    US <tests> US <command word> US ...
 
 Before the rows, one line for each suite block:
     suite US <file> US <features> US <scopes of `also:`>
@@ -260,7 +264,7 @@ CLAIM_KEYS = ("scope", "paths")
 # suffix is one more pathspec here.
 HEADER = "# gate-row:"
 HEADER_SPECS = ("*.sh", "*.py")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "gap-unless", "quick", "weight", "rows-from", "kind", "for-readers", "tests")
 # the keys only a script's header row has: their command runs the script
 # itself
 HEADER_ONLY_KEYS = ("gap-unless", "rows-from")
@@ -690,6 +694,10 @@ def row_blocks(files, claims, bad, expand=False):
             if "weight" in b and not re.fullmatch(r"[1-9][0-9]*", weight):
                 bad.append("%s:%d: a weight is a count of cores" % (path, b["weight"][0]))
                 continue
+            tests = b["tests"][1].split() if "tests" in b else []
+            if "tests" in b and (not tests or not all(re.fullmatch(r"[A-Za-z0-9_]+", w) for w in tests)):
+                bad.append("%s:%d: 'tests:' is the names of root test targets (tests/<name>.rs)" % (path, b["tests"][0]))
+                continue
             other = [k for k in HEADER_ONLY_KEYS if k in b]
             if other and path not in SCRIPTS:
                 bad.append("%s:%d: '%s:' is a key of a script's header row, not of a check.rows block"
@@ -719,7 +727,8 @@ def row_blocks(files, claims, bad, expand=False):
             # a zephyr image row runs in check.sh's ZEPHYR_WS branch, a row
             # made for a lane's readers where the first of them is planned
             branch = "for:" + lane if lane else "zephyr" if m and m.group(1) == "zephyr" else "row"
-            fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight]
+            fields = [" ".join(scopes), " ".join(uses), " ".join(key), needs, how, gap_unless, quick, weight,
+                      " ".join(tests)]
             if "rows-from" not in b:
                 got.append(US.join([branch, path, label] + fields + words))
                 continue

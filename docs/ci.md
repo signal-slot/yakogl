@@ -384,6 +384,12 @@ targets a change of `tests/` reaches, the targets an earlier row of the
 run already ran); the first block is the set of `--quick`. They are the
 `CONFIGS` of the sections below.
 
+A row that runs root test targets from a script names them in `tests:
+<target>...` (`tests/<target>.rs`): `tools/check.sh` cannot see a `--test`
+in the command, and a change confined to `tests/` reaches the rows of the
+targets it reaches (the corpus rows, `tools/gate/rows/tools-glmark2-corpus.sh`
+and `v3d71-corpus.sh`).
+
 A row that makes what other rows read, and has no reason to run without
 them, says `for-readers: <lane>` (a lane it writes): it is planned just
 before the first row of the plan's order that reads the lane (`uses:
