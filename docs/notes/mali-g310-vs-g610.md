@@ -689,6 +689,8 @@ minutes with the shim built).
 
 Sixth extension (`tools/mali/g310_equiv6/`, explicit globs, run on the same drm-shim check): `70 of 70` equal (fsopform 31, fmares2 12, fsarx 25, and `mixm16` and `mixm16odd` 2, both drawn by `g310_check.sh` itself, no scratch `gl_ref.py` needed).
 
+Seventh extension (`tools/mali/g310_equiv7/`, explicit globs `deqp_cflow2_*`, `deqp_defects_widelane_*`, `deqp_fclane3_*`, `deqp_fmavs_*`, `deqp_rest2_*`, `deqp_texlook_*`, the references merged after `g310_equiv6`): `60 identical, 0 differ, 1 skipped`. The skipped one is `deqp_rest2_fau_light10omni`, for which `g310_check.py` finds no option set that reproduces the G610 reference; it is undecided, not different. Not covered: references merged later.
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
