@@ -7,3 +7,9 @@ scope: tools
 # layouts (<profile>/deps and <profile>/build/<pkg>/<hash>/out), refusals.
 row: tools   gate_prune.sh (modes, old and new build-dir layout, refusals; fake tree)
 run: bash tools/env/gate_prune_selftest.sh
+
+# build-cache-units.sh on fake trees of both cargo build-dir layouts: used
+# units stay file by file, unused units go whole, --dry-run and noatime
+# remove nothing.
+row: tools   build-cache-units.sh (old and new build-dir layout, --dry-run, noatime; fake tree)
+run: bash tools/env/build_cache_units_selftest.sh
