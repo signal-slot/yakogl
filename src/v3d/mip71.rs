@@ -46,11 +46,12 @@
 //! Pure, no `crate::` import: its siblings are reached through `super::`, so
 //! a test includes it with `#[path]` next to `ffi71.rs`, `format71.rs`,
 //! `texstate71.rs`, `texture71.rs` and `tfuplan71.rs` (tests/v3d71_mip.rs).
-//! Not in `src/v3d/mod.rs` yet: the 7.1 table wiring is a later item.
+//! Core-only (no allocator): the jobs are a fixed [`MipJobs71`] of at most
+//! [`MAX_JOBS`].
 
 #![allow(dead_code)]
 
-use std::fmt;
+use core::fmt;
 
 use super::ffi71::{
     V3dTfu71Args, V3dTfu71Surface, V3D_TFU71_TILING_LINEARTILE, V3D_TFU71_TILING_UBLINEAR_1_COLUMN,
@@ -90,6 +91,84 @@ pub struct MipJob71 {
     pub args: V3dTfu71Args,
 }
 
+/// Jobs a [`MipJobs71`] holds: NUMMM's 15. A plan has one per layer, at
+/// most 6 (a cube map).
+pub const MAX_JOBS: usize = tfuplan71::MAX_NUMMM as usize;
+const _: () = assert!(MAX_JOBS >= 6);
+
+const NO_SIDE: V3dTfu71Surface = V3dTfu71Surface { addr: 0, tiling: 0, stride_or_padded_height: 0 };
+const NO_JOB: MipJob71 = MipJob71 {
+    layer: 0,
+    args: V3dTfu71Args { ttype: 0, cpp: 0, width: 0, height: 0, num_mm: 0, src: NO_SIDE, dst: NO_SIDE },
+};
+
+/// The jobs of a plan, at most [`MAX_JOBS`], read as a `[MipJob71]`
+/// (`len`, `is_empty`, indexing, `iter`).
+#[derive(Clone, Copy)]
+pub struct MipJobs71 {
+    items: [MipJob71; MAX_JOBS],
+    len: u8,
+}
+
+impl MipJobs71 {
+    pub const EMPTY: MipJobs71 = MipJobs71 { items: [NO_JOB; MAX_JOBS], len: 0 };
+
+    /// Appends `j`; false (and nothing appended) when the list is full.
+    pub fn push(&mut self, j: MipJob71) -> bool {
+        let Some(slot) = self.items.get_mut(self.len as usize) else { return false };
+        *slot = j;
+        self.len += 1;
+        true
+    }
+}
+
+impl core::ops::Deref for MipJobs71 {
+    type Target = [MipJob71];
+    fn deref(&self) -> &[MipJob71] {
+        &self.items[..self.len as usize]
+    }
+}
+
+impl<'a> IntoIterator for &'a MipJobs71 {
+    type Item = &'a MipJob71;
+    type IntoIter = core::slice::Iter<'a, MipJob71>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MipJobs71 {
+    type Item = MipJob71;
+    type IntoIter = core::iter::Take<core::array::IntoIter<MipJob71, MAX_JOBS>>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter().take(self.len as usize)
+    }
+}
+
+/// Host convenience: appending past [`MAX_JOBS`] panics.
+#[cfg(feature = "host-test")]
+impl Extend<MipJob71> for MipJobs71 {
+    fn extend<I: IntoIterator<Item = MipJob71>>(&mut self, it: I) {
+        for j in it {
+            assert!(self.push(j), "more than {MAX_JOBS} mip jobs");
+        }
+    }
+}
+
+impl fmt::Debug for MipJobs71 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl PartialEq for MipJobs71 {
+    fn eq(&self, o: &Self) -> bool {
+        **self == **o
+    }
+}
+
+impl Eq for MipJobs71 {}
+
 /// The chain `glGenerateMipmap` makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MipPlan71 {
@@ -99,7 +178,7 @@ pub struct MipPlan71 {
     /// storage); `base_level` when there is nothing to make.
     pub last_level: u32,
     /// One job per layer; empty when there is nothing to make.
-    pub jobs: Vec<MipJob71>,
+    pub jobs: MipJobs71,
 }
 
 fn tfu_tiling(t: Tiling) -> (tfuplan71::Tiling, u32) {
@@ -119,7 +198,7 @@ pub fn plan(t: &GlTex71) -> Result<MipPlan71, Refusal> {
     let base = t.base_level;
     let last = t.max_level.min(t.levels - 1);
     if last == base {
-        return Ok(MipPlan71 { base_level: base, last_level: last, jobs: Vec::new() });
+        return Ok(MipPlan71 { base_level: base, last_level: last, jobs: MipJobs71::EMPTY });
     }
     let l = &tex.layout;
     let s = l.slices[base as usize];
@@ -129,7 +208,7 @@ pub fn plan(t: &GlTex71) -> Result<MipPlan71, Refusal> {
         Target::Tex2d => 1,
         Target::Cube => 6,
     };
-    let planned = tfuplan71::plan(&tfuplan71::Args {
+    let targs = tfuplan71::Args {
         width,
         height,
         base_level: base,
@@ -141,8 +220,8 @@ pub fn plan(t: &GlTex71) -> Result<MipPlan71, Refusal> {
         dst_tiling: tiling,
         layer: 0,
         layer_count: layers,
-    })
-    .map_err(Refusal::Tfu)?;
+    };
+    let first = tfuplan71::plan_first(&targs).map_err(Refusal::Tfu)?;
     // v3dx_tfu.c:114-127, 186-199: a UIF side's padded height (rows), a
     // raster side's stride (bytes; texture71 lays out no raster level), 0
     // for LINEARTILE and UB-linear
@@ -150,11 +229,13 @@ pub fn plan(t: &GlTex71) -> Result<MipPlan71, Refusal> {
         Tiling::UifNoXor | Tiling::UifXor => s.padded_height,
         Tiling::LinearTile | Tiling::UbLinear1Column | Tiling::UbLinear2Column => 0,
     };
-    let mut jobs = Vec::with_capacity(planned.len());
-    for j in &planned {
+    let mut jobs = MipJobs71::EMPTY;
+    for k in 0..tfuplan71::job_count(&targs) {
+        let j = first.at_layer(targs.layer + k);
         let off = l.offset(base, j.layer).ok_or(Refusal::AddressOverflow)?;
         let addr = t.bo_address.checked_add(off).ok_or(Refusal::AddressOverflow)?;
         let side = V3dTfu71Surface { addr, tiling: code, stride_or_padded_height };
+        // at most 6 layers: always fits MAX_JOBS
         jobs.push(MipJob71 {
             layer: j.layer,
             args: V3dTfu71Args {

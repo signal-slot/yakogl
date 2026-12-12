@@ -20,8 +20,8 @@
 //!
 //! Pure: the siblings are reached through `super::`, so a test includes this
 //! with `#[path]` next to `format71.rs`, `texstate71.rs`, `texture71.rs`,
-//! `sampler71.rs` and `ffi71.rs` (tests/v3d71_texfill.rs). Not in
-//! `src/v3d/mod.rs` yet.
+//! `sampler71.rs` and `ffi71.rs` (tests/v3d71_texfill.rs). Core-only:
+//! in every `gpu-v3d71` build (`src/v3d/mod.rs`).
 //!
 //! How mip71 calls it:
 //! ```text
@@ -34,7 +34,7 @@
 
 #![allow(dead_code)]
 
-use std::fmt;
+use core::fmt;
 
 use super::ffi71::{V3dTex71Sampler, V3dTex71State};
 use super::sampler71::{self, Input, Sampler71, Wrap};

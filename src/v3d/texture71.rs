@@ -69,11 +69,13 @@
 //!
 //! Pure, no `crate::` import: its siblings are reached through `super::`, so
 //! a test includes it with `#[path]` next to `texstate71.rs` and
-//! `format71.rs` (tests/v3d71_gl_tex.rs). Not in `src/v3d/mod.rs` yet.
+//! `format71.rs` (tests/v3d71_gl_tex.rs). Core-only (no allocator): it is
+//! in every `gpu-v3d71` build; a layout holds at most [`MAX_LEVELS`] slices
+//! (docs/notes/v3d71-nostd.md section 1.3).
 
 #![allow(dead_code)]
 
-use std::fmt;
+use core::fmt;
 
 use super::format71::{self, Refusal71, Row71};
 use super::texstate71::{self, TexDesc};
@@ -151,13 +153,69 @@ pub struct Slice {
     pub tiling: Tiling,
 }
 
+/// Levels a layout holds: a side below 16384 halves to 1 in 14 steps, and
+/// `driver/src/v3d/v3d_tex.h`'s `V3D_TEX_MAX_LEVELS` is 16.
+pub const MAX_LEVELS: usize = 16;
+
+const NO_SLICE: Slice =
+    Slice { offset: 0, stride: 0, padded_height: 0, size: 0, ub_pad: 0, tiling: Tiling::LinearTile };
+
+/// The slices of one layer, level 0 first: at most [`MAX_LEVELS`], read as
+/// a `[Slice]` (`len`, indexing, `iter`, `windows`).
+#[derive(Clone, Copy)]
+pub struct Slices {
+    items: [Slice; MAX_LEVELS],
+    len: u8,
+}
+
+impl Slices {
+    fn new(len: usize) -> Self {
+        Slices { items: [NO_SLICE; MAX_LEVELS], len: len.min(MAX_LEVELS) as u8 }
+    }
+}
+
+impl core::ops::Deref for Slices {
+    type Target = [Slice];
+    fn deref(&self) -> &[Slice] {
+        &self.items[..self.len as usize]
+    }
+}
+
+impl core::ops::DerefMut for Slices {
+    fn deref_mut(&mut self) -> &mut [Slice] {
+        &mut self.items[..self.len as usize]
+    }
+}
+
+impl<'a> IntoIterator for &'a Slices {
+    type Item = &'a Slice;
+    type IntoIter = core::slice::Iter<'a, Slice>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl fmt::Debug for Slices {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&**self, f)
+    }
+}
+
+impl PartialEq for Slices {
+    fn eq(&self, o: &Self) -> bool {
+        **self == **o
+    }
+}
+
+impl Eq for Slices {}
+
 /// The layout of one layer's mip tree (`struct v3d_tex_layout`) and the
 /// layers after it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Layout {
     pub cpp: u32,
     /// slices[i] is level i
-    pub slices: Vec<Slice>,
+    pub slices: Slices,
     /// bytes from one layer (cube face) to the next: Mesa's cube_map_stride
     pub layer_stride: u32,
     pub layers: u32,
@@ -346,15 +404,15 @@ pub fn layout(width: u32, height: u32, levels: u32, cpp: u32, layers: u32) -> Re
     if width >= 1 << 14 || height >= 1 << 14 {
         return Err(Refusal::LayoutSize);
     }
+    // a side below 16384 has at most 15 levels: more is past its chain
+    if levels as usize > MAX_LEVELS {
+        return Err(Refusal::LevelsBeyondChain { levels, chain: full_chain(width, height) });
+    }
     let (uw, uh) = (utile_w(cpp), utile_h(cpp));
     let (bw, bh) = (uw * 2, uh * 2);
     let pot_w = 2 * pot_level1(width);
     let pot_h = 2 * pot_level1(height);
-    let mut slices =
-        vec![
-            Slice { offset: 0, stride: 0, padded_height: 0, size: 0, ub_pad: 0, tiling: Tiling::LinearTile };
-            levels as usize
-        ];
+    let mut slices = Slices::new(levels as usize);
     let mut offset: u64 = 0;
     for i in (0..levels).rev() {
         let (mut lw, mut lh) =
@@ -422,16 +480,17 @@ pub fn cpp_of(pipe: &'static str) -> Result<u32, Refusal> {
     }
     // the bits of each channel, from the name: R8G8B8A8 -> 32
     let name = pipe.split('_').next().unwrap_or("");
+    // each run of digits is one channel's bits (a run past u32 counts 0)
     let mut bits = 0u32;
-    let mut num = String::new();
-    for c in name.chars().chain(std::iter::once('.')) {
+    let mut num: Option<u64> = None;
+    for c in name.bytes().chain(core::iter::once(b'.')) {
         if c.is_ascii_digit() {
-            num.push(c);
-        } else {
-            if let Ok(n) = num.parse::<u32>() {
+            let d = u64::from(c - b'0');
+            num = Some(num.unwrap_or(0).saturating_mul(10).saturating_add(d));
+        } else if let Some(n) = num.take() {
+            if let Ok(n) = u32::try_from(n) {
                 bits += n;
             }
-            num.clear();
         }
     }
     // R9G9B9E5 = 32, X8Z24 = 32, R11G11B10 = 32, S8 Z24 = 32 (S8_UINT_Z24):

@@ -27,10 +27,10 @@
 //!
 //! The pure 7.1 modules and `backend71` are in every `gpu-v3d71` build: their
 //! recording forms are core-only (no allocator, as the product library is
-//! `no_std`, src/lib.rs). Only the texture modules (`table71tex`,
-//! `texfill71`, `texglue71`, `texture71`, `tfuplan71`, `mip71`) keep their
-//! `Vec`s and `String`s and stay `host-test`: the table's texture path is a
-//! refusing stub without it.
+//! `no_std`, src/lib.rs). The pure texture modules (`texture71`,
+//! `texglue71`, `texfill71`, `mip71`, `tfuplan71`) are core-only too; only
+//! `table71tex` keeps its `Vec`s and stays `host-test`: the table's texture
+//! path is a refusing stub without it.
 
 pub mod backend;
 pub mod clear_mrt;
@@ -64,7 +64,7 @@ pub mod glue71;
 pub mod ident71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod limits71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod mip71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod prim71;
@@ -79,17 +79,17 @@ pub mod sampler71;
 pub mod table71;
 #[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
 pub mod table71tex;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod texfill71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod texglue71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod texstate71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod texture71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod texuni71;
-#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]
+#[cfg(feature = "gpu-v3d71")]
 pub mod tfuplan71;
 #[cfg(feature = "gpu-v3d71")]
 pub mod uniform71;
