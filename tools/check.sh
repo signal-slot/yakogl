@@ -3748,14 +3748,7 @@ v3d_lib_tests() {
 scope v3d local
 step "clippy  $V3D_CONFIG" cargo clippy --no-default-features --features "$V3D_CONFIG" --all-targets
 step "test    $V3D_CONFIG (--lib, GL suite on the online compiler)" v3d_lib_tests
-# Every integration test target of tests/ with the V3D feature set, not
-# only the files the rows below name: a target that compiles only under
-# gpu-v3d (or gates its cases on it) ran nowhere else. A change confined to
-# tests/ (scope `tests`) reaches it too. Whole directory, so it does not
-# narrow to TEST_TARGETS.
-scope v3d tests
-step "test    $V3D_CONFIG (every tests/ target)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --tests
+# Its every-tests/-target row is declared in tests/check.rows.
 # The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
 # with the feature set its tests' headers name: `gpu-v3d71`, which no other
 # row builds, so the row above compiles these targets empty. P9's acceptance
@@ -3953,25 +3946,8 @@ step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA v
 step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)" \
   mali_known_failures lib --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
     -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
-# Every integration test target of tests/ in the Mali feature set and in its
-# report-es2 twin, as the V3D's row: a tests/ file that holds code in these
-# sets runs with no row of its own, and the tests of the other back ends'
-# files that the Mali builds run on it too (issue #11376). The rows the Mali
-# test files declare (one per file and feature set) stay: each says which
-# file failed and is what a change of the file alone reaches, and their
-# binaries are these rows' (built once). They are not in the --local set:
-# these two rows run the same tests there. A file that needs one more
-# feature (`msaa-fbo`) is not reached here and keeps its own row. The
-# tests/mali_deqp_*.rs files #[ignore] the references the compiler still
-# refuses and pin the refusal text in one test of each file, so these rows
-# compare failures, not the ignored count (tests_as_declared wants none
-# ignored). A change confined to tests/ (scope `tests`) reaches them too;
-# whole directory, so they do not narrow to TEST_TARGETS.
-scope mali local tests
-step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-failures.txt)" \
-  mali_known_failures tests --no-fail-fast --no-default-features --features "$MALI_CONFIG" --tests
-step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
-  mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
+# Its two every-tests/-target rows (the feature set and its report-es2 twin)
+# are declared in tests/check.rows.
 scope mali local
 # The Mali's shader NIR compile path in the product (the crate feature
 # mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
@@ -4266,6 +4242,15 @@ if block_rows=$(python3 -I tools/check_rows.py --blocks 2>/dev/null); then
     [ -z "${block[5]}" ] || rowkey "${block[5]}"
     [ -z "${block[6]}" ] || needs "${block[6]}" "${block[7]}"
     [ -z "${block[10]}" ] || weight "${block[10]}"
+    # The word `@same-ran` (a whole-suite row's `cargo_test --leave
+    # @same-ran`, tests/check.rows) is the targets of tests/ whose code is the
+    # same in every feature set that a CONFIGS row of this run builds and
+    # runs (SAME_RAN, final here: the CONFIGS loop is above). Put in as the
+    # row's word here, not read by cargo_test, so only these rows' definitions
+    # hold it. Empty in the prove mode (the run on main): nothing is left out.
+    for block_w in "${!block[@]}"; do
+      [ "$block_w" -lt 11 ] || [ "${block[$block_w]}" != @same-ran ] || block[block_w]=${SAME_RAN% }
+    done
     step "${block[2]}" "${block[@]:11}"
   done <<< "$block_rows"
 else

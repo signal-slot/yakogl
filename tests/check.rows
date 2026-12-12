@@ -33,3 +33,39 @@ paths: reference/* es3_half_float_rt_pvr* es3_rgba32f_pvr*
 scope: pvr
 
 scope: tests
+
+# The whole-suite rows of the V3D and the Mali: every target of tests/ that
+# holds code in the feature set (cargo_test, tools/check_live_tests.py), not
+# only the files the declared rows name: a target that compiles only under
+# gpu-v3d or gpu-mali (or gates its cases on it) runs with no row of its
+# own, and the other back ends' files these sets build run on them too
+# (issue #11376). Whole directory: they do not narrow to the targets a change
+# of tests/ reaches. The rows the test files declare stay: each says which
+# file failed and is what a change of the file alone reaches, and their
+# binaries are these rows' (built once).
+#
+# `--leave @same-ran`: the targets whose code is the same in every feature
+# set (tools/check_live_tests.py --same) that a host-test row of CONFIGS of
+# the same run builds and runs are left out here (tools/check.sh puts them
+# in for the word; docs/ci.md, section 6.5). In the run on main
+# (YAKOGL_CHECK_EMPTY_TARGETS=prove, the nightly) the word is empty and
+# these rows build and run every target.
+row: test    host-test,gpu-v3d,shaderc-online,no-shader-table (every tests/ target)
+run: cargo_test --leave @same-ran --no-fail-fast --no-default-features
+  --features host-test,gpu-v3d,shaderc-online,no-shader-table --tests
+scope: v3d tests
+
+# The Mali's, judged by tools/mali/known-failures.txt (its sets `tests` and
+# `tests-es2`). The tests/mali_deqp_*.rs files #[ignore] the references the
+# compiler still refuses and pin the refusal text in one test of each file,
+# so these rows compare failures, not the ignored count. A file that needs
+# one more feature (`msaa-fbo`) is not reached here and keeps its own row.
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table (every tests/ target, failures as tools/mali/known-failures.txt)
+run: mali_known_failures tests --leave @same-ran --no-fail-fast --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table --tests
+scope: mali local tests
+
+row: test    host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)
+run: mali_known_failures tests-es2 --leave @same-ran --no-fail-fast --no-default-features
+  --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --tests
+scope: mali local tests
