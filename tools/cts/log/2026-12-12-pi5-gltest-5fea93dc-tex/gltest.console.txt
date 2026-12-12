@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Pi 5 console of the gl_test image at 5fea93dc (V3D 7.1, cases 2 115 118): the Zephyr part of the record, from the board layer's first line to the record end (the boot loader's lines are left out)
+15:47:58 board: watchdog armed
+15:47:58 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+15:47:58 *** Booting Zephyr OS build af17c0c8aa2a ***
+15:47:58 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+15:47:58 v3d_gl_test: build 5fea93dc1 (the record at the end or at 75 s)
+15:47:58 board: PM watchdog resets the SoC ~210 s after boot (tryboot -> Linux)
+15:47:58 V3D clock 500000000 -> 960000000 Hz (0)
+15:47:58 v3d_gl_test: the list 2,115,118 (3 cases) on one context
+15:47:58 gl_test: start (case=-1 pretransform=0 ppp_ctrl=0x0 debug=0 no_coalesce=0)
+15:47:58 osal(v3d71): PM watchdog armed (8047 ms left of its period)
+15:47:58 I: V3D 7.1: 1 core(s), 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes
+15:47:58 I: V3D raw: HUB_IDENT0..3 42554856 00081117 00001900 00020a10 CTL_IDENT0..2 07443356 81001431 c0078101 MMU_DEBUG_INFO 20804664
+15:47:58 osal(v3d71): V3D 7.1, 12 QPUs, VPM 65536 bytes, PA 36 / VA 36 bits, MMU yes (identify 0)
+15:47:58 osal(v3d71): ready: carve-out 48 MiB at phys 0x2a23000, GPU VA 0x181000..0x3100000
+15:47:58 yakogl/v3d71: the platform's budget of 1024 draws a job is clamped to the queue's 256
+15:47:58 yakogl/v3d71: V3D 7.1.10; job arenas for 256 draws (the platform's budget): BCL 69632, indirect 270336 bytes
+15:47:58 gl_test: 2x2 texture @0x369100: ff0000ff ff00ff00 ffff0000 ffffffff | row1 ffff0000 ffffffff
+15:47:58 yakogl/v3d71: draw refused: V3D 7.1: the table samples no texture in this build (the texture path is host-test only)
+15:47:58 yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+15:47:58 GL error 0x502 in glDrawArrays
+15:47:58 gl_test: GL error 0x502 after draw
+15:47:58 gl_test: case 2 texture: FAIL
+15:47:58 tex_cube controls: face table 0 wrong faces, 0 wrong (s, t) of 6144 pixels; LINEAR vs NEAREST 3456 of 3456 interior pixels; neighbouring faces apart on 6144 of 6144; the probe can tell them apart
+15:47:58   cube-bind: 0x369400 unit 0 kick 1 (draw)
+15:47:58   cube(draw) @0x369400 4x4 x6: fmt 0, cpu 0xd469400 - not dumped
+15:47:58 yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+15:47:58 GL error 0x502 in glDrawArrays
+15:47:58 gl_test: GL error 0x502 after texcube draw
+15:47:58 gl_test: case 115 texcube: FAIL
+15:47:58 tex_mip controls: 16 reference colours accepted, 30 wrong-TMU colours rejected, 0 exceptions; the check can tell them apart
+15:47:58 yakogl: glDrawArrays was not recorded (-134); the frame is missing it
+15:47:58 GL error 0x502 in glDrawArrays
+15:47:58 gl_test: GL error 0x502 after texmip draw
+15:47:58 gl_test: case 118 texmip: FAIL
+15:47:58 gl_test: all: 3 of 3 cases failed (0 passed; 0 timed out; first failure case 2 at index 0; second failure case 115; 0 skipped, first skip case -1); precompiled hits 0, compiler runs 12
+15:47:58 gl_test: done
+15:47:58 v3d_gl_test RECORD (the UART), build 5fea93dc1, 0 s after boot: DONE
+15:47:58 --- the OSAL ---
+15:47:58 osal(v3d71): jobs 0 submitted, 0 completed (last rc 0); slow 0 (the slowest 0 ms); failed 0; MMU faults 0; recoveries 0; binner out of memory 0 (2 overflow blocks of 256 KiB); hung: none
+15:47:58 osal(v3d71): carve-out 2591232 bytes used now, 2635264 at most, of 49803264; 0 frees held; 0 allocations refused for lack of GPU memory
+15:47:58 osal(v3d71): pending frees: high-water 0/256, waits 0 (opt-in 0), refused 0 (0 unsubmitted, 0 no wait, 0 KiB kept)
+15:47:58 log: 0 causes logged once, 2 repeats not printed
+15:47:58 --- the verdicts ---
+15:47:58 
+15:47:58 v3d_gl_test: case 2 FAIL
+15:47:58 v3d_gl_test: case 115 FAIL
+15:47:58 v3d_gl_test: case 118 FAIL
+15:47:58 v3d_gl_test: 0 of 3 cases passed (186 ms)
+15:47:58 v3d_gl_test: build 5fea93dc1
+15:47:58 v3d_gl_test RECORD end, build 5fea93dc1

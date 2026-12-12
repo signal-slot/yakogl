@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-12-pi5-gltest-5fea93dc-tex: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.115.texcube	Fail	-	
+gl_test.118.texmip	Fail	-	
+gl_test.2.texture	Fail	-	
