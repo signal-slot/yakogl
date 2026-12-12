@@ -253,8 +253,18 @@ pub const PVR_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
 /// `gc-wide128-flip`), and the ten narrow classes (R8/RG8 snorm, R8/RG8 and
 /// R16/RG16 integer, classes 30-39: EXT_R8_SNORM, EXT_G8R8_SNORM, EXT_R8I,
 /// EXT_G8R8I, EXT_R16I, EXT_G16R16I, etnaviv_format.c:89-91, 102-103,
-/// 119-121, 147-148; `gc-narrow-flip`). Not RGB10A2.
+/// 119-121, 147-148; `gc-narrow-flip`).
+///
+/// `GLES_TEXFMT_RGB10A2` is the descriptor's EXT_A2B10G10R10 (Mesa's
+/// `VT(R10G10B10A2_UNORM, ..., EXT_A2B10G10R10 | EXT_FORMAT, A2B10G10R10)`,
+/// etnaviv_format.c:167; HALTI0, etnaviv_screen.c:409-410 and :510-512), and
+/// its bit makes [`rt_format_drawable`] hand `GLES_SURF_RGB10_A2` over: the
+/// PE renders the same word in `PE_FORMAT_A2B10G10R10`
+/// (`vivante::backend::pe_color_format`), the descriptor samples it without
+/// INT_FILTER (etnaviv_format.c:330), and the GL core's box filter makes its
+/// glGenerateMipmap levels, as on the PowerVR (`gc-rgb10a2-held-rgba8`).
 pub const GC_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
+    | gles_texfmt_bit(GLES_TEXFMT_RGB10A2)
     | texfmts(&[
         GLES_TEXFMT_SRGB8_A8,
         GLES_TEXFMT_ETC2_SRGB_RGB,
