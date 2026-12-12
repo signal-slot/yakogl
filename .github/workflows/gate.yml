@@ -257,59 +257,9 @@ jobs:
       # tree (Land #26259). A pull request's run hands the base's deps.toml
       # over, so that an unmarked entry the change adds and the image lacks
       # is refused as the change's own, before it can stop every job on main.
-      - name: the machine is warm (its image prepared the dependency layout)
+      - name: the gate environment (warm check, then the job-built dependencies; ./.github/actions/gate-env)
         if: steps.seen.outputs.run == 'true'
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git show HEAD^1:tools/cts/deps.toml > "$RUNNER_TEMP/base-deps.toml"
-            tools/env/gate-warm-check.sh --base-toml "$RUNNER_TEMP/base-deps.toml"
-          else
-            tools/env/gate-warm-check.sh
-          fi
-      - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
-        if: steps.seen.outputs.run == 'true'
-        # The entries built here are those tools/cts/deps.toml marks
-        # job_built (`deps-env.sh --build-job`), read from the tree being
-        # tested. The Mali CSF firmware is one file pinned by sha256 in deps.toml
-        # (linux-firmware's, never committed), and the dEQP GLES3 shader
-        # corpus is one directory of VK-GL-CTS at a pinned commit (3.6 MB,
-        # test data only): a runner that lacks either fetches it here, where
-        # an entry that is present is never touched. So is PCO_SPM_LOAD_CAPTURE,
-        # one program of the Mesa build every runner already made pco_shc
-        # from (the same tarball, patches and options; about a minute, once:
-        # the runners were prepared before the entry existed, and a missing
-        # entry refuses the job below). So is MP2_QEMU, the qemu-system-aarch64
-        # of the uboot-mp2 qemu row: pinned QEMU, glib and libslirp sources
-        # built without root with the build tools its entry names (the
-        # package step above installs any the runner lacks); about 7 minutes
-        # on 4 cores, once per runner, and never again while its binary is
-        # there. So is UBOOT_V2023_10_SRC, the U-Boot source that row builds
-        # from: one pinned tarball unpacked (a few seconds), so the row never
-        # fetches U-Boot itself. So are the two dEQP-GLES2 corpora of check.sh's V3D 7.1
-        # corpus rows (plan #386): DEQP_GLES2_TEST_DIR, the gles2 twin of the
-        # GLES3 corpus above (a few seconds), and DEQP_ES2_PROGRAMS, the
-        # programs a host dEQP-GLES2 run harvests (tools/cts/deqp-es2-programs.sh
-        # at its pinned commit, with the HOST_DEQP_CTS tree it requires: the
-        # CTS fetch, the deqp-gles2 and library builds and a mustpass run,
-        # once per runner; without either the row is a gap and the gate red).
-        # Every other entry is a tree a host is prepared with, never
-        # built here. The LLVM directories go on PATH first: that build runs
-        # clang and llvm-spirv.
-        run: |
-          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
-          tools/cts/deps-env.sh --build-job
-          tools/cts/deps-env.sh --check
-          tools/cts/deps-env.sh >> "$GITHUB_ENV"
-          {
-            echo "TMPDIR=$HOME/.cache/yakogl/tmp"
-            echo "CARGO_TARGET_DIR=$HOME/.cache/yakogl/ci-target"
-          } >> "$GITHUB_ENV"
-          mkdir -p "$HOME/.cache/yakogl/tmp" "$HOME/.cache/yakogl/ci-target"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          deps=$(tools/cts/deps-env.sh --layout)
-          [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
-          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
-          true
+        uses: ./.github/actions/gate-env
       # The machine starts from the image of the last green run on main
       # (tools/env/yakogl-gate.yaml), build cache included, and cargo never
       # removes what it stopped using. A unit (one crate built for one
