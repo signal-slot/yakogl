@@ -46,11 +46,13 @@
 //! to compute gl_ref.py's member values before a byte-compare can pass.
 //!
 //! `struct_basic_int` is byte-equal since plan #402 item lower-fsunif-rest,
-//! `struct_basic_bool` since item lower-fsunif5 (`MATCHED`). The others are refused: each test is ignored with its
-//! refusal quoted; the lowering removes the `ignore` and moves the
-//! reference from `REFUSALS` to `MATCHED` together. `refusals_pinned` runs now: it asserts
-//! each ignored reference's exact current refusal and names every one that
-//! moved.
+//! `struct_basic_bool` since item lower-fsunif5, and the four float ones
+//! since plan #435 item fclane-uapi-lower (nir_fs.rs `pair_members16`: the
+//! members' narrowings paired by Mesa's packed words, each vector's checks
+//! one operation of two lanes), all in `MATCHED`. A reference the compiler
+//! refuses would be ignored with its refusal quoted and pinned in
+//! `REFUSALS`; `refusals_pinned` asserts each pinned reference's exact
+//! current refusal and names every one that moved.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_fclane2
@@ -61,7 +63,6 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_basic_float() {
     mali_ref::assert_matches("deqp_fclane2_struct_basic_float");
 }
@@ -77,39 +78,38 @@ fn fclane2_struct_basic_bool() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_arrmember_float() {
     mali_ref::assert_matches("deqp_fclane2_struct_arrmember_float");
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_array_float() {
     mali_ref::assert_matches("deqp_fclane2_struct_array_float");
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_nested_float() {
     mali_ref::assert_matches("deqp_fclane2_struct_nested_float");
 }
 
-const COLOUR_FORM: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
-/// Every ignored reference above and the refusal the compiler gives it now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_fclane2_struct_arrmember_float", COLOUR_FORM),
-    ("deqp_fclane2_struct_array_float", COLOUR_FORM),
-    ("deqp_fclane2_struct_basic_float", COLOUR_FORM),
-    ("deqp_fclane2_struct_nested_float", COLOUR_FORM),
-];
+/// Every ignored reference above and the refusal the compiler gives it now
+/// (none since plan #435 item fclane-uapi-lower).
+const REFUSALS: &[(&str, &str)] = &[];
 
 /// The references that compile byte-equal (their tests run): the int
 /// struct's compares as one `iand` tree (plan #402 item lower-fsunif-rest,
-/// nir_fs.rs `Fs::bool_product`), and the bool struct's since item
-/// lower-fsunif5 (its leaves paired in `mix_product`'s rounds).
-const MATCHED: &[&str] = &["deqp_fclane2_struct_basic_int", "deqp_fclane2_struct_basic_bool"];
+/// nir_fs.rs `Fs::bool_product`), the bool struct's since item
+/// lower-fsunif5 (its leaves paired in `mix_product`'s rounds), and the
+/// float ones since plan #435 item fclane-uapi-lower (`Fs::chain_tree`'s
+/// `fmax` tree, `pair_members16`'s pairs).
+const MATCHED: &[&str] = &[
+    "deqp_fclane2_struct_arrmember_float",
+    "deqp_fclane2_struct_array_float",
+    "deqp_fclane2_struct_basic_bool",
+    "deqp_fclane2_struct_basic_float",
+    "deqp_fclane2_struct_basic_int",
+    "deqp_fclane2_struct_nested_float",
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];

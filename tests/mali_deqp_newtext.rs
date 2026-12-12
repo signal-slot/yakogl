@@ -76,6 +76,11 @@ const LOWERED: &[&str] = &[
      * struct's fp32 words narrowed in the pairs `nir_opt_vectorize` makes
      * (`wide_mate`: `s.b.b.x` with `s.a`, `s.b.b.y` alone) */
     "texlanes_struct_sampler_nested",
+    /* plan #435 fclane-uapi-lower (step A of the uniform_api lowering): a
+     * chain of struct members' checks, the members' narrowings paired by
+     * Mesa's packed words and each vector's checks one operation of two
+     * lanes (nir_fs.rs `pair_members16`) */
+    "ftl_struct_in_array_fs",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -97,7 +102,6 @@ const REFUSED: &[(&str, &str)] = &[
      * (before this lowering too); the IntValue of the relinked vertex
      * shader is behind it */
     ("ftl_struct_in_array_both", TEXT_FTL),
-    ("ftl_struct_in_array_fs", TEXT_FTL),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     ("ubo_light_10omni", TEXT_UBO),
@@ -206,7 +210,6 @@ fn ftl_struct_in_array_both() {
 
 /// `uniform_api.*.struct_in_array.mat4_mat2_fragment`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn ftl_struct_in_array_fs() {
     assert_matches("ftl_struct_in_array_fs");
 }
