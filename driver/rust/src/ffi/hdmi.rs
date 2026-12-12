@@ -38,6 +38,8 @@ pub mod flags {
     pub const PHYRSTZ_SET: u32 = 1 << 11;
     pub const TEST_FORCED: u32 = 1 << 12;
     pub const TEST_BGND: u32 = 1 << 13;
+    pub const LCDIF_SEL_SET: u32 = 1 << 14;
+    pub const LCDIF_SEL_ONE: u32 = 1 << 15;
 }
 
 /// `struct yd_imx8mp_hdmi_config`: from the devicetree.
@@ -160,7 +162,11 @@ pub fn config(c: &YdImx8mpHdmiConfig) -> Result<Config, i32> {
     Ok(Config {
         mode,
         max_ppm: c.max_ppm,
-        clock_sel: ClockSel { htx_pipe: pick(PIPE_SEL_SET, PIPE_SEL_ONE), htxphy: pick(PHY_SEL_SET, PHY_SEL_ONE) },
+        clock_sel: ClockSel {
+            htx_pipe: pick(PIPE_SEL_SET, PIPE_SEL_ONE),
+            htxphy: pick(PHY_SEL_SET, PHY_SEL_ONE),
+            lcdif: pick(LCDIF_SEL_SET, LCDIF_SEL_ONE),
+        },
         phy_if: PhyIf {
             conf0: if f & CONF0_SET != 0 { Some(c.phy_conf0) } else { None },
             phyrstz: if f & PHYRSTZ_SET != 0 { Some(c.phyrstz) } else { None },
@@ -495,13 +501,19 @@ mod tests {
     #[test]
     fn config_maps_the_flags() {
         let c = config(&YdImx8mpHdmiConfig {
-            flags: X2.flags | flags::PIPE_SEL_SET | flags::PHY_SEL_SET | flags::PHY_SEL_ONE | flags::CONF0_SET,
+            flags: X2.flags
+                | flags::PIPE_SEL_SET
+                | flags::PHY_SEL_SET
+                | flags::PHY_SEL_ONE
+                | flags::LCDIF_SEL_SET
+                | flags::LCDIF_SEL_ONE
+                | flags::CONF0_SET,
             phy_conf0: 0x0e,
             ..X2
         })
         .unwrap();
         assert!(c.mode.hsync_high && !c.mode.vsync_high && c.mode.de_high);
-        assert_eq!(c.clock_sel, ClockSel { htx_pipe: Some(false), htxphy: Some(true) });
+        assert_eq!(c.clock_sel, ClockSel { htx_pipe: Some(false), htxphy: Some(true), lcdif: Some(true) });
         assert_eq!(c.phy_if, PhyIf { conf0: Some(0x0e), phyrstz: None });
         assert_eq!(c.panic, Some(Panic { low: 170, high: 340 }));
         assert!(config(&YdImx8mpHdmiConfig { flags: flags::TEST_FORCED | flags::TEST_BGND, ..X2 }).is_err());

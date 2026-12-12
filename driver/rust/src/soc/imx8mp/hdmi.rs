@@ -136,8 +136,12 @@ pub const CLK0_BUS: u32 = blk::rtx_clk_ctl0::GLOBAL_APB_CLK_EN_MASK
     | blk::rtx_clk_ctl0::NOC_HDMI_CLK_EN_MASK;
 
 /// `RTX_CLK_CTL1` enables: the TX controller's hpi, apb, pixel, sfr and
-/// prep clocks, the PHY's apb and int clocks, the PVI pixel clock. Not the
-/// audio (gpa), CEC, HDCP (esm, skp), TRNG, PAI or line-buffer clocks.
+/// prep clocks, the PHY's apb, int and pixel clocks, the PVI pixel clock.
+/// Not the audio (gpa), CEC, HDCP (esm, skp), TRNG, PAI or line-buffer
+/// clocks. `TX_PHY_PIXEL_CLK_EN` (bit 23) is a hal_nxp name in a bit the RM
+/// marks reserved; the running Linux sets it (kexec dump of the X2,
+/// 2026-12-12, `RTX_CLK_CTL1` 0x7ffff87e); the first cold runs, without it,
+/// got no PHY PLL lock.
 pub const CLK1: u32 = blk::rtx_clk_ctl1::TX_HPI_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_APB_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_PIXEL_CLK_EN_MASK
@@ -145,6 +149,7 @@ pub const CLK1: u32 = blk::rtx_clk_ctl1::TX_HPI_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_PREP_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_PHY_APB_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_PHY_INT_CLK_EN_MASK
+    | blk::rtx_clk_ctl1::TX_PHY_PIXEL_CLK_EN_MASK
     | blk::rtx_clk_ctl1::TX_VID_LINK_PIX_CLK_EN_MASK;
 
 /// The resets this driver owns in `RTX_RESET_CTL0` (all active low): the
@@ -190,6 +195,9 @@ pub struct Bases {
 pub struct ClockSel {
     pub htx_pipe: Option<bool>,
     pub htxphy: Option<bool>,
+    /// `RTX_CLK_CTL1[LCDIF_CLK_SEL]` (13.11.3.1.6): set to 1 by the running
+    /// Linux (kexec dump, 2026-12-12); its meaning is not decoded here.
+    pub lcdif: Option<bool>,
 }
 
 /// Which step of [`power_on`] failed.
@@ -258,6 +266,9 @@ pub fn blk_enable(m: &impl Mmio, base: usize, env: &impl Env, sel: &ClockSel, no
     if let Some(v) = sel.htx_pipe {
         c1 = (c1 & !blk::rtx_clk_ctl1::HTX_PIPE_CLK_SEL_MASK)
             | if v { blk::rtx_clk_ctl1::HTX_PIPE_CLK_SEL_MASK } else { 0 };
+    }
+    if let Some(v) = sel.lcdif {
+        c1 = (c1 & !blk::rtx_clk_ctl1::LCDIF_CLK_SEL_MASK) | if v { blk::rtx_clk_ctl1::LCDIF_CLK_SEL_MASK } else { 0 };
     }
     if let Some(v) = sel.htxphy {
         c1 =
@@ -433,8 +444,9 @@ mod tests {
         let e = TestEnv::default();
         let b = bases(&m);
         power_on(&m, &b, &e).unwrap();
-        blk_enable(&m, b.blk, &e, &ClockSel { htx_pipe: Some(true), htxphy: Some(false) }, 0).unwrap();
-        assert_eq!(m.peek(BLK, 0x50) & 0x1400, 0x1000);
+        blk_enable(&m, b.blk, &e, &ClockSel { htx_pipe: Some(true), htxphy: Some(false), lcdif: Some(true) }, 0)
+            .unwrap();
+        assert_eq!(m.peek(BLK, 0x50) & 0x1c00, 0x1800);
         assert_eq!(blk_enable(&m, b.blk, &e, &ClockSel::default(), 8), Err(-EINVAL));
     }
 

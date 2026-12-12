@@ -36,6 +36,14 @@
 //! - `PHY_REG34` (read only): bit 7 PHY_READY, 6 PLL_LOCK, 5 PHY_CLK_RDY,
 //!   4 AFC_DONE, 3:0 AFC code.
 //!
+//! Measured on the Armadillo-X2 (a kexec-dev image's register dump of the
+//! running Linux at 1024x768, 2026-12-12, driver/docs/x2-hdmi-cold.md):
+//! - Linux runs with `PHY_REG33` 0x82: [`f::MODE_SET_DONE`] and bit 1
+//!   ([`f::REG33_BIT1`]), which this module now writes with it.
+//! - Linux shows a picture with `PHY_REG34` 0x4a: `PLL_LOCK` set, `PHY_READY`
+//!   clear. So [`is_locked`] asks for `PLL_LOCK` only; `PHY_READY` is
+//!   reported, not required.
+//!
 //! Not stated in IMX8MPRM Rev. 3, decided here:
 //! - The programming order. The RM documents the registers but gives no
 //!   sequence; this module holds the forced global reset
@@ -82,6 +90,9 @@ pub mod f {
     pub const PCLK_SEL: u32 = 0x70;
     /// `PHY_REG33`.
     pub const MODE_SET_DONE: u32 = 0x80;
+    /// `PHY_REG33` bit 1: set with `MODE_SET_DONE` by the running Linux
+    /// (0x82 in the X2's dump); its RM field is not relied on here.
+    pub const REG33_BIT1: u32 = 0x02;
     /// `PHY_REG34` (read only).
     pub const PHY_READY: u32 = 0x80;
     pub const PLL_LOCK: u32 = 0x40;
@@ -209,10 +220,10 @@ pub fn status(m: &impl Mmio, base: usize) -> u32 {
     rd(m, base, 34)
 }
 
-/// Locked and ready.
+/// The PLL is locked (`PLL_LOCK`; see the module text for why not
+/// `PHY_READY` too).
 pub fn is_locked(m: &impl Mmio, base: usize) -> bool {
-    let s = status(m, base);
-    s & (f::PLL_LOCK | f::PHY_READY) == f::PLL_LOCK | f::PHY_READY
+    status(m, base) & f::PLL_LOCK != 0
 }
 
 /// Program the PLL for `pll` and wait for lock (see the module text for the
@@ -222,7 +233,7 @@ pub fn program(m: &impl Mmio, base: usize, env: &impl Env, pll: &Pll) -> Result<
     if !(1..=11).contains(&pll.p) || !(1..=255).contains(&pll.m) || !S_VALUES.contains(&pll.s) || pll.fld_code > 0x1ff {
         return Err(-EINVAL);
     }
-    modify(m, base, 33, f::MODE_SET_DONE, 0);
+    modify(m, base, 33, f::MODE_SET_DONE | f::REG33_BIT1, f::REG33_BIT1);
     modify(m, base, 1, f::PMS_P, field(f::PMS_P, pll.p));
     wr(m, base, 2, pll.m);
     modify(m, base, 3, f::PMS_S, field(f::PMS_S, s_code(pll.s)));
@@ -233,7 +244,7 @@ pub fn program(m: &impl Mmio, base: usize, env: &impl Env, pll: &Pll) -> Result<
     modify(m, base, 14, f::FLD_TG_CODE_HI, pll.fld_code >> 8);
     // 8 bits per component: the pixel clock is the TMDS clock
     modify(m, base, 21, f::PCLK_SEL, 0);
-    modify(m, base, 33, f::MODE_SET_DONE, f::MODE_SET_DONE);
+    modify(m, base, 33, f::MODE_SET_DONE | f::REG33_BIT1, f::MODE_SET_DONE | f::REG33_BIT1);
     let mut waited = 0;
     loop {
         if is_locked(m, base) {
@@ -334,6 +345,7 @@ mod tests {
         assert_eq!(read_pms(&m, b), (7, 225, 1));
         assert_eq!(m.peek(PHY, reg(1)), 0xd7, "reserved and CLK_SEL bits kept");
         assert_eq!(m.peek(PHY, reg(13)), 159);
+        assert_eq!(m.peek(PHY, reg(33)), 0x82, "MODE_SET_DONE and bit 1, as the running Linux has it");
         assert!(is_locked(&m, b));
     }
 

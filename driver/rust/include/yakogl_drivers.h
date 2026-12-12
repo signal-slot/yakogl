@@ -2379,6 +2379,8 @@ int yd_imx8mp_ccm_early_clocks(uintptr_t ccm_base, const uint32_t *roots, size_t
 #define YD_IMX8MP_HDMI_PHYRSTZ_SET  (1u << 11) /* write mc_phyrstz */
 #define YD_IMX8MP_HDMI_TEST_FORCED  (1u << 12) /* staging: controller's forced video */
 #define YD_IMX8MP_HDMI_TEST_BGND    (1u << 13) /* staging: LCDIF background colour */
+#define YD_IMX8MP_HDMI_LCDIF_SEL_SET (1u << 14) /* write RTX_CLK_CTL1[LCDIF_CLK_SEL] */
+#define YD_IMX8MP_HDMI_LCDIF_SEL_ONE (1u << 15)
 
 /* yd_imx8mp_hdmi_health() bits; bit 0 is IMX8MP_DISPLAY_HEALTH_LCDIF_RUNNING. */
 #define YD_IMX8MP_HDMI_H_LCDIF_RUNNING  (1u << 0)

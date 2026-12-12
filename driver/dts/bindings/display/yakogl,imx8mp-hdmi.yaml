@@ -130,6 +130,11 @@ properties:
     description: |
       RTX_CLK_CTL1[HTX_PIPE_CLK_SEL], 0 or 1 (board dump: the RM does not say
       which value selects the PHY's pixel clock). Absent: reset value.
+  lcdif-clk-sel:
+    type: int
+    description: |
+      RTX_CLK_CTL1[LCDIF_CLK_SEL], 0 or 1 (board dump; not decoded from the
+      RM). Absent: reset value.
   htxphy-clk-sel:
     type: int
     description: |

@@ -415,6 +415,7 @@ static DEVICE_API(display, hdmi_api) = {
 	 FLAG_IF(DT_PROP(NODE, power_cycle), YD_IMX8MP_HDMI_POWER_CYCLE) |                     \
 	 SEL_FLAGS(htx_pipe_clk_sel, YD_IMX8MP_HDMI_PIPE_SEL_SET, YD_IMX8MP_HDMI_PIPE_SEL_ONE) | \
 	 SEL_FLAGS(htxphy_clk_sel, YD_IMX8MP_HDMI_PHY_SEL_SET, YD_IMX8MP_HDMI_PHY_SEL_ONE) |    \
+	 SEL_FLAGS(lcdif_clk_sel, YD_IMX8MP_HDMI_LCDIF_SEL_SET, YD_IMX8MP_HDMI_LCDIF_SEL_ONE) | \
 	 COND_CODE_1(DT_NODE_HAS_PROP(NODE, dw_phy_conf0), (YD_IMX8MP_HDMI_CONF0_SET), (0u)) | \
 	 COND_CODE_1(DT_NODE_HAS_PROP(NODE, dw_phy_rstz), (YD_IMX8MP_HDMI_PHYRSTZ_SET), (0u)) | \
 	 FLAG_IF(DT_ENUM_IDX(NODE, test_picture) == 1, YD_IMX8MP_HDMI_TEST_FORCED) |           \
