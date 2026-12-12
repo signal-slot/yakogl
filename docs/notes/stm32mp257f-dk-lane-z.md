@@ -121,6 +121,48 @@ beside it, slices as above) report no new link refusal and no refused draw
 that is not in P9's list. If a slice shows a `refused` line, that is a
 regression of the gate, not of the boot level.
 
+## 4a. Per-boot state
+
+Source: the `bootstate-session` handoff (the DK, `mp2_bootstate` over at
+least six boots, image base `686abdc82` plus a one-line local diagnostic
+patch, reverted and not committed). **Gap, stated rather than filled:** the
+handoff that reached this note states its findings in words only. It carries
+no per-boot rows and no record directory names, and the session's records are
+host-only under `records/stm32mp257f-dk/` (gitignored, not in this clone), so
+no row of the table and no record name is written here: an invented row would
+be a false result. The per-boot table is made from the session's console logs
+(one log per boot) by `tools/cts/mp2-bootstate-table.py LOG [LOG ...]`; its
+columns are the ones below. Whoever holds the records pastes the table
+output and the directory names into this section and then closes issue 5.1.
+
+| boot | kind | reset reason | level read | real clock | lane-z level | alpha |
+| --- | --- | --- | --- | --- | --- | --- |
+| none in the handoff | | | | | | |
+
+What the handoff does say:
+
+- **Boot kinds.** Only SYSRST warm boots were available. The power-cycled
+  class needs `stlink-nrst`, which only the machine `nuc` can reach, so no
+  NRST boot ran. Boots with galcore unloaded stand in as a third variant for
+  the missing cold boots; they are not the same thing.
+- **Image.** The exact origin/main image crashes before any level reading
+  because the probe reads the register window `0x200..0x7fc` blind. The
+  session ran a one-line local patch. Until that probe defect is fixed (issue
+  5.6 below) the session cannot be run from an origin/main build.
+- **Reading the level.** Use the frame counts of the probe (`texel-scaled
+  ... frame exact/low/high`, `half`, `mods`). The `texel pair` line reads only
+  the unaffected centre pixel and says nothing about the level.
+- **Independent check.** glmark2 `conditionals` fs0 vs0 reads the level from
+  a picture: z/w 0.602 becomes 1.128 with holes on an H boot and 0.790 without
+  holes on an L boot (see `stm32mp257f-dk-glmark2.md`). Both glmark2 DK boots
+  seen were H. A glmark2 run is a separate boot from the probe's, so it
+  cannot be compared with the probe's level of the same boot.
+- **Hypotheses.** From the handoff alone no row of H1-H4 is shown supported
+  or refuted: the deciding test is whether the gain changes between GPU
+  power-ons within one boot (`bootstate-sweep`). If it does, H1/H2 (operating
+  point, real clock) move into the lead because a re-init re-reads them; if
+  it does not, H3/H4 (state a power-on keeps) are left.
+
 ## 5. Remaining failures
 
 Every draft below is one cause. None is a pass/fail table: the numbers are in
@@ -197,6 +239,18 @@ gl_test case 189 run or `mp2_bootstate`) so each shard carries the level it
 ran at; sweep-b's cause-hunting list is shards 119-121 and the shader
 clusters 75, 82, 85 and 96. Integer immediates (`imm_s20`, `imm_u20`) show
 no signal (mode 3), so they are not a candidate until 5.1 is understood.
+
+### 5.6 mp2_bootstate reads the register window blind
+
+**Title:** `mp2_bootstate (DK): the probe reads 0x200..0x7fc of the GPU window blind and crashes the exact origin/main image`
+
+**Body:** The probe `tools/probes/stm32mp257f_dk/mp2_bootstate` (its register-window
+reader is `driver/zephyr/lib/board/stm32mp2/bootstate_mp2.c`) reads the GPU
+register window offsets `0x200..0x7fc` without checking they are mapped or
+readable, and the image built from origin/main crashes before any level
+reading. `bootstate-session` ran a one-line local patch instead. Fix the
+read (skip or guard that range), then rerun the session from an origin/main
+build including NRST boots (`stlink-nrst` is reachable only from `nuc`).
 
 ## 6. Stale wording
 
