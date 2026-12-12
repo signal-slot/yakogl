@@ -96,6 +96,11 @@
 #             run-<commit>-powervr for the PowerVR)
 #   JOBS      chunks in parallel         (default nproc - 2)
 #   CHUNK     cases per process          (default 100)
+#   CHUNK_TIMEOUT  seconds one dEQP process may run (--chunk-timeout=N; default
+#             600, the value this script always used). A texture.filtering.3d
+#             case whose picture is wrong is checked by dEQP's CPU search for
+#             minutes (docs/notes/pvr-3d-mipmap-hang.md, #1285), so a chunk of
+#             them can need more than 600 s on the host; raise it for that run.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -169,6 +174,7 @@ LIB_ARGS=()
 [ -z "${EXTRA_FEATURES:-}" ] || LIB_ARGS+=("-DYAKOGL_EXTRA_FEATURES=$EXTRA_FEATURES")
 # Options equal to the environment variables below, for callers that cannot set
 # them: --gpu=G --module=M --cts=DIR --out=DIR --chunk=N --jobs=N --native-3d=V
+# --chunk-timeout=N
 # (before the filter); --gpu=pvr is --gpu=powervr.
 # --lib-cmake-arg=ARG (repeatable) is LIB_CMAKE_ARGS, --compare=DIR is COMPARE.
 # --report=DIR builds and runs nothing: it prints step 4's report of the
@@ -183,6 +189,7 @@ while [ $# -gt 0 ]; do
         --out=*) OUT=${1#*=} ;;
         --chunk=*) CHUNK=${1#*=} ;;
         --jobs=*) JOBS=${1#*=} ;;
+        --chunk-timeout=*) CHUNK_TIMEOUT=${1#*=} ;;
         --native-3d=*) NATIVE_3D=${1#*=} ;;
         --lib-cmake-arg=*) LIB_ARGS+=("${1#*=}") ;;
         --compare=*) COMPARE=${1#*=} ;;
@@ -240,6 +247,10 @@ fi
 OUT=${OUT:-$BASE/run-$COMMIT$SUFFIX}
 JOBS=${JOBS:-$(( $(nproc) > 3 ? $(nproc) - 2 : 1 ))}
 CHUNK=${CHUNK:-100}
+CHUNK_TIMEOUT=${CHUNK_TIMEOUT:-600}
+case "$CHUNK_TIMEOUT" in
+    '' | *[!0-9]* | 0) echo "host-deqp-run: CHUNK_TIMEOUT must be a positive number of seconds, not '$CHUNK_TIMEOUT'" >&2; exit 1 ;;
+esac
 FILTER=${1:-}
 
 [ -f "$CTS/targets/yakogl/yakogl.cmake" ] || {
@@ -304,7 +315,7 @@ run_chunk() {
     : > "$c.out"
     while :; do
         (cd "$DEQP_DIR/modules/$MODULE" &&
-         LD_LIBRARY_PATH="$LIB" timeout 600 ./deqp-$MODULE --deqp-caselist-file="$list" \
+         LD_LIBRARY_PATH="$LIB" timeout "$CHUNK_TIMEOUT" ./deqp-$MODULE --deqp-caselist-file="$list" \
             --deqp-log-filename="$log" --deqp-log-shader-sources=enable --deqp-log-images=disable \
             --deqp-surface-type=pbuffer --deqp-surface-width="$SURFACE" --deqp-surface-height="$SURFACE" >> "$c.out" 2>&1)
         echo "exit=$?" >> "$c.out"
@@ -324,7 +335,7 @@ run_chunk() {
     rm -f "$c.rest"
 }
 export -f run_chunk
-export BASE LIB DEQP_DIR MODULE SURFACE
+export BASE LIB DEQP_DIR MODULE SURFACE CHUNK_TIMEOUT
 ls "$OUT"/c_??? | xargs -P "$JOBS" -I{} bash -c 'run_chunk "$(realpath {})"' 2>/dev/null || true
 
 fi
