@@ -104,8 +104,12 @@ fn loop_vec4_fs() {
     mali_ref::assert_matches("deqp_uniarray_loop_vec4_fs");
 }
 
+/// The fragment shader's chain of struct-member checks times the kept
+/// varying: the members' narrowings paired by Mesa's packed words, each
+/// vector's checks one operation of two lanes, the varying's lane selected
+/// by the chain's mask (plan #435 fclane-uapi-lower, nir_fs.rs
+/// `pair_members16`). Drawn without member values.
 #[test]
-#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS1)"]
 fn struct_array() {
     mali_ref::assert_matches("deqp_uniarray_struct");
 }
@@ -155,15 +159,10 @@ fn vec4_const_vs() {
     mali_ref::assert_matches("deqp_uniarray_vec4_const_vs");
 }
 
-/// Each ignored reference's refusal at the tip.
-const REFUSALS: &[(&str, &str)] = &[
-    /* the vertex shader's product chain of eight factors, four of them
-     * `compare_vec4`'s own products, compiles since plan #387
-     * mali-train-ivs IVS1 (the worklist model of andtree.rs; its varying
-     * program is the reference's 58 words); the fragment shader's chain
-     * of the same compares is refused next */
-    ("struct", "a gl_FragColor lane other than the varying's own lane or a constant"),
-];
+/// Each ignored reference's refusal at the tip: none since `struct`'s
+/// fragment shader compiles (plan #435 fclane-uapi-lower; its vertex
+/// shader since plan #387 mali-train-ivs IVS1).
+const REFUSALS: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
