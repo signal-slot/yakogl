@@ -251,11 +251,11 @@ all of Mesa's jobs of `gl_writemask.clif` and `gl_fbods.clif`;
 stencil string is still the refusal of a target that gets no kept buffer
 (every slot taken, or no memory; `tests/v3d71_table_draw.rs`). A kept buffer
 is freed when the GL core says its object's contents are gone:
-`attachment_gone` is hooked on 7.1 (`src/v3d/table71.rs:2893` ->
-`v3d71_attachment_gone` `:2804` -> `rec::attachment_gone` `:1003`; it flushes
+`attachment_gone` is hooked on 7.1 (`src/v3d/table71.rs:2902` ->
+`v3d71_attachment_gone` `:2813` -> `rec::attachment_gone` `:1006`; it flushes
 and waits for the jobs that name the buffer, frees it once neither half's
 object lives, and frees the slot). All kept buffers are freed when the
-context is destroyed (`shutdown` `:827` -> `free_all` `:702-712`;
+context is destroyed (`shutdown` `:830` -> `free_all` `:705-723`;
 `tests/v3d71_gl_zs_free.rs`). The limit that remains: at most `ZS_BUFS` (16,
 `:238`) buffers are held at once; a draw needing a 17th gets the read-lost
 refusal. The rest of this section is the expectation before that change.
@@ -322,13 +322,13 @@ are not cited.
 | `Clear Render Targets` (item 5) | `X:485`; Mesa `v3dx_rcl.c:331-340`, `:646-655` | `v3d_job71.c:962`, `:1092`; `src/v3d/rt71.rs:49-51`; `src/v3d/frame71.rs:262`, `:594` (`tests/v3d71_frame.rs`) |
 | TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:70`, `:186`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `2978efde9:tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
 | G1 (D24S8 Z-only / stencil-only) | Mesa `zs_buffer_from_pipe_bits`; `tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif` | `v3d_job71.c:838-859`, `v3d_job71.h:236-238`; `check71.d/job71.sh:28-33`, `:214-216`; `tools/v3d/job71_check.c:1143,1185` |
-| Section 5 expectation, as of `lift5967`: all six drawn (2+3+4+3+9+6 = 27 jobs), 59 and 67 through the table's kept D24S8 buffers; the stencil read-lost name is now only for a target with no kept buffer (the section 5 text "4 of 6" was written before it) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | kept buffers: `src/v3d/table71.rs:238` (`ZS_BUFS` = 16), `:945` (`ds_place`); 59 and 67 drawn: `tests/v3d71_case59_draws.rs:498,503`, `tests/v3d71_gl_5967.rs:66,86` (all six on one context, then 59 and 67 repeated past `ZS_BUFS`); the refusal remains for a tile-only window: `src/v3d/backend.rs:3984-3988`, `zskeep71.rs:484-486` (`tests/v3d71_zskeep.rs:466-467`, `tests/v3d71_glue.rs:1117-1131`); 67's GL_RGB frame drawn: `src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1149-1164`. The host checks only that the stencil is loaded, not the pixels |
+| Section 5 expectation, as of `lift5967`: all six drawn (2+3+4+3+9+6 = 27 jobs), 59 and 67 through the table's kept D24S8 buffers; the stencil read-lost name is now only for a target with no kept buffer (the section 5 text "4 of 6" was written before it) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | kept buffers: `src/v3d/table71.rs:238` (`ZS_BUFS` = 16), `:954` (`ds_place`); 59 and 67 drawn: `tests/v3d71_case59_draws.rs:498,503`, `tests/v3d71_gl_5967.rs:66,86` (all six on one context, then 59 and 67 repeated past `ZS_BUFS`); the refusal remains for a tile-only window: `src/v3d/backend.rs:3984-3988`, `zskeep71.rs:484-486` (`tests/v3d71_zskeep.rs:466-467`, `tests/v3d71_glue.rs:1117-1131`); 67's GL_RGB frame drawn: `src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1149-1164`. The host checks only that the stencil is loaded, not the pixels |
 
 ## 8. State on main (textures, cube, srgb_decode, gl_test verdicts)
 
 Added after sections 1 to 7, which are left as written (their line numbers
-are cited elsewhere). Everything below was read on `41ae431e5`; each
-`file:line` exists there. Section 7's last row (59 and 67 refused) was
+are cited elsewhere). Everything below was read on `41ae431e5`; the
+`table71.rs` and `table71tex.rs` line numbers were re-read on `c3a882f94`. Section 7's last row (59 and 67 refused) was
 true of main until `lift5967`; section 8.4 and `v3d71-refusals.md` give the
 verdicts after it (both cases drawn through kept D24S8 buffers).
 
@@ -336,33 +336,34 @@ verdicts after it (both cases drawn through kept D24S8 buffers).
 
 - The table samples no GL storage directly. `table71tex::Textures`
   (`src/v3d/table71tex.rs:297`, `NEW`) keeps a tiled copy per sampled
-  texture, tiled by `copy` (`:367`), keyed by storage, size, levels, layers,
-  type, format, `content_gen` and `target_kick` (`Key`, `:142-153`). A
-  binding with `content_gen` 0 is copied for one draw (`:419-422`).
-- At most `MAX_COPIES` = 64 copies are live (`:66`). `evict` (`:349-364`)
+  texture, tiled by `copy` (`:370`), keyed by storage, size, levels, layers,
+  type, format, `content_gen` and `target_kick` (`Key`, `:143-155`). A
+  binding with `content_gen` 0 is copied for one draw (`:429-432`).
+- At most `MAX_COPIES` = 64 copies are live (`:67`). `evict` (`:352-367`)
   marks the least recently used one dead, a copy without a TFU chain first;
-  it does not free it. Dead copies are freed only by `free_dead` (`:312`),
-  which the table calls with an empty queue (`src/v3d/table71.rs:2002`), and
-  `free_all` (`:320`, `table71.rs:1997-1999`).
-- `bind` (`:430`) returns the copy and both records' values or a named
-  refusal. The six `TABLE71TEX_REFUSALS` are at `:71-79`. An incomplete
-  texture binds a 1x1 black stand-in (`:449-455`), 6-layer for a cube.
-- `generate` (`:549`) is the `glGenerateMipmap` answer: 1 when the TFU made
-  levels 1.. in a copy, 0 (named log line, `:553-556`) when the GL core
-  filters. `try_generate` (`:559-622`) copies level 0 into a chain-sized
+  it does not free it. Dead copies are freed only by `free_dead` (`:313`),
+  which the table calls with an empty queue (`src/v3d/table71.rs:1928`,
+  `start_queue`; `:2108`, `finish`; `:2616`, `generate_mipmap`), and
+  `free_all` (`:321`, called from `table71.rs:710`).
+- `bind` (`:440`) returns the copy and both records' values or a named
+  refusal. The six `TABLE71TEX_REFUSALS` are at `:72-80`. An incomplete
+  texture binds a 1x1 black stand-in (`:458-467`), 6-layer for a cube.
+- `generate` (`:560`) is the `glGenerateMipmap` answer: 1 when the TFU made
+  levels 1.. in a copy, 0 (named log line, `:563-566`) when the GL core
+  filters. `try_generate` (`:570-643`) copies level 0 into a chain-sized
   layout, plans the jobs with `mip71::plan`, packs each with
   `v3d_tfu71_pack` (IOC word, section 3) and runs it with `osal_v3d71_tfu`
-  (`:137`, `TFU_TIMEOUT_US` at `:68`); a failed job kills the copy and the
-  core filters. `return_chain` (`:625`) and `chain_back` (`:329`) write the
+  (`:138`, `TFU_TIMEOUT_US` at `:69`); a failed job kills the copy and the
+  core filters. `return_chain` (`:647`) and `chain_back` (`:330`) write the
   levels back when the core reads or writes them. The table's hooks are
-  `table71.rs:2394-2421` (`generate_mipmap`, `return_mipmap_chain`,
+  `table71.rs:2606-2635` (`generate_mipmap`, `return_mipmap_chain`,
   `texture_released`).
 - **Cube maps.** `generate` also takes a seamless cube map: `try_generate`
   (`:570`) builds a cube binding (`:581-582`) and declines by name anything
-  other than six square faces (`:575-579`). `mip71::plan` (`:590`, `:623`;
+  other than six square faces (`:575-580`). `mip71::plan` (`:590`, `:623`;
   `src/v3d/mip71.rs:128-131`) gives one TFU job per face, each at the face's
-  `layer_stride` offset, run in turn (`:624-642`) into one copy whose chain
-  is kept (`:641`); `chain_back` (`:330-346`) returns every face's levels 1..
+  `layer_stride` offset, run in turn (`:624-640`) into one copy whose chain
+  is kept (`:641`); `chain_back` (`:330-347`) returns every face's levels 1..
   and the chain copy between copies moves each layer at `layer_stride`
   (`:409-411`). Host test: `tests/v3d71_gl_cube_mip.rs:205` (six jobs, `IOC`
   set, one copy), `:213` (each job at its face, `IIA` = `IOA`). Mesa does not
@@ -385,16 +386,16 @@ texture words 1-3 equal (`:366`), the base the copy's level 0 (`:365`),
 size 4x4x6 and a 64-byte face stride (`:376-378`). There is no seamless bit
 on 7.1; the cube type is the whole of it (`:21-22`), and the wraps are
 CLAMP_TO_EDGE. The cube binding reads its own unit slot
-(`table71tex.rs:165-166`). The board's U8 verdict is the `rpi5_cube_ours`
+(`table71tex.rs:165-166`, `bound_srgb_decode`). The board's U8 verdict is the `rpi5_cube_ours`
 row of `818d5fe96:tools/cts/RESULTS.md`, not repeated here.
 
 ### 8.3 srgb_decode from the core
 
-`bound_srgb_decode` (`table71tex.rs:161-179`) asks the GL core: the bound
+`bound_srgb_decode` (`table71tex.rs:162-180`) asks the GL core: the bound
 sampler's value first, then the texture's, via
 `gl::texture::srgb_decode_for_unit` (`src/gl/texture.rs:639-643`, `true`
 when the extension is not exposed or there is no context). `bind` passes it
-to the glue as `srgb_decode` (`:473`), so SKIP_DECODE gives the RGBA8
+to the glue as `srgb_decode` (`:483`), so SKIP_DECODE gives the RGBA8
 record's transfer function on a `GL_SRGB8_ALPHA8` texture. Only 2D and cube
 bindings are read (`:162-167`). `tests/v3d71_srgb_decode.rs` checks DECODE
 (`:218`), SKIP_DECODE (`:230`), a sampler over the texture (`:246`), an
