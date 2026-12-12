@@ -624,7 +624,7 @@ pub unsafe extern "C" fn glGetShaderPrecisionFormat(
 
 /// Unit tests: clear the info logs and the unknown-shader dump counter
 /// (process-global; testutil::TestGl calls this when it is created and dropped).
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised; every field is valid when all-zero.
     unsafe { core::ptr::write_bytes(STATE.as_ptr(), 0, 1) };

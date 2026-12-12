@@ -25,8 +25,9 @@
 # the `--lib` / `--test <t>` it names for a target that failed, after
 # `-p <package>` when the command named several packages. The sets `lib`
 # and `lib-es2` judge the library's binary (and any other that is not a
-# tests/ target: yakogl-shaderc's, target `yakogl_shaderc`, and the code
-# generator's, target `yakogl_shaderc_mali`), the sets
+# tests/ target: yakogl-gl's, target `yakogl_gl`, yakogl-shaderc's, target
+# `yakogl_shaderc`, and the code generator's, target
+# `yakogl_shaderc_mali`), the sets
 # `tests` and `tests-es2` the tests/ targets only: with
 # YAKOGL_CHECK_EMPTY_TARGETS=prove a `--tests` row builds the library's own
 # tests too, and those are the `lib` rows'.

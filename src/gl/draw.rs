@@ -828,7 +828,8 @@ pub(crate) fn bind_base_level(t: &GlTexture) -> u8 {
     v.min(u8::MAX as i32) as u8
 }
 
-pub(crate) fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
+#[doc(hidden)]
+pub fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
     let (linear_filter, min_linear, mip_filter, mip_levels) = sampling_fields(t);
     GlesTextureBind {
         format: t.texfmt,
@@ -6234,7 +6235,7 @@ pub unsafe extern "C" fn glDrawRangeElements(
 /// allocation with the guard: forget the descriptors on both sides of a
 /// test so that no test stages into the previous test's freed memory
 /// (testutil::TestGl calls this when it is created and dropped).
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests(also_programs: bool) {
     // SAFETY: tests holding a TestGl are serialised; no GL call is running.
     unsafe {

@@ -1392,7 +1392,7 @@ fn unmap_target(c: &mut GlContext, target: GLenum, func: &'static str) -> GLbool
 /// created and dropped). The retired storages are dropped, not freed: the
 /// share groups they belong to are reset without freeing either, and the
 /// mock's memory goes with the test.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised; every field is valid when all-zero.
     unsafe {

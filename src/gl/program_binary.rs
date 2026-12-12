@@ -407,7 +407,7 @@ pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> R
 }
 
 /// Unit tests: free every kept binary.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     for g in 0..MAX_CONTEXTS {
         for h in 0..MAX_PROGRAMS {

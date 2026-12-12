@@ -19,9 +19,10 @@ the gate needs, the memory and CPU each is expected to give, and the risks.
 Each new package's `Cargo.toml` is put in the directory that already holds
 the code (`src/mali/genxml/Cargo.toml`, later `src/gl/Cargo.toml`,
 `src/shaderc/Cargo.toml`, `src/pvr/Cargo.toml`, ...), with `[lib] path` set
-to the existing file. Files do not move, with two exceptions: the `core`
-crate, which collects files from several places (stages 2 and 3), and a test
-that has to stay with another crate (stage 1's genxml board test). So:
+to the existing file. Files do not move, with three exceptions: the `core`
+crate, which collects files from several places (stages 2 and 3), a test
+that has to stay with another crate (stage 1's genxml board test), and the
+host tests' rig, which joins `gl` (stage 6: `src/gl/testutil.rs`). So:
 
 - the generated files (`src/pvr/internal.rs`, `src/vivante/internal.rs`,
   `src/mali/genxml/v10.rs`, `src/shaderc/online/mali/isa/v10.rs`, the snir
@@ -127,7 +128,8 @@ arranges.
   `YAKOGL_PRECOMPILED_TABLE` is read from the repository root, as when the
   root's script read it). The `cargo:rustc-link-lib` lines then come from
   those crates, and the final link takes them as before.
-- `cfg(mesa_reference)` is read in `src/lib.rs`, `pvr`, `shaderc`,
+- `cfg(mesa_reference)` is read in `src/lib.rs`, `gl` (one test module's
+  condition), `pvr`, `shaderc`,
   `shaderc::online`, `online::powervr`, `online::vivante` and `vivante`. It
   is a build-script cfg (`mesa-reference-table`, or `host-test` without
   `no-shader-table`), so each crate that reads it needs the same build-script
@@ -321,9 +323,9 @@ that only add a manifest and a `lib.rs`.
     in `core`, defined here, where the back ends' tables are visible) and
     the four questions the GL core asks a back end outside the table
     (`narrow_la_texels`, `samples_rendered_depth`, `defers_depth_storage`,
-    `storage_current`), which call back-end functions directly. They become
-    entries of the table, or hooks, before the back ends are crates
-    (stage 6): `gl` cannot name a back end then.
+    `storage_current`), which call back-end functions directly. Since
+    stage 6 they are entries of a table of hooks the GL core declares and
+    this file defines (`gl::hooks::BackendHooks`): `gl` names no back end.
   - `release_shader` and `retain_shader`, `g_shaderc` and `backend()`, the
     compile knobs and the precompiled records stay in `shaderc/mod.rs`:
     they call `online::backend` directly, not through `ShcBackend`. They
@@ -548,16 +550,105 @@ that only add a manifest and a `lib.rs`.
 
 ### Stage 6: `yakogl-gl`
 
-- Moves: `src/gl/` in place, `src/gl/lib.rs` (1.2), `testutil` into it
-  (1.5). Its tests that use a real back end (`gl -> vivante` in 5 test files,
-  `-> pvr` in 2; study 4) move to the back end's crate as dev-dependency
-  tests, or to the facade's.
-- `pub`: what the back ends and the facade name (112 `pub(crate)` in `gl`
-  today; the compiler's list), and `testutil` behind its feature.
-- Features: the GPU features, `report-es2`, `msaa-fbo`, `test-knobs`,
-  `color-buffer-float`, `host-test`, `shaderc-online`.
-- Effect (candidate B): `gl`'s unit test about 1.5 GiB; `gl` and each back
-  end compile in parallel.
+- Moves: `src/gl/` is a crate in place, with `src/gl/lib.rs` (1.2: `#[path
+  = "mod.rs"] pub mod gl;`, so every item and every test keeps its path),
+  `src/gl/build.rs` (`cfg(mesa_reference)`, 1.5) and `testutil`
+  (`src/testutil.rs` is `src/gl/testutil.rs`, `crate::testutil` there and,
+  in a test build, in the library). The library names it by its old path
+  (`pub use yakogl_gl::gl;`).
+- The crate reads `yakogl-core` and the shader back ends. Its files name
+  `core`'s items by the library's paths (`crate::backend`, `crate::osal`,
+  `crate::vivante::profile`, `crate::vivante::backend::LINE_WIDTH_RANGE`,
+  `crate::vivante::texture::wide128_sampled`, `crate::pvr::target_keys`,
+  `crate::pvr::backend::rt_class`, `crate::mali::backend::POINT_SIZE_MAX`,
+  ...), and `lib.rs` gives those paths as doc-hidden modules of re-exports,
+  as `shaderc`'s does, so no `use` line changed.
+- The hooks. What the GL core asked a back end by a direct call is a table
+  of function pointers, `gl::hooks::BackendHooks`, which `gl` declares
+  (`extern "Rust" { static yakogl_gl_backend_hooks }`) and the library
+  defines (`src/backend.rs`), the pattern of `g_backend` and of stage 5's
+  table (no generics, 3.2). Its entries: the four questions of stage 3
+  (`narrow_la_texels`, `samples_rendered_depth`, `defers_depth_storage`,
+  `storage_current`), `window_msaa` (EGL's 4x config: the V3D's and the
+  GC7000's `msaa_on`), with `gpu-mali` `renderer` (GL_RENDERER is the model
+  the back end found), and with `host-test` `rig_reset` (the rig puts the
+  back ends' narrow luminance/alpha knob back). They are hooks and not
+  entries of `YakoglBackend`, which stage 3 left open: each is answered by
+  the build's back end whatever table is installed, and under a mock table
+  (the unit tests, every table literal under `tests/`) an uninitialised
+  back end answers and the narrow store is the GPU's; an entry of the table
+  would have changed what every mock answers. `gl::hooks` has a function per
+  entry, and `backend::narrow_la_texels()` and the others resolve to them in
+  `gl` and in the library.
+- What else named a back end, and where it went: `gc_kick_diff_arm_target`
+  (a C entry of `gl::framebuffer` that called `vivante::kick::diff`) is the
+  back end's, with `gl::framebuffer::read_target_words` for the GL core's
+  half.
+- The Mali's code generator is `gl`'s dependency in a `gpu-mali` build
+  (`dep:yakogl-shaderc-mali`), and `crate::shaderc` there is the code
+  generator's re-export, as in the library. The GL suite compiles and links
+  shaders, so its test binary needs the code generator's table in the link,
+  and a dev-dependency cannot be optional. The cost: in a Mali build `gl`
+  waits for the code generator's metadata, as the back end does.
+- Tests. This plan had "its tests that use a real back end (`gl -> vivante`
+  in 5 test files, `-> pvr` in 2) move to the back end's crate, or to the
+  facade's". Most of those references were to items that are `core`'s since
+  stage 3 and stay. What was left:
+  - two moved with what they test:
+    `gl::draw::tests::the_powervr_lays_a_npot_chain_out_as_its_power_of_two_extent`
+    (it reads the PowerVR's table) is `pvr::backend::tests::` of the same
+    name, and
+    `gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache`
+    is `vivante::kick::diff::tests::` of the same name;
+  - five stay in `gl` under their names, and that is where the plan was
+    wrong: they test what the GL core does with an answer, not the back
+    end (`gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on`,
+    `the_v3d_offers_the_multisampled_config_while_msaa_is_on`,
+    `gl::texture::tests::tex_image_alpha_and_luminance_rows`,
+    `narrow_off_keeps_luminance_in_rgba8`,
+    `the_gc7000_narrow_la_knob_selects_the_rgba8_store`). They turned a
+    back end's switch; in `gl`'s test binary, which holds no back end, the
+    table is `gl::hooks::stand_in` (what an uninitialised back end answers,
+    with those two switches settable), and they turn its switch. That the
+    real answers follow the back ends' switches is held by four tests of
+    the library, `backend::tests::` (`the_narrow_la_answer_is_the_powervr_s_knob_and_a_rig_puts_it_back`,
+    the same for the GC7000, `the_window_msaa_answer_is_the_gc7000_s_switch`,
+    `the_window_msaa_answer_is_the_v3d_s_switch`).
+  - Every other test of `gl::` and `testutil::` keeps its name and is in
+    `yakogl-gl`'s binary; the library's binary keeps the back ends' tests.
+- `testutil` (1.5) is `#[doc(hidden)] pub mod testutil` of `gl` under
+  `cfg(any(test, feature = "testutil"))`; the library's unit tests take it
+  through a dev-dependency (`yakogl-gl` with `features = ["testutil"]`),
+  which a back-end crate will repeat. The `reset_for_tests` functions the
+  rig calls, and `gl::texture::chain_layout`, are compiled under the same
+  condition (they were `cfg(test)`).
+- `pub`: five items, doc-hidden (this plan expected a long list from the
+  112 `pub(crate)` of `gl`; the back ends name five of them):
+  `gl::texture::{chain_layout_npot, chain_layout, default_slot,
+  srgb_decode_for_unit}` and `gl::draw::texture_bind_2d`.
+  `gl::framebuffer::read_target_words` is new.
+- Features: `gl` reads the four GPU features, `gpu-v3d71`, `report-es2`,
+  `test-knobs`, `host-test`, `shaderc-online`, `precompiled-shaders`,
+  `no-shader-table` and, for `cfg(mesa_reference)`, `mesa-reference-table`,
+  each forwarded by the library; not `msaa-fbo` or `color-buffer-float`,
+  which this plan listed (the capability is the back end's table's and
+  `core`'s). It has `vivante-st` and `mali-shader-nir` too, forwarded to
+  the crates below, so that a build of the package alone names the
+  library's feature set.
+- `abi_layout.rs` stays the library's: its paths resolve through the
+  re-export, and the generator writes the same file.
+- Gate: `src/gl/check.rows` has the package's test row and clippy row for
+  each feature set the library's unit tests run under (1.6), and the lint
+  of the two `test-knobs` sets. The tier sets' rows of the package and the
+  compiler-less images' rows are in `tools/check.sh`; the V3D row
+  (`tools/gate/rows/v3d-lib-tests.sh`), the knob rows
+  (`pvr-knob-tests.sh`, `vivante-knob-tests.sh`), the Mali rows and the
+  bare-metal lints (`src/*/check.rows`) name the package beside the
+  library. `tools/mali/known-failures.txt`'s GL test names the binary
+  (`yakogl_gl`).
+- Effect: to be measured on the gate; the study's estimate (candidate B)
+  was `gl`'s unit test at about 1.5 GiB, with `gl` and each back end
+  compiling in parallel.
 
 ### Stage 7: one crate per back end (7a PowerVR, 7b GC7000, 7c V3D, 7d Mali)
 

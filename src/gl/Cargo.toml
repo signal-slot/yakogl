@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-gl: the OpenGL ES / EGL front end of the library
+# (docs/notes/crate-split-plan.md, stage 6): the `gl*` and `egl*` entry
+# points, the context and object model, the draw resolver, and the host
+# tests' rig (testutil.rs: the mock OSAL and back ends, `TestGl`). It reads
+# yakogl-core and the shader back ends and names no GPU back end: what it
+# asks one outside the back end's table goes through the table of
+# hooks.rs, which the library defines. The library takes it in every build
+# and names it `gl` (`yakogl::gl::...`), which is the path its own files use
+# (`crate::gl::...`, lib.rs). no_std outside a `host-test` build.
+[package]
+name = "yakogl-gl"
+description = "The OpenGL ES and EGL front end of YakoGL: the entry points, the context and object model, the draw resolver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+build = "build.rs"
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+# One that yakogl-core or the shader back ends read as well is forwarded to
+# them, so that a build of this package alone (`cargo test -p yakogl-gl
+# --features ...`) is whole.
+#
+# The ES 2.0 report: the ES 3.0 entry points' rules and enums.
+report-es2 = ["yakogl-core/report-es2", "yakogl-shaderc/report-es2", "yakogl-shaderc-mali?/report-es2"]
+# The GPU: exactly one (yakogl-core refuses none and two). The limits, the
+# formats and the draw's per-GPU state.
+gpu-powervr = ["yakogl-core/gpu-powervr", "yakogl-shaderc/gpu-powervr"]
+gpu-vivante = ["yakogl-core/gpu-vivante", "yakogl-shaderc/gpu-vivante"]
+gpu-v3d = ["yakogl-core/gpu-v3d", "yakogl-shaderc/gpu-v3d"]
+# The V3D 7.1: GL_RENDERER, and the 7.1 code generator below.
+gpu-v3d71 = ["gpu-v3d", "yakogl-shaderc/gpu-v3d71"]
+# The Mali. Its code generator (yakogl-shaderc-mali) comes with it: the
+# shader back ends this crate names are the ones with the code generator in
+# them (lib.rs), as in the library, so that this package's unit tests, which
+# compile and link shaders, have it in their binary.
+gpu-mali = ["yakogl-core/gpu-mali", "yakogl-shaderc/gpu-mali", "dep:yakogl-shaderc-mali"]
+# Read by nothing here; the sets the library's unit tests run under name
+# them, and so do this package's rows.
+mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc-mali?/mali-shader-nir"]
+vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
+# The test knobs: the GC7000's kick-diff target, the draw's test state.
+test-knobs = ["yakogl-core/test-knobs"]
+# Host tests: std, and the test hooks the back ends' tests and tests/ read.
+host-test = ["yakogl-core/host-test", "yakogl-shaderc/host-test", "yakogl-shaderc-mali?/host-test"]
+# The host tests' rig as a module other crates' tests take (`testutil`):
+# the library's unit tests, through its dev-dependency on this crate. This
+# crate's own unit tests have it without the feature.
+testutil = ["host-test"]
+# The shader back ends (the root Cargo.toml): what the GL core does with
+# each, and for build.rs the two that decide `cfg(mesa_reference)`.
+shaderc-online = ["yakogl-shaderc/shaderc-online"]
+precompiled-shaders = ["yakogl-shaderc/precompiled-shaders"]
+mesa-reference-table = ["yakogl-shaderc/mesa-reference-table"]
+no-shader-table = ["yakogl-shaderc/no-shader-table"]
+
+[dependencies]
+yakogl-core = { path = "../core" }
+yakogl-shaderc = { path = "../shaderc" }
+# The Mali's code generator (`gpu-mali`): `crate::shaderc::online::mali`.
+yakogl-shaderc-mali = { path = "../shaderc/online/mali", optional = true }

@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The boundary between the GL core and a GPU command backend (`backend.h`):
 //! the contract itself is `yakogl-core`'s (src/core/backend.rs: [`GlesDraw`],
-//! [`YakoglBackend`], the core's view of the table), re-exported here whole.
+//! [`YakoglBackend`], the core's view of the table), re-exported here whole
+//! as the GL core has it (`yakogl_gl::backend`, with the functions that ask
+//! the answers below).
 //! What is here is what names the GPU's back end: the table this build links
 //! as [`g_backend`], and the answers that are not entries of the table, which
 //! the GL core reads through its own table of them
@@ -13,10 +15,7 @@ pub use crate::gl::hooks::renderer;
 #[cfg(feature = "host-test")]
 pub use crate::gl::hooks::rig_reset;
 use crate::gl::hooks::BackendHooks;
-pub use crate::gl::hooks::{
-    defers_depth_storage, narrow_la_texels, samples_rendered_depth, storage_current, window_msaa,
-};
-pub use yakogl_core::backend::*;
+pub use yakogl_gl::backend::*;
 
 /// The GPU backend of this build (`extern const struct yakogl_backend
 /// *g_backend;`): the one the GPU feature selected, exactly one per build as

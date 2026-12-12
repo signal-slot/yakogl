@@ -771,7 +771,7 @@ The test has two parts, both host-only
    - The answers must be (6, 1, 18), (8, 4, 32) and, for the cube, (16, 16).
 
 ```text
-cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --lib gl::draw::tests
+cargo test -p yakogl-gl --no-default-features --features host-test,gpu-powervr,shaderc-online --lib gl::draw::tests
 cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texsize
 ```
 

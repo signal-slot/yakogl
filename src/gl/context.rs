@@ -2288,7 +2288,7 @@ c_lookup!(gl_lookup_renderbuffer, renderbuffer, GlRenderbuffer, Renderbuffer);
 /// Unit tests: an empty context pool, no current context, the error log cap
 /// re-armed (process-global; testutil::TestGl calls this when it is created
 /// and dropped, so a test that panicked with contexts alive leaks no slot).
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests are serialised by testutil::TestGl; no GL call is running.
     unsafe {

@@ -9,8 +9,9 @@
 # glCompileShader, so the online compiler compiles it as it would an
 # application's, and a shader it refuses fails the test with its log.
 #
-# The tests are two binaries, the library's and yakogl-shaderc's (the
-# compiler's own tests), and the row's counts are over both.
+# The tests are three binaries, the library's (the back end's), yakogl-gl's
+# (the GL suite) and yakogl-shaderc's (the compiler's own tests), and the
+# row's counts are over the three.
 #
 # Two things keep the row honest. The test count: at least min_tests must
 # pass, so a filter or a cfg that drops a population turns the row red. And
@@ -23,7 +24,7 @@
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
 # gate-row: row: test    host-test,gpu-v3d,shaderc-online,no-shader-table (--lib, GL suite on the online compiler)
-# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl -p yakogl-shaderc
+# gate-row: run: cargo_test_judged tools/gate/rows/v3d-lib-tests.sh -- --no-fail-fast -p yakogl -p yakogl-gl -p yakogl-shaderc
 # gate-row:   --no-default-features
 # gate-row:   --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib
 # gate-row: scope: v3d local

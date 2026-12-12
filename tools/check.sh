@@ -3553,14 +3553,17 @@ for f in "${CONFIGS[@]}"; do
       SAME_RAN=$SAME_CODE
     fi
   fi
-  # yakogl-shaderc's unit tests in the tier sets (the other sets' rows of
-  # the package are in src/shaderc/check.rows; these read the tier tables).
+  # yakogl-shaderc's and yakogl-gl's unit tests in the tier sets (the other
+  # sets' rows of the packages are in src/shaderc/check.rows and
+  # src/gl/check.rows; these read the tier tables).
   if [ "${#tier[@]}" -gt 0 ]; then
-    scope "$CONFIG_SCOPES"
-    uses_tier_tables
-    step "clippy  yakogl-shaderc $f" "${tier[@]}" cargo clippy -p yakogl-shaderc --no-default-features --features "$f" --all-targets
-    uses_tier_tables
-    step "test    yakogl-shaderc $f" cargo_test "${tier[@]}" --no-fail-fast -p yakogl-shaderc --no-default-features --features "$f"
+    for tier_pkg in yakogl-shaderc yakogl-gl; do
+      scope "$CONFIG_SCOPES"
+      uses_tier_tables
+      step "clippy  $tier_pkg $f" "${tier[@]}" cargo clippy -p "$tier_pkg" --no-default-features --features "$f" --all-targets
+      uses_tier_tables
+      step "test    $tier_pkg $f" cargo_test "${tier[@]}" --no-fail-fast -p "$tier_pkg" --no-default-features --features "$f"
+    done
   fi
 done
 
@@ -3570,7 +3573,7 @@ done
 # its test; linted with its unit tests, and run on the back end's own
 # (shaderc::precompiled in yakogl-shaderc: a source is its row or a refusal
 # by name, a variant or a program the table lacks is refused by name; and
-# gl::precompiled_tests in the library: what a GL client sees).
+# gl::precompiled_tests in yakogl-gl: what a GL client sees).
 if [ "$QUICK" -eq 0 ]; then
   for gpu in powervr gc7000; do
     feature=gpu-powervr
@@ -3581,10 +3584,10 @@ if [ "$QUICK" -eq 0 ]; then
     scope "$CONFIG_SCOPES"
     uses_tier_tables
     step "clippy  $c (no compiler; lib and its tests)" "${alone[@]}" \
-      cargo clippy -p yakogl -p yakogl-shaderc --no-default-features --features "$c" --lib --profile test
+      cargo clippy -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features "$c" --lib --profile test
     uses_tier_tables
     step "test    $c (no compiler: shaderc::precompiled)" \
-      cargo_test "${alone[@]}" -p yakogl -p yakogl-shaderc --no-default-features --features "$c" --lib \
+      cargo_test "${alone[@]}" -p yakogl -p yakogl-gl -p yakogl-shaderc --no-default-features --features "$c" --lib \
         shaderc::precompiled gl::precompiled_tests
   done
 fi

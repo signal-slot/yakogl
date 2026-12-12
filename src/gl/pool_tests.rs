@@ -200,7 +200,7 @@ fn the_control_a_refused_free_shows_as_growth() {
 }
 
 /// Two glmark2-like scenes of `SCENE_BUFFERS` terrain VBOs in a pool that
-/// holds one scene and a half (src/testutil.rs `set_pool_budget`), drawn by
+/// holds one scene and a half (src/gl/testutil.rs `set_pool_budget`), drawn by
 /// one program from a small vertex buffer of their own.
 const SCENE_BUFFERS: usize = 4;
 
@@ -282,7 +282,7 @@ impl Drop for Scenes<'_> {
 }
 
 /// Mechanism 2 of docs/notes/pvr-render-pool.md, at the GL
-/// level, with the Zephyr OSAL's hold rule the mock models (src/testutil.rs
+/// level, with the Zephyr OSAL's hold rule the mock models (src/gl/testutil.rs
 /// `held`): glmark2 draws a scene, swaps (here: glFlush submits the frame, and
 /// the GPU finishes it at once), deletes the scene's buffers, and sets up the
 /// next scene before any kick. Every free is held for the kick after the

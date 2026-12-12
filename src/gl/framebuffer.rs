@@ -4611,7 +4611,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
 
 /// Unit tests: re-arm the multisample / blit warnings (process-global;
 /// testutil::TestGl calls this when it is created and dropped).
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe {

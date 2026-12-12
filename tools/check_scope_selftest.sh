@@ -74,6 +74,11 @@ check_wants() {
 }
 # shared layers and the unknown select every row
 want src/gl/draw.rs all
+want src/gl/lib.rs all
+want src/gl/hooks.rs all
+want src/gl/testutil.rs all
+want src/gl/build.rs all
+want src/gl/Cargo.toml all
 want src/lib.rs all
 want src/core/util.rs all
 want src/core/backend.rs all

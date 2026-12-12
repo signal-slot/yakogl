@@ -36,6 +36,7 @@ pub struct BackendHooks {
     pub rig_reset: fn(),
 }
 
+#[cfg(not(test))]
 extern "Rust" {
     /// The build's answers. The library defines it (src/backend.rs), the
     /// crate every build links that sees the back ends; this module reads it.
@@ -43,10 +44,18 @@ extern "Rust" {
 }
 
 /// The build's answers.
+#[cfg(not(test))]
 fn hooks() -> &'static BackendHooks {
     // SAFETY: an immutable static of this type, defined once in the link
     // (src/backend.rs).
     unsafe { &yakogl_gl_backend_hooks }
+}
+
+/// This crate's own unit tests have no back end in their binary: the
+/// answers are [`stand_in`]'s.
+#[cfg(test)]
+fn hooks() -> &'static BackendHooks {
+    &stand_in::HOOKS
 }
 
 /// Does this build's backend sample GL_LUMINANCE, GL_ALPHA and
@@ -158,4 +167,59 @@ pub fn renderer() -> &'static [u8] {
 #[cfg(feature = "host-test")]
 pub fn rig_reset() {
     (hooks().rig_reset)()
+}
+
+/// The answers in this crate's own unit tests, whose binary holds no back
+/// end: what each GPU's back end answers under a mock table (it is not
+/// initialised there: no rendered depth to sample, no deferred storage,
+/// nothing to write back, no model found), with the two switches a test of
+/// the GL core turns to see both of its arms. The library's tests hold the
+/// real answers to the back ends' switches (src/backend.rs).
+#[cfg(test)]
+pub(crate) mod stand_in {
+    use super::BackendHooks;
+    use core::sync::atomic::{AtomicBool, Ordering};
+
+    /// The narrow luminance/alpha store: every GPU's default but the Mali's,
+    /// which samples nothing yet.
+    const NARROW_LA: bool = !cfg!(feature = "gpu-mali");
+    /// The 4x window surface: the PowerVR and the Mali; the GC7000's and
+    /// the V3D's switch is off by default.
+    const WINDOW_MSAA: bool = !cfg!(any(feature = "gpu-vivante", feature = "gpu-v3d"));
+
+    static NARROW_LA_NOW: AtomicBool = AtomicBool::new(NARROW_LA);
+    static WINDOW_MSAA_NOW: AtomicBool = AtomicBool::new(WINDOW_MSAA);
+
+    /// The back end's narrow luminance/alpha switch, as its test knob sets
+    /// it (`pvr_debug_set_narrow_la`, `gc_debug_set_narrow_la`); the next
+    /// rig puts the default back.
+    #[cfg(all(feature = "test-knobs", any(feature = "gpu-powervr", feature = "gpu-vivante")))]
+    pub(crate) fn set_narrow_la(on: bool) {
+        NARROW_LA_NOW.store(on, Ordering::Relaxed);
+    }
+
+    /// The back end's MSAA switch (`gc_debug_set_msaa`,
+    /// `v3d_debug_set_msaa`); the next rig puts the default back.
+    #[cfg(any(feature = "gpu-v3d", all(feature = "gpu-vivante", feature = "test-knobs")))]
+    pub(crate) fn set_window_msaa(on: bool) {
+        WINDOW_MSAA_NOW.store(on, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "host-test")]
+    fn rig_reset() {
+        NARROW_LA_NOW.store(NARROW_LA, Ordering::Relaxed);
+        WINDOW_MSAA_NOW.store(WINDOW_MSAA, Ordering::Relaxed);
+    }
+
+    pub(super) static HOOKS: BackendHooks = BackendHooks {
+        narrow_la_texels: || NARROW_LA_NOW.load(Ordering::Relaxed),
+        samples_rendered_depth: |_, _, _| false,
+        defers_depth_storage: || false,
+        storage_current: |_| {},
+        window_msaa: || WINDOW_MSAA_NOW.load(Ordering::Relaxed),
+        #[cfg(feature = "gpu-mali")]
+        renderer: || b"Arm Mali (YakoGL)\0",
+        #[cfg(feature = "host-test")]
+        rig_reset,
+    };
 }

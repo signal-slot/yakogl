@@ -141,7 +141,7 @@ pub(super) fn reset_context(index: u8) {
 }
 
 /// Unit tests: empty everything, the default object included.
-#[cfg(test)]
+#[cfg(any(test, feature = "testutil"))]
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe {

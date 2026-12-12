@@ -39,7 +39,7 @@ run: tools/host_c_check.sh build/osal-check/baremetal_config_check
 
 # The Linux host OSAL's fake device-VA allocator (src/osal/linux_heap.h,
 # which src/osal/linux.c uses and no cargo test reaches -- the Rust host
-# tests run against src/testutil.rs's mock OSAL; linux.c itself is linked
+# tests run against src/gl/testutil.rs's mock OSAL; linux.c itself is linked
 # by tools/hostharness and a `cmake -DYAKOGL_OSAL=linux` build, neither run
 # by this gate): a finite range, exhaustion, reuse, coalescing incl. into
 # the bump, and a random sequence against a brute-force first-fit model,

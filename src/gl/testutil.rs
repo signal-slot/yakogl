@@ -1701,7 +1701,7 @@ pub fn shader_source(name: &str) -> &'static str {
     {
         macro_rules! src {
             ($name:literal, $path:literal) => {
-                ($name, concat!(include_str!(concat!("../tools/shaders/", $path)), "\0"))
+                ($name, concat!(include_str!(concat!("../../tools/shaders/", $path)), "\0"))
             };
         }
         /* Every name a test passes to TestGl::shader or TestGl::program. */
