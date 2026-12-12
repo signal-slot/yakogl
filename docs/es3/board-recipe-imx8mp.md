@@ -9,8 +9,7 @@ entries of `tools/cts/imx8mp-gles3-tree.txt` (42,810 cases) are recorded at that
 restarted at a current main; the reason is in "Why the 9bc82915 campaign is finished and not restarted" below.
 
 **Two boards, one commit.** The Verdin i.MX8M Plus left the farm on 2026-11-16 (no return date). The entries it
-recorded before that (tree entries 0-12, 16-33 and 34-50) stay as recorded. The remaining entries (13-15 and 51-132) are
-run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL) as slices of the same campaign, from an image of `9bc82915`
+recorded before that stay as recorded. The entries it had not run are run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL) as slices of the same campaign, from an image of `9bc82915`
 built with `IMX8MP_BOARD=x2` ("Running on the Armadillo-X2: the 9bc82915 slices"; `imx8mp-gles3-sessions.py --x2`
 plans them). All slices are directories `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rowsAA-BB`, and every X2 slice
 says in its README that it was measured on the Armadillo-X2. This recipe carries no counts, scores or per-slice
@@ -299,8 +298,8 @@ dEQP-GLES3.`, or `DEQP_CASELIST=<file>` to replace the list.
 What the three slices measured, against what this section expected:
 
 - **`crc:<hex>` does appear in `failing names`.** A CRC whose only resolutions lie outside the row's
-  filter, or which resolves to no dEQP-GLES3 name at all, is printed as a CRC: rows01-13 e8 `crc:118d`,
-  `crc:23fb`, `crc:579a`; rows17-34 e22 1, e23 1, e24 2, e27 14 such CRCs. They are the cases a row's
+  filter, or which resolves to no dEQP-GLES3 name at all, is printed as a CRC: e8 `crc:118d`,
+  `crc:23fb`, `crc:579a`; e22, e23, e24 and e27 had such CRCs too. They are the cases a row's
   wildcards also select outside the mustpass list (e8 +11, e22 +2, e23 +17, e24 +8, e27 +462 begun over
   mustpass).
 - **A name check of two names can be equal and both are printed**, joined by `,` in one column: e9's CRC
@@ -390,8 +389,7 @@ What the code does:
 **What the three `9bc82915` sessions measured.** Each was built with `IMX8MP_CONSOLE=1`, each had the three `.config`
 lines above, and `board.sh` captured `BOARD_UART` for every boot (`console.raw`, `console.ts`,
 `console.txt` in each run directory): the leased console returned **no text at all**. One NUL byte
-(`\x00`) at each board reset and nothing else — 89 bytes for the 89 boots of rows01-13, 78 for the first 78
-boots of rows17-34. The adapter reported itself `connected` (115200 8N1, its own settings) the whole time.
+(`\x00`) at each board reset and nothing else — one byte per boot. The adapter reported itself `connected` (115200 8N1, its own settings) the whole time.
 Before the runs, a marker line written to the board's UART3 device from Linux (as root, several times) did
 not arrive, and a bare Enter got no login prompt back although `agetty` / `serial-getty` was active on that
 UART at 115200. `BOARD_UART` named a local feed bridge (`tools/am62p_netboot_uart.py feed`, the route for a
@@ -528,22 +526,22 @@ Never, in any step of a session:
 One ordered procedure for a board session that runs a row range of the 133-entry table and commits it as a
 slice. Every command below exists in the tree with the flags shown, and the output described is what its script
 prints (read from the script). Steps 1-13 have been run three times on the board, from the one commit
-`9bc82915` (the campaign's commit, step 1), as `2026-11-imx8mp-gles3-9bc82915-rows01-13`, `-rows17-34` and `-rows35-51`: what the board
+`9bc82915` (the campaign's commit, step 1), and the Armadillo-X2 has run the same steps since: what the board
 prints is what those runs recorded. The open board-side unknown is the console's **content** (the bridge
 delivered no text in all three sessions, nor in the probe of 2026-11-15), not the verdict lines, the records or the tallies.
 
 ### Why the 9bc82915 campaign is finished and not restarted
 
 Decision (plan #410, item 1; it reverses the earlier plan to run all 133 entries again at a later commit): finish
-the campaign at `9bc82915`. Only entries 13-15 and 51-132 run (on the Armadillo-X2); entries 0-12, 16-33 and 34-50
-stay as the Verdin recorded them. The reasons:
+the campaign at `9bc82915`. Only the entries without a record run (on the Armadillo-X2); the entries the Verdin recorded
+stay as it recorded them. The reasons:
 
 - Acceptance requires every slice to name one commit that is on `origin/main`, and
   `imx8mp-gles3-merge.py --check` exits 1 when the inputs name different commits (`different commits: ...`).
   A restart at another commit therefore cannot reuse a recorded slice: it would throw away the entries
-  (0-12, 16-33 and 34-50) recorded on the Verdin, which cannot be measured again there (the board is off the
+  recorded on the Verdin, which cannot be measured again there (the board is off the
   farm). Finishing at `9bc82915` keeps them and runs only the entries that had no record.
-- The board image comes from an `origin/main` commit, and `9bc82915` is one (the three Verdin slices were built
+- The board image comes from an `origin/main` commit, and `9bc82915` is one (the Verdin slices were built
   from it).
 - The Verdin and the X2 are the same SoC and GPU, and `merge.py --check` accepts one commit recorded on both
   boards (it names each slice's board). The merged tree says which entries each board measured.
@@ -555,42 +553,39 @@ the tip. A second campaign at a current main is a separate piece of work (an iss
 ### The slices
 
 One session each (only one session holds the board at a time), each
-`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-<rows>`; `rowsN-M` is tree entries N-1 to M-1, and
+`tools/cts/log/<date>-imx8mp-gles3-9bc82915-rows<N>-<M>`; `rowsN-M` is tree entries N-1 to M-1, and
 `imx8mp-gles3-slice.py` takes it as `--rows N-M` (with `--commit HASH40 --date YYYY-MM-DD --lines FILE`).
 `imx8mp-gles3-sessions.py` lists the slices and estimates their times from the table; the estimates are not
-limits, and no counts or times are kept here. The orders below name slices by their `rows` suffix.
+limits, and no counts or times are kept here. The advice below names entries, not slices.
 
 Order and reasons:
-- **Run 2, `rows14-16`:** the shortest slice (blend `fbo_srgb`). Expected (host prediction at `9bc82915`): no
-  hang, abort or refusal; nearly all cases Fail by image compare (the sRGB bit written with its mask bit set).
-- **Run 3, `rows58-67`** (3d and 2d_array filtering): their per-case rate (22-25 s) is assumed from the AM62P,
-  not measured, and these entries are nearest the risk flag; they go early so a watchdog end shows while the rest
-  of the plan can still change. Run entry 57 alone first, then entries 58-66 split, because 58-66 may end in a
-  WDOG1 reset. Expected (host prediction at `9bc82915`): no GPU hang; only entries 58-66 (rows59-67) may end in a
-  WDOG1 reset, by run time alone, entry 59 the worst case at about 500 s.
-- **Run 4, `rows52-57`, entry 54 first** (unmeasured texture entry): its measured time rescales the run-time
-  guesses for the other texture entries.
-- **Runs 5 and 6, `rows96-107` and `rows123-133`, in small ranges:** the longest and the ubo slices. Run entries
-  95 and 122-127 as normal entries: no hang is expected (host prediction at `9bc82915`; advice lines below). If one hangs, the console
-  scan names the last case (ubo: compare with `block_read`; entry 95: mip level >= 1 of a `_3d` case).
-- **The rest:** `rows68-83`, `rows84-95`, `rows108-122`; the shader slices `rows17-34` and `rows35-51` were
-  recorded on the Verdin.
+- **Shortest first** (the blend `fbo_srgb` entries): expected (host prediction at `9bc82915`): no hang, abort or
+  refusal; nearly all cases Fail by image compare (the sRGB bit written with its mask bit set).
+- **Risk entries early** (3d and 2d_array filtering, entries 57-66): the per-case rate (22-25 s) was assumed from
+  the AM62P, and these entries are nearest the risk flag; they go early so a watchdog end shows while the rest of
+  the plan can still change. Run entry 57 alone first, then entries 58-66 split, because 58-66 may end in a WDOG1
+  reset. Expected (host prediction at `9bc82915`): no GPU hang; only entries 58-66 may end in a WDOG1 reset, by
+  run time alone, entry 59 the worst case at about 500 s.
+- **Entry 54 first of the texture entries** (unmeasured): its measured time rescales the run-time guesses for the
+  other texture entries.
+- **Entries 95 and 122-127 in small ranges:** the longest and the ubo entries, run as normal entries: no hang is
+  expected (host prediction at `9bc82915`; advice lines below). If one hangs, the console scan names the last
+  case (ubo: compare with `block_read`; entry 95: mip level >= 1 of a `_3d` case).
 - One session holds the board at a time; run the slices one after another, each with `RUN_BOUND=800`.
 
-Run advice for the risk slices (host investigations; each is a prediction the session confirms or corrects, and
+Run advice for the risk entries (host investigations; each is a prediction the session confirms or corrects, and
 the slice records under `tools/cts/log/` say what happened):
-- **s58 (entries 57-60, `rows58-61`):** entry 57 (`texture.filtering.2d_array`) is not expected to hang; the
+- **Entries 57-60:** entry 57 (`texture.filtering.2d_array`) is not expected to hang; the
   hang label came from commit `2ac54a26` and nothing in the sources supports it. Run it unchanged and
-  exclude no case from s58. Watch entry 59 by its run time (the slowest, about 440-500 s of the 600 s window),
+  exclude no case from them. Watch entry 59 by its run time (the slowest, about 440-500 s of the 600 s window),
   not for a wedge; a WDOG1 end there is a time overrun, not a GPU hang.
-- **s95 (entries 94-106, `rows95-107`):** entry 95 (`texture.specification.basic_teximage3d`) has no expected
-  hang. Run s95 unchanged with `RUN_BOUND=800`. If it hangs anyway, that points to native 3D mip addressing; the
+- **Entries 94-106:** entry 95 (`texture.specification.basic_teximage3d`) has no expected
+  hang. Run them unchanged with `RUN_BOUND=800`. If it hangs anyway, that points to native 3D mip addressing; the
   console scan's last case (a mip level >= 1 of a `_3d` case) goes into the issue.
-- **s118 (entries 117-121, `rows118-122`, `transform_feedback`):** only the 2 `gc-xfb-varying-packing` cases are
+- **Entries 117-121 (`transform_feedback`):** only the 2 `gc-xfb-varying-packing` cases are
   expected not to pass. Any other `transform_feedback` Fail or no-result case is new: triage it as a new cause.
-- **s123 (entries 122-127, `rows123-128`, `ubo`):** run as normal entries, about 255 s an entry planned; no hang
-  is expected. Expected: Pass for nearly all 2,355 cases (122: 432, 123: 323, 124: 586, 125: 363, 126: 411,
-  127: 240) if the constant-offset `load` of `block_read` works on the silicon, which no board run has shown.
+- **Entries 122-127 (`ubo`):** run as normal entries; no hang
+  is expected. Expected: Pass for nearly all cases if the constant-offset `load` of `block_read` works on the silicon, which no board run has shown.
   Wrong pictures in every entry at once point to that `load` or its 16-byte alignment (`packed`/`shared` scalars
   in 124-125 decide it); a Fail only in `row_major` or only in `column_major` cases of 127 points to the read lane;
   entry 126's four former link refusals (`single_nested_struct_array` `*_instance_array_both`) are the cheapest
@@ -660,8 +655,7 @@ Rules that hold for every step:
 - **A failure-name page costs a full boot.** Each `e<NN>-p<k>` page reruns the whole entry before it records
   six CRCs (`main.cpp` masks the selector `& 0xff`). Measured from `back_after` in the three `verdicts.txt`
   files (each distinct line counted once; a line can repeat in these files): 157 pages, mean
-  **91.8 s** a page (median 70 s, 44-299 s; 73.5 s over rows01-13's 76, 112.1 s over rows17-34's 74, 75.1 s
-  over rows35-51's 7), on average 1.0 s more than the row's own `back_after`; 14,405 s (4.0 h) in all,
+  **91.8 s** a page (median 70 s, 44-299 s; ), on average 1.0 s more than the row's own `back_after`; 14,405 s (4.0 h) in all,
   against 4,287 s for the 48 rows themselves. Budget a row at its own time once more per page: one page per
   six fails (pages run until six per page cover the fail count in the page's w0), at least one when the row
   has a fail, another status or a case without a result, and at most 40 (`name_pages` in `tools/board.sh`).
@@ -760,8 +754,7 @@ Rules that hold for every step:
    README quotes the bin and elf shas of its own build, and `c1` and `slices.py` accept slices by commit, not
    by image hash. `imx8mp-gles3-artefacts.sh` matches the
    linker's indented `Memory region`/`RAM:`/`FLASH:` rows (the linker right-aligns the region names; earlier
-   versions anchored the grep at the line start and printed the header with no `RAM:` row, seen in slice
-   rows17-34). The dry run's `footprint <bytes>` line is the fallback when the build log is absent. That fix
+   versions anchored the grep at the line start and printed the header with no `RAM:` row, seen in an early slice). The dry run's `footprint <bytes>` line is the fallback when the build log is absent. That fix
    (`aaaaab0f`) is **not in the campaign commit `9bc82915`**: a worktree of it runs the
    old script, which printed the header and no `RAM:` row for the `9bc82915` image. Run the integration tip's
    script (step 1) against the same `$IMX8MP_OUT` (it reads only the build's files; measured: the same five lines, then `FLASH:` and
@@ -790,8 +783,7 @@ Rules that hold for every step:
    95 or one of 122-127 hangs anyway, the console scan names the last case: for `ubo` compare it first with
    `block_read`, for entry 95 with mip level >= 1 of a `_3d` case. Run entry 54 (an unmeasured texture entry)
    early in its slice: its measured time rescales the run-time guesses for the other texture entries. Measured, none of the 48 recorded entries hung or ran out its window,
-   and the estimates were high rather than low for them (`rows35-51` ran 45-105 s an entry where the planner
-   said 106-298 s). Whether the RISK-flagged entries hung is in their slice records, not here.
+   and the estimates were high rather than low for them (the shader entries ran well under the planner's time). Whether the RISK-flagged entries hung is in their slice records, not here.
 
 7. **Preflight** (read-only; no network, no board):
    ```sh
@@ -817,7 +809,7 @@ Rules that hold for every step:
 8. **Dry run** the slice (touches no board):
    ```sh
    TREE_ROWS=0-9 TREE_IMAGE=$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin \
-     tools/cts/imx8mp-gles3-board.sh --dry-run tree records/imx8mp/es3-$HEAD8-rows01-10
+     tools/cts/imx8mp-gles3-board.sh --dry-run tree records/imx8mp/es3-$HEAD8-rows<AA>-<BB>
    ```
    Prints the `DRY host$ ...` steps for each selected row (`e00`, ..., selector = entry index) and checks the
    image on the host. `TREE_ROWS` counts entries from 0, inclusive (`0-9`, `57,60-66`). Always set `TREE_IMAGE`:
@@ -836,7 +828,7 @@ Rules that hold for every step:
 10. **Run the slice, then scan the console** (the scan only when `BOARD_UART` was set; without it there is
     no console file and the SNVS record is what the verdicts rest on).
     ```sh
-    OUT=records/imx8mp/es3-$HEAD8-rows01-10
+    OUT=records/imx8mp/es3-$HEAD8-rows<AA>-<BB>
     # BOARD_UART unset (add BOARD_UART=<local feed bridge> only once a person has confirmed the console delivers text)
     TREE_ROWS=0-9 TREE_IMAGE=$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin BOARD_BOOT=uboot-mmc \
       BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=800 \
@@ -848,8 +840,8 @@ Rules that hold for every step:
     The two passes are what the three slices did: `NAMES=0` keeps the pages out of the first pass (a page is a
     full rerun of its entry), then the same command without `NAMES` runs the pages for the rows that have
     failures or other statuses. Rows whose fails exceed 40 pages can be left for a later session (see "How
-    records are read"). A long pass 2 can be split by `TREE_ROWS` (slice `rows17-34` ran it as three passes:
-    `16-33`, then `23,24,27`, then `27`); stop a pass **before** arming the next boot, then `board.sh imx8mp
+    records are read"). A long pass 2 can be split by `TREE_ROWS` (a slice has run it as three passes over
+    narrowing `TREE_ROWS` lists); stop a pass **before** arming the next boot, then `board.sh imx8mp
     status` and clear the unfinished run directory (it holds only `meta.txt` and an empty capture, no
     `INDEX.txt`) out of `$OUT` before the next pass.
     Wait for `TREE-EXIT`. Per row it prints the three lines of "Expected verdict lines" (`=== e00 ...`,
@@ -894,7 +886,7 @@ Rules that hold for every step:
     not fixed by a split (step 16 does not help when the stop is a property of one case).
 
 12. **Commit the slice** as `tools/cts/log/<YYYY-MM-DD>-imx8mp-gles3-<hash8>-rowsAA-BB/` (`tools/cts/log/README.md`:
-    the board clock's day; `rowsAA-BB` counts table lines from 1, so `TREE_ROWS=0-9` is `rows01-10`). Contents:
+    the board clock's day; `rowsAA-BB` counts table lines from 1, so `TREE_ROWS=0-9` is rows 01 to 10). Contents:
     - `results.tsv` and `rows.md` from `$OUT`;
     - `README.md`: the **full 40-hex** `origin/main` commit, the step 5 artefact lines, the exact commands with the
       knob names (`TREE_ROWS`, `NAMES`, `IMX8MP_CONSOLE`, `BOARD_BOOT`; never the values of `BOARD_HOST` or
@@ -916,10 +908,9 @@ Rules that hold for every step:
     flags is not written (exit 1). The artefact lines, the commands, the session window and the "Resets and
     reboots outside the rows" and "Console" sections are still added by hand.
 
-    **The slice record layout**, as the three slices on `origin/main` have it
-    (`2026-11-imx8mp-gles3-9bc82915-rows01-13`, `-rows17-34`, `-rows35-51`). The name of a slice of this campaign is
+    **The slice record layout**, as the slices on `origin/main` have it. The name of a slice of this campaign is
     `2026-11-imx8mp-gles3-9bc82915-rowsAA-BB` — the run-day date as `tools/cts/log/README.md`'s rule asks
-    (the three earlier slices used `<YYYY-MM>`); the shape (`rowsAA-BB` from 1: entries 51-56 are `rows52-57`). One directory holds:
+    (the earliest slices used `<YYYY-MM>`); the shape (`rowsAA-BB` from 1: `TREE_ROWS=N-M` is rows N+1 to M+1). One directory holds:
     - `README.md`: SPDX comment lines, the title `# i.MX8MP dEQP-GLES3 table image es3-9bc82915, rows AA-BB
       (entries A-B)`, a `commit <40-hex>` line, the run window in the board's clock (UTC) and the plan item,
       then the sections `## What ran` (build host and worktree, the step 5 artefact lines, preflight and dry run,
@@ -971,9 +962,8 @@ Rules that hold for every step:
       names the unrun entries.
     - **The acceptance globs.** c1 and c3 run merge `--check` and the report over
       `tools/cts/log/*-imx8mp-gles3-*-rows*` (c2, which compared a copy of the not-pass list in `docs/es3/`,
-      is gone: the slices are the record); c3 takes the campaign day from a `*-imx8mp-gles3-*-rows01-13`
-      directory named `<YYYY-MM-DD>-...` (else give `--date`). c5 reads this recipe: it must name
-      `rows01-13` and must not carry the script's not-yet-run phrase. c8 scans every text file under
+      is gone: the slices are the record); c3 takes the campaign day from the first slice's
+      directory named `<YYYY-MM-DD>-...` (else give `--date`). c5 reads this recipe and must not find the script's not-yet-run phrase in it. c8 scans every text file under
       `tools/cts/log/*-imx8mp-gles3-*` and `tools/cts/log/*-imx8mp-es2-*` for a `/dev/tty(USB|ACM)` path, a
       dotted-quad address (with `:port`), and a `user@…` login (user, `@`, host, dot, domain word) — the
       same three patterns as `imx8mp-gles3-redact.py --check`, which a session runs over its records before
@@ -992,9 +982,9 @@ Rules that hold for every step:
 
     Measured on the three Verdin slices, rechecked at the time of this edit against merge.py as it is since
     `0dbcf131` (the collision reading of "Failing names") and "cts: merge --check counts only real records":
-    `--check --partial` is OK on every slice — `rows01-13` included, printing `checked 1 inputs, 13 entries
-    with a record: OK` — and the full `--check` over the three reports only the entries that have not run,
-    its summary counting the real rows (13 + 18 + 17 = 48 entries), never the dash placeholders:
+    `--check --partial` is OK on every slice, printing `checked 1 inputs, <n> entries
+    with a record: OK` — and the full `--check` of a campaign still under way reports only the entries that have no record,
+    its summary counting the real rows, never the dash placeholders:
 
     ```
     FAIL: no record: <n> of 133 entries (<span>), <k> mustpass cases
@@ -1005,8 +995,7 @@ Rules that hold for every step:
     CRC-16 collision ("Failing names") no longer blocks the check: the group listed twice counts as the two
     cases named once each, and the campaign can close with that `results.tsv` as it is. `case listed twice`
     still fires on a real duplicate — a plain name repeated, a collision group listed more than once per
-    candidate, a candidate named alone, a case named in two entries — and `rows01-13`'s README (the page
-    positions, the 114 names for 114 fails) stays the evidence for reading the collision. Quote the remaining
+    candidate, a candidate named alone, a case named in two entries — and the page positions in the README of the slice that holds that entry stay the evidence for reading the collision. Quote the remaining
     `FAIL` lines in the report; do not rewrite `results.tsv` to change what the record says.
 
 14. **Not-pass list, totals, triage and the board-vs-host comparison** (the check of step 13 read as the
@@ -1222,6 +1211,33 @@ Board constraints of every X2 session:
 - a board that does not come back (`board.sh` rc 5, `the board did not come back`, or no ssh answer after the
   run) is reported as needing a person, and is **not retried**: stop the session, start no further slice.
 
+**Procedure the X2 sessions established** (procedure only; each line checked against the scripts):
+
+- **One invocation per entry.** Every board command is one `imx8mp-gles3-board.sh` call with
+  `X2_PING=ssh X2_KEEP_KEY=1 BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt TREE_IMAGE=<image> TREE_ROWS=<n>` set
+  (`IMX8MP_BOARD=x2` or `--board x2`, `NAMES=0` for pass 1), `<n>` one entry (`TREE_ROWS` counts from 0). The
+  wrapper's chain of a range stops at the first entry that fails to run (a non-zero `board.sh` rc, or a verdict
+  `not_back`, `refused` or `*reset*`), so one call per entry puts that stop in your hands and keeps each entry's
+  restore of the kept key and its tally apart.
+- **`timeout 3600` around an entry that may hang** (the risk entries; `timeout 3600 tools/cts/imx8mp-gles3-board.sh
+  tree "$REC" ...`). The image's own WDOG1 (600 s) is the way back from a hung image; the host-side `timeout` only
+  keeps a wedged ssh or a board that never answers from holding the session and the lease for good. A row that
+  ends in `timeout` or `not_back` is reported as needing a person, not retried.
+- **Pass 2 (`NAMES` unset) only when every failing row fits the name pages**: a page names four failing cases
+  on the X2 and a row runs at most 40 pages, so a row with more than 160 fails is named only in part. If any row of
+  the entry is above that, keep the entry at counts (pass 1 only) and say so in the slice README.
+- **Deps on a fresh machine** (nothing of the toolchain or stage 1 is there; none of it is committed):
+  1. `tools/cts/deps-env.sh --build WEST_VENV` (builds the west workspace's venv; the entry `requires` `ZEPHYR_WS`, so
+     the west workspace is made first; the SDK is its own entry: `deps-env.sh --build ZEPHYR_SDK_INSTALL_DIR`),
+     then `eval "$(tools/cts/deps-env.sh --present imx8mp)"` for the paths and `tools/cts/deps-env.sh --check imx8mp`
+     for what is still missing.
+  2. The VK-GL-CTS clone at the pinned commit and `external/fetch_sources.py` ("1. Stage 1").
+  3. `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-stage1.sh gles3` (stage 1 into
+     `$IMX8MP_OUT/deqp-stage1-gles3`), then `IMX8MP_BOARD=x2 DEQP_MODULE=gles3 tools/cts/imx8mp-deqp-build.sh
+     es3-$HEAD8 'dEQP-GLES3.info.*' --table tools/cts/imx8mp-gles3-tree.txt` in a worktree of the campaign commit.
+  4. `export DEQP_STAGE1=$IMX8MP_OUT/deqp-stage1-gles3` in the shell that runs the preflight and the sessions
+     (the build scripts set it for themselves; the preflight reads it).
+
 Session steps (names only; `BOARD_HOST` comes from the board resource's environment, `BOARD_UART` from the console
 resource's environment; never write their values):
 
@@ -1302,8 +1318,7 @@ resource's environment; never write their values):
 
 ### Running on the Armadillo-X2: the 9bc82915 slices (plan #410)
 
-Plan #410 finishes the `9bc82915` campaign on the X2: the three Verdin slices (`2026-11-imx8mp-gles3-9bc82915-rows01-13`,
-`-rows17-34`, `-rows35-51`) stay, and the entries without a record (13-15, 51-132) run on the X2 from an image of
+Plan #410 finishes the `9bc82915` campaign on the X2: the Verdin slices stay, and the entries without a record run on the X2 from an image of
 `9bc82915` itself, named `2026-11-imx8mp-gles3-9bc82915-rowsAA-BB` like the Verdin slices. This is not the
 `c29a5ffe` campaign of the next section. `imx8mp-gles3-merge.py --check` takes one commit per tree, so a
 `9bc82915` X2 slice merges with the `9bc82915` Verdin slices and never with `c29a5ffe` slices. 
@@ -1335,7 +1350,7 @@ The session, from the integration tip's checkout (names only; `BOARD_HOST` from 
 
 ```sh
 COMMIT=9bc82915e06367b46e3a62b644dbf2bb659d72ad; HEAD8=9bc82915
-AA=14; BB=16; ROWS=13-15                       # the slice: rowsAA-BB is TREE_ROWS=AA-1..BB-1
+AA=<AA>; BB=<BB>; ROWS=<A>-<B>                     # the slice: rowsAA-BB is TREE_ROWS=AA-1..BB-1
 # 1. the image, in a worktree of the campaign commit (stage 1 first when it is missing: section 1, with CTS set)
 git worktree add --detach "$TMPDIR/yakogl-$HEAD8" "$COMMIT"
 (cd "$TMPDIR/yakogl-$HEAD8" &&
@@ -1369,14 +1384,14 @@ python3 -I tools/cts/imx8mp-gles3-redact.py --check "$D"
 `slice.py`'s X2 README opens with "Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not the Verdin
 i.MX8MP." Add `verdicts.txt` (the `board.sh x2 e<NN> rc=` lines), the `.license` files of `results.tsv` and
 `rows.md`, and the session's notes (knobs, timeline, why pages were or were not run) by hand, as the
-`rows14-16` README does. What `rows14-16` measured for the next sessions:
+README of an earlier X2 slice does. What the first X2 slice measured for the next sessions:
 - **Rows cost a minute each.** From the jump to ssh: e13 60 s, e14 40 s, e15 65 s. `ping lost` came at 9 s
   every time, and Linux's uptime was 17-23 s at the read. The three rows took 4 min 35 s of wall time with
   staging and reads (`=== e13` at 14:11:08, `=== e15 rc=0` at 14:15:43). The X2 rates are close to the Verdin's for these entries (planner: 164, 132 and 171 s with the
   Verdin's boot included).
 - **Pages.** A row's pages run until four names a page cover the fail count (`board.sh name_pages`), at most
   40 (160 names). A row with more fails than that is named only in part, so leave it at counts (`NAMES=0`
-  pass only) as `rows14-16` did. All three of its rows were above 160. Run pass 2 (`NAMES` unset) when every
+  pass only) as that slice did (every row was above 160). Run pass 2 (`NAMES` unset) when every
   row with fails is at or below 160.
 - **The console delivers text on the X2.** UART2 printed the image's stamp, the selector, the filter and one
   `deqp: <status> <case>` line per case. When the console lease is the only client of the bridge, as in a
@@ -1423,9 +1438,9 @@ the board session, not in the commit that adds this section.
    names its format). Build the table image (slice session step 4), then run the rows as in step 10:
    ```sh
    TREE_ROWS=70-80 TREE_IMAGE=$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin \
-     tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-$HEAD8-rows70-80 2>&1 | tee records/imx8mp/es3-$HEAD8-rows70-80.log
+     tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-$HEAD8-<first>-<last> 2>&1 | tee records/imx8mp/es3-$HEAD8-<first>-<last>.log
    TREE_ROWS=94-103 TREE_IMAGE=$IMX8MP_OUT/es3-$HEAD8/zephyr/zephyr.bin \
-     tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-$HEAD8-rows94-103 2>&1 | tee records/imx8mp/es3-$HEAD8-rows94-103.log
+     tools/cts/imx8mp-gles3-board.sh tree records/imx8mp/es3-$HEAD8-<first2>-<last2> 2>&1 | tee records/imx8mp/es3-$HEAD8-<first2>-<last2>.log
    ```
    Then the console scan, the verdict reading and the commit of steps 10-12. Expect the sized and specification
    RGBA32 cases to move to pass, with zero recoveries. Still red whatever this run shows (RGBA32 render targets,
@@ -1502,13 +1517,13 @@ into `$IMX8MP_OUT/x2` because that directory does not exist yet. Build stage 1 f
 
 **The session** has two halves, run from the integration tip's checkout. `BOARD_HOST` comes from the board
 resource's environment. Never write its value.
-- es2a runs entries 0-14 (`TREE_ROWS=0-14`) into `records/x2/<YYYYMMDD-HHMM>-es2-c29a5ffe-rows01-15-<sha8>`.
-- es2b runs entries 15-28 (`TREE_ROWS=15-28`) into `...-rows16-29-<sha8>`.
-- Their summaries are `tools/cts/log/2026-11-imx8mp-es2-x2-c29a5ffe-rows01-15/` and `-rows16-29/`.
+- es2a runs entries 0-14 (`TREE_ROWS=0-14`) into `records/x2/<YYYYMMDD-HHMM>-es2-c29a5ffe-<rows>-<sha8>`.
+- es2b runs entries 15-28 (`TREE_ROWS=15-28`) into the same pattern.
+- Their summaries are the `tools/cts/log/*-imx8mp-es2-x2-c29a5ffe-*` directories.
 
 ```sh
 IMG=$IMX8MP_OUT/x2/es2-c29a5ffe/zephyr/zephyr.bin; S8=$(sha256sum "$IMG" | cut -c1-8)
-mkdir -p records/x2; REC=records/x2/$(date -u +%Y%m%d-%H%M)-es2-c29a5ffe-rows01-15-$S8
+mkdir -p records/x2; REC=records/x2/$(date -u +%Y%m%d-%H%M)-es2-c29a5ffe-<rows>-$S8
 tools/cts/imx8mp-gles3-preflight.sh --board x2 --commit c29a5ffe84f7d891fc84fe8b151b9eefedbb351d --out "$IMX8MP_OUT"
 TREE_ROWS=0-14 TREE_IMAGE=$IMG tools/board.sh --dry-run x2 tree tools/cts/imx8mp-full-tree.txt "$REC"
 PATH=$PWD/tools/cts/x2-ping:$PATH         # only on an ssh-only host (the GLES3 wrapper's X2_PING=ssh does this)
