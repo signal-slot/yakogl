@@ -23,6 +23,9 @@
 # is lost) and logs a line in <dir>/cache-trim.log. The trim shows in
 # samples.tsv as memavail_kb jumping up between two samples, and the summary
 # counts the trims; stop waits for the helper's trim in flight to be logged.
+# facts.txt has the job's user as key=value lines: user=, uid= and sudo= (ok,
+# or "fail <status>" of `sudo -n true` under a 5 s timeout, no prompt; 127 is
+# no sudo, 124 the timeout), so an artifact says whether the cache trim can run.
 # GATE_PROBE_INTERVAL (seconds, default 30) and GATE_PROBE_ROWS (the rows
 # directory glob, default build/check/tests-*/rows) are for the self-test.
 set -u
@@ -35,11 +38,25 @@ redact() {
   sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<ip>/g; s/\b([0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\b/<ip6>/g'
 }
 
+sudo_fact() { # "ok", or "fail <exit status>"; never prompts, 5 s at most
+  local rc
+  if command -v timeout > /dev/null 2>&1; then
+    timeout 5 sudo -n true < /dev/null > /dev/null 2>&1
+  else
+    sudo -n true < /dev/null > /dev/null 2>&1
+  fi
+  rc=$?
+  if [ "$rc" -eq 0 ]; then echo ok; else echo "fail $rc"; fi
+}
+
 facts() {
   {
     echo "date: $(date -u +%FT%TZ)"
     echo "hostname: $(hostname 2>/dev/null)"
     echo "runner: ${RUNNER_NAME:-unset}"
+    echo "user=$(id -un 2>/dev/null)"
+    echo "uid=$(id -u 2>/dev/null)"
+    echo "sudo=$(sudo_fact)"
     echo "nproc: $(nproc)"
     echo "MemTotal: $(awk '/^MemTotal/ {print $2" "$3}' /proc/meminfo)"
     echo "SwapTotal: $(awk '/^SwapTotal/ {print $2" "$3}' /proc/meminfo)"
