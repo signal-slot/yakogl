@@ -339,9 +339,11 @@ fn expected(c: &Case) -> Vec<&'static str> {
     let mut w: Vec<&'static str> = Vec::new();
     match c.func {
         /* The coordinate and the level made integers by the shader
-         * (`ivecN(..)`, `int(..)`), the level made a float again for the
-         * `txf` (`legalize_txf_lod`), and the integer add of the offset. */
-        Func::Fetch => w.extend(["f2i", "i2f", "f2i", "add", "txf"]),
+         * (`ivecN(..)`, `int(..)`), the integer add of the offset, and the
+         * level made a float again for the `txf` (`legalize_txf_lod`), each
+         * definition placed just before its reader (`alloc.rs`
+         * `sink_definitions`). */
+        Func::Fetch => w.extend(["f2i", "f2i", "add", "i2f", "txf"]),
         /* The base size (nir_lower_tex.c `lower_offset`): a bias, and a
          * vertex `textureOffset` (level 0). */
         Func::Texture if c.bias || c.vertex => {
@@ -357,7 +359,7 @@ fn expected(c: &Case) -> Vec<&'static str> {
          * rounded (`i2f`, `mad`), clamped, then the level's size. */
         Func::Texture => {
             let dp = if c.dim == Dim::D2 { "dp2" } else { "dp3" };
-            w.extend(["dsy", "i2f", "mul", dp, "dsx", "mul", dp, "select", "log", "mul", "mad"]);
+            w.extend(["dsy", "i2f", "mul", "dsx", "mul", dp, dp, "select", "log", "mul", "mad"]);
             w.extend(["and", "or", "and", "select", "i2f", "mad"]);
             w.extend(clamp);
             at_level(&mut w);
