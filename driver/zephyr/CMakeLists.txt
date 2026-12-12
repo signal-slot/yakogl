@@ -259,6 +259,14 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # and yd_imx95_fw_up (ffi::imx95, board::imx95_gpu over the T6's Z3).
     list(APPEND _yd_features imx95 rk3588 mali)
   endif()
+  if(CONFIG_YAKOGL_OK3572_C AND (CONFIG_YAKOGL_GPU_MALI OR CONFIG_YAKOGL_OK3572_C_GPU_PROBE))
+    # The Forlinx OK3572-C's bring-up, yd_rk3572_osal_up, and its probe
+    # entries (ffi::rk3572: soc::rk3572's power-on, then board::nanopc_t6_osal's
+    # group over gpu::mali), and the Mali OSAL's ops, the yd_t6_osal_* entries
+    # of ffi::rk3588 under the rk3588 feature; no RK3588 power-on is linked
+    # (nothing references it).
+    list(APPEND _yd_features rk3572 rk3588 mali)
+  endif()
   if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
     # The Verdin iMX95's picture on X4, yd_imx95_display_* (ffi::imx95_display
     # over board::verdin_imx95_display; driver/zephyr/lib/board/verdin_imx95/
