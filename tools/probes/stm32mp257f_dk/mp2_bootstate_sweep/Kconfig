@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+config MP2_BOOTSTATE_SWEEP_REPEATS
+	int "Draws of each lane-z variant (mul, mad, varying) at each step"
+	default 10
+	range 1 100
+	help
+	  Every pixel of each of the REPEATS frames is classed; the step's
+	  line carries the sums.
+
+# mp2_bootstate's options (the clock's WAITs, the RCC reading, the fence
+# bound), which also sources Kconfig.zephyr.
+rsource "../mp2_bootstate/Kconfig"
