@@ -1062,9 +1062,35 @@ split into 46 images) hang the GPU on their 14th case (a
 the RTI reset. Every other image of that tree ended `done` (image 11 with 4
 resets). Images 5 and 7 still stop early, for the reasons above.
 
-AM62P board runs need `BOARD_BOOT=uboot-mmc` (or `uboot-tftp`), `BOARD_UART` and `driver/src/fw/pvr_fw_blob.h` in the checkout (never committed). The console must be the main_uart0 port of the bridge: check it with `python3 tools/am62p_netboot_uart.py probe <host:port>` and a raw read that shows bytes before the first image. A stale one-shot image left in `/var/yakogl/` by an interrupted run (`once-img8-*.bin`, ...) makes `board.sh` refuse (rc=3) and blocks `board.sh tree`: `tools/board.sh am62p disarm` clears the U-Boot env, and the file itself may have to be removed by hand (`board-stage.sh am62p common` removes it before a run). A bridge capture timeout (`verdict=scan_failed`, rc 4) is a transport problem: rerun the row. Another session's dEQP tree may hold the board for hours; on the AM62P `TREE_RETRIES` is 0, so wait for a quiet board. A gles3 stage 1 is not the farm's `DEQP_WORK` (GLES2): build one with `tools/cts/cts-build-zephyr.sh MODULE=gles3`.
+AM62P board runs need `BOARD_BOOT=uboot-mmc` (or `uboot-tftp`), `BOARD_UART` (a bridge, or the console file below) and `driver/src/fw/pvr_fw_blob.h` in the checkout (never committed). The console must be the main_uart0 port of the bridge: check it with `python3 tools/am62p_netboot_uart.py probe <host:port>` and a raw read that shows bytes before the first image. A stale one-shot image left in `/var/yakogl/` by an interrupted run (`once-img8-*.bin`, ...) makes `board.sh` refuse (rc=3) and blocks `board.sh tree`: `tools/board.sh am62p disarm` clears the U-Boot env, and the file itself may have to be removed by hand (`board-stage.sh am62p common` removes it before a run). A bridge capture timeout (`verdict=scan_failed`, rc 4) is a transport problem: rerun the row. Another session's dEQP tree may hold the board for hours; on the AM62P `TREE_RETRIES` is 0, so wait for a quiet board. A gles3 stage 1 is not the farm's `DEQP_WORK` (GLES2): build one with `tools/cts/cts-build-zephyr.sh MODULE=gles3`.
+
+### The console under a farm console lease (console file)
+
+When the agent holds `target:am62p-console` (`resource:serial-am62p`) itself, the lease's serial MCP server holds the board's serial bridge, which takes one client: `board.sh`'s capture gets `busy`, and `board-stage.sh` without a bridge address dies with `no console`. Then the console comes from a file the agent fills: `BOARD_UART=file:<path>` (or `BOARD_CONSOLE_LOG=<path>`, which wins over `BOARD_UART`). `board.sh am62p` then opens no bridge on its U-Boot routes (`run`, `probe`, `tree`; `BOARD_BOOT=uboot-mmc` or `uboot-tftp`): just before each row's reboot, `tools/am62p_netboot_uart.py follow` takes the file's new bytes into the row's `console.raw` and `console.ts`, so the phase scan, its `--back` wait, the verdict line and the resets count read them as a bridge capture's. `meta.txt` says `console_capture=file` and `console_file_start=<time> offset <bytes>`; the path is written `<BOARD_UART>`. Nothing can be typed in this mode: `NETBOOT_ROUTE=typed` (and `kexec-dev`) is refused with rc 2; the env route, the default, types nothing.
+
+The procedure, for a whole `board-stage.sh am62p gles3|deqp|common` or one `board.sh am62p run|tree`:
+
+1. Note the console's current offset: `serial_status` (`current_offset`), or the `next_offset` of a `serial_read`.
+2. Start the stage in the background with the file (an absolute path outside the checkout):
+   ```sh
+   BOARD_UART=file:$TMPDIR/am62p.console RUN_BOUND=900 RETURN_BOUND=240 \
+     tools/cts/board-stage.sh am62p gles3 > $TMPDIR/stage.log 2>&1 &
+   ```
+   (`BOARD_HOST` from the board lease as usual; no `RESOURCE_AM62P_CONSOLE_HOST`/`_PORT` is needed.)
+3. Loop until the stage has exited: `serial_read since=<next_offset> max_bytes=16384 timeout_ms=5000`, and append each reply through the helper, a quoted heredoc of the reply copied as it came:
+   ```sh
+   python3 -I tools/console_unescape.py --json --since <since> >> $TMPDIR/am62p.console <<'EOF'
+   {"bytes":...,"from_offset":...,"next_offset":...,"output":"..."}
+   EOF
+   ```
+   then go on from its `next_offset` (exit 3 is a gap: read that offset again). Keep each reply well under the MCP's ~30 KB cap. Bytes appended before a row's capture starts are skipped by that row, so the loop may begin at once; keep it running between rows of a tree. Pass the `\r\n` after U-Boot's `Starting kernel ...`: each row's return waits for that line.
+4. Wait for the verdict lines and the exit code in `$TMPDIR/stage.log` as for a bridge run.
+
+`console.ts` times are when `follow` read the bytes, as late as the agent's appends: append at least every few seconds and make no timing claim from such a run. Host check: `bash tools/board_am62p_console_file_selftest.sh`.
 
 ### The console under a farm console lease (feed bridge)
+
+`board.sh am62p` takes the console file directly (above); the feed bridge below is for a client that needs a bridge address.
 
 A console lease's serial MCP server holds the board's serial bridge for the whole agent turn, so `board.sh`'s `probe` / `capture` get `busy` (rc 4) on it. (A farm stage that runs `board-stage.sh` as a command does not hold the bridge and does not hit this.) Use the feed bridge: it serves a growing file as a local serial bridge, and `board.sh` runs unchanged beside the MCP server.
 
