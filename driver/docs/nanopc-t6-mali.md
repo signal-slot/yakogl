@@ -868,6 +868,18 @@ milestones (Zephyr booted by U-Boot), as on every board.
   console stalled at the sixth `md.l` in s3a and was dead from its first byte
   in s3b, issue #11874). Detail: docs/notes/nanopc-t6-uboot-handover.md,
   "Session 3".
+  Session 4 (uboot-s4 2026-12-13, images at main fd155f8f;
+  `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/`, go record
+  `20261213-100300-t6-uboot-go-t6_cold`): t6_cold ran from U-Boot's `go`
+  to its verdict (PASS: HDMI0 up from U-Boot's state, no underflow, no bus
+  error), the WDT0 arm line read `CR` 0x8 -> 0x9, period 22369 ms, and the
+  image returned by PSCI `SYSTEM_RESET` with Armbian back. `CNTFRQ_EL0` at
+  entry was 24000000. This is the first image to run to its verdict from
+  U-Boot on the T6. t6_gpu, t6_fw, t6_submit, gl_test and triangle did not
+  run: the lease stream was lost after t6_cold (issue #11874) and the next
+  step-2.0 stream check failed before any reboot. gpu_clock_set keep/move/refuse,
+  the supply read and PD_GPU before gpu_up stay unmeasured from U-Boot.
+  Detail: docs/notes/nanopc-t6-uboot-handover.md, "Session 4".
   From here the same back end and compiler run on Zephyr,
   and gl_test and dEQP move to the product form.
 
@@ -2984,6 +2996,16 @@ What is left needs a run from U-Boot or a job from Zephyr:
   every image's return route (PSCI or WDT0); no image of session 3 ran and no
   `t6-uboot-go` record exists. Cause: the lease console (issue #11874), not the
   board. The next session needs a lease that passes the stream check.
+- **Session 4 (uboot-s4 2026-12-13, `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/`).**
+  t6_cold ran from U-Boot and passed (go record `20261213-100300-t6-uboot-go-t6_cold`):
+  `CNTFRQ_EL0` 24000000 at entry, WDT0 armed (`CR` 0x8 -> 0x9, TORR 0xd, period
+  22369 ms, first feed 1113 ms), return by PSCI `SYSTEM_RESET` at 31743 ms. Still
+  open from U-Boot: the WDT0 gates (`CLKGATE_CON(15)`, `GLB_RST_CON`,
+  `GLB_RST_ST`) at the prompt, a return by WDT0 (the reset proof),
+  keep/move/refuse, the supply read, PD_GPU before `gpu_up`, QoS, and t6_gpu,
+  t6_fw, t6_submit, gl_test and triangle. Cause of the stop: the lease stream
+  was lost after t6_cold (issue #11874); the next session needs a new console
+  connection and starts with t6_gpu.
 - **The QoS words' effect.** The choice is made in code: `soc::rk3588::QosPolicy`
   holds the two candidates — `Reset`, the hardware reset values (`MODE` 3,
   `BANDWIDTH` 0x12d, `SATURATION` 0x40), and `LinuxZero`, what Linux reads with the
