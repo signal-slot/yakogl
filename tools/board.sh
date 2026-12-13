@@ -226,7 +226,7 @@
 #
 # The verdict line, one format on every board:
 #   board.sh <board> <name> rc=<rc> verdict=<v> boot=<backend> <row|DEV> boot_verdict=<bv>
-#       result=<record:<KIND>|legacy:<end line>|none> resets=<n|absent> record=<w0,w1,w2,w3|absent>
+#       result=<record:<KIND>|legacy:<end line>|none> resets=<n|absent|unread> record=<w0,w1,w2,w3|absent>
 #       back_after=<s>s
 # verdict=done only when the boot completed AND a result is there: a result
 # record (not a breadcrumb) whose own status is a pass or which has none
@@ -239,8 +239,11 @@
 # that one never began) is done_stopped: the result is not the row's; the same
 # image stops at the same case, so the cause is fixed and the image rebuilt. A GPU
 # reset count other than 0 is never a clean done
-# (done_with_resets). A dEQP console whose capture lost result lines the image
-# counted (deqp-uart-tally.py --lost: its summary against the lines seen) is not
+# (done_with_resets). x2: its records carry no reset field, so the count is the
+# console's (x2_resets); without a console that covers the run it is
+# resets=unread, which is not 0 (imx8mp-gles3-merge.py --check refuses it).
+# A dEQP console whose capture lost result lines the image counted
+# (deqp-uart-tally.py --lost: its summary against the lines seen) is not
 # a complete result either: done_lossy, with lost=<n> at the end of the line;
 # rerun the row until the capture is whole. A breadcrumb gives died_after=<stage>. boot_verdict is
 # the backend's own word (the AM62P phase scan's, the i.MX8MP TFTP log's).
@@ -1516,6 +1519,29 @@ pvr_resets() {
     echo absent
 }
 
+# x2_resets CONSOLE: the Armadillo-X2's GC7000UL recoveries from the console.
+# The X2's three-word records carry no reset field, so the console is the only
+# place a recovery shows. One recovery starts with one
+#   "recovering the GPU (<why>): fences A..B abandoned, C already done"
+# line (driver/src/vivante/gc_render.c, gc_render_recover; the same start line
+# tools/cts/imx8mp-console-scan.py counts as REC), printed before the reset is
+# tried, so a reset that did not take counts too. The count is only a count
+# when the console covers the image from the GPU's bring-up
+# ("GC<id> bring-up milestone 1 complete", driver/drivers/gpu/
+# gpu_vivante_gc_rust.c): before it no recovery can happen. Without that line
+# (no console, an empty or NUL-only capture, a capture that began late) the
+# recoveries were not read: "unread", never 0 and never "absent".
+x2_resets() {
+    local c=$1
+    # grep reads a process substitution: under pipefail an early grep -q
+    # exit would fail the pipe (end_seen's note)
+    if [ -s "$c" ] && grep -aqE 'GC[0-9a-f]+ bring-up milestone 1 complete' < <(plain "$c" 2>/dev/null); then
+        grep -acF 'recovering the GPU (' < <(plain "$c" 2>/dev/null)
+    else
+        echo unread
+    fi
+}
+
 # t6_probe CONSOLE: "pass <probe>" or "fail <probe>" when the console is a
 # NanoPC-T6 probe's (tools/probes/nanopc_t6: its "<probe>: build" line), as
 # driver/tools/kexec-zephyr/t6-verdict.sh judges it against the lines the
@@ -1780,9 +1806,17 @@ verdict_line() {
     if [ "$resets" = absent ] && [ "$BOARD" = am62p ] && [ -f "$console" ]; then
         resets=$(pvr_resets "$console")
     fi
+    # x2: the console's GC7000UL recoveries, or unread without a console that
+    # covers the run (x2_resets); an x2 line never says absent
+    if [ "$resets" = absent ] && [ "$BOARD" = x2 ]; then
+        resets=$(x2_resets "$console")
+    fi
     # first of the three "done, but": the line still carries resets= and lost=
     if [ "$verdict" = done ] && deqp_stopped "$console"; then verdict=done_stopped; fi
-    if [ "$verdict" = done ] && [ "$resets" != absent ] && [ "$resets" -gt 0 ]; then verdict=done_with_resets; fi
+    case $resets in
+    '' | *[!0-9]*) ;; # absent, unread: no count to compare
+    *) if [ "$verdict" = done ] && [ "$resets" -gt 0 ]; then verdict=done_with_resets; fi ;;
+    esac
     # cases the image counted as run whose lines the console capture lost (a serial bridge
     # that stalls drops its backlog): the image's counters against the result lines seen
     # (deqp-uart-tally.py --lost). done only means complete when the capture is.

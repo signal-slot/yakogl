@@ -44,6 +44,9 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            (span)'; --partial allows it, for one slice alone), when a slice README has no verdict lines, or
            when an entry's `board.sh <board> e<NN> rc=.. verdict=.. resets=..` line is not verdict=done with
            resets absent or 0 (done_with_resets, done_lossy, done_stopped, died_after=..., ...).
+           resets=unread is never 0: board.sh x2 prints it when no console covered the run (the X2's records
+           carry no reset field, so its GC7000UL recoveries are counted from the console only); the entry
+           fails --check ('resets unread') until a run with its console counts them.
            A row whose fields are all '-' (board.sh tally's row for an entry a TREE_ROWS slice did not run)
            claims nothing when another input has a real row; with none it is a no-record entry.
 """
@@ -394,6 +397,12 @@ class Merge:
                 self.problems.append('e%d: no verdict line in %s' % (i, d))
                 continue
             verdict, resets, rc = v[i]
+            if resets == 'unread':
+                # board.sh x2 without a console that covered the run: the recoveries were not read,
+                # so the entry's 0-reset status is not measured (never taken as 0)
+                self.problems.append('e%d: verdict=%s resets=unread rc=%s: resets unread (no console read), '
+                                     'not a measured 0 (%s)' % (i, verdict, rc, d))
+                continue
             if verdict != 'done' or resets not in ('absent', '0') or rc != '0':
                 self.problems.append('e%d: verdict=%s resets=%s rc=%s is not a clean done (%s)' % (i, verdict, resets, rc, d))
 
@@ -679,6 +688,10 @@ def selftest():
         DA = slice_('died', c1, A_rows, {1: ('died_after=gpu_init_done', 'absent')})
         NV = slice_('noverdict', c1, A_rows, lines=False)
         R0 = slice_('resets0', c1, A_rows, {1: ('done', '0')})
+        # board.sh x2: a run without a console says resets=unread, one with its console a count
+        XU = slice_('x2-unread', c1, A_rows, {1: ('done', 'unread')}, board='x2')
+        X0 = slice_('x2-counted0', c1, A_rows, {1: ('done', '0')}, board='x2')
+        XR = slice_('x2-counted', c1, A_rows, {1: ('done_with_resets', '27')}, board='x2')
         D = slice_('dup', c1, [(1, entries[1], 4, 4, 0, 0, 0, 0, '-')])               # entry 1 again
         X = slice_('mixed', c2, [(2, entries[2], 5, 5, 0, 0, 0, 0, '-')])             # other commit
         base_args = ['--table', table, '--mustpass', must]
@@ -709,6 +722,14 @@ def selftest():
         rc, out, _ = call(*base_args, '--check', '--partial', RS)
         expect('check fails on done_with_resets, naming entry and verdict',
                rc == 1 and 'e1: verdict=done_with_resets resets=2' in out)
+        rc, out, _ = call(*base_args, '--check', '--partial', XU)
+        expect('check fails on an x2 entry without a console (resets=unread is not 0-reset), naming it',
+               rc == 1 and 'e1: verdict=done resets=unread rc=0: resets unread' in out)
+        rc, out, _ = call(*base_args, '--check', '--partial', X0)
+        expect('check accepts an x2 entry whose console counted 0 recoveries', rc == 0)
+        rc, out, _ = call(*base_args, '--check', '--partial', XR)
+        expect('check fails on an x2 entry whose console counted recoveries',
+               rc == 1 and 'e1: verdict=done_with_resets resets=27' in out)
         rc, out, _ = call(*base_args, '--check', '--partial', DA)
         expect('check fails on died_after, naming entry and verdict',
                rc == 1 and 'e1: verdict=died_after=gpu_init_done' in out)
