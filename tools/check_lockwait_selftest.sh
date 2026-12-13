@@ -7,8 +7,8 @@
 # minutes a slot was free and no row could start, cargo's file-lock lines;
 # on fixtures with known times. A few awk runs, no build.
 # gate-row: row: tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks
+# gate-row: scope: local
 # gate-row: run: tools/check_lockwait_selftest.sh
-# gate-row: scope: tools local
 # gate-row: reads: tools/check.sh
 #
 # Pins tools/check.sh's lock-wait summary (lockwait_summary), the lines every
