@@ -17,13 +17,15 @@
 # `yakogl-gl` (src/gl: the entry points, the context and object model, the
 # draw resolver, the host tests' rig), all three taken by every
 # build, the back end of the build's GPU (`yakogl-pvr`, src/pvr, taken by
-# `gpu-powervr`), and the Mali's code generator `yakogl-shaderc-mali`
+# `gpu-powervr`; `yakogl-vivante`, src/vivante, by `gpu-vivante`), and the
+# Mali's code generator `yakogl-shaderc-mali`
 # (src/shaderc/online/mali, a layer above `yakogl-shaderc`, which calls it
 # through a table), its instruction set `yakogl-mali-isa`
 # (src/shaderc/online/mali/isa) and the descriptor packers
 # `yakogl-mali-genxml` (src/mali/genxml), all taken by `gpu-mali`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
 # src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
+# src/vivante/check.rows,
 # src/shaderc/online/mali/check.rows;
 # tools/check.sh, the tier and Mali rows). Host tools
 # join as further members:
@@ -54,6 +56,7 @@ members = [
     "src/shaderc/online/mali",
     "src/gl",
     "src/pvr",
+    "src/vivante",
 ]
 default-members = ["."]
 resolver = "2"
@@ -115,6 +118,7 @@ report-es2 = [
     "yakogl-shaderc/report-es2",
     "yakogl-gl/report-es2",
     "yakogl-shaderc-mali?/report-es2",
+    "yakogl-vivante?/report-es2",
 ]
 # The GPU whose backend and offline shader table are compiled in. Exactly one
 # of `gpu-powervr`, `gpu-vivante`, `gpu-v3d` and `gpu-mali` is in a build
@@ -131,10 +135,17 @@ gpu-powervr = [
     "dep:yakogl-pvr",
     "yakogl-pvr?/gpu-powervr",
 ]
-# The i.MX8MP's Vivante GC7000 (`vivante/`), which changes the shader ABI
-# (`struct shc_shader` grows its GC7000 half) and the table the shader back
-# end looks shaders up in.
-gpu-vivante = ["yakogl-core/gpu-vivante", "yakogl-shaderc/gpu-vivante", "yakogl-gl/gpu-vivante"]
+# The i.MX8MP's Vivante GC7000 (`vivante/`, the crate `yakogl-vivante`,
+# which the feature takes), which changes the shader ABI (`struct
+# shc_shader` grows its GC7000 half) and the table the shader back end looks
+# shaders up in.
+gpu-vivante = [
+    "yakogl-core/gpu-vivante",
+    "yakogl-shaderc/gpu-vivante",
+    "yakogl-gl/gpu-vivante",
+    "dep:yakogl-vivante",
+    "yakogl-vivante?/gpu-vivante",
+]
 # The Raspberry Pi 4's Broadcom V3D 4.2 (`v3d/`): the GL core draws through
 # the frame builder in driver/src/v3d/ (docs/online-shaderc/v3d-backend.md,
 # "M6"). The only shader back end for this GPU is the in-process compiler:
@@ -183,7 +194,7 @@ mali-shader-nir = ["gpu-mali", "yakogl-shaderc/mali-shader-nir", "yakogl-shaderc
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.
-vivante-depth-guard = ["gpu-vivante"]
+vivante-depth-guard = ["gpu-vivante", "yakogl-vivante?/vivante-depth-guard"]
 # The STM32MP257F's GPU, ST's `GCNANOULTRA31_VIP2` (model 0x8000, revision
 # 0x6205, product 0x80003; the STM32MP257F-DK, issue #1281), in place of the
 # i.MX8MP's GC7000UL: the same `vivante/` back end and shader table, built
@@ -194,7 +205,7 @@ vivante-depth-guard = ["gpu-vivante"]
 # `gpu-vivante`, so the exactly-one-GPU rule of src/core/lib.rs holds; nothing
 # reads the GPU's identity at run time. Without it the i.MX8MP's streams are
 # what they were (tests/vivante_st_profile.rs pins both).
-vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st"]
+vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-st", "yakogl-vivante?/vivante-st"]
 # The test knobs: C entry points the on-silicon suites (gl_test.c, the dEQP
 # sample) set to run an experiment's arms or to probe the backend's state,
 # and the switches behind them. Without it none of them is in the build and
@@ -207,7 +218,12 @@ vivante-st = ["gpu-vivante", "yakogl-core/vivante-st", "yakogl-shaderc/vivante-s
 # the PowerVR's pvr_debug_* (pvr_debug_split_zs, pvr_debug_narrow_la) and
 # its backend options marked TEST KNOB in src/pvr/pvr_backend.h, which
 # pvr_backend_set_option refuses without the feature.
-test-knobs = ["yakogl-core/test-knobs", "yakogl-gl/test-knobs", "yakogl-pvr?/test-knobs"]
+test-knobs = [
+    "yakogl-core/test-knobs",
+    "yakogl-gl/test-knobs",
+    "yakogl-pvr?/test-knobs",
+    "yakogl-vivante?/test-knobs",
+]
 # ES 3.0 multisample renderbuffers (docs/notes/es3-msaa-renderbuffers.md).
 # The capability is the back end table's `max_samples` (src/core/backend.rs),
 # which the GL core reads (src/gl/msaa.rs): with this feature the PowerVR
@@ -219,7 +235,7 @@ test-knobs = ["yakogl-core/test-knobs", "yakogl-gl/test-knobs", "yakogl-pvr?/tes
 # default; CMake's YAKOGL_MSAA_FBO names it (capi/yakogl_capi.cmake) and
 # the Zephyr option CONFIG_YAKOGL_MSAA_FBO (zephyr/Kconfig, the samples'
 # msaa-fbo.conf) turns it on.
-msaa-fbo = ["yakogl-pvr?/msaa-fbo"]
+msaa-fbo = ["yakogl-pvr?/msaa-fbo", "yakogl-vivante?/msaa-fbo"]
 # ES 3.0 float colour targets (plan #360, docs/notes/es3-float-targets.md):
 # a build that claims `GL_EXT_color_buffer_float`, for a GPU whose back end
 # draws and reads back the float formats. Today that is the V3D: with
@@ -253,6 +269,7 @@ host-test = [
     "yakogl-gl/host-test",
     "yakogl-shaderc-mali?/host-test",
     "yakogl-pvr?/host-test",
+    "yakogl-vivante?/host-test",
 ]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
@@ -272,7 +289,12 @@ host-test = [
 # installs the compiler over it (`select_once`,
 # src/shaderc/online/backend.rs), except in a `host-test` build, whose tests
 # install their own back ends.
-shaderc-online = ["yakogl-shaderc/shaderc-online", "yakogl-gl/shaderc-online", "yakogl-pvr?/shaderc-online"]
+shaderc-online = [
+    "yakogl-shaderc/shaderc-online",
+    "yakogl-gl/shaderc-online",
+    "yakogl-pvr?/shaderc-online",
+    "yakogl-vivante?/shaderc-online",
+]
 # The precompiled shaders: a table our own compiler made of
 # tools/shaders/precompiled.list at image-build time (yakogl-precompile,
 # tools/precompile), looked up by the same record key the compiler's cache
@@ -305,6 +327,7 @@ mesa-reference-table = [
     "yakogl-shaderc/mesa-reference-table",
     "yakogl-gl/mesa-reference-table",
     "yakogl-pvr?/mesa-reference-table",
+    "yakogl-vivante?/mesa-reference-table",
 ]
 # Leave the Mesa reference table OUT of a host-test build too.
 #
@@ -317,7 +340,12 @@ mesa-reference-table = [
 #
 # Requires a back end that needs no table (`shaderc-online`); the build stops
 # otherwise, rather than producing a library that cannot compile anything.
-no-shader-table = ["yakogl-shaderc/no-shader-table", "yakogl-gl/no-shader-table", "yakogl-pvr?/no-shader-table"]
+no-shader-table = [
+    "yakogl-shaderc/no-shader-table",
+    "yakogl-gl/no-shader-table",
+    "yakogl-pvr?/no-shader-table",
+    "yakogl-vivante?/no-shader-table",
+]
 
 [dependencies]
 # The shared base, in every build (the features it reads are forwarded to it).
@@ -330,6 +358,8 @@ yakogl-shaderc = { path = "src/shaderc" }
 yakogl-gl = { path = "src/gl" }
 # The PowerVR back end (`gpu-powervr`): `yakogl::pvr`.
 yakogl-pvr = { path = "src/pvr", optional = true }
+# The GC7000 back end (`gpu-vivante`): `yakogl::vivante`.
+yakogl-vivante = { path = "src/vivante", optional = true }
 # The Mali's descriptor packers (`gpu-mali`).
 yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
 # The Mali's code generator (`gpu-mali`): `yakogl::shaderc::online::mali`.

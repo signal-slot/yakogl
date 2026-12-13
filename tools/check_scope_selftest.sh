@@ -681,6 +681,10 @@ want src/pvr/Cargo.toml pvr
 want src/pvr/lib.rs "pvr treekey"
 want src/pvr/hooks.rs "pvr treekey"
 want src/pvr/build.rs "pvr treekey"
+want src/vivante/Cargo.toml vivante
+want src/vivante/lib.rs "vivante treekey"
+want src/vivante/hooks.rs "vivante treekey"
+want src/vivante/build.rs "vivante treekey"
 want src/core/gpu/pvr.rs "pvr treekey"
 want src/core/gpu/pvr/target_keys.rs "pvr treekey"
 want src/core/gpu/vivante.rs "vivante treekey"

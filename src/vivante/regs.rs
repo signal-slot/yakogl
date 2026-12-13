@@ -1197,8 +1197,7 @@ mod mesa_header {
     use std::collections::HashMap;
 
     fn header() -> HashMap<String, u32> {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h");
-        let text = std::fs::read_to_string(path).expect("read common_3d.xml.h");
+        let text = include_str!("../../driver/src/vivante/hw/common_3d.xml.h");
         let mut defs = HashMap::new();
         for line in text.lines() {
             let mut it = line.split_whitespace();
@@ -1240,8 +1239,7 @@ mod mesa_header {
     /// file against its `VIVS_` define in driver/src/vivante/hw/state_3d.xml.h.
     #[test]
     fn ts_rs_consts_match_state_3d() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/state_3d.xml.h");
-        let text = std::fs::read_to_string(path).expect("read state_3d.xml.h");
+        let text = include_str!("../../driver/src/vivante/hw/state_3d.xml.h");
         let mut defs: HashMap<String, u32> = HashMap::new();
         for line in text.lines() {
             let mut it = line.split_whitespace();

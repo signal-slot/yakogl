@@ -92,8 +92,8 @@ if ! command -v rustup >/dev/null 2>&1 || ! rustup target list --installed 2>/de
     exit 2
 fi
 
-if ! (cd "$root" && CARGO_TARGET_DIR=$tdir cargo rustc -p yakogl --release --lib --no-default-features \
-    --features osal-zephyr,gpu-vivante,shaderc-online,no-shader-table \
+if ! (cd "$root" && CARGO_TARGET_DIR=$tdir cargo rustc -p yakogl-vivante --release --lib --no-default-features \
+    --features gpu-vivante,shaderc-online,no-shader-table \
     --target aarch64-unknown-none -- --emit=asm) >&2; then
     echo "resolve-asm-check: not done: the aarch64 build failed"
     exit 2
@@ -105,6 +105,6 @@ asm=
 # --emit=asm files), so look under the whole profile directory.
 while IFS= read -r f; do
     { [ -z "$asm" ] || [ "$f" -nt "$asm" ]; } && asm=$f
-done < <(find "$tdir/aarch64-unknown-none/release" -name 'yakogl-*.s' -type f 2>/dev/null)
-[ -n "$asm" ] || { echo "resolve-asm-check: not done: no yakogl .s file under $tdir"; exit 2; }
+done < <(find "$tdir/aarch64-unknown-none/release" -name 'yakogl_vivante-*.s' -type f 2>/dev/null)
+[ -n "$asm" ] || { echo "resolve-asm-check: not done: no yakogl_vivante .s file under $tdir"; exit 2; }
 check_asm "$asm" "$root/$src_rel"

@@ -5,9 +5,9 @@
 # The test knobs (`test-knobs`, Cargo.toml): the C entry points and backend
 # options the gl_test and deqp images set, and the switches behind them. No
 # other row has the feature, so they test each knob's default, which is
-# what a product runs; this runs the library's tests and yakogl-gl's (the
-# GL suite) of the GC7000 build with the knobs in, the knob-driven ones
-# among them. Those are named here,
+# what a product runs; this runs the back end's tests (yakogl-vivante) and
+# yakogl-gl's (the GL suite) of the GC7000 build with the knobs in, the
+# knob-driven ones among them. Those are named here,
 # and each must have run and passed: a knob test that stops being compiled
 # would otherwise leave the row green with one test fewer. The label gives
 # their count.
@@ -15,7 +15,7 @@
 # The row's command is check.sh's cargo_test_judged: this script reads the
 # tests' output on stdin and cargo_test's status in CARGO_TEST_STATUS.
 # gate-row: row: test    host-test,gpu-vivante,shaderc-online,test-knobs (--lib, 25 knob tests by name)
-# gate-row: run: cargo_test_judged tools/gate/rows/vivante-knob-tests.sh -- --no-fail-fast -p yakogl -p yakogl-gl --no-default-features
+# gate-row: run: cargo_test_judged tools/gate/rows/vivante-knob-tests.sh -- --no-fail-fast -p yakogl-vivante -p yakogl-gl --no-default-features
 # gate-row:   --features host-test,gpu-vivante,shaderc-online,test-knobs --lib
 # gate-row: scope: vivante
 set -u

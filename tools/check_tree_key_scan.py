@@ -43,6 +43,7 @@ KEYED_OUTSIDE_GIT = ["build/glmark2-host/shaders"]
 NOT_READ = {
     "src/pvr/build.rs",
     "src/shaderc/build.rs",
+    "src/vivante/build.rs",
     "tools/yakogl-tools/src/abilayout.rs",
     "tools/yakogl-tools/src/glconsts.rs",
     "tools/yakogl-tools/src/csbgen.rs",
