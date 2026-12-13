@@ -24,7 +24,7 @@
 //! shader does, and its words are the ones Mesa 26.2.1 made for it on the
 //! shim and Mesa 25.0.7 on the board (`tests.rs`, `the_colour_preload_is_mesa_s`).
 
-use super::bir::{Dest, Idx, Ins, LodMode, Op, Prog, Special, Src, Swz, TexDim};
+use super::bir::{Dest, Idx, Ins, LodMode, Op, Prog, RegFmt, Special, Src, Swz, TexDim};
 use super::select::{alu, preloads, split};
 use super::{flow, pack, ra, sched, MaliError};
 use crate::shaderc::online::arena::Arena;
@@ -75,7 +75,7 @@ pub fn colour<'s>(out: &'s mut [u64], scratch: &Arena<'_>) -> Result<Preload<'s>
     let col = alu(&mut p, Op::Collect, &[Src::ssa(w[0]), Src::ssa(w[1]), Src::ssa(w[2]), Src::ssa(w[3])])?;
     alu(
         &mut p,
-        Op::Blend { sr_count: 4, f32: true, u32: false },
+        Op::Blend { sr_count: 4, fmt: RegFmt::F32 },
         &[
             Src::ssa(col),
             Src::of(Idx::Reg(60)),
@@ -127,7 +127,7 @@ pub fn colour_samples<'s>(out: &'s mut [u64], scratch: &Arena<'_>) -> Result<Pre
     let col = alu(&mut p, Op::Collect, &[Src::ssa(w[0]), Src::ssa(w[1]), Src::ssa(w[2]), Src::ssa(w[3])])?;
     alu(
         &mut p,
-        Op::Blend { sr_count: 4, f32: true, u32: false },
+        Op::Blend { sr_count: 4, fmt: RegFmt::F32 },
         &[
             Src::ssa(col),
             Src::of(Idx::Reg(60)),

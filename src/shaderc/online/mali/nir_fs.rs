@@ -33,7 +33,7 @@
 //!
 //! A shape it does not take is refused with its own gap ([`MaliError`]).
 
-use super::bir::{clamp, Cmpf, Dest, Idx, Ins, Op, Prog, Special, Src, Swz, VaryingName};
+use super::bir::{clamp, Cmpf, Dest, Idx, Ins, Op, Prog, RegFmt, Special, Src, Swz, VaryingName};
 use super::emit::{self, Row};
 use super::motion::{Moved, MAX_MOVED};
 use super::nir::{self, Alu, Kind, Nir, NirNode, Val, IDIV_RCP_SCALE, MAX_LOCALS, MAX_NODES, MAX_VALUES};
@@ -6290,6 +6290,10 @@ impl<'s> Fs<'s> {
                 _ => self.op32(Alu::Iadd, [x, y, u], at),
             },
             AluOp::Ineg => self.op32(Alu::Ineg, [x, u, u], at),
+            /* `imul`, `IMUL.i32` (`bi_imul_i32`; the vertex stage's, which
+             * the link moves gl_test 241/242's `v_in0 * v_in1` into:
+             * es3prec_int_highp_mul.expect.json's varying program) */
+            AluOp::Imul => self.op32(Alu::Imul, [x, y, u], at),
             AluOp::Iand => self.op32(Alu::Iand, [x, y, u], at),
             AluOp::Ishl => self.op32(Alu::Ishl, [x, y, u], at),
             AluOp::Ishr => self.op32(Alu::Ishr, [x, y, u], at),
@@ -9656,6 +9660,23 @@ fn walk_instr(
              * arrangement keeps the colour's refusal ([`Fs::mix_measured`]) */
             if lanes.iter().any(|&v| f.mix_measured(v) == Some(false)) {
                 return Err(MaliError::ColourForm);
+            }
+            /* an integer output of fewer than four lanes: Mesa pads the
+             * store to a vec4 of undefined lanes (pan_nir_lower_fs_outputs.c:
+             * 58-80, `nir_shift_channels`) and stores them as 0 (es3prec_int
+             * _highp_mul.expect.json's `MOV.i32 r1, 0x0` .. `r3`, es3prec
+             * _uint_mediump_mul's `U16_TO_U32 r0, r0^.h0`, `MOV.i32 r1,
+             * 0x0`) */
+            if prec.colour_int.is_some() {
+                /* the front end's scalar or narrow source splats its lanes
+                 * (`Src::splat`): the declaration's components say which
+                 * are the type's */
+                let n = m.outputs.iter().find(|o| o.slot() == slot).map_or(4, |o| o.components as usize);
+                for (i, t) in lanes.iter_mut().enumerate() {
+                    if i >= n || *t == Val::Undef {
+                        *t = Val::Const(0);
+                    }
+                }
             }
             /* an fp16 value stored to a highp output is converted at the
              * assignment, lane by lane (lower_precision's `f162f`;
@@ -19743,10 +19764,10 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
         Some(c) => c,
         None => alu(p, Op::Collect, &words)?,
     };
-    blend(p, 0, col, t, 2, false, false)?;
+    blend(p, 0, col, t, 2, RegFmt::F16)?;
     for &(rt, w) in &more[..nmore] {
         let col = alu(p, Op::Collect, &[Src::of(Idx::Const(w[0])), Src::of(Idx::Const(w[1]))])?;
-        blend(p, rt, col, t, 2, false, false)?;
+        blend(p, rt, col, t, 2, RegFmt::F16)?;
     }
     f.rows = rows;
     preloads(p)
@@ -23399,11 +23420,13 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
      * the alpha's, `BLEND.v4.f32` of the collected vector (case114_f.
      * expect.json: `ATEST ... r3`, `BLEND.slot2.v4.f32.end @r0:r1:r2:r3`;
      * alu_divloop's constant alpha `0x3F800000`). A deferred load stands
-     * before them: its first use is the store (`nir_opt_move`). A `highp
-     * uvec4` output's words are stored as they are, `BLEND.v4.u32`, its
-     * ATEST on the constant alpha 1.0 (fbload_fbload_int.expect.json) */
-    let u32 = f.prec.colour_u32;
-    if f.prec.colour_f32 || u32 {
+     * before them: its first use is the store (`nir_opt_move`). A highp
+     * integer output's words are stored as they are, `BLEND.v4.s32`/`.u32`,
+     * its ATEST on the constant alpha 1.0 (fbload_fbload_int.expect.json,
+     * es3prec_int_highp_mul.expect.json) */
+    let int = f.prec.colour_int;
+    let integer = int.is_some();
+    if f.prec.colour_f32 || integer {
         /* `nir_opt_move` puts a deferred load before its first reader: the
          * alpha's is ATEST (`atest_pan`), the others' the colour's `vec4`,
          * which NIR has after it (intbig_case79.stderr; unitype_100.expect
@@ -23417,7 +23440,48 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             }
             Ok(())
         };
-        if !u32 {
+        /* a mediump or lowp integer output: `nir_lower_mediump_io` narrows
+         * the store (`i2imp`), so the colour is four 16-bit lanes in two
+         * registers, `BLEND.v4.s16`/`.u16` (`bi_emit_fragment_out`'s
+         * `sr_count` 2). The narrowing reads the load, which therefore
+         * stands before ATEST; each register is its pair of lanes, a lane
+         * and the padding 0 `MKVEC.v2i16 a.h0, #0`, which
+         * `bi_lower_mkvec_swz` makes `U16_TO_U32 a.h0`, and two constants
+         * one word (es3prec_uint_mediump_mul.expect.json:
+         * `LD_VAR_BUF_IMM` .. `ATEST` .. `U16_TO_U32 r0, r0^.h0`, `MOV.i32
+         * r1, 0x0`, `BLEND.v4.u16 @r0:r1`). A pair of two lanes, or further
+         * targets, has no reference ([`FsPrecision::of`] keeps such outputs
+         * out) */
+        if let Some(fmt) = int.filter(|g| g.is_16()) {
+            if targets(f).next().is_some() {
+                return Err(MaliError::IntColour);
+            }
+            for v in c {
+                load(p, &mut lv, &mut rows, v)?;
+            }
+            let atest = [
+                Src::of(Idx::Reg(60)),
+                Src::of(Idx::Const(F32_ONE)),
+                Src::of(Idx::Special(Special::AtestDatum, false)),
+            ];
+            let t = alu(p, Op::Atest, &atest)?;
+            let mut w = [Src::NULL; 2];
+            for (k, x) in w.iter_mut().enumerate() {
+                *x = match (c[2 * k], c[2 * k + 1]) {
+                    (Val::Const(a), Val::Const(b)) => Src::of(Idx::Const(a & 0xffff | (b & 0xffff) << 16)),
+                    (v, Val::Const(0)) => {
+                        let lo = src32(f, &lv, val, v)?.swz(Swz::H00);
+                        Src::ssa(alu(p, Op::U16ToU32, &[lo])?)
+                    }
+                    _ => return Err(MaliError::IntColour),
+                };
+            }
+            let col = alu(p, Op::Collect, &w)?;
+            blend(p, 0, col, t, 2, fmt)?;
+            f.rows = rows;
+            return preloads(p);
+        }
+        if !integer {
             load(p, &mut lv, &mut rows, c[3])?;
         }
         let mut s = [Src::NULL; 4];
@@ -23436,7 +23500,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
          * moves the pressure the scheduler weighs (sched.rs) */
         let whole = f.look_ups().iter().any(|t| (0..4).all(|i| c[i] == Val::Lane(t.node, i as u8)));
         let early = if whole { Some(alu(p, Op::Collect, &s)?) } else { None };
-        let alpha = if u32 { Src::of(Idx::Const(F32_ONE)) } else { s[3] };
+        let alpha = if integer { Src::of(Idx::Const(F32_ONE)) } else { s[3] };
         let t = alu(p, Op::Atest, &[Src::of(Idx::Reg(60)), alpha, Src::of(Idx::Special(Special::AtestDatum, false))])?;
         for (x, v) in s.iter_mut().zip(c) {
             if x.idx == Idx::Null {
@@ -23448,7 +23512,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
             Some(col) => col,
             None => alu(p, Op::Collect, &s)?,
         };
-        blend(p, 0, col, t, 4, !u32, u32)?;
+        blend(p, 0, col, t, 4, int.unwrap_or(RegFmt::F32))?;
         /* each further target: its words collected and its own BLEND on
          * the one coverage (fsout_55_es3mrt.expect.json) */
         for (rt, lanes) in targets(f) {
@@ -23457,7 +23521,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
                 *x = src32(f, &lv, val, v)?;
             }
             let col = alu(p, Op::Collect, &s)?;
-            blend(p, rt, col, t, 4, !u32, u32)?;
+            blend(p, rt, col, t, 4, int.unwrap_or(RegFmt::F32))?;
         }
         f.rows = rows;
         return preloads(p);
@@ -23605,7 +23669,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         };
     }
     let col = alu(p, Op::Collect, &out)?;
-    blend(p, 0, col, t, 2, false, false)?;
+    blend(p, 0, col, t, 2, RegFmt::F16)?;
     f.rows = rows;
     for &n in &f.cap_nodes[..usize::from(f.ncap)] {
         if let Some(v) = val.get(usize::from(n)).copied().flatten().and_then(|s| s.ssa_value()) {
@@ -23627,18 +23691,10 @@ fn targets(f: &Fs<'_>) -> impl Iterator<Item = (u8, [Val; 4])> {
 /// [`super::ra`] precolours it), the coverage `cov` ATEST wrote, the
 /// target's descriptor (`blend_descriptor_<rt>`, the only field naming the
 /// target, docs/notes/mali-fragment-outputs.md "The BLEND word").
-pub(super) fn blend(
-    p: &mut Prog<'_>,
-    rt: u8,
-    col: u16,
-    cov: u16,
-    sr_count: u8,
-    f32: bool,
-    u32: bool,
-) -> Result<u16, MaliError> {
+pub(super) fn blend(p: &mut Prog<'_>, rt: u8, col: u16, cov: u16, sr_count: u8, fmt: RegFmt) -> Result<u16, MaliError> {
     alu(
         p,
-        Op::Blend { sr_count, f32, u32 },
+        Op::Blend { sr_count, fmt },
         &[
             Src::ssa(col),
             Src::ssa(cov),
