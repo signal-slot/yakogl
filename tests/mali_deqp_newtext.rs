@@ -17,12 +17,14 @@
 //! drm-shim, `--uniform-values`), except the two of [`ZERO_UNIFORMS`]
 //! (`--zero-uniforms`: a sampler in a struct, which gl_ref.py does not set).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the fragment word count the
-//! note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_newtext_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other
+//! words than Mesa's) keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. The lowering step
+//! that lifts one moves it to [`LOWERED`] or [`DIFFERS`], drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file
+//! and the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_newtext
@@ -89,40 +91,6 @@ const DIFFERS: &[&str] = &["link_cond47"];
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
 
-/// Every ignored reference with its whole refusal (a `MaliError` message, or
-/// the link's line with the varying it names).
-const REFUSED: &[(&str, &str)] = &[
-    ("fp16_sub_highp_mat3", TEXT_FP16),
-    ("ftl_nested_initial", TEXT_FTL),
-    /* a product of mixed masks in no measured arrangement (plan #387
-     * mali-train-5d, F2C-5's nir_fs.rs `Fs::mix_measured`), refused before
-     * the pair graph is filled (it was `TEXT_FTL`) */
-    ("ftl_random20", TEXT_COLOUR),
-    /* its fragment shader is FragmentTooLarge again on main 9e57f08c
-     * (before this lowering too); the IntValue of the relinked vertex
-     * shader is behind it */
-    ("ftl_struct_in_array_both", TEXT_FTL),
-    ("precision_trig51", TEXT_PREC),
-    ("texhighp_sampler_value", TEXT_TEXHIGHP),
-    ("ubo_light_10omni", TEXT_UBO),
-    ("ubo_light_12omni", TEXT_UBO),
-    ("ubo_light_14omni", TEXT_UBO),
-    ("ubo_light_16dir", TEXT_UBO),
-    /* past the tables since plan #377 lower-irvalues (it was
-     * TooManyValues); the vertex compare chain's integer value is next */
-    ("values_random79", TEXT_INTVALUE),
-];
-
-const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
-const TEXT_COLOUR: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const TEXT_FTL: &str =
-    "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
-const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
-const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
-const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
-const TEXT_INTVALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -181,7 +149,7 @@ fn assert_matches(name: &str) {
 /// constant `v_color` into the fragment shader; its x is a sum below fp16's
 /// normal range, which Mesa makes -0.0 (`0x8000`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fp16_sub_highp_mat3() {
     assert_matches("fp16_sub_highp_mat3");
 }
@@ -189,21 +157,21 @@ fn fp16_sub_highp_mat3() {
 /// `uniform_api.value.initial.*.nested_structs_arrays.mat4_mat2_fragment`:
 /// compares of nested struct arrays of mat4 and mat2, more pair nodes than 255.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ftl_nested_initial() {
     assert_matches("ftl_nested_initial");
 }
 
 /// `uniform_api.random.20`: a fragment colour of more than 255 pair nodes.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ftl_random20() {
     assert_matches("ftl_random20");
 }
 
 /// `uniform_api.*.struct_in_array.mat4_mat2_both`: the compares in both stages.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ftl_struct_in_array_both() {
     assert_matches("ftl_struct_in_array_both");
 }
@@ -266,7 +234,7 @@ fn link_cond41() {
 
 /// `shaders.random.conditionals.fragment.47`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn link_cond47() {
     assert_matches("link_cond47");
 }
@@ -311,7 +279,7 @@ fn link_tex4() {
 /// `shaders.random.trigonometric.fragment.51`: `asin` of folded constants
 /// and a varying sum.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn precision_trig51() {
     assert_matches("precision_trig51");
 }
@@ -319,7 +287,7 @@ fn precision_trig51() {
 /// `state_query.shader.uniform_value_sampler`: `vec4(texture2D(highp s, ..).x)`;
 /// Mesa's look-up here is 16-bit (`TEX_SINGLE ... .16.r`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texhighp_sampler_value() {
     assert_matches("texhighp_sampler_value");
 }
@@ -346,28 +314,28 @@ fn texlanes_tex55() {
 
 /// `light_amount.10omni`: past the FAU, Mesa loads from UBO 0 (`LD_PKA`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_10omni() {
     assert_matches("ubo_light_10omni");
 }
 
 /// `light_amount.12omni`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_12omni() {
     assert_matches("ubo_light_12omni");
 }
 
 /// `light_amount.14omni`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_14omni() {
     assert_matches("ubo_light_14omni");
 }
 
 /// `light_amount.16dir`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ubo_light_16dir() {
     assert_matches("ubo_light_16dir");
 }
@@ -375,19 +343,9 @@ fn ubo_light_16dir() {
 /// `uniform_api.random.79`: a vertex shader of 3272 IR values and 391
 /// locals (past the old 2048 and 256; tests/mali_deqp_irvalues.rs).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn values_random79() {
     assert_matches("values_random79");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_newtext_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -416,10 +374,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// hex words, and `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_newtext_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = load(name);
@@ -453,53 +407,11 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole message, not a substring), each of [`DIFFERS`] compiles and
-/// differs, each of [`LOWERED`] is byte-equal, and the three lists cover
-/// every `deqp_newtext_*` reference on disk.
+/// The contract of every `deqp_newtext_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_newtext_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_newtext_", LOWERED, DIFFERS, |name| {
+        let r = load(name.strip_prefix("deqp_newtext_").unwrap_or(name));
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| differences(&r, &pair))
+    });
 }

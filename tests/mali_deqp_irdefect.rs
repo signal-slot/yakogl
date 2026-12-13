@@ -19,8 +19,11 @@
 //!
 //! Mesa keeps that product fp32 (`S32_TO_F32 r0, u2.w0`, `FMA.f32 r0, r2^,
 //! r0^, 0x0.neg`, then the narrowing), a form the fp16 pair route has no
-//! lowering for. The site now refuses it by name ([`FS_OPERAND`]); the
-//! byte-compares stay ignored until that fp32 product is lowered.
+//! lowering for. The site now refuses it by name as a gap; the
+//! byte-compares stay ignored until that fp32 product is lowered. `contract`
+//! checks every `deqp_defects_irindex_*` reference on disk
+//! (`mali_ref::assert_contract`): each compiles or is refused as a gap,
+//! never a back-end defect or a panic.
 //!
 //! The references were drawn with `tools/mali/deqp_ref.sh <in>.vert <in>.frag
 //! tools/mali/testdata/deqp_defects_irindex_<name> --instrument shim`
@@ -34,16 +37,6 @@
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
-
-/// The refusal the site gives now, the whole `MaliError` message.
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
-/// What the site gave before the fix.
-const DEFECT: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
-/// Every `deqp_defects_irindex_*` reference on disk, each refused with
-/// [`FS_OPERAND`].
-const REFUSED: &[&str] = &["basic77", "cmp19"];
 
 /// The fragment shader of `shaders.random.scalar_conversion.fragment.19`
 /// and `.combined.19` as dEQP-GLES2 (VK-GL-CTS 93bca01) writes it, verbatim
@@ -97,45 +90,26 @@ void main()
 "#;
 
 #[test]
-#[ignore = "refused: a fragment shader operand of a form no reference draws (an int uniform's float in a lone product, Mesa's FMA.f32; was Defect(IrIndex)); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn irindex_cmp19() {
     mali_ref::assert_matches("deqp_defects_irindex_cmp19");
 }
 
 #[test]
-#[ignore = "refused: a fragment shader operand of a form no reference draws (an int uniform's float in a lone product, Mesa's FMA.f32; was Defect(IrIndex)); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn irindex_basic77() {
     mali_ref::assert_matches("deqp_defects_irindex_basic77");
 }
 
-/// Each reference is refused with exactly [`FS_OPERAND`], and [`REFUSED`]
-/// names every `deqp_defects_irindex_*` reference on disk. A lowering flips
-/// this test: the reference that compiles is named.
+/// The contract of every `deqp_defects_irindex_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_defects_irindex_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed = REFUSED.to_vec();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_defects_irindex_* reference has no test here");
-    let mut changed = Vec::new();
-    for name in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_defects_irindex_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; remove its #[ignore] and its pin")),
-            Err(e) if e != FS_OPERAND => changed.push(format!("{name}: the refusal changed to {e:?}")),
-            Err(_) => {}
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_defects_irindex_", &[], &[]);
 }
 
-/// No measured case's pair returns `Defect(IrIndex)`: the two references'
-/// pairs and the two `scalar_conversion` pairs.
+/// No measured case's pair is a back-end defect: each compiles or is
+/// refused as a gap (`mali_ref::is_gap`), the two references' pairs and the
+/// two `scalar_conversion` pairs.
 #[test]
 fn no_measured_case_is_a_defect() {
     let cmp19 = mali_ref::Reference::load("deqp_defects_irindex_cmp19");
@@ -149,7 +123,7 @@ fn no_measured_case_is_a_defect() {
     for (case, vs, fs) in pairs {
         match mali_ref::compile_pair(vs, fs) {
             Ok(_) => {}
-            Err(e) => assert_ne!(e, DEFECT, "{case}: still Defect(IrIndex)"),
+            Err(e) => assert!(mali_ref::is_gap(&e), "{case}: refused with no gap's message: {e}"),
         }
     }
 }

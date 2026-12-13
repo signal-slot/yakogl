@@ -7,7 +7,9 @@
 //! that is not a finite normal float" that no earlier reference draws at the
 //! tip. The reference was refused (`log(vec2(63, 355))`'s padding lanes
 //! folded to -inf); since `lower-vsconst3` it is byte-equal, so `MATCHED`
-//! lists it and `REFUSED` is empty.
+//! lists it. `contract` checks every `deqp_vsconst3_*` reference on disk
+//! (`mali_ref::assert_contract`): each of `MATCHED` stays byte-equal, and
+//! every other one compiles or is refused as a gap.
 //!
 //! HOST-ONLY at `8ebe4fc8e`, before the lowering
 //! (`tools/mali/deqp-host-measure.sh` over the cases of
@@ -35,32 +37,13 @@ mod mali_ref;
 /// `Shape::lanes`).
 const MATCHED: &[&str] = &["random_vertex56"];
 
-/// Every refused reference with its refusal. None.
-const REFUSED: &[(&str, &str)] = &[];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsconst3_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsconst3_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsconst3_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
 #[test]
 fn random_vertex56() {
     mali_ref::assert_matches("deqp_vsconst3_random_vertex56");
+}
+
+/// The contract of every `deqp_vsconst3_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_vsconst3_", MATCHED, &[]);
 }

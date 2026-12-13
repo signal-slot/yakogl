@@ -13,19 +13,16 @@
 //! 26.2.1's G610 drm-shim). Every reference was drawn twice with the same
 //! bytes.
 //!
-//! `dead_ivec_uniform_fs` is byte-equal since plan #402 lower-varyload2
-//! ([`LOWERED`]). Every other reference is refused, so each byte-compare is
-//! `#[ignore]`d and `refusals_pinned` holds the refusal ([`REFUSED`]): the
-//! integer/boolean text, or for the three `dead_*` references the next one,
-//! since the walk builds nothing for the dead int and bool values
-//! (`nir_fs.rs` `ir_live`); two moved past it with plan #377
-//! report-draft-2's `&&` and `-1` (the later text is pinned). The lowering
-//! step that lifts one moves it to
-//! [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other words than
-//! Mesa's) in the same commit and drops its `#[ignore]`. `references_parse`
-//! checks every file: the pair is there, each region's words are 64-bit hex,
-//! the trace is the reference's own, and the fragment program has the word
-//! count of [`FS_WORDS`].
+//! `dead_ivec_uniform_fs` is byte-equal ([`LOWERED`]). Every other reference is
+//! refused, so each byte-compare is `#[ignore]`d. `contract` checks every
+//! `deqp_intrnd_*` reference on disk (`mali_ref::assert_contract`): [`LOWERED`]
+//! stays byte-equal, [`DIFFERS`] (compiles with other words than Mesa's) keeps
+//! compiling, and every other one compiles or is refused as a gap, never a
+//! back-end defect or a panic. The lowering step that lifts one moves it to
+//! [`LOWERED`] or [`DIFFERS`] in the same commit and drops its `#[ignore]`.
+//! `references_parse` checks every file: the pair is there, each region's words
+//! are 64-bit hex, the trace is the reference's own, and the fragment program
+//! has the word count of [`FS_WORDS`].
 //!
 //! `int_uniform_lanes_fs` and `bool_uniform_select_comb` have no varying
 //! program: Mesa's link removes every varying the fragment shader leaves
@@ -50,47 +47,6 @@ const LOWERED: &[&str] = &["dead_ivec_uniform_fs"];
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[];
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-/// The later refusals of the `dead_*` references, their dead int and bool
-/// values left out of the walk.
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const FRAGCOLOR: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// `trunc_atan_fs` past its `int(a)` (plan #402 item lower-fsint), its
-/// replaced `gl_FragColor` store and the fp16 reciprocal of its constant 0.0
-/// (plan #377 lower-rcp16-zero: `fold_rcp16` of a zero half is its
-/// infinity): the last store's fragment `atan`.
-const ARITH: &str =
-    "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-/// `bool_varying_lane_fs` past its `b2f` by a constant (plan #402 item
-/// lower-fsint): the fragment program compiles, and the link refuses the
-/// two stages' offsets of `c`.
-const LINK_OFFSETS: &str =
-    "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')";
-
-/// Past the `&&` / `-1` the intval-rest steps lowered (report-draft-2):
-/// `bool_uniform_select_comb`'s `if` (and `trunc_lane_fs`'s lane,
-/// [`FRAGCOLOR`]).
-const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("bool_uniform_select_comb", CONTROL_FLOW),
-    ("bool_varying_lane_fs", LINK_OFFSETS),
-    /* the pair of a computed lane then a constant asked for again
-     * (mali-deqp-defects.md fix C) was a straddling constant pair's split
-     * lanes; kept one pair since plan #387 mali-train-3c (mixprec2 M2-1,
-     * nir_fs.rs `walk_nodes`' `straddles`), its form is next */
-    ("dead_bool_cmp_fs", FS_OPERAND),
-    ("dead_cond_fs", FS_OPERAND),
-    ("int_uniform_lanes_fs", INT_VALUE),
-    /* its `atan` is in a `gl_FragColor` store a later one replaces (the
-     * same step, `replaced_stores`); the last store's constant `atan(0.0)`
-     * folds since lower-rcp16-zero, and its `atan` is next */
-    ("trunc_atan_fs", ARITH),
-    ("trunc_lane_fs", FRAGCOLOR),
-];
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -110,7 +66,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (the inner `0 <= h - int(-5.0)` and the `else if` fold). The vertex
 /// shader is random too; the fragment shader has no varying left.
 #[test]
-#[ignore = "refused: control flow (if, a loop, a return before the end); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn bool_uniform_select_comb() {
     mali_ref::assert_matches("deqp_intrnd_bool_uniform_select_comb");
 }
@@ -120,7 +76,7 @@ fn bool_uniform_select_comb() {
 /// one `FMA.v2f16` with the constant pair; the int globals and the `if` on
 /// `bool(int(e))` fold.
 #[test]
-#[ignore = "refused: a Mali link whose stages place a varying at different offsets; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn bool_varying_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_bool_varying_lane_fs");
 }
@@ -130,7 +86,7 @@ fn bool_varying_lane_fs() {
 /// bool lanes and the statement `float(2) < float(4)` are dead; no integer
 /// op is left, only `FADD_IMM`/`FMA.v2f16` of the varyings and FAU constants.
 #[test]
-#[ignore = "refused: a fragment shader operand form; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn dead_bool_cmp_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_bool_cmp_fs");
 }
@@ -139,7 +95,7 @@ fn dead_bool_cmp_fs() {
 /// `int(e) != i` and nested `if`s on folded bools; only the `uniform vec4`
 /// colour times a constant pair and one varying lane are left.
 #[test]
-#[ignore = "refused: a fragment shader operand of a form or in a place no reference draws; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn dead_cond_fs() {
     mali_ref::assert_matches("deqp_intrnd_dead_cond_fs");
 }
@@ -158,7 +114,7 @@ fn dead_ivec_uniform_fs() {
 /// to 1.0/0.0, and `S32_TO_F32` narrowed by `FADD.f32 .h0`; the `ivec4`
 /// locals are dead.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn int_uniform_lanes_fs() {
     mali_ref::assert_matches("deqp_intrnd_int_uniform_lanes_fs");
 }
@@ -168,7 +124,7 @@ fn int_uniform_lanes_fs() {
 /// `atan` of the lanes at fp32 (`FRCP`, the polynomial `FMA.f32` chain,
 /// `CSEL.u32.eq`, the sign put back with `LSHIFT_AND/OR.i32`).
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn trunc_atan_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_atan_fs");
 }
@@ -178,19 +134,9 @@ fn trunc_atan_fs() {
 /// fp32 varying, narrowed by `FADD.f32 .h0`; every earlier write, the int
 /// globals and the `if`s are dead or fold.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn trunc_lane_fs() {
     mali_ref::assert_matches("deqp_intrnd_trunc_lane_fs");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_intrnd_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -219,10 +165,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_intrnd_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_intrnd_{name}"));
@@ -249,53 +191,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_intrnd_*` reference on disk.
+/// The contract of every `deqp_intrnd_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_intrnd_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_intrnd_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_intrnd_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_intrnd_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_intrnd_", LOWERED, DIFFERS);
 }

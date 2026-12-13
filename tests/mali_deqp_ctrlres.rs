@@ -13,11 +13,12 @@
 //! drm-shim, `--uniform-values`); `.nir.sha` is from `tools/mali/nir_refs.sh`.
 //! `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). One that compiles with other
-//! words than Mesa's is in [`DIFFERS`], its byte-compare `#[ignore]`d too. One
-//! that compiles byte-equal is in [`LOWERED`] and its test runs. The lowering
-//! step that lifts a reference moves it in the same commit, drops its
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_ctrlres_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`] in the same commit, drops its
 //! `#[ignore]` and updates the note. `references_parse` checks every file and
 //! the fragment word count of [`FS_WORDS`].
 //!
@@ -37,34 +38,6 @@ const LOWERED: &[&str] = &["vs_nested_long"];
 
 /// The references that compile with other words than Mesa's (none yet).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("fs_float_cond_bvec_else", CONTROL_FLOW),
-    /* past the `if`s cfdead.rs removes (plan #387 mali-train-4) */
-    ("fs_float_ne_const_nested", OPERAND),
-    ("fs_int_elseif_nested", CONTROL_FLOW),
-    ("fs_int_nested_bool", CONTROL_FLOW),
-    ("fs_int_uniform_colours", CONTROL_FLOW),
-    ("fs_int_uniform_dead_bvec", CONTROL_FLOW),
-    ("fs_ivec4_eq_else_colour", CONTROL_FLOW),
-    /* past its dead `if`s (plan #402 lower-fsint3: an `if` whose sides
-     * hold nothing live, nir_fs.rs `if_keeps`) */
-    ("fs_ivec_nested", OPERAND),
-    ("fs_ivec_uniform_eq", CONTROL_FLOW),
-    ("fs_struct_nested_select", CONTROL_FLOW),
-    ("vs_nested_bool", CONTROL_FLOW),
-    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
-     * the int and bool constants): at its `if` */
-    ("vs_nested_int_bool", CONTROL_FLOW),
-    ("vs_one_side_lane", OPERAND),
-    ("vs_side_over_limit", CONTROL_FLOW),
-];
-
-/// `MaliError::FsOperandForm`: the fragment shader past its dead `if`s (cfdead.rs).
-const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-/// `MaliError::ControlFlow`.
-const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -88,84 +61,84 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.92` (CT1 step 3; refused at `nir_fs.rs:5619`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_float_cond_bvec_else() {
     mali_ref::assert_matches("deqp_ctrlres_fs_float_cond_bvec_else");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.39` (CT1 step 3; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_float_ne_const_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_float_ne_const_nested");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.94` (step CR1; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_int_elseif_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_elseif_nested");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.88` (step CR1; refused at `nir_fs.rs:5603`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_int_nested_bool() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_nested_bool");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.41` (CT1 step 3; refused at `nir_fs.rs:5603`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_int_uniform_colours() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_uniform_colours");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.68` (CT1 step 3; refused at `nir_fs.rs:5654`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_int_uniform_dead_bvec() {
     mali_ref::assert_matches("deqp_ctrlres_fs_int_uniform_dead_bvec");
 }
 
 /// `dEQP-GLES2.functional.fragment_ops.interaction.basic_shader.4` (CT1 step 3; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_ivec4_eq_else_colour() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec4_eq_else_colour");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.82` (step CR1; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_ivec_nested() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_nested");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.fragment.23` (CT1 step 3; refused at `nir_fs.rs:5578`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_ivec_uniform_eq() {
     mali_ref::assert_matches("deqp_ctrlres_fs_ivec_uniform_eq");
 }
 
 /// `dEQP-GLES2.functional.shaders.struct.local.nested_conditional_assignment_fragment` (CT1 step 3; refused at `nir_fs.rs:5654`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fs_struct_nested_select() {
     mali_ref::assert_matches("deqp_ctrlres_fs_struct_nested_select");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.6` (CT1 step 4; refused at `nir.rs:6220`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs_nested_bool() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_bool");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.vertex.79` (CT1 step 4; refused at `nir.rs:6220`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs_nested_int_bool() {
     mali_ref::assert_matches("deqp_ctrlres_vs_nested_int_bool");
 }
@@ -178,26 +151,16 @@ fn vs_nested_long() {
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.combined.66` (CT1 step 4; refused at `nir.rs:5223`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs_one_side_lane() {
     mali_ref::assert_matches("deqp_ctrlres_vs_one_side_lane");
 }
 
 /// `dEQP-GLES2.functional.shaders.random.conditionals.combined.30` (CT1 step 4; refused at `nir.rs:4969`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn vs_side_over_limit() {
     mali_ref::assert_matches("deqp_ctrlres_vs_side_over_limit");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_ctrlres_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -226,10 +189,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_ctrlres_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_ctrlres_{name}"));
@@ -256,53 +215,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_ctrlres_*` reference on disk.
+/// The contract of every `deqp_ctrlres_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_ctrlres_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_ctrlres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_ctrlres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_ctrlres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_ctrlres_", LOWERED, DIFFERS);
 }

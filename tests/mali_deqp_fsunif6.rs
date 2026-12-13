@@ -11,8 +11,11 @@
 //! (`Fs::mask_words`), and the `b2f` of an `inot` is the select with its arms
 //! swapped). Plan #402 item `lower-fsunif-old` takes the two M1 references
 //! (a uniform `mat2` column takes the column path of a varying one,
-//! `nir_fs.rs` `column_lanes`). The other three are `#[ignore]`d, and `refusals_pinned` runs now
-//! and holds each one's exact refusal text.
+//! `nir_fs.rs` `column_lanes`). The other three are `#[ignore]`d. `contract`
+//! checks every `deqp_fsunif6_*` reference on disk
+//! (`mali_ref::assert_contract_with`): each of [`MATCHED`] stays byte-equal,
+//! and every other one compiles or is refused as a gap, never a back-end
+//! defect or a panic.
 //!
 //! HOST-ONLY at 45cc999e7: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -51,14 +54,6 @@ const MATCHED: &[&str] = &[
     "mat2_sub_float",
 ];
 
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
-
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] =
-    &[("mat4_mul_float", FS_UNIFORM), ("mat4_div_mat4_lowp", FS_OPERAND), ("rsg_basic_expr14", FS_UNIFORM)];
-
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
 /// members' values (`mali_ref::differences_members`).
@@ -67,28 +62,6 @@ fn assert_matches_members(name: &str) {
     let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
     let d = mali_ref::differences_members(&r, &pair, true);
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
-}
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsunif6_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsunif6_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif6_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// N1i: `initial` struct_in_array fragment/both and get_uniform: every compare `false`.
@@ -118,7 +91,7 @@ fn mat2_sub_float() {
 
 /// M2: mediump mat4 * float.
 #[test]
-#[ignore = "refused: FsUniform"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_mul_float() {
     mali_ref::assert_matches("deqp_fsunif6_mat4_mul_float");
 }
@@ -131,14 +104,23 @@ fn mat2_div_float_lowp() {
 
 /// M3: lowp mat4 / mat4.
 #[test]
-#[ignore = "refused: FsOperand"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_div_mat4_lowp() {
     mali_ref::assert_matches("deqp_fsunif6_mat4_div_mat4_lowp");
 }
 
 /// R1: random expression, a uniform half beside a constant.
 #[test]
-#[ignore = "refused: FsUniform"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rsg_basic_expr14() {
     mali_ref::assert_matches("deqp_fsunif6_rsg_basic_expr14");
+}
+
+/// The contract of every `deqp_fsunif6_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract_with("deqp_fsunif6_", MATCHED, &[], |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }

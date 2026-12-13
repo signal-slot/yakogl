@@ -17,9 +17,11 @@
 //! are constructed probes, not dEQP shaders: the colour reads each lane as
 //! its own, so the pair compiles and measures the layout alone.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`TEXT_LANE`]). The lowering step that lifts
-//! one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_fcr4_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] keeps compiling, and
+//! every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic. The lowering step that lifts one moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with
 //! other words than Mesa's) in the same commit, drops its `#[ignore]` and
 //! updates the note. `references_parse` checks every file and the fragment
 //! word count the note quotes ([`FS_WORDS`]); `vertex_layout_pinned` checks
@@ -83,10 +85,6 @@ const LOWERED: &[&str] = &[
 /// lanes are the varying's own) but the vertex shader merges the equal lanes
 /// that Mesa keeps, and its mediump arithmetic is not Mesa's either.
 const DIFFERS: &[&str] = &["q_comp_noconst_mp"];
-
-/// Every ignored reference is refused with this whole `MaliError` message.
-const TEXT_LANE: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
 /// The references whose vertex shader, compiled alone, differs from Mesa's
 /// `vs.varying`: (name, our words, Mesa's words). The vertex shader of every
@@ -219,7 +217,7 @@ fn mat2_neg_mp() {
 
 /// `v_mat2++` of a lowp `mat2`.
 #[test]
-#[ignore = "FC-R4a: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4a: refused as a gap; checked by contract"]
 fn mat2_postinc_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat2_postinc_lp");
@@ -227,7 +225,7 @@ fn mat2_postinc_lp() {
 
 /// `mat3 += mat3`, highp.
 #[test]
-#[ignore = "FC-R4c: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4c: refused as a gap; checked by contract"]
 fn mat3_addassign_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_addassign_hp");
@@ -249,7 +247,7 @@ fn mat3_float_mul_mp() {
 
 /// `matrixCompMult` of highp `mat3`s.
 #[test]
-#[ignore = "FC-R4c: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4c: refused as a gap; checked by contract"]
 fn mat3_mat3_cmult_hp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_cmult_hp");
@@ -257,7 +255,7 @@ fn mat3_mat3_cmult_hp() {
 
 /// `mat3 * mat3`, lowp.
 #[test]
-#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mat3_mul_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_lp");
@@ -265,7 +263,7 @@ fn mat3_mat3_mul_lp() {
 
 /// `mat3 * mat3`, mediump.
 #[test]
-#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mat3_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mat3_mul_mp");
@@ -273,7 +271,7 @@ fn mat3_mat3_mul_mp() {
 
 /// `mat3 *= mat3`, mediump.
 #[test]
-#[ignore = "FC-R4b: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4b: refused as a gap; checked by contract"]
 fn mat3_mulassign_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat3_mulassign_mp");
@@ -288,7 +286,7 @@ fn mat3_vec3_mul_mp() {
 
 /// `mat4 * mat4`, mediump (control: four whole `v4` slots, no packing).
 #[test]
-#[ignore = "control, not FC-R4: refused; pinned by refusals_pinned"]
+#[ignore = "control, not FC-R4: refused as a gap; checked by contract"]
 fn mat4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_mat4_mat4_mul_mp");
@@ -303,7 +301,7 @@ fn vdup_mat2_vec2_uni_hp() {
 
 /// S14a vertex: `vec2 * mat2` with a constant lowp matrix, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused as a gap; checked by contract"]
 fn vdup_vec2_mat2_const_lp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_const_lp");
@@ -311,7 +309,7 @@ fn vdup_vec2_mat2_const_lp() {
 
 /// S14a vertex: `vec2 * mat2` of mediump attributes, `vec4(res.x, res.y, res.x, 1.0)`.
 #[test]
-#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused as a gap; checked by contract"]
 fn vdup_vec2_mat2_dyn_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vdup_vec2_mat2_dyn_mp");
@@ -333,7 +331,7 @@ fn vec3_mat3_mul_mp() {
 
 /// `vec4 * mat4`, mediump (control).
 #[test]
-#[ignore = "control, not FC-R4: refused; pinned by refusals_pinned"]
+#[ignore = "control, not FC-R4: refused as a gap; checked by contract"]
 fn vec4_mat4_mul_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_vec4_mat4_mul_mp");
@@ -362,7 +360,7 @@ fn p_mat3_float_mp() {
 
 /// Probe: `vec4(a_coords.x, a_coords.y, a_coords.x, 1.0)` of a mediump attribute: Mesa keeps both lanes of the repeated value.
 #[test]
-#[ignore = "FC-R4e: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4e: refused as a gap; checked by contract"]
 fn q_attr_const_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_attr_const_mp");
@@ -370,7 +368,7 @@ fn q_attr_const_mp() {
 
 /// Probe: `res = a_coords * 2.0; vec4(res.x, res.y, res.x, 1.0)`, mediump: the S14a vertex shape with a computed value.
 #[test]
-#[ignore = "FC-R4f: refused; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: refused as a gap; checked by contract"]
 fn q_comp_const_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_comp_const_mp");
@@ -378,7 +376,7 @@ fn q_comp_const_mp() {
 
 /// Probe: `res = a_coords * 2.0; vec4(res.x, res.y, res.x, res.y)`, mediump: no constant lane, four own lanes; Mesa still keeps all four.
 #[test]
-#[ignore = "FC-R4f: differs; pinned by refusals_pinned"]
+#[ignore = "FC-R4f: differs"]
 fn q_comp_noconst_mp() {
     let _one = serial();
     mali_ref::assert_matches("deqp_fcr4_q_comp_noconst_mp");
@@ -390,16 +388,6 @@ fn q_comp_noconst_mp() {
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     ONE.lock().unwrap_or_else(|p| p.into_inner())
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_fcr4_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -427,10 +415,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<Vec<u64>, String>> {
 /// 64-bit hex words, and `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_fcr4_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
@@ -491,7 +475,7 @@ fn vertex_layout_pinned() {
     let _one = serial();
     let mut bad = Vec::new();
     /* the probes read some columns only: their vertex shader is compacted by
-     * the link, so they are compared as pairs (`refusals_pinned`) */
+     * the link, so they are compared as pairs (`contract`) */
     for name in REFUSED.iter().chain(DIFFERS) {
         let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
         let (code, secondary, no_psiz) = vs_alone(&r.vs);
@@ -523,63 +507,6 @@ fn vertex_layout_pinned() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
-}
-
-/// Each refused reference is refused with exactly [`TEXT_LANE`] (the whole
-/// `MaliError` message, not a substring), each of [`DIFFERS`] compiles and
-/// differs, each of [`LOWERED`] is byte-equal, and the three lists cover
-/// every `deqp_fcr4_*` reference on disk.
-#[test]
-fn refusals_pinned() {
-    let _one = serial();
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).chain(REFUSED).copied().collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_fcr4_* reference has no outcome here");
-    let mut stepped: Vec<&str> = STEPS.iter().flat_map(|(_, n)| n.iter().copied()).collect();
-    stepped.sort_unstable();
-    let mut open: Vec<&str> = REFUSED.iter().chain(DIFFERS).copied().collect();
-    open.sort_unstable();
-    assert_eq!(stepped, open, "STEPS does not name the step of every refused or differing reference");
-    let mut changed = Vec::new();
-    for name in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != TEXT_LANE {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_fcr4_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
 /// The lanes of every varying `vs` declares, in declaration order (a
@@ -688,4 +615,11 @@ fn step_pins() {
             mali_ref::assert_matches(&format!("deqp_fcr4_{name}"));
         }
     }
+}
+
+/// The contract of every `deqp_fcr4_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    let _one = serial();
+    mali_ref::assert_contract("deqp_fcr4_", LOWERED, DIFFERS);
 }

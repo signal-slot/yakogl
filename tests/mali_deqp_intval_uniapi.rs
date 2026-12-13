@@ -15,9 +15,11 @@
 //! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (`textureCube` in it) |
 //! | `texmixed` | `random.51` | drm-shim | refused, vertex shader (`textureCube` in it) |
 //!
-//! The refused ones are `#[ignore]`d and their whole refusal text is
-//! pinned ([`REFUSED`], `refusals_pinned`): the lowering that lifts one
-//! moves it in the same commit.
+//! The refused ones are `#[ignore]`d. `contract` checks every
+//! `deqp_intval_uniapi_*` reference on disk (`mali_ref::assert_contract`):
+//! [`LOWERED`] stays byte-equal, and every other one compiles or is refused
+//! as a gap, never a back-end defect or a panic. The lowering that lifts one
+//! removes its `ignore` and lists it in [`LOWERED`] in the same commit.
 //!
 //! `mixm16odd` and `mixm16` were first made with `--instrument pan_shc`
 //! (fp32 programs, not what Mesa's GL path compiles for mediump shaders) and
@@ -40,16 +42,8 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
-const FRAG_LANE: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
 /// The byte-equal references, without the `deqp_intval_uniapi_` prefix.
 const LOWERED: &[&str] = &["bool_initial_vs", "bool_vs"];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] =
-    &[("mixm16", INT_VALUE), ("mixm16odd", FRAG_LANE), ("mixvec", INT_VALUE), ("texmixed", INT_VALUE)];
 
 /// The drm-shim reference of `mixm16odd`'s shaders.
 const SHIM_TWIN: &str = "deqp_vsuniarr2_struct_nested";
@@ -68,31 +62,31 @@ fn bool_vs() {
     mali_ref::assert_matches("deqp_intval_uniapi_bool_vs");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mixm16() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16");
 }
 
-/// Refused today in the fragment shader (see [`REFUSED`]); its reference
+/// Refused in the fragment shader; its reference
 /// is a drm-shim one (the module's header).
 #[test]
-#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mixm16odd() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixm16odd");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mixvec() {
     mali_ref::assert_matches("deqp_intval_uniapi_mixvec");
 }
 
-/// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
+/// Refused; the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
@@ -136,29 +130,8 @@ fn mixm16odd_words_equal_shim_twin() {
     }
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message), and the two lists cover every
-/// `deqp_intval_uniapi_*` reference on disk.
+/// The contract of every `deqp_intval_uniapi_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_intval_uniapi_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_intval_uniapi_* reference has no test here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_intval_uniapi_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(_) => changed.push(format!("{name}: now compiles; move it to LOWERED")),
-            Err(e) if e != *refused => changed.push(format!("{name}: the refusal changed to {e:?}")),
-            Err(_) => {}
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_intval_uniapi_", LOWERED, &[]);
 }

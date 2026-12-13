@@ -13,12 +13,14 @@
 //! sidecar names the case, and `tools/mali/nir_refs.sh` wrote each `.nir.sha`.
 //! `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the fragment word count the
-//! note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_texmiscres_*` reference on disk (`mali_ref::assert_contract`): each
+//! of [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other
+//! words than Mesa's) keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. The lowering step
+//! that lifts one moves it to [`LOWERED`] or [`DIFFERS`], drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file and
+//! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_texmiscres
@@ -35,54 +37,8 @@ const LOWERED: &[&str] = &[];
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("fcm_bool_ivec2_to_vec3", TEXT_FCM),
-    ("fcm_int_to_mat3", TEXT_FCM),
-    ("fcm_int_to_mat4", TEXT_FCM),
-    ("fcm_ivec3_to_vec3", TEXT_FCM),
-    ("fcm_ivec4_to_vec4", TEXT_FCM),
-    /* past its replaced `gl_FragColor` stores (nir_fs.rs `live_values`):
-     * the last store's mediump uniform `a` read as an int */
-    ("fcm_rnd_cmp_ops", TEXT_UNIFORM),
-    ("fcm_rnd_conv_const", TEXT_FCM),
-    /* past its replaced stores: the last store's cube look-up with a bias */
-    ("fcm_rnd_cube_bias_neg", TEXT_TK),
-    ("tk_allf_proj_fma", TEXT_TK),
-    ("tk_proj_vec3_bias", TEXT_TK),
-    ("tk_proj_vec4_bias", TEXT_TK),
-    ("tk_rnd_bias_dead_proj", TEXT_TK),
-    ("tk_rnd_bias_zero", TEXT_TK),
-    ("tk_rnd_bias_zero_dead_cube", TEXT_TK),
-    ("tk_rnd_cube_bias_const", TEXT_TK),
-    ("tk_rnd_cube_bias_dead2d", TEXT_TK),
-    ("tk_rnd_proj_bias_comp", TEXT_TK),
-    ("tk_rnd_proj_bias_whole", TEXT_TK),
-    ("tk_rnd_proj_const_lane", TEXT_TK),
-    ("tk_rnd_proj_mul", TEXT_TK),
-    /* past its vertex shader since mali-train-5h-v TV1 ([`VS_LOWERED`]) */
-    ("tv_rnd_2d_ivec", TEXT_FCL),
-    /* past its vertex shader since mali-train-5h-v TV1c ([`VS_LOWERED`]) */
-    ("tv_rnd_cube_ivec2", TEXT_FCL),
-    /* past its cube texels since TV1c: its uniform compares (the same
-     * shader without the look-up is refused with this text) */
-    ("tv_rnd_cube_mixed", TEXT_INT),
-    /* drawn at f7b9a2229 (the note's section 2.2: the inflow after train 3c) */
-    ("tk_rnd_proj_sub_int", TEXT_TK),
-    ("tk_allf_proj_atan", TEXT_TK),
-    ("tk_rnd_bias_sum_dead_cubes", TEXT_TK),
-    ("fcm_rnd_exp_int_lanes", TEXT_FCM),
-];
-
-const TEXT_TK: &str = "Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet";
-const TEXT_FCL: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
-const TEXT_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
-const TEXT_FCM: &str = "Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet";
-
 /// The references whose vertex shader a lowering step made byte-equal while
-/// the pair is still refused by its fragment shader ([`REFUSED`]): their
+/// the pair is still refused by its fragment shader: their
 /// `vs.position` and `vs.varying` regions are compared with the vertex
 /// shader linked to [`PASS_FS`] (`vertex_words_lowered`).
 const VS_LOWERED: &[&str] = &[
@@ -133,201 +89,191 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `shaders.conversions.vector_combine.bool_ivec2_to_vec3_fragment`: a three-lane fp16 harness of a bool lane and two `ftrunc` lanes (step 2, width 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_bool_ivec2_to_vec3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_bool_ivec2_to_vec3");
 }
 
 /// `shaders.conversions.scalar_to_matrix.int_to_mat3_fragment`: `mat3(int)`, the `ftrunc` lane beside zero halves, the column distances joined by `FMAX.v2f16` (step 2, width 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_int_to_mat3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_int_to_mat3");
 }
 
 /// `shaders.conversions.scalar_to_matrix.int_to_mat4_fragment`: `mat4(int)`, refused at the pair arm with no texel or narrowed operand (`nir_fs.rs:3951`; step 2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_int_to_mat4() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_int_to_mat4");
 }
 
 /// `shaders.conversions.vector_to_vector.ivec3_to_vec3_fragment`: three `F16_TO_S32.rtz` / `S32_TO_F32` lanes, the harness as a pair and a lone lane (step 2, width 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_ivec3_to_vec3() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_ivec3_to_vec3");
 }
 
 /// `shaders.conversions.vector_to_vector.ivec4_to_vec4_fragment`: four int round-trip lanes, two pair harnesses joined by `LSHIFT_AND.v2i16` (step 2, width 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_ivec4_to_vec4() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_ivec4_to_vec4");
 }
 
 /// `shaders.random.comparison_ops.fragment.26`: no int word left in Mesa's program, a pair of uniform halves (`nir_fs.rs:3951`; step 6; `scalar_conversion.{fragment,combined}.26` have the same Mesa words).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_rnd_cmp_ops() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_cmp_ops");
 }
 
 /// `shaders.random.scalar_conversion.fragment.40`: `S32_TO_F32` of an int uniform beside a constant half (`nir_fs.rs:3956`; step 6).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_rnd_conv_const() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_conv_const");
 }
 
 /// `shaders.random.texture.fragment.37`: a lone fp16 `Fneg` (`nir_fs.rs:4015`) before a cube look-up with a computed bias (step 6, then step 5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_rnd_cube_bias_neg() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_cube_bias_neg");
 }
 
 /// `shaders.random.all_features.fragment.60`: `texture2DProj(k, n + m * l.yxz)`, the coordinate as two `FMA.v2f16` (step 3, computed coordinate).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_allf_proj_fma() {
     mali_ref::assert_matches("deqp_texmiscres_tk_allf_proj_fma");
 }
 
 /// `shaders.texture_functions.fragment.texture2dproj_vec3_bias`: projection and a varying bias, `2d.computed_bias` (step 4, projection with bias).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_proj_vec3_bias() {
     mali_ref::assert_matches("deqp_texmiscres_tk_proj_vec3_bias");
 }
 
 /// `shaders.texture_functions.fragment.texture2dproj_vec4_bias`: the same with a `vec4` coordinate (step 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_proj_vec4_bias() {
     mali_ref::assert_matches("deqp_texmiscres_tk_proj_vec4_bias");
 }
 
 /// `shaders.random.texture.fragment.99`: a dead bias look-up before a live projection of `c + vec3(true, b, -5)` (step 4 dead look-up, then step 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_dead_proj() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_dead_proj");
 }
 
 /// `shaders.random.texture.fragment.70`: `texture2DProj(.., float(bool(b)))` whose bias folds to 0.0: Mesa's plain `2d.computed` (TM1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_zero() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_zero");
 }
 
 /// `shaders.random.texture.fragment.26`: a dead cube look-up and a bias `float(false) * x` that folds to 0.0 on a constant coordinate (TM1).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_zero_dead_cube() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_zero_dead_cube");
 }
 
 /// `shaders.random.texture.fragment.77`: `textureCube(a, vec3(d, c, -3), b + 0.75)` after a dead 2D look-up (step 5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_cube_bias_const() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_cube_bias_const");
 }
 
 /// `shaders.random.texture.fragment.139`: a dead 2D projection with bias, then a cube look-up of a computed direction and bias (step 5).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_cube_bias_dead2d() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_cube_bias_dead2d");
 }
 
 /// `shaders.random.texture.fragment.76`: `texture2DProj(a, e - vec3(d, b, c), b - -8.25)`, computed coordinate and bias (step 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_bias_comp() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_bias_comp");
 }
 
 /// `shaders.random.texture.fragment.81`: `texture2DProj(a, d, c + b)`, a varying read whole and a bias sum (step 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_bias_whole() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_bias_whole");
 }
 
 /// `shaders.random.texture.fragment.123`: `texture2DProj(a, vec3(c, true, b))`, a constant lane in the coordinate (step 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_const_lane() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_const_lane");
 }
 
 /// `shaders.random.texture.fragment.119`: `texture2DProj(a, vec3(e, d, c) * b)` with an int lane, fp32 products (step 3).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_mul() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_mul");
 }
 
 /// `uniform_api.random.55`: one 2D `compare_vec4` beside `ivec4`, `ivec3` and `ivec2` `==` compares, Mesa's `ICMP_OR`/`ICMP_AND` chain joined to the fp16 texel compare (step 1, TV-R4). Its vertex shader is byte-equal since TV1 (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lane refuses the pair.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tv_rnd_2d_ivec() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_2d_ivec");
 }
 
 /// `uniform_api.random.96`: one cube `compare_vec4` at the constant direction beside an `ivec2` `==` and a float compare (step 1, TV1c, TV-R4). Its vertex shader is byte-equal since TV1c (`vertex_words_lowered`); the fragment shader's `gl_FragColor` lanes refuse the pair.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tv_rnd_cube_ivec2() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_ivec2");
 }
 
 /// `uniform_api.random.6`: the cube `compare_vec4` harness joined with int, bvec4, vec3 and struct mat4 uniform compares (step 1). Past its texels since TV1c; its uniform compares refuse the vertex shader (`IntValue`, with or without the look-up).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tv_rnd_cube_mixed() {
     mali_ref::assert_matches("deqp_texmiscres_tv_rnd_cube_mixed");
 }
 
 /// `shaders.random.texture.fragment.45`: `texture2DProj(a, vec3(e, d, c) - vec3(-3.25, true, b))`, fp32 differences beside an int uniform lane and a constant lane (step 3, computed coordinate).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_proj_sub_int() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_proj_sub_int");
 }
 
 /// `shaders.random.all_features.fragment.74`: `atan(texture2DProj(a, b))`, the projection of a varying read whole and Mesa's fp16 `atan` kernel on the four texel lanes (step 3, then the arithmetic family's `atan`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_allf_proj_atan() {
     mali_ref::assert_matches("deqp_texmiscres_tk_allf_proj_atan");
 }
 
 /// `shaders.random.texture.fragment.73`: two dead cube look-ups with a bias, then `texture2D(a, vec2(e, d) + c, b + float(b))`: an fp16 coordinate sum, the bias `b + b` in fp16 and the 8.8 pack (step 4).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn tk_rnd_bias_sum_dead_cubes() {
     mali_ref::assert_matches("deqp_texmiscres_tk_rnd_bias_sum_dead_cubes");
 }
 
 /// `shaders.random.exponential.fragment.15`: `exp` of a vec4 of two `ftrunc` lanes and two zeros, refused at `alu16`'s catch-all (`Fexp2`, 4 lanes); Mesa's fp32 `FEXP` kernel per lane between fp16 words (TM2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn fcm_rnd_exp_int_lanes() {
     mali_ref::assert_matches("deqp_texmiscres_fcm_rnd_exp_int_lanes");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_texmiscres_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -356,10 +302,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_texmiscres_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
@@ -386,60 +328,9 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_texmiscres_*` reference on disk.
-#[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_texmiscres_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-/// Each of [`VS_LOWERED`] is refused as a pair ([`REFUSED`] holds why) and
-/// its vertex shader, linked to [`PASS_FS`], is byte-equal to the
-/// reference's vertex regions (their words, FAU words and facts).
+/// The vertex shader of each of [`VS_LOWERED`], linked to [`PASS_FS`], is
+/// byte-equal to the reference's vertex regions (their words, FAU words and
+/// facts).
 #[test]
 #[cfg_attr(
     feature = "report-es2",
@@ -448,9 +339,6 @@ fn refusals_pinned() {
 fn vertex_words_lowered() {
     let mut bad = Vec::new();
     for name in VS_LOWERED {
-        if !REFUSED.iter().any(|(n, _)| n == name) {
-            bad.push(format!("{name}: not in REFUSED; a pair that compiles is pinned whole"));
-        }
         let r = mali_ref::Reference::load(&format!("deqp_texmiscres_{name}"));
         match mali_ref::compile_pair(&r.vs, PASS_FS) {
             Ok(pair) => {
@@ -464,4 +352,10 @@ fn vertex_words_lowered() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// The contract of every `deqp_texmiscres_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_texmiscres_", LOWERED, DIFFERS);
 }

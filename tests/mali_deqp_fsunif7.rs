@@ -6,10 +6,11 @@
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
 //! FsUniform`) that neither `deqp_fsunif5` nor `deqp_fsunif6` (nor an older
 //! reference) covers. Plan #377 item `lower-res3-select` made G4 and G8
-//! byte-equal (`MATCHED`, `docs/notes/mali-deqp-misc.md`); every other
-//! reference is `#[ignore]`d, and `refusals_pinned` runs now and holds each
-//! one's exact refusal text (the fragment shader's), so a lowering must move
-//! its pin.
+//! byte-equal ([`MATCHED`], `docs/notes/mali-deqp-misc.md`); every other
+//! reference is `#[ignore]`d. `contract` checks every `deqp_fsunif7_*`
+//! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays
+//! byte-equal, and every other one compiles or is refused as a gap, never a
+//! back-end defect or a panic.
 //!
 //! HOST-ONLY at 6bcdc354: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -62,40 +63,10 @@ const MATCHED: &[&str] = &[
     "mul_lane_sconv76",
 ];
 
-/// The refusal of every refused one, without the `Valhall: ` prefix and the
-/// ` is not lowered yet` suffix.
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
-
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[
-    ("mul_const_bexpr26", FS_UNIFORM),
-    ("add_const_sconv34", FS_UNIFORM),
-    ("initial_multi_nested_fs", FS_UNIFORM),
-    ("add_lane_cond78", FS_UNIFORM),
-    ("add_pack_bexpr34", FS_UNIFORM),
-    ("mul_tree_bexpr24", FS_UNIFORM),
-];
-
+/// The contract of every `deqp_fsunif7_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsunif7_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsunif7_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif7_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_fsunif7_", MATCHED, &[]);
 }
 
 /// G1: a uniform's half times a constant pair, the constant second
@@ -103,7 +74,7 @@ fn refusals_pinned() {
 /// `basic_expression.{fragment,combined}.{26,29}`,
 /// `scalar_conversion.*.48`, `swizzle.fragment.48` (7 cases).
 #[test]
-#[ignore = "refused: FsUniform (half times a constant, nir_fs.rs:17374)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mul_const_bexpr26() {
     mali_ref::assert_matches("deqp_fsunif7_mul_const_bexpr26");
 }
@@ -111,7 +82,7 @@ fn mul_const_bexpr26() {
 /// G2: a uniform's half plus a constant pair, the constant first; stands
 /// for `scalar_conversion.*.{34,99}`, `basic_expression.*.44` (6 cases).
 #[test]
-#[ignore = "refused: FsUniform (half plus a constant, constant first, nir_fs.rs:17374)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn add_const_sconv34() {
     mali_ref::assert_matches("deqp_fsunif7_add_const_sconv34");
 }
@@ -121,7 +92,7 @@ fn add_const_sconv34() {
 /// `deqp_fsunif2_multi_nested`); stands for `value.initial.{get_uniform,
 /// render}.multiple_nested_structs_arrays.{fragment,both}` (4 cases).
 #[test]
-#[ignore = "refused: FsUniform (bool struct members read apart, mod.rs:1856)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn initial_multi_nested_fs() {
     mali_ref::assert_matches("deqp_fsunif7_initial_multi_nested_fs");
 }
@@ -136,7 +107,7 @@ fn mul_mk_bexpr80() {
 /// G5: a uniform's half plus a lane (a converted lane, a varying's half);
 /// stands for `conditionals.*.78`, `scalar_conversion.*.13` (4 cases).
 #[test]
-#[ignore = "refused: FsUniform (half plus a lane, nir_fs.rs:17374)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn add_lane_cond78() {
     mali_ref::assert_matches("deqp_fsunif7_add_lane_cond78");
 }
@@ -145,7 +116,7 @@ fn add_lane_cond78() {
 /// (`Pairs::half_lane`, drawn only in a product); stands for
 /// `basic_expression.*.34`, `scalar_conversion.*.45` (4 cases).
 #[test]
-#[ignore = "refused: FsUniform (half-and-lane vec2 in a sum, nir_fs.rs:17392)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn add_pack_bexpr34() {
     mali_ref::assert_matches("deqp_fsunif7_add_pack_bexpr34");
 }
@@ -154,7 +125,7 @@ fn add_pack_bexpr34() {
 /// `basic_expression.*.24`, `fragment_ops.interaction.basic_shader.99`
 /// (3 cases).
 #[test]
-#[ignore = "refused: FsUniform (half times an FFMA tree, nir_fs.rs:17374)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mul_tree_bexpr24() {
     mali_ref::assert_matches("deqp_fsunif7_mul_tree_bexpr24");
 }

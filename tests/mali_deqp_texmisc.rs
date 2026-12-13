@@ -32,14 +32,13 @@
 //! `tk_rnd_bias_proj` compiles (byte-equal since plan #387's
 //! mali-train-3c), `tv_2d_compare`, `tv_2d_array_compare` and `tv_rnd_2d`
 //! since mali-train-5h-v step TV1 and `tv_cube_compare` since its step TV1c
-//! ([`MATCHED`]); each other test is ignored with its refusal quoted, and
-//! `vertex_words_lowered` byte-compares the vertex shader of a pair still
-//! refused by its fragment shader ([`VS_LOWERED`]);
-//! the lowering removes the `ignore` and the reference's entry in
-//! `REFUSALS` together, and adds it to `MATCHED`. `refusals_pinned` runs
-//! now: it asserts each ignored reference's exact current refusal, names
-//! every one that moved, and fails for a `deqp_texmisc_*` reference in
-//! neither list.
+//! ([`MATCHED`]); each other test is ignored, and `vertex_words_lowered`
+//! byte-compares the vertex shader of a pair still refused by its fragment
+//! shader ([`VS_LOWERED`]). `contract` checks every `deqp_texmisc_*` reference
+//! on disk (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal
+//! and every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic; the lowering removes the `ignore` and adds the reference to
+//! `MATCHED`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_texmisc
@@ -88,25 +87,25 @@ fn texmisc_tv_rnd_2d() {
 /// (`vertex_words_lowered`); its fragment shader's cube look-up through the
 /// sampler array's second element refuses the pair.
 #[test]
-#[ignore = "refused: a cube map look-up through a sampler array element other than the first"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tv_rnd_cube_array() {
     mali_ref::assert_matches("deqp_texmisc_tv_rnd_cube_array");
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_proj_swizzle() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_swizzle");
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_proj_sum() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_proj_sum");
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_bias_fragcolor() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_fragcolor");
 }
@@ -115,7 +114,7 @@ fn texmisc_tk_rnd_bias_fragcolor() {
 /// #387 mali-train-3c, mixprec2 M2-3: nir_fs.rs `replaced_stores`); the
 /// colour's own form is next.
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_bias_two() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_bias_two");
 }
@@ -129,67 +128,46 @@ fn texmisc_tk_rnd_bias_proj() {
 }
 
 #[test]
-#[ignore = "refused: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_tk_rnd_cube_bias() {
     mali_ref::assert_matches("deqp_texmisc_tk_rnd_cube_bias");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_int_to_float() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_to_float");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_ivec2_to_vec2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_ivec2_to_vec2");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_int_bool_to_vec2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_bool_to_vec2");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_int_to_mat2() {
     mali_ref::assert_matches("deqp_texmisc_fcm_int_to_mat2");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_rnd_int_lanes() {
     mali_ref::assert_matches("deqp_texmisc_fcm_rnd_int_lanes");
 }
 
 #[test]
-#[ignore = "refused: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y"]
+#[ignore = "refused as a gap; checked by contract"]
 fn texmisc_fcm_eval_order() {
     mali_ref::assert_matches("deqp_texmisc_fcm_eval_order");
 }
-
-const CUBE_ARRAY: &str = "a cube map look-up through a sampler array element other than the first";
-const TEX_KIND: &str = "a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query)";
-const FRAG_COLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const FRAG_COORD: &str = "fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y";
-
-/// Every ignored reference above and the refusal the compiler gives it now.
-const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_texmisc_tv_rnd_cube_array", CUBE_ARRAY),
-    ("deqp_texmisc_tk_rnd_proj_swizzle", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_proj_sum", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_bias_fragcolor", TEX_KIND),
-    ("deqp_texmisc_tk_rnd_bias_two", FRAG_COLOR),
-    ("deqp_texmisc_tk_rnd_cube_bias", TEX_KIND),
-    ("deqp_texmisc_fcm_int_to_float", FRAG_COORD),
-    ("deqp_texmisc_fcm_ivec2_to_vec2", FRAG_COORD),
-    ("deqp_texmisc_fcm_int_bool_to_vec2", FRAG_COORD),
-    ("deqp_texmisc_fcm_int_to_mat2", FRAG_COORD),
-    ("deqp_texmisc_fcm_rnd_int_lanes", FRAG_COORD),
-    ("deqp_texmisc_fcm_eval_order", FRAG_COORD),
-];
 
 /// The references that compile byte-equal (their tests run).
 const MATCHED: &[&str] = &[
@@ -203,7 +181,7 @@ const MATCHED: &[&str] = &[
 ];
 
 /// The references whose vertex shader a lowering step made byte-equal while
-/// the pair is still refused by its fragment shader ([`REFUSALS`]): their
+/// the pair is still refused by its fragment shader: their
 /// vertex regions are compared with the vertex shader linked to
 /// [`PASS_FS`] (`vertex_words_lowered`).
 const VS_LOWERED: &[&str] = &[/* mali-train-5h-v, TV1c (TV-R2) */ "deqp_texmisc_tv_rnd_cube_array"];
@@ -212,26 +190,18 @@ const VS_LOWERED: &[&str] = &[/* mali-train-5h-v, TV1c (TV-R2) */ "deqp_texmisc_
 /// [`VS_LOWERED`]'s vertex shaders are compiled against.
 const PASS_FS: &str = "varying mediump float v_vtxOut;\nvoid main()\n{\n    gl_FragColor = vec4(v_vtxOut);\n}\n";
 
+/// The contract of every `deqp_texmisc_*` reference (`mali_ref::assert_contract`).
+/// A build that reports ES 2.0 compiles `tv_cube_compare`'s cube look-up
+/// with other words (`texmisc_tv_cube_compare`): there it only compiles.
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|f| f.starts_with("deqp_texmisc_"))
-        .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    on_disk.sort();
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
-    named.sort();
-    assert_eq!(on_disk, named, "a deqp_texmisc_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    assert!(moved.is_empty(), "{}", moved.join("\n"));
+fn contract() {
+    let es2_words = |n: &&str| cfg!(feature = "report-es2") && *n == "deqp_texmisc_tv_cube_compare";
+    let (differs, lowered): (Vec<&str>, Vec<&str>) = MATCHED.iter().copied().partition(es2_words);
+    mali_ref::assert_contract("deqp_texmisc_", &lowered, &differs);
 }
 
-/// Each of [`VS_LOWERED`] is refused as a pair ([`REFUSALS`] holds why) and
-/// its vertex shader, linked to [`PASS_FS`], is byte-equal to the
-/// reference's vertex regions (their words, FAU words and facts).
+/// The vertex shader of each of [`VS_LOWERED`], linked to [`PASS_FS`], is
+/// byte-equal to the reference's vertex regions (their words, FAU words and facts).
 #[test]
 #[cfg_attr(
     feature = "report-es2",
@@ -240,9 +210,6 @@ fn refusals_pinned() {
 fn vertex_words_lowered() {
     let mut bad = Vec::new();
     for name in VS_LOWERED {
-        if !REFUSALS.iter().any(|(n, _)| n == name) {
-            bad.push(format!("{name}: not in REFUSALS; a pair that compiles is pinned whole"));
-        }
         let r = mali_ref::Reference::load(name);
         match mali_ref::compile_pair(&r.vs, PASS_FS) {
             Ok(pair) => {

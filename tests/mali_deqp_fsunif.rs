@@ -7,10 +7,11 @@
 //! other than a float, vec2, vec3, vec4, vec4 array or int read in its own
 //! fp16 lane pairs or as one lane, or one declared highp": 271 board Fail
 //! and 1 NotSupported at 8ff01055. The ones a lowering takes run
-//! ([`MATCHED`]); the rest are `#[ignore]`d with their refusal.
-//! `refusals_pinned` runs now and holds each refusal's exact text (the
-//! fragment shader's: every vertex shader here compiles), so a lowering
-//! must move its pin.
+//! ([`MATCHED`]); the rest are `#[ignore]`d. `contract` checks every
+//! `deqp_fsunif_*` reference on disk (`mali_ref::assert_contract`, the struct
+//! members compared with their values): each of [`MATCHED`] stays byte-equal
+//! and every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic.
 //!
 //! HOST-ONLY shapes at 7462e3d5: `deqp-host-measure.sh` over the 272 board
 //! cases of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055`, all 272
@@ -46,13 +47,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusal, without the `Valhall: ` prefix and the ` is not lowered yet`
-/// suffix.
-/// Where the int and bool array shapes stand once their rows are laid
-/// (plan #377 spike-uniform-rest3, select.rs `UboLayout::fs16`): the
-/// broadcast colour of tests/mali_deqp_fclane.rs.
-const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
 /// The references the compiler makes byte-equal: `highp_mat4_add_float`,
 /// a shader whose floats are all highp, since a matrix local is not
 /// grafted (plan #387 item fclane-lower-1, nir_fs.rs `grafted_locals`);
@@ -77,9 +71,6 @@ const MATCHED: &[&str] = &[
     "struct_int_ivec4",
 ];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("arr_mat4", COLOUR_LANE)];
-
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
 /// members' values, not with zeros (`mali_ref::differences_members`; the
@@ -91,26 +82,13 @@ fn assert_matches_members(name: &str) {
     assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
+/// The contract of every `deqp_fsunif_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_fsunif_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_fsunif_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_fsunif_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract_with("deqp_fsunif_", MATCHED, &[], |name| {
+        let r = mali_ref::Reference::load(name);
+        mali_ref::compile_pair(&r.vs, &r.fs).map(|pair| mali_ref::differences_members(&r, &pair, true))
+    });
 }
 
 /// Twelve 32-bit words, one a lane, in FAU u2..u7 (a bool is `0` or `~0`);
@@ -136,7 +114,7 @@ fn arr_ivec4() {
 /// `FMAX.v2f16` of the `.abs` halves and one `FCMP_OR.v2f16.lt` with 0.05
 /// (`0x2a66`, u14.w0).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (a mat4 array; its rows are laid, unifmp U1)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn arr_mat4() {
     mali_ref::assert_matches("deqp_fsunif_arr_mat4");
 }

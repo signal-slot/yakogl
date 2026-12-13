@@ -3,16 +3,14 @@
 //! Byte-compare of the Mali compiler against the `deqp_uniarray_*`
 //! references (Mesa 26.2.1, `tools/mali/testdata/`; `docs/notes/mali-deqp-uniarray.md`):
 //! uniform arrays and uniforms read at a run-time index. A reference still
-//! refused is ignored with the refusal that stops it and the family that
-//! lowers it. The references were drawn with `--uniform-values`, except
+//! refused is ignored. The references were drawn with `--uniform-values`, except
 //! the three with a struct uniform (`docs/notes/mali-deqp-uniarray.md`
 //! section 7): gl_ref.py sets no array element, so an array's words are 0,
 //! and `tests/mali_ref` gives every other uniform word the value the draw
-//! set (`assert_matches`). `refusals_pinned` runs now and
-//! pins each refusal's text (the compiler's, without "Valhall: " and
-//! " is not lowered yet"; the vertex shader's when it refuses, otherwise the
-//! fragment shader's). When a lowering moves a refusal it moves the pin; when
-//! a reference compiles its ignore goes and the test must pass.
+//! set (`assert_matches`). `contract` checks every `deqp_uniarray_*` reference
+//! on disk (`mali_ref::assert_contract`): every one compiles or is refused as a
+//! gap, never a back-end defect or a panic. When a reference compiles its
+//! ignore goes and the test must pass.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_uniarray
@@ -159,14 +157,8 @@ fn vec4_const_vs() {
     mali_ref::assert_matches("deqp_uniarray_vec4_const_vs");
 }
 
-/// Each ignored reference's refusal at the tip: none since `struct`'s
-/// fragment shader compiles (plan #435 fclane-uapi-lower; its vertex
-/// shader since plan #387 mali-train-ivs IVS1).
-const REFUSALS: &[(&str, &str)] = &[];
-
+/// The contract of every `deqp_uniarray_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    for (name, text) in REFUSALS {
-        mali_ref::assert_refused_ref(&format!("deqp_uniarray_{name}"), text);
-    }
+fn contract() {
+    mali_ref::assert_contract("deqp_uniarray_", &[], &[]);
 }
