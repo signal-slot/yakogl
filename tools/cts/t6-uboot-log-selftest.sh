@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-redact.py tools/cts/t6-redact-check.sh tools/cts/t6-uboot-log.sh
 #
 # t6-uboot-log-selftest.sh - tools/cts/t6-uboot-log.sh without a board
 # (plan #408, item t6-log-tool).

@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/src/**
 #
 # Host self-test of src/plane_match.h (the U3 decision "does the HVS6 display
 # list name the buffer the image has?", and the IOMMU4 pass-through question in
