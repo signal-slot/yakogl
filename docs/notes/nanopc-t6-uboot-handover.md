@@ -97,6 +97,8 @@ read (section 4 (c)). The QoS words are section 7.
 
 Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). `gpu_clock_set` keep, move or refuse did not run from U-Boot; `CLKSEL_CON(158)` and the CPLL were not read again, because the lease console stalled (s3a) or was dead from the start (s3b).
 
+Measured from U-Boot (session 4): `gpu_clock_set` keep, move or refuse still did not run: t6_cold brings up the display only and does not call `gpu_up`; t6_gpu, which does, was not started (the lease stream was lost after t6_cold). `CLKSEL_CON(158)` and the CPLL were not read. See "Session 4" at the end of section 4 (d).
+
 ## 2. The GPU power-on from U-Boot's state
 
 Code (under driver/rust/src): `gpu_up` (driver/rust/src/board/nanopc_t6_gpu.rs:240) and
@@ -179,6 +181,8 @@ The `pd_gpu_on` test
 state U-Boot did not show.
 
 Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The PMU words of `PD_GPU` read as on 2026-11-12 in s3a (`PWR_GATE` 0x0000fff9: PD_GPU off). The supply read (`POWER_EN0`) and `gpu_up` did not run from U-Boot.
+
+Measured from U-Boot (session 4): the supply read, PD_GPU before `gpu_up` and `gpu_up` did not run (t6_gpu was not started). What t6_cold did read is PD_VOP, not PD_GPU: `PWR 0x00000011 STATUS 0x0011fff9 IDLE_REQ 0 IDLE_ACK 0x00021fff IDLE_ST 0x00021fff REPAIR 0xfff70001` (`t6 display: before`), and PD_VOP and PD_VO1 both reported powered and usable. Record: `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold/` (`image.log`).
 
 ## 3. The U-Boot prompt read procedure
 
@@ -340,6 +344,10 @@ logs only.
 | `CNTFRQ_EL0` at entry (`T6:A`) | not run | same |
 | Return route (PSCI `SYSTEM_RESET` or WDT0), and `GLB_RST_CON` after a WDT0 return | not run, so section 6's WDT0 reset proof is still open | same |
 
+Session 4 (below) adds the cells that one image start from U-Boot fills:
+the WDT0 arm line, the feeder's first feed, `CNTFRQ_EL0` at entry and the
+return route. The other cells above stay as they are.
+
 The block is made by `tools/cts/t6-uboot-handover-summary.py` from a
 session's `prompt-reads.sh --go` record (or `prompt-reads.py record` on the
 lease route) and its `t6_cold` and `t6_gpu` go records. The first session
@@ -351,6 +359,8 @@ up with a burst, or the plan reads the `md.l` words before `dm tree` and
 
 Records (t6-uboot-go). The directories a measured value would rest on, all
 the ones the tree names:
+
+- `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold` (t6_cold, uboot-s4 2026-12-13, main fd155f8f): in the tree, `T6_CONSOLE=lease`, verdict PASS, PSCI `SYSTEM_RESET`.
 
 - `records/nanopc-t6/20261124-103406-t6-uboot-go` (t6_hello),
   `-103839-` (t6_gpu), `-104043-` (t6_mmu), `-104930-` (t6_fw),
@@ -510,6 +520,52 @@ The next session needs a lease whose connection works in both directions:
 the stream check (a token written over ssh, seen on the lease, and the
 `/proc/tty/driver/serial` counters) proves it in under a minute, before any
 reboot.
+
+Session 4 (uboot-s4 2026-12-13, images at main fd155f8f, measured on the
+NanoPC-T6 through the lease console route; log slice
+`tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/`). It is the first session
+with a `t6-uboot-go` record whose image ran to its verdict from U-Boot:
+`tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold/` (`record.txt`, `image.log`, `verdict.txt`). Run 1, t6_cold: the
+stream check passed, autoboot was stopped on the first round, the five load
+commands (`ext4size`, `printenv filesize`, `ext4load`, `md.l`, `crc32`)
+answered as expected, `go 0x10000000` started the image. Values read from
+that record (all `image.log`):
+
+- `CNTFRQ_EL0` at entry (`T6:A`): 24000000. `SCTLR_EL2` before `go`'s own
+  turn-off (`T6:G`): 0x30c51835, after: 0x30c50830 (MMU and caches off, as the
+  entry intends). `HCR_EL2` 0x22 and `VBAR_EL2` 0xefec3800 as U-Boot left them.
+- WDT0 arm (`T6:A3`): rc 0, `CR` 0x00000009, `period_ms` 22369, as predicted
+  for TOP 13. `t6: WDT0 armed`: `CR` 0x00000008 -> 0x00000009 (was
+  stopped), `TORR` 0 -> 0x0000000d, `COMP_PARAM_1` 0x10000ac0,
+  `COMP_VERSION` 0x3131302a. The block answered, so WDT0's registers were
+  readable when the image armed it. The line does not say whether the image
+  had to open `CLKGATE_CON(15)`'s gates itself, so the gate state U-Boot hands
+  over is still not read.
+- The feeder's first feed: 1113 ms; it fed throughout (`image.log`).
+- Return route: PSCI `SYSTEM_RESET` at 31743 ms (`t6: t6_cold done: PSCI
+  SYSTEM_RESET`), Armbian back with a new boot_id. The image did not return
+  by WDT0, so section 6's WDT0 reset proof is still open.
+- The GIC: `ICC_AP1R0_EL1` 0, `ICC_BPR1_EL1` 3 as found; `GICD_TYPER`
+  0x007b040f, `GICR_TYPER` 0x21, `GICR_ISACTIVER0` 0, no INTID active
+  (the ICACTIVER writes are in `image.log`).
+- Display from U-Boot's state: PD_VOP/PD_VO1 powered and usable, the chain
+  returned rc 0 in 325 ms, no underflow, no bus error, `t6_cold: PASS`
+  (the table is in `image.log`).
+
+Run 2, t6_gpu: staged, dry run ok, but the step 2.0 token did not come back.
+The lease's stream had stopped inside Linux's boot output after run 1 (last
+byte at offset 20711; `ttyS2` tx advanced across the token, rx did not on the
+board's side), the same loss as s1e, s2e and s3 (issue #11874, lease side).
+The session stopped before the reboot: no U-Boot command, no power cycle,
+`stage.sh undo` exit 0, `/boot` stock. Record
+`tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100531-t6-uboot-streamcheck/`.
+
+Not measured from U-Boot after s4: `CLKGATE_CON(15)`, `GLB_RST_CON`,
+`GLB_RST_ST` and the UART2 words at the prompt (no prompt reads run in s4);
+`gpu_clock_set` keep, move or refuse; the supply read; PD_GPU before
+`gpu_up`; the QoS words (section 7); t6_gpu, t6_fw, t6_submit, gl_test and
+triangle from U-Boot. The next session needs a new console connection (one
+run per connection after a loss); t6_gpu is its first run.
 
 ## 5. The proposed ext4load route
 
@@ -827,7 +883,11 @@ None of the changes the audit found was made by this plan.
 
 Measured from U-Boot (session 3): see "Session 3" at the end of section 4 (d). The WDT0 gate reads (`CLKGATE_CON(15)`, `GLB_RST_CON`, `GLB_RST_ST`, the WDT0 words) are still unread from U-Boot: s3a's stream stalled at the sixth `md.l`, before them, and s3b never reached the prompt. The WDT0 reset proof stays open, and no image's return route (PSCI `SYSTEM_RESET` or WDT0) was seen in session 3.
 
+Measured from U-Boot (session 4): the gate words were still not read at the prompt. t6_cold's own arm line (record `tools/cts/log/2026-12-13-t6-uboot-s4-fd155f8f/20261213-100300-t6-uboot-go-t6_cold/`) shows WDT0 answering: `CR` 0x00000008 -> 0x00000009 (was stopped), `TORR` 0x0 -> 0xd, `COMP_PARAM_1` 0x10000ac0, `COMP_VERSION` 0x3131302a, period 22369 ms (TOP 13), first feed 1113 ms, fed throughout. The image returned by PSCI `SYSTEM_RESET` at 31743 ms, not by WDT0, so "WDT0 timeout resets the SoC from U-Boot's state" remains unproven and `GLB_RST_CON` after a WDT0 return is still unread.
+
 ## 7. QoS
+
+Measured from U-Boot (session 4): the QoS words were not read and `qos_apply` did not run; it follows `pd_gpu_on` inside `gpu_up`, and no image that calls `gpu_up` was started (t6_gpu was not).
 
 Code (under driver/rust/src):
 
