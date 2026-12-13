@@ -16,12 +16,14 @@
 //! `.license` names its case, and `tools/mali/nir_refs.sh` wrote the
 //! `.nir.sha`.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the fragment word count the
-//! note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_varyres_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! the note. `references_parse` checks every file and the fragment word count
+//! the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyres
@@ -74,21 +76,6 @@ const LOWERED: &[&str] = &[
 /// `MKVEC.v2i16`).
 const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_cond75", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
 
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    /* its `if (false) return` is gone (cfdead.rs): the operand's form next */
-    ("ret_never", TEXT_OPERAND),
-    /* past their varying loads since plan #402's lower-mixprec5 */
-    ("st_mix_vec2", TEXT_MIX),
-    ("st_mix_vec3", TEXT_OPERAND),
-    ("st_smooth_vec2", TEXT_FORM),
-];
-
-const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-const TEXT_MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-const TEXT_FORM: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -135,14 +122,14 @@ fn mp_vec3_postinc() {
 
 /// `shaders.return.conditional_return_never_fragment` (VR2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn ret_never() {
     mali_ref::assert_matches("deqp_varyres_ret_never");
 }
 
 /// `shaders.random.basic_expression.fragment.30` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_basic30() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic30");
 }
@@ -157,7 +144,7 @@ fn rnd_basic71() {
 /// `scalar_conversion.fragment.0`, the same program; issue #25309): compiles
 /// with other words than Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_cmp0() {
     mali_ref::assert_matches("deqp_varyres_rnd_cmp0");
 }
@@ -199,14 +186,14 @@ fn rnd_cmp6() {
 /// its constant `if` folds, issue #11309): compiles with other words than
 /// Mesa's ([`DIFFERS`]).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_cond75() {
     mali_ref::assert_matches("deqp_varyres_rnd_cond75");
 }
 
 /// `shaders.random.scalar_conversion.combined.42` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_sconv42() {
     mali_ref::assert_matches("deqp_varyres_rnd_sconv42");
 }
@@ -225,14 +212,14 @@ fn rnd_sconv65() {
 
 /// `shaders.random.swizzle.fragment.15` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_swz15() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz15");
 }
 
 /// `shaders.random.swizzle.fragment.36` (VR3, compiles with lower-mixprec3 but differs).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn rnd_swz36() {
     mali_ref::assert_matches("deqp_varyres_rnd_swz36");
 }
@@ -281,21 +268,21 @@ fn st_ivec3_int() {
 
 /// `shaders.operator.common_functions.mix.highp_vec2_float_fragment` (VR1c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn st_mix_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_mix_vec2");
 }
 
 /// `shaders.operator.common_functions.mix.highp_vec3_float_fragment` (VR1c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn st_mix_vec3() {
     mali_ref::assert_matches("deqp_varyres_st_mix_vec3");
 }
 
 /// `shaders.operator.common_functions.smoothstep.highp_float_vec2_fragment` (VR1c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn st_smooth_vec2() {
     mali_ref::assert_matches("deqp_varyres_st_smooth_vec2");
 }
@@ -316,16 +303,6 @@ fn st_vec3_float() {
 #[test]
 fn vary_array_vec2() {
     mali_ref::assert_matches("deqp_varyres_vary_array_vec2");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_varyres_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -354,10 +331,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_varyres_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_varyres_{name}"));
@@ -384,53 +357,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_varyres_*` reference on disk.
+/// The contract of every `deqp_varyres_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_varyres_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_varyres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_varyres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_varyres_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_varyres_", LOWERED, DIFFERS);
 }

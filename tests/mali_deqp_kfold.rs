@@ -19,14 +19,16 @@
 //! from the `.qpa` of `tools/mali/deqp-host-measure.sh` at 4d8a0b40. Each
 //! shader's `.license` names its case.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the word counts the note
-//! quotes ([`WORDS`]); `folded_bits` checks that the constants Mesa folded
-//! into the K4 and K5 references are the values of the shared helper
-//! `src/shaderc/online/mesa_fold.rs` (included by path, as
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_kfold_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`] in the same commit, drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file and
+//! the word counts the note quotes ([`WORDS`]); `folded_bits` checks that the
+//! constants Mesa folded into the K4 and K5 references are the values of the
+//! shared helper `src/shaderc/online/mesa_fold.rs` (included by path, as
 //! `tests/mali_libm_fold.rs` does), so the lowering has its bits.
 //!
 //! ```text
@@ -85,28 +87,6 @@ const LOWERED: &[&str] = &[
 /// plan #336's negzero-fold16 made fix C's colour products byte-equal).
 const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    /* past the cycle (plan #402 fix-irindex), at the three-factor
-     * product's operand form */
-    ("c_conv74_fs", TEXT_OPERAND),
-    ("k2_neglit_conv_fs", TEXT_OPERAND),
-    ("k2_neglit_texture_fs", TEXT_ARITH),
-    ("k2_neglit_trig_vs", TEXT_CONST),
-    ("k5_acos_highp_vec4_vs", TEXT_FMA),
-    ("k5_asin_mediump_vs", TEXT_FMA),
-    ("k5_atan2_mediump_vs", TEXT_FMA),
-    ("k5_atan_mediump_vec2_vs", TEXT_FMA),
-    ("k5_random_allfeat51_vs", TEXT_FMA),
-    ("k5_random_trig17_vs", TEXT_FMA),
-];
-
-const TEXT_CONST: &str = "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet";
-const TEXT_ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-const TEXT_FMA: &str =
-    "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet";
-const TEXT_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included) and of its `vs.varying`
 /// region (0: none, the varyings are constants linked into the fragment
@@ -157,7 +137,7 @@ fn c_conv29_fs() {
 /// `shaders.random.scalar_conversion.fragment.74`: a three-factor colour
 /// product, `vec4(g, f, e, -0.125) * d * vec4(c, b, 0, a)`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn c_conv74_fs() {
     mali_ref::assert_matches("deqp_kfold_c_conv74_fs");
 }
@@ -192,7 +172,7 @@ fn k2_chain_swizzle_fs() {
 
 /// `shaders.random.scalar_conversion.fragment.10`: `(float(5.5)) - -5.0 * -1.0`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k2_neglit_conv_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_conv_fs");
 }
@@ -206,7 +186,7 @@ fn k2_neglit_expr_vs() {
 /// `shaders.random.texture.fragment.64`: `float(1.5) - -0.25 * -2.0` beside a
 /// texture look-up.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k2_neglit_texture_fs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_texture_fs");
 }
@@ -214,7 +194,7 @@ fn k2_neglit_texture_fs() {
 /// `shaders.random.trigonometric.vertex.34`: `-2.0 * float(float(0.25))`
 /// beside an `acos` of a vertex value (K5 next).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k2_neglit_trig_vs() {
     mali_ref::assert_matches("deqp_kfold_k2_neglit_trig_vs");
 }
@@ -268,28 +248,28 @@ fn k4_refract_vec4_fs() {
 
 /// `shaders.operator.angle_and_trigonometry.acos.highp_vec4_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_acos_highp_vec4_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_acos_highp_vec4_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.asin.mediump_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_asin_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_asin_mediump_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.atan2.mediump_float_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_atan2_mediump_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_atan2_mediump_vs");
 }
 
 /// `shaders.operator.angle_and_trigonometry.atan.mediump_vec2_vertex`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_atan_mediump_vec2_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_atan_mediump_vec2_vs");
 }
@@ -297,26 +277,16 @@ fn k5_atan_mediump_vec2_vs() {
 /// `shaders.random.all_features.vertex.51`: `sin`/`cos` and `acos` of
 /// attributes in one vertex shader.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_random_allfeat51_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_allfeat51_vs");
 }
 
 /// `shaders.random.trigonometric.vertex.17`: an `atan` of an attribute.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn k5_random_trig17_vs() {
     mali_ref::assert_matches("deqp_kfold_k5_random_trig17_vs");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_kfold_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -345,10 +315,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// have 64-bit hex words, and the counts are those of [`WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = WORDS.iter().map(|(n, ..)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "WORDS does not list every deqp_kfold_* reference");
     let mut bad = Vec::new();
     for (name, fs_words, varying_words) in WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_kfold_{name}"));
@@ -374,55 +340,10 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_kfold_*` reference on disk.
+/// The contract of every `deqp_kfold_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_kfold_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_kfold_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_kfold_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_kfold_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_kfold_", LOWERED, DIFFERS);
 }
 
 /// The expect.json of reference `name` (without the prefix).

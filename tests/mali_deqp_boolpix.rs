@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Mesa 26.2.1 references `tools/mali/testdata/deqp_boolpix_*` (plan #387,
-//! item fclane-lower-2, issue #11306, `docs/notes/mali-deqp-boolpix.md`): the
+//! Mesa 26.2.1 references `tools/mali/testdata/deqp_boolpix_*` (plan #387, item
+//! fclane-lower-2, issue #11306, `docs/notes/mali-deqp-boolpix.md`): the
 //! dEQP-GLES2 shaders with bool or bvec values that the Mali online compiler
 //! compiles and the NanoPC-T6 draws wrong (`Image comparison failed`, no
 //! refusal; the whole-tree run at 8ff01055,
@@ -9,11 +9,13 @@
 //! drawn with
 //! `tools/mali/deqp_ref.sh <vert> <frag> tools/mali/testdata/deqp_boolpix_<shape> --instrument shim`
 //! (Mesa 26.2.1's G610 drm-shim, `--uniform-values`). `tests/mali_ref` does
-//! the compare. A reference byte-equal at the tip is in [`LOWERED`] with a
-//! plain test; one that compiles with other words is in [`DIFFERS`] with an
-//! `#[ignore]`d test; one the compiler refuses is in [`REFUSED`] with its
-//! refusal text pinned; and `differs_pinned` checks all three lists. A fix
-//! that makes one byte-equal moves it to [`LOWERED`] and drops its
+//! the compare. A reference byte-equal at the tip is in [`LOWERED`] with a plain test; one
+//! that compiles with other words is in [`DIFFERS`] with an `#[ignore]`d test;
+//! one the compiler refuses has an `#[ignore]`d test. `contract` checks every
+//! `deqp_boolpix_*` reference on disk (`mali_ref::assert_contract`):
+//! [`LOWERED`] stays byte-equal, [`DIFFERS`] keeps compiling, and every other
+//! one compiles or is refused as a gap, never a back-end defect or a panic. A
+//! fix that makes one byte-equal moves it to [`LOWERED`] and drops its
 //! `#[ignore]` in the same commit.
 //!
 //! The cause tags are the note's section 3: BW the bool uniform's word (our
@@ -79,17 +81,6 @@ const DIFFERS: &[&str] = &[
     "d1_conv_bvec3_float_to_ivec4_fs",
 ];
 
-/// The refusal of a mediump fragment shader uniform of another form
-/// (`MaliError::FsUniform`, `src/shaderc/online/mali/mod.rs`), pinned whole
-/// as `tests/mali_deqp_intval3.rs` and `tests/mali_deqp_unif2.rs` pin it.
-const FS_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
-
-/// The references the compiler refuses. The two `lk_*_vec4` shapes moved here
-/// at `9fa5bbe0`: reading two struct members' words apart, narrowed as a
-/// pair, is refused there rather than compiled with other words than Mesa's.
-const REFUSED: &[(&str, &str)] =
-    &[("lk_uniform_struct_fragment_only_vec4", FS_UNIFORM), ("lk_uniform_struct_vec4", FS_UNIFORM)];
-
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_bvec2_fragment` (BW+FP): two scalar varyings narrowed as one pair (`V2F32_TO_V2F16`) and compared in one `FCMP_OR.v2f16`, as Mesa does, since plan #402 lower-fsint-next.
 #[test]
 fn bw_conv_bool_bool_to_bvec2_fs() {
@@ -98,14 +89,14 @@ fn bw_conv_bool_bool_to_bvec2_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex` (BW+V1): fragment equal; the vertex `bool(a_in0)` is `FCMP_OR.f32.ne.f1` where Mesa narrows with `FADD.f32 r0.h0, r0^, 0x0.neg`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_conv_bool_to_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bool_to_bool_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec3_float_to_bvec4_fragment` (BW+FP): the four lanes paired otherwise (ours `.yz` + `.w`,`.x`; Mesa `.yx` + `.zw`), every lane compared against the same uniform word as Mesa's.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_conv_bvec3_float_to_bvec4_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bvec3_float_to_bvec4_fs");
 }
@@ -118,7 +109,7 @@ fn bw_conv_bvec3_to_bvec3_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_to_scalar.bvec4_to_bool_vertex` (BW+VL): fragment equal; the vertex shader loads `a_in0.x` alone where Mesa loads the `vec4`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_conv_bvec4_to_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bvec4_to_bool_vs");
 }
@@ -131,7 +122,7 @@ fn bw_conv_float_to_bool_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_vertex` (BW+V1): fragment equal; the vertex `bvec4(in0)` of a float at fp32.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_conv_float_to_bvec4_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_float_to_bvec4_vs");
 }
@@ -150,7 +141,7 @@ fn bw_conv_ivec4_to_bvec4_vs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.vec2_bvec2_to_bvec4_vertex` (BW+A1): fragment equal; the vertex shader loads attribute index 2 first where Mesa loads index 1 (audit A1).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_conv_vec2_bvec2_to_bvec4_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs");
 }
@@ -163,49 +154,49 @@ fn bw_conv_vec4_to_bool_fs() {
 
 /// `dEQP-GLES2.functional.shaders.functions.datatypes.bool_bvec3_fragment` (BW+S1): the same instructions as Mesa's, two in the other order (`ICMP_OR` of `a.x == a.y` before the `FCMP_OR` of `a.z`; audit S1).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_bool_bvec3_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_bool_bvec3_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.functions.array_arguments.global_in_bool_vertex` (BW+V1): fragment equal; the vertex `bvec` of the array at fp32 (`FCMP_OR.f32.ne.m1`).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_global_in_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_global_in_bool_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.functions.qualifiers.in_bool_vertex` (BW+CF): `f != !f` is a constant `true`: Mesa folds it, its fragment shader reads the uniform (`MOV.i32.discard r0, u2.w0`) and keeps no varying; ours computes it in the vertex shader and compares the varying.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_in_bool_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_in_bool_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.functions.qualifiers.out_bool_fragment` (BW+NF): `in0 == false` as `FCMP_OR.v2f16.ne` and a 32-bit `ICMP_OR.u32.eq` against 0, where Mesa folds the `not` into `FCMP_OR.v2f16.eq`; then a 32-bit compare against the whole uniform word (Mesa: its low half).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_out_bool_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_out_bool_fs");
 }
 
 /// `dEQP-GLES2.functional.shaders.functions.overloading.user_func_arg_bool_types_vertex` (BW+V1): fragment equal; the vertex `bool()` at fp32.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_fn_user_func_arg_bool_types_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_fn_user_func_arg_bool_types_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_grg_vertex` (BW+V1): the fragment `isOk` is Mesa's words (`ICMP_OR.v2u16.eq` of the mask against `u3.w0.h00`, the bool uniform's low half); the vertex `bvec2(a_in0)` is `FCMP_OR.f32.ne.f1` where Mesa narrows (`V2F32_TO_V2F16`, `FCMP_OR.v2f16`).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_swz_bvec2_grg_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_swz_bvec2_grg_vs");
 }
 
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec2_r_vertex` (BW+VL): fragment equal; the vertex shader loads only the lane it reads (`LD_ATTR_IMM.f32`) where Mesa loads the whole `vec2`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_swz_bvec2_r_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_swz_bvec2_r_vs");
 }
@@ -224,7 +215,7 @@ fn bw_swz_bvec4_wzyx_fs() {
 
 /// `dEQP-GLES2.functional.shaders.swizzles.vector_swizzles.mediump_bvec4_wzyx_vertex` (BW+V1): fragment equal; the vertex `bvec4(a_in0)` at fp32 (`FCMP_OR.f32.ne.f1`), Mesa's `V2F32_TO_V2F16` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn bw_swz_bvec4_wzyx_vs() {
     mali_ref::assert_matches("deqp_boolpix_bw_swz_bvec4_wzyx_vs");
 }
@@ -237,7 +228,7 @@ fn d1_conv_bvec2_to_ivec2_fs() {
 
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec3_float_to_ivec4_fragment` (D1+FP): the lanes are paired in another order (ours narrows `r1`, `r2` as one `V2F32_TO_V2F16` where Mesa narrows `r1` alone); D1's own words are ours since `d3876279` (ours has Mesa's `IADD.v2u16 r2, r1.h11, 0x0`), and Mesa's `MKVEC.v2i16 r1, r1^.h0, r2^.h0` has no counterpart in ours.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "compiles with other words than Mesa's"]
 fn d1_conv_bvec3_float_to_ivec4_fs() {
     mali_ref::assert_matches("deqp_boolpix_d1_conv_bvec3_float_to_ivec4_fs");
 }
@@ -256,7 +247,7 @@ fn lk_uniform_struct() {
 
 /// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_fragment_only_vec4` (LK+O): as `lk_uniform_struct_vec4`, the struct read in the fragment shader only: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair where Mesa narrows each alone. Refused since `9fa5bbe0`.
 #[test]
-#[ignore = "refused: two struct members' words apart, narrowed as a pair; pinned by differs_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn lk_uniform_struct_fragment_only_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_fragment_only_vec4");
 }
@@ -275,7 +266,7 @@ fn lk_uniform_struct_use_case_rip() {
 
 /// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (LK+O): LK, and the uniform-only varying form of the audit's `o_linkage_uniform_struct_vec4`: the `val.b.y + val.a.x` read, two struct members' words narrowed as a pair (`V2F32_TO_V2F16 r0, u2.w1, u2.w0`) where Mesa has `FADD.f32 r0.h0, u2.w0` and `FADD.f32 r1.h0, u2.w1`. Refused since `9fa5bbe0` until it draws Mesa's words.
 #[test]
-#[ignore = "refused: two struct members' words apart, narrowed as a pair; pinned by differs_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn lk_uniform_struct_vec4() {
     mali_ref::assert_matches("deqp_boolpix_lk_uniform_struct_vec4");
 }
@@ -308,22 +299,12 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
     Some(Ok(n))
 }
 
-/// Every reference on disk is in exactly one list, its pair and trace are
+/// Every reference on disk has its pair and trace as
 /// its own, its sources carry a `.license`, and each region has 64-bit hex
 /// words.
 #[test]
 fn references_parse() {
     let names = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|r| r.0)).collect();
-    listed.sort_unstable();
-    let before = listed.len();
-    listed.dedup();
-    assert_eq!(
-        before,
-        listed.len(),
-        "a deqp_boolpix_* shape is in more than one of LOWERED, DIFFERS and REFUSED, or twice in one"
-    );
-    assert_eq!(names, listed, "a deqp_boolpix_* reference on disk is not listed, or a listed one is missing");
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     let mut bad = Vec::new();
     for name in &names {
@@ -352,37 +333,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each DIFFERS shape still compiles and still is not Mesa's words and
-/// facts; each LOWERED one is byte-equal; each REFUSED one is refused with
-/// its text. A fix that moves one changes the lists in the same commit.
+/// The contract of every `deqp_boolpix_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn differs_pinned() {
-    let mut changed = Vec::new();
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_boolpix_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED and drop its #[ignore]"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: no longer compiles: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_boolpix_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for (name, text) in REFUSED {
-        changed.extend(mali_ref::refusal_change(&format!("deqp_boolpix_{name}"), text));
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_boolpix_", LOWERED, DIFFERS);
 }

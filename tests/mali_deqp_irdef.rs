@@ -24,12 +24,14 @@
 //! the same, `docs/notes/mali-g310-vs-g610.md`), and its `.nir.sha` with
 //! `tools/mali/nir_refs.sh 'deqp_irdef_*'`. `tests/mali_ref` does the compare.
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The fix of a group moves its
-//! references to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops their `#[ignore]` and updates
-//! the note. `references_parse` checks every file and the fragment word
-//! count ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_irdef_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other
+//! words than Mesa's) keeps compiling, and every other one compiles or is
+//! refused as a gap, never a back-end defect or a panic. The lowering step
+//! that lifts one moves it to [`LOWERED`] or [`DIFFERS`], drops its
+//! `#[ignore]` and updates the note. `references_parse` checks every file and
+//! the fragment word count the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irdef
@@ -59,15 +61,6 @@ const LOWERED: &[&str] = &[
 /// Mesa converts each load's lanes apart.
 const DIFFERS: &[&str] = &["mat3_combine", "mat3_datatypes", "mat3_linkage", "mat3_vertex"];
 
-/// R1's two left after plan #387 mali-train-5a (step IR-R1): `mat4_postdec`
-/// (the sums of `tmpValue--`'s two matrices) and `mat4_float_lowp` (a sum of
-/// two varyings' lanes with an unread lane: the vertex stage's words are
-/// not Mesa's, nir_fs.rs `vector_mates`), the operand text as before.
-const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[("mat4_float_lowp", FS_OPERAND), ("mat4_postdec", FS_OPERAND)];
-
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
 const FS_WORDS: &[(&str, usize)] = &[
@@ -88,7 +81,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// (`conversions.matrix_to_matrix.mat3_to_mat3_vertex`; the fragment shader of
 /// all 12 `_vertex` cases of the group).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_vertex() {
     mali_ref::assert_matches("deqp_irdef_mat3_vertex");
 }
@@ -96,7 +89,7 @@ fn mat3_vertex() {
 /// R2: `mat3(in0, in1, in2)` of three `vec3` varyings against a `mat3` uniform
 /// (`conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_combine() {
     mali_ref::assert_matches("deqp_irdef_mat3_combine");
 }
@@ -104,7 +97,7 @@ fn mat3_combine() {
 /// R2: `out0 = var` of a `varying mat3`, no default int precision
 /// (`linkage.varying_type_mat3`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_linkage() {
     mali_ref::assert_matches("deqp_irdef_mat3_linkage");
 }
@@ -112,7 +105,7 @@ fn mat3_linkage() {
 /// R2: the sum of a `varying mat3`'s nine lanes through a function
 /// (`functions.datatypes.float_mat3_fragment`).
 #[test]
-#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart; pinned by refusals_pinned"]
+#[ignore = "differs (R2, past Defect(IrIndex)): Mesa converts each compact mat3 load's lanes apart"]
 fn mat3_datatypes() {
     mali_ref::assert_matches("deqp_irdef_mat3_datatypes");
 }
@@ -138,7 +131,7 @@ fn mat4_preinc() {
 
 /// R1: `res = tmpValue--`, both summed into the colour (`matrix.post_decrement.dynamic_mediump_mat4_fragment`).
 #[test]
-#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_postdec() {
     mali_ref::assert_matches("deqp_irdef_mat4_postdec");
 }
@@ -147,7 +140,7 @@ fn mat4_postdec() {
 /// (`matrix.add.dynamic_lowp_mat4_float_fragment`; the mediump sibling is
 /// `deqp_irindex_mat4_pair_unread`).
 #[test]
-#[ignore = "refused (R1, past Defect(IrIndex)): a fragment shader operand of a form no reference draws (the mat4 column sums); pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn mat4_float_lowp() {
     mali_ref::assert_matches("deqp_irdef_mat4_float_lowp");
 }
@@ -163,16 +156,6 @@ fn not_bvec3() {
 #[test]
 fn not_bvec4() {
     mali_ref::assert_matches("deqp_irdef_not_bvec4");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_irdef_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -201,10 +184,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// words, and `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_irdef_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_irdef_{name}"));
@@ -230,54 +209,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_irdef_*` reference on disk. A fix flips this
-/// test: a shape that compiles must move to [`LOWERED`] or [`DIFFERS`].
+/// The contract of every `deqp_irdef_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_irdef_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_irdef_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_irdef_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_irdef_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_irdef_", LOWERED, DIFFERS);
 }

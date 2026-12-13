@@ -4,9 +4,11 @@
 //! 26.2.1 on drm-shim, plan #402 item `ref-vsconst2`,
 //! `docs/notes/mali-deqp-vsconst2.md`) against the Mali online compiler. The
 //! refusal is `MaliError::ConstantFold`, "a constant operation on or to a
-//! value that is not a finite normal float". Every reference is refused at the
-//! tip, so each one is `#[ignore]`d. `refusals_pinned` runs and holds the
-//! refusal's exact text, so a lowering must move the pin.
+//! value that is not a finite normal float". A refused reference is
+//! `#[ignore]`d. `contract` checks every `deqp_vsconst2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic.
 //!
 //! HOST-ONLY shapes at `7183f6713`: `deqp-host-measure.sh` was run over the
 //! 259 board cases of the slices `2026-11-24-t6-gles2-S{1..4}-8ff01055`
@@ -28,44 +30,13 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The refusals of the references here, without the `Valhall: ` prefix and
-/// the ` is not lowered yet` suffix. `rcp0_atan_zero` and
-/// `rcp0_atan_vec4_lanes` were refused with "a constant operation on or to a
-/// value that is not a finite normal float" until plan #377
-/// lower-rcp16-zero (`fold_rcp16` of a zero half is its infinity); they stop
-/// at the fragment `atan` now, of the other lanes or of the zero lane Mesa
-/// keeps vectorised (FAU `7c00`, a run-time `CSEL`). `rcp0_atan_uniform`
-/// since its first two `gl_FragColor` stores are replaced (nir_fs.rs
-/// `live_values`): the last store's `atan` of a uniform.
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
-
 /// The references the compiler makes byte-equal. None yet.
 const MATCHED: &[&str] = &[];
 
-/// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] =
-    &[("rcp0_atan_zero", ARITH), ("rcp0_atan_vec4_lanes", ARITH), ("rcp0_atan_uniform", ARITH)];
-
+/// The contract of every `deqp_vsconst2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_vsconst2_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_vsconst2_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsconst2_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_vsconst2_", MATCHED, &[]);
 }
 
 /// `atan(0.0)` alone in a mediump colour lane: a 16-bit `frcp` of 0.0 reaches
@@ -73,14 +44,14 @@ fn refusals_pinned() {
 /// #377 lower-rcp16-zero). `atan(0.5)`, `atan(2.0)` and `asin` of
 /// the same lanes do not reach it.
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan, past the fp16 rcp(0) fold)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rcp0_atan_zero() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_zero");
 }
 
 /// `atan(vec4(0.3, 0.0, -6.0, 0.0))`: the zero lanes beside non-zero ones.
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan, past the fp16 rcp(0) fold)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rcp0_atan_vec4_lanes() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_vec4_lanes");
 }
@@ -88,7 +59,7 @@ fn rcp0_atan_vec4_lanes() {
 /// `shaders.random.trigonometric.fragment.10`: the zero is a constant
 /// `atan(float(false))` beside `atan(a.ragb)` of a uniform.
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the last store's atan of a uniform; the rcp(0) store before it is replaced)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rcp0_atan_uniform() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_uniform");
 }

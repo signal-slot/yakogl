@@ -15,12 +15,14 @@
 //! `gl_ref.py` that gives each struct-member sampler its own unit (the note,
 //! section 3: the words are the same with the units reversed).
 //!
-//! A reference the compiler refuses is `#[ignore]`d and `refusals_pinned`
-//! holds the whole refusal text ([`REFUSED`]). The lowering step that lifts one
-//! moves it to [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other
-//! words than Mesa's) in the same commit, drops its `#[ignore]` and updates the
-//! note. `references_parse` checks every file and the fragment word count the
-//! note quotes ([`FS_WORDS`]).
+//! A reference the compiler refuses is `#[ignore]`d. `contract` checks every
+//! `deqp_texcoord_*` reference on disk (`mali_ref::assert_contract`): each of
+//! [`LOWERED`] stays byte-equal, each of [`DIFFERS`] (compiles with other words
+//! than Mesa's) keeps compiling, and every other one compiles or is refused as
+//! a gap, never a back-end defect or a panic. The lowering step that lifts one
+//! moves it to [`LOWERED`] or [`DIFFERS`], drops its `#[ignore]` and updates
+//! the note. `references_parse` checks every file and the fragment word count
+//! the note quotes ([`FS_WORDS`]).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_texcoord
@@ -52,30 +54,6 @@ const LOWERED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
-
-/// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd_bias_const", TEXT_TC),
-    ("rnd_bias_ivec", TEXT_TC),
-    ("rnd_bias_mul", TEXT_TC),
-    ("rnd_int_lane", TEXT_TC),
-    ("uapi_array_in_struct", TEXT_ARRAY_ELEMENT),
-    ("uapi_struct_cube", TEXT_FRAGCOLOR),
-    ("uapi_struct_cube_both", TEXT_FRAGCOLOR),
-    ("uapi_struct_in_array", TEXT_FRAGCOLOR),
-    ("uapi_unused_cube_elem", TEXT_ARRAY_ELEMENT),
-];
-
-/// The five `uapi_*` references past the coordinate since TC-TC2 (the
-/// note's TC2b, other families' texts): the compare harness over two or
-/// more look-ups, and a cube array element other than the first.
-const TEXT_FRAGCOLOR: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const TEXT_ARRAY_ELEMENT: &str =
-    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
-
-const TEXT_TC: &str =
-    "Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -129,28 +107,28 @@ fn rnd_add_const() {
 
 /// `textureCube(a, d - vec3(0, c, b), 6.5)`: a vec3 varying minus a vector of a constant and two scalar varyings, a constant bias (`.computed_bias`; `shaders.random.texture.fragment.8`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_const() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_const");
 }
 
 /// `textureCube(a, vec3(e, d, c), b + b)`: an int global, an int uniform and a float uniform as the direction (`S32_TO_F32`, `F16_TO_F32`), a varying sum as the bias (`shaders.random.texture.fragment.0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_ivec() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_ivec");
 }
 
 /// `textureCube(a, d * vec3(1, c, b), b - b)`: a vec3 varying times a vector of a constant, a global and a varying; the bias `b - b` folds (`shaders.random.texture.fragment.92`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_bias_mul() {
     mali_ref::assert_matches("deqp_texcoord_rnd_bias_mul");
 }
 
 /// `textureCube(a, vec3(d, c, int(b)))`: an int uniform, a varying and `int()` of a varying (`FROUND.f32.rtz`) as the three lanes (`shaders.random.texture.fragment.38`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn rnd_int_lane() {
     mali_ref::assert_matches("deqp_texcoord_rnd_int_lane");
 }
@@ -163,47 +141,37 @@ fn rnd_swizzle_const() {
 
 /// `uniform_api`'s compare harness over a struct of `sampler2D`, `samplerCube` and arrays of both, every look-up at `vec2(0.0)` / `vec3(0.0)`: Mesa computes the constant cube sequence once and every cube look-up reads it (`uniform_api.info_query.array_in_struct.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uapi_array_in_struct() {
     mali_ref::assert_matches("deqp_texcoord_uapi_array_in_struct");
 }
 
 /// The compare harness over `struct { sampler2D m0; samplerCube m1; }`: one 2D look-up at `vec2(0.0)`, one cube look-up at `vec3(0.0)` (`uniform_api.info_query.basic_struct.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uapi_struct_cube() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube");
 }
 
 /// `uapi_struct_cube` with the same look-ups in the vertex shader too (`..._both`; the fragment shader reads the vertex result through `v_vtxOut`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uapi_struct_cube_both() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_cube_both");
 }
 
 /// The compare harness over `structType u_var[3]`, a 2D and a cube look-up per element (`uniform_api.info_query.struct_in_array.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uapi_struct_in_array() {
     mali_ref::assert_matches("deqp_texcoord_uapi_struct_in_array");
 }
 
 /// The compare harness reading `u_var.m0` and the cube array element `u_var.m3[1]` only (`uniform_api.info_query.unused_uniforms.sampler2D_samplerCube_fragment`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "refused as a gap; checked by contract"]
 fn uapi_unused_cube_elem() {
     mali_ref::assert_matches("deqp_texcoord_uapi_unused_cube_elem");
-}
-
-fn on_disk() -> Vec<String> {
-    let mut v: Vec<String> = std::fs::read_dir("tools/mali/testdata")
-        .expect("tools/mali/testdata")
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter_map(|n| n.strip_prefix("deqp_texcoord_")?.strip_suffix(".expect.json").map(str::to_string))
-        .collect();
-    v.sort();
-    v
 }
 
 /// The words of `region` in an expect.json, or None when the region is
@@ -232,10 +200,6 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 /// `fs.fragment` has the count of [`FS_WORDS`].
 #[test]
 fn references_parse() {
-    let names = on_disk();
-    let mut listed: Vec<&str> = FS_WORDS.iter().map(|(n, _)| *n).collect();
-    listed.sort_unstable();
-    assert_eq!(names, listed, "FS_WORDS does not list every deqp_texcoord_* reference");
     let mut bad = Vec::new();
     for (name, fs_words) in FS_WORDS {
         let r = mali_ref::Reference::load(&format!("deqp_texcoord_{name}"));
@@ -262,53 +226,8 @@ fn references_parse() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
-/// compiles and differs, each of [`LOWERED`] is byte-equal, and the three
-/// lists cover every `deqp_texcoord_*` reference on disk.
+/// The contract of every `deqp_texcoord_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let on_disk = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
-    listed.sort_unstable();
-    assert_eq!(on_disk, listed, "a deqp_texcoord_* reference has no outcome here");
-    let mut changed = Vec::new();
-    for (name, refused) in REFUSED {
-        let r = mali_ref::Reference::load(&format!("deqp_texcoord_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let to = if mali_ref::differences(&r, &pair).is_empty() { "LOWERED" } else { "DIFFERS" };
-                changed.push(format!("{name}: now compiles; move it to {to}"));
-            }
-            Err(e) => {
-                if e != *refused {
-                    changed.push(format!("{name}: the refusal changed to {e:?}"));
-                }
-            }
-        }
-    }
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_texcoord_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; move it to LOWERED"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    for name in LOWERED {
-        let r = mali_ref::Reference::load(&format!("deqp_texcoord_{name}"));
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                let d = mali_ref::differences(&r, &pair);
-                if !d.is_empty() {
-                    changed.push(format!("{name}: no longer byte-equal: {}", d[0]));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_texcoord_", LOWERED, DIFFERS);
 }

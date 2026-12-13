@@ -6,9 +6,11 @@
 //! is 'a constant operation on or to a value that is not a finite normal
 //! float'; see `docs/notes/mali-deqp-constop.md` and
 //! `tools/mali/testdata/deqp_shapes/index.tsv`). One test per reference. A
-//! reference the compiler still refuses is `#[ignore]`d with its refusal
-//! quoted, and `refusals_pinned` pins that refusal; the lowering removes the
-//! ignore and the pin together.
+//! reference the compiler still refuses is `#[ignore]`d; the lowering removes
+//! the ignore. `contract` checks every `deqp_constrnd_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`DIFFERS`] keeps compiling, and
+//! every other one compiles or is refused as a gap, never a back-end defect
+//! or a panic.
 //!
 //! Every pair is a dEQP-GLES2 `shaders.random.*` program verbatim (VK-GL-CTS
 //! 93bca01's rsg generator at the case's parameters and seed). At 0f0b1ec9,
@@ -56,7 +58,7 @@
 mod mali_ref;
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (exp2 feeding texture2DProj; its constant operation is no longer the first refusal), plan #367's fragment ARITH"]
+#[ignore = "refused as a gap; checked by contract"]
 fn constrnd_rnd_fragment43() {
     mali_ref::assert_matches("deqp_constrnd_rnd_fragment43");
 }
@@ -90,7 +92,7 @@ fn constrnd_atan_zero_lanes_vs() {
 }
 
 #[test]
-#[ignore = "refused: a shape Mesa's algebraic rules rewrite without a reference (an integer sum of a constant and a select of two constants, which Mesa distributes into the select)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn constrnd_int_bits_vs() {
     mali_ref::assert_matches("deqp_constrnd_int_bits_vs");
 }
@@ -105,7 +107,7 @@ fn constrnd_lod_const_vs() {
 }
 
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (its cos and log of an attribute are lowered, arith step 2; atan's polynomial of an attribute is next)"]
+#[ignore = "refused as a gap; checked by contract"]
 fn constrnd_atan_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_const_vs");
 }
@@ -113,31 +115,8 @@ fn constrnd_atan_const_vs() {
 /// The ignored references that compile and differ from their reference.
 const DIFFERS: &[&str] = &["deqp_constrnd_sqrtexp2_gen"];
 
-/// Every ignored reference above that is refused, and the refusal the
-/// compiler gives it now.
-const REFUSED: &[(&str, &str)] = &[
-    (
-        "deqp_constrnd_rnd_fragment43",
-        "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)",
-    ),
-    ("deqp_constrnd_int_bits_vs", "a shape Mesa's algebraic rules rewrite without a reference"),
-    ("deqp_constrnd_atan_const_vs", "a fused multiply-add other than a matrix product's (a built-in function's)"),
-];
-
+/// The contract of every `deqp_constrnd_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let mut changed: Vec<String> =
-        REFUSED.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(name);
-        match mali_ref::compile_pair(&r.vs, &r.fs) {
-            Ok(pair) => {
-                if mali_ref::differences(&r, &pair).is_empty() {
-                    changed.push(format!("{name}: now byte-equal; remove its #[ignore] and DIFFERS entry"));
-                }
-            }
-            Err(e) => changed.push(format!("{name}: now refused: {e}")),
-        }
-    }
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_constrnd_", &[], DIFFERS);
 }

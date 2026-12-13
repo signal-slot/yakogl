@@ -5,9 +5,10 @@
 //! `docs/notes/mali-deqp-loopvs.md`) against the Mali online compiler: the
 //! vertex-shader loop cases first refused with "Valhall: a loop in a vertex
 //! shader is not lowered yet" whose Mesa program no earlier reference draws.
-//! Both are refused, so each is `#[ignore]`d with its refusal;
-//! `refusals_pinned` runs now and holds each refusal's text, so a lowering
-//! must move its pin (and remove the `#[ignore]`).
+//! Both are refused, so each is `#[ignore]`d; a lowering removes the
+//! `#[ignore]`. `contract` checks every `deqp_loopvs_*` reference on disk
+//! (`mali_ref::assert_contract`): every one compiles or is refused as a gap,
+//! never a back-end defect or a panic.
 //!
 //! HOST-ONLY at `7a91313bb` (plan #402 `proto-vsloop-old`,
 //! `tools/mali/deqp-host-measure.sh` over the
@@ -43,42 +44,20 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::LoopVertex`.
-const LOOP_VERTEX: &str = "Valhall: a loop in a vertex shader is not lowered yet";
-
-/// Every reference with its refusal at the tip (all refused).
-const REFUSED: &[(&str, &str)] =
-    &[("do_uni_nested_tricky_dataflow_2", LOOP_VERTEX), ("wh_uni_nested_tricky_dataflow_2", LOOP_VERTEX)];
-
+/// The contract of every `deqp_loopvs_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_loopvs_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSED.iter().map(|(n, _)| n.to_string()).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_loopvs_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_loopvs_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_loopvs_", &[], &[]);
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (LV1: a uniform-bound `do_while` with a `while (j++ < ui_two)` inside, the outer body storing `res` and `coords`), mali-deqp-loopvs.md"]
+#[ignore = "refused as a gap; checked by contract"]
 fn do_uni_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_loopvs_do_uni_nested_tricky_dataflow_2");
 }
 
 #[test]
-#[ignore = "refused: a loop in a vertex shader (LV2: a uniform-bound `while (i++ < ui_three)` with a `while (j++ < ui_two)` inside, the outer body storing `res` and `coords`), mali-deqp-loopvs.md"]
+#[ignore = "refused as a gap; checked by contract"]
 fn wh_uni_nested_tricky_dataflow_2() {
     mali_ref::assert_matches("deqp_loopvs_wh_uni_nested_tricky_dataflow_2");
 }

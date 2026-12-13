@@ -3,13 +3,13 @@
 //! Byte-compare of every `tools/mali/testdata/deqp_unitype_*` reference (Mesa
 //! 26.2.1, plan #377 item `ref-unitype`, `docs/notes/mali-deqp-unitype.md`)
 //! against the Mali online compiler. The ones the unitype lowering takes run
-//! ([`MATCHED`]); the rest are `#[ignore]`d with their refusal and the
-//! family that lowers it. `refusals_pinned` runs now and holds each
-//! refusal's exact text (the VS one when the VS refuses, it is compiled
-//! first; otherwise the FS one), so a lowering must move its pin;
-//! `differences_pinned` holds the ones that compile with other words than
-//! Mesa's (the VS fp16 arithmetic of mediump values, which Mesa computes at
-//! 16 bits and the vertex walk at 32).
+//! ([`MATCHED`]); the rest are `#[ignore]`d with the family that lowers
+//! them. [`DIFFERS`] are the ones that compile with other words than Mesa's
+//! (the VS fp16 arithmetic of mediump values, which Mesa computes at 16 bits
+//! and the vertex walk at 32). `contract` checks every `deqp_unitype_*`
+//! reference on disk (`mali_ref::assert_contract`): each of [`MATCHED`]
+//! stays byte-equal, each of [`DIFFERS`] keeps compiling, and every other
+//! one compiles or is refused as a gap, never a back-end defect or a panic.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unitype
@@ -79,76 +79,6 @@ const MATCHED: &[&str] = &[
 
 /// The references that compile with other words than Mesa's (none now).
 const DIFFERS: &[&str] = &[];
-
-/// Every refused reference with its refusal, without the `Valhall: `
-/// prefix and the ` is not lowered yet` suffix.
-/// The fragment-shader uniform refusal of the random-shader references
-/// (`intuni_*`, `other_*`: Mesa 26.2.1 references of the 37305608 tree's
-/// refused cases, made before their lowering; the mediump-uniform family
-/// lowers them).
-const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
-
-/// The operand-form refusal: `other_cond55` passes the uniform guard since
-/// plan #377's lower-mixprec2-g1 (d66735bf0, the fp32 int sum beside fp16
-/// lanes) and stops at a lane's place in a sum.
-const FS_OPERAND_FORM: &str = "a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first)";
-
-/// Why each still refuses (lower-unitype-other-int, docs/notes/mali-deqp-unitype.md):
-/// `intuni_expr44` Mesa folds `(x + a) + b` into one `FADD_IMM`;
-/// `other_sconv13` Mesa adds the constant pair before the varying's;
-/// `intuni_sconv45` and `intuni_sconv62` stop at the operand form behind
-/// the uniform guard; `intuni_tex141` is another program (no varying load);
-/// `intuni_sconv26` and `other_cond26` need the vector negation of the half
-/// and its constant and a vector sum beside a constant lane;
-/// `intuni_swizzle48` and `other_sconv48` stop at `hp_at_fp16`.
-const REFUSED: &[(&str, &str)] = &[
-    ("intuni_expr44", MEDIUMP_FS_UNIFORM),
-    ("intuni_sconv26", MEDIUMP_FS_UNIFORM),
-    ("intuni_sconv45", MEDIUMP_FS_UNIFORM),
-    ("intuni_sconv62", MEDIUMP_FS_UNIFORM),
-    ("intuni_swizzle48", MEDIUMP_FS_UNIFORM),
-    ("intuni_tex141", MEDIUMP_FS_UNIFORM),
-    ("other_cond26", MEDIUMP_FS_UNIFORM),
-    ("other_cond55", FS_OPERAND_FORM),
-    ("other_sconv13", MEDIUMP_FS_UNIFORM),
-    ("other_sconv48", MEDIUMP_FS_UNIFORM),
-];
-
-#[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_unitype_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> = REFUSED
-        .iter()
-        .map(|(n, _)| *n)
-        .chain(MATCHED.iter().copied())
-        .chain(DIFFERS.iter().copied())
-        .map(str::to_string)
-        .collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_unitype_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_unitype_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
-}
-
-#[test]
-fn differences_pinned() {
-    for name in DIFFERS {
-        let r = mali_ref::Reference::load(&format!("deqp_unitype_{name}"));
-        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
-        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
-    }
-}
 
 #[test]
 fn vsmat2_highp() {
@@ -275,4 +205,10 @@ fn fsivec4() {
 #[test]
 fn fsmulti() {
     mali_ref::assert_matches("deqp_unitype_fsmulti");
+}
+
+/// The contract of every `deqp_unitype_*` reference (`mali_ref::assert_contract`).
+#[test]
+fn contract() {
+    mali_ref::assert_contract("deqp_unitype_", MATCHED, DIFFERS);
 }

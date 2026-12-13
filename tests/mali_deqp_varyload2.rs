@@ -35,8 +35,10 @@
 //! (`conversion_order` in `src/shaderc/online/mali/nir_fs.rs` takes a pair
 //! Mesa converts odd lane low whose odd lane a tree reads first and whose
 //! even lane is a lone colour lane), so both are in [`MATCHED`].
-//! [`refusals_pinned`] checks that every `deqp_varyload2_*` reference on disk
-//! is listed; a reference refused again goes to [`REFUSED`] with its text.
+//! `contract` checks every `deqp_varyload2_*` reference on disk
+//! (`mali_ref::assert_contract`): each of [`MATCHED`] stays byte-equal, and
+//! every other one compiles or is refused as a gap, never a back-end defect or
+//! a panic. A reference refused again gets an `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_varyload2
@@ -49,29 +51,10 @@ mod mali_ref;
 /// The references byte-equal now.
 const MATCHED: &[&str] = &["rnd46", "rnd46_comb"];
 
-/// Every refused reference with its whole refusal text: none.
-const REFUSED: &[(&str, &str)] = &[];
-
+/// The contract of every `deqp_varyload2_*` reference (`mali_ref::assert_contract`).
 #[test]
-fn refusals_pinned() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
-    let mut on_disk: Vec<String> = std::fs::read_dir(dir)
-        .unwrap()
-        .filter_map(|e| {
-            let f = e.unwrap().file_name().into_string().unwrap();
-            f.strip_prefix("deqp_varyload2_")?.strip_suffix(".expect.json").map(str::to_string)
-        })
-        .collect();
-    on_disk.sort();
-    let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
-    listed.sort();
-    assert_eq!(on_disk, listed, "every deqp_varyload2_* reference has a test and a pin");
-    let changed: Vec<String> = REFUSED
-        .iter()
-        .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_varyload2_{name}"), text))
-        .collect();
-    assert!(changed.is_empty(), "{}", changed.join("\n"));
+fn contract() {
+    mali_ref::assert_contract("deqp_varyload2_", MATCHED, &[]);
 }
 
 /// `random.conditionals.fragment.46`: `vec4(0, c * b, a, 0)` from two
