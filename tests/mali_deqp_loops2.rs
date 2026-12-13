@@ -116,7 +116,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_idx_tmp_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("vs_idx_var_vec4_dd", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("vs_idx_var_vec4_dldl", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
-    ("vs_inv_highp_1", CONST_PRODUCT),
     ("vs_inv_mediump_2", CONST_PRODUCT),
     ("vs_ret_dyn", LOOP_VERTEX),
     ("vs_ret_dynamic_loop_never", LOOP_VERTEX),
@@ -277,6 +276,10 @@ const MATCHED: &[&str] = &[
      * narrowed pairs (nir.rs `vs_fmul16_input`) */
     "vs_inv_lowp_loop_1",
     "vs_inv_mediump_1",
+    /* CONST_FOLD G2 (plan #435 cfold3-lower): an invariant output's exact
+     * highp `value *= 1.9` products built as written, none folded or
+     * fused, beside the mediump varying (nir.rs `Nir::exact_medium`) */
+    "vs_inv_highp_1",
     "vs_ret_infinite",
     "vs_ret_static",
     "vs_ret_static_loop_always",

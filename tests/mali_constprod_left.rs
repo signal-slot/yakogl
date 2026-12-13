@@ -88,19 +88,17 @@ fn gm2_cprod_2_stops_at_its_next_family() {
 /// exact products that no fp16 arm takes (inv_loop3_lowp, inv_cse2_mediump)
 /// keep the constant-product refusal. degrees_mediump_vec3,
 /// inv_loop0_mediump and radians_highp_float are byte-equal since plan #387
-/// mali-train-5b (step VC1; tests/mali_deqp_vscprod.rs).
+/// mali-train-5b (step VC1; tests/mali_deqp_vscprod.rs). An exact highp
+/// product is built as written since plan #435 cfold3-lower (CONST_FOLD G2:
+/// deqp_constprod_constchain_loop_vs, tests/mali_deqp_cfold3.rs).
 #[test]
 fn the_guarded_shapes_stay_refused() {
     let text = "a constant product in a shape Mesa's algebraic rules move or fold";
-    let moved: Vec<String> = [
-        "deqp_vscprod_rnd_expr24",
-        "deqp_vscprod_inv_loop3_lowp",
-        "deqp_vscprod_inv_cse2_mediump",
-        "deqp_constprod_constchain_loop_vs",
-    ]
-    .iter()
-    .filter_map(|n| mali_ref::refusal_change(n, text))
-    .collect();
+    let moved: Vec<String> =
+        ["deqp_vscprod_rnd_expr24", "deqp_vscprod_inv_loop3_lowp", "deqp_vscprod_inv_cse2_mediump"]
+            .iter()
+            .filter_map(|n| mali_ref::refusal_change(n, text))
+            .collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 
