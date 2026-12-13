@@ -15,7 +15,7 @@
 //! * a 2D texture is sampled through a tiled copy: the job's texture and
 //!   sampler records are what texture71 / sampler71 compose for the GL
 //!   description at the copy's address, the address-free words of both equal
-//!   Mesa's `gl_tex2d` job 1 (tools/v3d/pi5/README.md, the record table), and
+//!   Mesa's `gl_tex2d` job 1 (tools/v3d/pi5/gl_tex2d.clif), and
 //!   the copy untiled is the texels uploaded;
 //! * the copy cache never frees a copy a draw can still sample: with
 //!   `MAX_COPIES` copies live, a draw that binds the oldest copy and a new
@@ -69,19 +69,10 @@ fn hex(s: &str) -> u32 {
     u32::from_str_radix(s, 16).unwrap_or_else(|_| panic!("not a hex word: {s}"))
 }
 
-/// The texture and sampler record words of `shape` job `job` in
-/// tools/v3d/pi5/README.md's record table.
-fn readme_records(shape: &str, job: u32) -> ([u32; 6], [u32; 6]) {
-    let text = read("tools/v3d/pi5/README.md");
-    let head = format!("| `{shape}` {job} |");
-    let row = text.lines().find(|l| l.starts_with(&head)).unwrap_or_else(|| panic!("no README row {head}"));
-    let cells: Vec<&str> = row.split('|').map(str::trim).collect();
-    let words = |c: &str| -> [u32; 6] {
-        let w: Vec<u32> = c.trim_matches('`').split_whitespace().map(hex).collect();
-        w.try_into().unwrap_or_else(|_| panic!("{shape} {job}: not six words: {c}"))
-    };
-    (words(cells[2]), words(cells[4]))
-}
+/// Mesa's texture and sampler records of gl_tex2d job 1, as its dump
+/// (tools/v3d/pi5/gl_tex2d.clif) holds them.
+const MESA_TEX2D_1: ([u32; 6], [u32; 6]) =
+    ([0x0000f000, 0x00000200, 0x00404001, 0x00b1a840, 0x000f0340, 0x00003c00], [0x00100007, 0, 0, 0, 0, 0]);
 
 /// The registers of gl_mipgen's SUBMIT_TFU line.
 fn mipgen_tfu() -> Vec<(String, u32)> {
@@ -284,7 +275,7 @@ fn a_2d_texture_is_sampled_through_its_tiled_copy() {
     assert_eq!(job.at(g.recs + 24, 24), smp, "the sampler record after it");
     /* Mesa's gl_tex2d job 1: the words that hold no address, and the
      * sampler record whole */
-    let (mesa_tex, mesa_smp) = readme_records("gl_tex2d", 1);
+    let (mesa_tex, mesa_smp) = MESA_TEX2D_1;
     let ours = words_of(&tex);
     assert_eq!(ours[1..3], mesa_tex[1..3], "array stride, size, levels, swizzle");
     assert_eq!(ours[0] & 0x3f, mesa_tex[0] & 0x3f, "the flag bits below the base address");

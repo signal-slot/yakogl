@@ -13,7 +13,7 @@
 //!   the record's words do not move;
 //! * fix 4: transfer function, R/B swap and reverse per revision
 //!   (v3dx_state.c:1023-1029, v3d_packet.xml:1686-1704), checked against the
-//!   words of Mesa's gl_texfmt records in tools/v3d/pi5/README.md (sRGB
+//!   words of Mesa's gl_texfmt records in tools/v3d/pi5/gl_texfmt.clif (sRGB
 //!   transfer 1 in word 0, R/B swap 0 at bit 32) and the revisions.
 //!
 //! No Mesa reference dump samples a depth texture yet (tools/v3d/pi5 has
@@ -151,16 +151,10 @@ fn fix2_packed_depth_stencil_samples_as_x8z24() {
     }
 }
 
-/// The six words of a README record row (`| \`<shape>\` <job> | \`w0 .. w5\``).
-fn readme_words(shape_job: &str) -> [u32; 6] {
-    let md = read("tools/v3d/pi5/README.md");
-    let key = format!("| `{shape_job}");
-    let line = md.lines().find(|l| l.starts_with(&key)).unwrap_or_else(|| panic!("{shape_job}"));
-    let cell = line.split('|').nth(2).unwrap().trim().trim_matches('`');
-    let w: Vec<u32> =
-        cell.split_whitespace().map(|h| u32::from_str_radix(h.trim_start_matches("0x"), 16).unwrap()).collect();
-    w.try_into().unwrap()
-}
+/// Mesa's texture records of gl_texfmt jobs 1 and 2, as its dump
+/// (tools/v3d/pi5/gl_texfmt.clif) holds them.
+const MESA_TEXFMT_1: [u32; 6] = [0x0000f004, 0x00000200, 0x00404001, 0x00b1a840, 0x000f0340, 0x00003c00];
+const MESA_TEXFMT_2: [u32; 6] = [0x0001b000, 0x00000100, 0x00404001, 0x0031a860, 0x001b0340, 0x00006c00];
 
 fn packed(t: &texture71::Tex71) -> [u32; 6] {
     texstate71::pack_words(&texstate71::TexState {
@@ -194,7 +188,7 @@ fn fix4_transfer_and_rb_swap_per_revision() {
     let row = tmu_format71(srgb, 0).unwrap();
     let bits = record_bits71(&row, true, 71, 10).unwrap();
     assert_eq!(bits, RecordBits71 { transfer_func: TRANSFER_FUNC_SRGB, r_b_swap: false, reverse: false });
-    let mesa1 = readme_words("gl_texfmt` 1");
+    let mesa1 = MESA_TEXFMT_1;
     let t1 = compose(&tex(srgb, 0)).unwrap();
     let w1 = packed(&t1);
     assert_eq!(w1[0], mesa1[0], "word 0: base | transfer func << 2");
@@ -205,7 +199,7 @@ fn fix4_transfer_and_rb_swap_per_revision() {
     // gl_texfmt job 2: GL_RGB565, transfer 0, R/B swap 0 though the
     // 5-6-5 row is B-in-low-bits (the swizzle carries it, not the bit)
     let rgb565 = 0x8D62;
-    let mesa2 = readme_words("gl_texfmt` 2");
+    let mesa2 = MESA_TEXFMT_2;
     let t2 = compose(&GlTex71 { bo_address: 0x1b000, ..tex(rgb565, 0) }).unwrap();
     let w2 = packed(&t2);
     assert_eq!((w2[0], w2[1]), (mesa2[0], mesa2[1]));

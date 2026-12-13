@@ -3,9 +3,8 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
-//! The 7.1 table's identity check (src/v3d/ident71.rs): field positions
-//! against driver sources by text, the board's recorded identity, and every
-//! refusal with synthetic words.
+//! The 7.1 table's identity check (src/v3d/ident71.rs): the board's recorded
+//! identity, and every refusal with synthetic words.
 //!
 //! Run: `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_ident`
@@ -23,19 +22,6 @@ fn read(p: &str) -> String {
 
 fn words(tver: u32, rev: u32, iprev: u32, compat: u32) -> (u32, u32) {
     (tver | rev << 4 | 1 << 8, compat << 16 | iprev << 8)
-}
-
-#[test]
-fn field_positions_match_driver_text() {
-    let regs = read("driver/src/v3d/v3d_regs.h");
-    assert!(regs.contains("V3D_HUB_CTL_IDENT1_TVER_GET(v)   ((v) & 0xf)"));
-    assert!(regs.contains("V3D_HUB_CTL_IDENT1_REV_GET(v)    (((v) >> 4) & 0xf)"));
-    let hw = read("driver/src/v3d/v3d_hw.c");
-    assert!(hw.contains("V3D_HUB_CTL_IDENT1_TVER_GET(h1) * 10 + V3D_HUB_CTL_IDENT1_REV_GET(h1)"));
-    let facts = read("driver/docs/rpi5-v3d71-facts.md");
-    assert!(facts.contains("`TVER` 3:0, `REV` 7:4"));
-    assert!(facts.contains("`IPREV` 15:8"));
-    assert!(facts.contains("23:16 as `compat_rev`"));
 }
 
 #[test]

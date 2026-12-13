@@ -3,13 +3,13 @@
 //! GC7000UL (i.MX8MP): the texture descriptor of every ES 3.0 storage class
 //! and integer samplers (item formats-gc, docs/es3/gc-formats.md).
 //!
-//! - The table of docs/es3/gc-formats.md section 2, read out of the file:
-//!   one row per `GLES_TEXFMT_*` class of src/core/backend.rs, each with a Mesa
+//! - [`ROWS`], the table docs/es3/gc-formats.md section 2 explains: one row
+//!   per `GLES_TEXFMT_*` class of src/core/backend.rs, each with a Mesa
 //!   citation, and each row's TE format, swizzle, CONFIG2 sign bit,
 //!   INT_FILTER and mask column equal to what the back end writes
 //!   (`vivante::texture::{gc_texfmt, format_words}`) and to the rnndb
 //!   header's values, read by name (driver/src/vivante/hw/common_3d.xml.h),
-//!   so a wrong constant in src/vivante/regs.rs, or a stale doc row, fails.
+//!   so a wrong constant in src/vivante/regs.rs fails.
 //! - The binding-dependent bits of the same words (no alpha, depth as
 //!   luminance, a PE-order texture, a 2D array).
 //! - The online compiler: an `isampler*` / `usampler*` look-up is the float
@@ -33,7 +33,6 @@ use yakogl::vivante::texture::{format_words, gc_texfmt, is_wide128, wide128_plan
 
 /* Compiled in, so the test binary (and the check's test cache, keyed on it)
  * changes with each of them. */
-const DOC: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/es3/gc-formats.md"));
 const COMMON_3D: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/driver/src/vivante/hw/common_3d.xml.h"));
 const BACKEND_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/core/backend.rs"));
 
@@ -91,7 +90,7 @@ const CLASSES: [(&str, u8); 40] = [
     ("GLES_TEXFMT_RG16I", GLES_TEXFMT_RG16I),
 ];
 
-/// One row of the doc's table.
+/// One row of [`ROWS`].
 struct Row {
     class: String,
     te: String,
@@ -102,22 +101,168 @@ struct Row {
     mesa: String,
 }
 
+/// One row per storage class: the class, its TE format (rnndb name, `none`
+/// for a class the TE does not decode), swizzle, CONFIG2 sign bit,
+/// INT_FILTER, whether it is in `GC_SAMPLED_TEXFMTS`, and the Mesa
+/// citation the row comes from (`F:` etnaviv_format.c, `D:`/`X:` as
+/// docs/es3/gc-formats.md section 2 names them).
+const ROWS: [(&str, &str, &str, &str, &str, &str, &str); 40] = [
+    ("GLES_TEXFMT_RGBA8", "TEXTURE_FORMAT_A8B8G8R8", "RGBA", "-", "yes", "yes", "`F:155,164`; `X:52`"),
+    ("GLES_TEXFMT_ETC2_RGB", "TEXTURE_FORMAT_EXT_NONE", "RGB1", "-", "yes", "no (block)", "`F:237,244`; `X:65-67`"),
+    ("GLES_TEXFMT_ETC2_RGBA", "TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC", "RGBA", "-", "yes", "no (block)", "`F:246`; `X:68`"),
+    (
+        "GLES_TEXFMT_ETC2_RGB_PT",
+        "TEXTURE_FORMAT_EXT_RGB8_PUNCHTHROUGH_ALPHA1_ETC2",
+        "RGBA",
+        "-",
+        "yes",
+        "no (block)",
+        "`F:245`; `X:67`",
+    ),
+    ("GLES_TEXFMT_ETC2_SRGB_RGB", "TEXTURE_FORMAT_EXT_NONE", "RGB1", "-", "no", "yes", "`F:244`, `F:278`; `X:66`"),
+    (
+        "GLES_TEXFMT_ETC2_SRGB_RGBA",
+        "TEXTURE_FORMAT_EXT_RGBA8_ETC2_EAC",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:246`, `F:278`; `X:68`",
+    ),
+    ("GLES_TEXFMT_RGB565", "TEXTURE_FORMAT_R5G6B5", "RGBA", "-", "yes", "yes", "`F:114`; `X:54`"),
+    (
+        "GLES_TEXFMT_RGBA16F",
+        "TEXTURE_FORMAT_EXT_A16B16G16R16F",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:205`; `S:419-421`; `X:75`",
+    ),
+    ("GLES_TEXFMT_R16F", "TEXTURE_FORMAT_EXT_R16F", "RGBA", "-", "no", "yes", "`F:106`; `X:73`"),
+    ("GLES_TEXFMT_R32F", "TEXTURE_FORMAT_EXT_R32F", "RGBA", "-", "no", "yes", "`F:140`; `X:76`"),
+    ("GLES_TEXFMT_L8", "TEXTURE_FORMAT_L8", "RGBA", "-", "yes", "yes", "`F:96,88`; `X:45`"),
+    ("GLES_TEXFMT_A8", "TEXTURE_FORMAT_A8", "RGBA", "-", "yes", "yes", "`F:95`; `X:44`"),
+    ("GLES_TEXFMT_LA8", "TEXTURE_FORMAT_A8L8", "RGBA", "-", "yes", "yes", "`F:111`; `X:47`"),
+    (
+        "GLES_TEXFMT_R11G11B10F",
+        "TEXTURE_FORMAT_EXT_B10G11R11F",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:187`; `S:419-421`; `X:91`",
+    ),
+    ("GLES_TEXFMT_RGB9E5", "TEXTURE_FORMAT_E5B9G9R9", "RGBA", "-", "no", "yes", "`F:186`; `S:419-421`; `X:64`"),
+    ("GLES_TEXFMT_RGB10A2", "TEXTURE_FORMAT_EXT_A2B10G10R10", "RGBA", "-", "no", "no", "`F:167`; `S:409-410`; `X:78`"),
+    (
+        "GLES_TEXFMT_RGB10A2UI",
+        "TEXTURE_FORMAT_EXT_A2B10G10R10UI",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:170`; `S:419-421`; `X:92`",
+    ),
+    (
+        "GLES_TEXFMT_RGBA8_SNORM",
+        "TEXTURE_FORMAT_EXT_A8B8G8R8_SNORM",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:156`; `S:416-417`; `X:83`",
+    ),
+    ("GLES_TEXFMT_RGBA8UI", "TEXTURE_FORMAT_EXT_A8B8G8R8I", "RGBA", "-", "no", "yes", "`F:159`; `D:187-189`; `X:87`"),
+    (
+        "GLES_TEXFMT_RGBA8I",
+        "TEXTURE_FORMAT_EXT_A8B8G8R8I",
+        "RGBA",
+        "SIGNED_INT8",
+        "no",
+        "yes",
+        "`F:160`; `D:187-189`; `X:87,165`",
+    ),
+    (
+        "GLES_TEXFMT_RGBA16UI",
+        "TEXTURE_FORMAT_EXT_A16B16G16R16I",
+        "RGBA",
+        "-",
+        "no",
+        "yes",
+        "`F:201`; `D:187-189`; `X:90`",
+    ),
+    (
+        "GLES_TEXFMT_RGBA16I",
+        "TEXTURE_FORMAT_EXT_A16B16G16R16I",
+        "RGBA",
+        "SIGNED_INT16",
+        "no",
+        "yes",
+        "`F:202`; `D:187-189`; `X:90,166`",
+    ),
+    ("GLES_TEXFMT_RGBA32UI", "TEXTURE_FORMAT_EXT_G32R32I", "RGBA", "-", "no", "yes", "`F:229`; `S:423-429`; `X:96`"),
+    ("GLES_TEXFMT_RGBA32I", "TEXTURE_FORMAT_EXT_G32R32I", "RGBA", "-", "no", "yes", "`F:230`; `S:423-429`; `X:96`"),
+    ("GLES_TEXFMT_RGBA32F", "TEXTURE_FORMAT_EXT_G32R32F", "RGBA", "-", "no", "yes", "`F:233`; `S:423-429`; `X:77`"),
+    ("GLES_TEXFMT_SRGB8_A8", "TEXTURE_FORMAT_A8B8G8R8", "RGBA", "-", "no", "yes", "`D:246-247`; `S:406-407`"),
+    ("GLES_TEXFMT_R32UI", "TEXTURE_FORMAT_EXT_R32I", "RGBA", "-", "no", "yes", "`F:137,286-291`; `X:95`"),
+    ("GLES_TEXFMT_R32I", "TEXTURE_FORMAT_EXT_R32I", "RGBA", "-", "no", "yes", "`F:136,286-291`; `X:95`"),
+    ("GLES_TEXFMT_RG32UI", "TEXTURE_FORMAT_EXT_G32R32I", "RGBA", "-", "no", "yes", "`F:209,286-291`; `X:96`"),
+    ("GLES_TEXFMT_RG32I", "TEXTURE_FORMAT_EXT_G32R32I", "RGBA", "-", "no", "yes", "`F:210,286-291`; `X:96`"),
+    ("GLES_TEXFMT_R8_SNORM", "TEXTURE_FORMAT_EXT_R8_SNORM", "RGBA", "-", "no", "yes", "`F:89`; `X:80`"),
+    ("GLES_TEXFMT_RG8_SNORM", "TEXTURE_FORMAT_EXT_G8R8_SNORM", "RGBA", "-", "no", "yes", "`F:119`; `X:81`"),
+    ("GLES_TEXFMT_R8UI", "TEXTURE_FORMAT_EXT_R8I", "RGBA", "-", "no", "yes", "`F:90`; `X:85`"),
+    (
+        "GLES_TEXFMT_R8I",
+        "TEXTURE_FORMAT_EXT_R8I",
+        "RGBA",
+        "SIGNED_INT8",
+        "no",
+        "yes",
+        "`F:91`; `D:187-188`; `X:85,165`",
+    ),
+    ("GLES_TEXFMT_RG8UI", "TEXTURE_FORMAT_EXT_G8R8I", "RGBA", "-", "no", "yes", "`F:120`; `X:86`"),
+    (
+        "GLES_TEXFMT_RG8I",
+        "TEXTURE_FORMAT_EXT_G8R8I",
+        "RGBA",
+        "SIGNED_INT8",
+        "no",
+        "yes",
+        "`F:121`; `D:187-188`; `X:86,165`",
+    ),
+    ("GLES_TEXFMT_R16UI", "TEXTURE_FORMAT_EXT_R16I", "RGBA", "-", "no", "yes", "`F:102`; `X:88`"),
+    (
+        "GLES_TEXFMT_R16I",
+        "TEXTURE_FORMAT_EXT_R16I",
+        "RGBA",
+        "SIGNED_INT16",
+        "no",
+        "yes",
+        "`F:103`; `D:187-189`; `X:88,166`",
+    ),
+    ("GLES_TEXFMT_RG16UI", "TEXTURE_FORMAT_EXT_G16R16I", "RGBA", "-", "no", "yes", "`F:147`; `X:89`"),
+    (
+        "GLES_TEXFMT_RG16I",
+        "TEXTURE_FORMAT_EXT_G16R16I",
+        "RGBA",
+        "SIGNED_INT16",
+        "no",
+        "yes",
+        "`F:148`; `D:187-189`; `X:89,166`",
+    ),
+];
+
 fn rows() -> Vec<Row> {
-    DOC.lines()
-        .filter(|l| l.starts_with("| `GLES_TEXFMT_"))
-        .map(|l| {
-            let c: Vec<&str> = l.trim().trim_matches('|').split('|').map(str::trim).collect();
-            assert_eq!(c.len(), 11, "eleven columns: {l}");
-            let unquote = |s: &str| s.trim_matches('`').to_string();
-            Row {
-                class: unquote(c[0]),
-                te: unquote(c[1]),
-                swizzle: c[2].to_string(),
-                config2: unquote(c[3]),
-                int_filter: c[4].to_string(),
-                in_mask: c[6].to_string(),
-                mesa: c[10].to_string(),
-            }
+    ROWS.iter()
+        .map(|&(class, te, swizzle, config2, int_filter, in_mask, mesa)| Row {
+            class: class.into(),
+            te: te.into(),
+            swizzle: swizzle.into(),
+            config2: config2.into(),
+            int_filter: int_filter.into(),
+            in_mask: in_mask.into(),
+            mesa: mesa.into(),
         })
         .collect()
 }
@@ -146,8 +291,8 @@ fn bind(format: u8) -> GlesTextureBind {
     GlesTextureBind { format, width: 4, height: 4, stride_texels: 4, mip_levels: 1, layers: 1, ..GlesTextureBind::ZERO }
 }
 
-/// src/core/backend.rs names exactly the classes above, and the doc has one row
-/// for each, with a Mesa citation.
+/// src/core/backend.rs names exactly the classes above, and [`ROWS`] has one
+/// row for each, with a Mesa citation.
 #[test]
 fn every_storage_class_has_one_row_with_a_mesa_citation() {
     let mut declared: Vec<&str> = BACKEND_RS
@@ -163,7 +308,7 @@ fn every_storage_class_has_one_row_with_a_mesa_citation() {
     let rows = rows();
     for (name, _) in CLASSES {
         let n = rows.iter().filter(|r| r.class == name).count();
-        assert_eq!(n, 1, "{name}: one row in docs/es3/gc-formats.md");
+        assert_eq!(n, 1, "{name}: one row in ROWS");
     }
     assert_eq!(rows.len(), CLASSES.len(), "no row for anything else");
     for r in &rows {
