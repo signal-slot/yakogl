@@ -1,6 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/deqp-tree-images.sh tools/cts/imx95-deqp-images.sh
+# gate-reads: tools/cts/testdata/imx95-deqp-images/tree.txt tools/cts/zephyr-modules.sh
 #
 # Selftest of `imx95-deqp-images.sh --dry-run` over mali-gles2-tree.txt: needs
 # neither the Zephyr nor the dEQP tree, builds nothing.

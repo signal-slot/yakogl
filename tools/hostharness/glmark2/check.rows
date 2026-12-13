@@ -8,8 +8,11 @@
 # before/after ms-per-frame table of two GM2_PROFILE runs. Host only.
 row: tools   glmark2 compare-selftest.sh (before/after profile table)
 run: bash tools/hostharness/glmark2/compare-selftest.sh
+reads: tools/hostharness/glmark2/compare-selftest.sh tools/hostharness/glmark2/compare.py
+  tools/hostharness/glmark2/report.py tools/hostharness/glmark2/testdata/compare/**
 
 # tools/hostharness/glmark2/ref71.sh: its refusals (a missing V3D_SHC or
 # GLMARK2_SRC exits 3 naming it). Needs no Mesa tree. Host only.
 row: tools   glmark2 ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
 run: no_board_env bash tools/hostharness/glmark2/ref71-selftest.sh
+reads: tools/hostharness/glmark2/ref71-selftest.sh tools/hostharness/glmark2/ref71.sh

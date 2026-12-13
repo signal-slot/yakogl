@@ -5,6 +5,9 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
+# gate-row: reads: tools/cts/imx8mp-gles3-redact.py tools/cts/log/*/*.license tools/cts/log/*/*.txt
+# gate-row:   tools/cts/log/*/README.md tools/cts/log/*/cases.tsv tools/cts/log/*/results.tsv
+# gate-row:   tools/cts/log/*/rows.md
 #
 # Selftest of imx8mp-gles3-redact.py: --check reports file:line and pattern name without the matched text and
 # exits 1, a clean tree exits 0 with 'redact: <n> files clean', --fix rewrites to <tty>/<addr>/<login>, the

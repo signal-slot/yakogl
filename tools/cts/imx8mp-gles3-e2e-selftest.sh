@@ -5,6 +5,7 @@
 # Host only, no board.
 # gate-row: row: tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign)
 # gate-row: run: no_board_env bash tools/cts/imx8mp-gles3-e2e-selftest.sh
+# gate-row: reads: tools/cts/*.py tools/cts/*.sh tools/cts/testdata/imx8mp-gles3-e2e/**
 #
 # imx8mp-gles3-e2e-selftest.sh - the end-of-campaign chain over a synthetic complete 133-entry campaign.
 #

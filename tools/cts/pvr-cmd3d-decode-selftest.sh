@@ -1,6 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/pvr-cmd3d-decode.py tools/cts/testdata/pvr-cmd3d-pr.expected
+# gate-reads: tools/cts/testdata/pvr-cmd3d-pr.log tools/cts/testdata/pvr-cmd3d-sample.expected
+# gate-reads: tools/cts/testdata/pvr-cmd3d-sample.log
 # Self-test of pvr-cmd3d-decode.py: the sample log (built from render.rs's
 # print format, dword n = 0xA0000000|n except the shared block and the flags)
 # decodes to the expected file byte for byte, from a file and from stdin.
