@@ -1,0 +1,26 @@
+# shard plan: mp2-deqp-shards.py cases.txt --out shards --budget-ms 12500 (default 100 ms a case; --max-bytes 16383, the image's slot room, gives the same plan), over the 17,165-case list at 7abb37b1
+# image 7abb37b124ad (build/deqp/stm32mp257f-dk-7abb37b1/zephyr/zephyr.bin), 138 shards (137 of 125 cases, the last of 40); this slice's rows 115..137
+index	cases	est_ms	file	slice	image
+115	125	12500	shard-0115.txt	6	7abb37b1
+116	125	12500	shard-0116.txt	6	7abb37b1
+117	125	12500	shard-0117.txt	6	7abb37b1
+118	125	12500	shard-0118.txt	6	7abb37b1
+119	125	12500	shard-0119.txt	6	7abb37b1
+120	125	12500	shard-0120.txt	6	7abb37b1
+121	125	12500	shard-0121.txt	6	7abb37b1
+122	125	12500	shard-0122.txt	6	7abb37b1
+123	125	12500	shard-0123.txt	6	7abb37b1
+124	125	12500	shard-0124.txt	6	7abb37b1
+125	125	12500	shard-0125.txt	6	7abb37b1
+126	125	12500	shard-0126.txt	6	7abb37b1
+127	125	12500	shard-0127.txt	6	7abb37b1
+128	125	12500	shard-0128.txt	6	7abb37b1
+129	125	12500	shard-0129.txt	6	7abb37b1
+130	125	12500	shard-0130.txt	6	7abb37b1
+131	125	12500	shard-0131.txt	6	7abb37b1
+132	125	12500	shard-0132.txt	6	7abb37b1
+133	125	12500	shard-0133.txt	6	7abb37b1
+134	125	12500	shard-0134.txt	6	7abb37b1
+135	125	12500	shard-0135.txt	6	7abb37b1
+136	125	12500	shard-0136.txt	6	7abb37b1
+137	40	4000	shard-0137.txt	6	7abb37b1
