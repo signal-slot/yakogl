@@ -76,8 +76,9 @@
 //!
 //! The capability answers say what this backend does today: it samples no
 //! texel format and renders no integer target. A draw writes
-//! up to [`DRAW_TARGETS`] colour targets, in a frame that starts from a
-//! whole colour clear of all of them ([`colour_targets`]). Where the GL core
+//! up to [`DRAW_TARGETS`] colour targets, in a frame where each starts
+//! from a whole clear or, single-sampled, from its old image
+//! ([`colour_targets`], [`start_clear`]). Where the GL core
 //! needs a limit that is the hardware's, the value is Mesa's for this GPU,
 //! cited.
 
@@ -174,13 +175,16 @@ pub const NOT_BUILT_TARGET_GAP: &str = "mali: a GL_NONE draw buffer between colo
 /// either.
 pub const NOT_BUILT_TARGETS_PITCH: &str =
     "mali: several colour targets whose first is not at the linear row pitch of its width (a mip level) are not built yet";
-/// A frame of several targets that starts from their old images: the
-/// colour preload draws back target 0 only.
+/// A 4x frame of several targets that starts from their old images: the
+/// colour preload of several targets is the single-sampled one
+/// ([`frame::OpenFrame::preload_targets`]); a 4x frame of several keeps
+/// each target's samples written back only.
 pub const NOT_BUILT_TARGETS_PRELOAD: &str =
-    "mali: several colour targets in a frame that does not start from a whole colour clear are not built yet";
-/// A colour clear of several targets that is not the frame's start value
-/// for all of them (masked, scissored, of some draw buffers only, or after
-/// a draw): the clear quad writes target 0 only.
+    "mali: several 4x colour targets in a frame that does not start from a whole colour clear are not built yet";
+/// A colour clear of several targets that is not a start value (masked,
+/// scissored, or after a draw): the clear quad writes target 0 only. A
+/// whole clear of some draw buffers before any draw is their start value
+/// ([`start_clear`]).
 pub const NOT_BUILT_TARGETS_CLEAR: &str =
     "mali: a colour clear of several targets other than one whole clear of every target before any draw is not built yet";
 /// glDrawBuffers({GL_NONE, ATT1}): the list starts past fragment output 0.
@@ -722,9 +726,11 @@ struct ClearProgram {
     location: u8,
 }
 
-/// The longest preload program kept: Mesa's is 7 instructions, padded to 16
-/// words.
-const PRELOAD_WORDS: usize = 32;
+/// The longest preload program kept: Mesa's of one target is 7
+/// instructions, padded to 16 words; that of three targets 25
+/// (tools/mali/testdata/preload_mrt3.expect.json), each further target
+/// eight more ([`MaliState::target_preload`]).
+const PRELOAD_WORDS: usize = 64;
 
 #[derive(Clone, Copy)]
 struct PreloadProgram {
@@ -914,6 +920,13 @@ struct MaliState {
     /// back with it, and so does the resolve after it. Not built: 4x frames
     /// keep no samples ([`sample_store`]).
     sample_preload: PreloadProgram,
+    /// The colour preload programs of a frame of several targets
+    /// (`preload::colour_targets`), compiled at init, one a mask of the
+    /// targets it draws back (index: the mask, bit k target k; 0 is not
+    /// built, 1 is [`MaliState::preload`]'s words): a frame of
+    /// several that does not start from one whole clear draws back the
+    /// targets it does not clear with the one of their mask.
+    target_preload: [PreloadProgram; 1 << DRAW_TARGETS],
     /// The sample store, a slot a 4x target ([`SampleMem`]).
     samples: MsaaStore<SampleMem, SAMPLE_SLOTS>,
     /// The blend shaders compiled so far ([`blend_shader`]).
@@ -957,6 +970,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     preload: NO_PRELOAD_PROGRAM,
     zs_preload: [NO_PRELOAD_PROGRAM; 3],
     sample_preload: NO_PRELOAD_PROGRAM,
+    target_preload: [NO_PRELOAD_PROGRAM; 1 << DRAW_TARGETS],
     samples: MsaaStore::new(),
     blend_shaders: [NO_BLEND_SHADER; BLEND_SHADERS],
     kicks: 0,
@@ -1346,6 +1360,11 @@ fn bring_up(g: &mut MaliState) -> Result<(), i32> {
     }
     g.sample_preload =
         build_preload_program("per-sample colour", crate::shaderc::online::mali::preload::colour_samples);
+    for (mask, p) in g.target_preload.iter_mut().enumerate().skip(1) {
+        *p = build_preload_program("several-target colour", |out, sc| {
+            crate::shaderc::online::mali::preload::colour_targets(out, sc, mask as u8)
+        });
+    }
     Ok(())
 }
 
@@ -1625,8 +1644,9 @@ fn depth_only(d: &GlesDraw) -> bool {
 /// What a draw of several colour targets must be ([`check`]): targets 1..
 /// stored, each of target 0's size and of a format the frame renders,
 /// target 0 at the linear pitch the others are taken at, and a colour
-/// clear one whole clear of every target. A 4x draw keeps every target's
-/// samples ([`open_frame`]).
+/// clear one whole clear of the draw buffers it names (one after a draw is
+/// refused by [`record_in`]). A 4x draw keeps every target's samples
+/// ([`open_frame`]).
 fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     let not_built = |why| Err(FrameError::NotBuilt(why));
     let n = usize::from(d.num_targets);
@@ -1647,10 +1667,9 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     {
         return not_built(NOT_BUILT_TARGETS_PITCH);
     }
-    /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target k) */
-    let every = (1u8 << n) - 1;
-    let all = d.clear_target_mask == 0 || d.clear_target_mask & every == every;
-    if d.do_clear && (d.clear_quad || colour_clear_mask(d) != 0xf || !all) {
+    /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target
+     * k): a start value of those alone ([`start_clear`]) */
+    if d.do_clear && (d.clear_quad || colour_clear_mask(d) != 0xf) {
         return not_built(NOT_BUILT_TARGETS_CLEAR);
     }
     Ok(())
@@ -3237,14 +3256,20 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     let depth_only = key.gpu == 0;
     let clear = if depth_only { Some([0.0; 4]) } else { clear };
     let (more, n) = colour_targets(&key);
-    if clear.is_none() && n > 0 {
+    if clear.is_none() && n > 0 && target.samples != 1 {
         return Err(FrameError::NotBuilt(NOT_BUILT_TARGETS_PRELOAD).into());
     }
-    if clear.is_none() && g.preload.n == 0 {
+    /* the program that draws back every target: target 0's, or that of
+     * every target of a frame of several (a whole clear of some of them
+     * before any draw then takes them out, [`start_clear`]) */
+    let program = if n > 0 { g.target_preload[(1 << (n + 1)) - 1] } else { g.preload };
+    if clear.is_none() && program.n == 0 {
         return Err(FrameError::NotBuilt(NOT_BUILT_PRELOAD_PROGRAM).into());
     }
-    /* refused here, at the draw, rather than when the frame ends */
-    if clear.is_none() && !target.row_stride.is_multiple_of(64) {
+    /* refused here, at the draw, rather than when the frame ends: each
+     * target is read as a texture */
+    let rows_ok = core::iter::once(&target).chain(&more[..n]).all(|m| m.row_stride.is_multiple_of(64));
+    if clear.is_none() && !rows_ok {
         return Err(FrameError::NotBuilt(frame::NOT_BUILT_PRELOAD_STRIDE).into());
     }
     let i = g.next;
@@ -3267,7 +3292,8 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     };
     /* each of targets 1.. of a 4x frame of several keeps its samples in its
      * own slot; the frame starts cleared (`NOT_BUILT_TARGETS_PRELOAD`
-     * above), so a slot is only written, never loaded */
+     * above, and a clear of some of them before any draw changes only
+     * their clear colours), so a slot is only written, never loaded */
     if target.samples == 4 {
         for (k, m, id) in key.more_keys() {
             if let Some((gpu, surface_stride, _)) = sample_store(g, m, id, &more[k]) {
@@ -3292,8 +3318,8 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
         }
     }
     if clear.is_none() && f.colour_preload.is_none() {
-        let bin = upload_preload(&mut a.code, &g.preload)?;
-        f.colour_preload = Some(frame::FrameShader { binary: bin, preload: g.preload.preload });
+        let bin = upload_preload(&mut a.code, &program)?;
+        f.colour_preload = Some(frame::FrameShader { binary: bin, preload: program.preload });
     }
     let clear = clear.unwrap_or([0.0; 4]);
     let zs = if key.has_zs() {
@@ -3304,6 +3330,63 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
     g.open =
         Some(OpenFrame { slot: i, tops: a.tops(), cs_len: cs.words().len(), frame: f, key, target, clear, zs, kept });
     frame_open_to_osal(true);
+    Ok(())
+}
+
+/// A whole colour clear before any draw of the open frame: the start value
+/// of the targets in `reached` (bit k: target k), each of which then
+/// starts from `rgba` instead of its old image. A clear of every target is
+/// the frame's start (nothing of the old images is kept, so nothing is
+/// preloaded: `pan_preload_needed`, pan_fb_preload.c:746-760); one of some
+/// targets of a frame of several (glClearBuffer of some draw buffers) sets
+/// their clear colours alone (`fb->rts[k].clear_value`), and the colour
+/// preload, if any, then draws back the others only, with the program of
+/// their mask (`fb->rts[k].preload` off for a cleared target;
+/// tools/mali/testdata/preload_mrt3_clear1.trace).
+fn start_clear(g: &mut MaliState, reached: u8, rgba: [f32; 4]) -> Result<(), Fail> {
+    let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+    let n = o.frame.target_count() as usize;
+    let every = ((1u32 << n) - 1) as u8;
+    if reached & every == every {
+        o.clear = rgba;
+        o.frame.more_clears = [None; frame::MAX_COLOUR_TARGETS - 1];
+        o.frame.colour_preload = None;
+        return Ok(());
+    }
+    /* the targets not cleared now keep the colour they start from */
+    let mut clear = o.clear;
+    let mut more_clears = o.frame.more_clears;
+    for c in more_clears.iter_mut().take(n - 1) {
+        c.get_or_insert(clear);
+    }
+    for k in (0..n).filter(|k| reached >> k & 1 != 0) {
+        match k {
+            0 => clear = rgba,
+            _ => more_clears[k - 1] = Some(rgba),
+        }
+    }
+    let was = o.frame.preloaded();
+    let kept = was & !reached;
+    if kept != was && kept != 0 {
+        /* the program of the targets still drawn back, into the frame's
+         * code arena; refused, the frame is as it was */
+        let program = g.target_preload[usize::from(kept)];
+        if program.n == 0 {
+            return Err(FrameError::NotBuilt(NOT_BUILT_PRELOAD_PROGRAM).into());
+        }
+        with_open(g, |f, a, _| {
+            let bin = upload_preload(&mut a.code, &program)?;
+            f.colour_preload = Some(frame::FrameShader { binary: bin, preload: program.preload });
+            f.preload_targets = kept;
+            Ok(())
+        })?;
+    }
+    let o = g.open.as_mut().ok_or(FrameError::Invalid(frame::INVALID_OPEN_FRAME))?;
+    if kept == 0 {
+        o.frame.colour_preload = None;
+    }
+    o.clear = clear;
+    o.frame.more_clears = more_clears;
     Ok(())
 }
 
@@ -3685,23 +3768,37 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
      * frame has used its buffer; any other is drawn */
     /* with no colour surface there is no colour to clear (the GL core sends
      * none, `do_clear` off) */
-    let do_clear = d.do_clear && !no_colour;
+    /* the targets a colour clear reaches: every one, or in a frame of
+     * several those of the draw buffers a glClearBuffer names (bit k:
+     * target k) */
+    let every = ((1u32 << (1 + key.more.iter().flatten().count())) - 1) as u8;
+    let reached = if key.more[0].is_none() || d.clear_target_mask == 0 { every } else { d.clear_target_mask & every };
+    let do_clear = d.do_clear && !no_colour && reached != 0;
     let colour_whole = do_clear && !d.clear_quad && colour_clear_mask(d) == 0xf;
     let ds_whole = [d.do_clear_depth && !d.clear_quad, d.do_clear_stencil && !d.clear_quad];
     let values = [d.clear_depth.to_bits(), u32::from(d.clear_stencil)];
     let mut quad = QuadBuffers { colour: false, depth: false, stencil: false };
-    if let Some(o) = g.open.as_mut() {
+    if let Some(draws) = g.open.as_ref().map(|o| o.frame.draws) {
         if do_clear {
-            if colour_whole && o.frame.draws == 0 {
-                /* the frame's start: nothing of the old image is kept, so
-                 * nothing is preloaded (`pan_preload_needed`,
-                 * pan_fb_preload.c:746-760) */
-                o.clear = d.clear_rgba;
-                o.frame.colour_preload = None;
+            if colour_whole && draws == 0 {
+                start_clear(g, reached, d.clear_rgba)?;
             } else {
                 quad.colour = true;
             }
         }
+    } else if colour_whole && reached != every {
+        /* a glClearBuffer of some draw buffers opens the frame: the
+         * others start from their old images */
+        let target = frame::Target {
+            gpu: d.target_gpu,
+            width: d.target_w,
+            height: d.target_h,
+            row_stride,
+            format,
+            samples: u32::from(d.samples.max(1)),
+        };
+        open_frame(g, key, target, None)?;
+        start_clear(g, reached, d.clear_rgba)?;
     } else if colour_whole {
         let target = frame::Target {
             gpu: d.target_gpu,

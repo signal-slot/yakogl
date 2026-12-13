@@ -244,13 +244,15 @@ pub const MAX_COLOUR_TARGETS: usize = 8;
 /// more than its draws and its clear: more than [`MAX_COLOUR_TARGETS`],
 /// targets of different sample counts, a sample store that reloads or
 /// resolves (a frame of several targets starts cleared and writes its
-/// samples back, [`OpenFrame::more_stores`]), a colour or depth/stencil
-/// preload (each draws back target 0 only), or a draw with a blend shader
+/// samples back, [`OpenFrame::more_stores`]), a colour preload of 4x
+/// targets or a depth/stencil preload, or a draw with a blend shader
 /// (the descriptor of target 0 only). Mesa's reference is a cleared
 /// single-sampled frame of two and of three RGBA8 targets
-/// (tools/mali/testdata/fsout_55_es3mrt.trace, fsout_106_mrt3.trace).
+/// (tools/mali/testdata/fsout_55_es3mrt.trace, fsout_106_mrt3.trace), and
+/// one of three that starts from their old images, all three or two of
+/// them (preload_mrt3.trace, preload_mrt3_clear1.trace).
 pub const NOT_BUILT_MRT: &str =
-    "mali frame: several colour targets with more than 8 targets, mixed sample counts, a sample store reload, a preload or a blend shader are not built yet";
+    "mali frame: several colour targets with more than 8 targets, mixed sample counts, a sample store reload, a 4x or depth/stencil preload or a blend shader are not built yet";
 /// A frame's colour targets of different sizes: the caller's defect (GL's
 /// framebuffer is the intersection of its attachments, ES 3.0 4.4.4.2; the
 /// GL core gives targets of one size).
@@ -269,6 +271,10 @@ const END_FRAME_WORDS: usize = 24;
 /// A [`resolve_frame`] after a frame's end: [`begin_frame`]'s two words and
 /// an end's.
 const RESOLVE_WORDS: usize = 2 + END_FRAME_WORDS;
+/// A colour preload ([`OpenFrame::colour_preload`]) whose
+/// [`OpenFrame::preload_targets`] names none of the frame's targets: the
+/// caller's defect (a frame that preloads nothing has no colour preload).
+pub const INVALID_PRELOAD_TARGETS: &str = "mali frame: a colour preload that draws back none of the frame's targets";
 /// An [`OpenFrame`] not made by [`begin_frame`]: a caller defect.
 pub const INVALID_OPEN_FRAME: &str = "mali frame: an open frame without its framebuffer descriptor or local storage";
 /// A frame with no colour surface ([`begin_frame_depth_only`]) given what
@@ -1740,6 +1746,22 @@ pub struct OpenFrame {
     /// The frame starts from the target's old image, drawn back by this
     /// preload program instead of a clear ([`end_frame`]).
     pub colour_preload: Option<FrameShader>,
+    /// The colour targets [`OpenFrame::colour_preload`] draws back (bit k:
+    /// target k, `t` then [`OpenFrame::more_targets`]); the others start
+    /// from their clear colour. Every target from [`begin_frame_targets`]
+    /// (0xff): a frame of one target is preloaded or cleared whole. A frame
+    /// of several whose targets start apart (a glClearBuffer of some draw
+    /// buffers before any draw, the others kept) names the kept ones here,
+    /// and its program is the one of that mask
+    /// (`preload::colour_targets`): Mesa's `fb->rts[k].preload` (the
+    /// views of `pan_preload_get_views`, pan_fb_preload.c:733-740).
+    pub preload_targets: u8,
+    /// The clear colour of each of targets 1.. that starts cleared
+    /// (`more_clears[k - 1]` is target k's), None for the frame's own
+    /// (the `clear` [`end_frame`] takes, target 0's): Mesa's
+    /// `fb->rts[k].clear_value`, which a glClearBuffer of one draw buffer
+    /// sets for that target alone.
+    pub more_clears: [Option<[f32; 4]>; MAX_COLOUR_TARGETS - 1],
     /// The frame starts from the old depth, stencil or both of its
     /// [`ZsAttachment`], drawn back by this program (pre frame 1).
     pub zs_preload: Option<ZsPreload>,
@@ -1813,13 +1835,15 @@ impl OpenFrame {
         /* every target at target 0's sample count; a 4x frame of several
          * keeps each target's samples in its own store (or averages them),
          * written back only: it starts cleared, so nothing is reloaded and
-         * the resolve is a frame of its own a target */
+         * the resolve is a frame of its own a target. A single-sampled one
+         * may start from its targets' old images, those of
+         * `preload_targets` ([`targets_preload_dcd`]) */
         let written_only = |s: &SampleStore| !s.reload && !s.resolve;
         let plain = self.colour_targets(t).all(|m| m.samples == t.samples)
             && self.sample_store.as_ref().is_none_or(written_only)
             && self.more_stores.iter().flatten().all(written_only)
             && (t.samples == 4 || self.more_stores.iter().all(Option::is_none))
-            && self.colour_preload.is_none()
+            && (self.colour_preload.is_none() || t.samples == 1)
             && self.zs_preload.is_none();
         require(plain, NOT_BUILT_MRT)
     }
@@ -1831,6 +1855,19 @@ impl OpenFrame {
         usize::from(self.sample_store.is_some_and(|s| !s.resolve)) + self.more_stores.iter().flatten().count()
     }
 
+    /// The colour targets the frame starts from their old images (bit k:
+    /// target k): those of [`OpenFrame::preload_targets`] the frame has,
+    /// none without a colour preload. The others start from their clear
+    /// colour ([`end_frame`]).
+    pub fn preloaded(&self) -> u8 {
+        let every = (1u32 << self.target_count()) - 1;
+        if self.colour_preload.is_none() {
+            0
+        } else {
+            self.preload_targets & every as u8
+        }
+    }
+
     /// The descriptor bytes the frame's end still takes from its arena, at
     /// most: [`end_frame`]'s frame shader draws (a colour preload, a
     /// depth/stencil preload; Mesa emits them when it submits the batch,
@@ -1839,7 +1876,8 @@ impl OpenFrame {
     /// end was taken when the frame began.
     pub fn end_desc_bytes(&self) -> usize {
         let zs = self.zs_preload.map(|p| zs_preload_bytes(usize::from(p.z) + usize::from(p.s)));
-        let colour = self.colour_preload.map(|_| COLOUR_PRELOAD_BYTES);
+        let preloaded = self.preloaded().count_ones() as usize;
+        let colour = self.colour_preload.map(|_| colour_preload_bytes(self.target_count() as usize, preloaded));
         let shaders = match (colour, zs) {
             (None, None) => 0,
             (c, z) => PRELOAD_DCDS_BYTES + c.unwrap_or(0) + z.unwrap_or(0),
@@ -1928,10 +1966,18 @@ const PRELOAD_PART_BYTES: usize = most(Sampler::LENGTH, Sampler::ALIGN)
     + most(DepthStencil::LENGTH, 32);
 /// The colour part ([`colour_preload_dcd`]): its plane, its texture and its
 /// blend descriptor, and the part's common blocks.
-const COLOUR_PRELOAD_BYTES: usize = most(GenericPlane::LENGTH, NullPlane::ALIGN)
-    + most(Texture::LENGTH, Texture::ALIGN)
-    + most(Blend::LENGTH, 64)
-    + PRELOAD_PART_BYTES;
+const COLOUR_PRELOAD_BYTES: usize = colour_preload_bytes(1, 1);
+
+/// The colour part of a frame of `targets` targets, `preloaded` of which
+/// it draws back ([`colour_preload_dcd`], [`targets_preload_dcd`]): a plane
+/// each and their textures in one array, a blend descriptor a target, and
+/// the part's common blocks.
+const fn colour_preload_bytes(targets: usize, preloaded: usize) -> usize {
+    preloaded * most(GenericPlane::LENGTH, NullPlane::ALIGN)
+        + most(preloaded * Texture::LENGTH, Texture::ALIGN)
+        + most(targets * Blend::LENGTH, 64)
+        + PRELOAD_PART_BYTES
+}
 
 /// The depth/stencil part of `planes` planes ([`zs_preload_dcd`]): a texture
 /// and a plane each, and the part's common blocks.
@@ -2195,6 +2241,8 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         uses_zs: false,
         sprite_origin_max_y: false,
         colour_preload: None,
+        preload_targets: 0xff,
+        more_clears: [None; MAX_COLOUR_TARGETS - 1],
         zs_preload: None,
         programs: ProgramCache::default(),
         sample_store: None,
@@ -2445,16 +2493,31 @@ pub fn end_frame(
     /* the image the colour preload reads: the store's samples, or the
      * target's one sample while the store holds nothing of it */
     let reload = store.filter(|s| s.reload);
+    /* the targets that start from their old images; a colour preload that
+     * draws back none of the frame's targets is the caller's defect */
+    let preloaded = open.preloaded();
+    if open.colour_preload.is_some() && preloaded == 0 {
+        return Err(FrameError::Invalid(INVALID_PRELOAD_TARGETS));
+    }
     if open.colour_preload.is_some() || zs_part.is_some() {
-        params.frame_shader_dcds =
-            preload_dcds(desc, t, open.alpha_bits, zs_part, open.colour_preload, reload, tls.gpu)?;
+        params.frame_shader_dcds = preload_dcds(desc, open, t, zs_part, reload, tls.gpu)?;
         if open.colour_preload.is_some() {
             /* INTERSECT loads only the tiles the frame's draws reach, the
              * others keep their memory; a resolve writes every tile
              * (below), so it loads every tile: ALWAYS, Mesa's mode for a
-             * full-screen frame shader (pan_fb_preload.c:1194-1201, 1244) */
-            params.pre_frame_0 =
-                if resolve { PrePostFrameShaderMode::ALWAYS } else { PrePostFrameShaderMode::INTERSECT };
+             * full-screen frame shader (pan_fb_preload.c:1194-1201, 1244).
+             * A frame of several whose targets start apart, some cleared
+             * (clean tile writes on), loads every tile too: "forcing
+             * clean_tile_writes breaks INTERSECT readbacks" (TSIX-2033,
+             * `pan_fix_frame_shader_mode`, Mesa 26.2.1 pan_desc.h:367-383,
+             * pan_desc.c:1390-1393; tools/mali/testdata/
+             * preload_mrt3_clear1.trace, `mode=1`) */
+            let some_cleared = preloaded != ((1u32 << open.target_count()) - 1) as u8;
+            params.pre_frame_0 = if resolve || some_cleared {
+                PrePostFrameShaderMode::ALWAYS
+            } else {
+                PrePostFrameShaderMode::INTERSECT
+            };
         }
         if zs_part.is_some() {
             params.pre_frame_1 = PrePostFrameShaderMode::EARLY_ZS_ALWAYS;
@@ -2462,8 +2525,8 @@ pub fn end_frame(
     }
     desc.write(fbd, 0, &params.pack()?)?;
     /* pan_prepare_rt (pan_desc.c:491-618) for a linear view: cleared,
-     * or preloaded (no clean-tile write, no clear colour) */
-    let cleared = open.colour_preload.is_none();
+     * or preloaded (no clean-tile write, no clear colour), each target on
+     * its own (`preloaded`, above) */
     /* a 4x tile buffer averaged into single-sampled memory; or its four
      * samples written to the store, one plane a sample (Mesa's
      * `mali_sampling_mode` LAYERED for a multisampled view, pan_desc.c:26-48;
@@ -2502,6 +2565,13 @@ pub fn end_frame(
                 RtBuffer { base: ti.gpu, row_stride: ti.row_stride, surface_stride: 0 },
             ),
         };
+        let cleared = preloaded >> i & 1 == 0;
+        /* target 0's clear colour is the frame's; each other's its own
+         * (`OpenFrame::more_clears`), or the frame's */
+        let colour = match i.checked_sub(1).and_then(|k| open.more_clears.get(k).copied().flatten()) {
+            Some(c) => c,
+            None => clear,
+        };
         let mut rt = RgbRenderTarget {
             writeback_mode: WritebackMode::COMPAT,
             internal_buffer_offset,
@@ -2517,8 +2587,9 @@ pub fn end_frame(
              * (the preload's fragments are clean writes, `colour_preload_dcd`) */
             clean_tile_write_enable: cleared || resolve,
             writeback_buffer,
-            /* glClear clears every draw buffer to the one colour */
-            clear: if cleared { clear_colour(clear, ti.format) } else { RtClear::default() },
+            /* glClear clears every draw buffer to the one colour, a
+             * glClearBuffer one draw buffer to its own */
+            clear: if cleared { clear_colour(colour, ti.format) } else { RtClear::default() },
             ..Default::default()
         };
         if ti.format == TargetFormat::Rgba16f && open.float_blend {
@@ -2765,19 +2836,28 @@ fn check_draw(
 /// pan_fb_preload.c:1302-1340, v9-v12): the four corners of the target in
 /// pixels, uploaded once for both parts; Mesa's three DCDs (pre frame 0 and
 /// 1, post frame), the unused ones left zero; then the depth/stencil part
-/// into DCD 1 and the colour part into DCD 0, in Mesa's order (`alpha_bits`
-/// is [`OpenFrame::alpha_bits`]). Returns the DCD array's address.
+/// into DCD 1 and the colour part into DCD 0, in Mesa's order: the open
+/// frame's [`OpenFrame::colour_preload`] of target 0 alone (alpha as
+/// [`OpenFrame::alpha_bits`] says), or of the targets of a frame of several
+/// that [`OpenFrame::preloaded`] names ([`targets_preload_dcd`]). Returns
+/// the DCD array's address.
 fn preload_dcds(
     desc: &mut Arena,
+    open: &OpenFrame,
     t: &Target,
-    alpha_bits: u8,
     zs: Option<(&ZsAttachment, ZsPreload)>,
-    colour: Option<FrameShader>,
     store: Option<SampleStore>,
     tls: u64,
 ) -> Result<u64, FrameError> {
+    let colour = open.colour_preload;
+    let alpha_bits = open.alpha_bits;
+    let several = open.target_count() > 1;
     if colour.is_some() {
-        require(t.row_stride.is_multiple_of(64), NOT_BUILT_PRELOAD_STRIDE)?;
+        /* each target it reads as a texture (`colour_preload_dcd`) */
+        let preloaded = open.preloaded();
+        for (_, ti) in open.colour_targets(t).enumerate().filter(|(k, _)| preloaded >> k & 1 != 0) {
+            require(ti.row_stride.is_multiple_of(64), NOT_BUILT_PRELOAD_STRIDE)?;
+        }
     }
     let (w, h) = (t.width as f32, t.height as f32);
     let rect = [0.0, 0.0, 0.0, 1.0, w, 0.0, 0.0, 1.0, 0.0, h, 0.0, 1.0, w, h, 0.0, 1.0f32];
@@ -2791,12 +2871,140 @@ fn preload_dcds(
         let draw = zs_preload_dcd(desc, t, z, coords.gpu, tls, p)?;
         desc.write(dcds, Draw::LENGTH, &draw.pack()?)?;
     }
-    if let Some(p) = colour {
+    if let Some(p) = colour.filter(|_| several) {
+        let planes = zs.map_or((false, false), |(_, p)| (p.z, p.s));
+        let draw = targets_preload_dcd(desc, open, t, planes, coords.gpu, tls, p)?;
+        desc.write(dcds, 0, &draw.pack()?)?;
+    } else if let Some(p) = colour {
         let planes = zs.map_or((false, false), |(_, p)| (p.z, p.s));
         let draw = colour_preload_dcd(desc, t, alpha_bits, planes, coords.gpu, tls, p, store)?;
         desc.write(dcds, 0, &draw.pack()?)?;
     }
     Ok(dcds.gpu)
+}
+
+/// The colour part of a frame of several single-sampled targets
+/// (`pan_preload_emit_dcd` for the views of `pan_preload_get_views`,
+/// pan_fb_preload.c:733-740, 1019-1162): each target of
+/// [`OpenFrame::preloaded`] as a 2D texture of one level, in target order
+/// in one array (`pan_preload_emit_textures`, :898-932: the n-th preloaded
+/// target is texture n, which `p`, the program of that mask,
+/// `preload::colour_targets`, reads for it); a blend descriptor a target
+/// (`pan_preload_emit_blends`, :183-193), opaque into target k for a
+/// preloaded one, off for one that starts from its clear colour
+/// (`pan_preload_emit_blend` of a NULL view, :108-115); the preload ZSD;
+/// and the DCD as [`colour_preload_dcd`]'s, its blend count the target
+/// count and its render target mask 0x1, as Mesa's (:1112, 1133-1134)
+/// whatever the targets (tools/mali/testdata/preload_mrt3.trace,
+/// preload_mrt3_clear1.trace). Targets 1.. are read with alpha as stored:
+/// the draw carries the alpha bits of target 0 only.
+fn targets_preload_dcd(
+    desc: &mut Arena,
+    open: &OpenFrame,
+    t: &Target,
+    zs: (bool, bool),
+    coords: u64,
+    tls: u64,
+    p: FrameShader,
+) -> Result<Draw, FrameError> {
+    let preloaded = open.preloaded();
+    let count = preloaded.count_ones() as usize;
+    let textures = desc.alloc(count * Texture::LENGTH, Texture::ALIGN as u64)?;
+    let read = open.colour_targets(t).enumerate().filter(|(k, _)| preloaded >> k & 1 != 0);
+    for (n, (k, ti)) in read.enumerate() {
+        let (format, clump_format) = ti.format.preload_view();
+        let plane = desc.alloc(GenericPlane::LENGTH, NullPlane::ALIGN as u64)?;
+        let pl = GenericPlane {
+            clump_ordering: ClumpOrdering::LINEAR,
+            clump_format,
+            size: ti.row_stride * ti.height,
+            pointer: ti.gpu,
+            row_stride: ti.row_stride,
+            slice_stride: 0,
+            width: ti.width,
+            height: ti.height,
+            ..Default::default()
+        };
+        desc.write(plane, 0, &pl.pack()?)?;
+        let alpha_bits = if k == 0 { open.alpha_bits } else { 8 };
+        let tex = Texture {
+            dimension: TextureDimension::_2D,
+            format,
+            width: ti.width,
+            height: ti.height,
+            sample_count: 1,
+            swizzle: ti.format.preload_swizzle(alpha_bits),
+            levels: 1,
+            array_size: 1,
+            surfaces: plane.gpu,
+            ..Default::default()
+        };
+        desc.write(textures, n * Texture::LENGTH, &tex.pack()?)?;
+    }
+    let inputs = preload_inputs(desc, coords)?;
+    let (table, spd) = preload_tables(desc, inputs, textures, count as u64, p)?;
+    let n = open.target_count() as usize;
+    let blend = desc.alloc(n * Blend::LENGTH, 64)?;
+    let replace =
+        BlendFunction { a: BlendOperandA::SRC, b: BlendOperandB::SRC, c: BlendOperandC::ZERO, ..Default::default() };
+    for (k, ti) in open.colour_targets(t).enumerate() {
+        let bd = if preloaded >> k & 1 != 0 {
+            Blend {
+                enable: true,
+                round_to_fb_precision: true,
+                equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0xf },
+                internal: InternalBlend {
+                    mode: BlendMode::OPAQUE,
+                    fixed_function: BlendFixedFunction {
+                        num_comps: 4,
+                        rt: k as u32,
+                        conversion: InternalConversion { memory_format: ti.format.preload_blend_format(), raw: false },
+                    },
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        } else {
+            /* Mesa packs only `enable` off and mode Off (its equation all
+             * zero, whose operand A v10.xml does not name and the packer
+             * refuses): the word a disabled blend does not read is
+             * "replace" with no channel, as `emit_draw`'s off descriptor */
+            Blend {
+                enable: false,
+                equation: BlendEquation { rgb: replace, alpha: replace, color_mask: 0 },
+                internal: InternalBlend {
+                    mode: BlendMode::OFF,
+                    fixed_function: BlendFixedFunction { num_comps: 1, ..Default::default() },
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        };
+        desc.write(blend, k * Blend::LENGTH, &bd.pack()?)?;
+    }
+    let zsd = preload_zsd(desc, zs)?;
+    Ok(Draw {
+        flags_0: DcdFlags0 {
+            zs_update_operation: PixelKill::FORCE_EARLY,
+            pixel_kill_operation: PixelKill::FORCE_EARLY,
+            allow_forward_pixel_to_kill: true,
+            allow_forward_pixel_to_be_killed: true,
+            clean_fragment_write: true,
+            ..Default::default()
+        },
+        flags_1: DcdFlags1 { sample_mask: 0xffff, render_target_mask: 1 },
+        maximum_z: 1.0,
+        depth_stencil: zsd.gpu,
+        blend: blend.gpu,
+        blend_count: n as u32,
+        shader: ShaderEnvironment {
+            resources: table.gpu | PRELOAD_TABLES as u64,
+            shader: spd.gpu,
+            thread_storage: tls,
+            ..Default::default()
+        },
+        ..Default::default()
+    })
 }
 
 /// The inputs both preload parts read (`pan_preload_emit_sampler`,
