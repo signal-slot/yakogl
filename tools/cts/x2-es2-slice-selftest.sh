@@ -5,6 +5,8 @@
 # write, a second session extending the directory, a record of another commit
 # refused, an entry twice refused, a planted address refused; slices.py check
 # on the result. Host only, no board.
+# gate-row: row: tools   x2-es2-slice-selftest.sh (the X2 ES 2.0 regression slice writer: write, extend, refusals)
+# gate-row: run: no_board_env bash tools/cts/x2-es2-slice-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/x2-es2-slice.py"

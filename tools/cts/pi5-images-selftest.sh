@@ -9,6 +9,8 @@
 # ZEPHYR_WS, no stage-1 tree, no toolchain and no board.
 #
 #   sh tools/cts/pi5-images-selftest.sh
+# gate-row: row: tools   pi5-images-selftest.sh (pi5-deqp-images.sh --dry-run lists one rpi_5 build per shard under dash)
+# gate-row: run: no_board_env dash tools/cts/pi5-images-selftest.sh
 set -u
 # grep_text <text> <grep argument>...: grep over <text>, given to grep as a
 # here-document. Through a pipe (printf ... | grep -q), a grep that stops at
