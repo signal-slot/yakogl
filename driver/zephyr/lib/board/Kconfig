@@ -380,8 +380,8 @@ rsource "stm32mp2/Kconfig"
 rsource "verdin_imx95/Kconfig"
 
 # An opt-in RAM ring that mirrors printk (common/ramlog.c; the byte format is
-# at the top of that file): the runner turns it on at build time, no board
-# conf does.
+# at the top of that file): the runner turns it on at build time, except the
+# Pi 4 deqp images, whose board conf sets it (deqp/boards/rpi_4b.conf).
 config YAKOGL_RAMLOG
 	bool "Mirror printk into a RAM ring at a fixed physical address"
 	depends on ARM64
