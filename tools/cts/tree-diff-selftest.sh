@@ -10,8 +10,10 @@
 # each input form, a directory, and bad input. Each check names the exit
 # status it expects (0 clean, 1 regression or Fail/Crash/Timeout, 2 bad input)
 # and the report lines that must be there. The qpa fixtures are named *-qpa.txt,
-# not *.qpa: cts-selftest.sh check 16 runs cts-refusals.py over every .qpa
-# under testdata/ and pins its counts.
+# not *.qpa, so a tool that reads the .qpa files of a directory does not take
+# them.
+# gate-row: row: tools   tree-diff-selftest.sh (tree-diff.py on its fixtures)
+# gate-row: run: selftest_row tools/cts/tree-diff-selftest.sh
 set -u
 
 HERE=$(dirname "$0")

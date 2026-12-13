@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   license_audit.py --self-test (the licence audit on its fixtures)
+# gate-row: run: no_board_env python3 -I tools/license_audit.py --self-test
 """Licence / SPDX audit of the tracked files.
 
 Walks `git ls-files` (or the directory tree with --no-git) and reports, by
@@ -35,17 +37,17 @@ like a header and covers `X`.
 
 The repository's own table is tools/license_audit.allow (read by default).
 
-Exit status is 0 unless --strict is given and there are findings
-(third-party-unlabelled, undecided and generated rows are information, not
-findings).  --fail-on CLASS[,CLASS] makes only those classes count (the
-`tools   licence audit` row, tools/gate/rows/licence-audit.sh, uses missing-spdx,unknown-id,
-third-party-mismatch,generated-mismatch,unused-license,undecided).  `--fail-on undecided` fails
-while any file is parked as `undecided`, so a new file cannot be parked
-unnoticed.
+Exit status is non-zero when a finding class or `undecided` is not empty
+(GATE_CLASSES below; third-party-unlabelled and generated rows are
+information, not findings).  `undecided` fails while any file is parked as
+`undecided`, so a new file cannot be parked unnoticed.  The `tools   licence
+audit` row (tools/gate/rows/licence-audit.sh) runs the plain command.
+--fail-on CLASS[,CLASS] makes only those classes count; --report-only
+always exits 0.
 
-    tools/license_audit.py                 text report
+    tools/license_audit.py                 text report, non-zero on findings
     tools/license_audit.py --json          machine-readable
-    tools/license_audit.py --strict        non-zero on findings
+    tools/license_audit.py --report-only   the report, exit 0
     tools/license_audit.py --fail-on missing-spdx,unknown-id
                                            non-zero on those classes only
     tools/license_audit.py --self-test     run the fixtures in
@@ -430,6 +432,9 @@ def audit(root, use_git=True, allow_files=()):
 
 FINDING_CLASSES = ("missing-spdx", "unknown-id", "unused-license",
                    "third-party-mismatch", "generated-mismatch")
+# what the plain command fails on: the findings, and a file parked as
+# `undecided` (an open provenance decision is not a licence)
+GATE_CLASSES = FINDING_CLASSES + ("undecided",)
 
 
 def count_findings(res, classes=FINDING_CLASSES):
@@ -521,43 +526,47 @@ def self_test():
                 print("FAIL %s: %s\n  want %r\n  got  %r" % (name, k, v, got.get(k)))
         print("%s %s" % ("ok  " if ok else "FAIL", name))
         failures += not ok
-    # strict exit status
-    proc = subprocess.run([sys.executable, os.path.abspath(__file__), "--root",
-                           os.path.join(FIXTURES, "basic", "tree"), "--no-git",
-                           "--allow", os.path.join(FIXTURES, "basic", "allow.txt")],
-                          capture_output=True)
-    strict = subprocess.run([sys.executable, os.path.abspath(__file__), "--root",
-                             os.path.join(FIXTURES, "basic", "tree"), "--no-git",
-                             "--allow", os.path.join(FIXTURES, "basic", "allow.txt"),
-                             "--strict"], capture_output=True)
-    if proc.returncode != 0 or strict.returncode == 0:
-        print("FAIL exit status: plain=%d strict=%d (want 0 and non-zero)"
-              % (proc.returncode, strict.returncode))
-        failures += 1
-    else:
-        print("ok   exit status (0 without --strict, non-zero with it)")
-    # --fail-on: a source file without SPDX fails (basic has nohdr.rs), a
-    # tree of headed files, allowlisted data and an `undecided` patch passes,
-    # and a new headerless source file added to that clean tree fails.
-    def fail_on(tree, allow, classes):
+    # The exit status. run(tree, allow, *flags) is the audit's exit status on
+    # a fixture tree.
+    def run(tree, allow, *flags):
         return subprocess.run([sys.executable, os.path.abspath(__file__),
-                               "--root", tree, "--no-git", "--allow", allow,
-                               "--fail-on", classes],
+                               "--root", tree, "--no-git", "--allow", allow] + list(flags),
                               capture_output=True).returncode
+    basic = os.path.join(FIXTURES, "basic", "tree"), os.path.join(FIXTURES, "basic", "allow.txt")
     clean = os.path.join(FIXTURES, "clean")
     cl_tree, cl_allow = os.path.join(clean, "tree"), os.path.join(clean, "allow.txt")
+    # The plain command (the gate row's): a headerless source file fails, an
+    # `undecided` patch fails, and the same clean tree with the patch given a
+    # licence passes; --report-only always exits 0.
+    r_plain = run(*basic)
+    r_report = run(*basic, "--report-only")
+    r_und = run(cl_tree, cl_allow)
+    with tempfile.TemporaryDirectory() as tmp:
+        decided = os.path.join(tmp, "allow.txt")
+        with open(decided, "w") as f:
+            f.write("up.patch | Apache-2.0 | decided\n")
+        r_decided = run(cl_tree, decided)
+    if r_plain == 0 or r_report != 0 or r_und == 0 or r_decided != 0:
+        print("FAIL exit status: headerless=%d --report-only=%d undecided=%d decided=%d "
+              "(want non-zero, 0, non-zero, 0)" % (r_plain, r_report, r_und, r_decided))
+        failures += 1
+    else:
+        print("ok   exit status (non-zero on a finding and on an undecided file, "
+              "0 with --report-only and on a clean tree)")
+    # --fail-on: only the named classes count. A source file without SPDX
+    # fails, a tree of headed files, allowlisted data and an `undecided`
+    # patch passes, and a new headerless source file added to that clean
+    # tree fails.
     classes = "missing-spdx,unknown-id,third-party-mismatch,generated-mismatch"
-    r_bad = fail_on(os.path.join(FIXTURES, "basic", "tree"),
-                    os.path.join(FIXTURES, "basic", "allow.txt"), classes)
-    r_ok = fail_on(cl_tree, cl_allow, classes)
+    r_bad = run(*basic, "--fail-on", classes)
+    r_ok = run(cl_tree, cl_allow, "--fail-on", classes)
     with tempfile.TemporaryDirectory() as tmp:
         shutil.copytree(cl_tree, os.path.join(tmp, "tree"))
         with open(os.path.join(tmp, "tree", "new.rs"), "w") as f:
             f.write("fn main() {}\n")
-        r_new = fail_on(os.path.join(tmp, "tree"), cl_allow, classes)
-    r_und = fail_on(cl_tree, cl_allow, "undecided")
-    r_und0 = fail_on(os.path.join(FIXTURES, "basic", "tree"),
-                     os.path.join(FIXTURES, "basic", "allow.txt"), "undecided")
+        r_new = run(os.path.join(tmp, "tree"), cl_allow, "--fail-on", classes)
+    r_und = run(cl_tree, cl_allow, "--fail-on", "undecided")
+    r_und0 = run(*basic, "--fail-on", "undecided")
     if r_bad == 0 or r_ok != 0 or r_new == 0 or r_und == 0 or r_und0 != 0:
         print("FAIL --fail-on: headerless=%d clean=%d clean+new.rs=%d "
               "undecided=%d no-undecided=%d "
@@ -584,11 +593,11 @@ def main():
     ap.add_argument("--list", metavar="CLASS",
                     help="print every file of one class (missing-spdx, ...)")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--strict", action="store_true",
-                    help="exit non-zero when there are findings")
+    ap.add_argument("--report-only", action="store_true",
+                    help="exit 0 whatever the findings")
     ap.add_argument("--fail-on", metavar="CLASSES",
                     help="exit non-zero when one of these comma-separated "
-                         "classes is not empty (instead of --strict's set)")
+                         "classes is not empty (instead of the findings and undecided)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -602,15 +611,16 @@ def main():
         print()
     else:
         print_report(res, a.depth)
-    if a.strict and count_findings(res):
-        sys.exit(1)
+    if a.report_only:
+        return
+    classes = GATE_CLASSES
     if a.fail_on:
         classes = [c for c in a.fail_on.split(",") if c]
         bad = [c for c in classes if c not in res]
         if bad:
             sys.exit("--fail-on: unknown class %s" % ", ".join(bad))
-        if count_findings(res, classes):
-            sys.exit(1)
+    if count_findings(res, classes):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

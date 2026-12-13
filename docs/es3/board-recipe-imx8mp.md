@@ -685,7 +685,7 @@ Rules that hold for every step:
    git worktree add --detach ../yakogl-9bc82915 "$COMMIT"     # build steps 3-4 from here
    ```
    Before the session, run the host selftests of the merge and the record pipeline from the integration
-   tip with `bash` (both files are not executable, so `./` does not run them; `cts-selftest.sh` calls every
+   tip with `bash` (both files are not executable, so `./` does not run them; the gate runs every
    selftest as `bash <file>` too):
    ```sh
    TMPDIR=<dir> bash tools/cts/imx8mp-gles3-merge-selftest.sh
@@ -1092,8 +1092,8 @@ Rules that hold for every step:
     and changes the table image: slices already recorded stay evidence for the old table, and the campaign
     restarts from step 1 on the new commit.
 
-`tools/cts/cts-selftest.sh` runs the selftests of the merge, pipeline, gen, wrap, triage, preflight, report and
-sessions tools (its rows 32-39), each as `bash <selftest>` with `TMPDIR` set.
+The selftests of the merge, pipeline, gen, wrap, triage, preflight, report and sessions tools are gate rows of
+their own (each declares its row in its header), each run as `bash <selftest>` with `TMPDIR` set.
 
 ### Rerunning a hung entry with the QPA echo, and what the runner does on each event
 

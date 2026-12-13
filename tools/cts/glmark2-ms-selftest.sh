@@ -21,6 +21,8 @@
 # joins the two lines, so st-x2.cells.expected and st-x2.table.expected pin
 # exit 0 with the scores and the per-scene rows of st-x2.txt, as for the
 # other full runs.
+# gate-row: row: tools   glmark2-ms-selftest.sh (glmark2-ms.py on board console excerpts)
+# gate-row: run: selftest_row tools/cts/glmark2-ms-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 SCRIPT=$HERE/glmark2-ms.py

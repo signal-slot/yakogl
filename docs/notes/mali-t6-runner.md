@@ -202,14 +202,14 @@ detail column of such a slice is empty. Self-test: `tools/cts/t6-tree-slice-self
 
 ## Self-tests (no board)
 
-- `tools/cts/t6-console-row-selftest.sh` (`cts-selftest.sh` check 20d):
+- `tools/cts/t6-console-row-selftest.sh` (a gate row of its own):
   synthetic consoles through `t6-console-row.py` (pass, reset, timeout,
   noboot, lost console), then a three-row tree with no `T6_HAND` over a fake
   `board.sh`. The rows pass, reset and never end. The row timeout stops the
   last row, and the resume is checked. A second tree has a row with a lost
   console (`console-lost`, counted on its own), then the rerun of the listed
   rows (`--rows`, `--rerun-lost-of`, `--dry-run`) and the `--merge`.
-- `tools/cts/t6-deqp-run-selftest.sh` (check 20c): the console through
+- `tools/cts/t6-deqp-run-selftest.sh` (a gate row of its own): the console through
   `t6-console-pty.py`, the lease variables, the hang and busy stops,
   `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
   `--rows` and `--rerun-lost-of` cut the table, also in a dry run.

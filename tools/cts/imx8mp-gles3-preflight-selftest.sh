@@ -7,6 +7,8 @@
 # watchdog marker, the kexec tools, the board check through a stub ssh); and imx8mp-gles3-board.sh's board choice
 # (dry runs of tools/board.sh imx8mp and x2, stubs record any board access).
 #   TMPDIR=<dir> tools/cts/imx8mp-gles3-preflight-selftest.sh
+# gate-row: row: tools   imx8mp-gles3-preflight-selftest.sh (the i.MX8MP GLES3 session preflight on a fake layout)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-preflight-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory}"

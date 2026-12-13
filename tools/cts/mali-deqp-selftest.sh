@@ -24,12 +24,14 @@
 #
 #   tools/cts/mali-deqp-selftest.sh      prints "mali-deqp-selftest: N checks passed"
 #
-# Host only, about 20 s (the hang waits for a 2 s timeout).
+# Every check line must run (tools/selftest_checks.sh). Host only, about
+# 20 s (the hang waits for a 2 s timeout).
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 FIX=$HERE/testdata/mali-deqp-run
 RUN=$HERE/mali-deqp-run.sh
-EXPECT=55
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-deqp-selftest-XXXXXX")
 # The fake board's dmesg -w of the lost-ssh case is never stopped by the
 # runner (the board is gone): end every process still reading under $tmp.
@@ -41,6 +43,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -315,9 +318,11 @@ rrdry rpbad --replaces "x/$S1"
 check "a bad --replaces value is a usage error (exit 1)" \
   bash -c "[ \"\$(cat '$tmp/rrd/rpbad.rc')\" = 1 ] && grep -q -- '--replaces wants slice directory names' '$tmp/rrd/rpbad.txt'"
 
+# checks_end names each check line that did not run
+checks_end || failed=$((failed + 1))
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-deqp-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+if [ "$failed" -ne 0 ]; then
+  echo "mali-deqp-selftest: $failed of $total checks failed" >&2
   for d in "$tmp"/*/out.txt; do echo "--- $d"; tail -20 "$d"; done >&2
   exit 1
 fi

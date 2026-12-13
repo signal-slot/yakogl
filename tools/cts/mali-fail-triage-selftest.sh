@@ -10,14 +10,20 @@
 # with loop cases, plain Fails, a lost chunk). The printed draft must equal
 # expected.md byte for byte, carry no address or user@host, name each NEW row
 # in a draft issue, and --self-test must pass. A slice that cannot be read
-# exits 2. Exits 0 only if every comparison matches.
+# exits 2. Exits 0 only if every comparison matches and every check line
+# runs (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-fail-triage-selftest.sh (mali-fail-triage.py drafts the cause table and issue list from slices)
+# gate-row: run: selftest_row tools/cts/mali-fail-triage-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok
 TOOL=$HERE/mali-fail-triage.py
 DATA=$HERE/testdata/mali-fail-triage
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 run() { python3 -I "$TOOL" --forecast "$DATA/forecast.md" --mali-src "$DATA/mali-src.rs" "$@"; }
@@ -59,6 +65,7 @@ python3 -I "$TOOL" --forecast "$DATA/forecast.md" "$DATA/nope" >/dev/null 2>&1; 
 python3 -I "$TOOL" --self-test >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "--self-test" || bad "--self-test exited $rc"
 
+checks_end || fail=$((fail + 1))
 if [ "$fail" = 0 ]; then echo "mali-fail-triage-selftest: ok"; exit 0; fi
 echo "mali-fail-triage-selftest: $fail failed"
 exit 1

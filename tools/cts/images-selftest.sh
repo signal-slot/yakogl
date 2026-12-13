@@ -15,6 +15,8 @@
 # arguments it was given. The fake west runs under a fake python (its "#!"
 # line): the interpreter deqp-tree-images.sh hands cmake as WEST_PYTHON. The
 # fake python reports the modules named in FAKE_PY_MISSING as missing.
+# gate-row: row: tools   images-selftest.sh (the image builders against a fake west)
+# gate-row: run: selftest_row tools/cts/images-selftest.sh
 set -u
 
 # Hermetic: nothing the host exports reaches the scripts under test. Each
@@ -39,13 +41,19 @@ export LANG=C LC_ALL=C
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# Every check line must run (tools/selftest_checks.sh): ok, check and absent
+# are the checks.
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok check absent
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; }
+pass() { printf '  ok    %s\n' "$1"; }
+ok()  { checks_ran; pass "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 # check NAME WANT GOT: GOT must contain WANT
-check() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1: wanted '$2' in: $3" ;; esac; }
+check() { checks_ran; case "$3" in *"$2"*) pass "$1" ;; *) bad "$1: wanted '$2' in: $3" ;; esac; }
 # absent NAME NOT GOT: GOT must not contain NOT
-absent() { case "$3" in *"$2"*) bad "$1: found '$2' in: $3" ;; *) ok "$1" ;; esac; }
+absent() { checks_ran; case "$3" in *"$2"*) bad "$1: found '$2' in: $3" ;; *) pass "$1" ;; esac; }
 
 T=$(mktemp -d "${TMPDIR:-/tmp}/images-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
@@ -442,7 +450,8 @@ out=$("$P6" --dry-run "$T/nolabel.txt" "$T/t0" 2>&1); rc=$?
 out=$("$P6" "$T/pi4-es2.txt" "$T/t1" 2>&1); rc=$?
 [ "$rc" = 2 ] && [ ! -e "$T/t1" ] && ok "nanopc_t6 without mali_csffw_blob.h: rc 2, nothing built" \
     || bad "nanopc_t6 without the firmware header: rc=$rc: $out"
-check "the refusal names the header and mkmalifw.sh" "driver/src/fw/mali_csffw_blob.h missing: make it from the board's CSF firmware with driver/tools/mkmalifw.sh" "$out"
+check "the refusal names the header" "driver/src/fw/mali_csffw_blob.h missing: make it from the board's CSF firmware with " "$out"
+check "the refusal names mkmalifw.sh" "/mkmalifw.sh" "$out"
 # with the header: board nanopc_t6, -Werror on our files, the board's own build string
 : > "$R/driver/src/fw/mali_csffw_blob.h"
 out=$(CHECK_LOG=$T/check6.log "$P6" "$T/pi4-es2.txt" "$T/t2" A1 2>/dev/null); rc=$?
@@ -955,4 +964,5 @@ out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 YAKOGL_MSAA_FBO=2 tools/cts/board
 [ "$rc" = 2 ] && check "board-stage refuses msaa arm 2 (rc 2)" "YAKOGL_MSAA_FBO must be 0 or 1" "$out" || bad "board-stage msaa 2: rc=$rc: $out"
 
 echo
+checks_end || fail=$((fail + 1))
 if [ "$fail" = 0 ]; then echo "images-selftest: all checks passed"; else echo "images-selftest: $fail check(s) FAILED"; exit 1; fi

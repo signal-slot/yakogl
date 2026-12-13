@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   pi4-console-scan.py --self-test (recoveries, hangs, resets and run times of fixture consoles)
+# gate-row: run: no_board_env python3 -I tools/cts/pi4-console-scan.py --self-test
 """Scan Pi 4 dEQP consoles for GPU recoveries, hung jobs, resets and run times per image.
 
     tools/cts/pi4-console-scan.py [-q] <LABEL>.console.txt|<session dir> ...

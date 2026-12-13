@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   pr-verdict.py --selftest (the partial-render verdict lines of synthetic logs)
+# gate-row: run: no_board_env python3 -I tools/cts/pr-verdict.py --selftest
 """pr-verdict.py - the partial-render verdict lines from an AM62P serial log.
 
     python3 -I tools/cts/pr-verdict.py [--expect pr|stop] LOG CASE [CASE...]

@@ -451,8 +451,7 @@ PNG (damaged or missing rows magenta), lists those rows and exits 1; rerun the
 board then, pixels are never patched. With every row good it checks the crc32,
 then recomputes the probes, crc16, crc16q and mean of the scene's
 `glmark2-picture:` line from the dumped pixels: the picture is what the
-picture value described. `glmark2-fb.py --self-test` (run by
-`tools/cts/cts-selftest.sh`, check 26) decodes a synthetic log.
+picture value described. `glmark2-fb.py --self-test` (a gate row of its own) decodes a synthetic log.
 
 ### The data files, per board
 

@@ -9,14 +9,20 @@
 # (a crash, a hang with a panthor reset, Lost rows). The printed README must
 # equal NAME.expected; --write then --check must agree; --check must exit 1 on
 # a stale or missing README; a slice with an IP address or user@host must be
-# refused. Exits 0 only if every comparison matches.
+# refused. Exits 0 only if every comparison matches and every check line
+# runs (tools/selftest_checks.sh).
+# gate-row: row: tools   mali-slice-readme-selftest.sh (mali-slice-readme.py writes and checks a slice's README.md)
+# gate-row: run: selftest_row tools/cts/mali-slice-readme-selftest.sh
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok
 TOOL=$HERE/mali-slice-readme.py
 DATA=$HERE/testdata/mali-slice-readme
 fail=0
-ok()  { printf '  ok    %s\n' "$1"; }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/mali-slice-readme.XXXXXX") || exit 1
@@ -101,6 +107,7 @@ rm -rf "$work/r"; cp -r "$DATA/clean" "$work/r"; rm "$work/r/chunks.tsv"
 python3 -I "$TOOL" "$work/r" >/dev/null 2>&1; rc=$?
 [ "$rc" = 2 ] && ok "refuses a slice without chunks.tsv" || bad "missing chunks.tsv: exit $rc"
 
+checks_end || fail=$((fail + 1))
 if [ "$fail" = 0 ]; then echo "mali-slice-readme-selftest: ok"; exit 0; fi
 echo "mali-slice-readme-selftest: $fail failed"
 exit 1

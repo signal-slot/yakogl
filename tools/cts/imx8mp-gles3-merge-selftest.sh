@@ -8,6 +8,8 @@
 # Records are written under $TMPDIR (never /tmp) and removed.
 #
 #   TMPDIR=<dir> tools/cts/imx8mp-gles3-merge-selftest.sh
+# gate-row: row: tools   imx8mp-gles3-merge-selftest.sh (synthetic i.MX8MP GLES3 slices merged, missing entries and resets refused)
+# gate-row: run: selftest_row tools/cts/imx8mp-gles3-merge-selftest.sh
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 : "${TMPDIR:?set TMPDIR to a directory (synthetic records are never written to /tmp)}"

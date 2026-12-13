@@ -4,6 +4,8 @@
 # Self-test of tools/cts/glmark2-mipmap-edge.py on synthetic 800x600 PNGs
 # written under $TMPDIR (no board, no network). Exit 0: every case gave the
 # expected exit code and verdict.
+# gate-row: row: tools   glmark2-mipmap-edge-selftest.sh (glmark2-mipmap-edge.py on synthetic edges)
+# gate-row: run: selftest_row tools/cts/glmark2-mipmap-edge-selftest.sh
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/glmark2-mipmap-edge.py"

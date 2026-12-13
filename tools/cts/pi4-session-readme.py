@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-row: row: tools   pi4-session-readme.py --self-test (a session README with its commit line, counts and verdicts)
+# gate-row: run: no_board_env python3 -I tools/cts/pi4-session-readme.py --self-test
 """Write the README.md of a Pi 4 dEQP-GLES3 board session from its tallies.
 
 Usage:

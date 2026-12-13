@@ -11,19 +11,21 @@
 # again); row 3 finishes; row 4 is open when the log stops (a hang). The scan
 # must time the finished rows, name the three unfinished ones, mark --watch
 # rows, read the same log as console.ts, and exit 1; a log whose rows all
-# finish exits 0.
+# finish exits 0. Every check line must run (tools/selftest_checks.sh).
+# gate-row: row: tools   imx8mp-console-scan-selftest.sh (the console scanner on a synthetic log)
+# gate-row: run: selftest_row tools/cts/imx8mp-console-scan-selftest.sh
 set -u
 
 HERE=$(dirname "$0")
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok want
 SCAN=$HERE/imx8mp-console-scan.py
 D=$(mktemp -d "${TMPDIR:-.}/imx8mp-scan.XXXXXX") || exit 2
 trap 'rm -rf "$D"' EXIT
 fail=0
 pass=0
-ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
-# okn: the GLES3 fixtures; "ok+" so that cts-selftest.sh check 30 (which pins 30 "  ok " lines and
-# is owned elsewhere) keeps counting only the original checks. Both count in the total below.
-okn() { printf '  ok+   %s\n' "$1"; pass=$((pass + 1)); }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 cat > "$D/console.txt" <<'EOF'
@@ -156,14 +158,14 @@ cat > "$D/hang.txt" <<'EOF'
 EOF
 hout=$(python3 -I "$SCAN" -q --watch 13 "$D/hang.txt" 2>&1)
 hrc=$?
-[ "$hrc" = 1 ] && okn "hang: exit 1" || bad "hang: exit $hrc"
+[ "$hrc" = 1 ] && ok "hang: exit 1" || bad "hang: exit $hrc"
 if grep -qE '^!! NO FINISH row 13 \(hang\) .*last result dEQP-GLES3\.functional\.fragment_ops\.blend\.fbo_srgb\.add\.src_color; case begun, no result: dEQP-GLES3\.functional\.fragment_ops\.blend\.fbo_srgb\.add\.dst_color;.*\[WATCH: expected\]' <<<"$hout"; then
-    okn "hang: names the case that began (dst_color) and the last result"
+    ok "hang: names the case that began (dst_color) and the last result"
 else bad "hang: case not named"; printf '%s\n' "$hout" | sed 's/^/        /'; fi
 # without the qpa echo only the result lines show: the report says the hung case is the one after the last result
 sed '/^[0-9:]* qpa/d' "$D/hang.txt" > "$D/hang-noecho.txt"
 python3 -I "$SCAN" -q "$D/hang-noecho.txt" 2>&1 | grep -qE 'last result dEQP-.*src_color; no case shown as begun .*the one after the last result' &&
-    okn "hang without qpa echo: says the hung case is not shown" || bad "hang without qpa echo"
+    ok "hang without qpa echo: says the hung case is not shown" || bad "hang without qpa echo"
 
 # (2) a WDOG1 reset in a row with a begun case, then U-Boot, kernel and Zephyr boot noise,
 # whose lines must not be read as cases or rows; the next row finishes
@@ -188,17 +190,17 @@ Linux version 6.6.0 (build@host) #1 SMP
 EOF
 wout=$(python3 -I "$SCAN" --watch 58-60 "$D/wdog.txt" 2>&1)
 wrc=$?
-[ "$wrc" = 1 ] && okn "wdog: exit 1" || bad "wdog: exit $wrc"
+[ "$wrc" = 1 ] && ok "wdog: exit 1" || bad "wdog: exit $wrc"
 if grep -qE '^!! NO FINISH row 58 \(watchdog end\) .*last result .*rgba8_nearest; case begun, no result: dEQP-GLES3\.functional\.texture\.filtering\.2d_array\.formats\.rgba8_linear;' <<<"$wout"; then
-    okn "wdog: row 58 is a watchdog end naming the begun case"
+    ok "wdog: row 58 is a watchdog end naming the begun case"
 else bad "wdog: row 58"; printf '%s\n' "$wout" | sed 's/^/        /'; fi
-grep -qE '^row +59 .* +9s .*finish' <<<"$wout" && okn "wdog: the row after the reset finishes" || bad "wdog: row 59"
-grep -qE '^-- watched rows not in this log: 60$' <<<"$wout" && okn "wdog: watched row 60 absent" || bad "wdog: watch list"
-grep -qE '^== .* 5 boot banner' <<<"$wout" && okn "wdog: five boot banners counted" || bad "wdog: boot banner count"
+grep -qE '^row +59 .* +9s .*finish' <<<"$wout" && ok "wdog: the row after the reset finishes" || bad "wdog: row 59"
+grep -qE '^-- watched rows not in this log: 60$' <<<"$wout" && ok "wdog: watched row 60 absent" || bad "wdog: watch list"
+grep -qE '^== .* 5 boot banner' <<<"$wout" && ok "wdog: five boot banners counted" || bad "wdog: boot banner count"
 # a reset with no WDOG1 line (a SoC fault): the new banner alone closes the row as a reset
 printf '%s\n' '12:00:00 deqp: selector 95' '12:00:01 qpa: #beginTestCaseResult dEQP-GLES3.functional.texture.specification.x' 'U-Boot SPL 2024.04 (Jan 01 2026)' > "$D/reset.txt"
 python3 -I "$SCAN" -q "$D/reset.txt" 2>&1 | grep -qE '^!! NO FINISH row 95 \(reset\) .*case begun, no result: dEQP-GLES3\.functional\.texture\.specification\.x' &&
-    okn "reset without a WDOG line: reset, begun case named" || bad "reset without a WDOG line"
+    ok "reset without a WDOG line: reset, begun case named" || bad "reset without a WDOG line"
 
 # (3) a log cut off mid-line: the cut line is not read as a result, selector or summary
 printf '%s\n%s\n%s\n%s' '13:00:00 deqp: selector 122' \
@@ -207,16 +209,16 @@ printf '%s\n%s\n%s\n%s' '13:00:00 deqp: selector 122' \
     '13:00:03 deqp: Pass dEQP-GLES3.functional.ubo.single_basic_type.shared.medi' > "$D/cut.txt"
 cout=$(python3 -I "$SCAN" -q "$D/cut.txt" 2>&1)
 crc=$?
-[ "$crc" = 1 ] && okn "cut log: exit 1" || bad "cut log: exit $crc"
+[ "$crc" = 1 ] && ok "cut log: exit 1" || bad "cut log: exit $crc"
 if grep -qE '^!! NO FINISH row 122 \(hang\) .*last result dEQP-GLES3\.functional\.ubo\.single_basic_type\.shared\.lowp_float; case begun, no result: dEQP-GLES3\.functional\.ubo\.single_basic_type\.shared\.mediump_float; log cut inside: .*shared\.medi;' <<<"$cout"; then
-    okn "cut log: the cut result is not taken as the last case"
+    ok "cut log: the cut result is not taken as the last case"
 else bad "cut log"; printf '%s\n' "$cout" | sed 's/^/        /'; fi
-python3 -I "$SCAN" "$D/cut.txt" 2>&1 | grep -qE 'CUT +deqp: Pass .*shared\.medi' && okn "cut log: the cut line is listed" || bad "cut log: cut line not listed"
+python3 -I "$SCAN" "$D/cut.txt" 2>&1 | grep -qE 'CUT +deqp: Pass .*shared\.medi' && ok "cut log: the cut line is listed" || bad "cut log: cut line not listed"
 # a cut summary does not finish a row, a cut selector does not start one
 printf '%s\n%s' '14:00:00 deqp: selector 12' '14:00:05 deqp: summary: 2 cases begun, 2 with a res' > "$D/cut2.txt"
-python3 -I "$SCAN" -q "$D/cut2.txt" 2>&1 | grep -qE '^!! NO FINISH row 12 \(hang\)' && okn "cut summary does not finish a row" || bad "cut summary finished a row"
+python3 -I "$SCAN" -q "$D/cut2.txt" 2>&1 | grep -qE '^!! NO FINISH row 12 \(hang\)' && ok "cut summary does not finish a row" || bad "cut summary finished a row"
 printf '%s\n%s' '14:00:00 deqp: summary: 1 cases begun, 1 with a result, 0 without' '14:00:05 deqp: selector 1' > "$D/cut3.txt"
-python3 -I "$SCAN" -q "$D/cut3.txt" 2>&1 | grep -qE '^row +1 ' && bad "cut selector started a row" || okn "cut selector does not start a row"
+python3 -I "$SCAN" -q "$D/cut3.txt" 2>&1 | grep -qE '^row +1 ' && bad "cut selector started a row" || ok "cut selector does not start a row"
 
 # (4) two runs of one row in a log: the last run counts
 # (a) the first run reset, the second finished: row 57 is not unfinished
@@ -233,7 +235,7 @@ EOF
 tout=$(python3 -I "$SCAN" -q "$D/two-ok.txt" 2>&1)
 trc=$?
 if [ "$trc" = 0 ] && grep -q 'superseded' <<<"$tout" && ! grep -q '^!! NO FINISH' <<<"$tout"; then
-    okn "two runs, last finished: first is superseded, exit 0"
+    ok "two runs, last finished: first is superseded, exit 0"
 else bad "two runs, last finished (exit $trc)"; printf '%s\n' "$tout" | sed 's/^/        /'; fi
 # (b) the first run finished, the second hung: the last run's case is named, exit 1
 cat > "$D/two-hang.txt" <<'EOF'
@@ -249,7 +251,7 @@ tout=$(python3 -I "$SCAN" -q "$D/two-hang.txt" 2>&1)
 trc=$?
 if [ "$trc" = 1 ] && grep -qE '^!! NO FINISH row 95 \(hang\) .*last result dEQP-GLES3\.functional\.texture\.specification\.second_run; case begun, no result: .*second_hung' <<<"$tout" &&
     ! grep '^!!' <<<"$tout" | grep -q 'first_run'; then
-    okn "two runs, last hung: the last run's case is named, exit 1"
+    ok "two runs, last hung: the last run's case is named, exit 1"
 else bad "two runs, last hung (exit $trc)"; printf '%s\n' "$tout" | sed 's/^/        /'; fi
 
 # (5) Armadillo-X2 console (UART2). Marker sources: SPL at31, BOOTROM and BL31 lines from
@@ -266,10 +268,10 @@ cat > "$D/x2-hang.txt" <<'EOF'
 EOF
 xout=$(python3 -I "$SCAN" --watch 13 "$D/x2-hang.txt" 2>&1)
 xrc=$?
-[ "$xrc" = 1 ] && okn "x2 hang: exit 1" || bad "x2 hang: exit $xrc"
+[ "$xrc" = 1 ] && ok "x2 hang: exit 1" || bad "x2 hang: exit $xrc"
 if grep -qE '^!! NO FINISH row 13 \(hang\) .*last result .*add\.src_color; case begun, no result: dEQP-GLES3\.functional\.fragment_ops\.blend\.fbo_srgb\.add\.dst_color;' <<<"$xout" &&
     grep -qE '^17:00:05 KEXEC +Bye!' <<<"$xout" && grep -qE '^== .* 1 boot banner' <<<"$xout"; then
-    okn "x2 hang: names the begun case; the kexec line is listed, one boot banner"
+    ok "x2 hang: names the begun case; the kexec line is listed, one boot banner"
 else bad "x2 hang"; printf '%s\n' "$xout" | sed 's/^/        /'; fi
 
 cat > "$D/x2-wdog.txt" <<'EOF'
@@ -298,21 +300,21 @@ Linux version 6.12.105-at (build@host) #1 SMP
 EOF
 xout=$(python3 -I "$SCAN" --watch 57,58 "$D/x2-wdog.txt" 2>&1)
 xrc=$?
-[ "$xrc" = 1 ] && okn "x2 wdog: exit 1" || bad "x2 wdog: exit $xrc"
+[ "$xrc" = 1 ] && ok "x2 wdog: exit 1" || bad "x2 wdog: exit $xrc"
 if grep -qE '^!! NO FINISH row 57 \(watchdog end\) .*case begun, no result: dEQP-GLES3\.functional\.texture\.filtering\.3d\.formats\.rgba8_nearest;' <<<"$xout" &&
     grep -qE '^row +58 .* +4s .*finish' <<<"$xout" && grep -qE '^== .* 6 boot banner' <<<"$xout"; then
-    okn "x2 wdog: row 57 watchdog end naming the case, row 58 finishes, 6 banners"
+    ok "x2 wdog: row 57 watchdog end naming the case, row 58 finishes, 6 banners"
 else bad "x2 wdog"; printf '%s\n' "$xout" | sed 's/^/        /'; fi
 # the SPL banner lost: the BOOTROM/BL31 lines alone close the row
 printf '%s\n' '19:00:00 deqp: selector 20' '19:00:01 qpa: #beginTestCaseResult dEQP-GLES3.functional.shaders.x' \
     'Trying to boot from BOOTROM' 'NOTICE:  BL31: v2.4(release):2020.04-at28' > "$D/x2-lost.txt"
 python3 -I "$SCAN" -q "$D/x2-lost.txt" 2>&1 | grep -qE '^!! NO FINISH row 20 \(reset\) .*begun, no result: dEQP-GLES3\.functional\.shaders\.x' &&
-    okn "x2 reset with the SPL banner lost: BOOTROM/BL31 line closes the row" || bad "x2 lost banner"
+    ok "x2 reset with the SPL banner lost: BOOTROM/BL31 line closes the row" || bad "x2 lost banner"
 # the image's start inside an open row, no banner at all
 printf '%s\n' '19:00:00 deqp: selector 20' '19:00:01 qpa: #beginTestCaseResult dEQP-GLES3.functional.shaders.x' \
     '19:09:00 gc_wdog_arm: armed WCR 0x0000 -> 0x0f84 (was stopped), WMCR 0x0000, flags 0x1: expiry 600000 ms, fed for 590 s' > "$D/x2-armed.txt"
 python3 -I "$SCAN" -q "$D/x2-armed.txt" 2>&1 | grep -qE '^!! NO FINISH row 20 \(reset\)' &&
-    okn "armed inside an open row: a reset" || bad "armed inside an open row"
+    ok "armed inside an open row: a reset" || bad "armed inside an open row"
 
 # bad input
 python3 -I "$SCAN" "$D/missing.txt" > /dev/null 2>&1
@@ -320,5 +322,6 @@ python3 -I "$SCAN" "$D/missing.txt" > /dev/null 2>&1
 python3 -I "$SCAN" --watch x "$D/console.txt" > /dev/null 2>&1
 [ "$?" = 2 ] && ok "bad --watch: exit 2" || bad "bad --watch"
 
+checks_end || fail=$((fail + 1))
 printf '%d ok, %d failed\n' "$pass" "$fail"
 [ "$fail" = 0 ]

@@ -19,6 +19,8 @@
 # lifetime, a board that did not return) tally and cover; a mix of T6 and
 # iMX95 slices and a session or Lost reason outside the plan's fail.
 # Nothing here is a real run.
+# gate-row: row: tools   mali-deqp-tally-selftest.sh (NanoPC-T6 slices covered and tallied)
+# gate-row: run: selftest_row tools/cts/mali-deqp-tally-selftest.sh
 set -u
 
 # The self-test exits non-zero when a check fails or a check line of it did

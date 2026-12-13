@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # es2-tree-gate.py (the five stage-1 fields of a whole dEQP-GLES2 tree
-# record) on synthetic records. Host only. cts-selftest.sh runs it as its
-# check 58 as well, with the count pinned.
+# record) on synthetic records. Host only. Every check line must run
+# (tools/selftest_checks.sh).
 # gate-row: row: tools   es2-tree-gate-selftest.sh (the ES 2.0 tree record gate, synthetic records)
 # gate-row: run: no_board_env bash tools/cts/es2-tree-gate-selftest.sh
 #
@@ -25,12 +25,15 @@
 set -u
 
 HERE=$(dirname "$0")
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites ok run x2run
 GATE=$HERE/es2-tree-gate.py
 D=$(mktemp -d "${TMPDIR:-.}/es2-tree-gate.XXXXXX") || exit 2
 trap 'rm -rf "$D"' EXIT
 fail=0
 pass=0
-ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
+ok()  { checks_ran; printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
 bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 
 P=dEQP-GLES2.functional
@@ -212,5 +215,6 @@ x2run "x2 kexec-dev tree refused: exit 2" 2 'development run, not a row' "$X2R"
 # the same tree without --board x2 (tools/board.sh x2 tally's call): stage 1 as before
 run "x2 kexec-dev tree, plain gate (board.sh x2 tally): unchanged, exit 0" 0 '^stage1: PASS$' "$X2R"
 
+checks_end || fail=$((fail + 1))
 echo "es2-tree-gate-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]
