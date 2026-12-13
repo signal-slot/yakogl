@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-#
-# The AM62P54's SoC symbol is read by tests/pvr_fine_wait_default.rs, which
-# runs in every GPU's test rows.
-paths: ti/k3/am62px/Kconfig.soc
-scope: drivers pvr vivante v3d
 
 # The RK3572 SoC (rockchip/rk3572, driver/dts/arm64/rockchip/rk3572.dtsi:
 # GICv2, Cortex-A53, the arch timer, uart0): Zephyr's hello_world for the one

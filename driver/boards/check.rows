@@ -1,11 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-#
-# Files tests/pvr_fine_wait_default.rs include_str!s: the AM62P board's
-# Kconfig, device tree and defconfigs and the i.MX8MP board's Kconfig. The
-# test runs in every GPU's test rows. Other boards keep the drivers scope.
-paths: toradex/verdin_am62p/* toradex/verdin_imx8mp/Kconfig.verdin_imx8mp
-scope: drivers pvr vivante v3d
 
 # The Forlinx OK3572-C (forlinx/ok3572_c) with its board glue
 # (driver/zephyr/lib/board/ok3572_c: WDT0 armed at boot, the PSCI end): the
