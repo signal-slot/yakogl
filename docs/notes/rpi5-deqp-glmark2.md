@@ -410,7 +410,9 @@ files on 2026-12-05). Of the P13 items below, **1, 2, 3, 4, 6 and 7 are
 done** (1 as `35c98f25`, 2 as `7f0258a7b` and `38f29e958`, 3 as `95eb8c3b`,
 4 as `e4001734`, 6 as `6ff559e9a`, 7 as `cf5b732e1`: 6 of 6 gl_test cases
 pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`) but its
-run is blocked (below the table). Items 10 to 14 have no board record yet.
+run is blocked (below the table). Items 10 to 13 are run on the board as far as
+the table reaches ("Board state" below); item 14 waits for the whole tree from
+one commit.
 
 At the tip `30273bfb3`, **merged** (the earlier list kept as it was at
 `d2dbaa7e`): `backend71` (`f1df7fe7`, `7f791cde`), `fill71` (`90776db5`),
@@ -570,9 +572,61 @@ to plan #384). The host harness's item 5 bar is met.*
 - `GL_RENDERER` of a `gpu-v3d71` build reads `Broadcom V3D 4.2 (YakoGL)`
   (`src/gl/state.rs:1113`: `gpu-v3d71` implies `gpu-v3d`).
 
-Item 13 (GM on the board) waits for the `--off-screen` fix, then P10's
-texture wiring and the 7.1 `gl_FragCoord` y transform. Until those land, a
-board run can only confirm that canvas init fails.
+**Board state (items 10-13).** The results are the slices under
+`tools/cts/log/`; read them with `python3 -I tools/cts/slices.py state
+--board pi5` (this note holds no counts, shas or scores). Items 10, 11 and 12
+ran on the Pi 5 itself, one slice per group of images; item 13's GT ran
+through `board-stage.sh pi5 common`. Every row ended `verdict=done` with 0
+resets, and `tools/cts/pi5-refusals.py` (on each slice's
+`<LABEL>.console.txt`, not on `records/.../console.txt`, whose time prefix
+it does not read) names every non-pass as an expected refusal: no new cause.
+
+- **Items 10 and 11 (SMALL, FF, MISC, D, E, S1-S5, AL, LA, TF, RT, U1):**
+  done. Non-passes: SMALL `depth-scale` (`DepthScaleTooSmall`), D
+  `fragcoord-y` (`uniform71` y transform) and `no-texture` (the
+  `discard.*_texture` cases), MISC `multisample` (dEQP's own "No multisample
+  buffers"), FF a timing CompatibilityWarning (not a refusal). TF and RT are
+  textured images: they wait on the P10 texture path like T1-T5 below.
+- **Item 12, images the table reaches:** F1, VA, DR and FB1 pass every case
+  (no refusal). H fails none; its only non-pass is the three `lines`
+  interpolation QualityWarnings (line varyings interpolated in window space,
+  not a refusal). NS and XT fail none; their non-passes are NotSupported
+  answers of the platform, not of the table: NS `NoCompressedFormats` (no
+  compressed texture format is exposed), XT `NoClipControlExtension` and
+  `NoMultisampledRenderToTexture`. PO passes every case.
+- **Item 12, images the 7.1 table cannot reach yet, one cause
+  (`REF_NO_TEXTURES`, "the table samples no texture in this build (the
+  texture path is host-test only)")**: FB2 (`fbo.render.*`: every case that
+  draws a textured quad fails; only the renderbuffer clears
+  `color_clear.rbo_*` and `shared_colorbuffer_clear.rbo_*` pass), T1, TV
+  (the T1 split-off), T2, T3, T4 and T5 (every case of `texture.*` fails: the
+  refused draw is not recorded, dEQP then sees `GL_INVALID_OPERATION` or a
+  picture without the texture; T5 is the 2048 configuration). The messages
+  differ with where dEQP checks the error, not with the cause. T3 also prints
+  a link refusal during set-up (a varying not declared in the vertex shader),
+  outside every case; the V3D 4.2 reTerminal prints the same line, so it is
+  the shared GL front end, not a 7.1 cause. These images are recorded as
+  `no-texture` until P10's texture wiring is in a product build (plan #384);
+  then they are re-run and the `no-texture` line of
+  `tools/cts/pi5-family-refusals.txt` shrinks, and the checker reports what
+  is missing.
+- **Item 5 (glmark2 `rpi_5` image):** done. It builds with `-Werror`, and the
+  host harness (`GM2_OFFSCREEN=1 tools/hostharness/glmark2/run.sh ... v3d71`,
+  harness71-run) prints all 33 scenes to their end. Per scene: some record
+  every draw, the texture scenes are refused by `REF_NO_TEXTURES`, and the
+  `conditionals`, `function` and `loop` scenes by the 7.1 `gl_FragCoord` y
+  transform (`uniform71`). One `GL_INVALID_FRAMEBUFFER_OPERATION` at canvas
+  init appears in every scene and does not block the draws.
+- **Item 13:** GT (gl_test through `board-stage.sh pi5 common`) is done and
+  passes all six cases. **GM is a named wait on P10** (plan #384): the
+  texture wiring in a product build (the texture-refused scenes), the 7.1
+  `gl_FragCoord` y transform (the three scenes above), and the canvas-init
+  clear error. When they land, run `PI5_COMMON_GM=1 tools/cts/board-stage.sh
+  pi5 common` (it needs `GLMARK2_SRC`) and make a
+  `<date>-pi5-glmark2-<sha8>` slice (value in ms).
+- **Item 14** waits for the rest of the tree from one commit (rows not yet
+  run) and for the P10 re-runs above.
+- P11 (the scanout of a rendered frame) is in `rpi5-gl-scanout.md`.
 
 Sequence: 1 and 2 may start as soon as the cargo feature is in the tree
 (`feat71`; `backend71` itself is merged); 3 is a farm build and can run beside them; 5 and 6 follow 2;
