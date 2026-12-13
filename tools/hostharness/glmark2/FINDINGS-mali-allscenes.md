@@ -33,8 +33,9 @@ without the lend every compile is refused ("no keep region"). The back end
 came up in every process (`mali: gpu_id 0xa8670005, ..., 92 user
 registers`) and built its clear and preload programs.
 
-`tests/mali_glmark2_corpus.rs` pins the first refusal of every shader and
-program of the corpus (`tests/fixtures/mali_glmark2_verdicts.txt`), and
+`tests/mali_glmark2_corpus.rs` prints the first refusal of every shader and
+program of the corpus and lists those that compile
+(`tests/fixtures/mali_glmark2_verdicts.txt`), and
 `docs/notes/mali-glmark2-forecast.md` gives the per-shader state. The
 numbers of this run are in the generated table below; this text says only
 what the table cannot.

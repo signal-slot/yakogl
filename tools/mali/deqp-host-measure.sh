@@ -590,7 +590,7 @@ FAMILIES = [
     ('misc', True, "a texture result's lanes"),
     ('misc', True, 'a built-in input'),
     ('misc', True, "a shape Mesa's algebraic rules rewrite without a reference"),
-    # plan #367's glmark2 families (the names of tools/mali/corpus-verdicts.txt)
+    # the glmark2 families (refusal texts tools/mali/corpus-verdicts.sh prints)
     ('367:ARITH', False, 'arithmetic other than +, -, *'),
     ('367:ARITH', False, 'three or more additions or multiplications in a chain'),
     ('367:ARITH', False, 'a fragment shader operand of a form or in a place no reference draws'),
