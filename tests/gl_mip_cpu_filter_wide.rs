@@ -4,7 +4,8 @@
 //! each source row once with wide loads. Its bytes must be those of the filter
 //! it replaced, which did four single-byte loads a 2x2 box: this test keeps a
 //! copy of that filter (`reference_chain`, the per-channel `(sum + n / 2) / n`
-//! loop of origin/main d254d172) and compares the whole storage of the
+//! loop of origin/main d254d172, plus the bilinear sample of a plain RGBA8
+//! chain's odd steps) and compares the whole storage of the
 //! texture, every level and every pad byte, with the real call's, over odd
 //! and 1-wide sizes, each format the filter takes, on two level layouts.
 //! It also checks that `gl_mip_cpu_counters` advances by the source bytes of
@@ -168,6 +169,32 @@ fn reference_chain(texels: &mut [u8], t: &context::GlTexture, bpp: usize) {
         let (dw, dfh) = (if w > 1 { w / 2 } else { 1 }, if fh > 1 { fh / 2 } else { 1 });
         let (sx, sy) = (if w > 1 { 2usize } else { 1 }, if fh > 1 { 2usize } else { 1 });
         let (sp, dp) = (t.level_pitch_at(l as u32 - 1) as usize, t.level_pitch_at(l as u32) as usize);
+        /* the one change since d254d172 (gl_test 250 miplevels): a plain
+         * RGBA8 step that is not half the level above (75 -> 37, 3 -> 1) is
+         * the GPU's bilinear sample at the texel centre, f32 weights, rounded
+         * to nearest, not a box */
+        if bpp == 4 && layers == 1 && (w > 1 && w % 2 == 1 || fh > 1 && fh % 2 == 1) {
+            let axis = |n0: usize, n1: usize, i: usize| {
+                let (num, den) = ((2 * i + 1) * n0 - n1, 2 * n1);
+                let lo = num / den;
+                (lo, (lo + 1).min(n0 - 1), (num % den) as f32 / den as f32)
+            };
+            for y in 0..dfh {
+                let (y0, y1, fy) = axis(fh, dfh, y);
+                for x in 0..dw {
+                    let (x0, x1, fx) = axis(w, dw, x);
+                    for ch in 0..4 {
+                        let at = |yy: usize, xx: usize| f32::from(texels[src + (yy * sp + xx) * 4 + ch]);
+                        let top = at(y0, x0) * (1.0 - fx) + at(y0, x1) * fx;
+                        let bottom = at(y1, x0) * (1.0 - fx) + at(y1, x1) * fx;
+                        texels[dst + (y * dp + x) * 4 + ch] = ((top * (1.0 - fy) + bottom * fy) + 0.5).min(255.0) as u8;
+                    }
+                }
+            }
+            w = dw;
+            fh = dfh;
+            continue;
+        }
         for y in 0..dfh * layers {
             let sy0 = (y / dfh) * fh + (y % dfh) * sy;
             for x in 0..dw {

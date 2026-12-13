@@ -505,11 +505,27 @@ fn mip_case(format: GLenum, ttype: u32, cpp: u32, w: u32, h: u32) {
     assert_eq!((job.query, job.rc), (0, 0), "{w}x{h} type {ttype}: the job ran");
     assert_eq!(model_jobs(), jobs + 1, "the job counted as GPU work");
     let (_, slices) = layout(w, h, levels, cpp, true);
-    assert_eq!(
-        first_diff(&job.image, &cpu, &slices),
-        None,
-        "{w}x{h} type {ttype}: the model's image differs from the CPU path's (level, byte)"
-    );
+    /* The GL core's RGBA8 filter samples bilinearly where a step is not an
+     * exact halving (75 -> 37, gl_test 250 miplevels); the TFU's box does
+     * not, so those chains are compared up to the first odd step. */
+    let odd = |n: u32| n > 1 && n % 2 == 1;
+    let same = if ttype == RGBA8 {
+        (1..levels).find(|&l| odd((w >> (l - 1)).max(1)) || odd((h >> (l - 1)).max(1))).unwrap_or(levels)
+    } else {
+        levels
+    };
+    if same == levels {
+        assert_eq!(
+            first_diff(&job.image, &cpu, &slices),
+            None,
+            "{w}x{h} type {ttype}: the model's image differs from the CPU path's (level, byte)"
+        );
+    } else {
+        for (l, &(off, size, _)) in slices.iter().enumerate().take(same as usize) {
+            let r = off as usize..(off + size) as usize;
+            assert!(job.image[r.clone()] == cpu[r], "{w}x{h} type {ttype}: level {l} differs from the CPU path's");
+        }
+    }
 }
 
 #[test]
