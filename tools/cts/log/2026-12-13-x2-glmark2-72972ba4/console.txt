@@ -1,0 +1,201 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-x2-glmark2-72972ba4: the console of the run (check-redaction.py found nothing in it)
+sample: build tree=72972ba4f table=6c5b8a70
+I: GPC: gpu-share-logic on
+I: GPC: gpu-3d on
+I: identity 0x14010000: GC7000 rev 0x6204 product 0x70003 customer 0x11 eco 0 (built 20181228 13363800)
+I: registers say: features 0xe0687ca5 minor0 0xc9799eff minor1 0xfefbfadb
+I: database: MMU v2 secure AHB yes, 2 shader cores, 1 pixel pipe(s)
+I: reset to idle: CLOCK_CONTROL=0x00070100 IDLE_STATE=0x7fffffff
+I: GC7000 bring-up milestone 1 complete (Rust; core clock 800000000 Hz, carveout 0x80000000+240M)
+*** Booting Zephyr OS build af17c0c8aa2a ***
+yk-record: 594b0502 000000a1 00000030 00000002
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+Secondary CPU core 1 (MPID:0x1) is up
+Secondary CPU core 2 (MPID:0x2) is up
+Secondary CPU core 3 (MPID:0x3) is up
+glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args "-b terrain -b shadow -b refract"
+yk-record: 594b0503 00000101 0000004f 00000003
+yk-record: 594b0504 00000101 00000053 00000004
+yk-record: 594b0505 00000102 00000057 00000005
+I: carveout: 0x80000000 (240 MiB) at 0x70e00000
+yk-record: 594b0506 00000103 00000060 00000006
+W: AHB_CONTROL (0x3a8) reads 0xdeaddeac: the interconnect's pattern for an address no slave decodes; writing the non-secure grant alone
+I: hw init: AXI_CONFIG 0x00000000 (write-only or absent) AHB_CONTROL 0xdeaddeae (absent: no slave at that address) INTR_ENBL 0xffffffff
+yk-record: 594b0507 00000104 0000007c 00000007
+I: mmu: MTLB at 0x80000000, carveout 0x80000000+245760K identity-mapped in 60 slave tables
+yk-record: 594b0508 00000105 0000008f 00000008
+I: irq 35 connected
+yk-record: 594b0509 00000106 00000095 00000009
+I: mmu: on (PTA 0x80001000 entry 0 -> MTLB 0x80000000, safe page 0x80002000)
+yk-record: 594b050a 00000107 000000a0 0000000a
+I: fe: running the idle loop at 0x80044000 (WAIT 24414 cycles)
+yk-record: 594b050b 00000108 000000aa 0000000b
+I: render service up: 30 events, pool 245376 KiB free
+glmark2: window 800x600, stride 3200, 4 bytes a pixel
+E: invalid file name!!
+yk-record: 594b050c 00000101 000000bf 0000000c
+yk-record: 594b050d 00000101 000000c3 0000000d
+I: osal(gc): ready
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      Signal Slot
+    GL_RENDERER:    Vivante GC7000UL (YakoGL)
+    GL_VERSION:     OpenGL ES 2.0 YakoGL
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+glmark2-mem: entry 0 before setup: osal(gc) mem: pool live 8211712, handed out once 8211712 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 243053312 bytes
+I: yakogl/vivante: the GPU made the 10-level chain of a 512x512 texture: glGenerateMipmap filters nothing
+I: yakogl: program 8 has no uniform 'fogDensity'
+I: yakogl: program 8 has no uniform 'fogNear'
+I: yakogl: program 8 has no uniform 'fogFar'
+I: yakogl: program 8 has no uniform 'fogColor'
+[terrain] <default>:glmark2: the window is double-buffered by EGL (shown by the swap)
+board: a copied window is shown through 1 1920x1080 screen buffer(s)
+board: board_show copies the 800x600 window to the screen (neither the panel's size nor a view); every copy is counted
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+I: eglSwapBuffers: the display refused the window's buffer: -19
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 4 FrameTime: 267.839 ms
+glmark2-frame: [terrain] <default>: 38 frames; us per frame: gl 244805, swap 22032, show 146, other 2, frame 266985; gpu job times: absent
+glmark2-steps: [terrain] <default>: us per frame: program 11185, uniforms 10, attribs 14, textures 23, state 5, gc rest 40, gc ds 50, gc tiled copy 192, gc frame 232497, gc uniforms 27, gc vertex 18, gc emit 542; sum 244608; untimed laps 0
+glmark2-picture: [terrain] <default>: 800x600; probes c 687016ff, tl 515112ff, tr 6d8420ff, bl 747e1dff, br 759516ff; crc16 2f19, crc16q bca1; mean 119 129 45; black no
+glmark2-mem: entry 0 end: osal(gc) mem: pool live 29405696, handed out once 67823232 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 183441792 bytes
+glmark2-mem: entry 1 before setup: osal(gc) mem: pool live 29405696, handed out once 67823232 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 183441792 bytes
+[shadow] <default>:E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 2 FrameTime: 859.117 ms
+glmark2-frame: [shadow] <default>: 12 frames; us per frame: gl 837116, swap 21130, show 0, other 1, frame 858247; gpu job times: absent
+glmark2-steps: [shadow] <default>: us per frame: program 29, uniforms 3, attribs 6, textures 836861, state 2, gc rest 4, gc ds 84, gc tiled copy 1, gc frame 6, gc uniforms 2, gc vertex 2, gc emit 48; sum 837053; untimed laps 0
+glmark2-picture: [shadow] <default>: 800x600; probes c 7f7f7fff, tl 000000ff, tr 000000ff, bl 4c4c4cff, br 4c4c4cff; crc16 ac63, crc16q 6a4c; mean 34 34 34; black no
+glmark2-mem: entry 1 end: osal(gc) mem: pool live 29406528, handed out once 67823232 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 183441792 bytes
+glmark2-mem: entry 2 before setup: osal(gc) mem: pool live 29406528, handed out once 67823232 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 183441792 bytes
+[refract] <default>:E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+E: the LCDIF is not scanning: nothing to adopt (this mode never brings a chain up)
+ FPS: 2 FrameTime: 894.308 ms
+glmark2-frame: [refract] <default>: 12 frames; us per frame: gl 864327, swap 27545, show 0, other 1, frame 891873; gpu job times: absent
+glmark2-steps: [refract] <default>: us per frame: program 66, uniforms 2, attribs 4, textures 826980, state 1, gc rest 10, gc ds 87, gc tiled copy 4, gc frame 29007, gc uniforms 6, gc vertex 4, gc emit 136; sum 856314; untimed laps 0
+glmark2-picture: [refract] <default>: 800x600; probes c 43211eff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 9ce4, crc16q 83c4; mean 24 20 32; black no
+glmark2-mem: entry 2 end: osal(gc) mem: pool live 29406528, handed out once 90940032 (the high-water), of 251265024 bytes, dropped 0; frees held 0 (0 bytes); largest free block 160324992 bytes
+=======================================================
+                                  glmark2 Score: 1 
+=======================================================
+glmark2: score 1: 3 scenes ran, 0 failed, 0 unsupported (3 list entries); window 800x600, shown yes, GPU resets 0
+glmark2: GL errors raised 0, draws that sampled an incomplete texture 0 (GL errors recorded 0)
+yk-record: 594b120e fc3f0001 610c003f 00258320
+shaderc: keep high-water 70720 of 1048576 bytes (0 held now)
+yakogl: draws refused 0
+glmark2: PASS
+board: holding 20 s, then the reset
+board: resetting the SoC�
+U-Boot SPL 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+DDRINFO: start DRAM init
+DDRINFO: DRAM rate 4000MTS
+DDRINFO:ddrphy calibration done
+DDRINFO: ddrmix config done
+Normal Boot
+Trying to boot from BOOTROM
+image offset 0x0, pagesize 0x200, ivt offset 0x0
+NOTICE:  BL31: v2.4(release):2020.04-at28
+NOTICE:  BL31: Built : 05:54:19, Oct 10 2025
+
+
+U-Boot 2020.04-at30 (Jun 19 2026 - 02:09:15 +0000)
+
+CPU:   i.MX8MP[8] rev1.1 1600 MHz (running at 1200 MHz)
+CPU:   Industrial temperature grade (-40C to 105C) at 49C
+Model: Atmark-Techno Armadillo X2 Series
+DRAM:    Hold key pressed for tests: t (fast) / T (slow)
+2 GiB
+WDT:   Started with servicing (10s timeout)
+MMC:   FSL_SDHC: 1, FSL_SDHC: 2
+Loading Environment from MMC... OK
+In:    serial
+Out:   serial
+Err:   serial
+
+ BuildInfo:
+  - ATF 2020.04
+  - U-Boot 2020.04-at30
+
+reset cause: watchdog
+log_wdt_reset() reset by wdt
+switch to partitions #0, OK
+mmc2(part 0) is current device
+flash target is MMC:2
+Net:   eth0: ethernet@30be0000 [PRIME]
+Fastboot: Normal
+Normal Boot
+Hit any key to stop autoboot:  2 \x08\x08\x08 1 \x08\x08\x08 0 
+switch to partitions #0, OK
+mmc2(part 0) is current device
+25154048 bytes read in 1698 ms (14.1 MiB/s)
+Booting from mmc ...
+79817 bytes read in 20 ms (3.8 MiB/s)
+Loading fdt boot/armadillo.dtb
+## Flattened Device Tree blob at 45000000
+   Booting using the fdt blob at 0x45000000
+   Loading Device Tree to 0000000052bbe000, end 0000000052bf4fff ... OK
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd034]

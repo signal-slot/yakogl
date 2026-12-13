@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-13-x2-glmark2-72972ba4: one line per scene, ms a frame (the glmark2-frame line's frame us / 1000), read from console.txt
+case	status	value	detail
+glmark2 refract	Pass	891.873	arm=none; console: 12 frames, FPS 2
+glmark2 shadow	Pass	858.247	arm=none; console: 12 frames, FPS 2
+glmark2 terrain	Pass	266.985	arm=none; console: 38 frames, FPS 4
