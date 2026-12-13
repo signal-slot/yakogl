@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# yakogl-mali: the Arm Mali-G610 back end of the library
+# (docs/notes/crate-split-plan.md, stage 7): the back end's table
+# `yakogl_backend_mali`, the frame builder, the command-stream encoder and
+# the GPU's model. It reads yakogl-core, the GL front end (with the shader
+# back ends and the Mali's code generator the front end names) and the
+# descriptor packers (yakogl-mali-genxml, genxml/), and defines the answers
+# the GL core asks a back end outside its table (hooks.rs). The library
+# takes it in a `gpu-mali` build and names it `mali` (`yakogl::mali::...`),
+# which is the path its own files use (`crate::mali::...`, lib.rs). no_std
+# outside a `host-test` build.
+[package]
+name = "yakogl-mali"
+description = "The Arm Mali-G610 (Valhall, CSF) back end of YakoGL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 AND MIT"
+publish.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[features]
+# Each is the library's feature of the same name (the root Cargo.toml says
+# what it is), which turns it on here; this crate has no default feature.
+# One that the GL front end reads as well is forwarded to it (and by it to
+# yakogl-core, the shader back ends and the code generator), so that a
+# build of this package alone (`cargo test -p yakogl-mali --features ...`)
+# is whole.
+#
+# The GPU: without it the crate is empty.
+gpu-mali = ["yakogl-gl/gpu-mali"]
+# Host tests: std, and the tests' hooks.
+host-test = ["yakogl-gl/host-test"]
+# The ES 2.0 report: the formats and limits the table answers with.
+report-es2 = ["yakogl-gl/report-es2"]
+# 4x multisampled framebuffer objects (`max_samples`).
+msaa-fbo = []
+# Read by nothing here; the sets the back end's unit tests run under name
+# them, and so do this package's rows.
+shaderc-online = ["yakogl-gl/shaderc-online"]
+no-shader-table = ["yakogl-gl/no-shader-table"]
+mali-shader-nir = ["gpu-mali", "yakogl-gl/mali-shader-nir"]
+
+[dependencies]
+yakogl-core = { path = "../core" }
+yakogl-gl = { path = "../gl" }
+# The descriptor packers, `mali::genxml`.
+yakogl-mali-genxml = { path = "genxml" }
+
+# The unit tests run on the GL front end's rig (`crate::testutil`,
+# src/gl/testutil.rs).
+[dev-dependencies]
+yakogl-gl = { path = "../gl", features = ["testutil"] }

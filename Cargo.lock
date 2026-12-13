@@ -440,7 +440,7 @@ version = "0.1.0"
 dependencies = [
  "yakogl-core",
  "yakogl-gl",
- "yakogl-mali-genxml",
+ "yakogl-mali",
  "yakogl-pvr",
  "yakogl-shaderc",
  "yakogl-shaderc-mali",
@@ -504,6 +504,15 @@ dependencies = [
 [[package]]
 name = "yakogl-gltest-runner"
 version = "0.1.0"
+
+[[package]]
+name = "yakogl-mali"
+version = "0.1.0"
+dependencies = [
+ "yakogl-core",
+ "yakogl-gl",
+ "yakogl-mali-genxml",
+]
 
 [[package]]
 name = "yakogl-mali-genxml"

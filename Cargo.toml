@@ -18,14 +18,16 @@
 # draw resolver, the host tests' rig), all three taken by every
 # build, the back end of the build's GPU (`yakogl-pvr`, src/pvr, taken by
 # `gpu-powervr`; `yakogl-vivante`, src/vivante, by `gpu-vivante`;
-# `yakogl-v3d`, src/v3d, by `gpu-v3d`), and the Mali's code generator `yakogl-shaderc-mali`
+# `yakogl-v3d`, src/v3d, by `gpu-v3d`; `yakogl-mali`, src/mali, by
+# `gpu-mali`), and the Mali's code generator `yakogl-shaderc-mali`
 # (src/shaderc/online/mali, a layer above `yakogl-shaderc`, which calls it
 # through a table), its instruction set `yakogl-mali-isa`
 # (src/shaderc/online/mali/isa) and the descriptor packers
-# `yakogl-mali-genxml` (src/mali/genxml), all taken by `gpu-mali`. Their
+# `yakogl-mali-genxml` (src/mali/genxml, which `yakogl-mali` reads), all
+# taken by `gpu-mali`. Their
 # unit tests are not the library's: `cargo test -p <name>` (src/core/check.rows,
 # src/shaderc/check.rows, src/gl/check.rows, src/pvr/check.rows,
-# src/vivante/check.rows, src/v3d/check.rows,
+# src/vivante/check.rows, src/v3d/check.rows, src/mali/check.rows,
 # src/shaderc/online/mali/check.rows;
 # tools/check.sh, the tier and Mali rows). Host tools
 # join as further members:
@@ -58,6 +60,7 @@ members = [
     "src/pvr",
     "src/vivante",
     "src/v3d",
+    "src/mali",
 ]
 default-members = ["."]
 resolver = "2"
@@ -121,6 +124,7 @@ report-es2 = [
     "yakogl-shaderc-mali?/report-es2",
     "yakogl-vivante?/report-es2",
     "yakogl-v3d?/report-es2",
+    "yakogl-mali?/report-es2",
 ]
 # The GPU whose backend and offline shader table are compiled in. Exactly one
 # of `gpu-powervr`, `gpu-vivante`, `gpu-v3d` and `gpu-mali` is in a build
@@ -187,7 +191,8 @@ gpu-mali = [
     "yakogl-core/gpu-mali",
     "yakogl-shaderc/gpu-mali",
     "yakogl-gl/gpu-mali",
-    "dep:yakogl-mali-genxml",
+    "dep:yakogl-mali",
+    "yakogl-mali?/gpu-mali",
     "dep:yakogl-shaderc-mali",
 ]
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
@@ -244,7 +249,7 @@ test-knobs = [
 # default; CMake's YAKOGL_MSAA_FBO names it (capi/yakogl_capi.cmake) and
 # the Zephyr option CONFIG_YAKOGL_MSAA_FBO (zephyr/Kconfig, the samples'
 # msaa-fbo.conf) turns it on.
-msaa-fbo = ["yakogl-pvr?/msaa-fbo", "yakogl-vivante?/msaa-fbo", "yakogl-v3d?/msaa-fbo"]
+msaa-fbo = ["yakogl-pvr?/msaa-fbo", "yakogl-vivante?/msaa-fbo", "yakogl-v3d?/msaa-fbo", "yakogl-mali?/msaa-fbo"]
 # ES 3.0 float colour targets (plan #360, docs/notes/es3-float-targets.md):
 # a build that claims `GL_EXT_color_buffer_float`, for a GPU whose back end
 # draws and reads back the float formats. Today that is the V3D: with
@@ -280,6 +285,7 @@ host-test = [
     "yakogl-pvr?/host-test",
     "yakogl-vivante?/host-test",
     "yakogl-v3d?/host-test",
+    "yakogl-mali?/host-test",
 ]
 # The in-process ("online") shader compiler: src/shaderc/online/, a GLSL ES
 # 1.00 front end (and GLSL ES 3.00 in a build without `report-es2`) and the
@@ -372,15 +378,11 @@ yakogl-pvr = { path = "src/pvr", optional = true }
 yakogl-vivante = { path = "src/vivante", optional = true }
 # The V3D back end (`gpu-v3d`): `yakogl::v3d`.
 yakogl-v3d = { path = "src/v3d", optional = true }
-# The Mali's descriptor packers (`gpu-mali`).
-yakogl-mali-genxml = { path = "src/mali/genxml", optional = true }
+# The Mali back end (`gpu-mali`): `yakogl::mali`, with the descriptor
+# packers as `yakogl::mali::genxml`.
+yakogl-mali = { path = "src/mali", optional = true }
 # The Mali's code generator (`gpu-mali`): `yakogl::shaderc::online::mali`.
 yakogl-shaderc-mali = { path = "src/shaderc/online/mali", optional = true }
-
-# The back ends' unit tests run on the GL front end's rig (`yakogl::testutil`
-# in a test build, src/gl/testutil.rs).
-[dev-dependencies]
-yakogl-gl = { path = "src/gl", features = ["testutil"] }
 
 [profile.dev]
 panic = "abort"

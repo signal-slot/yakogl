@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Arm Mali-G610 backend of the NanoPC-T6 (RK3588; Valhall, arch 10),
-//! the sibling of [`crate::v3d`], [`crate::vivante`] and [`crate::pvr`].
+//! the sibling of the V3D's, the GC7000's and the PowerVR's (`yakogl::v3d`,
+//! `yakogl::vivante`, `yakogl::pvr`).
 //!
 //! The design is driver/docs/nanopc-t6-mali.md; milestone L2 (a GL draw
 //! through this backend, our compiler and the panthor development OSAL)

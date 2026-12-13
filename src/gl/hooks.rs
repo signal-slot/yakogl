@@ -3,9 +3,8 @@
 //! What the GL core asks the build's back end that is not an entry of its
 //! table ([`crate::backend::YakoglBackend`]): [`BackendHooks`], a table of
 //! functions the GL core declares and reads here and the build's back end
-//! defines (`yakogl_gl_backend_hooks`: hooks.rs of the back end's crate, or
-//! the library's src/backend.rs for a back end that is a module of the
-//! library), the pattern of `g_backend`.
+//! defines (`yakogl_gl_backend_hooks`: hooks.rs of the back end's crate),
+//! the pattern of `g_backend`.
 //!
 //! The difference from the back end's table is who answers. `g_backend` is
 //! whatever table is installed, a mock in the host tests; these are answered
@@ -40,8 +39,8 @@ pub struct BackendHooks {
 #[cfg(not(test))]
 extern "Rust" {
     /// The build's answers. The back end's crate defines it (its hooks.rs),
-    /// or the library (src/backend.rs) for a back end that is a module of
-    /// the library: one definition in every link. This module reads it.
+    /// and a build links one back end: one definition in every link. This
+    /// module reads it.
     static yakogl_gl_backend_hooks: BackendHooks;
 }
 
@@ -49,7 +48,7 @@ extern "Rust" {
 #[cfg(not(test))]
 fn hooks() -> &'static BackendHooks {
     // SAFETY: an immutable static of this type, defined once in the link
-    // (the back end's hooks.rs, or src/backend.rs).
+    // (the back end's hooks.rs).
     unsafe { &yakogl_gl_backend_hooks }
 }
 

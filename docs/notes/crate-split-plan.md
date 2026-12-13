@@ -770,9 +770,38 @@ The pattern, the same for the four:
   of names are unchanged: the same tests, counted over three binaries).
   `tools/check.sh` is not changed.
 
-7d (Mali) is the same cut of `src/mali`. Until it is made, the Mali back
-end is a module of the library and its hooks are the library's table
-(`src/backend.rs`), which the other GPUs' builds compile out.
+7d, the Mali (`yakogl-mali`):
+
+- No build script. The crate reads `yakogl-mali-genxml` (`mali::genxml`,
+  src/mali/genxml/), which the library no longer names.
+- Features: `gpu-mali`, `host-test`, `report-es2`, `msaa-fbo`, and
+  `shaderc-online`, `no-shader-table` and `mali-shader-nir`, which it does
+  not read and forwards to `yakogl-gl` for the sets its tests run under.
+- One change to tests' code: the two tests of `frame_blend_tests.rs` that
+  read Mesa's reference vectors (`tools/mali/testdata/pan_blend_ref`) took
+  the path from `CARGO_MANIFEST_DIR`, which was the root. They take it from
+  `repo_root!()` (lib.rs, test builds only), the crate's directory and two
+  levels up.
+- Tests: every `mali::` test keeps its name and is in `yakogl-mali`'s
+  binary, which holds nothing else (the Mali's hooks have no test).
+- Gate: `src/mali/check.rows` (the `report-es2` row runs `-p yakogl-mali`
+  where it ran the library; the row of every test but `mali::` drops the
+  library, whose binary is empty; the bare-metal lints name the package;
+  three clippy rows lint it). `tools/check.sh` is not changed: its row of
+  the declared Mali tests (`mali_lib_tests`) groups `MALI_TEST_SOURCES` by
+  the nearest `Cargo.toml`, so the entry `src/mali` is the package
+  `yakogl-mali` now and its binary runs whole. `tools/mali/gate.env` and
+  `tools/mali/known-failures.txt` list the same sources and the same
+  binaries (no listed failure was in the library's binary).
+
+After 7d the library (`src/lib.rs`, `src/backend.rs`, `build.rs`) holds:
+the re-exports of the crates under the library's module paths;
+`g_backend`, one definition per GPU, and `v3d_table`, the pick between the
+V3D's two tables; `abi_layout` (the generated layout assertions of the C
+ABI); `cfg(mesa_reference)` in `build.rs`, for `tests/internal_programs.rs`
+alone; and the features, each forwarded to the crate that reads it. It has
+no unit test of its own, no `macro_use` of `yakogl-core` and no
+dev-dependency.
 
 ### Stage 8: the facade, and the booking
 

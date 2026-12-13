@@ -194,9 +194,7 @@ yakogl/
                                 resolve reference
   src/gl/{es3_formats,srgb,blit,tf,tf_capture}.rs  ES 3.0 sized formats, sRGB,
                                 glBlitFramebuffer, transform feedback and its CPU capture
-  src/backend.rs                `g_backend`, the table of the build's GPU, and the answers
-                                to what the GL core asks a back end outside the table, for
-                                the back ends that are modules of the library
+  src/backend.rs                `g_backend`, the table of the build's GPU
   src/pvr/{backend,internal,csbgen,ffi}.rs  `yakogl-pvr`, the PowerVR backend (cargo feature gpu-powervr; lib.rs,
                                 mod.rs is `yakogl::pvr`), its own programs (our compiler's,
                                 yakogl-precompile --internal), the FFI to the driver's command
@@ -217,8 +215,10 @@ yakogl/
                                 at, and the job builder's pure modules (state packets, attributes,
                                 textures ...), declared in src/v3d/mod.rs for a host-test build
                                 only (docs/notes/v3d71-backend.md, v3d71-table71.md)
-  src/mali/                     the NanoPC-T6's Mali-G610 backend (cargo feature gpu-mali, in
-                                progress; driver/docs/nanopc-t6-mali.md): arena, cs, frame,
+  src/mali/                     `yakogl-mali`, the NanoPC-T6's Mali-G610 backend (cargo feature
+                                gpu-mali, in progress; driver/docs/nanopc-t6-mali.md; lib.rs,
+                                mod.rs is `yakogl::mali`, hooks.rs answers what the GL core asks
+                                outside the table): arena, cs, frame,
                                 program, blend, backend, genxml/ (the descriptor packers
                                 generated from Mesa's v10.xml); src/core/osal/mali.rs its part of
                                 the OSAL contract

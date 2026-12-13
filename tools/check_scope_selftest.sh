@@ -688,6 +688,9 @@ want src/vivante/build.rs "vivante treekey"
 want src/v3d/Cargo.toml v3d
 want src/v3d/lib.rs "v3d treekey"
 want src/v3d/hooks.rs "v3d treekey"
+want src/mali/Cargo.toml mali
+want src/mali/lib.rs "mali treekey"
+want src/mali/hooks.rs "mali treekey"
 want src/core/gpu/pvr.rs "pvr treekey"
 want src/core/gpu/pvr/target_keys.rs "pvr treekey"
 want src/core/gpu/vivante.rs "vivante treekey"
