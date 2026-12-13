@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+Written by hand for plan #336 item fold-vs-exact (fold-audit-vs V7), not a dEQP file: an invariant gl_Position of (a_position + a_in0) + 0.3, the sum reassociation of nir_opt_algebraic.py:2399-2400 (~fadd); tests/mali_deqp_foldvs_exact.rs.
