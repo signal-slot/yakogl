@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-redact.py tools/cts/testdata/am62p-console-redact/**
 # Selftest of console-redact.py on synthetic AM62P console text (fake values only: documentation
 # addresses, fake MACs, a made-up home and UART path): U-Boot banner and env print, Zephyr boot,
 # dEQP, gl_test and board.sh/tftp lines. Each testdata/am62p-console-redact/<name>.in is redacted

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_boot_manifest.py
 """mp2s_boot_manifest_selftest.py - tools/mp2s_boot_manifest.py, no board.
 
     python3 -I tools/mp2s_boot_manifest_selftest.py

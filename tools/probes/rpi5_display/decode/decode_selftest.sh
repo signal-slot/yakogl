@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: driver/zephyr/lib/board/rpi5_scanout/** tools/probes/rpi5_display/decode/**
 #
 # Host self-test of decode.c: build it, decode the synthetic dumps in
 # testdata/ (report-shaped fragments in the word forms of the

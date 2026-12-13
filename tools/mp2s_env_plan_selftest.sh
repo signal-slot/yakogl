@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2s_env_plan.py tools/uboot_env.py
 # No-board selftest of tools/mp2s_env_plan.py: synthetic redundant environment
 # images built here (two copies of 0x2000 bytes each: the standalone note
 # gives no ST size, so this is a fixture size only), ST-like bootcmd,

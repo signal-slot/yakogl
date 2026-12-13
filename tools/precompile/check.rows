@@ -11,6 +11,8 @@ scope: precompile
 row: tools   precompiled.list gl_test pairs == what gl_test.c links
 run: python3 tools/precompile/gl_test_pairs.py --check
 scope: gltest precompile
+reads: driver/tools/pvrlab/* tools/precompile/gl_test_pairs.py tools/shaders/precompiled.list
+  tools/v3d/glsl2v3d.py tools/vivante/es100.py tools/vivante/glsl2vivante.py
 
 # yakogl-precompile, the build-time precompiler of the source list: it links
 # the library as an image does (the in-process compiler, no table, no

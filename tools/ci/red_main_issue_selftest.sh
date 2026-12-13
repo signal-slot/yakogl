@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/ci/red_main_issue.py tools/testdata/red_main/**
 #
 # Pins tools/ci/red_main_issue.py, the step that turns a red gate run on main
 # into a fix issue (docs/ci.md, "The nightly: a red one is a fix task"), on

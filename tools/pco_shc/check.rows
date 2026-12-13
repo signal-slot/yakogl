@@ -12,6 +12,8 @@ scope: pvr
 # (README.md), which this row does not run.
 row: gen     driver/src/pvr_usc_*_blob.h == tools/pco_shc/usc_blobs.txt
 run: python3 tools/pco_shc/gen_usc_blobs.py render --check
+reads: driver/src/* src/pvr/** tests/reference/** tools/pco_shc/gen_usc_blobs.py
+  tools/pco_shc/usc_blobs.txt
 
 # The partial render's background-object load shader (spm_load/, Mesa's
 # pvr_uscgen_spm_load as pco compiles it): the committed words disassemble
@@ -23,3 +25,14 @@ run: python3 tools/pco_shc/gen_usc_blobs.py render --check
 # is the capture --check row of tools/check.sh (PCO_SHC).
 row: gen     tools/pco_shc/spm_load: usc-dis decodes the words, metadata holds
 run: python3 tools/pco_shc/gen_spm_load.py check
+reads: Cargo.lock Cargo.toml build.rs capi/Cargo.toml driver/compat/** driver/rust/Cargo.toml
+  driver/rust/src/* driver/rust/src/board/* driver/samples/zephyr/boot_stage2/loader/Cargo.toml
+  driver/src/pvr/generated/** driver/tools/pvrlab/runner/Cargo.toml
+  examples/femtovg/check/Cargo.toml examples/slint/check/Cargo.toml
+  examples/triangle-rust/Cargo.toml examples/triangle/** include/EGL/** include/GLES2/**
+  include/GLES3/** src/* src/core/* src/gl/** src/mali/** src/msaa_hw/* src/osal/** src/pvr/**
+  src/shaderc/* src/shaderc/online/* src/shaderc/online/mali/isa/Cargo.toml
+  src/shaderc/online/powervr/** src/shaderc/online/vivante/** src/v3d/** src/vivante/**
+  tests/reference/** third_party/mesa-26.2.1/src/imagination/csbgen/*
+  third_party/mesa-26.2.1/src/imagination/include/* tools/mali/panthor/Cargo.toml tools/pco_shc/**
+  tools/precompile/** tools/shaders/internal/es/fbload.frag tools/yakogl-tools/**

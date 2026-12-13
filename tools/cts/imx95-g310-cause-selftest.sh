@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/imx95-g310-cause.py tools/cts/testdata/imx95-g310-cause/commits.tsv
 # Selftest of imx95-g310-cause.py: each rule, the rule order, the header and
 # comment lines, --summary, malformed lines (exit 2 with a message) and an
 # empty input. No board, no network; POSIX sh (also run by bash in the gate).

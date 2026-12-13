@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/common-tally.py tools/cts/testdata/common-tally-pictures/**
 #
 #   tools/cts/common-tally-pictures-selftest.sh [--update]
 #

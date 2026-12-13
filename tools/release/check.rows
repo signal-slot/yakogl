@@ -24,6 +24,7 @@ row: tools   redaction scan (self-test, then public classes over HEAD)
 run: bash -c 'python3 -I tools/release/redaction-scan.py --self-test | grep -q "self-test passed" &&
   { python3 -I tools/release/redaction-scan.py HEAD; rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }'
 scope: licence
+reads: **
 
 # tools/release/make-snapshot.py, the snapshot tool of the public repository
 # (#1606 step 7), against a throwaway fixture repository: the snapshot is one
@@ -39,3 +40,4 @@ scope: licence
 row: tools   make-snapshot.py: one root commit, exclusions, refusals
 run: python3 -I tools/release/make-snapshot.py --self-test
 scope: tools
+reads: tools/notice.py tools/release/make-snapshot.py tools/release/snapshot-exclude

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# gate-reads: src/vivante/** tools/vivante/resolve-asm-check.sh
 # SPDX-License-Identifier: MIT
 #
 # Selftest of tools/vivante/resolve-asm-check.sh: feeds its extractor canned

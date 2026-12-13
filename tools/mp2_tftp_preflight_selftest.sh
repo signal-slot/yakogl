@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/mp2_tftp_preflight.sh
 # Selftest of mp2_tftp_preflight.sh: both verdicts via environment overrides.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

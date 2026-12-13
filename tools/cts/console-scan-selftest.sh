@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/console-scan.sh
 # Self-test of console-scan.sh on synthetic slices in $TMPDIR: a clean row, an
 # HWR row and a watchdog row, alone and together, plus a fence-timeout line,
 # board.sh's img<N>-<tag> names in a run directory and usage errors. No board,

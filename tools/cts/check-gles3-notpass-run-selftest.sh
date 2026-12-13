@@ -6,6 +6,9 @@
 # throwaway tree. Host only, no board.
 # gate-row: row: tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)
 # gate-row: run: no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+# gate-row: reads: tools/cts/am62p-gles3-merge.py tools/cts/check-gles3-notpass-run.py
+# gate-row:   tools/cts/check-gles3-tree.py tools/cts/gles3-notpass.py
+# gate-row:   tools/cts/testdata/gles3-notpass-resplit/**
 #
 # Selftest of check-gles3-notpass-run.py: fixtures and a throwaway git
 # repository in $TMPDIR (an ancestor commit and a commit that is not one).
