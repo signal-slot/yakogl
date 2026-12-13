@@ -14,7 +14,8 @@
 //! `.license` sidecar names the case) drawn on Mesa's drm-shim with
 //! `tools/mali/deqp_ref.sh --instrument shim`. `fma_constmat_mat`,
 //! `fma_const_reflect` and `fma_const_matmat` compile byte-equal since the
-//! vertex walk folds an `ffma` of three constants (the constrnd lowering).
+//! vertex walk folds an `ffma` of three constants (the constrnd lowering),
+//! `fma_reflect_float` since it lowers `reflect` of floats.
 //! Every other one is refused, its test ignored with its refusal quoted; the
 //! lowering removes the `ignore` and the reference's entry in `REFUSALS`
 //! together.
@@ -81,10 +82,10 @@ fn fmaloc_fma_atan2() {
     mali_ref::assert_matches("deqp_fmaloc_fma_atan2");
 }
 
-/// `reflect(float, float)`: the scalar form, which `is_reflect` does not
-/// take (its dot product is a plain product).
+/// `reflect(float, float)`: the scalar form, whose dot product is a plain
+/// product; byte-equal since nir.rs `is_reflect1` (plan #435
+/// fmavs-lower-arith).
 #[test]
-#[ignore = "refused: a fused multiply-add other than a matrix product's (a built-in function's)"]
 fn fmaloc_fma_reflect_float() {
     mali_ref::assert_matches("deqp_fmaloc_fma_reflect_float");
 }
@@ -204,7 +205,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fmaloc_fma_asin", FMA),
     ("deqp_fmaloc_fma_atan", FMA),
     ("deqp_fmaloc_fma_atan2", FMA),
-    ("deqp_fmaloc_fma_reflect_float", FMA),
     ("deqp_fmaloc_tc_2d_scalar", TEX_COORD),
     ("deqp_fmaloc_tk_bias_uniform", TEX_KIND),
     ("deqp_fmaloc_tk_bias_varying", TEX_KIND),

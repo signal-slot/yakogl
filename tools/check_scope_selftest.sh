@@ -135,6 +135,9 @@ want check.rows all
 want docs/standalone-boot.md "docs tools"
 want website/index.html "docs tools"
 want tools/mali/README.md "docs tools"
+# a document among fixtures reaches the rows of its claimant too
+want tools/mali/testdata/tile-budget/README.md "docs tools mali"
+want tools/cts/testdata/README.md "docs tools"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
 # (plan mode runs nothing, so the directory only has to exist).

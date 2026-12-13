@@ -73,7 +73,12 @@ path_scopes() {
   # (tests/mali_ref's Reference::load reads tools/mali/testdata/) reads
   # it with the data, so the claim's rows are its readers
   # (tools/check_scope_readers.py). Unclaimed, it is `all`.
-  */testdata/*.md | */fixtures/*.md) PATH_SCOPES="docs tools ${OWNED[$1]:-all}" ;;
+  */testdata/*.md | */fixtures/*.md)
+    PATH_SCOPES="docs tools"
+    case " ${OWNED[$1]:-all} " in
+    " tools " | " docs " | " docs tools ") ;;
+    *) PATH_SCOPES+=" ${OWNED[$1]:-all}" ;;
+    esac ;;
   docs/* | */*.md | *.md | website/*| NOTICE | LICENSE* | .github/* | records/* | .gitignore) PATH_SCOPES="docs tools" ;;
   # A claim decides what every path under it reaches, as an edit of this
   # script does.
