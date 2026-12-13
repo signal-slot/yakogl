@@ -150,7 +150,6 @@ LABEL=${line%% *}
 rest=${line#* }
 INFO=${rest% -b *}
 ARG=${rest##* -b }
-SCENE_NAME=${ARG%%:*}
 [[ $LABEL =~ ^gm([0-9][0-9])- ]] || step_fail resolve "label '$LABEL' is not gmNN-<name>"
 NN=${BASH_REMATCH[1]}
 # SLUG: the slug rule of glmark2-host-ref.sh and judge.py, not truncated; it
@@ -198,7 +197,7 @@ if [ ! -s "$live" ]; then
 fi
 png=$RECDIR/$LABEL.png
 decrc=0
-decout=$(python3 -I "$HERE/glmark2-fb.py" "$live" "$png" --scene "$SCENE_NAME" 2>&1) || decrc=$?
+decout=$(python3 -I "$HERE/glmark2-fb.py" "$live" "$png" --scene "$INFO" 2>&1) || decrc=$?
 if [ "$decrc" != 0 ]; then
     printf '%s\n' "$decout" | sed -n '1,60p' >&2
     if [ -e "$png" ]; then mv -f "$png" "$RECDIR/$LABEL.damaged.png"; fi

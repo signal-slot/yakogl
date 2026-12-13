@@ -408,15 +408,21 @@ live_part() {
     awk '/board: record/ { exit } { print }' "$1"
 }
 
-# scene_name ARG: the full scene string of a "-b <type>[:<options>]" argument, as
-# the dump's "glmark2-fb: <scene> <w>x<h> begin" line names it: "[<type>] <options>",
-# "[<type>] <default>" without options. Never the type alone: two scenes of one
-# type (shading, bump, desktop, loop, ...) in one console are told apart by it.
+# scene_name ARG: the glmark2 scene of a "-b <scene>[:<options>]" argument, as
+# the dump's "glmark2-fb: <scene> <w>x<h> begin" line names it (name and options)
 scene_name() {
-    local s=${1#-b } t o
-    t=${s%%:*}
-    if [ "$t" = "$s" ]; then o='<default>'; else o=${s#*:}; fi
-    echo "[$t] $o"
+    local s=${1#-b } info
+    # the full info string ("[buffer] columns=200:..."), as the begin line
+    # prints it: scenes of one set share a name, so the name alone picks the
+    # wrong dump
+    info=$(scene_rows | awk -F'\t' -v a="-b $s" '$3 == a { print $2; exit }')
+    if [ -z "$info" ]; then
+        case $s in
+        *:*) info="[${s%%:*}] ${s#*:}" ;;
+        *) info="[$s] <default>" ;;
+        esac
+    fi
+    echo "$info"
 }
 
 # decode_live RECORD LABEL ARG: RECORD/console-live.txt, then RECORD/LABEL.png
@@ -838,6 +844,17 @@ PY
     decode_live "$d/ok" gm-t "-b texture:texture-filter=mipmap" > /dev/null 2>&1 || { echo "self-test: clean dump refused" >&2; rc=1; }
     [ -s "$d/ok/gm-t.png" ] || { echo "self-test: no PNG for the clean dump" >&2; rc=1; }
     cmp -s "$d/ok.orig" "$d/ok/console.txt" || { echo "self-test: console.txt changed" >&2; rc=1; }
+    # scenes of one name, different options: each decodes to its own frame
+    local sn=$HERE/testdata/imx8mp-glmark2-dumps/same-name-console.txt sa sb sc
+    mkdir "$d/sn"; cp "$sn" "$d/sn/console.txt"
+    sa=-b\ buffer:columns=200:interleave=false:update-method=map
+    sb=-b\ buffer:columns=200:interleave=true:update-method=map
+    sc=-b\ buffer:columns=200:interleave=true:update-method=map:extra=1
+    [ "$(scene_name "$sa")" = "[buffer] columns=200:interleave=false:update-method=map" ] || { echo "self-test: scene_name without a list entry" >&2; rc=1; }
+    decode_live "$d/sn" a "$sa" > /dev/null 2>&1 && decode_live "$d/sn" b "$sb" > /dev/null 2>&1 && decode_live "$d/sn" c "$sc" > /dev/null 2>&1 ||
+        { echo "self-test: same-name dumps not decoded" >&2; rc=1; }
+    cmp -s "$d/sn/a.png" "$d/sn/b.png" || cmp -s "$d/sn/b.png" "$d/sn/c.png" || cmp -s "$d/sn/a.png" "$d/sn/c.png" &&
+        { echo "self-test: same-name scenes decoded to one frame" >&2; rc=1; }
     decode_live "$d/ok" gm-s "-b shading" > /dev/null 2>&1 && { echo "self-test: another scene's dump accepted" >&2; rc=1; }
     [ ! -e "$d/ok/gm-s.png" ] || { echo "self-test: a PNG for another scene's dump" >&2; rc=1; }
     # two scenes of one type in one set: each dump goes to its own scene, by the full scene string
