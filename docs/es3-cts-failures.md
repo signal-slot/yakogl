@@ -122,28 +122,27 @@ slice at a later commit holds the case. The MRT4 part of
 
 
 Fix commit and host test per open Pi 4 family (plan #428, criterion c4).
-Every row but the two owned by another plan is fixed on the host only
-(HOST-ONLY: no Pi 4 slice at a later commit holds the cases, so none is a
-board verdict). The tests run with `cargo test --no-default-features
+A state names the reTerminal slice that measured the family (a CM4 with the
+Pi 4's SoC and GPU; not a Pi 4 run); a family no slice holds stays HOST-ONLY. The tests run with `cargo test --no-default-features
 --features host-test,gpu-v3d,shaderc-online,no-shader-table --test <name>`.
 The table holds no count.
 
 | Family | Cause | Fix commit | Host test | State |
 |---|---|---|---|---|
-| `texture.shadow` (RC5) | the TMU record of a compared depth texture had the colour type R32F, so the compare never ran; the fixed-point reference was not clamped | `186be0e57` (type `DEPTH_COMP32F`), `35ea14d64` (reference clamp), `455c3bb52` (sampler compare) | `tests/es3_shadow_type_v3d.rs`, `tests/es3_shadow_clamp_v3d.rs` | fixed on the host, HOST-ONLY |
-| `shaders.texture_functions` | the online compiler refused 2D-array and 3D look-ups, gradients, shadow look-ups and `textureSize` of 3D and array samplers; the size words ignored the base level | `8ae0a44be`, `79b98f34b`, `06bd7bc5b`, `9fd2209ea`, `8e285d554`, `d243aefe1` | `tests/es3_texfunc_v3d.rs` | fixed on the host, HOST-ONLY |
-| `fbo.render` | an r8, rg8 or rg16f texture was drawn and cleared with channels it does not have (F2); a fresh FBO drew to every attachment | `d3c73be59`, `3076827c4` | `tests/es3_fbo_render_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
-| `shaders.builtin_functions` | the `precision` mat4 programs need a fourth draw buffer; the V3D compiler builds them | none here | `tests/es3_builtin_prec_v3d.rs` (compiler side) | owned by #368 |
-| `fbo.color` | R and RG integer textures sampled with alpha 0 | `f24b0b6ff` | `tests/es3_fbo_color_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
-| `fragment_out.random` | attachment 0's alpha rule masked the colour of RT 1..3; the four-target compile part is outside | `f137d383a` | `tests/es3_fragout_random_v3d.rs` | fixed on the host, HOST-ONLY; the four-target part is owned by #368 |
-| `texture.mipmap` | the sampler record did not carry GL_TEXTURE_MIN_LOD / MAX_LOD | `5a06b43dc` | `tests/es3_tex_mipmap_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
-| `texture.specification` | GL_RGBA32F was stored as halves | `e715a4911` | `tests/es3_tex_spec_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
-| `state_query.integers` | limits and defaults answered differently from dEQP | `2ba95b4a3`, `5e94999a2` | `tests/es3_state_query_pi4_v3d.rs` | fixed on the host, HOST-ONLY; the draw-buffer rows are owned by #368, `max_samples` by #339 |
-| `shaders.fragdepth` | the compile refused `gl_FragDepth` | `8a5da05e4` | `tests/es3_fragdepth_v3d.rs`, `tests/es3_small_compile_v3d.rs` | fixed on the host, HOST-ONLY |
-| `fbo.invalidate` | the rows are `unbind_blit_msaa_*`: a 4-sample renderbuffer is incomplete (RC8) | none here | `tests/es3_gl_api_rest_v3d.rs` (names them) | owned by #339 |
-| `samplers.*_3d` | the compiler refused `sampler3D` | `8ae0a44be` | `tests/es3_samplers3d_v3d.rs`, `tests/es3_small_compile_v3d.rs` | fixed on the host, HOST-ONLY |
-| `texture.units` | GL_RGBA32F texels past the halves' range | `e715a4911` | `tests/es3_tex_units_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
-| `texture.size` | a 2048x2048 texture over the tiled-copy budget | `a50e70535` | `tests/es3_tex_size_pi4_v3d.rs` | fixed on the host, HOST-ONLY |
+| `texture.shadow` (RC5) | the TMU record of a compared depth texture had the colour type R32F, so the compare never ran; the fixed-point reference was not clamped | `186be0e57` (type `DEPTH_COMP32F`), `35ea14d64` (reference clamp), `455c3bb52` (sampler compare) | `tests/es3_shadow_type_v3d.rs`, `tests/es3_shadow_clamp_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` |
+| `shaders.texture_functions` | the online compiler refused 2D-array and 3D look-ups, gradients, shadow look-ups and `textureSize` of 3D and array samplers; the size words ignored the base level | `8ae0a44be`, `79b98f34b`, `06bd7bc5b`, `9fd2209ea`, `8e285d554`, `d243aefe1` | `tests/es3_texfunc_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/`, the shadow `textureSize` cases too |
+| `fbo.render` | an r8, rg8 or rg16f texture was drawn and cleared with channels it does not have (F2); a fresh FBO drew to every attachment | `d3c73be59`, `3076827c4` | `tests/es3_fbo_render_pi4_v3d.rs` | fixed on the host; still fails on the reTerminal (measured there, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/`, every rerun case is an image-comparison failure (cause family `v3d-fbo-render-color` / `v3d-fbo-render-depth-stencil`), so the host fix does not carry to the board; open |
+| `shaders.builtin_functions` | the `precision` mat4 programs need a fourth draw buffer; the V3D compiler builds them | none here | `tests/es3_builtin_prec_v3d.rs` (compiler side) | owned by #368: on the reTerminal (measured there, not on the Pi 4) slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` passes the builtin cases that were out of memory, and the matrix cases (`matrixcompmult`, `outerproduct`, `transpose` with a four-column result) still fail at the link, a fourth draw buffer (`RC14-builtin-matrix-draw-buffers`, RC14, plan #368) |
+| `fbo.color` | R and RG integer textures sampled with alpha 0 | `f24b0b6ff` | `tests/es3_fbo_color_pi4_v3d.rs` | passes on the reTerminal (measured there, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/`, `fbo.blit` included |
+| `fragment_out.random` | attachment 0's alpha rule masked the colour of RT 1..3; the four-target compile part is outside | `f137d383a` | `tests/es3_fragout_random_v3d.rs` | measured on the reTerminal, not on the Pi 4: slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/`: the seeds the host fix covers pass; the seeds whose output location passes the three draw buffers still fail (RC14, plan #368) |
+| `texture.mipmap` | the sampler record did not carry GL_TEXTURE_MIN_LOD / MAX_LOD | `5a06b43dc` | `tests/es3_tex_mipmap_pi4_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` |
+| `texture.specification` | GL_RGBA32F was stored as halves | `e715a4911` | `tests/es3_tex_spec_pi4_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/`, `texture.format` too |
+| `state_query.integers` | limits and defaults answered differently from dEQP | `2ba95b4a3`, `5e94999a2` | `tests/es3_state_query_pi4_v3d.rs` | measured on the reTerminal, not on the Pi 4: slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/`: the limits and defaults the fix covers pass; the draw-buffer rows still fail (RC14, plan #368) and `max_samples` (multisample renderbuffers, plan #339) |
+| `shaders.fragdepth` | the compile refused `gl_FragDepth` | `8a5da05e4` | `tests/es3_fragdepth_v3d.rs`, `tests/es3_small_compile_v3d.rs` | passes on the reTerminal (measured there, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/` |
+| `fbo.invalidate` | the rows are `unbind_blit_msaa_*`: a 4-sample renderbuffer is incomplete (RC8) | none here | `tests/es3_gl_api_rest_v3d.rs` (names them) | owned by #339: on the reTerminal (measured there, not on the Pi 4) slice `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/` the `unbind_blit_msaa_*` rows still fail (multisample renderbuffers, RC8) |
+| `samplers.*_3d` | the compiler refused `sampler3D` | `8ae0a44be` | `tests/es3_samplers3d_v3d.rs`, `tests/es3_small_compile_v3d.rs` | passes on the reTerminal (measured there, not on the Pi 4): slices `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` and `tools/cts/log/2026-12-09-reterminal-gles3-505dc440/` |
+| `texture.units` | GL_RGBA32F texels past the halves' range | `e715a4911` | `tests/es3_tex_units_pi4_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` |
+| `texture.size` | a 2048x2048 texture over the tiled-copy budget | `a50e70535` | `tests/es3_tex_size_pi4_v3d.rs` | passes on the reTerminal (measured there, a CM4 with the Pi 4's V3D 4.2, not on the Pi 4): slice `tools/cts/log/2026-12-09-reterminal-gles3-186be0e5/` |
 
 The per-family sites follow.
 
