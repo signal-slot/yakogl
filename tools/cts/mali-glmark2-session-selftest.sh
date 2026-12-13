@@ -5,6 +5,14 @@
 # Against fake ssh/scp and stubs. Host only.
 # gate-row: row: tools   mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board)
 # gate-row: run: no_board_env bash tools/cts/mali-glmark2-session-selftest.sh
+# gate-row: reads: driver/tools/kexec-zephyr/board_lock.sh tools/cts/common-tally.py
+# gate-row:   tools/cts/glmark2-host-ref.sh tools/cts/glmark2-mali-tally.py
+# gate-row:   tools/cts/glmark2-pictures.txt tools/cts/mali-board-state.sh
+# gate-row:   tools/cts/mali-glmark2-preflight.sh tools/cts/mali-glmark2-run.sh
+# gate-row:   tools/cts/mali-glmark2-session.sh tools/cts/mali-kmsg.py
+# gate-row:   tools/cts/testdata/mali-board-state/** tools/cts/testdata/mali-glmark2-preflight/**
+# gate-row:   tools/cts/testdata/mali-glmark2-run/** tools/cts/testdata/mali-glmark2-session/**
+# gate-row:   tools/mali/panthor/board-profile.sh
 #
 # The self-test of tools/cts/mali-glmark2-session.sh without a board: a fake ssh
 # (testdata/mali-glmark2-session/bin/ssh) is one board for the preflight, the

@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/stm32mp257f_dk/verdict/dk_verdict.py
+# gate-reads: tools/probes/stm32mp257f_dk/verdict/testdata/**
 #
 # selftest.sh - dk_verdict.py against the synthetic logs in testdata/.
 #

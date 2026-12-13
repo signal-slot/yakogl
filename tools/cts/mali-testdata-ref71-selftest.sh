@@ -6,6 +6,7 @@
 # naming V3D_SHC). Needs no Mesa tree. Host only.
 # gate-row: row: tools   mali-testdata-ref71-selftest.sh (Mesa 7.1 counts script, its refusals)
 # gate-row: run: no_board_env bash tools/cts/mali-testdata-ref71-selftest.sh
+# gate-row: reads: tools/cts/mali-testdata-ref71.sh
 #
 # Host self-test of mali-testdata-ref71.sh's refusals: a missing or unusable
 # v3d_shc exits 3 and names V3D_SHC; an unknown option is usage, exit 2.

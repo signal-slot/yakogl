@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: **
 #
 # Self-test of the reads record (issue #25328): tools/reads/rowtrace.c (what
 # a process tree reads), tools/check_reads.py (the record and the rows a
@@ -149,6 +150,68 @@ has "reduce: ls-files with a magic pathspec reads every name" "N git names" "$re
 has "reduce: git grep -- <pathspec> reads the contents under its pathspec" "O ls_contents *.rs" "$rec"
 has "reduce: git grep -- <pathspec> reads no whole tree" "O git " "$rec"
 has "reduce: git grep at a revision reads every file (not narrowed)" "Q git contents" "$rec"
+
+# check-row <row> <globs> <its trace files...>: tools/check_reads.py
+# check-row on one row of the trace above with those `reads:` globs, the
+# row's own processes in a directory of their own (as run_row gives each
+# row); its output, then its exit status
+check_row() {
+  local row=$1 globs=$2 f
+  shift 2
+  rm -rf "$tmp/rowtrace" && mkdir "$tmp/rowtrace" || exit 1
+  for f in "$@"; do cp "$tr/$f" "$tmp/rowtrace/" || exit 1; done
+  grep "^$row	" "$tmp/rows.tsv" > "$tmp/cr-row"
+  tr ' ' '\n' <<<"$globs" > "$tmp/cr-globs"
+  (cd "$tree" && python3 -I "$top/tools/check_reads.py" check-row "$tmp/rowtrace" "$tmp/cr-row" "$tmp/cr-globs")
+  echo "status $?"
+}
+out=$(check_row A 'tools/a.sh docs/*.md data/*' 10.5 11.6 12.7)
+has "check-row: a row that read only what its globs match passes" "status 0" "$out"
+out=$(check_row A 'tools/a.sh docs/*' 10.5 11.6 12.7)
+has "check-row: a read no glob matches fails the row" "status 1" "$out"
+has "check-row: the file it read is named" "reads data/one.txt, which its reads: lines do not declare (read)" "$out"
+out=$(check_row A 'tools/a.sh docs/** data' 10.5 11.6 12.7)
+has "check-row: a directory's name is not a glob of its files (git's :(glob))" \
+  "reads data/one.txt, which its reads: lines do not declare (read)" "$out"
+out=$(check_row A 'tools/*.sh **/*.md data/**' 10.5 11.6 12.7)
+has "check-row: * stops at /, ** crosses it" "status 0" "$out"
+out=$(check_row B 'tools/b.sh' 20.5)
+has "check-row: a row the trace did not see run is not judged, and why" \
+  "its reads are not checked: the trace did not see the row's own program read" "$out"
+has "check-row: a row not judged exits 3" "status 3" "$out"
+out=$(check_row E 'docs/** tools/**' 50.5)
+has "check-row: git grep of the whole tree is a read of every file" \
+  "reads **, which its reads: lines do not declare (git read every file of the tree)" "$out"
+out=$(check_row E '**' 50.5)
+has "check-row: ** is the whole tree" "status 0" "$out"
+out=$(check_row L 'data/** tools/c.py docs/**' 110.5)
+has "check-row: ls-files of a directory is declared by a glob of its entries" "status 0" "$out"
+out=$(check_row L 'data/one.txt data/two.txt tools/c.py docs/**' 110.5)
+has "check-row: ls-files of a directory reads a new entry of it too" "status 1" "$out"
+out=$(check_row O '**/*.rs' 140.5)
+has "check-row: git grep -- <pathspec> is declared by that glob" "status 0" "$out"
+out=$(check_row O 'src/*.rs' 140.5)
+has "check-row: git grep -- <pathspec> wider than the globs fails" "status 1" "$out"
+# a walker: a row that lists a directory and reads in two of its
+# subdirectories reads what a new subdirectory holds, not only today's
+walk=$tmp/walk
+mkdir -p "$walk/w/a" "$walk/w/b" "$walk/t" "$tmp/wtrace" || exit 1
+echo 1 > "$walk/w/a/1.txt" && echo 2 > "$walk/w/b/2.txt" && echo r > "$walk/t/r.sh"
+git -C "$walk" init -q && git -C "$walk" add . || exit 1
+wroot=$(cd "$walk" && pwd -P)
+printf 'P 1.1\no %s/t/r.sh\nd %s/w\no %s/w/a/1.txt\no %s/w/b/2.txt\n' "$wroot" "$wroot" "$wroot" "$wroot" > "$tmp/wtrace/10.5"
+printf 'W\tok\t10.5\t-\tbash\tt/r.sh\n' > "$tmp/wrow"
+walk_row() {
+  tr ' ' '\n' <<<"$1" > "$tmp/cr-globs"
+  (cd "$walk" && python3 -I "$top/tools/check_reads.py" check-row "$tmp/wtrace" "$tmp/wrow" "$tmp/cr-globs")
+  echo "status $?"
+}
+out=$(walk_row 't/r.sh w/a/1.txt w/b/2.txt')
+has "check-row: a walker that declares only today's entries fails" "status 1" "$out"
+has "check-row: it names the walked directory" \
+  "reads w/a/1.txt, which its reads: lines do not declare (read in walking w: a new entry of w is not declared)" "$out"
+out=$(walk_row 't/r.sh w/*/*.txt')
+has "check-row: a walker that declares a glob of every entry passes" "status 0" "$out"
 
 # plan <stale labels> <base> <paths...>: tools/check_reads.py plan in the stand-in tree
 plan() {
@@ -384,19 +447,18 @@ if command -v cargo > /dev/null 2>&1; then
   cache=$(mktemp -d "$top/build/check/reads-cache.XXXXXX") || exit 1
   env -u YAKOGL_CHECK_READS YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_RECORD=deadbeef \
     tools/check.sh --cargo-test -p yakogl-tools > "$tmp/first" 2>&1
-  # When this self-test is itself a row of a recording run (the gate on
-  # main), a check.sh it starts inherits that run's preload and records
-  # nothing itself (check.sh, READS_DIR). This one is the recording run
-  # under test, so it starts without the outer run's preload and marks; the
-  # run above ran the same binaries under them, so the outer record still
-  # names what they read.
+  # When this self-test is itself a row of a gate run, a check.sh it starts
+  # inherits that run's preload and traces nothing itself (check.sh,
+  # TRACE_DIR). This one is the recording run under test, so it starts
+  # without the outer run's preload and marks; the run above ran the same
+  # binaries under them, so the outer trace still names what they read.
   own=(-u YAKOGL_CHECK_READS)
-  if [ -n "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
+  if [ -n "${YAKOGL_CHECK_TRACE_PRELOADED-}" ]; then
     preload=
     for lib in ${LD_PRELOAD-}; do
-      [ "$lib" = "$YAKOGL_CHECK_READS_PRELOADED/rowtrace.so" ] || preload="${preload:+$preload }$lib"
+      [ "$lib" = "$YAKOGL_CHECK_TRACE_SO" ] || preload="${preload:+$preload }$lib"
     done
-    own+=(-u YAKOGL_CHECK_READS_PRELOADED -u YAKOGL_CHECK_READS_OWNER -u ROWTRACE_DIR -u ROWTRACE_ROOT)
+    own+=(-u YAKOGL_CHECK_TRACE_PRELOADED -u YAKOGL_CHECK_TRACE_OWNER -u YAKOGL_CHECK_TRACE_SO -u ROWTRACE_DIR -u ROWTRACE_ROOT)
     if [ -n "$preload" ]; then own+=("LD_PRELOAD=$preload"); else own+=(-u LD_PRELOAD); fi
   fi
   out=$(env "${own[@]}" YAKOGL_TEST_OK="$cache" YAKOGL_CHECK_NEXTEST=0 YAKOGL_CHECK_READS_RECORD="$tmp/rec" \
