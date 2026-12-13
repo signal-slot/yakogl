@@ -1,6 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/common-tally.py tools/cts/pr-c3-check.sh tools/cts/pr-regress-compare.py
+# gate-reads: tools/cts/testdata/pr-c3-check/**
 #
 #   tools/cts/pr-c3-check-selftest.sh
 #

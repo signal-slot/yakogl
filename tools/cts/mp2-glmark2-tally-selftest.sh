@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/cts/mp2-glmark2-tally.py
 #
 #   sh tools/cts/mp2-glmark2-tally-selftest.sh
 #

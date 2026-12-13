@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# gate-reads: driver/rust/src/soc/stm32mp2/** tools/mp2s_wdt_facts_check.sh
+# gate-reads: tools/probes/stm32mp257f_dk/mp2_wdt/src/** tools/testdata/mp2s-wdt/facts.txt
 # SPDX-License-Identifier: Apache-2.0
 # Selftest of tools/mp2s_wdt_facts_check.sh: the real tree must pass; mutated
 # copies of the Rust source, the C header and the fixture, and synthetic

@@ -7,6 +7,7 @@ usage: tools/check_reads.py reduce <trace dir> <rows file> <commit> <out.json>
        tools/check_reads.py reduce-row <row trace dir> <row file> <out.json>
        tools/check_reads.py merge <rows dir> <commit> <out.json>
        tools/check_reads.py plan <record.json> <stale file> <base> <path>...
+       tools/check_reads.py check-row <row trace dir> <row file> <globs file>
 
 A recording run of tools/check.sh (YAKOGL_CHECK_READS_RECORD=<dir>, the
 nightly on main) runs every process under tools/reads/rowtrace.so, which
@@ -42,9 +43,11 @@ and writes the record:
   name; `ls-files` reads the names of the paths under its pathspecs
   (`ls_names`), and their contents too (`ls_contents`) when an option
   prints more than names (`-s`, `--format`, `-m`, ...); a pathspec of the
-  whole tree, or one with magic, is `names` or `contents` in `git`; any
-  other command (grep, diff, cat-file, status, ...) reads every file
-  (`contents`); a git command in a repository outside the tree (a
+  whole tree, or one with magic other than an exclusion, is `names` or
+  `contents` in `git`; `grep`, `diff` and `status` with pathspecs read
+  the contents of the paths they match (`ls_contents`; an exclusion is
+  left out, so they read at least what they name), `cat-file <rev>:<path>`
+  reads the path; any other command reads every file (`contents`); a git command in a repository outside the tree (a
   self-test's own) is not the tree's;
 - cargo: what cargo itself looks at or lists is not a read (it stats every
   file of a package to find its targets); a path it looked for and did not
@@ -79,6 +82,20 @@ cut short leaves the records of the rows that ended. (reduce, of one trace
 of the whole run at its end, is what the first two nightlies with the
 record ran: 2026-12-07 timed out at 5 h, 2026-12-08 lost its runner at
 2 h 20 min, and neither left a record.)
+
+check-row: whether a row read only what its `reads:` lines declare (the
+globs in <globs file>, blank-separated; tools/check_rows.py). Each run of
+tools/check.sh traces the rows that declare reads (tools/gate/step.sh),
+and this judges the row as it ends: every tracked file it read matches a
+glob; in a directory it walks (it listed it and read files in two or more
+of its subdirectories), so does a file a new entry would hold; a git
+pathspec it gave matches one too (its wildcard as a new name); and a git
+command that read the whole tree needs the glob `**`. The globs are git's
+(`:(glob)`): `*` and `?` match within one path component, `**` across
+them. Prints one line per
+read that is not declared and exits 1; exits 0 when all are; exits 3 and
+says why when the row has no record to judge by (it did not pass, or the
+trace did not see it).
 
 merge: the record of <commit> from the rows' records in <rows dir>
 (*.json, reduce-row's): at the end of the run, and in the workflow when
@@ -195,13 +212,16 @@ def pathspecs(rel, words):
         return [""]
     out = []
     for w in words:
+        # an exclusion only narrows what the others name: left out
+        if w.startswith((":!", ":^", ":(exclude)")):
+            continue
         if w.startswith(":"):
             return [""]
         p = os.path.normpath(os.path.join(rel, w))
         if p in (".", "") or p.startswith(".."):
             return [""]
         out.append(p)
-    return out
+    return out or [""]
 
 
 def ls_files(rest, rel):
@@ -264,6 +284,22 @@ def git_reads(text, root, dirs):
         return "contents", None
     if sub == "check-ignore":
         return "files", {".gitignore"}
+    if sub == "cat-file":
+        named = [a.split(":", 1)[1] for a in rest if ":" in a and not a.startswith("-")]
+        if not any(a.startswith("--batch") for a in rest):
+            return ("files", {os.path.normpath(os.path.join(rel, p)) for p in named}) if named else (None, None)
+        return "contents", None
+    if sub in ("diff", "status"):
+        # the pathspecs after `--` (status: any word that is not an option);
+        # a diff without them may name revisions only: every file
+        if "--" in rest:
+            words = rest[rest.index("--") + 1:]
+        elif sub == "status":
+            words = [a for a in rest if not a.startswith("-")]
+        else:
+            return "contents", None
+        specs = pathspecs(rel, words)
+        return ("contents", None) if "" in specs else ("ls_contents", specs)
     if sub == "ls-files":
         what, specs = ls_files(rest, rel)
         if "" in specs:
@@ -404,9 +440,14 @@ def rel_of(path, root):
 def row_reads(fields, procs, tree, root, files, dirs):
     """The record of one row (a dict of sets), or None when it has none.
     <procs> holds the row's process files, <tree> those of its process tree."""
+    return row_reads_why(fields, procs, tree, root, files, dirs)[0]
+
+
+def row_reads_why(fields, procs, tree, root, files, dirs):
+    """(the record of one row, None) or (None, why it has none)."""
     label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
     if verdict != "ok":
-        return None
+        return None, "the row did not pass"
     r = {"files": set(), "dirs": set(), "probes": set(), "git": set(), "ls_names": set(), "ls_contents": set()}
     ran_cargo, units = False, set()
     for p in tree:
@@ -443,16 +484,16 @@ def row_reads(fields, procs, tree, root, files, dirs):
             else:
                 r["probes"].add(rel)
     if proc not in procs:
-        return None  # the trace saw nothing of the row: no record
+        return None, "the trace saw nothing of the row's process"
     if any(w in files and w not in r["files"] for w in program):
-        return None  # the row's own program is not among its reads: not trusted
+        return None, "the trace did not see the row's own program read"
     if ran_cargo:
         tested = depinfo(deps, root)
         built = unit_sources(units, root)
         sources = (tested[0] if tested else set()) | built[0]
         inputs = (tested[1] if tested else set()) | built[1]
         if not sources:
-            return None  # cargo ran and no dep-info names its sources: not trusted
+            return None, "cargo ran and no dep-info names its sources"
         for path in sources | inputs:
             rel = rel_of(path, root)
             if rel is None:
@@ -468,7 +509,120 @@ def row_reads(fields, procs, tree, root, files, dirs):
                 r["probes"].add(rel)
     # the probes .gitignore ignores are build output and scratch, not kept
     r["probes"] -= ignored(sorted(p for p in r["probes"] if p))
-    return {k: sorted(v) for k, v in r.items()}
+    return {k: sorted(v) for k, v in r.items()}, None
+
+
+# a name no tracked path has: a new entry of a directory, or what a pathspec's
+# wildcard stands for
+NEW = "\x01"
+WILD = re.compile(r"[*?]+|\[[^]]*\]")
+
+
+GLOB_RE = {}
+
+
+def glob_re(g):
+    """A `reads:` glob as a regular expression, with git's wildcards (its
+    `:(glob)` pathspec magic): `*` and `?` do not match `/`, `**` matches
+    any path (`a/**/b` also a/b), `[...]` one character of the set."""
+    if g not in GLOB_RE:
+        out, i = [], 0
+        while i < len(g):
+            if g.startswith("**/", i):
+                out.append("(?:.*/)?")
+                i += 3
+            elif g.startswith("**", i):
+                out.append(".*")
+                i += 2
+            elif g[i] == "*":
+                out.append("[^/]*")
+                i += 1
+            elif g[i] == "?":
+                out.append("[^/]")
+                i += 1
+            elif g[i] == "[" and "]" in g[i + 2:]:
+                j = g.index("]", i + 2)
+                body = g[i + 1:j]
+                out.append("[" + ("^" + body[1:] if body[:1] == "!" else body).replace("\\", "\\\\") + "]")
+                i = j + 1
+            else:
+                out.append(re.escape(g[i]))
+                i += 1
+        GLOB_RE[g] = re.compile("".join(out) + r"\Z")
+    return GLOB_RE[g]
+
+
+def declared(path, globs):
+    """Whether one of the row's `reads:` globs matches <path>."""
+    return any(glob_re(g).match(path) for g in globs)
+
+
+def walked(r):
+    """The directories a row walks: listed (its `dirs`), not the top of the
+    tree, and with files it read in two or more of their subdirectories (the
+    record slices under tools/cts/log, the boards Zephyr finds). A new entry
+    there is one the row may read, so its `reads:` must match one."""
+    files, out = r.get("files", []), set()
+    for d in r.get("dirs", []):
+        if not d:
+            continue
+        subs = {f[len(d) + 1:].split("/", 1)[0] for f in files
+                if f.startswith(d + "/") and "/" in f[len(d) + 1:]}
+        if len(subs) >= 2:
+            out.add(d)
+    return out
+
+
+def as_new(path, walk):
+    """<path> with the entry under each walked directory above it renamed to
+    a new name: a file a new entry would hold."""
+    parts = path.split("/")
+    return "/".join(NEW if i and "/".join(parts[:i]) in walk else p for i, p in enumerate(parts))
+
+
+def undeclared(r, globs, tracked):
+    """(what, why) for each read of record <r> no glob of <globs> declares: a
+    tracked file it read, a file a new entry of a directory it walks would
+    hold, the paths a git pathspec it gave names (<tracked>: the tracked
+    files), a git command that read the whole tree."""
+    if "**" in globs:
+        return []
+    out = [("**", "git read every %s of the tree" % ("file" if g == "contents" else "name"))
+           for g in r.get("git", [])]
+    walk = walked(r)
+    for f in r.get("files", []):
+        if not declared(f, globs):
+            out.append((f, "read"))
+            continue
+        n = as_new(f, walk)
+        if n != f and not declared(n, globs):
+            d = "/".join(f.split("/")[:n.split("/").index(NEW)])
+            out.append((f, "read in walking %s: a new entry of %s is not declared" % (d, d)))
+    for s in sorted(set(r.get("ls_names", [])) | set(r.get("ls_contents", []))):
+        n = WILD.sub(NEW, s)
+        if not declared(n if n != s or s in tracked else s + "/" + NEW, globs):
+            out.append((s, "a git pathspec"))
+    return out
+
+
+def check_row(tdir, row_file, globs_file):
+    """Whether the row's reads are those its `reads:` declares: exit 0, 1
+    (each read it does not declare printed), or 3 (no record of the row to
+    judge by, and why)."""
+    root = os.path.realpath(os.getcwd())
+    tracked = set(git_lines("ls-files"))
+    with open(globs_file) as f:
+        globs = f.read().split()
+    procs = read_events(tdir) if os.path.isdir(tdir) else {}
+    fields = read_rows(row_file)[0]
+    r, why = row_reads_why(fields, procs, procs.keys(), root, tracked, dirs_of(tracked))
+    if r is None:
+        print("its reads are not checked: %s" % why)
+        return 3
+    bad = undeclared(r, globs, tracked)
+    for what, why in bad:
+        print("reads %s, which its reads: lines do not declare (%s)" % (what, why))
+    return 1 if bad else 0
 
 
 def write_record(commit, rows_out, out):
@@ -661,6 +815,8 @@ def main(argv):
         return reduce_row(*argv[1:])
     if len(argv) == 4 and argv[0] == "merge":
         return merge(*argv[1:])
+    if len(argv) == 4 and argv[0] == "check-row":
+        return check_row(*argv[1:])
     if len(argv) >= 4 and argv[0] == "plan":
         return plan(argv[1], argv[2], argv[3], argv[4:])
     sys.exit(__doc__)

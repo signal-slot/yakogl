@@ -1,6 +1,7 @@
 #!/usr/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# gate-reads: tools/probes/rpi5_display/report_texts.sh tools/probes/rpi5_display/verdicts.sh
 #
 # Self-test of report_texts.sh: a fake complete log, a log with missing
 # lines, and inputs the generator must refuse (IPv4, tty path, host name,
