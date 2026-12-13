@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Mechanical check that corpus-verdicts.txt moves forward only (plan #153, c6).
+"""Check that corpus-verdicts.txt moves forward only.
 
     python3 -I tools/mali/corpus_forward.py [--verbose] <BASE_REV> [<HEAD_REV>]
     python3 -I tools/mali/corpus_forward.py [--verbose] --compare <CANDIDATE> [<PINNED>]
 
-tools/mali/corpus-verdicts.txt has one line per shader, `<path>: ok` or
-`<path>: <refusal text>`; `#` lines are comments. The file is read at BASE_REV,
-at every commit of `git rev-list --reverse BASE..HEAD -- <file>` and at the
-end (HEAD_REV, default the working tree). Between two consecutive states, a
-path that was `ok` and is now anything else, or is gone, is an offence: one
-line `rev path: ok -> new`, exit 1. Every commit must be green, so a
-regression that a later commit fixes is still reported. Added paths, refusals
-whose text changes and refusals that become ok are allowed (listed under
+tools/mali/corpus-verdicts.txt lists the sources the Mali back end compiles,
+`<path>: ok` a line; `#` lines are comments. A `<path>: <refusal text>` line
+is read too (the fresh verdicts that corpus-verdicts.sh prints have them).
+The file is read at BASE_REV, at every commit of `git rev-list --reverse
+BASE..HEAD -- <file>` and at the end (HEAD_REV, default the working tree).
+Between two consecutive states, a path that was `ok` and is now anything
+else, or is gone, is an offence: one line `rev path: ok -> new`, exit 1.
+Every commit must be green, so a regression that a later commit fixes is
+still reported. Added paths, refusals whose text changes, refusals that
+become ok and refusals that leave the file are allowed (listed under
 --verbose). A malformed line or an unreadable revision is exit 2.
 
 --compare is the same forward-only rule for a single step given by hand
@@ -22,13 +24,8 @@ is the base state, <CANDIDATE> (a file, `-` for stdin) the fresh verdicts;
 each offence line names the mode instead of a revision: `check <path>: ok ->
 new`. This is the check `tools/mali/corpus-verdicts.sh --check` runs.
 
-No exemption exists, none is needed over the public range. Plan #154 (a)
-expected to accept the removal of the tools/shaders/qt* lines, whose sources
-the owner removed in c2538996 (#1509). That commit belongs to the history
-before the repository started over (root 381b0f09, 2026-10-27): the root's
-corpus-verdicts.txt has no qt* line, so 381b0f09..HEAD removes none, and the
-range reports 0 regressions. A removal in a later range is an offence like any
-other; do not add an allow-list for it.
+A source removed from tools/shaders leaves the file as an offence like any
+other: there is no allow-list.
 """
 import subprocess
 import sys

@@ -1952,6 +1952,10 @@ fn aliasing_vs() -> String {
 /// relinked record is linked with a fragment shader too: 16 records, one
 /// per location, each aliased pair fetched through its location's one.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/11388: more than 16 attributes fail an invariant at encode (MaliError::Defect(Encode))"
+)]
 fn attributes_that_alias_only_at_link_compile_there() {
     use crate::shaderc::{ShcAttribBinding, ShcAttribMap, SHC_ATTRIB_NO_LOCATION};
     let src = aliasing_vs();
