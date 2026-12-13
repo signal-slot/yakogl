@@ -204,6 +204,51 @@ expect two-words 2 'e03: record=594b08cc,.* neither .absent. nor three or four h
 gen "$T/st.md" 0 28 stale3
 expect stale-record 1 'e03 WORSE passed 994->0 bad 0->994 (row not clean)' "$T/st.md"
 
+# kind 9 (DEQP_CASES, two bits per case, w0 low byte = cases begun): e00 and e01 as kind-9 records built from the
+# baseline's own counts (all pass, so the entries read 'same'); a Fail or a no-result pair is WORSE; a pair past the
+# cases begun, or a begun above the entry's cases, is refused
+python3 -I - "$BASE" "$T/k9.md" "$T/k9f.md" "$T/k9n.md" "$T/k9x.md" "$T/k9o.md" <<'PY'
+import sys
+base, ok, fail, nores, extra, over = sys.argv[1:]
+rows = {}
+for ln in open(base):
+    f = ln.split("\t")
+    if not ln.startswith("#") and int(f[0]) in (0, 1):
+        rows[int(f[0])] = int(f[2])
+def rec(n, pairs, begun=None):
+    w = [0, 0, 0]
+    for i, v in enumerate(pairs):
+        w[1 + i // 16] |= v << (2 * (i % 16))
+    return "%08x,%08x,%08x" % (0x594b0900 | (n if begun is None else begun), w[1], w[2])
+def write(path, mut):
+    out = []
+    for i in (0, 1):
+        n = rows[i]
+        pairs = [1] * n
+        r = mut(i, n, pairs)
+        out.append("board.sh x2 e%02d rc=0 verdict=done boot=kexec-dev DEV result=record:DEQP_CASES resets=absent "
+                   "record=%s back_after=30s" % (i, r))
+    open(path, "w").write("\n".join(out) + "\n")
+write(ok, lambda i, n, p: rec(n, p))
+write(fail, lambda i, n, p: rec(n, [2] + p[1:] if i == 0 else p))
+write(nores, lambda i, n, p: rec(n, [0] + p[1:] if i == 0 else p))
+write(extra, lambda i, n, p: rec(n, p + [1], n) if i == 0 else rec(n, p))
+write(over, lambda i, n, p: rec(n, p, n + 1) if i == 0 else rec(n, p))
+PY
+expect kind9-same 1 'e00 same passed [0-9]*->[0-9]* bad 0->0' "$T/k9.md"
+expect kind9-names-board 1 '^es2 regress: board Armadillo-X2 (baseline' "$T/k9.md"
+# the kind-9 entries merged with kind-8 rows for the other entries: complete, none worse
+gen "$T/rest.md" 2 28
+expect kind9-with-kind8 0 'es2 regress: 29/29 entries, 0 worse, 0 missing' "$T/k9.md" "$T/rest.md"
+gen "$T/k8.md" 0 28
+expect kind8-unchanged 0 'es2 regress: 29/29 entries, 0 worse, 0 missing' "$T/k8.md"
+expect kind9-fail 1 'e00 WORSE' "$T/k9f.md" "$T/rest.md"
+expect kind9-noresult 1 'e00 WORSE' "$T/k9n.md" "$T/rest.md"
+expect kind9-pair-past-begun 2 'e00: record=.*case [0-9]* has a result but only [0-9]* cases begun' "$T/k9x.md"
+expect kind9-begun-over-total 2 "e00: record=.*cases begun [0-9]* exceeds the entry's [0-9]* cases" "$T/k9o.md"
+sed 's/result=record:DEQP_CASES/result=record:DEQP/' "$T/k9.md" > "$T/k9name.md"
+expect kind9-name-mismatch 2 'e00: record=.*w0 says kind DEQP_CASES, the line says result=record:DEQP' "$T/k9name.md"
+
 # bad input
 expect no-args 2 'baseline' --help
 expect bad-path 2 'es2 regress:' "$T/nonexistent"
