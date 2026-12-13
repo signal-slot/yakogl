@@ -41,6 +41,17 @@ pub mod kick;
 pub mod state;
 pub mod texture;
 
+/// The table a `gpu-v3d` build links as `g_backend` (the library's
+/// src/backend.rs): the Raspberry Pi 4's 4.2 table, or with `gpu-v3d71`
+/// (which implies `gpu-v3d`) the Pi 5's 7.1 table
+/// (docs/notes/v3d71-gl-table.md section 4). Also in a host-test build,
+/// where `g_backend` starts null, so a test can see the pick.
+#[cfg(not(feature = "gpu-v3d71"))]
+pub use backend::yakogl_backend_v3d as v3d_table;
+/// The table a `gpu-v3d` build links as `g_backend`; see above.
+#[cfg(feature = "gpu-v3d71")]
+pub use table71::yakogl_backend_v3d71 as v3d_table;
+
 #[cfg(feature = "gpu-v3d71")]
 pub mod admit71;
 #[cfg(feature = "gpu-v3d71")]
