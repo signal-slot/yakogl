@@ -516,6 +516,10 @@ const FULL: [GLint; 4] = [0, 0, 8, 8];
 /// on the V3D, the F16 `gamma` pass on the PowerVR, the encoded bytes on the
 /// GC7000UL's RS — is the GPU's, note (f), and not pinned here.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: a draw into a 4x GL_SRGB8_ALPHA8 framebuffer is GL_INVALID_OPERATION (drawn_4x_of)"
+)]
 fn srgb_to_srgb_resolves() {
     let _g = context_ms4();
     let dst = framebuffer(0, &[GL_SRGB8_ALPHA8]).unwrap();
@@ -527,6 +531,10 @@ fn srgb_to_srgb_resolves() {
 
 /// The same over a sub-region: only it is copied.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: a draw into a 4x GL_SRGB8_ALPHA8 framebuffer is GL_INVALID_OPERATION (drawn_4x_of)"
+)]
 fn srgb_to_srgb_region_copies_only_it() {
     let _g = context_ms4();
     let dst = framebuffer(0, &[GL_SRGB8_ALPHA8]).unwrap();
@@ -552,6 +560,10 @@ fn srgb_to_srgb_region_copies_only_it() {
 /// tests of src/gl/blit.rs pin; they are not pinned here, and no averaging
 /// space is (note (f)).
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: a draw into a 4x GL_SRGB8_ALPHA8 framebuffer is GL_INVALID_OPERATION (drawn_4x_of)"
+)]
 fn srgb_to_rgba8_resolves_across_the_fold() {
     let _g = context_ms4();
     let dst = framebuffer(0, &[GL_RGBA8]).unwrap();
@@ -584,6 +596,10 @@ fn rgba8_to_srgb_resolves_across_the_fold() {
 /// formats are also allowed"). SRGB8_ALPHA8 into RGBA8 therefore resolves
 /// (the decode is pinned by the tests above), and so does the reverse.
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: a draw into a 4x GL_SRGB8_ALPHA8 framebuffer is GL_INVALID_OPERATION (drawn_4x_of)"
+)]
 fn srgb_to_rgba8_resolves_as_mesa_reads_es30() {
     let _g = context_ms4();
     let dst = framebuffer(0, &[GL_RGBA8]).unwrap();
@@ -686,6 +702,10 @@ fn texture_fbo(internal: GLenum, format: GLenum, ty: GLenum) -> (GLuint, GLuint)
 /// the resolved bytes reach it; 4x RGB10_A2 into it is GL_INVALID_OPERATION
 /// (the fold folds only sRGB, and never RGB10_A2).
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "https://github.com/signal-slot/yakogl/issues/18093: a draw into a 4x GL_SRGB8_ALPHA8 framebuffer is GL_INVALID_OPERATION (drawn_4x_of)"
+)]
 fn texture_destination_same_format() {
     let _g = context_ms4();
     let (tfb, tex) = texture_fbo(GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE);

@@ -631,11 +631,10 @@ config YAKOGL_PRECOMPILED_SHADERS
 	  has is not the whole list either: an app claims the `pair` lines after
 	  it, and sources no `pair` line of an app names belong to no app.
 
-	  Sources the compiler refuses are left out and named
-	  (tests/fixtures/online_refused_<gpu>[_es2].txt): 14 sources of the
-	  whole list on the PowerVR, all desktop-GLSL test sources, and 15 on the
-	  GC7000 (es300/texoffset.frag: a texture offset is not selected yet). A draw of one of those compiles at run time
-	  when the image has a compiler, and is refused by name when it has none.
+	  Sources the compiler refuses by design (desktop GLSL; GLSL ES 3.00
+	  in a build that reports ES 2.0) are left out and named. A draw of one
+	  of those compiles at run time when the image has a compiler, and is
+	  refused by name when it has none.
 
 config YAKOGL_PRECOMPILED_APPS
 	string "the list's apps to precompile (space-separated)"
