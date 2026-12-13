@@ -96,7 +96,7 @@ impl Counts {
 }
 
 /// What the kicks' command streams hold, read by the stand-in's `submit`
-/// (`gc_scene_kicks_tiled.rs` pins them; `gc_scene_kicks.rs` ignores them).
+/// (`gc_scene_kicks_tiled.rs` bounds them; `gc_scene_kicks.rs` ignores them).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StreamCounts {
     /// RS kicks that write a TILED destination from a linear source: the

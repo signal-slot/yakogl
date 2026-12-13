@@ -2,22 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! glmark2 shadow's and refract's eight application shaders, and the
 //! one-statement shaders that isolate the causes of their length, through the
-//! GC7000 online compiler: the instruction and temporary counts pinned
-//! (`docs/notes/gc-shadow-refract-shaders.md`, plan #328 item
-//! sr-compiler-fix). Mesa etnaviv's `etna_shc` counts for the GC7000UL are
-//! the comments; they are the target, not a pin. The pins include the note's
-//! "The patch" (a copy fold and a scalar lane merge,
-//! `src/shaderc/online/vivante/peephole.rs`) and rank 3 of
+//! GC7000 online compiler: the instruction and temporary counts held under a
+//! ceiling (`docs/notes/gc-shadow-refract-shaders.md`). Mesa etnaviv's
+//! `etna_shc` counts for the GC7000UL are the comments; they are the target,
+//! not a bound. The ceilings hold what the note's "The patch" (a copy fold and
+//! a scalar lane merge, `src/shaderc/online/vivante/peephole.rs`), rank 3 of
 //! `docs/notes/gc-compiler-ranks-3-5.md` (a `mul` read once by an `add` is a
-//! `mad`, `select.rs` `fuse_mul_add`) and rank 2's rest of
-//! `docs/notes/gc-terrain-shaders-rest.md` (plan #421 item cc-copies) and
-//! `x - a*b` as one `mad` through the negating copy between (`fuse_mul_add`,
-//! plan #370 item gc-noise-fix-2).
-//!
-//! One entry per shader, so two compiler changes touch the same line only
-//! when they move the same shader. A change that moves one writes the
-//! printed count into its line and says why in the commit message (the
-//! commit message is the history). No total is kept: the run prints it.
+//! `mad`, `select.rs` `fuse_mul_add`), rank 2's rest of
+//! `docs/notes/gc-terrain-shaders-rest.md` and `x - a*b` as one `mad` through
+//! the negating copy between (`fuse_mul_add`) bought: a change that makes a
+//! shader longer fails, one that makes it shorter passes and may lower the
+//! ceiling. No total is kept: the run prints it.
 //!
 //! The four fragment programs are also held against W6's fallback rule,
 //! `yakogl::vivante::tiled_rt::long_program` at `LONG_PROGRAM_INSTRS` (64):
@@ -60,7 +55,7 @@ fn compile(stage: u32, src: &str) -> (u32, u32) {
     (sh.usc_dw, sh.temps.into())
 }
 
-/// (text hash, stage, ours: instructions and temps, etna_shc's in the comment)
+/// (text hash, stage, ceilings of ours: instructions and temps, etna_shc's in the comment)
 const GLMARK2: [(&str, &str, u32, u32); 8] = [
     ("37f46ae8961221f2", "vert", 4, 3),   // depth vertex; etna 4, 3
     ("928e172a68b7f175", "frag", 2, 3),   // depth fragment; etna 2, 2
@@ -98,7 +93,8 @@ fn pinned_fragments_against_long_program(wrong: &mut Vec<String>) {
 
 const HEAD: &str = "precision mediump float;\nvarying vec4 a;\nvarying vec4 b;\n";
 
-/// The note's micro-shaders (fragment stage unless named), the counts ours.
+/// The note's micro-shaders (fragment stage unless named), the instruction
+/// ceilings ours.
 fn micro() -> Vec<(&'static str, u32, String, u32)> {
     let fs = |body: &str| format!("{HEAD}void main() {{ {body} }}\n");
     vec![
@@ -138,9 +134,9 @@ fn shadow_and_refract_shaders_count() {
     pinned_fragments_against_long_program(&mut wrong);
     for (name, stage, src, want) in micro() {
         let (n, t) = count(stage, &src);
-        println!("gc7000 micro {name}: {n} instructions, {t} temps (pinned {want})");
-        if n != want {
-            wrong.push(format!("{name}: {n} instructions, pinned {want}"));
+        println!("gc7000 micro {name}: {n} instructions, {t} temps (ceiling {want})");
+        if n > want {
+            wrong.push(format!("{name}: {n} instructions, ceiling {want}"));
         }
     }
 
@@ -169,9 +165,9 @@ fn shadow_and_refract_shaders_count() {
             let stage = if ext == "vert" { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
             let (usc_dw, t) = compile(stage, &src);
             let n = usc_dw / 4;
-            println!("gc7000 {f}: {n} instructions, {t} temps (pinned {want_n}, {want_t})");
-            if (n, t) != (want_n, want_t) {
-                wrong.push(format!("{f}: {n} instructions {t} temps, pinned {want_n} {want_t}"));
+            println!("gc7000 {f}: {n} instructions, {t} temps (ceilings {want_n}, {want_t})");
+            if n > want_n || t > want_t {
+                wrong.push(format!("{f}: {n} instructions {t} temps, ceilings {want_n} {want_t}"));
             }
             if let Some((_, name, long)) = FRAGMENT_LONG.iter().find(|l| l.0 == hash) {
                 let got = long_program(usc_dw, LONG_PROGRAM_INSTRS);
@@ -184,5 +180,5 @@ fn shadow_and_refract_shaders_count() {
         }
         println!("gc7000 shadow and refract: {total} instructions in the eight (etna_shc 105)");
     }
-    assert!(wrong.is_empty(), "counts moved; write the printed count into the shader's line:\n{}", wrong.join("\n"));
+    assert!(wrong.is_empty(), "a shader grew past its ceiling, or a long-program verdict moved:\n{}", wrong.join("\n"));
 }

@@ -26,8 +26,9 @@
 //! default (dtpu mode 4, `DEPTH_TPU_D24X8_FLUSH`: shadow and refract sample
 //! their depth texture from the depth surface, no CPU depth resolve; the CPU
 //! resolve's counts of mode 0 were 1 wait outside the swap, none in it, and
-//! 1 resolve for each) (`Lag`; `Done` differs only in the waits, which the
-//! tests pin too):
+//! 1 resolve for each) (`Lag`; `Done` differs only in the waits). The tests
+//! hold each count at or under these values; the draw columns are the
+//! scene's and the knob's, and are exact:
 //!
 //! ```text
 //!                          terrain         shadow          refract
@@ -69,11 +70,11 @@
 //!
 //! The knob-off column is `gc_scene_kicks.rs`'s run on the feature set below
 //! (no `report-es2`: the harness's depth textures are sized there, see
-//! `depth_internalformat`). Its counts are at or under that file's ceilings,
-//! which are copied here ([`OFF_TERRAIN_LAG`] ...) and asserted; the
-//! ceilings stand as they are (terrain 14, shadow 3, refract 4 kicks: the
-//! frame merging of gc-frames-ring has since lowered the counts below them),
-//! so each test also pins today's knob-off counts exactly.
+//! `depth_internalformat`); its bounds are at or under that file's ceilings.
+//!
+//! Bounds, not exact counts: a change that merges kicks, drops a wait or a
+//! fill passes; one that adds any fails. Exact are the draws, and which of
+//! them take a tiled shadow or early depth: that is what the knobs decide.
 //!
 //! The knob is set before the first context of each run and put back to off
 //! after it; [`KNOB`] keeps another test of this file out meanwhile.
@@ -93,22 +94,7 @@ use gc_scenes::*;
 use std::sync::Mutex;
 use yakogl::vivante::backend::{gc_debug_set_chain_open_kick, gc_debug_set_tiled_rt, gc_debug_set_tiled_sample};
 
-/* ---- gc_scene_kicks.rs's ceilings, copied: the knob off stays under them ---------------- */
-
-const OFF_TERRAIN_LAG: Counts =
-    Counts { kicks: 14, waits_other: 14, finishes_other: 0, tiled_copies: 0, resolves: 0, waits_swap: 0 };
-const OFF_TERRAIN_DONE: Counts =
-    Counts { kicks: 14, waits_other: 0, finishes_other: 0, tiled_copies: 1, resolves: 0, waits_swap: 0 };
-const OFF_SHADOW_LAG: Counts =
-    Counts { kicks: 3, waits_other: 1, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
-const OFF_SHADOW_DONE: Counts =
-    Counts { kicks: 3, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
-const OFF_REFRACT_LAG: Counts =
-    Counts { kicks: 4, waits_other: 2, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
-const OFF_REFRACT_DONE: Counts =
-    Counts { kicks: 4, waits_other: 0, finishes_other: 0, tiled_copies: 0, resolves: 1, waits_swap: 0 };
-
-/* ---- the counts, off and on ----------------------------------------------------------- */
+/* ---- the bounds, off and on ---------------------------------------------------------- */
 
 const fn c(kicks: u32, waits_other: u32, tiled_copies: u32, resolves: u32) -> Counts {
     Counts { kicks, waits_other, finishes_other: 0, tiled_copies, resolves, waits_swap: 0 }
@@ -165,18 +151,59 @@ fn frame_chain(
 /// process, and the knob and the back end are process-global).
 static KNOB: Mutex<()> = Mutex::new(());
 
-/// A scene with the knob off and on, in both GPU models: off, under
-/// `gc_scene_kicks.rs`'s ceilings and exactly `off`; on, exactly `on`.
-/// `(lag, done)` for the GC counts of each model and the stream counts the
-/// models share (the GPU model changes waits and the CPU tiled copy, not
-/// what a stream holds).
+/// The fields of `got` above `max`: every GC count, the swap's waits too.
+fn gc_over(got: &Counts, max: &Counts) -> Vec<&'static str> {
+    let mut over = got.within(max);
+    if got.waits_swap > max.waits_swap {
+        over.push("waits in the swap");
+    }
+    over
+}
+
+/// The RS counts of `got` above `max`, and the draw counts that differ from
+/// `want`'s.
+fn stream_off(got: &StreamCounts, want: &StreamCounts) -> Vec<&'static str> {
+    let mut off = Vec::new();
+    for (name, g, m) in [
+        ("RS tile-in", got.rs_tile_in, want.rs_tile_in),
+        ("RS copy back", got.rs_copy_back, want.rs_copy_back),
+        ("RS other", got.rs_other, want.rs_other),
+    ] {
+        if g > m {
+            off.push(name);
+        }
+    }
+    for (name, g, w) in [
+        ("draws", got.draws, want.draws),
+        ("draws, tiled shadow", got.draws_tiled_shadow, want.draws_tiled_shadow),
+        ("draws, early depth", got.draws_early_z, want.draws_early_z),
+    ] {
+        if g != w {
+            off.push(name);
+        }
+    }
+    off
+}
+
+/// Assert one column: the GC counts and the RS counts at most the bounds,
+/// the draw counts exact.
+fn hold(what: &str, got: (Counts, StreamCounts), want: (Counts, &StreamCounts)) {
+    let over = gc_over(&got.0, &want.0);
+    assert!(over.is_empty(), "{what}: {over:?} above {:?}: got {:?}", want.0, got.0);
+    let off = stream_off(&got.1, want.1);
+    assert!(off.is_empty(), "{what}: {off:?} off {:?}: got {:?}", want.1, got.1);
+}
+
+/// A scene with the knob off and on, in both GPU models, each column a bound
+/// (`hold`). `(lag, done)` for the GC counts of each model and the stream
+/// counts the models share (the GPU model changes waits and the CPU tiled
+/// copy, not what a stream holds).
 struct Scene {
     name: &'static str,
     run: fn() -> Box<dyn FnMut()>,
-    ceilings: (Counts, Counts),
     off: (Counts, Counts, StreamCounts),
     on: (Counts, Counts, StreamCounts),
-    /// `gc_tiled_rt` and `gc_tiled_sample` both on (measured at 14e7a7421).
+    /// `gc_tiled_rt` and `gc_tiled_sample` both on.
     on_sample: (Counts, Counts, StreamCounts),
     /// `gc_tiled_rt`, `gc_tiled_sample` and `gc_chain_open_kick` (C5) all on.
     all: (Counts, Counts, StreamCounts),
@@ -187,34 +214,20 @@ fn check_all(sc: &Scene) {
     for (gpu, want) in [(Gpu::Lag, sc.all.0), (Gpu::Done, sc.all.1)] {
         let (got, stream) = frame_chain(true, true, true, gpu, sc.run);
         eprintln!("{} all knobs {gpu:?}: {got:?} {stream:?}", sc.name);
-        assert_eq!(got, want, "{} (all knobs, {gpu:?}): the GC counts", sc.name);
-        assert_eq!(stream, sc.all.2, "{} (all knobs, {gpu:?}): the stream counts", sc.name);
+        hold(&format!("{} (all knobs, {gpu:?})", sc.name), (got, stream), (want, &sc.all.2));
     }
 }
 
 fn check(sc: &Scene) {
-    for (knob, sample, gpu_counts, ceil) in
-        [(false, false, &sc.off, Some(&sc.ceilings)), (true, false, &sc.on, None), (true, true, &sc.on_sample, None)]
-    {
-        for (gpu, want, ceiling) in
-            [(Gpu::Lag, gpu_counts.0, ceil.map(|c| c.0)), (Gpu::Done, gpu_counts.1, ceil.map(|c| c.1))]
-        {
+    for (knob, sample, gpu_counts) in [(false, false, &sc.off), (true, false, &sc.on), (true, true, &sc.on_sample)] {
+        for (gpu, want) in [(Gpu::Lag, gpu_counts.0), (Gpu::Done, gpu_counts.1)] {
             let (got, stream) = frame(knob, sample, gpu, sc.run);
             eprintln!(
                 "{} knob {} sample {sample} {gpu:?}: {got:?} {stream:?}",
                 sc.name,
                 if knob { "on" } else { "off" }
             );
-            assert_eq!(got, want, "{} (knob {knob}, sample {sample}, {gpu:?}): the GC counts", sc.name);
-            assert_eq!(stream, gpu_counts.2, "{} (knob {knob}, sample {sample}, {gpu:?}): the stream counts", sc.name);
-            if let Some(ceiling) = ceiling {
-                let over = got.within(&ceiling);
-                assert!(
-                    over.is_empty(),
-                    "{} ({gpu:?}): {over:?} above gc_scene_kicks.rs's ceiling {ceiling:?}",
-                    sc.name
-                );
-            }
+            hold(&format!("{} (knob {knob}, sample {sample}, {gpu:?})", sc.name), (got, stream), (want, &gpu_counts.2));
         }
     }
     check_all(sc);
@@ -224,7 +237,7 @@ fn check(sc: &Scene) {
 
 /// terrain. Knob off, `gc_scene_kicks.rs`'s frame: 11 kicks (the canvas clear
 /// with the height, normal and terrain passes in one stream, then the chains
-/// and passes after them, gc-frames-ring: under the ceiling of 14); the RS
+/// and passes after them); the RS
 /// kicks are 2 tiled copies of the vertex-stage maps (tile-in shape) and 9
 /// fills; no early depth.
 /// Knob on, the same 11 kicks and the same waits (a shadow is tiled in and
@@ -234,16 +247,13 @@ fn check(sc: &Scene) {
 /// depth). The RS kicks gain 1 tile-in and 2 copy backs (one at the end of
 /// each shadow's span; a span that opens with a whole colour clear tiles
 /// nothing in, `backend_tests_tiled_rt.rs`). The fills and the 2
-/// copies of the maps are the ones of knob off (terrain's fills went from 11
-/// to 9 with 4255adf1, a full pending clear staying on its framebuffer across
-/// a bind). No CPU tiled copy and no CPU
+/// copies of the maps are the ones of knob off. No CPU tiled copy and no CPU
 /// depth resolve, as off: terrain's depth is a renderbuffer, never sampled.
 #[test]
 fn terrain_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
         name: "terrain",
         run: terrain,
-        ceilings: (OFF_TERRAIN_LAG, OFF_TERRAIN_DONE),
         off: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(2, 0, 9, 51, 0, 0)),
         on: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
         on_sample: (c(11, 11, 0, 0), c(11, 0, 0, 0), s(3, 2, 9, 51, 2, 2)),
@@ -253,15 +263,13 @@ fn terrain_with_gc_tiled_rt_on_beside_off() {
 
 /// shadow. Knob off, `gc_scene_kicks.rs`'s frame: 2 kicks (the canvas clear
 /// and the 1600x1200 depth pass in one stream, then the window's ground and
-/// lit horse at the swap; the ceiling is 3); under the dtpu default (mode 4)
+/// lit horse at the swap); under the dtpu default (mode 4)
 /// no CPU depth resolve and so no wait outside the swap (the CPU resolve of
 /// mode 0 had 1, its `wait_kick`), and the swap's own wait in `Lag`; 3
 /// draws, 3 RS fills.
 /// Knob on: the depth pass (no colour target, a depth texture) takes W12a's
 /// no-colour arm (`backend::depth_only_tiled`): its depth surface is
-/// super-tiled and it has early depth, 1 draw in each of those columns (0
-/// before the arm: the pass took `ds_cache::pe_private`'s refusal and stayed
-/// linear). The kicks, waits and RS jobs are knob off's: no shadow, no RS
+/// super-tiled and it has early depth, 1 draw in each of those columns. The kicks, waits and RS jobs are knob off's: no shadow, no RS
 /// copy, and the window's draws sample the super-tiled surface in place
 /// (dtpu mode 4, `depth_sample::tiled_view_binding`), so no CPU depth
 /// resolve either. The window's draws stay linear. `gc_tiled_sample` adds
@@ -271,7 +279,6 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
         name: "shadow",
         run: shadow,
-        ceilings: (OFF_SHADOW_LAG, OFF_SHADOW_DONE),
         off: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 0, 0)),
         on: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
         on_sample: (cs(2, 0, 0, 0, 1), cs(2, 0, 0, 0, 0), s(0, 0, 3, 3, 1, 1)),
@@ -281,7 +288,7 @@ fn shadow_with_gc_tiled_rt_on_beside_off() {
 
 /// refract. Knob off, `gc_scene_kicks.rs`'s frame: 3 kicks (the canvas clear
 /// with the 1600x1200 pass, the 11-level chain in a stream of its own, the
-/// window's bunny at the swap; the ceiling is 4); under the dtpu default
+/// window's bunny at the swap); under the dtpu default
 /// (mode 4) no CPU depth resolve, 2 waits outside the swap and the swap's own
 /// in `Lag` (mode 0's CPU resolve had 1 outside, its `wait_kick`, and none in
 /// the swap); 12 draws, 4 RS fills.
@@ -295,7 +302,6 @@ fn refract_with_gc_tiled_rt_on_beside_off() {
     check(&Scene {
         name: "refract",
         run: refract,
-        ceilings: (OFF_REFRACT_LAG, OFF_REFRACT_DONE),
         off: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
         on: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
         on_sample: (cs(3, 2, 0, 0, 1), cs(3, 0, 0, 0, 0), s(0, 0, 4, 12, 0, 0)),
